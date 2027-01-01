@@ -38,6 +38,7 @@ export const hostJournal: ChatModelWaitJournal = {
     const warn = (error: unknown) =>
       console.warn('[orchestration] chat model-wait watch failed', sessionId, error)
     let seed: JournalSeed | undefined
+    let incomplete = false
     const start = async (journal: SqlAgentSessionJournal): Promise<void> => {
       const current: JournalSeed = { abort: new AbortController(), changed: new Set() }
       seed = current
@@ -85,11 +86,13 @@ export const hostJournal: ChatModelWaitJournal = {
           }
         }
         if (!signal.aborted) {
+          incomplete = false
           onSeed('ready')
         }
       } catch (error) {
         if (!signal.aborted) {
           warn(error)
+          incomplete = true
           onSeed('incomplete')
         }
       } finally {
@@ -123,7 +126,7 @@ export const hostJournal: ChatModelWaitJournal = {
               isRunningAgentJournalTurn(item.body)
           )
           // Tools of any agent outlive a turn, so their scan goes on and reports ready itself.
-          const restartsSeed = newTurn && !(seed && tools === 'any')
+          const restartsSeed = newTurn && tools === 'root'
           if (restartsSeed) {
             seed?.abort.abort()
             seed = undefined
@@ -147,7 +150,9 @@ export const hostJournal: ChatModelWaitJournal = {
           if (items.length || removedItemIds?.length) {
             onItems(items, removedItemIds)
           }
-          if (restartsSeed) {
+          if (newTurn && tools === 'any' && incomplete && !seed && journal) {
+            void start(journal)
+          } else if (restartsSeed) {
             onSeed('ready')
           }
         }

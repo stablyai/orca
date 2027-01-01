@@ -8,6 +8,8 @@ import { reportNeverReadyWorkerStart } from '../../../../../orchestration/worker
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { moveWorkerToFallbackAgent } from './worker-agent-fallback-move'
 import { failWorkerStartWithReceipt } from './worker-start-receipt'
+import { stopWorkerAndHelpers } from '../worker-stop'
+import { startOutcomeReportId } from '../../../../../orchestration/workers/turn-stops/start-outcome-report'
 import { listedFallbackWorker, movedTo } from './worker-agent-fallback-move.test-fixture'
 
 type ReceiptFields = Pick<
@@ -107,6 +109,40 @@ describe('worker fallback agents when the agent cannot start', () => {
       agent: 'claude',
       agentFallback: { fromDispatchId: first.dispatchId, trigger: 'usage-limit' }
     })
+  })
+
+  it('blocks a third worker when the replacement exits during a stop', async () => {
+    const { fixture, start } = listedWorker(['claude', 'gemini'])
+    const first = await start()
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    vi.mocked(fixture.runtime.parts.input.waitForTerminal).mockImplementationOnce(async () => {
+      await stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
+      return {
+        handle: 'term_worker_2',
+        condition: 'tui-idle',
+        satisfied: false,
+        status: 'exited',
+        exitCode: 1
+      }
+    })
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...planWorkerAgentFallback(fixture.db, dispatch, {
+        from: 'term_worker_1',
+        reason: 'errored',
+        lastOutput: undefined,
+        requestError: { text: 'Usage limit', kind: 'usageLimitReached', facts: {} }
+      })!,
+      report: () => true,
+      deliver: (write) => write()
+    })
+    const current = () => fixture.db.dispatches.getDispatchContext(first.taskId)!.id
+    const second = current()
+    expect(second).not.toBe(first.dispatchId)
+    const report = startOutcomeReportId(second)
+    await vi.waitFor(() =>
+      expect(fixture.db.inbox.getMessageById(report) || current() !== second).toBeTruthy()
+    )
+    expect(current()).toBe(second)
   })
 
   it('starts no backup while a never-ready agent’s terminal is not confirmed closed', async () => {

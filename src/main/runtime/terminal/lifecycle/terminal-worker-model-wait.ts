@@ -3,6 +3,7 @@ import type { TerminalModelWait } from '../../../agent-hooks/server/turns/termin
 import {
   claudeCompactingOnScreen,
   claudeReplyScreen,
+  claudeRetryingOnScreen,
   claudeToolRunsOnScreen,
   claudeTurnDoneOnScreen
 } from '../wait/claude-model-wait-screen'
@@ -69,6 +70,7 @@ export class TerminalWorkerModelWait {
       return true
     }
     if (
+      [first, middle, after].some(claudeRetryingOnScreen) ||
       claudeTurnDoneOnScreen(after, { logical: true }) ||
       (wait.toolMaybeOpen && claudeToolRunsOnScreen(after))
     ) {

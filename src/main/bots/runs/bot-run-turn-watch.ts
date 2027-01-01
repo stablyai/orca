@@ -54,7 +54,7 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd = { followedLimit?: true } & (
+export type BotTurnEnd = { followedLimit?: true; followedFallback?: true } & (
   | {
       outcome: AgentJournalTurnOutcome
       turnItemId?: string
@@ -199,9 +199,12 @@ async function readRunTurn(
       : unavailable('shared')
   }
   if (!outcome) {
-    return sent.turn.state === 'interrupted'
-      ? { outcome: 'failure', message: '', interrupted: true }
-      : unavailable('unread')
+    if (sent.turn.state !== 'interrupted') {
+      return unavailable('unread')
+    }
+    const end: BotTurnEnd = { outcome: 'failure', message: '', interrupted: true, shared }
+    const fallback = await runFallbackMove(host, send.sessionId, sent.itemId)
+    return fallback ? { fallback, end } : end
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
     const live = [liveBefore, liveWork()]
@@ -355,6 +358,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       const followLimit = () => followed && createLimitFollower(followed, send.sessionId)
       let limit = followLimit()
       let followedLimit = false
+      let followedFallback = false
       let shared = false
       const stopLimit = followed?.usageLimitContinue.onDispositionChange((id) => {
         if (!id || id === send.sessionId) {
@@ -378,6 +382,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           const { move, end } = splitFallbackMove(read)
           if (move?.kind === 'moved') {
             // The move's turn is the run's now; a limit there may move it again.
+            followedFallback = true
             shared ||= endedShared(end)
             // In place: a chat closing on its own turn is marked on this object.
             send.clientMessageId = move.clientMessageId
@@ -421,7 +426,11 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                     ? unavailable('shared')
                     : { ...end, shared, message: '' }
                   : end
-              return followedLimit || limit?.followed ? { ...result, followedLimit: true } : result
+              return {
+                ...result,
+                ...(followedFallback ? { followedFallback: true as const } : {}),
+                ...(followedLimit || limit?.followed ? { followedLimit: true as const } : {})
+              }
             }
           }
           while (!ended && seen() === before) {

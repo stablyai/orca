@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { predecessorCancelled } from '../../../rpc/methods/orchestration/worker/stop/replaced-worker-stop-watch'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   decideWorkerAgentFallback,
@@ -21,6 +22,7 @@ export type WorkerAgentFallbackMove = {
   stop: WorkerTurnStop
   /** The worker's presence at the stop, when its report knows it: a newer one means it resumed since. */
   presence?: WorkerStopPresence
+  predecessor?: string
   trigger: WorkerFallbackTrigger
   fromAgent: string | null
   /** Entries to try in order; each one that starts keeps the rest as its own list. */
@@ -40,7 +42,9 @@ const RecordedFallback = lazyZodSchema(() =>
     terminal: z.string().nullish(),
     fallbackAgents: z.array(z.string()).nullish(),
     fallbackEntries: z.array(z.unknown()).nullish(),
-    agentFallback: z.looseObject({ ran: z.array(z.string()) }).nullish()
+    agentFallback: z
+      .looseObject({ ran: z.array(z.string()), fromDispatchId: z.string().optional() })
+      .nullish()
   })
 )
 
@@ -86,6 +90,7 @@ export function planWorkerAgentFallback(
     ...(presence ? { presence } : {}),
     trigger,
     fromAgent,
+    predecessor: recorded?.agentFallback?.fromDispatchId,
     candidates: [decision.next, ...decision.remaining],
     ran: recorded?.agentFallback?.ran ?? (fromAgent ? [fromAgent] : []),
     ended
@@ -155,7 +160,10 @@ const sameStop = (a: HandedStop, b: HandedStop): boolean =>
 export class WorkerAgentFallbackHandoffs {
   private readonly handoffs = new Map<string, Handoff>()
 
-  constructor(private readonly move: (move: WorkerAgentFallbackMove) => Promise<void>) {}
+  constructor(
+    private readonly move: (move: WorkerAgentFallbackMove) => Promise<void>,
+    private readonly runtime?: OrcaRuntimeService
+  ) {}
 
   handOff(
     db: OrchestrationDb,
@@ -200,9 +208,20 @@ export class WorkerAgentFallbackHandoffs {
       entry.reported = true
       return deliverOnce(report)
     }
-    // After the report's transaction: the move stops this worker and starts another.
+    // Capture before setImmediate: the parent may finish and remove its stop watch first.
+    const cancelled =
+      this.runtime && plan.predecessor
+        ? predecessorCancelled(this.runtime, plan.predecessor)
+        : undefined
+    const run = async () => {
+      if (await cancelled) {
+        deliverOnce(report)
+        return
+      }
+      await this.move({ ...plan, report: reportStop, deliver: deliverOnce })
+    }
     setImmediate(() => {
-      this.move({ ...plan, report: reportStop, deliver: deliverOnce })
+      run()
         .catch((error: unknown) => {
           console.warn('[orchestration] moving a worker to its fallback agent failed', id, error)
           // The coordinator must still hear of the stop.
@@ -320,7 +339,7 @@ export function workerAgentFallbackHandOff(
       const { moveWorkerToFallbackAgent } =
         await import('../../../rpc/methods/orchestration/worker/start/worker-agent-fallback-move')
       return moveWorkerToFallbackAgent(runtime, move)
-    })
+    }, runtime)
     entry = { handoffs, handOff: handoffs.handOff.bind(handoffs) }
     runtimeHandoffs.set(runtime, entry)
   }

@@ -349,6 +349,38 @@ it.each([
   }
 )
 
+it('preserves quoted automation text when a refused send moves to another provider', async () => {
+  const { host, journal } = await botChat()
+  const { id, result } = rig!.send('Note: /sample', undefined, {
+    internal: true,
+    origin: 'automation-run',
+    quoted: [[6, 13]]
+  })
+  await result
+  await eventually(() =>
+    expect(rig!.dispatch.mock.calls.some(([c]) => c.clientMessageId === id)).toBe(true)
+  )
+  await host.mutations.settleLateDispatch({
+    sessionId: SESSION,
+    clientMessageId: id,
+    state: 'rejected',
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('providerStartFailed', { neverReachedAgent: true }),
+      { surface: 'rejection' }
+    )
+  })
+  expect(
+    await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: id })
+  ).toBe('sent')
+  const [pending] = await journal.reads.pendingSubmissions()
+  const moved = await journal.reads.itemBody(agentJournalSubmissionKey(pending!.clientMessageId))
+  if (moved?.kind !== 'message') {
+    throw new Error('missing carried message')
+  }
+  const words = moved.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')
+  expect(moved.quoted?.map(([start, end]) => words.slice(start, end))).toEqual(['/sample'])
+})
+
 it('never moves a refused send once a person sent again after it', async () => {
   const { store, events, host } = await botChat()
   const id = await refusedSend(

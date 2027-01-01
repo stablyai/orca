@@ -61,6 +61,16 @@ function linesAboveComposer(
   return promptIndex !== -1 ? logical.slice(0, promptIndex) : logical
 }
 
+export function claudeRetryingOnScreen(lines: readonly string[]): boolean {
+  const body = linesAboveComposer(lines)
+  const spinner = body.findLastIndex((line) => SPINNER_LINE_RE.test(line))
+  return body.some(
+    (line, index) =>
+      (index >= spinner && RETRY_COUNTDOWN_RE.test(line)) ||
+      (index === spinner && /\b(?:will retry|retrying)\b/iu.test(line))
+  )
+}
+
 /** The screen without what moves when no reply does; the spinner keeps only its received tokens. */
 export function claudeReplyScreen(
   lines: readonly string[],

@@ -128,12 +128,11 @@ async function moveUnlessStopped(
         orchestrationMutation: undefined,
         orchestrationCaller
       })
+      if (cancelled()) {
+        return cancelReplacement(runtime, move, receipt)
+      }
       const failure = failedStart(receipt)
       if (failure === undefined) {
-        if (cancelled() && (await stopReplacement(runtime, receipt))) {
-          move.report()
-          return
-        }
         tellCreator(runtime, move, { agent, receipt, refusals })
         return
       }
@@ -142,6 +141,13 @@ async function moveUnlessStopped(
       failedReceipt = receipt
       break
     } catch (error) {
+      if (cancelled()) {
+        if (startChangedNothing(error)) {
+          move.report()
+          return
+        }
+        return cancelReplacement(runtime, move, undefined)
+      }
       refusals.push(`${agent}: ${errorMessage(error)}`)
       // Only a start that changed nothing leaves the Task free for the next agent.
       if (!startChangedNothing(error)) {
@@ -198,17 +204,46 @@ function stopEndedWorkerHelpers(
   }))
 }
 
-/** Stops a replacement that started while someone stopped the worker it replaces; true once proven. */
-async function stopReplacement(runtime: OrcaRuntimeService, receipt: unknown): Promise<boolean> {
-  const id = receiptDispatchId(receipt)
-  if (!id) {
-    return false
+async function cancelReplacement(
+  runtime: OrcaRuntimeService,
+  move: WorkerAgentFallbackMove,
+  receipt: unknown
+): Promise<void> {
+  const { dispatch, stop } = move
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const replacement = receiptDispatchId(receipt)
+  const stopped = replacement
+    ? await stopWorkerAndHelpers(runtime, replacement, undefined).catch(() => null)
+    : null
+  const unresolved = stopped ? helpersNotStopped(stopped) : []
+  if (stopped?.state !== 'stopped') {
+    unresolved.unshift(
+      `replacement ${replacement ?? 'unknown'}: ${stopped?.state ?? 'stop unconfirmed'}`
+    )
   }
-  const stopped = await stopWorkerAndHelpers(runtime, id, undefined).catch((error: unknown) => {
-    console.warn('[orchestration] could not stop a cancelled fallback worker', id, error)
-    return null
+  if (!unresolved.length) {
+    move.report()
+    return
+  }
+  const id = stopReportId(dispatch.id, 'agent-fallback-cancel')
+  move.deliver(() => {
+    escalateWorkerFailure(
+      db,
+      dispatch,
+      {
+        id,
+        from: stop.from,
+        mailbox: () => dispatchReportMailbox(db, dispatch),
+        describe: (task) => ({
+          subject: 'Fallback worker cancellation unconfirmed',
+          body: `Task ${task} was stopped while starting replacement Dispatch ${replacement ?? 'unknown'}. Check the following before retrying: ${unresolved.join('; ')}.`
+        }),
+        payload: { taskId: dispatch.task_id, dispatchId: dispatch.id, replacement, unresolved }
+      },
+      (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
+    )
+    return db.inbox.getMessageById(id) !== undefined
   })
-  return stopped?.state === 'stopped' && helpersNotStopped(stopped).length === 0
 }
 
 /** Each helper whose stop is not confirmed, and why; any of them may still be working. An abandoned

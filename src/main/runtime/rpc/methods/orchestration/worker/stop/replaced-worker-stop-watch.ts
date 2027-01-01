@@ -1,7 +1,7 @@
 // Orca stopping a worker to start its Task on another agent, and anyone else stopping it meanwhile.
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 
-type Replacement = { cancelled: boolean }
+type Replacement = { cancelled: boolean; settled: PromiseWithResolvers<boolean> }
 
 const replacements = new WeakMap<OrcaRuntimeService, Map<string, Set<Replacement>>>()
 
@@ -15,17 +15,29 @@ export function watchReplacedWorkerStops(
   replacements.set(runtime, byDispatch)
   const open = byDispatch.get(dispatchId) ?? new Set<Replacement>()
   byDispatch.set(dispatchId, open)
-  const replacement: Replacement = { cancelled: false }
+  const replacement: Replacement = { cancelled: false, settled: Promise.withResolvers<boolean>() }
   open.add(replacement)
   return {
     cancelled: () => replacement.cancelled,
     done: () => {
+      replacement.settled.resolve(replacement.cancelled)
       open.delete(replacement)
       if (open.size === 0) {
         byDispatch.delete(dispatchId)
       }
     }
   }
+}
+
+// A failed start can queue its own handoff before the original move sees its receipt.
+export function predecessorCancelled(runtime: OrcaRuntimeService, dispatchId: string) {
+  const open = replacements.get(runtime)?.get(dispatchId)
+  if (!open?.size) {
+    return undefined
+  }
+  return Promise.all([...open].map((entry) => entry.settled.promise)).then((results) =>
+    results.some(Boolean)
+  )
 }
 
 /** Someone asked for this worker to stop, so nothing may start in its place. */

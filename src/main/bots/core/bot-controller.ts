@@ -1,3 +1,4 @@
+import { recordSeatEdits } from '../chats/bot-seat-edits'
 import { writeSharedPrimary } from './shared-primary-write'
 import { primaryChanges, type SharedPrimaryEdit } from '#shared/bots/settings/bot-shared-primary'
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
@@ -271,6 +272,9 @@ export class BotController {
         saved.push({ bot, next })
       }
       await writeSharedPrimary(this.deps.filesystem, this.deps.botsRoot(), store, saved)
+      for (const { bot, next } of saved) {
+        recordSeatEdits(this, bot, next)
+      }
       this.deps.notifyBotsWritten(false)
       for (const { bot, next } of saved) {
         if (next.agent !== bot.agent) {
@@ -336,6 +340,7 @@ export class BotController {
       if (updates.shares) {
         await this.persistShares(store, stored)
       }
+      recordSeatEdits(this, bot, next)
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
@@ -412,6 +417,7 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const { previous, next } = await saveBotHomeChange(this.deps, store, id, of, home, agent)
+      recordSeatEdits(this, previous, next)
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {

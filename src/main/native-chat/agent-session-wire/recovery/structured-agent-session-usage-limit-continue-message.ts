@@ -40,6 +40,8 @@ export async function usageLimitContinueMutation(input: {
   if (cut.refusedSend !== undefined) {
     // No turn ran to continue: a plain message moves the chat, carrying the send it never took.
     const carry = cut.refusedCarry
+    // messageWords joins nonempty text blocks with one newline.
+    const shift = FALLBACK_REFUSED_SEND_CARRIED_MESSAGE.length + 1
     return structuredAgentSessionMessageSendMutation({
       sessionId,
       clientOperationId: usageLimitContinueMessageId(
@@ -54,6 +56,9 @@ export async function usageLimitContinueMutation(input: {
         blocks: carry
           ? [{ type: 'text', text: FALLBACK_REFUSED_SEND_CARRIED_MESSAGE }, ...carry.blocks]
           : [{ type: 'text', text: FALLBACK_REFUSED_SEND_MESSAGE }],
+        ...(carry?.quoted
+          ? { quoted: carry.quoted.map(([start, end]) => [start + shift, end + shift] as const) }
+          : {}),
         ...(carry?.card ? { carriedCards: [carry.card] } : {}),
         ...(carry?.askers ? { carriedAskers: carry.askers } : {})
       },

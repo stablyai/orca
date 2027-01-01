@@ -96,7 +96,7 @@ async function switchRoom() {
   })
   const power = { on: true }
   const made = setup({
-    bots: { records: { assertEnabled() {}, enabled: () => power.on, list: () => [env.bot()] } },
+    bots: { records: Object.assign(env.bots, { assertEnabled() {}, enabled: () => power.on }) },
     parts: {
       host: { requireStore: () => ({ getSettings: () => ({}) }) },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} }
@@ -231,6 +231,23 @@ it('moves a room to the saved agent once its running turn ends, queued posts too
   await post('Back again.')
   await settle(3)
   expect(ran[3]).toBe('claude:claude-opus-4-6')
+})
+
+it('keeps a superseded model edit when the next save changes only effort', async () => {
+  const { env, groups, rig, save, post, settle } = await switchRoom()
+  await save(codex)
+  await post('Read the plan.')
+  await settle(0)
+  const model = await env.bots.update('scout', { launch: { model: 'gpt-5.3-codex' } })
+  const effort = await env.bots.update('scout', {
+    launch: { model: 'gpt-5.3-codex', options: { effort: 'high' } }
+  })
+  expect(await syncBotLaunchOptions(groups.runtime, 'scout', effort, model)).toBe('synced')
+  expect(await syncBotLaunchOptions(groups.runtime, 'scout', model, codex)).toBe('superseded')
+  expect(rig.store.getRecord(SEAT)?.options).toMatchObject({
+    model: 'gpt-5.3-codex',
+    effort: 'high'
+  })
 })
 
 it('lets a later room edit run after a stalled catalog stamp on clear', async () => {

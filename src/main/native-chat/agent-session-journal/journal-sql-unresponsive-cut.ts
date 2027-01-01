@@ -28,6 +28,7 @@ export type HostUnresponsiveCut = HostUsageLimitCut & {
    *  kept as one, is settled by the move's admission so it never runs twice. */
   refusedCarry?: {
     blocks: AgentJournalMessageItem['blocks']
+    quoted?: AgentJournalMessageItem['quoted']
     card?: AgentJournalCarriedCard
     /** Who asked it, unless the owner did: the turn that carries it acts for them. */
     askers?: AgentJournalMessageItem['carriedAskers']

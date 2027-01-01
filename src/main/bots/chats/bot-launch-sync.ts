@@ -7,9 +7,8 @@ import {
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomeSwitchKey, sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { botHomes } from '#shared/bots/chats/bot-home-of'
-import { botLaunchSeedOptions } from '#shared/bots/chats/bot-launch'
+import { pendingSeatEdits, clearSeatEdits } from './bot-seat-edits'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
-import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { LaunchOptionsStageTarget } from '../../runtime/agent-session/records/agent-session-record-options'
@@ -89,12 +88,8 @@ async function syncGroupSeats(
   onFailure?: () => void
 ): Promise<void> {
   const botId = committed.id
-  const next = botLaunchSeedOptions(committed.launch)
-  const previous = botLaunchSeedOptions(previousSetup?.launch)
-  // A seat of this agent missed the saves made while the bot was on another one.
-  const editedKeys = STRUCTURED_LAUNCH_SEED_OPTION_IDS.filter(
-    (key) => previousSetup?.agent !== committed.agent || previous?.[key] !== next?.[key]
-  )
+  const editedKeys = pendingSeatEdits(runtime.parts.bots.records, previousSetup, committed)
+  let failed = false
   if (editedKeys.length === 0) {
     return
   }
@@ -110,16 +105,24 @@ async function syncGroupSeats(
     await host.mutations.applyLaunchOptionsBatch(seatIds.slice(i, i + SEAT_BATCH), {
       provider: committed.agent,
       isCurrent: () => stillCurrent(runtime, botId, committed),
-      onFailure,
+      onFailure: () => {
+        failed = true
+        onFailure?.()
+      },
       options,
       editedKeys,
       ...(changedBy ? { changedBy } : {})
     })
   }
+  if (!stillCurrent(runtime, botId, committed)) {
+    return
+  }
+  if (!failed) {
+    clearSeatEdits(runtime.parts.bots.records, botId)
+  }
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   // A paused bot's queued post would fail for good if its queue looked now.
   if (
-    !stillCurrent(runtime, botId, committed) ||
     previousSetup?.agent === committed.agent ||
     bot?.paused ||
     !runtime.parts.bots.records.enabled()
