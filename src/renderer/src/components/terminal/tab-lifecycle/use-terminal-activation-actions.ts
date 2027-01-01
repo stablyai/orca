@@ -11,7 +11,7 @@ import type { TerminalBulkCloseController } from './use-terminal-bulk-close-acti
 export function useTerminalActivationActions(controller: TerminalBulkCloseController) {
   const { activeWorktreeId, setActiveBrowserTab, setActiveTab, setActiveTabType } = controller
   const handleActivateTab = useCallback(
-    (tabId: string) => {
+    (tabId: string, leafId?: string) => {
       const runtimeEnvironmentId = getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId)
       setActiveTab(tabId)
       setActiveTabType('terminal', activeWorktreeId)
@@ -22,7 +22,7 @@ export function useTerminalActivationActions(controller: TerminalBulkCloseContro
           tabId,
           environmentId: runtimeEnvironmentId,
           expectedCurrentLocalTabId: resolveWebSessionVisibleTabId(state, activeWorktreeId),
-          leafId: state.terminalLayoutsByTabId[tabId]?.activeLeafId ?? null
+          leafId: leafId ?? state.terminalLayoutsByTabId[tabId]?.activeLeafId ?? null
         })
       }
     },

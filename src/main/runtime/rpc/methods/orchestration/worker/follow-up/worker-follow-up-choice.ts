@@ -2,6 +2,11 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import {
+  chatStartedWithoutGitHub,
+  dispatchWithoutGitHub
+} from '../../../../../orchestration/workers/launch/worker-without-github-mark'
+import { keptRunningProviderRelayPid } from '../../../../../../provider-relay/provider-relay-launch-inventory'
 import { customAcpLaunchSpecFor } from '../../../../../../acp/launch/custom-acp-launch-registry'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -58,6 +63,7 @@ export type WorkerFollowUpPlacement = {
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
   retainedChat?: WorkerFollowUp['retainedChat']
+  assertReusable?: WorkerFollowUp['assertReusable']
 }
 
 export async function chooseWorkerFollowUpPlacement(
@@ -105,11 +111,14 @@ export async function chooseWorkerFollowUpPlacement(
     refuseUnsettledWorkerTerminalRelease(resource)
     const handle = resource.terminal_handle
     const retainedChat = { resourceId: found.id, ownerDispatchId: found.owner_dispatch_id, handle }
+    const assertReusable = () => refusePersonsRunningChat(db, handle, latest.id)
+    assertReusable()
     if (!released(resource) && wasOpen && chatTabOpen(db, resource)) {
       return {
         delivery: 'follow_up',
         worktreeId,
         terminal: handle,
+        assertReusable,
         ...(resource.ownership_state === 'owned' ? { retainedChat } : {})
       }
     }
@@ -118,6 +127,7 @@ export async function chooseWorkerFollowUpPlacement(
     return {
       delivery: 'reopened',
       worktreeId,
+      assertReusable,
       ...(chatAgent && (isTuiAgent(chatAgent) || customAcpLaunchSpecFor(chatAgent))
         ? { agent: chatAgent }
         : {}),
@@ -260,6 +270,26 @@ function releaseInProgress(resource: WorkerTerminalResourceRow): boolean {
 
 function released(resource: WorkerTerminalResourceRow): boolean {
   return resource.ownership_state === 'released' || resource.release_state === 'released'
+}
+
+/** Whatever its tab says: an agent that runs there may have the person's GitHub sign-in, which this work
+ *  must not use. After a restart nobody knows, and it is refused too. */
+function refusePersonsRunningChat(db: OrchestrationDb, handle: string, dispatchId: string): void {
+  const identity = resolveStructuredWorkerIdentity(handle, db)
+  const running = identity && structuredWorkerSession(identity)
+  if (
+    running?.kind === 'here' &&
+    dispatchWithoutGitHub(db, dispatchId) &&
+    (getStructuredAgentSessionHost()?.reads.agentRunning(running.sessionId) ||
+      keptRunningProviderRelayPid(running.sessionId) !== null) &&
+    !chatStartedWithoutGitHub(running.sessionId)
+  ) {
+    throw new OrchestrationError(
+      'worker_not_restartable',
+      `The chat of Dispatch ${dispatchId}'s worker runs on, maybe with the GitHub sign-in of a person who went on in it; start a new worker with worker-start, or send again once that chat is closed. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
 }
 
 function chatTabOpen(db: OrchestrationDb, resource: WorkerTerminalResourceRow): boolean {

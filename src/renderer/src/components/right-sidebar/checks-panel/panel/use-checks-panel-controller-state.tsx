@@ -85,13 +85,16 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const setComments = useCallback((next: SetStateAction<PRComment[]> | null | undefined) => {
     setCommentsRead((current) => {
       if (typeof next !== 'function') {
-        return { data: next, error: null }
+        return current.data === next && current.error === null
+          ? current
+          : { data: next, error: null }
       }
       const data = next(current.data ?? EMPTY_COMMENTS)
       return current.data == null && data.length === 0 ? current : { data, error: null }
     })
   }, [])
   const [commentsLoading, setCommentsLoading] = useState(false)
+  const commentsLoadingGenerationRef = useRef(0)
   const commentsRef = useRef<PRComment[]>([])
   const [commentsSelectionClearRequest, setCommentsSelectionClearRequest] =
     useState<PRCommentsListSelectionClearRequest | null>(null)
@@ -297,6 +300,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       setCommentsError,
       commentsLoading,
       setCommentsLoading,
+      commentsLoadingGenerationRef,
       commentsRef,
       commentsSelectionClearRequest,
       setCommentsSelectionClearRequest,
