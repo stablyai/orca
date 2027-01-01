@@ -1,6 +1,7 @@
 // Items In progress or Waiting that nothing in this store moves on, for the line a turn Orca starts
 // carries about one of them (`readStoppedItem`, which also asks after their workers and reminders).
 import type SyncDatabase from '../../sqlite/sync-database'
+import { WAITS_FOR_ITEM_SQL } from './bot-item-waits-for-item'
 import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-waiting-check-back'
 import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
 import { itemRecordOf } from './bot-items-rows'
@@ -43,7 +44,7 @@ export function readStoppedItems(
     .prepare(
       `WITH found AS MATERIALIZED (SELECT items.*, MAX(
            COALESCE((SELECT MAX(added_event) FROM item_links
-             WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation')), 0),
+             WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation', 'item')), 0),
            (SELECT id FROM item_events WHERE item_uid = items.uid AND (kind IN ('made', 'reassigned')
              OR (kind = 'status' AND json_extract(data, '$.from') NOT IN ('working', 'waiting')))
              ORDER BY id DESC LIMIT 1)
@@ -52,6 +53,7 @@ export function readStoppedItems(
            AND chat_id IN (SELECT value FROM json_each(?))
            AND (snoozed_until IS NULL OR snoozed_until <= ?)
            AND assignee_kind IS NOT 'owner'
+           AND NOT ${WAITS_FOR_ITEM_SQL}
            AND NOT EXISTS (SELECT 1 FROM bot_pr_watches
              WHERE item_uid = items.uid AND paused_reason IS NULL)
            AND NOT EXISTS (SELECT 1 FROM item_events WHERE id = items.wait_event
