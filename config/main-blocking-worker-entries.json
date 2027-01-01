@@ -44,6 +44,7 @@
   "src/main/bots/items/bot-item-waiting-ask-keep.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
   "src/main/bots/items/bot-item-waiting-check-back-sql.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
   "src/main/bots/items/bot-items-view-rows.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
+  "src/main/bots/items/bot-item-worker-runs.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
   "src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
   "src/main/native-chat/agent-session-journal/journal-sql-worker-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
   "src/main/browser/extensions/installation/browser-extension-manifest-worker-entry.ts": "Dedicated worker-thread entry; extension manifest parsing and message expansion stay off Electron main.",

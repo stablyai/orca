@@ -1,20 +1,28 @@
 // Non-comment Activity event and worker lines on mobile (status moves, edits, links, snoozes, workers).
-import { useCallback, useState } from 'react'
-import { Platform, Pressable, Text, View, type HostInstance } from 'react-native'
+import { useState } from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import {
+  botItemWorkerMs,
+  botItemWorkerStatus,
   botItemWorkerStopReason,
-  type BotItemActivityEntry
+  type BotItemActivityEntry,
+  type BotItemWorkerStatus
 } from '#shared/bots/items/bot-item-activity'
 import { botItemActorName } from '#shared/bots/items/bot-item-actor-name'
 import type { Bot } from '#shared/bot-types'
 import { linkedWaitsOnly } from '#shared/automations/item-wait-events'
 import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import { AgentStateDot } from '../../agents/presentation/AgentStateDot'
+import { useSharedNowSnapshot } from '../../hooks/use-now'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import type { AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
 import { fieldName, statusWord, str } from './bot-item-activity-words'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { styles as stylesSheet } from './mobile-bot-item-activity-styles'
@@ -159,60 +167,52 @@ export function MobileBotItemEventLine({
   }
 }
 
-export function MobileBotItemWorkerLine({
-  entry,
-  actor
-}: {
-  entry: Extract<BotItemActivityEntry, { kind: 'worker' }>
-  actor: string
-}): React.JSX.Element {
+type WorkerLink = Extract<BotItemActivityEntry, { kind: 'worker' }>['link']
+
+function workerStatusLabel(status: BotItemWorkerStatus, t: Translate): string {
+  switch (status) {
+    case 'working':
+      return t('bots.items.activity.workerStatus.working', 'In progress')
+    case 'completed':
+      return t('bots.items.activity.workerStatus.completed', 'Completed')
+    case 'failed':
+      return t('bots.items.activity.workerStatus.failed', 'Failed')
+    case 'stopped':
+      return t('bots.items.activity.workerStatus.stopped', 'Stopped')
+    case 'unknown':
+      return t('bots.items.activity.workerStatus.unknown', 'Status unknown')
+  }
+}
+
+const WORKER_DOTS = {
+  working: 'working',
+  completed: 'done',
+  failed: 'failed',
+  stopped: 'interrupted',
+  unknown: 'unverifiable'
+} as const satisfies Record<BotItemWorkerStatus, AgentDotState>
+
+export function MobileBotItemWorkerLine({ link }: { link: WorkerLink }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const name = entry.link.title ?? entry.link.ref
-  const title = <Text style={styles.actor}>{name}</Text>
-  const started =
-    entry.phase === 'started'
-      ? t(
-          'bots.items.activity.startedAfterActor',
-          `· ${t('bots.items.activity.workerStarted', 'Worker started:')}`,
-          { fallbackLng: false }
-        )
-      : null
-  const label = started === null ? undefined : `${actor} ${started} ${name}`
-  const setWebTitle = useCallback(
-    (node: HostInstance | null) => {
-      if (node instanceof HTMLElement && label !== undefined) {
-        node.title = label
-      }
-    },
-    [label]
-  )
-  if (started !== null) {
-    return (
-      <Text
-        numberOfLines={1}
-        accessibilityLabel={label}
-        ref={Platform.OS === 'web' ? setWebTitle : undefined}
-        style={styles.line}
-      >
-        <Text style={styles.actor}>{actor}</Text> {started} {title}
-      </Text>
-    )
-  }
-  const failed = entry.link.state === 'failed' || entry.link.state === 'stopped'
-  const reason = botItemWorkerStopReason(entry.link)
+  const status = botItemWorkerStatus(link)
+  const ms = useSharedNowSnapshot(1_000, (now) => botItemWorkerMs(link, now), status === 'working')
+  const label = workerStatusLabel(status, t)
+  const outcome = botItemWorkerStopReason(link) ?? link.report?.subject
   return (
     <View>
-      <Text style={styles.line}>
-        {failed
-          ? t('bots.items.activity.workerFailed', 'Worker stopped:')
-          : t('bots.items.activity.workerFinished', 'Worker finished:')}{' '}
-        {title}
-        {reason ? ` - ${reason}` : null}
+      <Text style={[styles.line, styles.actor]} numberOfLines={2}>
+        {link.title ?? link.ref}
       </Text>
-      {entry.link.report ? (
-        <Text style={styles.line} numberOfLines={2}>
-          {entry.link.report.subject}
+      <View style={styles.workerStatus}>
+        <AgentStateDot state={WORKER_DOTS[status]} decorative />
+        <Text style={styles.line}>
+          {ms === null ? label : `${label} · ${formatNativeChatDuration(ms / 1000, t)}`}
+        </Text>
+      </View>
+      {outcome ? (
+        <Text style={styles.line} numberOfLines={3}>
+          {outcome}
         </Text>
       ) : null}
     </View>

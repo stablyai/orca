@@ -60,6 +60,7 @@ const BOT_ITEMS_WRITE_OPS = [
   'link',
   'reassign',
   'linkStartedWorker',
+  'keepWorkerRuns',
   'usageLimitWait',
   'waitEnded',
   'waitingCheckBacks',

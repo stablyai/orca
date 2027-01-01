@@ -33669,10 +33669,7 @@
         "retry": "다시 시도",
         "discard": "버리기",
         "reopenedTo": "· 이 항목을 다시 열어 이동함 →",
-        "workerFailed": "워커 중지됨:",
-        "workerFinished": "워커 완료:",
         "anotherAgent": "다른 에이전트",
-        "workerStarted": "워커 시작됨:",
         "you": "나",
         "snoozed": "· {{when}}에 다시 알림 설정함",
         "snoozedBare": "· 다시 알림 설정함",
@@ -33687,9 +33684,15 @@
         "waitCancelled": "대기 {{name}}이(가) 취소됨",
         "openChat": "채팅 열기",
         "onPr": "PR #{{number}}",
-        "startedAfterActor": "시작함:",
         "reassignedFrom": "담당자를 {{from}}에서 다음으로 변경함:",
-        "reassignedTo": "담당자를 다음으로 변경함:"
+        "reassignedTo": "담당자를 다음으로 변경함:",
+        "workerStatus": {
+          "working": "진행 중",
+          "completed": "완료됨",
+          "failed": "실패",
+          "stopped": "중지됨",
+          "unknown": "상태 알 수 없음"
+        }
       },
       "cancel": {
         "confirmMany": "{{count}}개 취소",

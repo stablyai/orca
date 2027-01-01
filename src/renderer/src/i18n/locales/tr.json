@@ -32918,10 +32918,7 @@
         "retry": "Yeniden dene",
         "discard": "Vazgeç",
         "reopenedTo": "bunu yeniden açıp şuraya taşıdı",
-        "workerFailed": "Alt ajan durdu:",
-        "workerFinished": "Alt ajan bitirdi:",
         "anotherAgent": "Başka bir ajan",
-        "workerStarted": "Alt ajan başladı:",
         "snoozed": "şu zamana kadar erteledi: {{when}}",
         "snoozedBare": "bunu erteledi",
         "unsnoozed": "bunun ertelemesini kaldırdı",
@@ -32935,9 +32932,15 @@
         "waitCancelled": "{{name}} beklemesi iptal edildi",
         "openChat": "Sohbeti aç",
         "onPr": "PR #{{number}}",
-        "startedAfterActor": "başlattı:",
         "reassignedFrom": "{{from}} kullanıcısından şuraya yeniden atadı:",
-        "reassignedTo": "şuraya yeniden atadı:"
+        "reassignedTo": "şuraya yeniden atadı:",
+        "workerStatus": {
+          "working": "Sürüyor",
+          "completed": "Tamamlandı",
+          "failed": "Başarısız",
+          "stopped": "Durduruldu",
+          "unknown": "Durum bilinmiyor"
+        }
       },
       "ask": {
         "notSentYet": "henüz gönderilmedi",

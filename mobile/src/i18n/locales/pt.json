@@ -8788,9 +8788,6 @@
         "waitWokeOn": "A espera {{name}} foi acionada: {{event}}",
         "setWait": "definiu a espera {{name}}",
         "onPr": "no PR #{{number}}",
-        "workerStarted": "Worker iniciado:",
-        "workerFailed": "Worker interrompido:",
-        "workerFinished": "Worker concluído:",
         "noComments": "Nenhum comentário ainda.",
         "snoozed": "adiou isto até {{when}}",
         "snoozedBare": "adiou isto",
@@ -8801,12 +8798,18 @@
         "discard": "Descartar",
         "mayHaveArrived": "Pode ter chegado.",
         "replyingTo": "Respondendo a: {{question}}. Ir para a pergunta",
-        "startedAfterActor": "iniciou:",
         "answeredSummary": "{{summary}} · {{count}} perguntas",
         "expandAnsweredAsk": "Mostrar pergunta respondida: {{summary}}",
         "expandPreviousAsk": "Mostrar pergunta anterior: {{summary}}",
         "anotherAgent": "Outro agente",
-        "you": "Você"
+        "you": "Você",
+        "workerStatus": {
+          "working": "Em andamento",
+          "completed": "Concluído",
+          "failed": "Falhou",
+          "stopped": "Interrompido",
+          "unknown": "Status desconhecido"
+        }
       },
       "comment": {
         "offline": "{{host}} está offline. Seu comentário fica guardado; Comentar volta a funcionar quando ele voltar.",

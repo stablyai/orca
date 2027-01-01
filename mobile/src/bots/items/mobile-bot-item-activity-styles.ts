@@ -51,11 +51,11 @@ export const styles = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     paddingHorizontal: LIST_ROW_PADDING
   },
-  workerStart: { alignItems: 'center', paddingVertical: spacing.xs },
   // The glyph sits on the rows' text edge; its words start 8 after it.
   eventIcon: { width: 14, height: 20, alignItems: 'center', justifyContent: 'center' },
   eventBody: { flex: 1, minWidth: 0 },
   line: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
+  workerStatus: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   none: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.xs },
   actor: { fontWeight: '500', color: colors.textSecondary },
   inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

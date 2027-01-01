@@ -302,9 +302,6 @@
       "folderItems_other": "{{count}} items"
     },
     "items": {
-      "activity": {
-        "startedAfterActor": "started:"
-      },
       "chat": {
         "card": {
           "itemsAdded_one": "{{count}} item added",

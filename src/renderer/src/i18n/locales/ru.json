@@ -34262,10 +34262,7 @@
         "retry": "Повторить",
         "discard": "Отбросить",
         "reopenedTo": "открыл(а) снова в статусе",
-        "workerFailed": "Исполнитель остановлен:",
-        "workerFinished": "Исполнитель завершил работу:",
         "anotherAgent": "Другой агент",
-        "workerStarted": "Исполнитель запущен:",
         "you": "Вы",
         "snoozed": "отложил(а) до {{when}}",
         "snoozedBare": "отложил(а)",
@@ -34282,7 +34279,13 @@
         "onPr": "PR #{{number}}",
         "reassignedFrom": "· смена исполнителя: {{from}} →",
         "reassignedTo": "· новый исполнитель:",
-        "startedAfterActor": "· запущено:"
+        "workerStatus": {
+          "working": "В работе",
+          "completed": "Завершено",
+          "failed": "Ошибка",
+          "stopped": "Остановлено",
+          "unknown": "Состояние неизвестно"
+        }
       },
       "cancel": {
         "confirmMany": "Отменить: {{count}}",

@@ -34074,15 +34074,12 @@
         "retry": "Réessayer",
         "discard": "Abandonner",
         "reopenedTo": "· réouverture de cet élément au statut",
-        "workerFailed": "Worker arrêté :",
-        "workerFinished": "Worker terminé :",
         "you": "Vous",
         "snoozed": "· report de cet élément · reprise prévue : {{when}}",
         "snoozedBare": "· report de cet élément",
         "unsnoozed": "· fin du report de cet élément",
         "snoozeEnded": "Fin anticipée du report",
         "anotherAgent": "Un autre agent",
-        "workerStarted": "Worker démarré :",
         "waitingOn": "Motif de l’attente",
         "setWait": "a défini l’attente {{name}}",
         "waitWokeOn": "L’attente {{name}} s’est réveillée : {{event}}",
@@ -34092,9 +34089,15 @@
         "waitCancelled": "L’attente {{name}} a été annulée",
         "openChat": "Ouvrir le chat",
         "onPr": "sur la PR #{{number}}",
-        "startedAfterActor": "a démarré :",
         "reassignedFrom": "a réattribué ceci de {{from}} à",
-        "reassignedTo": "a réattribué ceci à"
+        "reassignedTo": "a réattribué ceci à",
+        "workerStatus": {
+          "working": "En cours",
+          "completed": "Terminé",
+          "failed": "Échec",
+          "stopped": "Arrêté",
+          "unknown": "État inconnu"
+        }
       },
       "cancel": {
         "confirmMany": "Annuler {{count}}",

@@ -7993,10 +7993,6 @@
         "waitWokeOn": "Wait {{name}} woke when {{event}}",
         "setWait": "set wait {{name}}",
         "onPr": "on PR #{{number}}",
-        "workerStarted": "Worker started:",
-        "startedAfterActor": "started:",
-        "workerFailed": "Worker stopped:",
-        "workerFinished": "Worker finished:",
         "noComments": "No comments yet.",
         "answeredSummary": "{{summary}} · {{count}} questions",
         "expandAnsweredAsk": "Show answered question: {{summary}}",
@@ -8011,7 +8007,14 @@
         "mayHaveArrived": "May have arrived.",
         "replyingTo": "Replying to: {{question}}. Go to the question",
         "you": "You",
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "workerStatus": {
+          "working": "In progress",
+          "completed": "Completed",
+          "failed": "Failed",
+          "stopped": "Stopped",
+          "unknown": "Status unknown"
+        }
       },
       "comment": {
         "offline": "{{host}} is offline. Your comment is kept; Comment works again when it’s back.",

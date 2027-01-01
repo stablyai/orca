@@ -34311,10 +34311,7 @@
         "retry": "Reintentar",
         "discard": "Descartar",
         "reopenedTo": "· Elemento reabierto con estado",
-        "workerFailed": "Trabajador detenido:",
-        "workerFinished": "Trabajador finalizado:",
         "anotherAgent": "Otro agente",
-        "workerStarted": "Trabajador iniciado:",
         "you": "Tú",
         "snoozed": "· Pospuesto hasta {{when}}",
         "snoozedBare": "· Pospuesto",
@@ -34329,9 +34326,15 @@
         "waitCancelled": "La espera {{name}} se canceló",
         "openChat": "Abrir chat",
         "onPr": "en el PR #{{number}}",
-        "startedAfterActor": "inició:",
         "reassignedFrom": "· Reasignado de {{from}} a",
-        "reassignedTo": "· Reasignado a"
+        "reassignedTo": "· Reasignado a",
+        "workerStatus": {
+          "working": "En curso",
+          "completed": "Completado",
+          "failed": "Falló",
+          "stopped": "Detenido",
+          "unknown": "Estado desconocido"
+        }
       },
       "cancel": {
         "confirmMany": "Cancelar {{count}}",

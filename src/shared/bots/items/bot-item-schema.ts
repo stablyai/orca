@@ -94,6 +94,7 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       hostEnvironmentId: salvagedOptional('hostEnvironmentId', z.string().min(1)),
       startedAt: z.number().nullable(),
       settledAt: z.number().nullable(),
+      earlierRunsMs: salvagedOptional('earlierRunsMs', z.number()),
       report: z.looseObject({ subject: z.string(), body: z.string().nullable() }).nullable(),
       reason: salvagedOptional('reason', z.string().nullable()),
       pr: prSchema.nullable().catch(null)

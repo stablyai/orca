@@ -27,6 +27,11 @@ export type BotItemWorkerLinksDeps = {
   /** An item's links as the wire shows them, which name a write's new links. */
   linksOf: (item: BotItemRecord) => Promise<readonly BotItemLinkView[] | undefined>
   sendOwedMail: () => Promise<void>
+  /** Keeps how these linked workers ended, each read at a Dispatch on its chain. */
+  keepEnded: (
+    store: BotItemsRemote,
+    workers: readonly { ref: string; dispatchId: string }[]
+  ) => Promise<void>
   /** These items changed; their bots' panels re-read. */
   changed: (store: BotItemsRemote, uids: readonly string[], itemWritten: boolean) => Promise<void>
   warn: (error: unknown) => void
@@ -81,6 +86,16 @@ export class BotItemWorkerLinks {
       store.remote,
       [...touched, ...linked.map((link) => link.itemUid)],
       touched.length > 0
+    )
+    // By linked Dispatch, as a chain changed at two steps is one worker; its read finds the newest.
+    const changed = new Map(
+      ids.flatMap((id) =>
+        lineageOf(id).flatMap((ref) => (linkedRefs.has(ref) ? [[ref, id] as const] : []))
+      )
+    )
+    await this.deps.keepEnded(
+      store.remote,
+      [...changed].map(([ref, dispatchId]) => ({ ref, dispatchId }))
     )
   }
 

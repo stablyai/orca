@@ -33320,9 +33320,6 @@
         "retry": "重试",
         "discard": "放弃",
         "reopenedTo": "重新打开了此事项，移至",
-        "workerFailed": "工作者已停止：",
-        "workerFinished": "工作者已完成：",
-        "workerStarted": "工作者已启动：",
         "you": "你",
         "snoozed": "将此事项暂缓至 {{when}}",
         "snoozedBare": "暂缓了此事项",
@@ -33338,9 +33335,15 @@
         "waitCancelled": "等待 {{name}} 已取消",
         "openChat": "打开聊天",
         "onPr": "PR #{{number}}",
-        "startedAfterActor": "启动了：",
         "reassignedFrom": "将负责人从 {{from}} 改为",
-        "reassignedTo": "将负责人改为"
+        "reassignedTo": "将负责人改为",
+        "workerStatus": {
+          "working": "进行中",
+          "completed": "已完成",
+          "failed": "失败",
+          "stopped": "已停止",
+          "unknown": "状态未知"
+        }
       },
       "cancel": {
         "confirmMany": "取消 {{count}} 项",

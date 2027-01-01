@@ -9108,9 +9108,6 @@
         "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
         "setWait": "대기 {{name}}을(를) 설정함",
         "onPr": "PR #{{number}}",
-        "workerStarted": "워커 시작됨:",
-        "workerFailed": "워커 중지됨:",
-        "workerFinished": "워커 완료:",
         "noComments": "아직 댓글이 없습니다.",
         "snoozed": "· {{when}}에 다시 알림 설정함",
         "snoozedBare": "· 다시 알림 설정함",
@@ -9121,12 +9118,18 @@
         "discard": "버리기",
         "mayHaveArrived": "전달되었을 수 있습니다.",
         "replyingTo": "답장 대상: {{question}}. 질문으로 이동",
-        "startedAfterActor": "시작함:",
         "answeredSummary": "{{summary}} · 질문 {{count}}개",
         "expandAnsweredAsk": "답변한 질문 표시: {{summary}}",
         "expandPreviousAsk": "이전 질문 표시: {{summary}}",
         "anotherAgent": "다른 에이전트",
-        "you": "나"
+        "you": "나",
+        "workerStatus": {
+          "working": "진행 중",
+          "completed": "완료됨",
+          "failed": "실패",
+          "stopped": "중지됨",
+          "unknown": "상태 알 수 없음"
+        }
       },
       "comment": {
         "offline": "{{host}}이(가) 오프라인입니다. 작성한 댓글은 유지되며, 다시 연결되면 댓글을 남길 수 있습니다.",

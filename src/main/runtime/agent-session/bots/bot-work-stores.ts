@@ -58,7 +58,14 @@ export class BotWorkStores {
           prs: [],
           automations: []
         })
-        return holds.verified ? new Set(holds.dispatches) : ('unverified' as const)
+        if (!holds.verified) {
+          return 'unverified' as const
+        }
+        if (holds.dispatches.length === 0) {
+          // Retired next: a failed keep reads as unverified, so the records stay for another pass.
+          await this.botItems.keepRetiringWorkers(store, dispatchIds)
+        }
+        return new Set(holds.dispatches)
       } catch {
         return 'unverified' as const
       }

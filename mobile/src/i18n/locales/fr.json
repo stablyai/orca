@@ -8788,9 +8788,6 @@
         "waitWokeOn": "L’attente {{name}} s’est réveillée : {{event}}",
         "setWait": "a défini l’attente {{name}}",
         "onPr": "sur la PR #{{number}}",
-        "workerStarted": "Worker démarré :",
-        "workerFailed": "Worker arrêté :",
-        "workerFinished": "Worker terminé :",
         "noComments": "Aucun commentaire pour le moment.",
         "snoozed": "· report de cet élément · reprise prévue : {{when}}",
         "snoozedBare": "· report de cet élément",
@@ -8801,12 +8798,18 @@
         "discard": "Abandonner",
         "mayHaveArrived": "Peut-être reçu.",
         "replyingTo": "Réponse à : {{question}}. Aller à la question",
-        "startedAfterActor": "a démarré :",
         "answeredSummary": "{{summary}} · {{count}} questions",
         "expandAnsweredAsk": "Afficher la question répondue : {{summary}}",
         "expandPreviousAsk": "Afficher la question précédente : {{summary}}",
         "anotherAgent": "Un autre agent",
-        "you": "Vous"
+        "you": "Vous",
+        "workerStatus": {
+          "working": "En cours",
+          "completed": "Terminé",
+          "failed": "Échec",
+          "stopped": "Arrêté",
+          "unknown": "État inconnu"
+        }
       },
       "comment": {
         "offline": "{{host}} est hors ligne. Votre commentaire est conservé ; Commenter fonctionnera de nouveau à son retour.",

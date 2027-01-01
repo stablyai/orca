@@ -17,6 +17,7 @@ import {
   type OwnerShowBotItemOptions
 } from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
+import { readEndedWorkerRuns } from './bot-item-ended-workers'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
 import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
@@ -95,6 +96,7 @@ export class BotItemsHost {
       starterBotId: (dispatchId) => dispatchStarterBotId(db(), dispatchId, deps.bots()),
       linksOf: async (item) => (await this.views([item]))[0]?.links,
       sendOwedMail: () => this.sendOwedMail(),
+      keepEnded: (store, workers) => this.keepEndedWorkers(store, workers),
       changed: (store, uids, itemWritten) => this.changedItems(store, uids, itemWritten),
       warn
     })
@@ -388,6 +390,27 @@ export class BotItemsHost {
   /** A write to any Dispatch's rows (the database's notice), or a paired server's verdict on one. */
   workersWritten(dispatchIds: readonly string[] = [], deleted = false): void {
     this.join.workersWritten(dispatchIds, deleted)
+  }
+
+  /** Before orchestration retires these Dispatches: how the linked ones ended stays with their items. */
+  async keepRetiringWorkers(store: BotItemsRemote, dispatchIds: readonly string[]): Promise<void> {
+    const links = await store.linksTo('dispatch', dispatchIds)
+    const refs = [...new Set(links.map((link) => link.ref))]
+    await this.keepEndedWorkers(
+      store,
+      refs.map((ref) => ({ ref, dispatchId: ref }))
+    )
+  }
+
+  private async keepEndedWorkers(
+    store: BotItemsRemote,
+    workers: readonly { ref: string; dispatchId: string }[]
+  ): Promise<void> {
+    const db = this.deps.workRuntime.parts.orchestration.getOrchestrationDb()
+    const runs = await readEndedWorkerRuns(this.join, db, workers)
+    if (runs.length > 0) {
+      await store.keepWorkerRuns(runs)
+    }
   }
 
   /** A Dispatch row changed: a start for an item is linked, and linked items re-read. */

@@ -21,6 +21,7 @@ import type { IssueInfo, PRInfo } from '#shared/github/pull-requests/pull-reques
 import type { BotItemLinkRecord } from './bot-items-schema'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import type { workspaceReader, BotWorkRuntime } from '../work/bot-work-runtime'
+import { keptWorkerLink, msBeforeRun, type BotItemWorkerRun } from './bot-item-kept-worker'
 import { LinkedWorkerStates } from './bot-items-linked-worker-states'
 import {
   OwnerDetailWork,
@@ -208,17 +209,23 @@ export class BotItemLinkJoin {
   linkView(
     link: BotItemLinkRecord,
     read: WorkerRead | undefined,
-    automationsById?: AutomationsById
+    automationsById?: AutomationsById,
+    /** How its worker last ended, once its own record is gone. */
+    kept?: BotItemWorkerRun
   ): BotItemLinkView {
     switch (link.kind) {
       case 'dispatch': {
         const worker = read?.worker ?? null
         const state = read ? workerState(worker) : 'unknown'
+        if (state === 'missing' && kept) {
+          return keptWorkerLink(link.ref, kept)
+        }
+        const earlierRunsMs = worker ? msBeforeRun(kept, worker.dispatchId) : 0
         return {
           kind: 'dispatch',
           ref: link.ref,
           latest: worker && worker.dispatchId !== link.ref ? worker.dispatchId : null,
-          title: worker?.title ?? null,
+          title: worker?.title ?? kept?.title ?? null,
           state,
           ...(state === 'working' && worker?.turnEnded ? { idle: true as const } : {}),
           ...(worker?.agent ? { agent: worker.agent } : {}),
@@ -232,6 +239,7 @@ export class BotItemLinkJoin {
             : {}),
           startedAt: worker?.startedAt ?? null,
           settledAt: worker?.settledAt ?? null,
+          ...(earlierRunsMs > 0 ? { earlierRunsMs } : {}),
           report: read?.report ?? null,
           reason: read?.reason ?? null,
           pr: read?.pr ?? null

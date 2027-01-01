@@ -33710,10 +33710,7 @@
         "retry": "再試行",
         "discard": "破棄",
         "reopenedTo": "がこれを再オープンし、ステータスを次に変更しました:",
-        "workerFailed": "ワーカーが停止しました:",
-        "workerFinished": "ワーカーが完了しました:",
         "anotherAgent": "別の Agent",
-        "workerStarted": "ワーカーが起動しました:",
         "you": "あなた",
         "snoozed": "がこれを {{when}} までスヌーズしました",
         "snoozedBare": "がこれをスヌーズしました",
@@ -33728,9 +33725,15 @@
         "waitCancelled": "待機 {{name}} はキャンセルされました",
         "openChat": "チャットを開く",
         "onPr": "PR #{{number}}",
-        "startedAfterActor": "がワーカーを起動しました：",
         "reassignedFrom": "が担当者を変更 — {{from}} →",
-        "reassignedTo": "が担当者を変更 — 新しい担当者:"
+        "reassignedTo": "が担当者を変更 — 新しい担当者:",
+        "workerStatus": {
+          "working": "進行中",
+          "completed": "完了",
+          "failed": "失敗",
+          "stopped": "停止",
+          "unknown": "状態不明"
+        }
       },
       "cancel": {
         "confirmMany": "{{count}} 件をキャンセル",

@@ -33454,10 +33454,7 @@
         "retry": "重試",
         "discard": "放棄",
         "reopenedTo": "重新開啟了這個項目，移到",
-        "workerFailed": "工作者已停止：",
-        "workerFinished": "工作者已完成：",
         "anotherAgent": "另一個代理程式",
-        "workerStarted": "工作者已開始：",
         "you": "你",
         "snoozed": "將這個項目延後到 {{when}}",
         "snoozedBare": "延後了這個項目",
@@ -33472,9 +33469,15 @@
         "waitCancelled": "等待 {{name}} 已取消",
         "openChat": "開啟聊天",
         "onPr": "PR #{{number}}",
-        "startedAfterActor": "啟動了：",
         "reassignedFrom": "將這個項目從 {{from}} 重新指派給",
-        "reassignedTo": "將這個項目重新指派給"
+        "reassignedTo": "將這個項目重新指派給",
+        "workerStatus": {
+          "working": "進行中",
+          "completed": "已完成",
+          "failed": "失敗",
+          "stopped": "已停止",
+          "unknown": "狀態未知"
+        }
       },
       "cancel": {
         "confirmMany": "取消 {{count}} 個",

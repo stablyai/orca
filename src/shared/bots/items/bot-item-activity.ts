@@ -1,5 +1,5 @@
-// An item's Activity in time order: its own events, plus each linked worker's start and finish read
-// from the worker's own record (never stored on the item). A worker's link event is its start.
+// An item's Activity in time order: its own events, plus one row per linked worker, at its start, which
+// says how it is doing now. A worker's link event is that row.
 // A Needs you question and its status move come in one write: the comment carries both.
 // The owner's reply quotes the question line it answers (bot-item-question-answers.ts); the move the
 // first one caused (`cause: 'answer'`) is not shown while the question is loaded. Answers recorded by
@@ -42,7 +42,25 @@ export type BotItemActivityEntry =
        *  so the card shows only these, quoting no question. */
       beside?: string
     }
-  | { kind: 'worker'; key: string; at: number; phase: 'started' | 'finished'; link: DispatchLink }
+  | { kind: 'worker'; key: string; at: number; link: DispatchLink }
+
+/** What a worker's row says. Unreadable or no longer on record reads as unknown, never as running. */
+export type BotItemWorkerStatus = 'working' | 'completed' | 'failed' | 'stopped' | 'unknown'
+
+export const botItemWorkerStatus = ({ state }: Pick<DispatchLink, 'state'>): BotItemWorkerStatus =>
+  state === 'missing' ? 'unknown' : state
+
+/** How long a worker has worked at `now`, or took in all; null when its record can't say. */
+export function botItemWorkerMs(
+  link: Pick<DispatchLink, 'state' | 'startedAt' | 'settledAt' | 'earlierRunsMs'>,
+  now: number
+): number | null {
+  const status = botItemWorkerStatus(link)
+  const end = status === 'working' ? now : status === 'unknown' ? null : link.settledAt
+  return link.startedAt === null || end === null
+    ? null
+    : (link.earlierRunsMs ?? 0) + Math.max(0, end - link.startedAt)
+}
 
 /** Why a worker stopped without a report, worded as the chat's worker strip words it. */
 export function botItemWorkerStopReason(link: DispatchLink): string | null {
@@ -187,6 +205,12 @@ function eventEntries(
   return entries
 }
 
+function linkedAt(events: readonly BotItemEvent[], ref: string): number | undefined {
+  return events.find(
+    ({ data }) => Array.isArray(data.links) && data.links.includes(`dispatch:${ref}`)
+  )?.at
+}
+
 export function botItemActivity(
   item: Pick<BotItem, 'links' | 'question' | 'status' | 'waitingAsk'>,
   events: readonly BotItemEvent[]
@@ -196,24 +220,9 @@ export function botItemActivity(
     if (link.kind !== 'dispatch') {
       continue
     }
-    if (link.startedAt !== null) {
-      entries.push({
-        kind: 'worker',
-        key: `${link.ref}:started`,
-        at: link.startedAt,
-        phase: 'started',
-        link
-      })
-    }
-    if (link.settledAt !== null) {
-      entries.push({
-        kind: 'worker',
-        key: `${link.ref}:finished`,
-        at: link.settledAt,
-        phase: 'finished',
-        link
-      })
-    }
+    // With no start on record it stands where it was linked, or first when that isn't loaded.
+    const at = link.startedAt ?? linkedAt(events, link.ref) ?? events[0]?.at ?? 0
+    entries.push({ kind: 'worker', key: `${link.ref}:worker`, at, link })
   }
   return entries.sort((a, b) => a.at - b.at)
 }

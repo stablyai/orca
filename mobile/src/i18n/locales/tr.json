@@ -8954,21 +8954,24 @@
         "waitWokeOn": "{{name}} beklemesi uyandı: {{event}}",
         "setWait": "{{name}} beklemesini ayarladı",
         "onPr": "PR #{{number}}",
-        "workerStarted": "Alt ajan başladı:",
-        "workerFailed": "Alt ajan durdu:",
-        "workerFinished": "Alt ajan bitirdi:",
         "noComments": "Henüz yorum yok.",
         "snoozed": "şu zamana kadar erteledi: {{when}}",
         "snoozedBare": "bunu erteledi",
         "unsnoozed": "bunun ertelemesini kaldırdı",
         "snoozeEnded": "Erteleme süresi dolmadan geri getirildi",
         "replyingTo": "Yanıtlanan soru: {{question}}. Soruya git",
-        "startedAfterActor": "başlattı:",
         "answeredSummary": "{{summary}} · {{count}} soru",
         "expandAnsweredAsk": "Yanıtlanan soruyu göster: {{summary}}",
         "expandPreviousAsk": "Önceki soruyu göster: {{summary}}",
         "anotherAgent": "Başka bir ajan",
-        "you": "Siz"
+        "you": "Siz",
+        "workerStatus": {
+          "working": "Sürüyor",
+          "completed": "Tamamlandı",
+          "failed": "Başarısız",
+          "stopped": "Durduruldu",
+          "unknown": "Durum bilinmiyor"
+        }
       },
       "comment": {
         "replyingTo": "Yanıtlanan:",

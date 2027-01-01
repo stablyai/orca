@@ -8557,9 +8557,6 @@
         "waitWokeOn": "等待 {{name}} 已喚醒：{{event}}",
         "setWait": "設定了等待 {{name}}",
         "onPr": "PR #{{number}}",
-        "workerStarted": "工作者已開始：",
-        "workerFailed": "工作者已停止：",
-        "workerFinished": "工作者已完成：",
         "noComments": "還沒有留言。",
         "snoozed": "將這個項目延後到 {{when}}",
         "snoozedBare": "延後了這個項目",
@@ -8570,12 +8567,18 @@
         "discard": "放棄",
         "mayHaveArrived": "可能已送達。",
         "replyingTo": "回覆：{{question}}。前往該問題",
-        "startedAfterActor": "啟動了：",
         "answeredSummary": "{{summary}} · {{count}} 個問題",
         "expandAnsweredAsk": "顯示已回答的問題：{{summary}}",
         "expandPreviousAsk": "顯示先前的問題：{{summary}}",
         "anotherAgent": "另一個代理程式",
-        "you": "你"
+        "you": "你",
+        "workerStatus": {
+          "working": "進行中",
+          "completed": "已完成",
+          "failed": "失敗",
+          "stopped": "已停止",
+          "unknown": "狀態未知"
+        }
       },
       "comment": {
         "offline": "{{host}} 已離線。你的留言會保留，恢復連線後即可再次留言。",

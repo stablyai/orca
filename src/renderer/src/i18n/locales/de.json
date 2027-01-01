@@ -33412,10 +33412,7 @@
         "retry": "Erneut versuchen",
         "discard": "Verwerfen",
         "reopenedTo": "· Wieder geöffnet, Status",
-        "workerFailed": "Worker gestoppt:",
-        "workerFinished": "Worker beendet:",
         "anotherAgent": "Ein anderer Agent",
-        "workerStarted": "Worker gestartet:",
         "you": "Du",
         "snoozed": "· Zurückgestellt bis {{when}}",
         "snoozedBare": "· Zurückgestellt",
@@ -33430,9 +33427,15 @@
         "waitCancelled": "Warten {{name}} wurde abgebrochen",
         "openChat": "Chat öffnen",
         "onPr": "auf PR #{{number}}",
-        "startedAfterActor": "hat gestartet:",
         "reassignedFrom": "hat dies von {{from}} neu zugewiesen an",
-        "reassignedTo": "hat dies neu zugewiesen an"
+        "reassignedTo": "hat dies neu zugewiesen an",
+        "workerStatus": {
+          "working": "In Arbeit",
+          "completed": "Abgeschlossen",
+          "failed": "Fehlgeschlagen",
+          "stopped": "Gestoppt",
+          "unknown": "Status unbekannt"
+        }
       },
       "cancel": {
         "confirmMany": "{{count}} abbrechen",

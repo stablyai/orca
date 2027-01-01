@@ -35242,11 +35242,7 @@
         "retry": "Retry",
         "discard": "Discard",
         "reopenedTo": "reopened this to",
-        "workerFailed": "Worker stopped:",
-        "workerFinished": "Worker finished:",
         "anotherAgent": "Another agent",
-        "workerStarted": "Worker started:",
-        "startedAfterActor": "started:",
         "you": "You",
         "snoozed": "snoozed this until {{when}}",
         "snoozedBare": "snoozed this",
@@ -35262,7 +35258,14 @@
         "openChat": "Open chat",
         "onPr": "on PR #{{number}}",
         "reassignedFrom": "reassigned this from {{from}} to",
-        "reassignedTo": "reassigned this to"
+        "reassignedTo": "reassigned this to",
+        "workerStatus": {
+          "working": "In progress",
+          "completed": "Completed",
+          "failed": "Failed",
+          "stopped": "Stopped",
+          "unknown": "Status unknown"
+        }
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",

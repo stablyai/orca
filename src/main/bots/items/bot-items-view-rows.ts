@@ -30,10 +30,14 @@ import {
 } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
+import type { BotItemWorkerRun } from './bot-item-kept-worker'
+import { readItemWorkerRuns } from './bot-item-worker-runs'
 
 export type BotItemViewRows = {
   items: BotItemRecord[]
   links: Record<string, BotItemLinkRecord[]>
+  /** By linked Dispatch: how its worker last ended, where that was kept. */
+  workerRuns?: Record<string, BotItemWorkerRun>
   questions: Record<string, BotItemEventRecord>
   /** Multi-question Needs you items where an earlier owner comment already answered at least one line. */
   partiallyAnsweredQuestions?: Record<string, boolean>
@@ -104,6 +108,12 @@ export function readBotItemViewRows(
       }
     }
   }
+  const workerRuns = readItemWorkerRuns(
+    db,
+    Object.values(links)
+      .flat()
+      .flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
+  )
   const questions: Record<string, BotItemEventRecord> = {}
   const waits: Record<string, BotItemEventRecord> = {}
   const questionIds = new Set(items.flatMap((item) => item.questionEvent ?? []))
@@ -163,6 +173,7 @@ export function readBotItemViewRows(
   return {
     items,
     links,
+    workerRuns,
     questions,
     partiallyAnsweredQuestions,
     waits,

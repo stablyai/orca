@@ -57,6 +57,8 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   prWatchMarkTerminal: 'neutral',
   prWatchSync: 'neutral',
   prWatchForgetBot: 'neutral',
+  // Not `write`: retirement keeps runs as it checks holds, and a bump would make it check again.
+  keepWorkerRuns: 'neutral',
   // Writes that never insert rows into item_links
   set: 'write',
   comment: 'write',

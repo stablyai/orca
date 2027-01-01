@@ -34005,16 +34005,19 @@
         "retry": "Tentar de novo",
         "discard": "Descartar",
         "reopenedTo": "reabriu isto em",
-        "workerFailed": "Worker parou:",
-        "workerFinished": "Worker concluiu:",
-        "workerStarted": "Worker iniciou:",
         "snoozed": "adiou isto até {{when}}",
         "snoozedBare": "adiou isto",
         "unsnoozed": "removeu o adiamento disto",
         "snoozeEnded": "Voltou do adiamento antes da hora",
-        "startedAfterActor": "iniciou:",
         "reassignedFrom": "reatribuiu isto de {{from}} para",
-        "reassignedTo": "reatribuiu isto para"
+        "reassignedTo": "reatribuiu isto para",
+        "workerStatus": {
+          "working": "Em andamento",
+          "completed": "Concluído",
+          "failed": "Falhou",
+          "stopped": "Interrompido",
+          "unknown": "Status desconhecido"
+        }
       },
       "ask": {
         "notSentYet": "ainda não enviado",

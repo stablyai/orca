@@ -8464,9 +8464,6 @@
         "waitWokeOn": "等待 {{name}} 已唤醒：{{event}}",
         "setWait": "设置了等待 {{name}}",
         "onPr": "PR #{{number}}",
-        "workerStarted": "工作者已启动：",
-        "workerFailed": "工作者已停止：",
-        "workerFinished": "工作者已完成：",
         "noComments": "还没有评论",
         "snoozed": "将此事项暂缓至 {{when}}",
         "snoozedBare": "暂缓了此事项",
@@ -8477,12 +8474,18 @@
         "discard": "放弃",
         "mayHaveArrived": "可能已送达",
         "replyingTo": "回复：{{question}}。转到该问题",
-        "startedAfterActor": "启动了：",
         "answeredSummary": "{{summary}} · {{count}} 个问题",
         "expandAnsweredAsk": "显示已回答的问题：{{summary}}",
         "expandPreviousAsk": "显示上一个问题：{{summary}}",
         "anotherAgent": "另一个智能体",
-        "you": "你"
+        "you": "你",
+        "workerStatus": {
+          "working": "进行中",
+          "completed": "已完成",
+          "failed": "失败",
+          "stopped": "已停止",
+          "unknown": "状态未知"
+        }
       },
       "comment": {
         "offline": "{{host}} 已离线。你的评论已保留，它恢复连接后即可再次评论",
