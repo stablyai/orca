@@ -169,10 +169,7 @@ export function OpenInMenuEditor({
     const application = createPresetOpenInApplication(preset)
     // Why: an edited row can still hold the preset id, and rows are matched by id.
     const isIdTaken = findOpenInApplication(draft, application) !== undefined
-    applyDraft([
-      ...draft,
-      isIdTaken ? { ...application, id: `${preset.id}:${createBrowserUuid()}` } : application
-    ])
+    applyDraft([...draft, isIdTaken ? { ...application, id: createBrowserUuid() } : application])
   }
 
   const addCustomApp = (): void => {

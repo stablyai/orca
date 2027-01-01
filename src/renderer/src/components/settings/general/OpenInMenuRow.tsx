@@ -30,8 +30,7 @@ export function OpenInMenuRow({
   const t = useTranslate()
   const [attempted, setAttempted] = useState(false)
   const preset = getOpenInAppPreset(application)
-  const isPreset =
-    preset !== null && (application.id === preset.id || application.id.startsWith(`${preset.id}:`))
+  const isPreset = preset !== null && application.id === preset.id
 
   const missingField = !application.label.trim()
     ? 'label'
