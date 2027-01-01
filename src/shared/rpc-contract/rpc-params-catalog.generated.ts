@@ -167,6 +167,7 @@ import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-para
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
 import { CustomAcpAgentLaunch } from './agent-launch/custom-acp-agent-launch-params'
 import { CustomCliAgentLaunch } from './agent-launch/custom-cli-agent-launch-params'
+import { AgentPromptListPendingParams, AgentPromptRespondParams } from './agent-prompt-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
@@ -1472,6 +1473,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentHooks.getClaudeSideloadPolicy': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
   'agentHooks.status': null,
+  'agentPrompt.listPending': AgentPromptListPendingParams,
+  'agentPrompt.respond': AgentPromptRespondParams,
   'agentSession.accountUsage': OptionsParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.adoptCodexThreadNames': AdoptCodexThreadNamesParams,

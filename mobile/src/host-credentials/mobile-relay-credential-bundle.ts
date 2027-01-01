@@ -80,6 +80,8 @@ export const MobileRelayCredentialBundleSchema = z
 
 export type MobileRelayCredentialBundle = z.infer<typeof MobileRelayCredentialBundleSchema>
 
+const RELAY_BUNDLE_KEYCHAIN_OPTIONS = { accessibility: 'after-first-unlock' } as const
+
 function credentialKey(hostId: string): string {
   return `orca.mobile-relay.credentials.${hostId}`
 }
@@ -143,7 +145,11 @@ async function readMobileRelayCredentialBundleUncached(
   const revisionBefore = getHostCredentialWriteRevision(hostId)
   const generationBefore = currentCacheGeneration(hostId)
   const epochBefore = globalBundleCacheEpoch
-  const raw = await readPairingKeychainItem(credentialKey(hostId))
+  const raw = await readPairingKeychainItem(
+    credentialKey(hostId),
+    undefined,
+    RELAY_BUNDLE_KEYCHAIN_OPTIONS
+  )
   let parsed: MobileRelayCredentialBundle | null = null
   if (raw !== null) {
     try {
@@ -195,7 +201,11 @@ export async function writeMobileRelayCredentialBundle(
     markHostCredentialWrite(validated.hostId)
     invalidateHostBundleCache(validated.hostId)
     try {
-      await writePairingKeychainItem(credentialKey(validated.hostId), JSON.stringify(validated))
+      await writePairingKeychainItem(
+        credentialKey(validated.hostId),
+        JSON.stringify(validated),
+        RELAY_BUNDLE_KEYCHAIN_OPTIONS
+      )
       bundleCache.set(validated.hostId, validated)
     } catch (error) {
       // A partially committed Keychain write (e.g. SecureStore succeeded before generation commit failed)
@@ -224,7 +234,11 @@ export async function scrubMobileRelayBundleDeviceToken(
     markHostCredentialWrite(hostId)
     invalidateHostBundleCache(hostId)
     try {
-      await writePairingKeychainItem(credentialKey(hostId), JSON.stringify(updated))
+      await writePairingKeychainItem(
+        credentialKey(hostId),
+        JSON.stringify(updated),
+        RELAY_BUNDLE_KEYCHAIN_OPTIONS
+      )
       bundleCache.set(hostId, updated)
     } catch (error) {
       invalidateHostBundleCache(hostId)

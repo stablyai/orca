@@ -18,12 +18,14 @@ function webTokenKey(hostId: string): string {
   return `${WEB_TOKEN_KEY_PREFIX}${hostId}`
 }
 
+const TOKEN_KEYCHAIN_OPTIONS = { accessibility: 'after-first-unlock' } as const
+
 export async function readHostDeviceToken(hostId: string): Promise<string | null> {
   // Why: Expo SecureStore has no working web backend; fall back to AsyncStorage only on web so native still uses the keychain.
   if (Platform.OS === 'web') {
     return AsyncStorage.getItem(webTokenKey(hostId))
   }
-  return readPairingKeychainItem(tokenKey(hostId))
+  return readPairingKeychainItem(tokenKey(hostId), undefined, TOKEN_KEYCHAIN_OPTIONS)
 }
 
 export async function writeHostDeviceToken(hostId: string, token: string): Promise<void> {
@@ -31,7 +33,7 @@ export async function writeHostDeviceToken(hostId: string, token: string): Promi
     await AsyncStorage.setItem(webTokenKey(hostId), token)
     return
   }
-  await writePairingKeychainItem(tokenKey(hostId), token)
+  await writePairingKeychainItem(tokenKey(hostId), token, TOKEN_KEYCHAIN_OPTIONS)
 }
 
 export async function deleteHostDeviceToken(hostId: string): Promise<void> {
