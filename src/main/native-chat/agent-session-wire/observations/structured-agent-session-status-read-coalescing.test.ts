@@ -9,6 +9,7 @@ import type {
   JournalSqlWorkRead,
   JournalSqlWorkResult
 } from '../../agent-session-journal/current-work/journal-work-read'
+import { compactAgentStatusLine } from '#shared/agent-status/presentation/agent-compact-status'
 import { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { StructuredAgentSessionJournalProjections } from './structured-agent-session-status-journal-projection'
 import { StructuredAgentSessionStatusFeed } from './structured-agent-session-status-feed'
@@ -362,5 +363,22 @@ describe('status observer and work read coalescing', () => {
     session.child = child as unknown as typeof session.child
     expect((await settled())?.status).toBe('working')
     expect((await settled())?.retrying).toBeUndefined()
+
+    const rowLine = (kind: string) =>
+      compactAgentStatusLine({
+        entry: {
+          state: 'working',
+          updatedAt: 1,
+          lastAssistantMessage: 'Watering the beds.',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a newer host can send a kind this build lacks.
+          mainAgent: { state: 'working', stateStartedAt: 1, retrying: kind as 'server_error' }
+        },
+        state: 'working',
+        presentation: {},
+        now: 10_000,
+        labels: { stopping: 'Stopping', monitoring: 'Monitoring', retrying: () => 'Retrying' }
+      })
+    expect(rowLine('server_error')).toBe('Retrying')
+    expect(rowLine('quota_backoff')).toBe('Watering the beds.')
   })
 })
