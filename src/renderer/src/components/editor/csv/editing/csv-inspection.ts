@@ -187,23 +187,34 @@ function compareNumericColumn(
 }
 
 /** One mark for each file row: edited or added rows stay in view until the filter changes. */
-export type CsvKeptRows = readonly boolean[]
+export type CsvKeptRows = {
+  source: string
+  delimiter: string
+  rows: readonly boolean[]
+}
 
 /** Rows are file rows: for an insert where they end up, for a delete where they were. */
-export type CsvRowChange = { kind: 'edit' | 'insert' | 'delete'; rows: readonly number[] }
+type CsvRowEdit = { kind: 'edit' | 'insert' | 'delete'; rows: readonly number[] }
+export type CsvRowChange = CsvRowEdit | { kind: 'columns' }
 
-export function csvRowChange(mutation: CsvTableMutation): CsvRowChange | undefined {
+export function csvRowChange(mutation: CsvTableMutation): CsvRowChange {
   if (mutation.kind === 'cells') {
     return { kind: 'edit', rows: [...new Set(mutation.edits.map(({ row }) => row))] }
   }
   if (mutation.kind === 'insert-rows') {
     return { kind: 'insert', rows: mutation.rows.map((_, index) => mutation.at + index) }
   }
-  return mutation.kind === 'delete-rows' ? { kind: 'delete', rows: mutation.rows } : undefined
+  if (mutation.kind === 'delete-rows') {
+    return { kind: 'delete', rows: mutation.rows }
+  }
+  return { kind: 'columns' }
 }
 
-export function undoneCsvRowChange({ kind, rows }: CsvRowChange): CsvRowChange {
-  return { kind: kind === 'insert' ? 'delete' : kind === 'delete' ? 'insert' : kind, rows }
+export function undoneCsvRowChange(change: CsvRowChange): CsvRowChange {
+  if (change.kind === 'insert' || change.kind === 'delete') {
+    return { kind: change.kind === 'insert' ? 'delete' : 'insert', rows: change.rows }
+  }
+  return change
 }
 
 /** Moves one mark for each file row along with the rows. Marks of another length are out of date,
@@ -211,7 +222,7 @@ export function undoneCsvRowChange({ kind, rows }: CsvRowChange): CsvRowChange {
 function moveCsvRowMarks<Mark>(
   previous: readonly Mark[],
   rowCount: number,
-  { kind, rows }: CsvRowChange,
+  { kind, rows }: CsvRowEdit,
   marks: { none: Mark; added: Mark; edited: (row: number, mark: Mark) => Mark }
 ): Mark[] {
   const moved =
@@ -234,16 +245,34 @@ function moveCsvRowMarks<Mark>(
   )
 }
 
+const EMPTY_KEPT_ROWS: readonly boolean[] = []
+
+function csvKeptRowMarks(
+  kept: CsvKeptRows | undefined,
+  source: string | undefined,
+  delimiter: string | undefined
+): readonly boolean[] {
+  return kept && kept.source === source && kept.delimiter === delimiter
+    ? kept.rows
+    : EMPTY_KEPT_ROWS
+}
+
 export function keepCsvRows(
-  previous: CsvKeptRows,
-  rowCount: number,
-  change: CsvRowChange
+  previous: CsvKeptRows | undefined,
+  { rows, source, delimiter }: Pick<CsvTextDocument, 'rows' | 'source' | 'delimiter'>,
+  change: CsvRowChange,
+  changedSource: string
 ): CsvKeptRows {
-  return moveCsvRowMarks(previous, rowCount, change, {
+  const marks = csvKeptRowMarks(previous, source, delimiter)
+  if (change.kind === 'columns') {
+    return { source: changedSource, delimiter, rows: marks }
+  }
+  const moved = moveCsvRowMarks(marks, rows.length, change, {
     none: false,
     added: true,
     edited: () => true
   })
+  return { source: changedSource, delimiter, rows: moved }
 }
 
 function csvSortTexts(
@@ -260,7 +289,7 @@ function csvSortTexts(
 export function keepCsvSortOrder(
   sort: CsvInspectionSort,
   { rows, source, delimiter }: Pick<CsvTextDocument, 'rows' | 'source' | 'delimiter'>,
-  change: CsvRowChange,
+  change: CsvRowEdit,
   changedSource: string
 ): CsvInspectionSort {
   const texts = moveCsvRowMarks<string | undefined>(
@@ -282,18 +311,19 @@ export function csvInspectionRows(
   sort: CsvInspectionSort | null,
   intlLocale?: string,
   delimiter?: string,
-  kept: CsvKeptRows = [],
+  kept?: CsvKeptRows,
   source?: string
 ): number[] | null {
   if (!filter && !sort) {
     return null
   }
   const query = filter && toComposedSearchQuery(foldSearchText(filter))
+  const marks = csvKeptRowMarks(kept, source, delimiter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
     if (
       !query ||
-      (kept.length === rows.length && kept[row]) ||
+      (marks.length === rows.length && marks[row]) ||
       rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
     ) {
       result.push(row)
