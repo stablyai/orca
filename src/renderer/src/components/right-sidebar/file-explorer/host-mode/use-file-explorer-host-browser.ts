@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { isRemoteFileBrowserFilterQueryTooLarge } from '@/components/sidebar/host-path-browser/remote-file-browser-entry-actions'
 import { useNativeChatDelayedFlag } from '@/components/native-chat/viewport/use-native-chat-delayed-flag'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -33,7 +34,9 @@ export type FileExplorerHostBrowser = {
   navigate: (dirPath: string) => void
   navigateUp: () => void
   refresh: () => void
-  /** Appends the next page of a partial listing. */
+  /** The host may hold more entries that match the filter. */
+  incomplete: boolean
+  /** Appends the next page, or asks again for a filter the host has not answered. */
   loadMore: () => void
   activateEntry: (entry: DirEntry) => void
 }
@@ -43,40 +46,22 @@ type HostBrowserSession = {
   listing: HostDirectoryListing | null
   /** The filter `listing` was fetched with. */
   listedFor: HostBrowseFilter
-  /** The filter last asked of this folder, answered or not, so a failed one is not retried forever. */
-  askedFor: HostBrowseFilter
   error: string | null
   pendingPath: string | null
 }
 
-function settledSession(
-  key: string,
-  listing: HostDirectoryListing | null,
-  filter: HostBrowseFilter,
-  error: string | null = null
-): HostBrowserSession {
-  return { key, listing, listedFor: filter, askedFor: filter, error, pendingPath: null }
-}
-
-const isSameFilter = (a: HostBrowseFilter, b: HostBrowseFilter): boolean =>
-  a.query === b.query && a.showDotfiles === b.showDotfiles
-
-/** True when the folder on screen is listed in part, so only its host can apply `filter`. */
-function needsHostFilter(session: HostBrowserSession, filter: HostBrowseFilter): boolean {
-  const { listing, listedFor, askedFor, pendingPath } = session
-  if (
-    listing?.hasMore === undefined ||
-    (pendingPath !== null && pendingPath !== listing.resolvedPath) ||
-    isSameFilter(askedFor, filter)
-  ) {
-    return false
+/** False when entries matching `filter` may be missing from `listing`, a server's answer to `listedFor`. */
+function answersFilter(
+  listing: HostDirectoryListing,
+  listedFor: HostBrowseFilter,
+  filter: HostBrowseFilter
+): boolean {
+  if (listedFor.query === filter.query && listedFor.showDotfiles === filter.showDotfiles) {
+    return true
   }
-  // A complete answer to a broader filter holds every entry of a narrower one.
+  // Only a whole unfiltered folder is filtered here: Unicode folding can make a longer query match more.
   return (
-    pendingPath !== null ||
-    listing.hasMore ||
-    !filter.query.includes(listedFor.query) ||
-    (filter.showDotfiles && !listedFor.showDotfiles)
+    !listing.hasMore && listedFor.query === '' && (listedFor.showDotfiles || !filter.showDotfiles)
   )
 }
 
@@ -124,7 +109,7 @@ export function useFileExplorerHostBrowser({
       void fetchHostDirectoryListing(source, dirPath, filter, previous).then(
         (next) => {
           if (generation === listingGenerationRef.current) {
-            setSession(settledSession(key, next, filter))
+            setSession({ key, listing: next, listedFor: filter, error: null, pendingPath: null })
           }
         },
         (err: unknown) => {
@@ -151,7 +136,7 @@ export function useFileExplorerHostBrowser({
             )
             return
           }
-          setSession(settledSession(key, null, filter, message))
+          setSession({ key, listing: null, listedFor: filter, error: message, pendingPath: null })
         }
       )
     },
@@ -169,14 +154,15 @@ export function useFileExplorerHostBrowser({
 
   // Lists the folder on screen again, or its next page after `previous`.
   const relist = useCallback(
-    (shown: HostBrowserSession, filter: HostBrowseFilter, previous?: HostDirectoryListing) => {
-      if (shown.listing) {
+    (filter: HostBrowseFilter, previous?: HostDirectoryListing) => {
+      const shown = sessionRef.current
+      if (shown?.listing && shown.key === sessionKey) {
         const { resolvedPath } = shown.listing
-        setSession({ ...shown, askedFor: filter, pendingPath: resolvedPath })
+        setSession({ ...shown, pendingPath: resolvedPath })
         startListing(shown.key, resolvedPath, filter, previous)
       }
     },
-    [startListing]
+    [sessionKey, startListing]
   )
 
   const navigate = useCallback(
@@ -185,37 +171,50 @@ export function useFileExplorerHostBrowser({
         return
       }
       dropPendingAnswers()
-      // The typed filter belongs to the folder being left.
-      const filter = { ...filterRef.current, query: '' }
-      const shown =
-        sessionRef.current?.key === sessionKey
-          ? sessionRef.current
-          : settledSession(sessionKey, null, filter)
-      if (shown.listing?.resolvedPath === dirPath) {
-        relist(shown, filterRef.current)
+      const shown = sessionRef.current?.key === sessionKey ? sessionRef.current : null
+      if (shown?.listing?.resolvedPath === dirPath) {
+        relist(filterRef.current)
         return
       }
-      setSession({ ...shown, askedFor: shown.listedFor, pendingPath: dirPath })
+      // The typed filter belongs to the folder being left.
+      const filter = { ...filterRef.current, query: '' }
+      setSession({
+        ...(shown ?? { key: sessionKey, listing: null, listedFor: filter, error: null }),
+        pendingPath: dirPath
+      })
       startListing(sessionKey, dirPath, filter)
     },
     [dropPendingAnswers, relist, sessionKey, startListing]
   )
 
-  const loadMore = useCallback(() => {
-    if (current?.listing?.hasMore && current.pendingPath === null) {
-      relist(current, current.listedFor, current.listing)
-    }
-  }, [current, relist])
+  const listing = current?.listing ?? null
+  const hostFilters =
+    listing?.hasMore !== undefined && !isRemoteFileBrowserFilterQueryTooLarge(filter.query)
+  const answered =
+    !hostFilters || (current !== null && answersFilter(listing, current.listedFor, filter))
+  const incomplete = hostFilters && (listing.hasMore === true || !answered)
+  const pendingPath = current?.pendingPath ?? null
+  const leaving = pendingPath !== null && pendingPath !== listing?.resolvedPath
 
+  // Runs again only for a new filter, a new listing or a folder that failed to open, so a failed
+  // request is not repeated on its own.
   useEffect(() => {
-    if (!current || !needsHostFilter(current, filter)) {
+    if (answered || leaving) {
       return
     }
-    const timer = setTimeout(() => relist(current, filter), HOST_FILTER_DEBOUNCE_MS)
+    // A page still loading was asked for with the previous filter.
+    listingGenerationRef.current++
+    setSession((prev) => (prev?.pendingPath ? { ...prev, pendingPath: null } : prev))
+    const timer = setTimeout(() => relist(filter), HOST_FILTER_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [current, filter, relist])
+  }, [answered, filter, leaving, listing, relist])
 
-  const listing = current?.listing ?? null
+  const loadMore = useCallback(() => {
+    if (listing && incomplete && pendingPath === null) {
+      relist(filter, answered ? listing : undefined)
+    }
+  }, [answered, filter, incomplete, listing, pendingPath, relist])
+
   const loading = sessionKey !== null && (current === null || current.pendingPath !== null)
   const showLoading = useNativeChatDelayedFlag(loading, HOST_LOADING_SHOW_DELAY_MS, {
     lingerMs: HOST_LOADING_LINGER_MS,
@@ -226,10 +225,7 @@ export function useFileExplorerHostBrowser({
     ? parentHostBrowsePath(currentPath, listing?.pathFlavor ?? 'posix')
     : null
   // Loading more of this folder keeps its Parent row; only leaving the folder hides it.
-  const canNavigateUp =
-    currentPath !== null &&
-    (current?.pendingPath ?? currentPath) === currentPath &&
-    parent !== currentPath
+  const canNavigateUp = currentPath !== null && !leaving && parent !== currentPath
 
   const navigateUp = useCallback(() => {
     if (canNavigateUp && parent) {
@@ -262,7 +258,10 @@ export function useFileExplorerHostBrowser({
       }
       dropPendingAnswers()
       setSession((prev) =>
-        prev?.pendingPath ? { ...prev, askedFor: prev.listedFor, pendingPath: null } : prev
+        // A new listing object makes the effect above ask again for a filter this click dropped.
+        prev?.pendingPath && prev.listing
+          ? { ...prev, listing: { ...prev.listing }, pendingPath: null }
+          : prev
       )
       const generation = activationGenerationRef.current
       const workspace = { worktreeId, worktreePath }
@@ -333,6 +332,7 @@ export function useFileExplorerHostBrowser({
       navigate,
       navigateUp,
       refresh,
+      incomplete,
       loadMore,
       activateEntry
     }),
@@ -345,6 +345,7 @@ export function useFileExplorerHostBrowser({
       navigate,
       navigateUp,
       refresh,
+      incomplete,
       loadMore,
       activateEntry
     ]

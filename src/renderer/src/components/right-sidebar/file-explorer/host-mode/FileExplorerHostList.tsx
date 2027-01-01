@@ -36,7 +36,7 @@ export function FileExplorerHostList({
   const t = useTranslate()
   const counts = uiNumberFormat({}, useIntlLocale())
   const { browser, filterQuery } = hostMode
-  const deferredQuery = useDeferredValue(filterQuery)
+  const deferredQuery = useDeferredValue(filterQuery.trim())
   const listingEntries = browser.listing?.entries
   const entries = useMemo(
     () => (listingEntries ? filterHostEntries(listingEntries, deferredQuery, showDotfiles) : []),
@@ -51,8 +51,6 @@ export function FileExplorerHostList({
       scrollElement.scrollTo({ top: 0 })
     }
   }, [scrollElement, resolvedPath, deferredQuery])
-  const hasMore =
-    browser.listing?.hasMore === true && !isRemoteFileBrowserFilterQueryTooLarge(deferredQuery)
   const status = (
     <FileExplorerTreeStatus
       isLoading={browser.showLoading && !browser.listing}
@@ -60,7 +58,7 @@ export function FileExplorerHostList({
       isEmpty={browser.listing !== null && entries.length === 0}
       emptyMessage={
         // The host already filtered a page, so an empty one is a miss, not an empty folder.
-        deferredQuery.trim() && (listingEntries?.length || browser.listing?.hasMore !== undefined)
+        deferredQuery && (listingEntries?.length || browser.listing?.hasMore !== undefined)
           ? isRemoteFileBrowserFilterQueryTooLarge(deferredQuery)
             ? t(
                 'auto.components.sidebar.RemoteFileBrowser.largeInputNoMatches',
@@ -98,7 +96,9 @@ export function FileExplorerHostList({
           </span>
         </button>
       ) : null}
-      {browser.error !== null || !browser.listing || (entries.length === 0 && !hasMore) ? (
+      {browser.error !== null ||
+      !browser.listing ||
+      (entries.length === 0 && !browser.incomplete) ? (
         <div className="h-full">{status}</div>
       ) : (
         // Host folders like /usr/lib hold tens of thousands of entries; only the viewport mounts.
@@ -120,7 +120,7 @@ export function FileExplorerHostList({
           )}
         />
       )}
-      {hasMore && browser.listing ? (
+      {browser.incomplete && browser.listing ? (
         <button
           type="button"
           className={ROW_CLASS}
@@ -129,12 +129,14 @@ export function FileExplorerHostList({
         >
           <ChevronsDown className="size-3 shrink-0 text-muted-foreground" />
           <span className="truncate">{t('fileExplorer.host.loadMore', 'Load more')}</span>
-          <span className="ml-auto shrink-0 text-muted-foreground">
-            {t('fileExplorer.host.loadedOfTotal', '{{loaded}} of {{total}}', {
-              loaded: counts.format(browser.listing.entries.length),
-              total: counts.format(browser.listing.total ?? 0)
-            })}
-          </span>
+          {browser.listing.hasMore ? (
+            <span className="ml-auto shrink-0 text-muted-foreground">
+              {t('fileExplorer.host.loadedOfTotal', '{{loaded}} of {{total}}', {
+                loaded: counts.format(browser.listing.entries.length),
+                total: counts.format(browser.listing.total ?? 0)
+              })}
+            </span>
+          ) : null}
         </button>
       ) : null}
     </div>

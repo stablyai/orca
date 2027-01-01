@@ -56,12 +56,8 @@ function requireDesktopFs(): Required<
   return { browseHostDir, resolveHostBrowseEntry }
 }
 
+/** `query` is trimmed. */
 export type HostBrowseFilter = { query: string; showDotfiles: boolean }
-
-/** What a host is asked to match; an oversized filter matches nothing, so it is never sent. */
-export function hostBrowseFilter(typed: string, showDotfiles: boolean): HostBrowseFilter {
-  return { query: isRemoteFileBrowserFilterQueryTooLarge(typed) ? '' : typed.trim(), showDotfiles }
-}
 
 // About 124 KB: a 1 MB/s link moves it in the time a host needs to list 100,000 entries.
 const HOST_BROWSE_PAGE_SIZE = 2_000
@@ -84,14 +80,17 @@ export async function fetchHostDirectoryListing(
     { wake: true },
     {
       limit: HOST_BROWSE_PAGE_SIZE,
-      query: filter.query,
+      query: isRemoteFileBrowserFilterQueryTooLarge(filter.query) ? '' : filter.query,
       hideDotfiles: !filter.showDotfiles,
       ...(last ? { after: { name: last.name, isDirectory: last.isDirectory } } : {})
     }
   )
-  // A whole folder, or another one, replaces the rows instead of mixing with them.
-  if (!previous || next.hasMore === undefined || next.resolvedPath !== previous.resolvedPath) {
+  if (!previous || next.hasMore === undefined) {
     return next
+  }
+  // The cursor came from a folder the host spells differently, so its page cannot be appended.
+  if (next.resolvedPath !== previous.resolvedPath) {
+    return fetchHostDirectoryListing(source, dirPath, filter)
   }
   // An entry that changed type since the last page is listed again; only its new row is true.
   const relisted = new Set(next.entries.map((entry) => entry.name))
@@ -101,7 +100,7 @@ export async function fetchHostDirectoryListing(
 
 async function listsAsDirectory(source: HostBrowseSource, path: string): Promise<boolean> {
   try {
-    await fetchHostDirectoryListing(source, path, hostBrowseFilter('', true))
+    await fetchHostDirectoryListing(source, path, { query: '', showDotfiles: true })
     return true
   } catch {
     return false

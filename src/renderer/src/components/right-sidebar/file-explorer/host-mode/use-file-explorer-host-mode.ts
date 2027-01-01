@@ -16,7 +16,6 @@ import { getFileExplorerOperationOwnerFromState } from '@/lib/files/explorer/fil
 import {
   getHostBrowseSource,
   hasDesktopHostBrowseApi,
-  hostBrowseFilter,
   type HostBrowseSource
 } from './file-explorer-host-mode'
 import {
@@ -74,10 +73,8 @@ export function useFileExplorerHostMode({
       : getExecutionHostLabel(LOCAL_EXECUTION_HOST_ID)
   )
 
-  const filter = useMemo(
-    () => hostBrowseFilter(filterQuery, showDotfiles),
-    [filterQuery, showDotfiles]
-  )
+  const query = filterQuery.trim()
+  const filter = useMemo(() => ({ query, showDotfiles }), [query, showDotfiles])
   const browser = useFileExplorerHostBrowser({
     visitKey: active ? `${visit.entry}` : null,
     source,
