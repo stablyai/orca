@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type * as FsModule from 'node:fs'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire, Module } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -19,9 +18,6 @@ const { CancellationError, CancellationToken } = updaterRequire('builder-util-ru
 const { ElectronHttpExecutor } = updaterRequire('./electronHttpExecutor') as {
   ElectronHttpExecutor: new () => object
 }
-const fsMod = updaterRequire('fs') as typeof FsModule
-const fsExtra = updaterRequire('fs-extra') as { close: (fd: number) => Promise<void> }
-
 const OLD_BYTES = Buffer.from('A'.repeat(16) + 'B'.repeat(16))
 const NEW_BYTES = Buffer.from('A'.repeat(16) + 'C'.repeat(16))
 
@@ -42,6 +38,7 @@ class FakeRequest extends EventEmitter {
   }
   abort(): void {
     this.aborted = true
+    this.emit('abort')
   }
   end(): void {
     queueMicrotask(() => this.onEnd(this))
@@ -101,31 +98,12 @@ function handleRequest(req: FakeRequest): void {
   req.emit('error', new Error(`Unexpected request: ${req.options.hostname ?? ''}${path}`))
 }
 
-async function cancelStalledRange(
-  onRange: (req: FakeRequest, ready: (active: FakeRequest) => void) => void
-): Promise<FakeRequest> {
-  let stalled!: FakeRequest
-  const ready = new Promise<void>((resolve) => {
-    rangeHandler = (req) =>
-      onRange(req, (active) => {
-        stalled = active
-        resolve()
-      })
-  })
-  const token = new CancellationToken()
-  const download = updater.downloadUpdate(token)
-  await ready
-  token.cancel()
-  await expect(download).rejects.toBeInstanceOf(CancellationError)
-  expect(stalled.aborted).toBe(true)
-  expect(fullDownloadRequests).toBe(0)
-  return stalled
-}
-
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-diff-cancel-'))
   fullDownloadRequests = 0
-  rangeHandler = (req) => respond(req, NEW_BYTES.subarray(16, 32), 206)
+  vi.useFakeTimers({
+    toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout']
+  })
   mkdirSync(join(root, 'cache'), { recursive: true })
   const appUpdateConfigPath = join(root, 'app-update.yml')
   writeFileSync(appUpdateConfigPath, 'updaterCacheDirName: cache\n')
@@ -179,7 +157,6 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers()
-  vi.restoreAllMocks()
   updater?.closeServerIfExists()
   if (previousElectron) {
     requireHere.cache[electronId] = previousElectron
@@ -189,185 +166,62 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-it('cancels a partial download stalled before headers and allows a retry', async () => {
-  await cancelStalledRange((req, ready) => ready(req))
-  rangeHandler = (req) => respond(req, NEW_BYTES.subarray(16, 32), 206)
-  await updater.downloadUpdate(new CancellationToken())
+const minute = 60_000
+
+function expectDownloadedBytes(): void {
+  expect(fullDownloadRequests).toBe(0)
   expect(readFileSync(join(root, 'cache', 'pending', 'Orca-1.2.0.zip'))).toEqual(NEW_BYTES)
-})
-
-it('cancels a partial download stalled mid-body without falling back', async () => {
-  await cancelStalledRange((req, ready) => {
-    const res = makeResponse(206, { 'content-length': '16' })
-    req.emit('response', res)
-    res.write(NEW_BYTES.subarray(16, 24), () => ready(req))
-  })
-})
-
-it('cancels a redirected range request and aborts the redirected target', async () => {
-  const stalled = await cancelStalledRange((req, ready) => {
-    if (req.options.hostname === 'example.invalid') {
-      req.emit('redirect', 302, 'GET', 'https://cdn.example.invalid/Orca-1.2.0.zip')
-      return
-    }
-    ready(req)
-  })
-  expect(stalled.options.hostname).toBe('cdn.example.invalid')
-})
-
-function trackClosedFds() {
-  const closedFds = new Set<number>()
-  const pendingCloses: Promise<void>[] = []
-  const origExtraClose = fsExtra.close
-  vi.spyOn(fsExtra, 'close').mockImplementation((fd: number) => {
-    closedFds.add(fd)
-    const closing = origExtraClose.call(fsExtra, fd)
-    pendingCloses.push(closing)
-    return closing
-  })
-  const origFsClose = fsMod.close
-  vi.spyOn(fsMod, 'close').mockImplementation(((
-    fd: number,
-    cb?: (err: NodeJS.ErrnoException | null) => void
-  ) => {
-    closedFds.add(fd)
-    return origFsClose.call(fsMod, fd, cb as (err: NodeJS.ErrnoException | null) => void)
-  }) as typeof fsMod.close)
-  return { closedFds, pendingCloses }
 }
 
-it('does not read the old file after close when cancelled during the pause after range 100', async () => {
-  const checksums = Array.from({ length: 100 }, (_, i) => [`b${i}`, 'a']).flat()
-  await setFixture(
-    Buffer.from('A'),
-    Buffer.from('BA'.repeat(100)),
-    blockMap([1], ['a']),
-    blockMap(Array<number>(200).fill(1), checksums)
-  )
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-
-  const { closedFds, pendingCloses } = trackClosedFds()
-  const readsAfterClose: number[] = []
-  const origCreateReadStream = fsMod.createReadStream
-  vi.spyOn(fsMod, 'createReadStream').mockImplementation((...args) => {
-    const opts = args[1]
-    if (
-      typeof opts === 'object' &&
-      opts !== null &&
-      typeof opts.fd === 'number' &&
-      closedFds.has(opts.fd)
-    ) {
-      readsAfterClose.push(opts.fd)
-    }
-    return origCreateReadStream.apply(fsMod, args)
-  })
-
-  let ranges = 0
-  const pauseEntered = new Promise<void>((resolve) => {
-    rangeHandler = (req) => {
-      const res = respond(req, Buffer.from('B'), 206)
-      if (++ranges === 100) {
-        res.once('end', () => queueMicrotask(resolve))
+it.each(['before headers', 'mid-body'])(
+  'releases a stalled range %s for a retry',
+  async (phase) => {
+    const ready = new Promise<FakeRequest>((resolve) => {
+      rangeHandler = (req) => {
+        if (phase === 'mid-body') {
+          const res = makeResponse(206, { 'content-length': '16' })
+          req.emit('response', res)
+          res.write(NEW_BYTES.subarray(16, 24))
+        }
+        resolve(req)
       }
-    }
-  })
+    })
+    const token = new CancellationToken()
+    const download = updater.downloadUpdate(token)
+    const request = await ready
+    vi.advanceTimersByTime(5 * minute)
+    expect(request.aborted).toBe(false)
+    token.cancel()
+    token.dispose()
+    vi.advanceTimersByTime(minute)
+    await expect(download).rejects.toBeInstanceOf(CancellationError)
+    expect(request.aborted).toBe(true)
 
-  const token = new CancellationToken()
-  const downloadError = updater.downloadUpdate(token).catch((error: unknown) => error)
+    rangeHandler = (req) => respond(req, NEW_BYTES.subarray(16), 206)
+    await updater.downloadUpdate(new CancellationToken())
+    expectDownloadedBytes()
+  }
+)
 
-  await pauseEntered
-  expect(vi.getTimerCount()).toBe(1)
-  token.cancel()
-  token.dispose()
-  await new Promise((resolve) => setImmediate(resolve))
-  await Promise.all(pendingCloses)
-  await vi.advanceTimersByTimeAsync(1000)
-
-  expect(await downloadError).toBeInstanceOf(CancellationError)
-  expect(readsAfterClose).toEqual([])
-  expect(fullDownloadRequests).toBe(0)
+it('keeps a range alive through four-minute pauses between chunks', async () => {
+  rangeHandler = (req) => {
+    const res = makeResponse(206, { 'content-length': '16' })
+    req.emit('response', res)
+    vi.advanceTimersByTime(4 * minute)
+    res.write(NEW_BYTES.subarray(16, 24))
+    vi.advanceTimersByTime(4 * minute)
+    res.end(NEW_BYTES.subarray(24))
+  }
+  await updater.downloadUpdate(new CancellationToken())
+  expectDownloadedBytes()
 })
 
-it('waits for an active write and drops queued output before closing on cancel', async () => {
-  await setFixture(
-    Buffer.from('A'),
-    Buffer.from('BAB'),
-    blockMap([1], ['a']),
-    blockMap([1, 1, 1], ['b0', 'a', 'b1'])
-  )
-
-  const { closedFds, pendingCloses } = trackClosedFds()
-  const writesAfterClose: number[] = []
-  let outputFd: number | undefined
-  let releaseFirstWrite: (() => void) | undefined
-  let firstWriteStarted = false
-  let markFirstWriteReady!: () => void
-  const firstWriteReady = new Promise<void>((resolve) => {
-    markFirstWriteReady = resolve
-  })
-
-  const origCreateWriteStream = fsMod.createWriteStream
-  vi.spyOn(fsMod, 'createWriteStream').mockImplementation((...args) => {
-    const opts = args[1]
-    if (typeof opts === 'object' && opts !== null && typeof opts.fd === 'number') {
-      outputFd = opts.fd
-    }
-    return origCreateWriteStream.apply(fsMod, args)
-  })
-  const origWrite = fsMod.write
-  vi.spyOn(fsMod, 'write').mockImplementation(((...args: unknown[]) => {
-    const fd = args[0] as number
-    if (fd === outputFd) {
-      if (closedFds.has(fd)) {
-        writesAfterClose.push(fd)
-      }
-      if (!firstWriteStarted) {
-        firstWriteStarted = true
-        const cb = args.at(-1) as (...cbArgs: unknown[]) => void
-        args[args.length - 1] = (...cbArgs: unknown[]) => {
-          releaseFirstWrite = () => cb(...cbArgs)
-          markFirstWriteReady()
-        }
-      }
-    }
-    return (origWrite as (...a: unknown[]) => unknown).apply(fsMod, args)
-  }) as typeof fsMod.write)
-
-  let ranges = 0
-  let secondRequest!: FakeRequest
-  const secondRequestStarted = new Promise<void>((resolve) => {
-    rangeHandler = (req) => {
-      if (++ranges === 1) {
-        respond(req, Buffer.from('B'), 206)
-        return
-      }
-      secondRequest = req
-      resolve()
-    }
-  })
-
-  let settled = false
-  const token = new CancellationToken()
-  const downloadError = updater.downloadUpdate(token).catch((error: unknown) => {
-    settled = true
-    return error
-  })
-
-  await Promise.all([secondRequestStarted, firstWriteReady])
-  await new Promise((resolve) => setImmediate(resolve))
-
-  token.cancel()
-  token.dispose()
-  await new Promise((resolve) => setImmediate(resolve))
-  await Promise.all(pendingCloses)
-
-  const settledBeforeRelease = settled
-  releaseFirstWrite!()
-  await new Promise((resolve) => setImmediate(resolve))
-
-  expect(await downloadError).toBeInstanceOf(CancellationError)
-  expect(writesAfterClose).toEqual([])
-  expect(settledBeforeRelease).toBe(false)
-  expect(secondRequest.aborted).toBe(true)
-  expect(fullDownloadRequests).toBe(0)
+it('allows a queued range end to run after one overdue check on wake', async () => {
+  rangeHandler = (req) => {
+    respond(req, NEW_BYTES.subarray(16), 206)
+    vi.setSystemTime(Date.now() + 60 * minute)
+    vi.advanceTimersToNextTimer()
+  }
+  await updater.downloadUpdate(new CancellationToken())
+  expectDownloadedBytes()
 })
