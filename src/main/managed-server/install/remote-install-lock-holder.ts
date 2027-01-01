@@ -132,10 +132,15 @@ export async function startInstallLockHolder(
       }
       try {
         const ready = await new Promise<boolean>((resolve) => {
+          let settled = false
           const check = (): void => {
+            if (settled) {
+              return
+            }
             const stop = refused || spareClosed || closed || probeSignal.aborted
             const found = !stop && out.split(/\r?\n/u).includes(HOLDER_PROBE_READY)
             if (stop || found) {
+              settled = true
               notify = () => {}
               probeSignal.removeEventListener('abort', check)
               resolve(found)

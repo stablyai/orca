@@ -350,27 +350,31 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
         throw new Error('owner1 should acquire lock')
       }
     )
-    await vi.waitFor(() => expect(existsSync(tarStartedFlag)).toBe(true), { timeout: 5_000 })
-    // Owner1 dies (holder exits), while the orphaned tar child still holds fd 7.
-    owner1.crash({ keepOrphanedCommands: true })
-    await expect(
-      withStaleOrcadActivationRecoveryLock(
-        { conn: owner2.conn, host: LINUX_HOST, remoteHome },
-        async () => 'too-early'
-      )
-    ).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
-    // Immediate refusal ran only one exited-holder probe (did not wait 6 s).
-    expect(owner2.commands.filter((c) => c.includes('HOLDER_EXITED'))).toHaveLength(1)
+    try {
+      await vi.waitFor(() => expect(existsSync(tarStartedFlag)).toBe(true), { timeout: 5_000 })
+      // Owner1 dies (holder exits), while the orphaned tar child still holds fd 7.
+      owner1.crash({ keepOrphanedCommands: true })
+      await expect(
+        withStaleOrcadActivationRecoveryLock(
+          { conn: owner2.conn, host: LINUX_HOST, remoteHome },
+          async () => 'too-early'
+        )
+      ).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
+      // Immediate refusal ran only one exited-holder probe (did not wait 6 s).
+      expect(owner2.commands.filter((c) => c.includes('HOLDER_EXITED'))).toHaveLength(1)
 
-    writeFileSync(tarReleaseFlag, '')
-    await copyFinished.promise
-    const recovered = await withStaleOrcadActivationRecoveryLock(
-      { conn: owner2.conn, host: LINUX_HOST, remoteHome, signal: AbortSignal.timeout(12_000) },
-      async () => 'recovered-after-tar'
-    )
-    expect(recovered).toBe('recovered-after-tar')
-    holdOwner1.resolve()
-    await run1.catch(() => {})
+      writeFileSync(tarReleaseFlag, '')
+      await copyFinished.promise
+      const recovered = await withStaleOrcadActivationRecoveryLock(
+        { conn: owner2.conn, host: LINUX_HOST, remoteHome, signal: AbortSignal.timeout(12_000) },
+        async () => 'recovered-after-tar'
+      )
+      expect(recovered).toBe('recovered-after-tar')
+    } finally {
+      writeFileSync(tarReleaseFlag, '')
+      holdOwner1.resolve()
+      await run1.catch(() => {})
+    }
   }, 20_000)
 
   it('refuses a second run at once while a live holder owns the lock', async () => {
@@ -715,5 +719,63 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
       }
     )
     await vi.waitFor(() => expect(base.openChannels.size).toBe(0))
+  })
+
+  it('ignores a late probe channel close after waitFor(HOLDER_HELD) has started', async () => {
+    const remoteHome = makeTempDir('orca-ssh-late-probe-close-')
+    const lockDir = orcadActivationFenceLockDir(LINUX_HOST, remoteHome)
+    let spareClose: (() => void) | null = null
+    const markSent = Promise.withResolvers<void>()
+    let base!: ShTransportHandle
+    base = createShSshTransport({
+      onChannelWrite: (command, chunk) => {
+        if (command.includes('orca-install-lock-holder') && chunk.includes('mark')) {
+          const holderEntry = [...base.openChannels].find((e) =>
+            e.command.includes('orca-install-lock-holder')
+          )
+          queueMicrotask(() => {
+            spareClose?.()
+            holderEntry?.child?.stdin.write(chunk)
+            markSent.resolve()
+          })
+          return false
+        }
+        return true
+      }
+    })
+    const conn: OrcadHostTransport = {
+      ...base.conn,
+      exec: async (command, opts) => {
+        const ch = await base.conn.exec(command, opts)
+        if (command.includes('HOLDER_PROBE_READY')) {
+          const realClose = ch.close.bind(ch)
+          spareClose = () => {
+            ch.emit('close', 0)
+            realClose()
+          }
+          ch.close = () => {}
+        }
+        return ch
+      }
+    }
+    let held: string | null = null
+    const run = withOrcadActivationLock(
+      { conn, host: LINUX_HOST, remoteHome },
+      async () => {
+        held = readFileSync(join(lockDir, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')
+      },
+      () => {
+        throw new Error('should acquire lock')
+      }
+    )
+    try {
+      await markSent.promise
+      await vi.waitFor(() => expect(held).toBe('held'), { timeout: 1_000 })
+      await run
+      await vi.waitFor(() => expect(base.openChannels.size).toBe(0))
+    } finally {
+      base.crash()
+      await run.catch(() => {})
+    }
   })
 })
