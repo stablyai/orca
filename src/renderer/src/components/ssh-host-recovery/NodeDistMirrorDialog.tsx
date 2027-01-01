@@ -35,6 +35,7 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
   const closeModal = appStoreActions.closeModal
   const mountedRef = useMountedRef()
   const [text, setText] = useState(NODE_DIST_MIRROR_SUGGESTION)
+  const isDirty = text !== NODE_DIST_MIRROR_SUGGESTION
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The modal slot has no trigger to restore focus to automatically.
@@ -77,9 +78,8 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
       <DialogContent
         surface="security"
         showCloseButton={!busy}
-        onInteractOutside={preventOutsideDismissWhenDirty(
-          () => text !== NODE_DIST_MIRROR_SUGGESTION
-        )}
+        data-unsaved-draft={isDirty || undefined}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => isDirty)}
         onCloseAutoFocus={(event) => {
           if (returnFocusTo?.isConnected) {
             event.preventDefault()
