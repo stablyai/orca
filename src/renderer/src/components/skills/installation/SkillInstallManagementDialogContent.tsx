@@ -15,6 +15,7 @@ import type { SkillBundleInstallResult } from '#shared/skills/installation/skill
 import type { SkillCloudPackageDetails } from '#shared/skills/sharing/skill-cloud-contract'
 import type { skillInstallManagementCopy } from './skill-install-management-copy'
 import { skillInstallResultLabel } from './skill-install-result-label'
+import { SkillBundleInstallOutcome } from './SkillBundleInstallOutcome'
 import { SkillInstallMachineSelect } from './SkillInstallMachineSelect'
 import { SkillInstallManagementStatus } from './SkillInstallManagementStatus'
 import { SkillManagedInstallRow } from './SkillManagedInstallRow'
@@ -90,7 +91,11 @@ export function SkillInstallManagementDialogContent({
     )
 
   return (
-    <DialogContent className="max-h-[calc(100vh-3rem)] overflow-x-hidden overflow-y-auto scrollbar-sleek sm:max-w-2xl [&>*]:min-w-0">
+    <DialogContent
+      surface="security"
+      scrollable
+      className="overflow-x-hidden sm:max-w-2xl [&>*]:min-w-0"
+    >
       <DialogHeader>
         <DialogTitle>{copy.title}</DialogTitle>
         <DialogDescription>{copy.description}</DialogDescription>
@@ -135,6 +140,9 @@ export function SkillInstallManagementDialogContent({
             />
           ))}
         </ul>
+      ) : null}
+      {bundleResult?.status === 'failed' || bundleResult?.status === 'partial' ? (
+        <SkillBundleInstallOutcome result={bundleResult} />
       ) : null}
       <SkillInstallManagementStatus
         resultLabel={result ? skillInstallResultLabel(result, t) : null}
