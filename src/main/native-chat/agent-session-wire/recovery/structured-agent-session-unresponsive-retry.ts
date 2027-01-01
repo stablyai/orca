@@ -8,24 +8,35 @@ export const FALLBACK_RETRY_MS = 60_000
  *  the attempt limit in a row, so a transient failure never leaves the chat without a retry.
  *  `current` turns false once the runner is cleared, so a late failure never installs one. */
 export function scheduleUnresponsiveRetry(
-  retries: Map<string, ReturnType<typeof setTimeout>>,
-  id: string,
-  move: () => Promise<unknown>,
-  current: () => boolean,
-  logger: UsageLimitContinueDeps['host']['logger'],
+  args: {
+    retries: Map<string, ReturnType<typeof setTimeout>>
+    id: string
+    move: () => Promise<unknown>
+    current: () => boolean
+    /** Told once no further retry of the chat waits. */
+    ended: () => void
+    logger: UsageLimitContinueDeps['host']['logger']
+  },
   failures = 0
 ): void {
+  const { retries, id, move, current, ended, logger } = args
   const timer = setTimeout(() => {
-    move().catch((error: unknown) => {
-      logger.warn('retrying an unresponsive chat move failed', {
-        scope: 'usage-limit-fallback',
-        sessionId: id,
-        error
+    void move()
+      .catch((error: unknown) => {
+        logger.warn('retrying an unresponsive chat move failed', {
+          scope: 'usage-limit-fallback',
+          sessionId: id,
+          error
+        })
+        if (current() && !retries.has(id) && failures + 1 < FALLBACK_MAX_ATTEMPTS) {
+          scheduleUnresponsiveRetry(args, failures + 1)
+        }
       })
-      if (current() && !retries.has(id) && failures + 1 < FALLBACK_MAX_ATTEMPTS) {
-        scheduleUnresponsiveRetry(retries, id, move, current, logger, failures + 1)
-      }
-    })
+      .then(() => {
+        if (current() && !retries.has(id)) {
+          ended()
+        }
+      })
   }, FALLBACK_RETRY_MS)
   timer.unref?.()
   retries.set(id, timer)

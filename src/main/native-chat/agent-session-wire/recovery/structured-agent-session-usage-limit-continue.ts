@@ -93,7 +93,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       switchReset,
       isOpen: (id) => !this.disposed && isUsageLimitChatOpen(deps.host.store, id)
     })
-    this.fallback = new Fallback(deps, this.cold, this.activeCut, this.restarts)
+    this.fallback = new Fallback(deps, this.cold, this.activeCut, this.restarts, this.switchSettled)
     this.limitedProviders = new UsageLimitProviderTracker(
       deps.host.usageLimitAutoContinue?.setUsageLimitedProviders
     )

@@ -261,6 +261,8 @@ export class UsageLimitProviderFallbackRunner {
   private readonly unresponsiveRetries = new Map<string, ReturnType<typeof setTimeout>>()
   /** Rechecks of each chat's sent move whose switch has not settled, so one that never does stops. */
   private readonly switchRechecks = new Map<string, number>()
+  /** Calls still deciding a chat's move, so nothing reads it as ended meanwhile. */
+  private readonly moving = new Set<{ id: string }>()
   /** Bumped by clear(), so a move still in flight then never installs a retry. */
   private generation = 0
 
@@ -271,7 +273,9 @@ export class UsageLimitProviderFallbackRunner {
       id: string,
       read: HostUsageLimitCut | null
     ) => HostUsageLimitCut | null,
-    private readonly restarts: Map<string, UsageLimitRestart>
+    private readonly restarts: Map<string, UsageLimitRestart>,
+    /** A retried move came to its end: made, or given up. */
+    private readonly retryEnded: (id: string) => void = () => {}
   ) {}
 
   /** One sweep pass: moves the chats a limit lets go and hands the rest, with the launch budget
@@ -316,6 +320,24 @@ export class UsageLimitProviderFallbackRunner {
     id: string,
     target?: UnresponsiveCutTarget
   ): Promise<UsageLimitFallbackOutcome> {
+    const call = { id }
+    this.moving.add(call)
+    try {
+      return await this.moveUnresponsiveNow(id, target)
+    } finally {
+      this.moving.delete(call)
+    }
+  }
+
+  /** Whether a failed or hung chat's move is being decided, or is to be tried again. */
+  isMovingUnresponsive(id: string): boolean {
+    return this.unresponsiveRetries.has(id) || [...this.moving].some((call) => call.id === id)
+  }
+
+  private async moveUnresponsiveNow(
+    id: string,
+    target?: UnresponsiveCutTarget
+  ): Promise<UsageLimitFallbackOutcome> {
     const { deps, cold, restarts, unresponsiveAttempts: attempts, generation } = this
     const read = deps.readUnresponsiveCut
       ? (next: string) => deps.readUnresponsiveCut!(next, target)
@@ -353,9 +375,15 @@ export class UsageLimitProviderFallbackRunner {
       this.movePending(id, outcome) &&
       generation === this.generation
     ) {
-      const move = () => this.moveUnresponsive(id, target)
       const current = () => generation === this.generation
-      scheduleUnresponsiveRetry(this.unresponsiveRetries, id, move, current, deps.host.logger)
+      scheduleUnresponsiveRetry({
+        retries: this.unresponsiveRetries,
+        id,
+        move: () => this.moveUnresponsive(id, target),
+        current,
+        ended: () => this.retryEnded(id),
+        logger: deps.host.logger
+      })
     }
     return outcome
   }

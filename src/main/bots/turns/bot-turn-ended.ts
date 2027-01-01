@@ -209,13 +209,12 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
           console.warn('[bot-groups] could not settle a refused switch', error)
         )
       }
-      if (
-        botOfSession(runtime.parts.bots.records, failure.sessionId, getStructuredAgentSessionHost())
-      ) {
-        moveBotChatOffUnresponsiveAgent(failure, getStructuredAgentSessionHost())
-      }
+      const host = getStructuredAgentSessionHost()
+      const move = botOfSession(runtime.parts.bots.records, failure.sessionId, host)
+        ? moveBotChatOffUnresponsiveAgent(failure, host)
+        : undefined
       void import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
-        .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
+        .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure, move))
         .catch((error: unknown) =>
           console.warn('[bots] could not settle a failed bot request', error)
         )

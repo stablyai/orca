@@ -27,6 +27,7 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import type { TurnEndedVerdict } from '../../../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import type { JournalSqlReads } from '../../../../../native-chat/agent-session-journal/journal-sql-reads'
+import type { UsageLimitFallbackOutcome } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback'
 import { requireStructuredHost } from '../../../../../bots/hosts/bot-structured-host'
 import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-answered-requests'
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
@@ -78,12 +79,15 @@ export async function settleBotRequestTurn(
 /** A bot's request failed: the sender hears why, in the words its chat and worker escalations show. */
 export async function settleBotRequestFailure(
   runtime: OrcaRuntimeService,
-  failure: StructuredAgentSessionRequestFailure
+  failure: StructuredAgentSessionRequestFailure,
+  /** The chat's move to a fallback agent, when this failure may start one. */
+  move?: Promise<UsageLimitFallbackOutcome>
 ): Promise<void> {
   const bot = botOfSession(runtime.parts.bots.records, failure.sessionId)
   if (!bot) {
     return
   }
+  const moved = (await move) ?? 'none'
   const { error, submission } = await readChatRequestFailure(failure)
   // A refused send whose rows can't be read (its chat was replaced or is gone) proves nothing about
   // its requests: never tell their senders to take them over on that.
@@ -135,6 +139,13 @@ export async function settleBotRequestFailure(
   // it once a later send in that chat is accepted (settleStructuredMailAttempt's 'rejected' case).
   if (failure.kind === 'refused-send' && submission && agentSubmissionNeverHandedOver(submission)) {
     await tellPendingNotStarted(runtime, failure, submission, reason)
+    return
+  }
+  // The fallback agent goes on with the work, so a handoff stays open until that ends.
+  if (failure.kind === 'turn' && moved !== 'none') {
+    await chat.settle(failure.id, { why: 'held' })
+    await recheckBotHandoffs(runtime, db, failure.sessionId)
+    await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
     return
   }
   // A refused send settles only itself: other agents' mail refused says nothing of earlier requests.
@@ -251,6 +262,10 @@ class BotRequestChat {
         sent.clientMessageId === openedBy?.clientMessageId ||
         sent.dispatchState === 'rejected'
       ) {
+        // Told again once the move to a fallback agent is made or given up.
+        if (host.usageLimitContinue.fallback.isMovingUnresponsive(sessionId)) {
+          return
+        }
         break
       }
       const { clientMessageId, payloadFingerprint: fingerprint } = sent

@@ -646,6 +646,35 @@ it('tries the next agent with the refused message, still its sender’s, when th
   expect(body?.carriedAskers).toEqual([MEMBER])
 })
 
+it('tells the chat’s open requests once no retry of its move waits', async () => {
+  let now = NOW
+  const retries = holdRetries()
+  const { host, journal } = await botChat(
+    (failure) => void moveBotChatOffUnresponsiveAgent(failure, rig!.host),
+    {
+      now: () => now,
+      candidates: () => [{ agent: 'codex' }],
+      resolveSwitchAccountHome: async () => {
+        throw new Error('codex is signed out')
+      }
+    }
+  )
+  const told = vi.fn()
+  host.usageLimitContinue.onDispositionChange(told)
+  await refusedSend(START_FAILED)
+  await eventually(() => expect(retries).toHaveLength(1))
+  await eventually(async () => expect(await journal.reads.pendingSubmissions()).toEqual([]))
+  await host.serialize(SESSION, async () => {})
+  const { fallback } = host.usageLimitContinue
+  expect(fallback.isMovingUnresponsive(SESSION)).toBe(true)
+  expect(told).not.toHaveBeenCalled()
+
+  now += FALLBACK_RETRY_MS + 1_000
+  retries.at(-1)!()
+  await eventually(() => expect(told).toHaveBeenCalledWith(SESSION))
+  expect(fallback.isMovingUnresponsive(SESSION)).toBe(false)
+})
+
 it('carries the refused message on when the agent it moved to cannot start either', async () => {
   const { host, store, journal, events } = await botChat(undefined, {
     candidates: () => [{ agent: 'codex' }, { agent: 'claude', model: 'sonnet' }]

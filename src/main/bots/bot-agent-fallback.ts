@@ -14,6 +14,7 @@ import type {
 import type { BotController } from './core/bot-controller'
 import type { BotLookAroundStore } from './look-around/bot-look-around-store'
 import { botEffectiveLaunchOptions } from './chats/bot-start-options'
+import type { UsageLimitFallbackOutcome } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback'
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -203,24 +204,24 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
 
 /** A bot chat's turn failed, or its send was refused before any turn: when its agent could not start,
  *  ended mid-turn or lost its provider, the chat moves on as a usage limit moves it. Any other failure,
- *  or a chat with no list, stays put. */
+ *  or a chat with no list, stays put. Resolves to what became of the move. */
 export function moveBotChatOffUnresponsiveAgent(
   failure: Pick<
     StructuredAgentSessionRequestFailure,
     'sessionId' | 'kind' | 'clientMessageId' | 'death'
   >,
   host: Pick<StructuredAgentSessionHost, 'usageLimitContinue' | 'serialize'> | null
-): void {
+): Promise<UsageLimitFallbackOutcome> {
   // A refused send is read by its message id; `id` is already its journal item key.
   const refusedSend = failure.kind === 'refused-send' ? failure.clientMessageId : undefined
   if (!host || (failure.kind === 'refused-send' && !refusedSend)) {
-    return
+    return Promise.resolve('none')
   }
   // A crash is reported before its exit cleanup saves the interrupted turn the cut reads.
   const exitSaved = failure.death
     ? host.serialize(failure.sessionId, async () => {})
     : Promise.resolve()
-  void exitSaved
+  return exitSaved
     .then(() =>
       host.usageLimitContinue.fallback.moveUnresponsive(
         failure.sessionId,
@@ -229,5 +230,6 @@ export function moveBotChatOffUnresponsiveAgent(
     )
     .catch((error: unknown) => {
       console.warn('[bots] could not move a chat to its fallback agent', error)
+      return 'none'
     })
 }
