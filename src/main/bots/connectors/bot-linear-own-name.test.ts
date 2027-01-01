@@ -51,6 +51,12 @@ const { structuredWorkerProcessIncarnation } =
   await import('../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation')
 const { runWithActiveRpcCaller } = await import('../../runtime/rpc/callers/active-call')
 const { underLinearOwnName } = await import('./bot-linear-own-name')
+const { setMainHttpClient } = await import('../../network/http-client')
+const { LINEAR_METHODS } = await import('../../runtime/rpc/methods/integrations/linear/linear')
+const { LINEAR_AGENT_ACCESS_METHODS } =
+  await import('../../runtime/rpc/methods/integrations/linear/linear-agent-access')
+const { refusingOwnNameBots } =
+  await import('../../runtime/rpc/methods/integrations/linear/linear-own-name-methods')
 
 const harness = createOrchestrationRpcHarness()
 const ACME = { workspaceId: 'org-1', workspaceName: 'Acme' }
@@ -269,4 +275,95 @@ it('holds a worker in a plain terminal to the same', async () => {
   asked.mockClear()
   mail.db.dispatchCompletion.completeDispatch(task)
   expect(await inTerminal()).toBe("the computer's Linear")
+})
+
+const ISSUE = {
+  id: 'i1',
+  identifier: 'ENG-1',
+  title: 'Fix login',
+  url: 'https://linear.app/acme/issue/ENG-1',
+  updatedAt: '2027-01-01T00:00:00.000Z',
+  state: { id: 's1', name: 'Todo', type: 'unstarted' },
+  team: { id: 't1', key: 'ENG', name: 'Engineering' },
+  labels: []
+}
+
+/** Runs one Linear command in the bot's chat; `sent`: what reached Linear with the computer's sign-in. */
+async function command(name: string, params: object) {
+  const sent = vi.fn(async () => new Response('{}', { status: 500 }))
+  setMainHttpClient({ fetch: sent, proxySession: () => null })
+  const method = refusingOwnNameBots([...LINEAR_METHODS, ...LINEAR_AGENT_ACCESS_METHODS]).find(
+    (one) => one.name === name
+  )
+  const outcome = await runWithActiveRpcCaller(
+    { kind: 'local-cli' },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: find() widens the params each case gives.
+    async () => method?.handler(params as never, { runtime: mail.runtime } as never),
+    RANGER_CHAT
+  ).then(
+    () => 'done',
+    (error: { code?: string }) => error.code ?? String(error)
+  )
+  setMainHttpClient(null)
+  const works = asked.mock.calls.map(([, body]) => body.do.op)
+  asked.mockClear()
+  return { outcome, works, sent: sent.mock.calls.length }
+}
+
+it("changes nothing in Linear through the owner's sign-in, whatever a team's bot runs", async () => {
+  await signIn()
+  onTeam = true
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  const comment = { id: 'c1', url: `${ISSUE.url}#c1` }
+  const result = { issue: ISSUE, before: ISSUE, comment }
+  asked.mockResolvedValue({ ok: true, value: { ok: true, result } })
+  const own: [string, object, string][] = [
+    ['linear.issueAddComment', { input: 'ENG-1', body: 'Done.' }, 'comment'],
+    ['linear.issueCreate', { teamInput: 'ENG', title: 'Fix login' }, 'create'],
+    ['linear.issueSetState', { input: 'ENG-1', to: 'Done' }, 'set'],
+    ['linear.issueUpdateTask', { input: 'ENG-1', operation: 'assignee', assigneeId: null }, 'set']
+  ]
+  for (const [name, params, op] of own) {
+    expect({ name, ...(await command(name, params)) }).toEqual({
+      name,
+      outcome: 'done',
+      works: [op],
+      sent: 0
+    })
+  }
+  const answers = new Set([
+    ...own.map(([name]) => name),
+    'linear.issueContext',
+    'linear.agentSearchIssues',
+    'linear.mcpListIssues',
+    'linear.agentTeamList',
+    'linear.resolveCurrentIssue'
+  ])
+  for (const { name } of [...LINEAR_METHODS, ...LINEAR_AGENT_ACCESS_METHODS]) {
+    if (!answers.has(name)) {
+      expect({ name, ...(await command(name, {})) }).toEqual({
+        name,
+        outcome: 'linear_permission_denied',
+        works: [],
+        sent: 0
+      })
+    }
+  }
+})
+
+it('sends no change to an issue of another workspace, and no lost one twice', async () => {
+  onTeam = true
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  asked.mockResolvedValue({ ok: true, value: { ok: true, result: { issue: ISSUE } } })
+  const input = 'https://linear.app/other/issue/ENG-1'
+  // The bot's record doesn't say the workspace's address, so the issue is read, and only read.
+  expect(await command('linear.issueSetState', { input, to: 'Done' })).toMatchObject({
+    outcome: 'linear_invalid_workspace',
+    works: ['issue']
+  })
+  asked.mockResolvedValue({ ok: false, status: null, error: 'unreachable' })
+  expect(await command('linear.issueSetState', { input: 'ENG-1', to: 'Done' })).toMatchObject({
+    outcome: 'linear_write_unconfirmed',
+    works: ['set']
+  })
 })

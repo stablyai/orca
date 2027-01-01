@@ -12,6 +12,7 @@ import {
 } from '#shared/connectors/connector-cloud-contract'
 import { cloudConversation } from '#shared/connectors/connector-cloud-schemas'
 import { LinearOwnNameAnswer, type LinearOwnNameWork } from '#shared/connectors/linear-own-name'
+import type { LinearErrorCode } from '#shared/linear/agent-access'
 import type { LinearWorkspaceCandidate } from '#shared/linear/agent-result-types'
 import type { ConnectorTurnPerson } from '../../connector-cloud/connector-actions'
 import { postWithRetries } from '../../connector-cloud/connector-replies'
@@ -56,10 +57,12 @@ type NamedWorkspace = { workspaceId?: string | null; urlKey?: string | null }
 // A computer that just started hears from the cloud within a few seconds.
 const FIRST_ANSWER_WAIT_MS = 5_000
 const ASK_AGAIN_MS = 200
+// Making an issue takes the cloud several calls to Linear.
+const WORK_TIMEOUT_MS = 30_000
 
 export type LinearOwnName = {
   bot: Bot
-  workspace: LinearWorkspaceCandidate
+  workspace: LinearWorkspaceCandidate & { urlKey?: string }
   ask: <T extends z.ZodType>(work: LinearOwnNameWork, result: T) => Promise<z.infer<T>>
 }
 
@@ -81,7 +84,11 @@ export async function underLinearOwnName<T>(
   }
   const own: LinearOwnName = {
     bot: caller.bot,
-    workspace: { id: link.workspaceId, name: link.workspaceName },
+    workspace: {
+      id: link.workspaceId,
+      name: link.workspaceName,
+      ...(link.urlKey ? { urlKey: link.urlKey } : {})
+    },
     ask: (work, result) => askCloud(context, caller, link.workspaceId, work, result)
   }
   try {
@@ -254,16 +261,23 @@ async function askCloud<T extends z.ZodType>(
   if (!cloud || orcaCloudNeedsSignIn(cloud.status())) {
     throw signedOut()
   }
-  const answer = await postWithRetries(
-    cloud,
-    {
-      path: `${CONNECTOR_PATHS.bots}/${encodeURIComponent(bot.id)}/linear/work`,
-      body: { v: 1, workspaceId, ...(await run()), do: work },
-      schema: LinearOwnNameAnswer
-    },
-    signal ?? new AbortController().signal,
-    Math.random
-  )
+  const path = `${CONNECTOR_PATHS.bots}/${encodeURIComponent(bot.id)}/linear/work`
+  const body = { v: 1, workspaceId, ...(await run()), do: work }
+  const until = signal ?? new AbortController().signal
+  const transport: Pick<typeof cloud, 'call'> = {
+    call: (to, sent, schema, options) =>
+      cloud.call(to, sent, schema, { ...options, timeoutMs: WORK_TIMEOUT_MS })
+  }
+  // Sent again after a lost answer, a set could undo a newer change; the others carry an id of their own.
+  const answer =
+    work.op === 'set'
+      ? await transport.call(path, body, LinearOwnNameAnswer, { signal: until })
+      : await postWithRetries(
+          transport,
+          { path, body, schema: LinearOwnNameAnswer },
+          until,
+          Math.random
+        )
   if (!answer.ok) {
     if (answer.error === 'bot_own_name_off') {
       throw new OwnNameOff()
@@ -271,10 +285,7 @@ async function askCloud<T extends z.ZodType>(
     if (answer.sessionRefused || answer.error === 'signed_out') {
       throw signedOut()
     }
-    throw linearError(
-      'linear_network_error',
-      `Orca Cloud couldn't reach Linear for ${bot.name} (${answer.error ?? 'no answer'}). Try again in a moment.`
-    )
+    throw unanswered(bot, work, answer)
   }
   if (!answer.value.ok) {
     throw refused(work, answer.value)
@@ -286,29 +297,62 @@ async function askCloud<T extends z.ZodType>(
   return read.data
 }
 
+function unanswered(
+  { name }: Bot,
+  work: LinearOwnNameWork,
+  { status, error }: { status: number | null; error: string | null }
+): Error {
+  if (error === 'invalid_request') {
+    return linearError(
+      'linear_write_failed',
+      'Orca Cloud refused it: names and titles can have 256 characters, and a text 64 KB.'
+    )
+  }
+  const mayHaveLanded = status === null || status >= 500
+  if (!mayHaveLanded || !isChange(work)) {
+    return linearError(
+      'linear_network_error',
+      `Orca Cloud couldn't reach Linear for ${name} (${error ?? 'no answer'}). Try again in a moment.`
+    )
+  }
+  return linearError(
+    'linear_write_unconfirmed',
+    `Orca Cloud didn't answer, so it isn't known whether Linear made the change.`,
+    {
+      nextSteps: [
+        'writeId' in work
+          ? `Run the same command again with --write-id=${work.writeId}: that makes no second one.`
+          : `Run \`orca linear issue ${work.issue}\` and check it before trying again.`
+      ]
+    }
+  )
+}
+
+type Change = Extract<LinearOwnNameWork, { op: 'comment' | 'create' | 'set' }>
+const isChange = (work: LinearOwnNameWork): work is Change =>
+  work.op === 'comment' || work.op === 'create' || work.op === 'set'
+
+const REFUSAL_CODES: Readonly<Record<string, LinearErrorCode>> = {
+  ambiguous: 'linear_team_required',
+  unavailable: 'linear_network_error',
+  unconfirmed: 'linear_write_unconfirmed',
+  refused: 'linear_write_failed',
+  invalid_args: 'linear_write_failed'
+}
+
 function refused(
   work: LinearOwnNameWork,
   { refusal, message }: { refusal: string; message: string }
 ): Error {
-  switch (refusal) {
-    case 'not_found':
-      return linearError(
-        work.op === 'issue' ? 'linear_issue_not_found' : 'linear_team_required',
-        message
-      )
-    case 'ambiguous':
-      return linearError('linear_team_required', message)
-    case 'unavailable':
-      return linearError('linear_network_error', message)
-    default:
-      return linearError('linear_permission_denied', message)
-  }
+  const notFound = 'issue' in work ? 'linear_issue_not_found' : 'linear_team_required'
+  const code = refusal === 'not_found' ? notFound : REFUSAL_CODES[refusal]
+  return linearError(code ?? 'linear_permission_denied', message)
 }
 
 /** For what the cloud doesn't do under a bot's own name. */
 export function notUnderOwnName({ bot }: Pick<LinearOwnName, 'bot'>): Error {
   return linearError(
     'linear_permission_denied',
-    `${bot.name} works in Linear under its own name, as no account is connected for it. That way it can use only \`orca linear issue|search|team list\`, and \`list-issues\` with --team, --query, --limit and --cursor.`
+    `${bot.name} works in Linear under its own name, as no account is connected for it. That way \`orca linear\` can do only: issue, search, team list, list-issues (--team, --query, --limit, --cursor), comment add, create (without --parent, --project, --estimate and --due-date), status set, assignee set --to-id, assignee clear, label add and label remove.`
   )
 }
