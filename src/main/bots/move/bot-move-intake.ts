@@ -8,7 +8,7 @@ import { botOfSession } from '../chats/bot-session-tabs'
 
 /** Null where it is for none of the bots, undefined where it doesn't say. */
 function botOfDelivery(
-  { records, getExternalConversationSeam }: OrcaRuntimeService['parts']['bots'],
+  bots: OrcaRuntimeService['parts']['bots'],
   delivery: ConnectorDelivery
 ): string | null | undefined {
   if ('botId' in delivery) {
@@ -20,7 +20,8 @@ function botOfDelivery(
   if (delivery.kind === 'pr_event') {
     return null
   }
-  const chat = getExternalConversationSeam()?.linkedChat(delivery.conversation)
+  const { records } = bots
+  const chat = bots.getExternalConversationSeam()?.linkedChat(delivery.conversation)
   return (
     chat &&
     (chat.bot?.botId ??
