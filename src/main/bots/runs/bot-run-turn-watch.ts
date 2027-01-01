@@ -127,7 +127,8 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean,
-  undecidedIn: string | undefined
+  undecidedIn: string | undefined,
+  throughAnchoredTurns = false
 ): Promise<BotTurnEnd | (BackgroundWaitScope & { undecidedIn?: string }) | 'unverifiable' | null> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
@@ -136,7 +137,7 @@ async function readRunTurn(
   const observed = await observeStructuredSend(
     host,
     send,
-    { caller: 'automation-watch', withoutToolOutput: true },
+    { caller: 'automation-watch', withoutToolOutput: true, throughAnchoredTurns },
     { signal }
   )
   const { items, cursor } = observed.journal
@@ -145,6 +146,9 @@ async function readRunTurn(
     return unavailable('shared')
   }
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
+  if (throughAnchoredTurns && (!('turn' in placed) || placed.turn?.state !== 'unverifiable')) {
+    return readRunTurn(host, send, signal, waitForBackground, capExpired, undecidedIn)
+  }
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
@@ -396,7 +400,8 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             abort.signal,
             waitForBackground,
             bgWait.expired(),
-            undecidedIn
+            undecidedIn,
+            unprovenWait !== undefined
           ).catch(() => unavailable('unread'))
           if (end === 'unverifiable' && unprovenUntil === undefined) {
             end = unavailable('unread')

@@ -295,6 +295,25 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat') {
         turns.dispose()
       }
     },
+    addLaterTurns: () => {
+      for (let i = 0; i < 10; i++) {
+        const turnId = `later-${i}`
+        const later = claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnId)
+        journal.writeItem(later, {
+          kind: 'turn',
+          turnId,
+          state: 'completed',
+          outcome: 'success',
+          ...(i === 9 ? { originTurnItemId: agentJournalItemKey(identity) } : {})
+        })
+        journal.writeItem(
+          { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: `answer-${turnId}` },
+          { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: `Answer ${i}` }] },
+          { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(later) } }
+        )
+      }
+      turn('unverifiable')
+    },
     turn,
     startRun: async () => {
       const run = await first.runNow(automation.id)
@@ -458,6 +477,28 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       }
     }
   )
+
+  it('uses the run’s follow-up answer when its first turn becomes proven', async () => {
+    const fixture = await quittingBotRuns('new')
+    try {
+      const saved = await fixture.startRun()
+      fixture.turn('unverifiable')
+      await vi.advanceTimersByTimeAsync(1_000)
+      fixture.addLaterTurns()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(saved().status).toBe('dispatched')
+      expect(fixture.posted).toEqual([])
+
+      fixture.firstPost.resolve(true)
+      fixture.answer()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(saved().status).toBe('completed')
+      expect(fixture.posted).toEqual(['Answer 9'])
+      expect(fixture.alerts).toEqual([])
+    } finally {
+      fixture.cleanup()
+    }
+  })
 
   it('returns unread immediately to a watcher without a deadline', async () => {
     const fixture = await quittingBotRuns()
