@@ -184,6 +184,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         routeAppViewToMainWindow({ view: 'plugins' })
         return
       }
+      get().recordViewVisit('plugins')
       set((state) => ({
         activeView: 'plugins',
         previousViewBeforePlugins:
@@ -192,7 +193,8 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
     },
     closePluginsPage: () =>
       set((state) => ({
-        activeView: state.previousViewBeforePlugins
+        activeView: state.previousViewBeforePlugins,
+        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'plugins')
       }))
   }
 }

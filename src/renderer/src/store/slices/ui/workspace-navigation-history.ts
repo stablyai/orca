@@ -10,6 +10,7 @@ import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '#shared/work-items/task-source-context'
+import { isPluginContentSwitchedOff } from '#shared/plugins/plugin-system-settings'
 import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
   automationsPageLocationKey,
@@ -32,12 +33,18 @@ import {
 export const MAX_WORKSPACE_HISTORY = 50
 
 // Why: entries may be page sentinels, not just worktree IDs; names keep the "worktree" prefix for call-site stability.
-type WorktreeNavHistorySimpleViewEntry = 'tasks' | 'automations' | 'artifacts' | 'skills'
+type WorktreeNavHistorySimpleViewEntry =
+  | 'tasks'
+  | 'automations'
+  | 'artifacts'
+  | 'skills'
+  | 'plugins'
 const SIMPLE_VIEW_ENTRIES: readonly WorktreeNavHistorySimpleViewEntry[] = [
   'tasks',
   'automations',
   'artifacts',
-  'skills'
+  'skills',
+  'plugins'
 ]
 type WorktreeNavHistoryTaskDetailEntry =
   | {
@@ -70,11 +77,20 @@ type WorktreeNavHistoryAutomationsPageEntry = {
   kind: 'automations-page'
   location: AutomationsPageLocation
 }
+/** An open plugin page; names are kept because the plugin may be gone when the entry is replayed. */
+export type WorktreeNavHistoryPluginPageEntry = {
+  kind: 'plugin-page'
+  tabKey: `plugin:${string}`
+  pluginKey: string
+  title: string
+  pluginName: string
+}
 export type WorktreeNavHistoryViewEntry =
   | { kind: 'start-page'; id: number }
   | WorktreeNavHistorySimpleViewEntry
   | WorktreeNavHistoryTaskDetailEntry
   | WorktreeNavHistoryAutomationsPageEntry
+  | WorktreeNavHistoryPluginPageEntry
 export type WorktreeNavHistoryEntry = (string & {}) | WorktreeNavHistoryViewEntry
 
 export type WorktreeNavHistorySlice = {
@@ -131,6 +147,9 @@ export function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   if (entry.kind === 'start-page') {
     return `view:start-page:${entry.id}`
   }
+  if (entry.kind === 'plugin-page') {
+    return `view:plugin-page:${entry.tabKey}`
+  }
   if (entry.kind === 'automations-page') {
     return `view:automations-page:${automationsPageLocationKey(entry.location)}`
   }
@@ -170,6 +189,9 @@ function isSameHistoryEntry(
   if (typeof a !== 'object' || typeof b === 'string') {
     return a === b
   }
+  if (a.kind !== b.kind) {
+    return false
+  }
   return getHistoryEntryKey(a) === getHistoryEntryKey(b)
 }
 
@@ -187,10 +209,33 @@ export function isLiveEntry(
       !isStartPageHandingOver(page, state.pendingWorktreeCreations ?? {})
     )
   }
+  if (typeof entry === 'object' && entry.kind === 'plugin-page') {
+    const settings = state.settings
+    return (
+      settings?.pluginConsents[entry.pluginKey] !== undefined &&
+      !isPluginContentSwitchedOff(settings, entry.tabKey)
+    )
+  }
   if (entry === 'skills') {
     return state.settings?.skillsPageAvailable === true
   }
   return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state, snap)
+}
+
+function isPluginsHistoryEntry(entry?: WorktreeNavHistoryEntry): boolean {
+  return entry === 'plugins' || (typeof entry === 'object' && entry.kind === 'plugin-page')
+}
+
+/** The plugin page on screen: the Plugins view shows the current history entry's page, else its list. */
+export function selectOpenPluginPage(
+  state: Pick<AppState, 'activeView' | 'worktreeNavHistory' | 'worktreeNavHistoryIndex'>
+): WorktreeNavHistoryPluginPageEntry | null {
+  const entry = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
+  return state.activeView === 'plugins' &&
+    typeof entry === 'object' &&
+    entry.kind === 'plugin-page'
+    ? entry
+    : null
 }
 
 // A duplicate returns the whole state, which would overwrite the activation's other changes.
@@ -341,6 +386,9 @@ export function historyIndexAfterLeavingStartPage(
     if (view === 'tasks') {
       return isSameHistoryEntry(entry, taskHistoryDetail(state.taskPageData) ?? 'tasks')
     }
+    if (view === 'plugins') {
+      return isPluginsHistoryEntry(entry)
+    }
     return view === 'automations' ? isAutomationsHistoryEntry(entry) : entry === view
   }
   for (let distance = 1; distance < history.length; distance++) {
@@ -361,7 +409,11 @@ export function rewindHistoryIndexPastView(
 ): number {
   // Why: Automations records one entry per sub-page; closing the page leaves all of them behind.
   const isView = (entry?: WorktreeNavHistoryEntry): boolean =>
-    view === 'automations' ? isAutomationsHistoryEntry(entry) : entry === view
+    view === 'automations'
+      ? isAutomationsHistoryEntry(entry)
+      : view === 'plugins'
+        ? isPluginsHistoryEntry(entry)
+        : entry === view
   if (!isView(state.worktreeNavHistory[state.worktreeNavHistoryIndex])) {
     return state.worktreeNavHistoryIndex
   }

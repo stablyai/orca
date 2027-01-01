@@ -1,3 +1,4 @@
+import { isPluginPageArrangementId } from '#shared/plugins/frames/plugin-tab-key'
 import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
 
@@ -35,5 +36,23 @@ export function sanitizeActivityBarArrangement(
       [],
     activityBarHidden:
       preserveStringArrayIdentity(current.activityBarHidden, strings(ui.activityBarHidden)) ?? []
+  }
+}
+
+type SharedActivityLists = { activityBarOrder: string[]; activityBarHidden: string[] }
+
+/** `incoming` with `own`'s plugin page ids: only the main window arranges pages. */
+export function keepOwnPluginPages(
+  incoming: SharedActivityLists,
+  own: SharedActivityLists
+): SharedActivityLists {
+  const merge = (theirs: string[], ours: string[]): string[] =>
+    preserveStringArrayIdentity(ours, [
+      ...theirs.filter((id) => !isPluginPageArrangementId(id)),
+      ...ours.filter(isPluginPageArrangementId)
+    ]) ?? []
+  return {
+    activityBarOrder: merge(incoming.activityBarOrder, own.activityBarOrder),
+    activityBarHidden: merge(incoming.activityBarHidden, own.activityBarHidden)
   }
 }

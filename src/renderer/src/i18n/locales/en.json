@@ -37293,6 +37293,12 @@
       "home": "A managed agent's Home Chat can't be deleted"
     }
   },
+  "pluginPages": {
+    "toolbar": "Plugin pages",
+    "more": "More plugin pages",
+    "moveOutOfMore": "Move out of More",
+    "description": "{{name}} plugin page"
+  },
   "activityBar": {
     "moveUp": "Move up",
     "moveDown": "Move down",

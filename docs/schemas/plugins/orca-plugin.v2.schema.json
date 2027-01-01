@@ -648,6 +648,18 @@
             "close",
             "keep"
           ]
+        },
+        "placement": {
+          "description": "Where the panel opens. `sidebar` (default) is a tab in the right sidebar; `page` is a full-width page in the main window, with an icon Orca adds to its navigation and an entry in Back and Forward. A plugin can have one page. A page closes when the person leaves it, so `whenHidden` has no effect on it.",
+          "x-orca-since": "1.4.330",
+          "examples": [
+            "page"
+          ],
+          "type": "string",
+          "enum": [
+            "sidebar",
+            "page"
+          ]
         }
       },
       "required": [

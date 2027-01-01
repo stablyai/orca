@@ -56,6 +56,7 @@ function didAvailabilityInputsChange(
   return (
     next.activeView !== prev.activeView ||
     next.activeModal !== prev.activeModal ||
+    next.settings !== prev.settings ||
     next.startPages !== prev.startPages ||
     next.activePendingCreationId !== prev.activePendingCreationId ||
     next.pendingWorktreeCreations !== prev.pendingWorktreeCreations ||

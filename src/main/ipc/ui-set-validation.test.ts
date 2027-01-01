@@ -27,10 +27,12 @@ const mockState: {
   senderWindow: { windowKey: string; kind: 'main' | 'workspace'; webContentsId: number } | null
   wslHeld: boolean
   rebuildAppMenuCalls: number
+  openWindows: unknown[]
 } = {
   senderWindow: null,
   wslHeld: false,
-  rebuildAppMenuCalls: 0
+  rebuildAppMenuCalls: 0,
+  openWindows: []
 }
 
 vi.mock('electron', () => ({
@@ -51,7 +53,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../window/app-window-registry', () => ({
   windowOfSender: () => mockState.senderWindow,
-  fullAppWindows: () => [],
+  fullAppWindows: () => mockState.openWindows,
   senderIs: () => false
 }))
 vi.mock('../window/app-window-routing', () => ({
@@ -146,6 +148,7 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     mockState.senderWindow = null
     mockState.wslHeld = false
     mockState.rebuildAppMenuCalls = 0
+    mockState.openWindows = []
   })
 
   afterEach(async () => {
@@ -264,6 +267,27 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
         expect(forwarded).toContainEqual(['ui:set', [{ wslMovedSectionCollapsed: true }]])
       }
     )
+  })
+
+  it('never resends shared UI to other windows for a plugin page change, now or on a later per-window write', async () => {
+    const send = vi.fn()
+    mockState.openWindows = [
+      {
+        windowKey: 'win-2',
+        kind: 'workspace',
+        window: { isDestroyed: () => false, webContents: { send } }
+      }
+    ]
+    registerUIHandlers(createStore(), { windowUIStore: createWindowUiStore() })
+    const setUI = ipcHandlers.get('ui:set')!
+    const pageId = 'page:plugin:sample.inbox/main'
+
+    await setUI(fakeEvent, { activityBarHidden: [pageId] })
+    await setUI(fakeEvent, { sidebarWidth: 333 })
+    expect(send).not.toHaveBeenCalled()
+
+    await setUI(fakeEvent, { activityBarHidden: [pageId, 'plugin:sample.inbox/side'] })
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('accepts valid clears, desktop-only fields, signed zoom, negative bounds, echoes of opaque future keys, and WSL hold', async () => {
