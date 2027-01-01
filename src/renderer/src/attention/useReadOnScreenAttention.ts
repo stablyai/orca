@@ -4,6 +4,7 @@ import { subscribeAutoAckPresenceSignals } from './agent-auto-ack-presence'
 import { useAppStore } from '@/store/index'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { startOnScreenAttentionScan } from './on-screen-attention-scan'
+import { startReadElsewhereAttention } from './read-elsewhere-attention'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
   createClientWorkspaceViewReporter,
@@ -11,6 +12,7 @@ import {
 } from './client-workspace-view-report'
 
 export function useReadOnScreenAttention(): void {
+  useEffect(() => startReadElsewhereAttention(), [])
   useEffect(
     () =>
       startOnScreenAttentionScan(useAppStore, {

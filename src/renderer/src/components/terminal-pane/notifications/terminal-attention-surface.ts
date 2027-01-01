@@ -55,9 +55,10 @@ function isViewedTerminalPane(state: StoreSnapshot, workspaceId: string, paneKey
 
 export function createTerminalAttentionSurface(
   state: StoreSnapshot,
-  options?: { ownerWindowClosed?: boolean }
+  options?: { ownerWindowClosed?: boolean; finishedTurnAt?: number }
 ): AgentAttentionSurface {
   const ownerWindowClosed = options?.ownerWindowClosed === true
+  const finishedTurnAt = options?.finishedTurnAt ?? Infinity
   return {
     // Shutdown clears PTY IDs before async kills; checking liveness here rejects every late timer/closure source.
     hasLiveSession: (subject: AgentAttentionSubject) =>
@@ -72,7 +73,14 @@ export function createTerminalAttentionSurface(
           ? { admitted: true, groupId: tabId }
           : { admitted: false, cause: 'unknown-surface' }
       }
-      return admitTerminalPane(state, subject, liveness)
+      const admission = admitTerminalPane(state, subject, liveness)
+      // A finish waits out a quiet window; another device may have read this turn meanwhile.
+      return admission.admitted &&
+        liveness.hasFreshActivityEvidence &&
+        (state.acknowledgedAgentsByPaneKey[subject.surfaceKey] ?? 0) >= finishedTurnAt &&
+        !isViewedTerminalPane(state, subject.workspaceId, subject.surfaceKey)
+        ? { admitted: false, cause: 'viewed' }
+        : admission
     },
     isSurfaceViewed: (subject) =>
       !ownerWindowClosed && isViewedTerminalPane(state, subject.workspaceId, subject.surfaceKey),

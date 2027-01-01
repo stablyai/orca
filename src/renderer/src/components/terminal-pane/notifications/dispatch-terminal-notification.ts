@@ -242,10 +242,14 @@ export function dispatchTerminalNotification(
           readOrchestration
         )
     },
-    createTerminalAttentionSurface(
-      state,
-      event.ownerWindowClosed === true ? { ownerWindowClosed: true } : undefined
-    )
+    createTerminalAttentionSurface(state, {
+      ownerWindowClosed: event.ownerWindowClosed,
+      // One done state can hold several turn ends; a read covers only the ends before it.
+      finishedTurnAt: Math.max(
+        agentNotificationStateStartedAt ?? Infinity,
+        agentStatus?.turnEndedAt ?? 0
+      )
+    })
   )
   if (!attentionDecision.admitted) {
     if (event.source === 'agent-task-complete') {
