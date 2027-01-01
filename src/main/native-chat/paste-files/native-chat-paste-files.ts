@@ -23,7 +23,7 @@ function comparablePath(value: string, pathApi: PathApi, platform: string): stri
 }
 
 /** True when `target` names something strictly inside `folder`; both must already be real paths. */
-export function isInsideNativeChatPasteFolder(
+function isInsideNativeChatPasteFolder(
   folder: string,
   target: string,
   pathApi: PathApi = path,

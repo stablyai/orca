@@ -12,7 +12,7 @@ import { htmlToText } from './google-html-text'
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 // A check reads at most this many new messages; a flood past it is skipped, never queued.
-export const MAX_NEW_MAIL_PER_CHECK = 50
+const MAX_NEW_MAIL_PER_CHECK = 50
 const MAX_HISTORY_PAGES = 5
 const MESSAGE_READS_AT_ONCE = 10
 // Mail no rule should ever start on: the owner's own, unsent, junk or deleted.
@@ -62,7 +62,7 @@ export type NewMail = {
   senderVerified: boolean
 }
 
-export type GmailChanges =
+type GmailChanges =
   | { kind: 'seeded'; historyId: string }
   | { kind: 'changes'; historyId: string; mail: NewMail[]; skipped: number }
 

@@ -76,6 +76,9 @@ function FaviconIcon({ domain, size = 16 }: { domain: string; size?: number }) {
   )
 }
 
+// Whole characters: charAt would cut an emoji in half.
+const firstLetter = (name: string): string => (Array.from(name)[0] ?? '').toUpperCase()
+
 function AgentLetterIcon({ letter, size = 16 }: { letter: string; size?: number }) {
   const colors = useMobileColors()
   return (
@@ -145,7 +148,7 @@ export function MobileAgentIcon({
   const colors = useMobileColors()
   if (custom) {
     const customLabel = explicitLabel?.trim() || formatAgentTypeLabel(agentId)
-    const fallbackLetter = customLabel.charAt(0).toUpperCase()
+    const fallbackLetter = firstLetter(customLabel)
     return iconUrl ? (
       <CustomAgentUrlIcon
         iconUrl={iconUrl}
@@ -194,7 +197,7 @@ export function MobileAgentIcon({
     return <FaviconIcon domain={agent.faviconDomain} size={size} />
   }
   const label = explicitLabel ?? agent?.label ?? formatAgentTypeLabel(agentId)
-  const fallbackLetter = label.charAt(0).toUpperCase()
+  const fallbackLetter = firstLetter(label)
   if (iconUrl) {
     return (
       <CustomAgentUrlIcon
