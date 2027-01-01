@@ -109,6 +109,8 @@ export type PackedHome = {
   copy: number
   files: ReadonlyMap<string, { stat: Stats; sha256: string }>
   at: number
+  /** Its folders and links by path, and the bot's records. */
+  rest: Pick<Index, 'folders' | 'links' | 'records'>
 }
 /** An earlier copy, unpacked at `home`. */
 export type UnpackedHome = { copy: number; home: string }
@@ -203,11 +205,7 @@ export async function packBotFolder(
     for (const file of index.files) {
       const before = listed.get(file.path)!
       const earlier = base?.files.get(file.path)
-      if (
-        earlier &&
-        isSameFile(earlier.stat, before) &&
-        earlier.stat.ctimeMs < base!.at - UNSURE_MS
-      ) {
+      if (base && earlier && isSurelySame(base, earlier, before)) {
         files.push({ ...file, same: earlier.sha256 })
         packed.set(file.path, earlier)
         continue
@@ -246,7 +244,63 @@ export async function packBotFolder(
   } finally {
     await output.close()
   }
-  return { byteLength, sha256: hash.digest('hex'), leftOut, packed: { files: packed, at } }
+  return {
+    byteLength,
+    sha256: hash.digest('hex'),
+    leftOut,
+    packed: { files: packed, at, rest: { ...index, records } }
+  }
+}
+
+const isSurelySame = (
+  base: Pick<PackedHome, 'at'>,
+  earlier: { stat: Stats } | undefined,
+  now: Stats
+): boolean =>
+  earlier !== undefined &&
+  isSameFile(earlier.stat, now) &&
+  earlier.stat.ctimeMs < base.at - UNSURE_MS
+
+/** What of the home and the records is no longer as in `base`: their paths, and the records' names. */
+export async function changedSinceCopy(
+  home: string,
+  records: object,
+  base: Omit<PackedHome, 'copy'>
+): Promise<{ files: string[]; records: string[] }> {
+  const { index, listed } = await listHome(home, () => {})
+  const changed = new Set([...base.files.keys()].filter((path) => !listed.has(path)))
+  for (const [path, stat] of listed) {
+    const earlier = base.files.get(path)
+    if (!isSurelySame(base, earlier, stat)) {
+      const input = await open(join(home, path), NATIVE_CHAT_VISUAL_OPEN_FLAGS).catch(unreadable)
+      const sum = createHash('sha256')
+      try {
+        for await (const bytes of input?.createReadStream({ autoClose: false }) ?? []) {
+          sum.update(bytes)
+        }
+      } finally {
+        await input?.close()
+      }
+      if (sum.digest('hex') !== earlier?.sha256) {
+        changed.add(path)
+      }
+    }
+  }
+  const named = ({ folders, links }: Pick<Index, 'folders' | 'links'>) =>
+    new Map([...folders, ...links].map((entry) => [entry.path, JSON.stringify(entry)]))
+  const [before, now] = [named(base.rest), named(index)]
+  for (const path of new Set([...before.keys(), ...now.keys()])) {
+    if (before.get(path) !== now.get(path)) {
+      changed.add(path)
+    }
+  }
+  const then = new Map(Object.entries(base.rest.records ?? {}))
+  return {
+    files: [...changed].toSorted(),
+    records: Object.entries(records).flatMap(([name, value]) =>
+      JSON.stringify(value) === JSON.stringify(then.get(name)) ? [] : [name]
+    )
+  }
 }
 
 function check(value: unknown): asserts value {

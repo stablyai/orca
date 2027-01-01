@@ -91,7 +91,13 @@ export function botDepartures(
       console.warn('[bots] could not end the chats of a bot that moved away', error)
     )
   const leave = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
-    await save(botId, { move, state: 'gone' })
+    const compare = async () => (await deps().changedInDepartingBot?.(move)) ?? null
+    const left = await compare().catch((error: unknown) => {
+      console.warn('[bots] could not compare a bot that moved away with its copy', error)
+      return null
+    })
+    const isWhole = left && left.files.length + left.records.length === 0
+    await save(botId, { move, state: 'gone', ...(isWhole ? {} : { left }) })
     await endedChats(botId)
     return 'gone'
   }
@@ -181,6 +187,8 @@ export function botDepartures(
     /** Says that the other computer may take it, and later how that stands. */
     open: (botId: string) => ask(botId, 'open'),
     hear: (botId: string) => ask(botId),
+    /** What the other computer doesn't have of a bot that went. */
+    leftBehind: (botId: string) => rowOf(botId)?.left,
     callOff,
     /** At start, when nothing copies any more: the move is called off unless the bot went. */
     resume: (): void => {

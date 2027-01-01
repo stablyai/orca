@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BotMoveLeft } from '#shared/bots/move/bot-move'
 import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
@@ -100,7 +101,8 @@ function start(cloud: ReturnType<typeof fakeCloud>) {
     filesystem: { ...localBotHomeFilesystem },
     connectorCloud: () => cloud.reached,
     unlockDepartedChats: async () => end('cancelled'),
-    endDepartedChats: async () => end('arrived')
+    endDepartedChats: async () => end('arrived'),
+    changedInDepartingBot: async (): Promise<BotMoveLeft | null> => ({ files: [], records: [] })
   }
   const bots = new BotController(deps)
   // Asking again waits until the test says so.
@@ -111,6 +113,7 @@ function start(cloud: ReturnType<typeof fakeCloud>) {
     () => new Promise((done) => again.push(done))
   )
   return {
+    deps,
     store,
     bots,
     departures,
@@ -183,6 +186,30 @@ describe('a bot that moves away', () => {
   })
 
   // A list that leaves it out too early deletes it at the cloud, with its Slack app.
+  it('says what the other computer does not have, and goes also when that is not known', async () => {
+    const left = { files: ['MEMORY.md'], records: [] }
+    for (const [found, kept] of [
+      [left, left],
+      [{ files: [], records: [] }, undefined],
+      [new Error('unreadable'), null]
+    ] as const) {
+      const { id, cloud, departures, deps, here } = await opened()
+      deps.changedInDepartingBot = async () => {
+        // Still whole here, so that what was made for it is found.
+        expect(here()).toEqual([id])
+        if (found instanceof Error) {
+          throw found
+        }
+        return { files: [...found.files], records: [] }
+      }
+      cloud.state = 'taken'
+      expect(await departures.hear(id)).toBe('gone')
+      expect([here(), departures.leftBehind(id)]).toEqual([[], kept])
+      await closeTestStores()
+      rmSync(join(root, 'orca-data.json'), { force: true })
+    }
+  })
+
   it('is named to the cloud, with its rules, until the other computer has it', async () => {
     vi.stubEnv('ORCA_CLOUD_API_URL', 'http://127.0.0.1:9')
     vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'test')

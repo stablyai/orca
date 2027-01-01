@@ -60,7 +60,7 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
+import type { BotMoveIdentity, BotMoveLeft } from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
@@ -95,6 +95,8 @@ export type BotControllerDependencies = {
   connectorCloud?: () => Parameters<typeof stepBotMove>[0] | null
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
+  /** What changed in it since the copy the other computer has; null where that isn't known any more. */
+  changedInDepartingBot?: (move: BotMoveIdentity) => Promise<BotMoveLeft | null>
   /** The bot stays: its chats can be used here again. */
   unlockDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** The bot stays after all: its chats take what they held. */

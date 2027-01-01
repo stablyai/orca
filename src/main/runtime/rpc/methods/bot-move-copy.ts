@@ -1,0 +1,100 @@
+// The bot's home and records as one file, on the computer it leaves and on the one it goes to.
+import { randomUUID } from 'node:crypto'
+import type { BotMoveIdentity, BotMoveLeft } from '#shared/bots/move/bot-move'
+import type { ChatMoveTransferReply } from '#shared/rpc-contract/chat-move/chat-move-transfer'
+import {
+  changedSinceCopy,
+  packBotFolder,
+  unpackBotFolder,
+  type PackedHome
+} from '../../../bots/move/bot-move-folder'
+import {
+  checkMovedRecords,
+  movedRecordStores,
+  readMovingRecords
+} from '../../../bots/move/bot-move-records'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
+import {
+  chatMovePath,
+  discardChatFile,
+  holdTransfer,
+  removeUnusedTransfers
+} from '../../../native-chat/agent-session-journal/forks/chat-move-file'
+import { requireMove } from '../../../workspaces/chat-move/move-git'
+import { requireMoveSpace } from '../../../workspaces/chat-move/move-space'
+import type { RpcContext } from '../core'
+import { assertNoComposioEvents } from './bots/composio/composio-ingress'
+import type { Step } from './chat-move-transfer'
+import { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
+
+/** The home this computer packed last. Lost by a restart, then the next copy is a whole one. */
+let lastHome: (PackedHome & { moveId: string; sessionIds: string[] }) | undefined
+
+export async function packBot(
+  ctx: RpcContext,
+  root: string,
+  { botId, sessionIds, moveId, copy, since }: Extract<Step, { action: 'pack-bot' }>,
+  files: Set<string>
+): Promise<ChatMoveTransferReply> {
+  const { records } = ctx.runtime.parts.bots
+  const stores = movedRecordStores(ctx.runtime)
+  const bot = records.list().find((each) => each.id === botId)
+  requireMove(bot, 'changed')
+  await assertNoComposioEvents(stores.store.listAutomations(), botId)
+  const id = randomUUID()
+  files.add(id)
+  const path = chatMovePath(root, { id }, 'out')
+  await removeUnusedTransfers(root)
+  const home = botHomeFolder(bot)
+  const uploads = agentSessionAttachmentStoreRoot(root)
+  const packing = holdTransfer(path, async () =>
+    packBotFolder(
+      home,
+      path,
+      await readMovingRecords(stores, bot, home, sessionIds, uploads),
+      lastHome?.moveId === moveId && lastHome.copy === since ? lastHome : undefined
+    )
+  )
+  const { leftOut, packed, ...file } = await packing.catch(async (error: unknown) => {
+    await discardChatFile(root, { id })
+    throw error
+  })
+  lastHome = { ...packed, moveId, copy, sessionIds }
+  return { file: { id, ...file }, leftOut }
+}
+
+/** What changed since the last copy of this move. Null when this computer no longer knows that copy. */
+export async function changedInMovingBot(
+  ctx: Pick<RpcContext, 'runtime'>,
+  { moveId, botId }: Pick<BotMoveIdentity, 'moveId' | 'botId'>
+): Promise<BotMoveLeft | null> {
+  const bot = ctx.runtime.parts.bots.records.list().find(({ id }) => id === botId)
+  const base = lastHome
+  if (!bot || base?.moveId !== moveId) {
+    return null
+  }
+  const { deps } = await requireInstalledStructuredHost(ctx)
+  const home = botHomeFolder(bot)
+  const uploads = agentSessionAttachmentStoreRoot(deps.journalDatabase.stateDirectory)
+  const stores = movedRecordStores(ctx.runtime)
+  const records = await readMovingRecords(stores, bot, home, base.sessionIds, uploads)
+  return changedSinceCopy(home, records, base)
+}
+
+export async function unpackBot(
+  ctx: RpcContext,
+  root: string,
+  { file, move, copy }: Extract<Step, { action: 'unpack-bot' }>
+): Promise<ChatMoveTransferReply> {
+  const path = chatMovePath(root, file, 'in')
+  const { records: bots } = ctx.runtime.parts.bots
+  const leftOut = await holdTransfer(path, () =>
+    bots.arrivals.keepHome(move, copy, async (to, records, earlier) => {
+      const left = await unpackBotFolder(path, file, to, records, earlier, requireMoveSpace)
+      await checkMovedRecords(movedRecordStores(ctx.runtime), move.botId, records)
+      return left
+    })
+  )
+  return { leftOut }
+}
