@@ -62,6 +62,8 @@ type NavBarButtonProps = {
   size?: number
   /** The screen or panel this button opens is showing. */
   active?: boolean
+  /** It turns `active` on and off by itself, e.g. a filter; screen readers say which. */
+  toggle?: boolean
   disabled?: boolean
   /** Work it started is still running, e.g. a refresh; screen readers say so. */
   busy?: boolean
@@ -91,6 +93,7 @@ export function NavBarButton({
   badge,
   size: ownSize,
   active = false,
+  toggle = false,
   disabled = false,
   busy = false,
   iconColor,
@@ -159,6 +162,7 @@ export function NavBarButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, selected: active, busy }}
+      aria-pressed={toggle ? active : undefined}
       // react-native-web maps aria-busy but not accessibilityState.busy.
       aria-busy={busy || undefined}
     >
@@ -216,6 +220,12 @@ export function asNavBarButton<T>(component: T): T {
   barButtonTypes.add(component)
   return component
 }
+
+/** Back; none on a page with the list it came from beside it. */
+export const backButton = (onBack: (() => void) | null, label: string): ReactNode =>
+  onBack ? (
+    <NavBarButton icon={ChevronLeft} accessibilityLabel={label} onPress={onBack} />
+  ) : undefined
 
 function flatten(node: ReactNode): ReactNode[] {
   return Children.toArray(node).flatMap((child) =>

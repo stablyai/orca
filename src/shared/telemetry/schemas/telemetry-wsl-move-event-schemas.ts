@@ -4,6 +4,7 @@ import {
   WSL_HOST_FAILED_STEP_VALUES,
   WSL_HOST_HANG_TIMER_VALUES,
   WSL_HOST_HANG_WHERE_VALUES,
+  WSL_HOST_WSL_ERROR_VALUES,
   WSL_HOST_FAILURE_REASON_VALUES,
   WSL_SHARED_SERVER_KIND_VALUES
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
@@ -12,9 +13,13 @@ import {
   WSL_MOVE_PAUSE_REASON_VALUES
 } from '../../wsl-move/wsl-move-pause-reason'
 import {
+  WSL_MOVE_CONNECT_WAIT_VALUES,
   WSL_MOVE_DROP_STEP_VALUES,
   WSL_MOVE_HOST_DROP_VALUES
 } from '../../wsl-move/wsl-move-host-drop'
+import { WSL_MOVE_LIVE_TERMINAL_VALUES } from '../../wsl-move/wsl-move-live-terminal'
+import { WSL_MOVE_TERMINAL_STOP_CAUSE_VALUES } from '../../wsl-move/wsl-move-terminal-stop-cause'
+import { WSL_MOVE_RESET_DETAIL_VALUES } from '../../wsl-move/wsl-move-reset-detail'
 import { WSL_MOVE_WINDOW_CASE_VALUES } from '../../wsl-move/wsl-move-window-case'
 import { WSL_MOVE_EXPORT_REASON_VALUES } from '../../wsl-move/wsl-move-export-reason'
 import {
@@ -178,11 +183,19 @@ export const wslMoveSchema = lazyZodSchema(() =>
       // Only with a `pause_failed` refusal.
       pause_reason: z.enum(WSL_MOVE_PAUSE_REASON_VALUES).optional(),
       missing_workspace_reason: z.enum(WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES).optional(),
+      // Only with the `terminals_live` pause reason.
+      live_terminal: z.enum(WSL_MOVE_LIVE_TERMINAL_VALUES).optional(),
+      // Only with the `terminal_stop` pause reason; absent there means unknown.
+      terminal_stop_cause: z.enum(WSL_MOVE_TERMINAL_STOP_CAUSE_VALUES).optional(),
       // Only with a `host_unavailable` refusal, or the `host_failed` transition.
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
+      // Only with the `other` reset reason of a move that was put back or waits for its host.
+      reset_detail: z.enum(WSL_MOVE_RESET_DETAIL_VALUES).optional(),
       // Both only with the `host_call_dropped` reset reason.
       host_drop: z.enum(WSL_MOVE_HOST_DROP_VALUES).optional(),
       drop_step: z.enum(WSL_MOVE_DROP_STEP_VALUES).optional(),
+      // Only with the `connect_timeout` host drop.
+      connect_wait: z.enum(WSL_MOVE_CONNECT_WAIT_VALUES).optional(),
       // Only with a `preview_failed` whose reset reason is `window_unavailable`.
       window_case: z.enum(WSL_MOVE_WINDOW_CASE_VALUES).optional(),
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
@@ -285,6 +298,8 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       host_failed_step: z.enum(WSL_HOST_FAILED_STEP_VALUES).optional(),
       host_hang_where: z.enum(WSL_HOST_HANG_WHERE_VALUES).optional(),
       host_hang_timer: z.enum(WSL_HOST_HANG_TIMER_VALUES).optional(),
+      // Only with the `distro_start` failure: WSL's own error code, never its text.
+      host_wsl_error: z.enum(WSL_HOST_WSL_ERROR_VALUES).optional(),
       // Only with the `ssh_managed` failure.
       host_shared_server: z.enum(WSL_SHARED_SERVER_KIND_VALUES).optional(),
       host_failed_again: z.boolean().optional(),

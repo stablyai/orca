@@ -9,6 +9,7 @@ import {
   type getActiveWorkspaceEmojiShortcode
 } from '@/lib/workspace/display/workspace-emoji-shortcodes'
 import type { StandardEmojiShortcodeEntry } from '#shared/text/emoji-shortcode-catalog'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
 import type {
@@ -194,10 +195,13 @@ export function useSmartWorkspaceNameFieldActions(
         if (!item) {
           return
         }
-        onRepoChange(targetRepo.id)
+        const hostId = getRepoExecutionHostId(targetRepo)
+        const isSelected =
+          selectedRepo?.id === targetRepo.id && getRepoExecutionHostId(selectedRepo) === hostId
+        onRepoChange(targetRepo.id, hostId)
         onGitHubItemSelect(
           { ...item, repoId: targetRepo.id } as GitHubWorkItem,
-          targetRepo.id !== selectedRepo?.id ? { repo: targetRepo, sourceContext } : undefined
+          isSelected ? undefined : { repo: targetRepo, sourceContext }
         )
         setOpen(false)
         setCrossRepoPrompt(null)

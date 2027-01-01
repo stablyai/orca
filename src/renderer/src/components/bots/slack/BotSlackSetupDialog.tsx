@@ -11,7 +11,7 @@ import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { SLACK_APP_LIMIT, slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'
 import { botSlackErrorMessage } from './bot-slack-copy'
-import { slackTeamState } from '@/lib/bot-slack-state'
+import { slackTeamState } from '@/lib/bots/connectors/bot-slack-state'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
@@ -65,7 +65,8 @@ function BotSlackSetupFlow({
   onClose,
   aside,
   tokenBrowser,
-  forgetTokenDraft
+  forgetTokenDraft,
+  onUnsavedChange
 }: SlackSetupFlowProps): React.JSX.Element {
   const t = useTranslate()
   const hostName = useBotHostLabel(bot.hostId)
@@ -263,6 +264,7 @@ function BotSlackSetupFlow({
             error={step.error}
             onUse={(useTeamId) => void handOff(useTeamId)}
             onSubmit={submitToken}
+            onUnsavedChange={onUnsavedChange}
             onCancel={onClose}
           />
         ) : offer && offer.teamIds.length === 1 && !anotherWay ? (
@@ -293,6 +295,7 @@ function BotSlackSetupFlow({
               busy={false}
               error={step.error}
               onSubmit={submitToken}
+              onUnsavedChange={onUnsavedChange}
             />
           </div>
         )

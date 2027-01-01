@@ -143,6 +143,12 @@ async function listOne(client: DaemonClient): Promise<boolean> {
   return listing !== null
 }
 
+/** A daemon kept only for its chats stops once they end; nothing else lists it while the app runs. */
+export async function listRetainedDaemonRelays(clients: readonly DaemonClient[]): Promise<void> {
+  const retained = clients.filter((client) => client.getDaemonIdentity()?.retainedForChats)
+  await Promise.all(retained.map(listOne))
+}
+
 /**
  * Once per launch, every daemon's relays: ends the ones this build can't reattach and notes chats
  * whose detached agent was idle-stopped. It decides no chat's liveness; only a chat's own run

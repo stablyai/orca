@@ -204,18 +204,33 @@ export function useSourceControlDiscardConfirmation({
     ]
   )
 
+  const askToDiscardPaths = useCallback(
+    (area: DiscardAllArea, paths: readonly string[]): void => {
+      // A staged rename discards two paths, but it is one file in the list.
+      const renamedFrom = new Set(
+        area === 'staged'
+          ? grouped.staged
+              .filter(({ status }) => status === 'renamed')
+              .map(({ oldPath }) => oldPath)
+          : []
+      )
+      const fileCount = paths.filter((path) => !renamedFrom.has(path)).length
+      setPendingDiscard({ kind: 'area', area, paths: [...paths], fileCount })
+    },
+    [grouped]
+  )
   const requestDiscardAllInArea = useCallback(
     (area: DiscardAllArea, confirmedPaths?: readonly string[]): void => {
       if (!worktreePath || !activeWorktreeId || isExecutingBulk) {
         return
       }
-      const paths = confirmedPaths ? [...confirmedPaths] : getDiscardAllPaths(grouped[area], area)
+      const paths = confirmedPaths ?? getDiscardAllPaths(grouped[area], area)
       if (paths.length === 0) {
         return
       }
-      setPendingDiscard({ kind: 'area', area, paths })
+      askToDiscardPaths(area, paths)
     },
-    [activeWorktreeId, grouped, isExecutingBulk, worktreePath]
+    [activeWorktreeId, askToDiscardPaths, grouped, isExecutingBulk, worktreePath]
   )
   const requestDiscardEntry = useCallback(
     (entry: GitStatusEntry): void => {
@@ -232,9 +247,9 @@ export function useSourceControlDiscardConfirmation({
       if (!worktreePath || !activeWorktreeId || isExecutingBulk || paths.length === 0) {
         return
       }
-      setPendingDiscard({ kind: 'area', area, paths: [...paths] })
+      askToDiscardPaths(area, paths)
     },
-    [activeWorktreeId, isExecutingBulk, worktreePath]
+    [activeWorktreeId, askToDiscardPaths, isExecutingBulk, worktreePath]
   )
   const cancelPendingDiscard = useCallback(() => setPendingDiscard(null), [])
   const confirmPendingDiscard = useCallback((): void => {

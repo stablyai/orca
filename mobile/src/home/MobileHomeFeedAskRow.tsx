@@ -87,6 +87,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
           ]
             .filter(Boolean)
             .join(', ')}
+          aria-current={props.lit || undefined}
           accessibilityActions={accessibilityActions.length > 0 ? accessibilityActions : undefined}
           onAccessibilityAction={
             accessibilityActions.length > 0

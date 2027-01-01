@@ -9,6 +9,7 @@ import {
   claudeChatConnectionOpener,
   keptClaudeAgentRelay
 } from '../../relay/claude-kept-agent-connection'
+import { noteClaudeFolderUntrusted } from '../launch/claude-structured-workspace-trust'
 import { allowedClaudeLaunchOptions } from '../launch/claude-structured-permission-options'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
@@ -332,6 +333,7 @@ export async function acquireClaudeSession(
       recordPhase: input.recordPhase,
       ...(input.events?.snapshotCurrent ? { snapshotCurrent: input.events.snapshotCurrent } : {})
     })
+    noteClaudeFolderUntrusted(session)
     return acquisition
   } catch (error) {
     attempt.delivery.dispose()

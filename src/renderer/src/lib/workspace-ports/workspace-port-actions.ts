@@ -247,7 +247,7 @@ export async function refreshWorkspacePortScanAfterStop(
   if (!first) {
     return { ok: true }
   }
-  args.setWorkspacePortScanRefreshing(true)
+  args.setWorkspacePortScanRefreshing(first.key, true)
   try {
     let firstScan: WorkspacePortScanResult
     try {
@@ -285,7 +285,7 @@ export async function refreshWorkspacePortScanAfterStop(
     return { ok: true }
   } finally {
     first.release()
-    args.setWorkspacePortScanRefreshing(false)
+    args.setWorkspacePortScanRefreshing(first.key, false)
   }
 }
 

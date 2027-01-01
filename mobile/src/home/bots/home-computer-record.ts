@@ -99,6 +99,8 @@ export function foldComputerRead(
       answers.push(retained)
       entries.push({
         ...retained,
+        // Not in `answers`: a kept reason would outlive the state it describes.
+        downServer: entry.downServer,
         ...(entry.answer.kind === 'unreadable' ? { readFailed: true as const } : {}),
         mode: entry.answer.kind === 'unreachable' ? 'offline' : 'pending'
       })

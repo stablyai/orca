@@ -2,6 +2,7 @@ import type { ClaudeStatusLineRateLimits } from '#shared/agent-usage/rate-limits
 import type { PublishChildWorkEvidence } from '../../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
 import type * as cliFlags from '../cli-capabilities/claude-cli-flag-support'
+import type { NewerClaudeCheck } from '../cli-capabilities/claude-newer-cli'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type {
@@ -56,6 +57,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
+  newerCli?: NewerClaudeCheck
   resolveLaunchEnv?: () => Promise<Record<string, string>> | Record<string, string>
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
   bindAccountRateLimits?: (

@@ -8,7 +8,10 @@ import type {
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { readClaudeStructuredSessionSettings } from '../launch/claude-structured-session-acquisition-options'
 import { openClaudeSession, readClaudeStartupFacts } from './claude-structured-session-startup'
-import { seedRetiredClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch-waiters'
+import {
+  holdKeptClaudeSends,
+  seedRetiredClaudeDispatchWaiters
+} from '../dispatch/claude-structured-dispatch-waiters'
 import { catchUpClaudeTranscript } from '../../transcripts/claude-transcript-catch-up'
 import { adoptClaudeImportedResumePoint } from '../turns/claude-structured-resume-point'
 import { readyClaudePromptSuggestionPause } from '../claude-prompt-suggestion-pause'
@@ -132,7 +135,10 @@ async function openStartingClaudeSession(
     // The journal holds the kept agent's output through the last ack and the replay brings the
     // rest, so its turn ends may move the resume point (or the next cold resume re-imports them).
     history.covered = true
-    const items = (await events?.journalHistory?.()?.reads.generation())?.items ?? []
+    const saved = await events?.journalHistory?.()?.reads.generation()
+    const items = saved?.items ?? []
+    const pending = saved?.submissions.filter((send) => send.dispatchState === 'pending') ?? []
+    holdKeptClaudeSends(session, new Set(pending.map((send) => send.clientMessageId)))
     const keptTurn = keptClaudeTurn(items, session.providerSessionId)
     const backgroundTasks = keptClaudeBackgroundTasks(items)
     const subagentLaunches = keptClaudeSubagentLaunches(items)

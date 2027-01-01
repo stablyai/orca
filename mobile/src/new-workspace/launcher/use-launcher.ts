@@ -152,6 +152,7 @@ export function useLauncher(args: {
     photos: attachments.photos,
     sessionOptions: models.sessionOptions,
     hostSettings: args.hostSettings,
+    draftKey,
     settleDraft: args.draft.settleDraft,
     setError: args.setError,
     onStarted: args.onStarted

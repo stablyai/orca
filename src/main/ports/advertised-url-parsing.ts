@@ -132,7 +132,7 @@ function lastLineBreak(text: string): number {
   return -1
 }
 
-export function stripTerminalControls(text: string): string {
+function stripTerminalControls(text: string): string {
   let out = text
   if (out.includes('\r')) {
     out = out.replace(/\r\n/g, '\n').replace(/\r/g, '\n')

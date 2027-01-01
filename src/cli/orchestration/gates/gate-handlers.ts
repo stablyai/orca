@@ -4,6 +4,7 @@ import { printOrchestrationResult } from '../agent-view'
 import {
   getOptionalJsonFlag,
   getOptionalStringFlag,
+  getRequiredNonBlankStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -17,7 +18,7 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
   'orchestration gate-create': async ({ flags, client, json }) => {
     const result = await callOrchestrationMutation(client, flags, 'orchestration.gateCreate', {
       task: getRequiredStringFlag(flags, 'task'),
-      question: getRequiredStringFlag(flags, 'question'),
+      question: getRequiredNonBlankStringFlag(flags, 'question'),
       options: getOptionalJsonFlag(flags, 'options'),
       from: await resolveCoordinatorTerminalHandle(flags, client)
     })
@@ -37,7 +38,7 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
   'orchestration gate-resolve': async ({ flags, client, json }) => {
     const result = await callOrchestrationMutation(client, flags, 'orchestration.gateResolve', {
       id: getRequiredStringFlag(flags, 'id'),
-      resolution: getRequiredStringFlag(flags, 'resolution'),
+      resolution: getRequiredNonBlankStringFlag(flags, 'resolution'),
       from: await resolveCoordinatorTerminalHandle(flags, client)
     })
     if (!flags.has('full')) {

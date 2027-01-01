@@ -358,7 +358,7 @@ export async function settleStructuredAgentSessionOptionsReported(
   if (event.catalogListing) {
     void saveStructuredAgentSessionStartReadbackListing(context, event, event.catalogListing)
   }
-  await noteStructuredAgentSessionReportedOptions(
+  const committed = await noteStructuredAgentSessionReportedOptions(
     context,
     event.sessionId,
     event.fence,
@@ -369,6 +369,8 @@ export async function settleStructuredAgentSessionOptionsReported(
     if (context.sessions.get(event.sessionId)?.child === child) {
       context.publishStatus?.(event.sessionId)
     }
+  } else if (committed && context.sessions.get(event.sessionId)?.child === child) {
+    context.publishStatus?.(event.sessionId)
   }
   return undefined
 }

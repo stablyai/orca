@@ -128,7 +128,8 @@ export function useSessionHeaderActions(
           )}
         />
       ) : null}
-      {!botItems || inRail ? (
+      {/* Beside Feed's steps a bot has no room for both; once its tab is known, its title opens the same menu. */}
+      {!botItems || (inRail && !(stepping && activeSessionTab)) ? (
         <NavBarButton
           ref={moreRef}
           accessibilityLabel={t('session.header.moreActions', 'More session actions')}

@@ -238,6 +238,24 @@ export function recognizeCustomCliAgentProcess(
   return agent ? { agent, processName: normalized } : null
 }
 
+const QODER_IDE_ARGUMENT_RE =
+  /^(?:ide|chat|serve-web|tunnel|(?:~|\.{1,2})(?:[\\/]\S*)?|[\\/](?:[^\s\\/]*[\\/]\S*)?|[A-Za-z]:[\\/]\S*|(?![-@]|[A-Za-z][\w+.-]*:\/\/)[!-.0-[\]-~]+[\\/][!-~]*)$/
+const QODER_IDE_LONE_ARGUMENT_RE = /^[\w.$][\w.$-]*$/
+
+// Qoder's dispatcher opens the IDE for these subcommands and existing paths, else runs a CLI prompt; a lone bare word is ambiguous and read as a folder.
+function isQoderIdeLaunch(
+  recognized: RecognizedAgentProcess | null,
+  tokens: string[],
+  argIndex: number
+): boolean {
+  const argument = tokens[argIndex] ?? ''
+  return (
+    /^(?:qoder|qodercn)$/.test(recognized?.processName ?? '') &&
+    (QODER_IDE_ARGUMENT_RE.test(argument) ||
+      (tokens.length === argIndex + 1 && QODER_IDE_LONE_ARGUMENT_RE.test(argument)))
+  )
+}
+
 export function recognizeAgentProcessFromCommandLine(
   commandLine: string | null | undefined,
   // TUI status/shadows exclude headless one-shots; non-interactivity guards include them because they cannot answer prompts.
@@ -264,8 +282,7 @@ export function recognizeAgentProcessFromCommandLine(
   ) {
     direct = recognizedAgentForProcess('claude')
   }
-  // Qoder's public dispatcher routes these commands to the IDE rather than the agent CLI.
-  if (firstNormalized === 'qoder' && tokens[1] && !tokens[1].startsWith('-')) {
+  if (isQoderIdeLaunch(direct, tokens, 1)) {
     return null
   }
   // Why: the generic Orca CLI is not an agent; only this subcommand launches its TUI mode.
@@ -289,6 +306,10 @@ export function recognizeAgentProcessFromCommandLine(
     ? recognizePythonEntrypoint(entrypoint)
     : (recognizeAgentProcess(entrypoint.token) ?? recognizeNodeScriptEntrypoint(entrypoint.token))
   const entrypointArg = tokens[entrypoint.index + 1]
+  // npm's Node dispatcher outlives its unrecognized CLI child, and ps drops the prompt's quotes, so its row must stay the agent.
+  if (firstNormalized !== 'node' && isQoderIdeLaunch(viaEntrypoint, tokens, entrypoint.index + 1)) {
+    return null
+  }
   // Node ZCode re-runs its entrypoint as `__zcode-plugin-host <server.js>` to serve plugin MCP; those children are not the TUI.
   if (viaEntrypoint?.agent === 'zcode' && entrypointArg === '__zcode-plugin-host') {
     return null

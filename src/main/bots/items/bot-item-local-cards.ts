@@ -7,7 +7,7 @@ import type {
   ConnectorItemAskContent,
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse
-} from '#shared/connector-item-ask-contract'
+} from '#shared/connectors/connector-item-ask-contract'
 import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'

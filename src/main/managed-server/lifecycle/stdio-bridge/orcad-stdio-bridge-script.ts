@@ -3,7 +3,7 @@ import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   orcadPosixNodeRuntimeGlobs,
   orcadPosixStandaloneBinaryGlobs
-} from '../../install/orcad-node-runtime-globs'
+} from '../../install/node-runtime/orcad-node-runtime-globs'
 
 export type OrcadStdioBridgeMode = 'raw' | 'base64'
 

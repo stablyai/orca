@@ -1,14 +1,14 @@
 // Host ⋯ › MCP servers: the host's own list, a server's page pushed over it, its Workspaces pushed
 // over that, and Add and Sign in as sheets. Shown only when the host lists mcp-servers.v1 (an older
 // host doesn't).
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Keyboard, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { Plus, Server } from 'lucide-react-native'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
-import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
+import { BottomDrawer, OptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
@@ -19,9 +19,9 @@ import { RailMainAction } from '../components/nav-bar/RailMainAction'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { foldListButton, NothingPicked, OwnList, PickedInList } from '../layout/list-beside'
 import { useNavRail } from '../layout/nav-rail'
 import { firstParam } from '../navigation/route-param-reader'
-import { useBackClaim } from '../navigation/use-back-claim'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { layout } from '../theme/mobile-theme'
@@ -41,6 +41,7 @@ import { MobileMcpSignInSheet } from './MobileMcpSignInSheet'
 import { MobileMcpWorkspacesPage } from './MobileMcpWorkspacesPage'
 import type { PhoneMcpServer } from './mcp-server-operations'
 import { useMcpServerActions } from './use-mcp-server-actions'
+import { useMcpServerPages } from './use-mcp-server-pages'
 import { useMcpServersData } from './use-mcp-servers-data'
 import { useMcpHostBotsEnabled } from './use-mcp-host-bots-enabled'
 import { useHostName } from '../host-catalog/use-host-name'
@@ -79,21 +80,11 @@ export function MobileMcpServersScreen() {
     ),
     t
   })
-  const pager = useOptionPager<'server'>()
-  const workspacesPager = useOptionPager<'workspaces'>()
-  const [openedId, setOpenedId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [unsaved, setUnsaved] = useState(false)
   const [signingIn, setSigningIn] = useState<PhoneMcpServer | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const servers = data.list?.servers ?? []
-  const found = servers.find((server) => server.id === openedId) ?? null
-  // A removed server's page keeps its last read while it slides away.
-  const [lastOpened, setLastOpened] = useState<PhoneMcpServer | null>(null)
-  if (found && found !== lastOpened) {
-    setLastOpened(found)
-  }
-  const opened = openedId === null ? null : (found ?? lastOpened)
   const workspaceNames = useMemo(
     () =>
       data.workspacesLoaded
@@ -101,16 +92,6 @@ export function MobileMcpServersScreen() {
         : null,
     [data.workspaces, data.workspacesLoaded]
   )
-  // A server removed here or elsewhere takes its page with it.
-  const gone = openedId !== null && data.list !== null && found === null
-  const { close: closeServer } = pager
-  const { forget: forgetWorkspaces } = workspacesPager
-  useEffect(() => {
-    if (gone) {
-      forgetWorkspaces()
-      closeServer()
-    }
-  }, [gone, closeServer, forgetWorkspaces])
   // A sheet opens only once the one before it has gone: iOS refuses a second presentation mid-close.
   const signInAfterAdd = useRef<PhoneMcpServer | null>(null)
 
@@ -126,12 +107,11 @@ export function MobileMcpServersScreen() {
     void data.reread(true).finally(() => setRefreshing(false))
   }, [capable, data.reread, online, refreshing])
 
-  const open = (server: PhoneMcpServer) => {
+  const { own, pager, workspacesPager, opened, picked, open, back, touch } = useMcpServerPages(
+    data.list?.servers,
     // The new page may have a button where the last change's toast stands.
-    dismissToast()
-    setOpenedId(server.id)
-    pager.open('server')
-  }
+    dismissToast
+  )
   const askDiscard = (discard: () => void) => {
     Keyboard.dismiss()
     actions.ask({
@@ -143,15 +123,6 @@ export function MobileMcpServersScreen() {
       onConfirm: discard
     })
   }
-  useBackClaim(
-    pager.page
-      ? () => {
-          const { close } = workspacesPager.page ? workspacesPager : pager
-          close()
-          return true
-        }
-      : null
-  )
 
   // Only claim MCP servers are unavailable once connected status is readable and settled.
   const provenUnavailable = !capable && online && !statusPending && statusReadable
@@ -174,6 +145,7 @@ export function MobileMcpServersScreen() {
       onRefresh={showList ? onRefresh : undefined}
       canRefresh={online}
       onBack={() => router.back()}
+      trailing={foldListButton(own, pager.page !== null)}
       fill={!showList}
     >
       {showList ? (
@@ -238,7 +210,7 @@ export function MobileMcpServersScreen() {
             online={online}
             banner={banner}
             actions={actions}
-            onBack={pager.close}
+            onBack={back}
             onWorkspaces={() => {
               dismissToast()
               workspacesPager.open('workspaces')
@@ -268,7 +240,27 @@ export function MobileMcpServersScreen() {
     // The page stays outside the sheets' host, which moves its children into a Modal while one shows.
     <>
       <View style={styles.page}>
-        <OptionPager pager={pager} fill main={list} page={pager.page ? serverPage : null} />
+        <OptionPager
+          pager={pager}
+          fill
+          beside={own.beside}
+          main={
+            <OwnList
+              list={own}
+              picked={picked}
+              empty={showList ? <NothingPicked hasRows={servers.length > 0} /> : null}
+            >
+              {list}
+            </OwnList>
+          }
+          page={
+            pager.page && serverPage ? (
+              <PickedInList key={picked} list={own} onTouch={touch}>
+                {serverPage}
+              </PickedInList>
+            ) : null
+          }
+        />
         <TransientToast
           message={message}
           action={action}
