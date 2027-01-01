@@ -5,6 +5,7 @@ import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { REFERENCE_METHODS } from '../../../src/main/runtime/rpc/methods/reference/reference'
 import { STATUS_METHODS } from '../../../src/main/runtime/rpc/methods/host-management/status'
 import { FOLDER_WORKSPACE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/folder-workspace'
+import { WORKTREE_CATALOG_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/worktree-catalog-methods'
 import { WORKTREE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/worktree'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
@@ -66,6 +67,7 @@ it("links to the terminal's own workspace when several share its folder", async 
       ...REFERENCE_METHODS,
       ...STATUS_METHODS,
       ...FOLDER_WORKSPACE_METHODS,
+      ...WORKTREE_CATALOG_METHODS,
       ...WORKTREE_METHODS
     ]
   })

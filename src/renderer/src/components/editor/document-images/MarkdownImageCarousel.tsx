@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, ImageOff, Loader2, Maximize2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -215,9 +215,41 @@ function DocumentCarouselLightbox({
   const { src, status } = useDocumentCarouselImageSrc(image.src, imageContext)
   const spinner = <Loader2 className="size-5 animate-spin text-muted-foreground" />
   const multi = images.length > 1
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const stepFocus = useRef<'previous' | 'next' | null>(null)
+
+  // PanZoom remounts the canvas and its toolbar per image to reset zoom.
+  // Keep the keyboard user's place without moving focus for pointer steps.
+  useLayoutEffect(() => {
+    const direction = stepFocus.current
+    stepFocus.current = null
+    const dialog = dialogRef.current
+    if (!direction || !dialog) {
+      return
+    }
+    const focused = document.activeElement
+    if (focused === document.body || focused === dialog || !focused?.isConnected) {
+      dialog
+        .querySelector<HTMLButtonElement>(`[data-image-step="${direction}"]:not(:disabled)`)
+        ?.focus({ preventScroll: true })
+    }
+  }, [active])
+
+  const step = (delta: number): void => {
+    const focused = document.activeElement
+    const direction =
+      focused instanceof HTMLButtonElement &&
+      dialogRef.current?.contains(focused) &&
+      focused.matches(':focus-visible')
+        ? focused.dataset.imageStep
+        : undefined
+    stepFocus.current = direction === 'previous' || direction === 'next' ? direction : null
+    onActiveChange((active + delta + images.length) % images.length)
+  }
 
   return (
     <PanZoomImageDialog
+      ref={dialogRef}
       open
       onOpenChange={onOpenChange}
       src={src}
@@ -228,10 +260,8 @@ function DocumentCarouselLightbox({
         t('auto.components.sidebar.MarkdownImageLightbox.image', 'Image')
       }
       showTitle
-      onPrevious={
-        multi ? () => onActiveChange((active + images.length - 1) % images.length) : undefined
-      }
-      onNext={multi ? () => onActiveChange((active + 1) % images.length) : undefined}
+      onPrevious={multi ? () => step(-1) : undefined}
+      onNext={multi ? () => step(1) : undefined}
       stepStatus={
         multi ? (
           <span className="px-1.5 text-xs text-muted-foreground tabular-nums">

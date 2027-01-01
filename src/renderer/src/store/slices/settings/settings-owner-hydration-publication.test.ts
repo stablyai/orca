@@ -16,6 +16,17 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   runtimeEnvironmentSupportsCapability: async () => true
 }))
 
+type Gate = { promise: Promise<void>; open: () => void; fail: (error: Error) => void }
+function gate(): Gate {
+  let open!: () => void
+  let fail!: (error: Error) => void
+  const promise = new Promise<void>((resolve, reject) => {
+    open = resolve
+    fail = reject
+  })
+  return { promise, open, fail }
+}
+
 function defaultsFor(rootPath: string): WorktreeVisibilityDefaults {
   return {
     external: 'hide',
@@ -71,17 +82,6 @@ describe('owner worktree visibility hydration', () => {
 
 // Losing either value here silently sends new projects to the wrong server or reverts a saved setting.
 describe('default server switch racing other settings work', () => {
-  type Gate = { promise: Promise<void>; open: () => void; fail: (error: Error) => void }
-  function gate(): Gate {
-    let open!: () => void
-    let fail!: (error: Error) => void
-    const promise = new Promise<void>((resolve, reject) => {
-      open = resolve
-      fail = reject
-    })
-    return { promise, open, fail }
-  }
-
   let saved: GlobalSettings
   let probes: Record<string, Gate>
   let ownerReads: Record<string, Gate>
@@ -305,5 +305,317 @@ describe('default server switch racing other settings work', () => {
     expect(saved.activeRuntimeEnvironmentId).toBe('env-a')
     expect(store().settings?.activeRuntimeEnvironmentId).toBe('env-a')
     expect(await switchTo('env-a')).toBe(true)
+  })
+})
+
+// A later failed save must not hide an earlier persisted save or undo concurrent updates.
+describe('overlapping settings saves', () => {
+  const store = () => useAppStore.getState()
+
+  beforeEach(() => {
+    callRuntimeRpcMock.mockReset()
+    useAppStore.setState({
+      worktreeVisibilityDefaultsByHost: {},
+      worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: null,
+      worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: null
+    })
+  })
+
+  it.each(['before', 'after'] as const)(
+    'keeps an earlier successful save when a later save fails %s it resolves',
+    async (failureOrder) => {
+      let saved: GlobalSettings = {
+        ...getDefaultSettings('/Users/test'),
+        localAccountRuntime: 'wsl'
+      }
+      const writes: Gate[] = []
+      vi.stubGlobal('window', {
+        api: {
+          settings: {
+            set: async (updates: Partial<GlobalSettings>) => {
+              const writeGate = gate()
+              writes.push(writeGate)
+              await writeGate.promise
+              saved = { ...saved, ...updates }
+              return { ...saved }
+            }
+          }
+        }
+      })
+      useAppStore.setState({ settings: saved })
+
+      const first = store().updateSettingsOrThrow({ localAccountRuntime: 'host' })
+      await vi.waitFor(() => expect(writes).toHaveLength(1))
+      const second = store().updateSettingsOrThrow({ localAccountRuntime: 'wsl' })
+      await vi.waitFor(() => expect(writes).toHaveLength(2))
+
+      if (failureOrder === 'before') {
+        writes[1]!.fail(new Error('save failed'))
+        await expect(second).rejects.toThrow('save failed')
+        writes[0]!.open()
+        await first
+      } else {
+        writes[0]!.open()
+        await first
+        writes[1]!.fail(new Error('save failed'))
+        await expect(second).rejects.toThrow('save failed')
+      }
+
+      expect(saved.localAccountRuntime).toBe('host')
+      expect(store().settings?.localAccountRuntime).toBe('host')
+    }
+  )
+
+  it('keeps a newer successful save when an older save resolves after it', async () => {
+    let saved: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      localAccountRuntime: 'wsl'
+    }
+    const firstReply = gate()
+    let callCount = 0
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          set: async (updates: Partial<GlobalSettings>) => {
+            callCount += 1
+            saved = { ...saved, ...updates }
+            const snapshot = { ...saved }
+            if (callCount === 1) {
+              await firstReply.promise
+            }
+            return snapshot
+          }
+        }
+      }
+    })
+    useAppStore.setState({ settings: saved })
+
+    const first = store().updateSettingsOrThrow({ localAccountRuntime: 'host' })
+    await store().updateSettingsOrThrow({ localAccountRuntime: 'wsl' })
+    expect(store().settings?.localAccountRuntime).toBe('wsl')
+
+    firstReply.open()
+    await first
+
+    expect(saved.localAccountRuntime).toBe('wsl')
+    expect(store().settings?.localAccountRuntime).toBe('wsl')
+  })
+
+  it('keeps an earlier local save when a concurrent remote visibility save fails', async () => {
+    const initialDefaults = defaultsFor('/srv/a-before')
+    let saved: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      activeRuntimeEnvironmentId: 'env-a',
+      keepScreenOn: false,
+      worktreeVisibilityDefaults: initialDefaults
+    }
+    const localWrite = gate()
+    const remoteWrite = gate()
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) => {
+      if (method === 'settings.update') {
+        await remoteWrite.promise
+      }
+      return { settings: { worktreeVisibilityDefaults: initialDefaults } }
+    })
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          set: async (updates: Partial<GlobalSettings>) => {
+            await localWrite.promise
+            saved = { ...saved, ...updates }
+            return { ...saved }
+          }
+        }
+      }
+    })
+    useAppStore.setState({
+      settings: saved,
+      worktreeVisibilityDefaultsByHost: { 'runtime:env-a': initialDefaults },
+      worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      fetchAllWorktrees: vi.fn(async () => [])
+    })
+
+    const localSave = store().updateSettingsOrThrow({ keepScreenOn: true })
+    const remoteSave = store().updateSettingsOrThrow({
+      worktreeVisibilityDefaults: defaultsFor('/srv/a-failed')
+    })
+
+    localWrite.open()
+    await localSave
+    remoteWrite.fail(new Error('rpc failed'))
+    await expect(remoteSave).rejects.toThrow('rpc failed')
+
+    expect(store().settings).toMatchObject({
+      activeRuntimeEnvironmentId: 'env-a',
+      keepScreenOn: true,
+      worktreeVisibilityDefaults: initialDefaults
+    })
+  })
+
+  it('keeps owner visibility hydration when a concurrent visibility save fails', async () => {
+    let ownerRead: Gate | undefined
+    const hydratedDefaults = defaultsFor('/srv/a-hydrated')
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) => {
+      if (method === 'settings.update') {
+        throw new Error('rpc failed')
+      }
+      ownerRead = gate()
+      await ownerRead.promise
+      return { settings: { worktreeVisibilityDefaults: hydratedDefaults } }
+    })
+    const initial: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      activeRuntimeEnvironmentId: 'env-a'
+    }
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          get: async () => ({ ...initial })
+        }
+      }
+    })
+    useAppStore.setState({
+      settings: initial,
+      runtimeEnvironmentCatalogHydrated: true,
+      hydrateRuntimeEnvironmentStatuses: vi.fn(async () => {}),
+      worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a'
+    })
+
+    const hydration = store().fetchSettings()
+    await vi.waitFor(() => expect(ownerRead).toBeDefined())
+    await expect(
+      store().updateSettingsOrThrow({
+        worktreeVisibilityDefaults: defaultsFor('/srv/a-failed')
+      })
+    ).rejects.toThrow('rpc failed')
+    ownerRead!.open()
+    await hydration
+
+    expect(store().settings?.worktreeVisibilityDefaults).toEqual(hydratedDefaults)
+  })
+
+  it('invalidates owner hydration started after a visibility save began', async () => {
+    const settingsRead = gate()
+    let ownerRead: Gate | undefined
+    const saveWrite = gate()
+    const staleDefaults = defaultsFor('/srv/a-stale')
+    const savedDefaults = defaultsFor('/srv/a-saved')
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) => {
+      if (method === 'settings.update') {
+        await saveWrite.promise
+        return { settings: { worktreeVisibilityDefaults: savedDefaults } }
+      }
+      ownerRead = gate()
+      await ownerRead.promise
+      return { settings: { worktreeVisibilityDefaults: staleDefaults } }
+    })
+    const initial: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      activeRuntimeEnvironmentId: 'env-a'
+    }
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          get: async () => {
+            await settingsRead.promise
+            return { ...initial }
+          }
+        }
+      }
+    })
+    useAppStore.setState({
+      settings: initial,
+      runtimeEnvironmentCatalogHydrated: true,
+      hydrateRuntimeEnvironmentStatuses: vi.fn(async () => {}),
+      worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      fetchAllWorktrees: vi.fn(async () => [])
+    })
+
+    const hydration = store().fetchSettings()
+    const save = store().updateSettingsOrThrow({ worktreeVisibilityDefaults: savedDefaults })
+    settingsRead.open()
+    await vi.waitFor(() => expect(ownerRead).toBeDefined())
+    saveWrite.open()
+    await save
+    ownerRead!.open()
+    await hydration
+
+    expect(store().settings?.worktreeVisibilityDefaults).toEqual(savedDefaults)
+  })
+
+  it('keeps new server hydration when an older server visibility save finishes', async () => {
+    const saveA = gate()
+    const probeB = gate()
+    let readB: Gate | undefined
+    const defaultsA = defaultsFor('/srv/a-saved')
+    const defaultsB = defaultsFor('/srv/b-hydrated')
+    let saved: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      activeRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilityDefaults: defaultsFor('/srv/a-before')
+    }
+    callRuntimeRpcMock.mockImplementation(
+      async ({ environmentId }: { environmentId: string }, method: string) => {
+        if (method === 'settings.update') {
+          if (environmentId === 'env-a') {
+            await saveA.promise
+          }
+          return { settings: { worktreeVisibilityDefaults: defaultsA } }
+        }
+        readB = gate()
+        await readB.promise
+        return { settings: { worktreeVisibilityDefaults: defaultsB } }
+      }
+    )
+    const setDefaultHost = async ({ environmentId }: { environmentId: string | null }) => {
+      saved = { ...saved, activeRuntimeEnvironmentId: environmentId }
+      return { ...saved }
+    }
+    vi.stubGlobal('window', {
+      api: {
+        runtimeEnvironments: {
+          getStatus: async () => {
+            await probeB.promise
+            return {
+              ok: true,
+              result: {
+                runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+                minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
+              }
+            }
+          }
+        },
+        settings: { setActiveRuntimeEnvironmentPreference: setDefaultHost }
+      }
+    })
+    useAppStore.setState({
+      settings: saved,
+      fetchRepos: vi.fn(async () => {}),
+      fetchAllWorktrees: vi.fn(async () => []),
+      fetchWorktreeLineage: vi.fn(async () => {}),
+      fetchBrowserSessionProfiles: vi.fn(async () => {}),
+      worktreeVisibilityDefaultsByHost: { 'runtime:env-a': defaultsFor('/srv/a-before') },
+      worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a'
+    })
+
+    const saveOnA = store().updateSettingsOrThrow({ worktreeVisibilityDefaults: defaultsA })
+    const switchToB = store().setActiveRuntimeEnvironmentPreference('env-b')
+    probeB.open()
+    await vi.waitFor(() => expect(readB).toBeDefined())
+    saveA.open()
+    await saveOnA
+    readB!.open()
+    expect(await switchToB).toBe(true)
+
+    expect(store().settings).toMatchObject({
+      activeRuntimeEnvironmentId: 'env-b',
+      worktreeVisibilityDefaults: defaultsB
+    })
+    expect(store().worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId).toBe('env-b')
+    expect(store().worktreeVisibilityDefaultsByHost['runtime:env-a']).toEqual(defaultsA)
   })
 })

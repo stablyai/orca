@@ -49,8 +49,11 @@ import {
   useOfferPageCrashOnFailure
 } from './diagnostics/shell-page-fault-record'
 import { usePeerBoundPageRoute } from './routing/use-peer-bound-page-route'
+import { SideSafeArea } from '../layout/side-safe-area'
 import { isStandaloneSessionHref } from '../navigation/host-stack-navigation'
 import { repeatsLastPush } from '../navigation/repeated-push'
+import { homeTabOfHref } from '../navigation/home-tab-href'
+import { askHomeTab } from '../navigation/home-tab-request'
 import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-return'
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
 import { overlayPageRouteHostId } from '../new-workspace/overlay-page-route'
@@ -205,7 +208,12 @@ export function MobileWebShellScreen({
   }
 
   // Push so Back reveals the mounted page without downloading or handshaking again, unless the page replaced itself.
-  const openPageRoute = (href: string, replace = false) => {
+  const openPageRoute = (asked: string, replace = false) => {
+    const homeTab = homeTabOfHref(asked)
+    if (homeTab !== null) {
+      askHomeTab(homeTab)
+    }
+    const href = homeTab === null ? asked : '/'
     if (overlay) {
       return void router.replace(href)
     }
@@ -402,21 +410,23 @@ export function MobileWebShellScreen({
   }
   if (state.kind !== 'ready') {
     return (
-      <ShellStateScreen
-        openingLabel={openingLabel}
-        hostId={hostId}
-        state={state}
-        onRetry={() => {
-          if (unreadable) {
-            retryHostSnapshot()
-          }
-          retry()
-        }}
-        onDiagnostics={() => router.push({ pathname: '/connection-log', params: { hostId } })}
-        onBackToHosts={backOrHome}
-        downloadProgress={downloadProgress}
-        host={snapshot?.host ?? null}
-      />
+      <SideSafeArea>
+        <ShellStateScreen
+          openingLabel={openingLabel}
+          hostId={hostId}
+          state={state}
+          onRetry={() => {
+            if (unreadable) {
+              retryHostSnapshot()
+            }
+            retry()
+          }}
+          onDiagnostics={() => router.push({ pathname: '/connection-log', params: { hostId } })}
+          onBackToHosts={backOrHome}
+          downloadProgress={downloadProgress}
+          host={snapshot?.host ?? null}
+        />
+      </SideSafeArea>
     )
   }
   return (
