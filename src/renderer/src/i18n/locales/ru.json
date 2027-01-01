@@ -39566,6 +39566,16 @@
     "statusRefreshFailed": "Не удалось обновить статус",
     "writePermissionDenied": "У вас нет разрешения изменять этот {{review}}.",
     "writeUnreachable": "Нет связи с {{host}}.",
-    "writeFailureDetails": "Подробности"
+    "writeFailureDetails": "Подробности",
+    "branchNotCheckedOut": "Эта ветка здесь не активна.",
+    "convertToDraft": "Перевести в черновик",
+    "fixChecks": "Исправить проверки",
+    "inMergeQueue": "В очереди на слияние",
+    "leaveQueue": "Убрать из очереди",
+    "moreConflictingFiles": "Ещё {{count}}",
+    "queued": "В очереди",
+    "readyForReview": "Передать на проверку",
+    "resolveComments": "Устранить замечания",
+    "resolveConflicts": "Разрешить конфликты"
   }
 }
