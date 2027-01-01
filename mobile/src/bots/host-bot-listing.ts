@@ -55,6 +55,8 @@ export type ListedHostBots = {
   waits?: BotListWaits
   /** Each bot's Needs you items that aren't stale, by bot id; empty from an older host. */
   needsYou?: Readonly<Record<string, number>>
+  /** The bots showing a paired server's prompt; absent from an older host. */
+  pairedServerAskBotIds?: readonly string[]
   /** When those counts next change: the list reads the host again then. */
   needsYouChangeInMs?: number
   /** Each bot home's thread links, by folder workspace id, for its row's line. */

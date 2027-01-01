@@ -281,7 +281,17 @@ export function drawHostBotEntries(
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
       activity: {
-        ...hostBotActivity(preview, botFacts.line, offline, [drawnHome, ...lines]),
+        ...hostBotActivity({
+          preview,
+          line: botFacts.line,
+          offline,
+          rows: [drawnHome, ...lines],
+          own,
+          homeRow: home.row,
+          workers: statusWorkers,
+          pairedServerAsk: listing.pairedServerAskBotIds?.includes(bot.id) === true,
+          agents: readersRows(home.row.agents ?? [], othersWork)
+        }),
         // Other people's work never moves it up the list.
         activityAt: activityAt([home.row, ...statusWorkers])
       }

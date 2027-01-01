@@ -8,6 +8,7 @@ export const BotSidebarViewParam = lazyZodSchema(() =>
     hidePausedBots: z.boolean(),
     // Optional: a client from before it sends none.
     hideSleepingBots: z.boolean().optional(),
+    hideFailedBots: z.boolean().optional(),
     hideSharedBots: z.boolean().optional(),
     hidePoppedOutBots: z.boolean().optional(),
     workerDisplay: z

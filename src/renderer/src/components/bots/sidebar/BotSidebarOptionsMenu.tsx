@@ -1,5 +1,13 @@
 import React from 'react'
-import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import {
+  CircleAlert,
+  FunnelX,
+  GitBranch,
+  Moon,
+  Pause,
+  SquareArrowOutUpRight,
+  Users
+} from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   DropdownMenuItem,
@@ -166,6 +174,12 @@ export function BotSidebarOptionsMenu({
         onChange={(hidePausedBots) => setView({ hidePausedBots })}
       />
       <FilterToggleRow
+        icon={<CircleAlert className="size-3.5" />}
+        label={t('bots.options.hideFailed', 'Hide failed bots')}
+        checked={view.hideFailedBots}
+        onChange={(hideFailedBots) => setView({ hideFailedBots })}
+      />
+      <FilterToggleRow
         icon={<GitBranch className="size-3.5" />}
         label={t('bots.options.hideSleepingWorkers', 'Hide sleeping workers')}
         ariaLabel={t(
@@ -199,6 +213,7 @@ export function BotSidebarOptionsMenu({
               setView({
                 hidePausedBots: false,
                 hideSleepingBots: false,
+                hideFailedBots: false,
                 hideSleepingWorkers: false,
                 ...(showHidePoppedOut ? { hidePoppedOutBots: false } : {}),
                 ...(showHideShared ? { hideSharedBots: false } : {})

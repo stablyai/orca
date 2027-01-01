@@ -209,11 +209,11 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
 }
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
-type GroupEntry = Extract<Entry, { kind: 'group' }>
+type GroupEntry = Pick<Extract<Entry, { kind: 'group' }>, 'id' | 'group'>
 
 type RoomStatus = NonNullable<ReturnType<typeof botGroupStatus>>
-const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
-const createRoomStatusesSelector = () =>
+export const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
+export const createRoomStatusesSelector = () =>
   createAgentStatusEpochSelector(
     (
       state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,
@@ -239,7 +239,11 @@ export function useBotSidebarArrangement(
   asleepIds: ReadonlySet<string>,
   sortSignals: ReadonlyMap<string, BotPreviewSignal>,
   poppedOutIds?: ReadonlySet<string>,
-  options?: { readonly ignoreFilters?: boolean; readonly pinned?: ReadonlySet<string> }
+  options?: {
+    readonly ignoreFilters?: boolean
+    readonly pinned?: ReadonlySet<string>
+    readonly failedIds?: ReadonlySet<string>
+  }
 ): Entry[] {
   const ignoreFilters = options?.ignoreFilters === true
   const view = useAppStoreKey('botSidebarView')
@@ -253,6 +257,7 @@ export function useBotSidebarArrangement(
     ? {
         ...view,
         hideSleepingBots: false,
+        hideFailedBots: false,
         hideSharedBots: false,
         hidePoppedOutBots: false
       }
@@ -309,6 +314,7 @@ export function useBotSidebarArrangement(
       const room = roomStatuses.get(entry.id)
       return {
         asleep: asleepIds.has(entry.id),
+        failed: options?.failedIds?.has(entry.id) === true,
         signal:
           entry.kind === 'bot'
             ? (sortSignals.get(entry.id) ?? null)

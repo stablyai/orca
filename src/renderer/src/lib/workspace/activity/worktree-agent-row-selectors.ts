@@ -61,7 +61,7 @@ export function getLiveTabIdToWorktreeId(
 }
 
 export function selectLiveAgentStatusEntriesForWorktree(
-  state: WorktreeAgentRowsState,
+  state: Pick<WorktreeAgentRowsState, 'agentStatusByPaneKey'>,
   worktreeId: string
 ): AgentStatusEntry[] {
   const statuses = state.agentStatusByPaneKey

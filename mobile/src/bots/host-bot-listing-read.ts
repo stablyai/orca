@@ -85,6 +85,7 @@ export async function readHostBotListing(
     ...(accessRequests ? { accessRequests } : {}),
     waits: bots.waits,
     needsYou: bots.needsYou,
+    pairedServerAskBotIds: bots.pairedServerAskBotIds,
     needsYouChangeInMs: bots.needsYouChangeInMs,
     hostId: target.hostId,
     hostLabel: target.hostLabel,

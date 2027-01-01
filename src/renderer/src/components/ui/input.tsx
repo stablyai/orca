@@ -54,6 +54,7 @@ const inputVariants = cva('', {
       none: '',
       trailing: 'pr-8',
       clearButton: 'pr-9',
+      filterAndClear: 'pr-14',
       warningAndClear: 'pr-20',
       // Clears the widest default hint, Ctrl + F; longer text ends in an ellipsis before it.
       shortcut:

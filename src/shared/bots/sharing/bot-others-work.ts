@@ -151,7 +151,7 @@ export function readersWorktreeStatus(
     AgentStatusEntry,
     'paneKey' | 'state' | 'workingMode' | 'interrupted' | 'mainAgent'
   >[],
-  scope: BotOthersWorkScope,
+  scope: Pick<BotOthersWorkScope, 'hasPane'>,
   titleStatus: WorktreeStatus
 ): WorktreeStatus | null {
   if (!entries.some((entry) => scope.hasPane(entry.paneKey))) {

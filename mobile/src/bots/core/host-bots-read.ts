@@ -68,6 +68,8 @@ export type HostBotsRead =
       waits: BotListWaits
       /** Each bot's Needs you items that aren't stale, by bot id; empty from an older host. */
       needsYou: Readonly<Record<string, number>>
+      /** The bots showing a paired server's prompt; absent from an older host. */
+      pairedServerAskBotIds?: readonly string[]
       /** When those counts next change, as one goes stale or a snoozed one comes back. */
       needsYouChangeInMs?: number
       /** The host's Orca Cloud link; absent from an older host, which keeps today's card line. */

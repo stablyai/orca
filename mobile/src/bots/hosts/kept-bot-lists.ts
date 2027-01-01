@@ -32,6 +32,7 @@ function withoutLiveFacts(listing: HostBotListing): HostBotListing {
     waits: _waits,
     needsYou: _needsYou,
     needsYouChangeInMs: _needsYouChangeInMs,
+    pairedServerAskBotIds: _pairedServerAskBotIds,
     links: _links,
     accessRequests: _accessRequests,
     ownChats: _ownChats,

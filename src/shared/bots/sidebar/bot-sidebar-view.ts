@@ -22,6 +22,8 @@ export type BotSidebarView = {
   hidePausedBots: boolean
   /** Bots with nothing running, waiting on the owner, or unread drop off; groups stay. */
   hideSleepingBots: boolean
+  /** Bots whose latest turn failed drop off, pinned ones too; groups stay. */
+  hideFailedBots: boolean
   /** Agents shared with this account drop off; its own stay. */
   hideSharedBots: boolean
   /** Bots and bot groups owned by another window drop off. */
@@ -36,6 +38,7 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   sortBy: 'manual',
   hidePausedBots: false,
   hideSleepingBots: false,
+  hideFailedBots: false,
   hideSharedBots: false,
   hidePoppedOutBots: false,
   hideSleepingWorkers: false,
@@ -69,6 +72,7 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
+    hideFailedBots: saved.hideFailedBots === true,
     hideSharedBots: saved.hideSharedBots === true,
     hidePoppedOutBots: saved.hidePoppedOutBots === true,
     hideSleepingWorkers: saved.hideSleepingWorkers === true,
@@ -81,6 +85,7 @@ export function countActiveBotSidebarFilters(view: BotSidebarView): number {
   return (
     Number(view.hidePausedBots) +
     Number(view.hideSleepingBots) +
+    Number(view.hideFailedBots) +
     Number(view.hideSharedBots) +
     Number(view.hidePoppedOutBots) +
     Number(view.hideSleepingWorkers)
@@ -118,6 +123,8 @@ export type BotSidebarEntryActivity = {
   activityAt: number
   /** Nothing of it or its workers runs, waits on the owner, or is unread, and none is open. */
   asleep: boolean
+  /** Its latest turn failed and nothing of it runs, waits on the owner, or is open. */
+  failed: boolean
 }
 
 /** How recent a row is: its newest activity, else when it was made, since a new home has none yet. */
@@ -146,7 +153,8 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
     (entry) =>
       entry.kind !== 'bot' ||
       ((!view.hidePausedBots || !entry.bot.paused) &&
-        (!view.hideSleepingBots || !activity(entry).asleep))
+        (!view.hideSleepingBots || !activity(entry).asleep) &&
+        (!view.hideFailedBots || !activity(entry).failed))
   )
   if (view.sortBy === 'manual') {
     return shown

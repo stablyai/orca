@@ -33081,6 +33081,7 @@
       "sortManualDescription": "Ziehe Bots, um sie anzuordnen. Neue Bots erscheinen oben.",
       "sortSmartDescription": "Bots, die dich brauchen, dann die zuletzt aktiven.",
       "manualSortSwitchDescription": "Bei „Manuell“ bleiben Bots dort, wo du sie ablegst.",
+      "hideFailed": "Fehlgeschlagene Bots ausblenden",
       "hidePaused": "Pausierte Bots ausblenden",
       "workerDisplay": "Worker-Anzeige",
       "hideSleepingWorkers": "Ruhende Worker ausblenden",
@@ -33737,6 +33738,7 @@
       }
     },
     "search": {
+      "filterStatus": "Nach Status filtern",
       "open": "Bots suchen",
       "label": "Bots suchen",
       "clear": "Suche leeren",

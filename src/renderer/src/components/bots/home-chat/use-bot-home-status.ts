@@ -7,7 +7,10 @@ import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { selectWorktreeTitleActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import {
+  selectWorktreeTitleActivityStatus,
+  type WorktreeActivityInputs
+} from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { readersWorktreeStatus } from '#shared/bots/sharing/bot-others-work'
 import { rankBotHomeStatus } from '#shared/bots/sidebar/bot-row-status'
@@ -16,13 +19,18 @@ import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-statu
 import { rankBotFeedHomeStatus, useBotHomeFeedAgentStatusEntries } from './bot-feed-home-status'
 
 /** Bot home status from its local workspace, where live work outranks a prior failure in another chat. */
-export function useBotWorkspaceActivityStatus(homeWorkspaceId: string): WorktreeStatus {
-  return useAppStore((state) =>
-    rankBotHomeStatus(
-      selectWorktreeTitleActivityStatus(state, homeWorkspaceId),
-      selectWorktreeAgentActivitySummary(state, homeWorkspaceId)
-    )
+export function selectBotWorkspaceActivityStatus(
+  state: WorktreeActivityInputs,
+  homeWorkspaceId: string
+): WorktreeStatus {
+  return rankBotHomeStatus(
+    selectWorktreeTitleActivityStatus(state, homeWorkspaceId),
+    selectWorktreeAgentActivitySummary(state, homeWorkspaceId)
   )
+}
+
+export function useBotWorkspaceActivityStatus(homeWorkspaceId: string): WorktreeStatus {
+  return useAppStore((state) => selectBotWorkspaceActivityStatus(state, homeWorkspaceId))
 }
 
 /** The Home workspace's status; while another person's row is live there, the reader's own rows'. */
