@@ -96,6 +96,7 @@ function start(): void {
     },
     memory,
     changed: () => {},
+    ownerName: () => 'Maya Lind',
     tell: (wish, bot) => tellBotWish(runtime(), wish, bot)
   })
 }
@@ -234,6 +235,7 @@ describe('a wish for the soul or memory', () => {
     const { mark } = await show(id)
     for (const [name, params] of [
       ['list', {}],
+      ['soulHistory', {}],
       ['show', { id }],
       ['decide', { id, mark, yes: true }],
       ['decide', { id, mark, yes: false }]
@@ -256,9 +258,37 @@ describe('a wish for the soul or memory', () => {
       edits: [{ old: '', next: '\n## Deploys\n\nSay who merged.' }]
     })
     const shown = await show(add)
+    vi.setSystemTime(NOW + 1)
     await press(add)
     expect(text()).toBe(`${changed}\r\n\r\n## Deploys\r\n\r\nSay who merged.\r\n`)
     expect(shown.text).toEqual({ before: changed, after: text() })
+    await press(await ask({ id: 'w3' }), false)
+    expect(await call(BEN, 'soulHistory')).toMatchObject({
+      rows: [
+        { id: 'w2', by: { approved: { by: 'Maya Lind', askedBy: 'Lea Novak' } } },
+        {
+          id: 'w1',
+          by: { approved: { by: 'Ben Cole', askedBy: 'Lea Novak' } },
+          change: { added: [{ line: FRIDAY.next }], removed: [{ line: FRIDAY.old }] }
+        }
+      ]
+    })
+    vi.setSystemTime(NOW + 91 * 86_400_000)
+    expect(await call(null, 'soulHistory')).toEqual({ rows: [] })
+  })
+
+  it('names the lines of a request whose change is too long to compare', async () => {
+    const block = (word: string) => [
+      'Kept.',
+      ...Array.from({ length: 200 }, (_, at) => `${word} ${at}.`)
+    ]
+    const [old, next] = [block('Old'), block('New')]
+    writeFileSync(soul(), old.join('\n'))
+    await press(await ask({ edits: [{ old: old.join('\n'), next: next.join('\n') }] }))
+    const lines = (all: string[]) => all.map((line) => ({ line }))
+    expect(await call(null, 'soulHistory')).toMatchObject({
+      rows: [{ change: { removed: lines(old), added: lines(next) } }]
+    })
   })
 
   it('saves nothing once the text or the wish is not what the person saw', async () => {
@@ -380,7 +410,7 @@ describe('a wish for the soul or memory', () => {
     await press(await ask({ id: 'w2', file: 'memory', edits: [{ old: '', next: 'Lea pays.' }] }))
     expect(text(memoryFile())).toBe('# Memory\n- 2026-12-30 Lea pays.\n\n- Old note.\n')
     expect((await memory.history(BOT.id)).map(({ by }) => by)).toEqual([
-      { kind: 'owner', approved: { by: null, askedBy: 'Lea Novak' } },
+      { kind: 'owner', approved: { by: 'Maya Lind', askedBy: 'Lea Novak' } },
       { kind: 'owner', approved: { by: 'Ben Cole', askedBy: 'Lea Novak' } }
     ])
   })
