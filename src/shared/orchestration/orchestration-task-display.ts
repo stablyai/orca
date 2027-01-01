@@ -8,6 +8,7 @@ const SPEC_LINE_SCAN_LIMIT = 4_000
 const LOCAL_PATH_START = String.raw`(?:(?:~|\.\.?)[/\\]|[A-Za-z]:[/\\]|\\\\|/[^\s/()])`
 const QUOTED_LOCAL_PATH = String.raw`"${LOCAL_PATH_START}[^"]*"|'${LOCAL_PATH_START}[^']*'`
 const SPEC_LOCATION_VALUE = [
+  '/',
   QUOTED_LOCAL_PATH,
   String.raw`${LOCAL_PATH_START}[^\s()]*`,
   String.raw`[\w.@/-]+\s*\((?:(?:local|clone|checkout|worktree|path|at|in)\s+)*(?:${QUOTED_LOCAL_PATH}|${LOCAL_PATH_START})[^()]*\)`

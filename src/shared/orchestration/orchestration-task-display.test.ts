@@ -6,6 +6,7 @@ const title = (spec: string) => buildOrchestrationTaskDisplayMetadata({ spec }).
 describe('task title derived from a spec', () => {
   it('skips a first line only when it is nothing but a local path, on every platform', () => {
     for (const location of [
+      'Repo: /',
       'Repo: /workspace',
       'Repo: app (local clone /workspace)',
       'Repo: /workspace/app',
