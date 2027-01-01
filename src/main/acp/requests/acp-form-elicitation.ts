@@ -38,6 +38,18 @@ const formSchema = lazyZodSchema(() =>
   })
 )
 
+const emptyFormSchema = lazyZodSchema(() =>
+  z.object({
+    mode: z.literal('form'),
+    message: z.string(),
+    requestedSchema: z.looseObject({
+      type: z.literal('object').optional(),
+      properties: z.strictObject({}).optional(),
+      required: z.array(z.never()).nullish()
+    })
+  })
+)
+
 type Field = {
   key: string
   otherKey?: string
@@ -99,13 +111,29 @@ function hasNumberAnswer({ type, minimum, maximum }: Property): boolean {
   return integer ? Math.ceil(low) <= Math.floor(high) : low <= high
 }
 
+function outOfBounds(property: Property): AcpRpcError {
+  return new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
+}
+
+function withinLimits<T extends string | string[]>(property: Property, answer: T): T {
+  const list = property.type === 'array'
+  const min = (list ? property.minItems : property.minLength) ?? 0
+  const max = (list ? property.maxItems : property.maxLength) ?? Infinity
+  // Form schemas count characters rather than UTF-16 units.
+  const count = Array.from<string>(answer).length
+  if (count < min || count > max) {
+    throw outOfBounds(property)
+  }
+  return answer
+}
+
 function textFieldValue(property: Property, text: string): number | string {
   if (!isNumberField(property)) {
-    return text
+    return withinLimits(property, text)
   }
   const value = parseNumberField(property, text)
   if (value === undefined) {
-    throw new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
+    throw outOfBounds(property)
   }
   return value
 }
@@ -191,6 +219,36 @@ function pairFormFields(
   return { keys, otherKeys, otherChoiceKeys }
 }
 
+/** A form with no fields only asks the person to say yes or no. */
+function confirmPresentation(message: string): AcpRequestPresentation {
+  return {
+    body: {
+      kind: 'approval',
+      title: 'Approve this action?',
+      ...(message.trim() ? { description: message } : {}),
+      personOnly: true,
+      detail: null,
+      options: [
+        { id: 'accept', label: 'Allow', intent: 'allow_once' },
+        { id: 'decline', label: 'Deny', intent: 'reject_once' }
+      ],
+      resolution: pendingAcpResolution
+    },
+    reply: (response) => {
+      if (response === null) {
+        return { action: 'cancel' }
+      }
+      if (response.kind === 'option' && response.optionId === 'accept') {
+        return { action: 'accept', content: {} }
+      }
+      if (response.kind === 'option' && response.optionId === 'decline') {
+        return { action: 'decline' }
+      }
+      throw new AcpRpcError(-32602, 'Permission answer must select an offered option')
+    }
+  }
+}
+
 /** Keeps form field identity while presenting choices and text on the existing question card.
  *  With `writeIns`, a choice field without a text companion also takes typed text as its value
  *  (added to an array's). */
@@ -198,6 +256,10 @@ export function acpFormElicitationPresentation(
   params: unknown,
   { writeIns = false }: { writeIns?: boolean } = {}
 ): AcpRequestPresentation {
+  const empty = emptyFormSchema.safeParse(params)
+  if (empty.success) {
+    return confirmPresentation(empty.data.message)
+  }
   const parsed = formSchema.safeParse(params)
   if (!parsed.success) {
     throw unsupportedForm()
@@ -298,7 +360,11 @@ export function acpFormElicitationPresentation(
           continue
         }
         if (!choices) {
-          content[key] = textFieldValue(properties[key]!, answer.other ?? '')
+          const text = answer.other ?? ''
+          // A blank optional field is left out when its minimum rules out an empty answer.
+          if (text || !question.skippable || !properties[key]!.minLength) {
+            content[key] = textFieldValue(properties[key]!, text)
+          }
           continue
         }
         const values = answer.optionIds.map(
@@ -311,12 +377,15 @@ export function acpFormElicitationPresentation(
           values.push(answer.other)
         }
         if (question.multiSelect) {
-          content[key] = values
+          // Companion text alone answers an optional list, which is left out when it can't be empty.
+          if (values.length > 0 || !properties[key]!.minItems) {
+            content[key] = withinLimits(properties[key]!, values)
+          }
         } else if (values[0] !== undefined) {
           content[key] = properties[key]!.type === 'boolean' ? values[0] === 'true' : values[0]
         }
         if (otherKey && answer.other?.trim()) {
-          content[otherKey] = answer.other
+          content[otherKey] = textFieldValue(properties[otherKey]!, answer.other)
         }
       }
       for (const key of keys.slice(MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS)) {

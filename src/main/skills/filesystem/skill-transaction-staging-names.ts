@@ -3,9 +3,20 @@ export const SKILL_STAGING_GLOB = '.*.orca-*'
 
 const SKILL_STAGING_NAME = /^\..+\.orca-/u
 
-/** Codex's temporary install folders: a random six-character suffix, or its shared remote staging folder. */
+/** Codex's temporary install and backup folders: a random six-character suffix, or its shared remote staging folder. */
 const CODEX_PLUGIN_STAGING_NAME =
-  /^(?:\.?plugin-install-[a-z0-9]{6}|\.remote-plugin-install-staging)$/iu
+  /^(?:\.?plugin-(?:install|backup)-[A-Za-z0-9]{6}|\.remote-plugin-install-staging)$/u
+
+// Spelled out because a range such as [a-z] depends on the guest's locale.
+const LETTER_OR_DIGIT = '[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789]'
+
+/** The same names as a `find` test for the WSL guest script. */
+export const CODEX_PLUGIN_STAGING_FIND_TEST = [
+  "\\( -name '.remote-plugin-install-staging' -o",
+  "\\( -name 'plugin-install-??????' -o -name '.plugin-install-??????'",
+  "-o -name 'plugin-backup-??????' -o -name '.plugin-backup-??????' \\)",
+  `-name '*${LETTER_OR_DIGIT.repeat(6)}' \\)`
+].join(' ')
 
 /** Claude Code parks replaced copies in `.trash` and an in-progress sync in `.staging`. */
 export const CLAUDE_SYNC_SCRATCH_DIRECTORY_NAMES: readonly string[] = ['.trash', '.staging']
