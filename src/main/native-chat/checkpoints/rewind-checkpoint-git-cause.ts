@@ -1,6 +1,6 @@
 import { runWithGitCause } from '../../observability/git-operation-cause'
 
-export type CheckpointGitCauseReason =
+type CheckpointGitCauseReason =
   | 'checkpoint-capture'
   | 'checkpoint-warmup'
   | 'checkpoint-restore'
