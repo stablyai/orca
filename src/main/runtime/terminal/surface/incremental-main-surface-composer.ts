@@ -191,30 +191,7 @@ export class IncrementalMainSurfaceComposer {
       }
       ;({ removedTabIds, upsertTabs, removedLeafKeys, tabsOrderChanged, leavesOrderChanged } =
         parsed)
-      for (const key of removedLeafKeys) {
-        const previous = this.boundByKey.get(key)
-        if (previous?.ptyId !== null && previous?.ptyId !== undefined) {
-          removeReverseSetEntry(this.boundKeysByPtyId, previous.ptyId, key)
-        }
-        this.boundByKey.delete(key)
-        this.boundWithPtyByKey.delete(key)
-        this.composedByKey.delete(key)
-        this.boundComposedLeaves.delete(key)
-        candidateLeafKeys.delete(key)
-      }
-      for (const leaf of surfaceDelta.addedLeaves) {
-        const key = `${leaf.tabId}::${leaf.leafId}`
-        const previous = this.boundByKey.get(key)
-        if (previous?.ptyId && previous.ptyId !== leaf.ptyId) {
-          removeReverseSetEntry(this.boundKeysByPtyId, previous.ptyId, key)
-        }
-        if (leaf.ptyId !== null && leaf.ptyId !== previous?.ptyId) {
-          addReverseSetEntry(this.boundKeysByPtyId, leaf.ptyId, key)
-        }
-        this.boundByKey.set(key, leaf)
-        setOptionalMapEntry(this.boundWithPtyByKey, key, leaf.ptyId !== null ? leaf : null)
-        candidateLeafKeys.add(key)
-      }
+      this.updateBoundLeaves(removedLeafKeys, surfaceDelta.addedLeaves, candidateLeafKeys)
     }
     if (dirtyPtyIds !== null) {
       for (const ptyId of dirtyPtyIds) {
@@ -227,23 +204,11 @@ export class IncrementalMainSurfaceComposer {
         }
       }
     }
-    const changedMountedKeys = dirty?.changedMountedKeys ?? null
-    let mountedSnapshot: ReadonlyMap<string, MountedLeaf>
-    if (changedMountedKeys !== null) {
-      for (const key of changedMountedKeys) {
-        candidateLeafKeys.add(key)
-        setOptionalMapEntry(this.lastMountedSnapshot, key, mounted.get(key) ?? null)
-      }
-      if (changedMountedKeys.size > 0) {
-        this.lastMountedFrozen = new Map(mounted)
-      }
-      mountedSnapshot = this.lastMountedFrozen
-    } else {
-      collectMountedChanges(mounted, this.lastMountedSnapshot, candidateLeafKeys)
-      mountedSnapshot = new Map(mounted)
-      this.lastMountedSnapshot = new Map(mounted)
-      this.lastMountedFrozen = mountedSnapshot
-    }
+    const mountedSnapshot = this.updateMountedSnapshot(
+      mounted,
+      dirty?.changedMountedKeys ?? null,
+      candidateLeafKeys
+    )
 
     const verifyOracle =
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
@@ -306,5 +271,60 @@ export class IncrementalMainSurfaceComposer {
     })
     composedGraphDeltas.set(result, delta)
     return result
+  }
+
+  /** Takes over removed and added panes; an added pane must be composed again, a removed one not. */
+  private updateBoundLeaves(
+    removedLeafKeys: readonly string[],
+    addedLeaves: readonly BoundLeaf[],
+    candidateLeafKeys: Set<string>
+  ): void {
+    for (const key of removedLeafKeys) {
+      const previous = this.boundByKey.get(key)
+      if (previous?.ptyId !== null && previous?.ptyId !== undefined) {
+        removeReverseSetEntry(this.boundKeysByPtyId, previous.ptyId, key)
+      }
+      this.boundByKey.delete(key)
+      this.boundWithPtyByKey.delete(key)
+      this.composedByKey.delete(key)
+      this.boundComposedLeaves.delete(key)
+      candidateLeafKeys.delete(key)
+    }
+    for (const leaf of addedLeaves) {
+      const key = `${leaf.tabId}::${leaf.leafId}`
+      const previous = this.boundByKey.get(key)
+      if (previous?.ptyId && previous.ptyId !== leaf.ptyId) {
+        removeReverseSetEntry(this.boundKeysByPtyId, previous.ptyId, key)
+      }
+      if (leaf.ptyId !== null && leaf.ptyId !== previous?.ptyId) {
+        addReverseSetEntry(this.boundKeysByPtyId, leaf.ptyId, key)
+      }
+      this.boundByKey.set(key, leaf)
+      setOptionalMapEntry(this.boundWithPtyByKey, key, leaf.ptyId !== null ? leaf : null)
+      candidateLeafKeys.add(key)
+    }
+  }
+
+  /** Remembers what windows show now and adds the changed panes; without hints it compares them all. */
+  private updateMountedSnapshot(
+    mounted: ReadonlyMap<string, MountedLeaf>,
+    changedMountedKeys: ReadonlySet<string> | null,
+    candidateLeafKeys: Set<string>
+  ): ReadonlyMap<string, MountedLeaf> {
+    if (changedMountedKeys === null) {
+      collectMountedChanges(mounted, this.lastMountedSnapshot, candidateLeafKeys)
+      const mountedSnapshot = new Map(mounted)
+      this.lastMountedSnapshot = new Map(mounted)
+      this.lastMountedFrozen = mountedSnapshot
+      return mountedSnapshot
+    }
+    for (const key of changedMountedKeys) {
+      candidateLeafKeys.add(key)
+      setOptionalMapEntry(this.lastMountedSnapshot, key, mounted.get(key) ?? null)
+    }
+    if (changedMountedKeys.size > 0) {
+      this.lastMountedFrozen = new Map(mounted)
+    }
+    return this.lastMountedFrozen
   }
 }
