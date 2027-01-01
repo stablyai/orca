@@ -40,6 +40,18 @@ export function isRemoteAskInFlight(requestId: string): boolean {
   return sending.has(requestId)
 }
 
+/** The lines of this room whose questions are being handed over now, however far back they are. */
+export function linesInFlight(
+  { store }: BotGroupRuntime,
+  groupId: string,
+  threadId: string | undefined
+): BotGroupMessage[] {
+  return [...sending].flatMap((requestId) => {
+    const line = store.remoteAskMessage(requestId)
+    return line?.groupId === groupId && line.threadId === threadId ? [line] : []
+  })
+}
+
 // Refusals the other computer sends before it takes a request in. Its routing refusals reach this
 // computer as a generic runtime error, which could also follow admission, so those read as unknown.
 const REFUSED_BEFORE_ADMISSION = new Set([

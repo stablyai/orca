@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { GroupJournal } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
@@ -261,7 +262,7 @@ function pairedRoom() {
         uploaded.push(params.name)
       }
       if (method === 'status.get') {
-        reached()
+        await reached()
         return {
           capabilities: [
             ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
@@ -380,10 +381,13 @@ it('sends a member on another computer its own copy of a file, never a path on t
 
 it('sends nothing to a member on another computer stopped while that computer is reached', async () => {
   const { groups, store, groupId, delivered, reached } = pairedRoom()
-  reached.mockImplementation(() => {
-    const post = store.message('post')!
-    const remoteAsks = post.remoteAsks!.map((ask) => ({ ...ask, stopped: true as const }))
-    store.update({ ...post, remoteAsks })
+  reached.mockImplementation(async () => {
+    for (let index = 0; index < 40; index += 1) {
+      const author = { kind: 'owner' as const }
+      store.append({ id: `newer-${index}`, groupId, author, text: 'Note', createdAt: 1, turns: [] })
+    }
+    // The members' own chats, which this host has no cancel for, are stopped after the asks.
+    await groups.stop(groupId).catch(() => undefined)
   })
   const { revision } = store.get(groupId)
   await groups.send({ groupId, messageId: 'post', revision, text: '@Atlas deploy' })
@@ -399,7 +403,7 @@ it('sends the file a post names, not one whose name lacks its last mark', async 
     writeFileSync(join(directory, name), name)
   }
   const { revision } = store.get(groupId)
-  const text = `@Atlas read @${join(directory, 'plan.pdf!')}`
+  const text = `@Atlas read ${formatNativeChatFileReference(join(directory, 'plan.pdf!'))}`
   await groups.send({ groupId, messageId: 'post', revision, text }, { local: true })
   await vi.waitFor(() => expect(delivered).toHaveLength(1))
   expect(uploaded).toEqual(['plan.pdf!'])

@@ -10,7 +10,9 @@ import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runti
 
 const CALL_TIMEOUT_MS = 30_000
 const FILE_REFERENCE = /@"((?:\\"|[^"])*)"|@'([^']*)'|@((?:[\\/]|[A-Za-z]:[\\/])\S*)/g
-const TRAILING_PUNCTUATION = /[.,;:!?\uFF0C\u3002\u3001\uFF1B\uFF1A\uFF01\uFF1F]+$/u
+// Starts only where a run does, so a long run that isn't trailing is read once.
+const TRAILING_PUNCTUATION =
+  /(?<![.,;:!?\uFF0C\u3002\u3001\uFF1B\uFF1A\uFF01\uFF1F])[.,;:!?\uFF0C\u3002\u3001\uFF1B\uFF1A\uFF01\uFF1F]+$/u
 
 export function remoteFileName(path: string): string {
   const separator = isWindowsAbsolutePathLike(path) ? /[\\/]/ : /\//
