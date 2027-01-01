@@ -38,6 +38,7 @@ export function LauncherSetupAsk({
               style={({ pressed }) => [styles.askTarget, pressed && styles.pressed]}
               accessibilityRole="radio"
               accessibilityState={{ checked: picked }}
+              aria-checked={picked}
               accessibilityLabel={label}
               disabled={locked}
               onPress={() => ask.onDecide(decision)}
