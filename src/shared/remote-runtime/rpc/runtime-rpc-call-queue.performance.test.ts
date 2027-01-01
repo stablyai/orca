@@ -20,7 +20,7 @@ describe('ordinary paired requests', () => {
         started.push(method)
         return gate.promise
       }
-      return pool.enqueue('env', method, run, 0, undefined, undefined, false, sharedControl)
+      return pool.enqueue('env', method, run, 0, undefined, undefined, { sharedControl })
     }
     return { gate, started, hold }
   }
@@ -289,7 +289,7 @@ it('starts downloads at once behind stalled chat pictures and never gives pictur
       0,
       undefined,
       undefined,
-      chatImage
+      { chatImage }
     )
   const calls = [1, 2, 3, 4, 5, 6].map((index) => read(`picture-${index}`, true))
   calls.push(...[1, 2, 3].map((index) => read(`download-${index}`, false)))

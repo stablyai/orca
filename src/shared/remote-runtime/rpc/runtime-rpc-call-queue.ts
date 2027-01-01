@@ -89,8 +89,7 @@ export class RuntimeRpcCallQueuePool {
     retainedBytes = 0,
     signal?: AbortSignal,
     params?: unknown,
-    chatImage = false,
-    sharedControl?: boolean
+    { chatImage, sharedControl }: { chatImage?: boolean; sharedControl?: boolean } = {}
   ): Promise<T> {
     if (signal?.aborted) {
       return Promise.reject(abortSignalReason(signal))

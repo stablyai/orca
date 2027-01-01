@@ -374,12 +374,15 @@ async function callPairedRuntimeEnvironmentInner({
       0,
       options?.signal,
       rawParams,
-      options?.chatImage,
-      getAcceptedRuntimeEnvironmentCapabilityOutcome(
-        environment.id,
-        connection,
-        environment.runtimeId
-      )?.kind === 'supported'
+      {
+        chatImage: options?.chatImage,
+        sharedControl:
+          getAcceptedRuntimeEnvironmentCapabilityOutcome(
+            environment.id,
+            connection,
+            environment.runtimeId
+          )?.kind === 'supported'
+      }
     )
   } catch (error) {
     if (error instanceof Error && error.name !== 'AbortError') {
