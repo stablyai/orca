@@ -4,10 +4,10 @@ import {
 } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import * as RelayStatus from '#shared/remote-runtime/relay/mobile-relay-status'
 import { errorMessage } from '#shared/errors/error-message'
-import type { ForcedRefreshReason } from '../../../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
 
 import { RelayHostProofTeamChangedError } from '../control-channel/relay-host-proof'
+import { RetryAfterFloor } from '../../../network/retry-after-floor'
 import { recordRelayHistory } from '../../../observability/relay-history'
 import { shouldRetryRelayConnectionError } from '../director/relay-http-client'
 import * as relayReadiness from './relay-readiness'
@@ -17,12 +17,11 @@ import type { CoordinatedRelayBroker, RelayReadiness } from './relay-coordinated
 import * as relayIdentity from './relay-auth-identity'
 import { sameRelayAccount } from './same-relay-account'
 
+const TEAM_ASK_INTERVAL_MS = 5 * 60_000
+
 type RelayAuthCoordinatorOptions = {
   /** `rejectedAccessToken`: the server refused it, so it must not be answered again if avoidable. */
-  readContext: (
-    rejectedAccessToken?: string,
-    reason?: ForcedRefreshReason
-  ) => Promise<relayIdentity.RelayAuthContext | null>
+  readContext: (rejectedAccessToken?: string) => Promise<relayIdentity.RelayAuthContext | null>
   hasDemand?: (context: relayIdentity.RelayAuthContext) => boolean
   openBroker: (input: {
     context: relayIdentity.RelayAuthContext
@@ -54,6 +53,8 @@ export class RelayAuthCoordinator {
   private activeReconcileEpoch: number | null = null
   /** Its account answer named a team Relay no longer has for it, so the next read asks the server. */
   private outdatedAccessToken: string | undefined
+  // Everybody in a changed team finds out at once: each asks once per window, whatever the answer.
+  private readonly nextTeamAsk = new RetryAfterFloor()
   private readonly suspendGate: RelaySuspendGate
   private stopped = false
 
@@ -188,7 +189,11 @@ export class RelayAuthCoordinator {
     let retryIdentityKey: string | undefined
     let accessToken: string | undefined
     try {
-      const context = await this.options.readContext(this.outdatedAccessToken, 'team-changed')
+      const outdated = this.nextTeamAsk.remainingMs() > 0 ? undefined : this.outdatedAccessToken
+      if (outdated) {
+        this.nextTeamAsk.set(TEAM_ASK_INTERVAL_MS)
+      }
+      const context = await this.options.readContext(outdated)
       if (!this.isEpochCurrent(epoch)) {
         return
       }

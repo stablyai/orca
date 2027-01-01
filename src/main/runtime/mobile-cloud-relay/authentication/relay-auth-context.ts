@@ -2,16 +2,14 @@ import type { OrcaCloudAuthConfig } from '../../../orca-profiles/cloud-auth/prof
 import { ensureActiveOrcaProfile } from '../../../orca-profiles/profile-index-store'
 import {
   readFreshOrcaCloudSession,
-  refreshAfterRejectedAccessToken,
-  type ForcedRefreshReason
+  refreshAfterRejectedAccessToken
 } from '../../../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import type { RelayAuthContext } from './relay-auth-identity'
 
 export async function readRelayAuthContext(
   authConfig: OrcaCloudAuthConfig,
   userDataPath: string,
-  rejectedAccessToken?: string,
-  reason?: ForcedRefreshReason
+  rejectedAccessToken?: string
 ): Promise<RelayAuthContext | null> {
   const active = ensureActiveOrcaProfile(userDataPath)
   if (!active.profile.cloud) {
@@ -24,8 +22,7 @@ export async function readRelayAuthContext(
       authConfig,
       active,
       userDataPath,
-      session.session,
-      reason
+      session.session
     )
     session = refreshed.status === 'skipped' ? session : refreshed
   }

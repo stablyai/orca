@@ -58,10 +58,6 @@ const FORCED_REFRESH_BACKOFF_MS = 5 * 60_000
 // One without a usable answer proved nothing, so it may be tried sooner; doubles up to the backoff.
 const UNANSWERED_FORCED_REFRESH_BACKOFF_MS = 30_000
 
-/** `team-changed`: Relay has another team for the account. Every computer of a team can find that at
- *  once, so it asks once per backoff, answered or not, and never repeats a 5xx. */
-export type ForcedRefreshReason = 'token-rejected' | 'team-changed'
-
 type ForcedRefreshSlot = { at: number; backoffMs: number; unanswered: number }
 const forcedRefreshSlots = new Map<string, ForcedRefreshSlot>()
 
@@ -177,8 +173,7 @@ async function attemptCloudSessionRefresh(
   config: OrcaCloudAuthConfig,
   active: ActiveOrcaProfileState,
   userDataPath: string,
-  session: OrcaCloudSession,
-  reason: ForcedRefreshReason | undefined
+  session: OrcaCloudSession
 ): Promise<CloudSessionRefreshAttempt> {
   // The per-install id the connector token is minted for, as this process last read it (share-list
   // reads and sign-in load it first); without one there is no wake token.
@@ -197,8 +192,7 @@ async function attemptCloudSessionRefresh(
         finishRotation(key)
         recordAmbiguousRefreshAttempt(key, session.refreshToken)
       }
-      const repeatable = reason !== 'team-changed' && isRetryableCloudRefreshRejection(error)
-      if (attempt > 0 || (!ambiguous && !repeatable)) {
+      if (attempt > 0 || (!ambiguous && !isRetryableCloudRefreshRejection(error))) {
         throw error
       }
       // An unanswered attempt may have rotated the token; replay it once while the server's
@@ -220,8 +214,7 @@ async function refreshStoredCloudSession(
   config: OrcaCloudAuthConfig,
   active: ActiveOrcaProfileState,
   userDataPath: string,
-  session: OrcaCloudSession,
-  reason?: ForcedRefreshReason
+  session: OrcaCloudSession
 ): Promise<OrcaCloudSession> {
   // Single-flight rotating tokens: a duplicate POST can revoke the whole family.
   const key = orcaCloudSessionKey(active.profile.id, userDataPath)
@@ -243,14 +236,7 @@ async function refreshStoredCloudSession(
     }
     const linked = active.profile.cloud
     const ticket = takeCloudSessionTicket(active.profile.id, userDataPath)
-    const attempt = await attemptCloudSessionRefresh(
-      key,
-      config,
-      active,
-      userDataPath,
-      session,
-      reason
-    )
+    const attempt = await attemptCloudSessionRefresh(key, config, active, userDataPath, session)
     if (attempt.status === 'rotated-elsewhere') {
       return attempt.session
     }
@@ -330,13 +316,12 @@ export async function forceRefreshOrcaCloudSession(
   config: OrcaCloudAuthConfig,
   active: ActiveOrcaProfileState,
   userDataPath: string,
-  session: OrcaCloudSession,
-  reason?: ForcedRefreshReason
+  session: OrcaCloudSession
 ): Promise<FreshCloudSessionResult> {
   try {
     return {
       status: 'found',
-      session: await refreshStoredCloudSession(config, active, userDataPath, session, reason)
+      session: await refreshStoredCloudSession(config, active, userDataPath, session)
     }
   } catch (error) {
     if (isRefreshTokenRejected(error)) {
@@ -389,26 +374,23 @@ export async function refreshAfterRejectedAccessToken(
   config: OrcaCloudAuthConfig,
   active: ActiveOrcaProfileState,
   userDataPath: string,
-  session: OrcaCloudSession,
-  reason: ForcedRefreshReason = 'token-rejected'
+  session: OrcaCloudSession
 ): Promise<FreshCloudSessionResult | { status: 'skipped' }> {
   const key = orcaCloudSessionKey(active.profile.id, userDataPath)
   const stored = readCloudSession(active.profile.id, userDataPath)
   const rotatedSince =
     stored.status === 'found' && stored.session.refreshToken !== session.refreshToken
   if (rotatedSince || inflightCloudSessionRefreshes.has(key)) {
-    return await forceRefreshOrcaCloudSession(config, active, userDataPath, session, reason)
+    return await forceRefreshOrcaCloudSession(config, active, userDataPath, session)
   }
-  const slot = takeForcedRefreshSlot(reason === 'team-changed' ? `${key}\0team` : key)
+  const slot = takeForcedRefreshSlot(key)
   if (!slot) {
     return { status: 'skipped' }
   }
   try {
-    return await forceRefreshOrcaCloudSession(config, active, userDataPath, session, reason)
+    return await forceRefreshOrcaCloudSession(config, active, userDataPath, session)
   } catch (error) {
-    const unanswered =
-      isAmbiguousCloudRequestFailure(error) || isRetryableCloudRefreshRejection(error)
-    if (unanswered && reason !== 'team-changed') {
+    if (isAmbiguousCloudRequestFailure(error) || isRetryableCloudRefreshRejection(error)) {
       shortenUnansweredBackoff(slot, error)
     }
     throw error

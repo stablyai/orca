@@ -327,6 +327,7 @@ describe('Relay after the account’s team changed elsewhere', () => {
   /** What this computer last read of the account; only a refused token makes it ask again. */
   let known: { team: string; token: string }
   let asked: number
+  let signInFails: boolean
 
   beforeEach(() => {
     vi.useFakeTimers({ now: 1_800_000_000_000 })
@@ -334,10 +335,14 @@ describe('Relay after the account’s team changed elsewhere', () => {
     relay = new SkewedRelay(0)
     known = { team: 'org-1', token: 'token-1' }
     asked = 0
+    signInFails = false
     coordinator = new RelayAuthCoordinator({
-      readContext: async (rejected, reason) => {
-        if (rejected === known.token && reason === 'team-changed') {
+      readContext: async (rejected) => {
+        if (rejected === known.token) {
           asked++
+          if (signInFails) {
+            throw new Error('unavailable')
+          }
           known = { team: relay.team, token: `token-${asked + 1}` }
         }
         return {
@@ -384,6 +389,19 @@ describe('Relay after the account’s team changed elsewhere', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     expect(coordinator.getLiveBroker()).not.toBeNull()
     expect(asked).toBe(1)
+  })
+
+  // Everybody in a changed team asks at once: a failing sign-in service must not get it repeated.
+  it('asks once in five minutes while the sign-in service fails, then connects', async () => {
+    relay.team = ''
+    signInFails = true
+    await start()
+    await vi.advanceTimersByTimeAsync(4.5 * MINUTE)
+    expect(asked).toBe(1)
+    signInFails = false
+    await vi.advanceTimersByTimeAsync(6 * MINUTE)
+    expect(asked).toBe(2)
+    expect(coordinator.getLiveBroker()).not.toBeNull()
   })
 
   it('connects at once when a renewal finds the team changed, and never after a fence', async () => {

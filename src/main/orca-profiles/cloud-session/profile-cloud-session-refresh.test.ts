@@ -48,7 +48,6 @@ vi.mock('./profile-cloud-session-owner', () => ({
 import { OrcaCloudRequestError } from '../cloud-auth/profile-cloud-client'
 import {
   readFreshOrcaCloudSession,
-  refreshAfterRejectedAccessToken,
   runWithFreshOrcaCloudSession
 } from './profile-cloud-session-refresh'
 
@@ -302,31 +301,5 @@ describe('operations wrapped in a fresh session', () => {
       rejected = `access-${next}`
       await vi.advanceTimersByTimeAsync(5 * 60_000)
     }
-  })
-
-  // Everybody in a changed team asks at once, so a failing sign-in service must not get it repeated.
-  it('asks once in five minutes after a team change, also while the server fails', async () => {
-    const active = signedIn(false)
-    answerRefresh = async () => reply(503, '{"error":"unavailable"}')
-    const read = (reason?: 'team-changed'): Promise<unknown> =>
-      refreshAfterRejectedAccessToken(config, active, '/user-data', store.session!, reason).catch(
-        (error: unknown) => error
-      )
-
-    expect(await read('team-changed')).toMatchObject({ statusCode: 503 })
-    for (let elapsed = 0; elapsed < 295_000; elapsed += 5_000) {
-      await vi.advanceTimersByTimeAsync(5_000)
-      expect(await read('team-changed')).toEqual({ status: 'skipped' })
-    }
-    expect(refreshCalls).toBe(1)
-
-    // A refused sign-in keeps its own, sooner retry.
-    await read()
-    expect(refreshCalls).toBe(3)
-
-    await vi.advanceTimersByTimeAsync(5_000)
-    answerRefresh = async () => sessionReply('refresh-next')
-    expect(await read('team-changed')).toMatchObject({ status: 'found' })
-    expect(refreshCalls).toBe(4)
   })
 })
