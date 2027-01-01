@@ -82,7 +82,8 @@ export function MobileNativeChatNoticeRow({
   fontScale,
   onLongPress,
   cardId,
-  timestamp
+  timestamp,
+  speaker
 }: {
   blocks: readonly NativeChatBlock[]
   fontScale: number
@@ -90,6 +91,8 @@ export function MobileNativeChatNoticeRow({
   /** The row's message id, for a bot card's fold and answer. */
   cardId?: string
   timestamp?: number | null
+  /** The group bot a line is about, before its sentence. */
+  speaker?: string
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
@@ -420,7 +423,7 @@ export function MobileNativeChatNoticeRow({
           }
           tone={look.tone === 'error' ? 'red' : look.tone === 'warning' ? 'amber' : 'neutral'}
           muted={muted}
-          text={shownText}
+          text={speaker ? `${speaker} · ${shownText}` : shownText}
           action={action}
           actionNote={verify && action === verify.action ? verify.site : null}
           details={details}
