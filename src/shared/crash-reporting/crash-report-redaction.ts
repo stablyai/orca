@@ -62,8 +62,10 @@ const NESTED_SECRET_LABEL = new RegExp(
   `${CJK_SECRET_LABEL.source}|${LABEL_AFTER_PATH_WITH_KEY_END}`,
   'gi'
 )
+// The closing quote \u2019 is also the apostrophe: before a letter or digit the value goes on.
+const APOSTROPHE = String.raw`\u2019(?=[\w\u00c0-\u052f])`
 const CJK_SECRET_VALUE = new RegExp(
-  String.raw`\u201c[^\r\n\u201d]*\u201d?|\u2018[^\r\n\u2019]*\u2019?|\u300c[^\r\n\u300d]*\u300d?|\u300e[^\r\n\u300f]*\u300f?|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;${LABEL_AFTER_PATH}])+`,
+  String.raw`\u201c[^\r\n\u201d]*\u201d?|\u2018[^\r\n\u2019]*(?:${APOSTROPHE}[^\r\n\u2019${LABEL_AFTER_PATH}]*)*\u2019?|\u300c[^\r\n\u300d]*\u300d?|\u300e[^\r\n\u300f]*\u300f?|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;${LABEL_AFTER_PATH}])+`,
   'iy'
 )
 // Tried in this order: an open quote after "API key" must not hide that the path ends at another label.
@@ -78,6 +80,10 @@ const CJK_LABELS_AT_PATH_END = [CJK_SECRET_KEY, CJK_API_KEY].map(
 // The Korean passphrase and the ja and ko "API key" labels have a space, where a path stops.
 const CJK_WORD_AFTER_SPACE = new RegExp(
   String.raw`^ (?:\ubb38\uad6c|\u30ad\u30fc|\ud0a4)${CJK_KEY_END}`
+)
+const CJK_APOSTROPHE_AT_PATH_END = new RegExp(
+  String.raw`(?:${CJK_SECRET_KEY}|${CJK_API_KEY})${CJK_KEY_END}\u2018[^\u2018\u2019]*(?:${APOSTROPHE}[^\r\n\u2018\u2019${LABEL_AFTER_PATH}]*)*$`,
+  'i'
 )
 
 function secretValueEnd(input: string, start: number, bareValue: RegExp): number | undefined {
@@ -188,6 +194,10 @@ function redactPath(path: string, ...args: (string | number)[]): string {
   const cjkLabel = pathGoesOn
     ? undefined
     : CJK_LABELS_AT_PATH_END.map((pattern) => pattern.exec(path + colon)).find(Boolean)
+  if (!cjkLabel && !pathGoesOn && CJK_APOSTROPHE_AT_PATH_END.test(path)) {
+    // Ends past an apostrophe too, in a letter that is no \w, so a label right after it is still found.
+    return `[redacted-path]password\uff1a\u2018\u2019\u00e9${marker}${cutWord}`
+  }
   if (!cjkLabel) {
     return `[redacted-path]${marker}${cutWord}`
   }
