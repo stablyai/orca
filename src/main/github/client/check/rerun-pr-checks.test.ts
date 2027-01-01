@@ -64,25 +64,33 @@ it.each([
   }
 )
 
-it('keeps the first annotations when a later page outlasts its time budget', async () => {
+it('keeps the first annotations and the jobs when a later page outlasts its time budget', async () => {
   const budget = new AbortController()
   const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(budget.signal)
   const warnings = Array.from({ length: 100 }, () => ({ annotation_level: 'warning' }))
+  const asked: string[] = []
   vi.mocked(ghExecFileAsync).mockImplementation(async ([, path], options) => {
+    asked.push(path.replace(/^.*\/|\?.*(?=&page=)/g, ''))
     if (path.endsWith('/check-runs/202')) {
       return { stdout: JSON.stringify({ name: 'lint', status: 'completed' }), stderr: '' }
     }
     if (path.endsWith('&page=1')) {
       return { stdout: JSON.stringify(warnings), stderr: '' }
     }
+    if (path.includes('/actions/runs/101/jobs')) {
+      const jobs = [{ id: 202, name: 'lint', status: 'completed', conclusion: 'success' }]
+      return { stdout: JSON.stringify({ jobs }), stderr: '' }
+    }
     budget.abort()
     options?.signal?.throwIfAborted()
     return new Promise(() => {})
   })
   try {
-    const details = await getPRCheckDetails('/repo', { checkRunId: 202 })
+    const details = await getPRCheckDetails('/repo', { checkRunId: 202, workflowRunId: 101 })
     expect(details?.name).toBe('lint')
     expect(details?.annotations).toHaveLength(20)
+    expect(details?.jobs).toMatchObject([{ id: 202, name: 'lint' }])
+    expect(asked).toEqual(['202', 'annotations&page=1', 'jobs?per_page=100', 'annotations&page=2'])
   } finally {
     timeout.mockRestore()
   }

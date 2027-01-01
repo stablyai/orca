@@ -72,7 +72,7 @@ export async function getPRCheckDetails(
     hostDeadlineExpired = true
     controller.abort(new Error(GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE))
   }, GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS)
-  // Later annotation pages are optional, so they must leave time for the job and log reads.
+  // Later annotation pages are optional: they run last and must not hold back finished jobs and logs.
   const extraPagesSignal = AbortSignal.any([
     controller.signal,
     AbortSignal.timeout(Math.floor(GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS / 3))
@@ -93,13 +93,13 @@ export async function getPRCheckDetails(
     admission = createCheckDetailsAdmissionLifetime(release)
     const retainUntil = admission.retainUntil
     let previous: Promise<void> = Promise.resolve()
-    const waitPrevious = (): Promise<void> =>
-      waitForCheckDetailsResolution(previous, controller.signal)
+    const waitPrevious = (signal = controller.signal): Promise<void> =>
+      waitForCheckDetailsResolution(previous, signal)
     const fetchMetadata = async (
       argv: string[],
       signal = controller.signal
     ): Promise<{ stdout: string; stderr: string }> => {
-      await waitPrevious()
+      await waitPrevious(signal)
       const call = runCheckDetailsCall(
         (hooks) => ghExecFileAsync(argv, { ...ghOptions, signal }, hooks),
         signal,
@@ -112,8 +112,43 @@ export async function getPRCheckDetails(
     let output: Record<string, unknown> | null = null
     let annotations: PRCheckRunDetails['annotations'] = []
     let checkRunReadRefused = false
+    const checkRunPath = `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}`
+    let annotationTotal: number | null = null
+    let annotationOffset = 0
+    let annotationsPerPage = 100
+    let hasMoreAnnotations = false
+    const readAnnotationPage = async (signal: AbortSignal): Promise<boolean> => {
+      const fetchPage = () => {
+        // A smaller page after truncation must start at the same offset.
+        const page = annotationOffset / annotationsPerPage + 1
+        return fetchMetadata(
+          ['api', `${checkRunPath}/annotations?per_page=${annotationsPerPage}&page=${page}`],
+          signal
+        )
+      }
+      const { stdout } = await fetchPage().catch((err: unknown) => {
+        if (
+          annotationsPerPage === 100 &&
+          err instanceof Error &&
+          'outputTruncated' in err &&
+          err.outputTruncated === true
+        ) {
+          annotationsPerPage = 20
+          return fetchPage()
+        }
+        throw err
+      })
+      const batch = mapCheckAnnotations(JSON.parse(stdout))
+      annotations = failuresFirst([...annotations, ...batch])
+      annotationOffset += batch.length
+      return (
+        batch.length >= annotationsPerPage &&
+        (annotationTotal === null || annotationOffset < annotationTotal) &&
+        (annotations.length < MAX_ANNOTATIONS ||
+          annotations.some((a) => a.annotationLevel !== 'failure'))
+      )
+    }
     if (args.checkRunId) {
-      const checkRunPath = `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}`
       const { stdout } = await fetchMetadata(['api', checkRunPath]).catch((err: unknown) => {
         if (!isCheckRunsPermissionDenied(err)) {
           throw err
@@ -134,45 +169,11 @@ export async function getPRCheckDetails(
         checkRun?.output && typeof checkRun.output === 'object'
           ? Object.fromEntries(Object.entries(checkRun.output))
           : null
-      const total =
+      annotationTotal =
         checkRun?.status === 'completed' ? nullableNumber(output?.annotations_count) : null
-      if (!checkRunReadRefused && total !== 0) {
+      if (!checkRunReadRefused && annotationTotal !== 0) {
         try {
-          let offset = 0
-          let perPage = 100
-          const fetchAnnotations = () => {
-            // A smaller page after truncation must start at the same offset.
-            const page = offset / perPage + 1
-            return fetchMetadata(
-              ['api', `${checkRunPath}/annotations?per_page=${perPage}&page=${page}`],
-              offset === 0 ? controller.signal : extraPagesSignal
-            )
-          }
-          for (let i = 0; i < MAX_ANNOTATION_PAGES; i++) {
-            const { stdout } = await fetchAnnotations().catch((err: unknown) => {
-              if (
-                perPage === 100 &&
-                err instanceof Error &&
-                'outputTruncated' in err &&
-                err.outputTruncated === true
-              ) {
-                perPage = 20
-                return fetchAnnotations()
-              }
-              throw err
-            })
-            const batch = mapCheckAnnotations(JSON.parse(stdout))
-            annotations = failuresFirst([...annotations, ...batch])
-            offset += batch.length
-            if (
-              batch.length < perPage ||
-              (total !== null && offset >= total) ||
-              (annotations.length === MAX_ANNOTATIONS &&
-                annotations.every((a) => a.annotationLevel === 'failure'))
-            ) {
-              break
-            }
-          }
+          hasMoreAnnotations = await readAnnotationPage(controller.signal)
         } catch (err) {
           rethrowCheckDetailsAbort(controller.signal, err)
           console.warn('getPRCheckDetails', 'annotations_failed')
@@ -214,6 +215,15 @@ export async function getPRCheckDetails(
         console.warn('getPRCheckDetails', 'workflow_jobs_failed')
       }
       await waitPrevious()
+    }
+
+    try {
+      for (let page = 2; page <= MAX_ANNOTATION_PAGES && hasMoreAnnotations; page++) {
+        hasMoreAnnotations = await readAnnotationPage(extraPagesSignal)
+      }
+    } catch (err) {
+      rethrowCheckDetailsAbort(controller.signal, err)
+      console.warn('getPRCheckDetails', 'annotations_failed')
     }
 
     return {
