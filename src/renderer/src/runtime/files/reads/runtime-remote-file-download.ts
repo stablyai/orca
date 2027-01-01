@@ -1,12 +1,12 @@
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
-import { showDownloadProgressToast } from '@/components/file-actions/download-progress-toast'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
 import type { getRemoteFileArgs } from '../runtime-file-routing'
 import type { TerminalArtifactGrantTarget } from '../grants/runtime-terminal-artifact-grant'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { showDownloadProgressToast } from './download-progress-toast'
 
 const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
 
