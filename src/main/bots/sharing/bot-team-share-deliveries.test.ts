@@ -77,6 +77,7 @@ function deps(sent: { ok: true } | { ok: false; error: string }) {
   const mintOffer = vi.fn<BotShareAcceptDeps['mintOffer']>(async () => offer)
   const value: BotShareAcceptDeps = {
     bots: { list: () => [{ id: 'bot-1', shares }] },
+    accessOf: () => 'full',
     mintOffer,
     revokeDevices: vi.fn(async () => true),
     putOffer
@@ -95,6 +96,7 @@ describe('share accept on the host', () => {
     expect(mintOffer).toHaveBeenCalledWith({
       botId: 'bot-1',
       accountId: 'acct-alice',
+      acceptedShareId: 'share-alice',
       devicePublicKey: key(device.publicKey)
     })
     const [botId, shareId, body] = putOffer.mock.calls[0]!
@@ -217,10 +219,14 @@ describe('invite resolved on the host', () => {
 
   it('is refused, writing nothing, when the invite was removed before or during the write', async () => {
     const removedBefore = hostWith([], [])
-    await expect(resolveBotShareInvite(removedBefore.bots, resolved)).resolves.toBe(false)
+    await expect(
+      resolveBotShareInvite(removedBefore.bots, resolved, async () => true)
+    ).resolves.toBe(false)
     expect(removedBefore.writes).toEqual([])
     const removedDuring = hostWith([invite], [])
-    await expect(resolveBotShareInvite(removedDuring.bots, resolved)).resolves.toBe(false)
+    await expect(
+      resolveBotShareInvite(removedDuring.bots, resolved, async () => true)
+    ).resolves.toBe(false)
     expect(removedDuring.writes).toEqual([undefined])
   })
 })
@@ -303,16 +309,20 @@ describe('a changed share list', () => {
       resendMethod.handler({ botId: 'bot-1', shareId, emailOnly: true }, context)
     const register = async (email: string) => {
       const { shareId } = harness.bot().shares!.find((share) => share.email === email)!
-      await resolveBotShareInvite(records, {
-        kind: 'share_resolved',
-        deliveryId: `resolved-${shareId}`,
-        expiresAt: 2,
-        conversation: { source: 'orca', externalId: shareId },
-        botId: 'bot-1',
-        shareId,
-        email,
-        accountId: `acct-${email}`
-      })
+      await resolveBotShareInvite(
+        records,
+        {
+          kind: 'share_resolved',
+          deliveryId: `resolved-${shareId}`,
+          expiresAt: 2,
+          conversation: { source: 'orca', externalId: shareId },
+          botId: 'bot-1',
+          shareId,
+          email,
+          accountId: `acct-${email}`
+        },
+        async () => true
+      )
       return shareId
     }
     const emails = ['dora@example.com', 'erin@example.com', 'finn@example.com']

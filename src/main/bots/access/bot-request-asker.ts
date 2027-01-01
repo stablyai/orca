@@ -60,8 +60,9 @@ export type BotActingTurn = {
   /** The turn Orca's continue goes on with after a restart or a usage limit: this one is for the same.
    *  Its `readBack`: a worker's report woke the chat in between. */
   goesOn?: BotActingTurn
-  /** Everyone who wrote in the turn and in those Orca's continues go on with, whoever's chat it is; a
-   *  worker's report counts as whom the work is for. Someone unknown wherever Orca can't tell. */
+  /** Whose turn it is, for every check on what they may have the bot do (`turnWriters`): everyone who
+   *  wrote in it and in those Orca goes on with, whoever's chat it is. A worker's report counts as whom
+   *  the work is for, an automation as whom it was made for. Someone unknown wherever Orca can't tell. */
   wrote?: readonly BotRequestAsker[]
   /** Who asked the messages this turn's carried in, beside `askedBy`; for a turn Orca's own continue
    *  opened, whoever wrote in the one it goes on with too. */
@@ -200,17 +201,21 @@ export function readBotActingTurnWithin(
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {
     const [opening] = window
     const wentOn = opening !== undefined && isOrcasContinue(opening, sends)
+    const turn = readTurnWindow(window, index, lookups, sends)
+    const report = turn || !opening ? undefined : reportIsFor(window, lookups)
+    // On a team's bot, Orca's own words and mail for nobody known may go on with what was before.
+    const mayGoOn =
+      wentOn ||
+      (lookups.onTeam === true &&
+        (turn ? opening !== undefined && isOrcasOwnMessage(opening.body) : !report?.reportFor))
     if (goesBack) {
       const theirs = wentOn ? window.slice(1) : window
       wrote.push(...(opening ? turnWriters(theirs, lookups) : [{ kind: 'unknown' as const }]))
-      goesBack = wentOn
+      goesBack = mayGoOn
     }
-    const turn = readTurnWindow(window, index, lookups, sends)
     if (!turn) {
-      reported ||= !newest || window.length > 0
-      if (window.length > 0) {
-        reportFor ??= reportIsFor(window, lookups)
-      }
+      reported ||= !newest || opening !== undefined
+      reportFor ??= report
       continue
     }
     const { readBack: _older, ...before } = turn
@@ -233,7 +238,7 @@ export function readBotActingTurnWithin(
         }
       : { ...turn, ...reportFor }
     continues &&= wentOn
-    if (!continues && !(lookups.onTeam && opening && isOrcasOwnMessage(opening.body))) {
+    if (!continues && !mayGoOn) {
       return { ...newest, wrote }
     }
   }
