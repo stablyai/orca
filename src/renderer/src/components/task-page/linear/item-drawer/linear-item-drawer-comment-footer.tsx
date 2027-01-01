@@ -8,10 +8,12 @@ import {
   getScreenSubmitShortcutLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
 import type { LinearLocalComment } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
+import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useLinearIssueCommentDraft } from './use-linear-issue-comment-draft'
 
 export function LinearIssueCommentFooter({
@@ -28,12 +30,14 @@ export function LinearIssueCommentFooter({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const settings = useAppStoreKey('settings')
+  const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   const { body, submitting, handleFooterRef, editBody, handleSubmit } = useLinearIssueCommentDraft({
     issueId,
     workspaceId,
     onCommentAdded,
-    sourceContext
+    providerSettings
   })
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 

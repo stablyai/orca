@@ -3,11 +3,9 @@ import { toast } from 'sonner'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
-import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { linearAddIssueComment } from '@/runtime/linear/runtime-linear-issue-client'
-import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import type { RowLessSource } from '@/runtime/hosts/selection/default-creation-host'
 import { translate } from '@/i18n/i18n'
 import type { LinearLocalComment } from './linear-item-drawer-types'
 
@@ -22,15 +20,13 @@ export function useLinearIssueCommentDraft({
   issueId,
   workspaceId,
   onCommentAdded,
-  sourceContext
+  providerSettings
 }: {
   issueId: string
   workspaceId?: string | null
   onCommentAdded: (comment: LinearLocalComment) => void
-  sourceContext?: TaskSourceContext | null
+  providerSettings: RowLessSource
 }) {
-  const settings = useAppStoreKey('settings')
-  const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const [body, setBody] = useState(() => unsentComments.get(issueId)?.text ?? '')
   const [submitting, setSubmitting] = useState(false)
   const submitInFlightRef = useRef(false)
