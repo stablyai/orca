@@ -9,7 +9,7 @@ function deferred(): PromiseWithResolvers<void> {
   return Promise.withResolvers<void>()
 }
 
-// A click on a paired server waited behind eight unrelated requests even on a shared connection.
+// A click on a paired server waited behind eight unrelated requests even on a shared connection (PR #101254).
 describe('ordinary paired requests', () => {
   function heldRequests() {
     const pool = new RuntimeRpcCallQueuePool()
