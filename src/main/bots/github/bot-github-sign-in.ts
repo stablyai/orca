@@ -20,6 +20,10 @@ const RENEW_BEFORE_MS = 10 * 60_000
 const NAME_ONE =
   'The bot signs in to GitHub for one repository at a time. Run this in its folder, or put GH_REPO=owner/name before the command.'
 
+// A running chat keeps the stand-in it started with.
+const TASK_OVER =
+  "This chat's task for the bot is over, so it can't use the bot's GitHub sign-in any more. To go on here, run `gh auth login` on this computer."
+
 export type BotGitHubSignInDeps = {
   /** As last heard, without asking: a bot on GitHub's connector keeps the connection that says it. */
   cloudFeatures: () => ReadonlySet<string> | null
@@ -50,9 +54,17 @@ export class BotGitHubSignIns {
 
   constructor(private readonly deps: BotGitHubSignInDeps) {}
 
-  async signIn(bot: Pick<Bot, 'id'>, repository: string | null): Promise<BotGitHubSignIn> {
+  /** `taskOver`: a worker of the bot asks whose task has ended. */
+  async signIn(
+    bot: Pick<Bot, 'id'>,
+    repository: string | null,
+    taskOver = false
+  ): Promise<BotGitHubSignIn> {
     if (!(await botWorksAsApp(this.deps, bot.id))) {
       return { as: 'computer' }
+    }
+    if (taskOver) {
+      return { as: 'nobody', message: TASK_OVER }
     }
     if (repository === null) {
       return { as: 'nobody', message: NAME_ONE }
