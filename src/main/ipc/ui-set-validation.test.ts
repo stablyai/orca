@@ -266,6 +266,19 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     )
   })
 
+  it('saves the bot message preview switch over a stored view that has no such key', async () => {
+    seedProfileUi({
+      botSidebarView: { sortBy: 'manual', hidePausedBots: false, hideSleepingWorkers: false }
+    })
+    const store = createStore()
+
+    await applyMainWindowUIUpdate(store, {
+      botSidebarView: { ...store.getUI().botSidebarView!, showMessagePreview: false }
+    })
+
+    expect(store.getUI().botSidebarView?.showMessagePreview).toBe(false)
+  })
+
   it('accepts valid clears, desktop-only fields, signed zoom, negative bounds, echoes of opaque future keys, and WSL hold', async () => {
     seedProfileUi({
       botSidebarView: {
