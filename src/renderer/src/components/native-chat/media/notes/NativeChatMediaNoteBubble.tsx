@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { Check, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { matchHistoryShortcut } from '@/lib/keyboard/history-shortcut'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { placeNativeChatNoteBox } from './native-chat-media-note-bubble-place'
 import { NATIVE_CHAT_NOTE_TEXT_MAX, type NativeChatMediaNote } from './native-chat-media-notes'
@@ -51,6 +53,7 @@ function NoteBubble({
   const adding = editor.pending?.id === note.id
   const bubble = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
+  const typed = useRef(false)
   const { number } = note
   useLayoutEffect(() => {
     if (bubble.current) {
@@ -79,6 +82,26 @@ function NoteBubble({
     }
     onClosed()
   }
+  // Chromium's undo history is the whole page's: with no typing here, it would change the message box.
+  const handleHistoryKey = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    const direction = matchHistoryShortcut(event)
+    const fieldHasStep = editor.draftText !== note.text || (direction === 'redo' && typed.current)
+    if (!direction || fieldHasStep) {
+      return
+    }
+    event.preventDefault()
+    if (direction === 'undo' && adding) {
+      discard()
+      return
+    }
+    if (flushSync(() => editor[direction]())) {
+      typed.current = false
+    }
+    // The step can take the open note away.
+    if (!field.current) {
+      onClosed()
+    }
+  }
   const discardLabel = adding
     ? t('components.native-chat.notes.discardNew', 'Discard note {{number}}', { number })
     : t('components.native-chat.notes.removeNote', 'Remove note {{number}}', { number })
@@ -103,15 +126,16 @@ function NoteBubble({
         aria-label={heading}
         placeholder={t('components.native-chat.notes.placeholder', 'Add a note')}
         maxLength={NATIVE_CHAT_NOTE_TEXT_MAX}
-        onChange={(event) => editor.setDraftText(event.target.value)}
+        onChange={(event) => {
+          typed.current = true
+          editor.setDraftText(event.target.value)
+        }}
         onKeyDown={(event) => {
-          if (
-            event.key === 'Enter' &&
-            !isImeCompositionKeyDown(event) &&
-            !event.shiftKey &&
-            !event.metaKey &&
-            !event.ctrlKey
-          ) {
+          if (isImeCompositionKeyDown(event)) {
+            return
+          }
+          handleHistoryKey(event)
+          if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
             event.preventDefault()
             save()
           }
