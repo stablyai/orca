@@ -16,9 +16,10 @@ const TELEGRAM_POLL_ALLOWED_UPDATES = ['message', 'callback_query'] as const
 
 const MAX_DIAGNOSTIC_HISTORY = 20
 const MAX_HANDLER_ATTEMPTS = 3
-// A 409 can be our own orphaned long-poll after a network reset; only a conflict
-// that survives several cooldown windows means a real second poller.
+// A 409 can be our own old request reaching Telegram late; a real second poller keeps causing them.
 const MAX_CONFLICT_RETRIES = 3
+// Polls also succeed between the 409s of two pollers taking turns, so only a quiet time clears the count.
+const CONFLICT_QUIET_MS = 120_000
 
 export type TelegramStateTransition = {
   at: string
@@ -166,7 +167,8 @@ export class TelegramPollerManager {
   private async runLoop(entry: ActivePoller): Promise<void> {
     let attempt = 0
     let consecutiveFailures = 0
-    let consecutiveConflicts = 0
+    let conflicts = 0
+    let lastConflictAt = 0
     let hasConnected = false
     let albumWaits: TelegramAlbumWaits = new Map()
     // Telegram repeats these while an open album holds the offset below them.
@@ -189,7 +191,6 @@ export class TelegramPollerManager {
             entry.lastError = undefined
           }
           consecutiveFailures = 0
-          consecutiveConflicts = 0
           hasConnected = true
           if (entry.state !== 'connected') {
             this.transition(entry, 'connected', 'poll_ok')
@@ -255,25 +256,20 @@ export class TelegramPollerManager {
           if (error instanceof TelegramApiError) {
             this.recordApiError(entry.target.telegramBotId, error)
             if (error.kind === 'conflict') {
-              consecutiveConflicts += 1
+              const now = performance.now()
+              conflicts = now - lastConflictAt < CONFLICT_QUIET_MS ? conflicts + 1 : 1
+              lastConflictAt = now
               entry.lastError = 'Another app or computer is polling this Telegram bot.'
-              if (consecutiveConflicts > MAX_CONFLICT_RETRIES) {
-                console.warn(
-                  `[telegram-poller] conflict persisted across ${consecutiveConflicts} polls; halting`
-                )
+              if (conflicts > MAX_CONFLICT_RETRIES) {
+                console.warn(`[telegram-poller] stopped: 409 again after ${conflicts - 1} retries`)
                 this.transition(entry, 'conflict', 'http_409')
                 return
               }
-              // Wait out one long-poll window so an orphaned getUpdates expires
-              // on Telegram's side before we ask again.
-              const cooldownMs = Math.min(this.maxBackoffMs, (this.pollTimeoutSec + 5) * 1000)
               console.warn(
-                `[telegram-poller] http_409 conflict ${consecutiveConflicts}/${MAX_CONFLICT_RETRIES + 1}; retrying after ${cooldownMs}ms cooldown`
+                `[telegram-poller] 409, trying again in ${this.maxBackoffMs / 1000}s (${conflicts}/${MAX_CONFLICT_RETRIES})`
               )
-              if (hasConnected) {
-                this.transition(entry, 'reconnecting', 'http_409')
-              }
-              await abortableDelay(cooldownMs, entry.controller.signal)
+              this.transition(entry, 'reconnecting', 'http_409')
+              await abortableDelay(this.maxBackoffMs, entry.controller.signal)
               continue
             }
             if (error.kind === 'unauthorized') {
@@ -319,9 +315,6 @@ export class TelegramPollerManager {
       return
     }
     entry.state = next
-    console.warn(
-      `[telegram-poller] state ${prev} -> ${next}${reason ? ` (${reason})` : ''}`
-    )
     this.recordTransition(entry, prev, next, reason)
     this.onStateChange?.(entry.target.telegramBotId, next, entry.lastError)
   }

@@ -233,7 +233,6 @@ describe('TelegramPollerManager', () => {
       botUsername: 'scout_a8f29c_bot',
       apiBaseUrl: baseUrl
     }
-    // A conflict only halts polling once it survives the cooldown retries.
     for (let i = 0; i < 4; i += 1) {
       fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
         status: 409,
@@ -380,5 +379,65 @@ describe('TelegramPollerManager', () => {
       expect(poller.getState('100001001')).toBe('connected')
     })
     await poller.stopAll()
+  })
+
+  it('leaves only the newest of two pollers listening, although polls succeed between the 409s', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const apiBaseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c_bot'
+    })
+    const startPoller = (handled: number[]) => {
+      const poller = makePoller({
+        stateStore: new TelegramStateStore(makeStatePath()),
+        pollTimeoutSec: 1,
+        maxBackoffMs: 120,
+        allowWhenSwitchOff: true,
+        onUpdate: async (_target, update) => void handled.push(update.update_id)
+      })
+      poller.startBot({
+        telegramBotId: '100001001',
+        botId: 'bot-scout',
+        botToken: FAKE_TOKEN,
+        botUsername: 'scout_a8f29c_bot',
+        apiBaseUrl
+      })
+      return poller
+    }
+    let messageId = 40
+    const say = () =>
+      fake.pushUpdate(FAKE_TOKEN, {
+        message: {
+          message_id: messageId++,
+          chat: { id: 500001, type: 'private' },
+          from: { id: 500001, is_bot: false, first_name: 'Maya' },
+          date: FIXED_DATE_SEC,
+          text: 'hello'
+        }
+      })
+    const older: number[] = []
+    const newer: number[] = []
+    const olderPoller = startPoller(older)
+    const first = say()
+    await vi.waitFor(() => expect(older).toEqual([first]))
+    const newerPoller = startPoller(newer)
+    const during: number[] = []
+    await vi.waitFor(
+      () => {
+        during.push(say())
+        expect(olderPoller.getState('100001001')).toBe('conflict')
+      },
+      { timeout: 3_000 }
+    )
+    const after = [say(), say()]
+    await vi.waitFor(() => {
+      expect(newerPoller.getState('100001001')).toBe('connected')
+      expect(newer.slice(-2)).toEqual(after)
+    })
+    expect(new Set([...older, ...newer])).toEqual(new Set([first, ...during, ...after]))
   })
 })
