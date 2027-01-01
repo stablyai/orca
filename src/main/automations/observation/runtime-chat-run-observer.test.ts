@@ -364,13 +364,14 @@ it('codes typed sign-in failures on returned cards, rejected sends and failed tu
 
 it('keeps the generic failure when the chat changed agents after the run started waiting', async () => {
   const authRow = row({ failure: fact('notSignedIn', { account: 'system' }) })
-  for (const [patch, code] of [
+  const cases: [Partial<Chat>, string][] = [
     [{ snapshot: chatWith(derivedId, 'failure'), failureItems: [authRow] }, 'agentDidNotComplete'],
     [
       { queued: queued('returned'), queueCard: card('returned', fact('notSignedIn')) },
       'agentDidNotReceiveQueuedPrompt'
     ]
-  ] as const) {
+  ]
+  for (const [patch, code] of cases) {
     const chat: Chat = { snapshot: emptyChat(), working: false, provider: 'claude', ...patch }
     chat.afterSnapshot = () => (chat.provider = 'codex')
     expect((await observeAfterRestart(chat, true)).errorCode).toBe(code)
