@@ -107,7 +107,6 @@ export function PluginDeclarativeTable({
   })
   const [active, setActive] = useState(0)
   const [anchor, setAnchor] = useState<string | null>(null)
-  // The rows a load-more request was made for; a new sort or filter (another first row) is a new list.
   const requestedFor = useRef<string | null>(null)
   const activeIndex = Math.min(active, Math.max(0, rows.length - 1))
   const showLoading =
@@ -126,20 +125,27 @@ export function PluginDeclarativeTable({
   const items = virtualizer.getVirtualItems()
   const lastShown = items.at(-1)?.index ?? -1
   const loadMore = props.onLoadMore?.$callback
-  const listSignature = `${rows.length}:${rows[0]?.key ?? ''}`
-  // Pull-based paging: ask once per list of `rows`, when the end comes near.
+  const nearEnd = lastShown >= rows.length - LOAD_MORE_THRESHOLD
+  const listSignature = JSON.stringify([
+    props.sort?.column,
+    props.sort?.direction,
+    rows.length,
+    rows[0]?.key
+  ])
+  // Ask once per sort and page signature, even if the plugin resends the same rows.
   useEffect(() => {
-    if (
-      loadMore &&
-      props.hasMore &&
-      !props.loading &&
-      lastShown >= rows.length - LOAD_MORE_THRESHOLD &&
-      requestedFor.current !== listSignature
-    ) {
+    if (props.loading) {
+      return
+    }
+    if (!props.hasMore) {
+      requestedFor.current = null
+      return
+    }
+    if (loadMore && nearEnd && requestedFor.current !== listSignature) {
       requestedFor.current = listSignature
       emit(loadMore, [])
     }
-  }, [emit, lastShown, listSignature, loadMore, props.hasMore, props.loading, rows.length])
+  }, [emit, listSignature, loadMore, nearEnd, props.hasMore, props.loading])
 
   const template = columns
     .map((column) =>
