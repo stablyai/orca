@@ -19,6 +19,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { createPairedServerHostStore } from '#shared/bots/hosts/paired-server-host-store'
 import {
   createUnresolvedProbeRefresher,
+  hostsNeedingPairingRefresh,
   type UnresolvedProbeRefresher
 } from '#shared/bots/hosts/paired-server-probe-refresh'
 import { botMentionServer } from './bot-mention-server'
@@ -109,13 +110,11 @@ export function requestPairedServerHost(hostId: ExecutionHostId, fresh = false):
   void requestPairedServerHostAsync(hostId, fresh)
 }
 
-/** Re-reads live hosts whose pairing snapshot still has an unsettled probe or failed `servers` read;
- *  settled snapshots within the cache TTL are skipped with zero RPCs. */
+/** Re-reads live hosts with no pairing snapshot yet, an unsettled probe, or a failed `servers` read;
+ *  completed snapshots are skipped with zero RPCs. */
 export function refreshUnresolvedPairedServerHosts(): void {
-  for (const hostId of readLiveBotHostIds()) {
-    if (store.getEntry(hostId)?.complete === false) {
-      requestPairedServerHost(hostId)
-    }
+  for (const hostId of hostsNeedingPairingRefresh(readLiveBotHostIds(), store.getEntry)) {
+    requestPairedServerHost(hostId)
   }
 }
 
@@ -179,28 +178,28 @@ const NO_UNRESOLVED_HOSTS: readonly ExecutionHostId[] = []
 
 function collectIncompleteHosts(
   localHostId: ExecutionHostId,
+  serverHostId: ExecutionHostId,
   outbound: ReadonlyMap<ExecutionHostId, string>
 ): ReadonlySet<ExecutionHostId> | undefined {
   let incomplete: Set<ExecutionHostId> | undefined
-  if (store.getEntry(localHostId)?.meta?.serversRead === false) {
-    incomplete = new Set([localHostId])
-  }
-  for (const desktopHostId of outbound.keys()) {
-    if (store.getEntry(desktopHostId)?.meta?.serversRead === false) {
+  const markIfIncomplete = (target: ExecutionHostId): void => {
+    if (store.getEntry(target)?.meta?.serversRead === false) {
       if (!incomplete) {
         incomplete = new Set()
       }
-      incomplete.add(desktopHostId)
+      incomplete.add(target)
     }
+  }
+  markIfIncomplete(localHostId)
+  markIfIncomplete(serverHostId)
+  for (const desktopHostId of outbound.keys()) {
+    markIfIncomplete(desktopHostId)
   }
   return incomplete
 }
 
-/** For a chat on a paired server: the other servers that server is paired to outbound, mapped from
- *  this app's host id to that server's own environment id. With `requireVerifiedInbound: true`
- *  (for picker listing and new tokens), omits peers whose inbound pairing read has not settled
- *  as one-way so bidirectional peers keep `@client:` approval holds, and schedules bounded
- *  backing-off refreshes while a capability probe (`supported: null`) is still settling. */
+/** Outbound servers paired from `hostId`, mapped from Desktop's host id to `hostId`'s environment id.
+ *  With `requireVerifiedInbound: true`, withholds unverified peers to preserve `@client:` approval holds. */
 export function usePairedServerOutboundHosts(
   hostId: ExecutionHostId | null,
   options?: { requireVerifiedInbound?: boolean }
@@ -221,26 +220,32 @@ export function usePairedServerOutboundHosts(
       hostId,
       preferred
     )
-    if (full.size === 0) {
-      return { outbound: NO_OUTBOUND, unresolvedHosts: NO_UNRESOLVED_HOSTS }
-    }
     if (!requireVerified) {
-      return { outbound: full, unresolvedHosts: NO_UNRESOLVED_HOSTS }
+      return {
+        outbound: full.size > 0 ? full : NO_OUTBOUND,
+        unresolvedHosts: NO_UNRESOLVED_HOSTS
+      }
     }
-    const incompleteHosts = collectIncompleteHosts(LOCAL_EXECUTION_HOST_ID, full)
-    const verified = verifiedOneWayOutboundServers({
-      outboundServers: full,
-      reads,
-      localHostId: LOCAL_EXECUTION_HOST_ID,
-      serverHostId: hostId,
-      incompleteHosts
-    })
+    const readableLive = live.filter(readsPairedServerAsks)
+    const liveHosts = readableLive.length > 0 ? new Set(readableLive) : undefined
+    const incompleteHosts = collectIncompleteHosts(LOCAL_EXECUTION_HOST_ID, hostId, full)
+    const verified =
+      full.size > 0
+        ? verifiedOneWayOutboundServers({
+            outboundServers: full,
+            reads,
+            localHostId: LOCAL_EXECUTION_HOST_ID,
+            serverHostId: hostId,
+            incompleteHosts
+          })
+        : NO_OUTBOUND
     const unresolved = unresolvedOutboundProbeHosts({
       outboundServers: full,
       reads,
       localHostId: LOCAL_EXECUTION_HOST_ID,
       serverHostId: hostId,
-      incompleteHosts
+      incompleteHosts,
+      liveHosts
     })
     return {
       outbound: verified.size > 0 ? verified : NO_OUTBOUND,

@@ -389,4 +389,56 @@ describe('verifiedOneWayOutboundServers', () => {
       })
     ).toEqual([])
   })
+
+  it('includes live hosts with missing pairing snapshots in unresolvedOutboundProbeHosts while skipping offline missing peers', () => {
+    const missingPeerReads = new Map<ExecutionHostId, PairedServerHostRead>([
+      ['local', localRead],
+      [HOST_A, serverARead]
+    ])
+
+    // Live peer HOST_B with no snapshot yet (e.g. both initial RPCs rejected) is scheduled for bounded retry.
+    expect(
+      unresolvedOutboundProbeHosts({
+        outboundServers: outbound,
+        reads: missingPeerReads,
+        localHostId: 'local',
+        serverHostId: HOST_A,
+        liveHosts: new Set<ExecutionHostId>(['local', HOST_A, HOST_B])
+      })
+    ).toEqual([HOST_B])
+
+    // Offline peer HOST_B (absent from liveHosts) is not retried.
+    expect(
+      unresolvedOutboundProbeHosts({
+        outboundServers: outbound,
+        reads: missingPeerReads,
+        localHostId: 'local',
+        serverHostId: HOST_A,
+        liveHosts: new Set<ExecutionHostId>(['local', HOST_A])
+      })
+    ).toEqual([])
+
+    // Missing live Server A snapshot is scheduled even while outboundServers is empty, and clears once settled.
+    expect(
+      unresolvedOutboundProbeHosts({
+        outboundServers: new Map(),
+        reads: new Map<ExecutionHostId, PairedServerHostRead>([['local', localRead]]),
+        localHostId: 'local',
+        serverHostId: HOST_A,
+        liveHosts: new Set<ExecutionHostId>(['local', HOST_A])
+      })
+    ).toEqual([HOST_A])
+    expect(
+      unresolvedOutboundProbeHosts({
+        outboundServers: new Map(),
+        reads: new Map<ExecutionHostId, PairedServerHostRead>([
+          ['local', localRead],
+          [HOST_A, { installationId: 'inst-a', servers: [] }]
+        ]),
+        localHostId: 'local',
+        serverHostId: HOST_A,
+        liveHosts: new Set<ExecutionHostId>(['local', HOST_A])
+      })
+    ).toEqual([])
+  })
 })

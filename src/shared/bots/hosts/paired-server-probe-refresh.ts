@@ -4,6 +4,14 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 // Spans the 15s main-process probe timeout (1s -> 3s -> 7s -> 15s) and then stops.
 export const UNRESOLVED_PROBE_RETRY_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000]
 
+/** Live hosts that have no stored pairing snapshot yet or an incomplete snapshot and should be re-read. */
+export function hostsNeedingPairingRefresh<HostKey extends string>(
+  liveHosts: readonly HostKey[],
+  getEntry: (hostKey: HostKey) => { complete: boolean } | undefined
+): HostKey[] {
+  return liveHosts.filter((hostId) => getEntry(hostId)?.complete !== true)
+}
+
 export type UnresolvedProbeRefresher = {
   sync(hosts: readonly ExecutionHostId[]): void
   dispose(): void

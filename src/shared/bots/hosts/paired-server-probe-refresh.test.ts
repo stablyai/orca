@@ -10,8 +10,10 @@ import {
 } from './paired-server-host-match'
 import {
   createUnresolvedProbeRefresher,
+  hostsNeedingPairingRefresh,
   UNRESOLVED_PROBE_RETRY_DELAYS_MS
 } from './paired-server-probe-refresh'
+import { createPairedServerHostStore } from './paired-server-host-store'
 
 const server = (
   environmentId: string,
@@ -313,5 +315,80 @@ describe('unresolvedOutboundProbeHosts and createUnresolvedProbeRefresher', () =
     await flushMicrotasks()
     expect(clock.pending.size).toBe(0)
     clearingRefresher.dispose()
+  })
+
+  it('retries live hosts with no stored snapshot after an initial read failure and skips completed hosts', async () => {
+    const HOST_C: ExecutionHostId = 'runtime:mac-c'
+    const store = createPairedServerHostStore<ExecutionHostId>()
+    const localRead: PairedServerHostRead = {
+      installationId: 'inst-mac',
+      servers: [server('mac-a', 'key-a', true), server('mac-b', 'key-b', true)]
+    }
+    const calls: ExecutionHostId[] = []
+    let failHostB = true
+
+    const readHost = async (hostId: ExecutionHostId) => {
+      calls.push(hostId)
+      if (hostId === 'local') {
+        return { read: localRead, complete: true }
+      }
+      if (hostId === HOST_A) {
+        return { read: serverARead, complete: true }
+      }
+      if (hostId === HOST_B) {
+        if (failHostB) {
+          throw new Error('both RPCs failed')
+        }
+        return { read: { installationId: 'inst-b', servers: [] }, complete: true }
+      }
+      return { read: { installationId: 'inst-c', servers: [] }, complete: false }
+    }
+
+    // Initial reads: local & HOST_A complete, HOST_C incomplete, HOST_B rejects before any snapshot exists.
+    await Promise.all([
+      store.request('local', () => readHost('local')),
+      store.request(HOST_A, () => readHost(HOST_A)),
+      store.request(HOST_B, () => readHost(HOST_B)),
+      store.request(HOST_C, () => readHost(HOST_C))
+    ])
+    expect(store.getEntry(HOST_B)).toBeUndefined()
+    expect(store.getEntry(HOST_C)?.complete).toBe(false)
+    expect(store.getEntry(HOST_A)?.complete).toBe(true)
+
+    const liveHosts: readonly ExecutionHostId[] = ['local', HOST_A, HOST_B, HOST_C]
+    const initialReads = store.getSnapshot()
+    const fullOutbound = outboundServersOfHost(
+      initialReads.get('local'),
+      initialReads.get(HOST_A),
+      HOST_A
+    )
+    expect(
+      verifiedOneWayOutboundServers({
+        outboundServers: fullOutbound,
+        reads: initialReads,
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ).toEqual(new Map())
+
+    // Reopening @ retries absent HOST_B and incomplete HOST_C, while skipping completed local and HOST_A.
+    calls.length = 0
+    failHostB = false
+    const toRefresh = hostsNeedingPairingRefresh(liveHosts, store.getEntry)
+    expect(toRefresh).toEqual([HOST_B, HOST_C])
+    await Promise.all(toRefresh.map((hostId) => store.request(hostId, () => readHost(hostId))))
+    expect(calls).toEqual([HOST_B, HOST_C])
+
+    // Once HOST_B recovers with a complete snapshot, outbound verification admits HOST_B and future @ reopens issue 0 RPCs for settled hosts.
+    const recoveredReads = store.getSnapshot()
+    expect([
+      ...verifiedOneWayOutboundServers({
+        outboundServers: fullOutbound,
+        reads: recoveredReads,
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ]).toEqual([[HOST_B, 'a-to-b']])
+    expect(hostsNeedingPairingRefresh(['local', HOST_A, HOST_B], store.getEntry)).toEqual([])
   })
 })

@@ -201,15 +201,33 @@ export function verifiedOneWayOutboundServers(p: {
 
 const NO_UNRESOLVED_PROBE_HOSTS: readonly ExecutionHostId[] = []
 
-/** Hosts whose pairing snapshots still have an unsettled `supported: null` probe, unreadable
- *  pairing key (`serverKey: null`), or failed `servers` read blocking outbound verification. */
+/** Hosts whose pairing snapshots are missing (while live), have an unsettled `supported: null`
+ *  probe, an unreadable pairing key (`serverKey: null`), or a failed `servers` read blocking
+ *  outbound verification. */
 export function unresolvedOutboundProbeHosts(p: {
   outboundServers: ReadonlyMap<ExecutionHostId, string>
   reads: ReadonlyMap<ExecutionHostId, PairedServerHostRead>
   localHostId: ExecutionHostId
   serverHostId: ExecutionHostId
   incompleteHosts?: ReadonlySet<ExecutionHostId>
+  liveHosts?: ReadonlySet<ExecutionHostId>
 }): readonly ExecutionHostId[] {
+  const missingBase: ExecutionHostId[] = []
+  if (
+    p.liveHosts?.has(p.localHostId) &&
+    (!p.reads.has(p.localHostId) || p.incompleteHosts?.has(p.localHostId))
+  ) {
+    missingBase.push(p.localHostId)
+  }
+  if (
+    p.liveHosts?.has(p.serverHostId) &&
+    (!p.reads.has(p.serverHostId) || p.incompleteHosts?.has(p.serverHostId))
+  ) {
+    missingBase.push(p.serverHostId)
+  }
+  if (missingBase.length > 0) {
+    return missingBase
+  }
   if (p.outboundServers.size === 0) {
     return NO_UNRESOLVED_PROBE_HOSTS
   }
@@ -233,7 +251,13 @@ export function unresolvedOutboundProbeHosts(p: {
       continue
     }
     const peerRead = p.reads.get(desktopHostId)
-    const hasUnresolvedRow = peerRead?.servers.some((entry) => {
+    if (!peerRead) {
+      if (p.liveHosts?.has(desktopHostId)) {
+        unresolved.push(desktopHostId)
+      }
+      continue
+    }
+    const hasUnresolvedRow = peerRead.servers.some((entry) => {
       if (entry.sharedAgentName || entry.supported === false) {
         return false
       }
