@@ -83,16 +83,18 @@ export function useNewlyWaiting({
     waiting.find((row) => waitKey(row) === wait?.key && !isOpen(row)) ?? null
   // Gone once it was answered elsewhere, its thread opened, or the user began to write: it has been seen. One
   // answered here can still come back, by Undo or a send that fails, and a place out of reach says nothing.
-  const isOver = (wait: Wait) =>
-    readAt !== null && (wait.place === null || servers.has(wait.place)) && rowOf(wait) === null
+  const inReach = (wait: Wait) => wait.place === null || servers.has(wait.place)
+  const isOver = (wait: Wait) => readAt !== null && inReach(wait) && rowOf(wait) === null
   const waitsStill = queue.filter((wait) => !isOver(wait))
+  const next = quiet ? undefined : queue.find(inReach)
   if (waitsStill.length < queue.length) {
     setQueue(waitsStill)
   } else if (up !== null && (isOver(up) || (quiet && up.key !== kept))) {
     setUp(null)
-  } else if (up === null && !quiet && queue.length > 0) {
-    setUp(queue[0] ?? null)
-    setQueue(queue.slice(1))
+  } else if (next && (up === null || !inReach(up))) {
+    // One out of reach waits its turn again rather than hold up the rest.
+    setUp(next)
+    setQueue([...(up ? [up] : []), ...queue.filter((wait) => wait !== next)])
   }
   return { asking: quiet ? null : rowOf(up), dismiss: () => setUp(null), keep: setKept }
 }
