@@ -81,3 +81,35 @@ jobs:
             path: '${{ runner.temp }}/lab',
             retention-days: 30
           }
+  linux:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).linux[0]
+    strategy:
+      { fail-fast: false, matrix: { version: '${{ fromJSON(needs.plan.outputs.j).linux }}' } }
+    name: linux ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { VERSION: '${{ matrix.version }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node }
+      - name: Install the published app
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          echo "LAB=$RUNNER_TEMP/lab" >> $GITHUB_ENV; mkdir -p "$RUNNER_TEMP/lab" "$RUNNER_TEMP/deb"
+          gh release download "v$VERSION" -R stablyai/orca$(case $VERSION in (*hourly*) echo -hourly ;; esac) -D "$RUNNER_TEMP/deb" -p "orca-ide_${VERSION}_amd64.deb"
+          sha256sum "$RUNNER_TEMP"/deb/*.deb | tee "$RUNNER_TEMP/lab/sums.txt"
+          sudo apt-get update -q; sudo apt-get install -y -q "$RUNNER_TEMP"/deb/*.deb
+      - name: Check
+        run: xvfb-run --auto-servernum dbus-run-session -- node lab/macd/reopen-linux.mjs
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'reopen-${{ matrix.version }}',
+            path: '${{ runner.temp }}/lab',
+            retention-days: 30
+          }

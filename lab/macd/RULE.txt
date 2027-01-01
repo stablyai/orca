@@ -622,3 +622,18 @@ KEEP    Added before its run, asked for by the coordinator. Only that check, on 
           Recorded: the same without a terminal, with every line the service wrote in its own log between quit and reopen, with times. The terminal count is read from the service's own file.
           Expected from the code: without a terminal the app asks the service to stop when idle, it does ("shutdown" "idle"), and the next start makes a new one. Then the failed check was wrong.
           If a service with a live terminal is replaced on the PR build and not on the hourly, the PR is at fault; on both, it is a product bug that was there before.
+          Run 53161245508 (47a5a4eb8d98), macOS 15, job 164622148458: red. No terminal: "shutdown" "idle" in all 6 rounds, on both builds. Live terminal: same service, same shell in all 6.
+          "Takes typing" passed in round 0 and failed in rounds 1 and 2 with terminal_not_writable for 90 s, on both builds alike.
+          Suspected script fault, not proven by this run: every round names its terminal "live" and same() sends to the first tab of that name. From round 1 on there is an older one,
+          whose shell was ended with its service. The script logged neither handle nor terminal id.
+
+REOPEN  Added before its run, asked for by the coordinator. Does a live terminal take typing after quit and reopen, and is that new? Linux x64 CI, published debs, hidden window:
+          v1.4.329; hourly 1.4.330-hourly.202701011401 (9d6f073, the first hourly that contains 4997be65c06e); hourly 1.4.330-hourly.202701011501 (5eb76f5, the newest published one).
+          6 rounds each, the steps of KEEP, again with the same name each round. Terminals are told apart by their terminal id, never by name.
+          Judged, every round:  A  orca terminal send to the live terminal is answered by the same shell, asked from the moment the reopened app lists it, for up to 90 s.
+                                D  the same in the window: the tab shown, its input focused, the text and Enter given through the browser's input path.
+          Recorded: every listed tab with connected and writable; which tab the lookup of KEEP would have taken; what a send to the old tab answers, for 10 s, in the last round 180 s;
+          then the old tab opened in the window and typed into, and a send to it after that.
+          Blocks the release if A or D holds on v1.4.329 in all 6 rounds and fails on a hourly in any. Fails on v1.4.329 too: old, doesn't block by this rule, reported.
+          If A and D hold everywhere and the lookup of KEEP took the old tab in every round but the first, the 90 s were the script's fault. What the old tab answers is then compared alone.
+          If Linux doesn't show terminal_not_writable at all, one Mac runs the same. A round that couldn't run is unanswered, never passed.
