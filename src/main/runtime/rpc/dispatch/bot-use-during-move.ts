@@ -20,13 +20,10 @@ async function onlyShowsHome(context: Caller, method: string, bot: Bot): Promise
   if (method !== 'bots.chat.open') {
     return false
   }
-  const [{ callerHomeOf }, { botShareScopeOf }, { getStructuredAgentSessionHost }] =
-    await Promise.all([
-      import('../methods/bots/chats/caller-home'),
-      import('../../../bots/team-share/bot-share-chats'),
-      import('../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
-    ])
-  const of = callerHomeOf(botShareScopeOf(context))
+  const { callerBotHome } = await import('../../../bots/team-share/bot-share-chats')
+  const { getStructuredAgentSessionHost } =
+    await import('../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
+  const of = callerBotHome(context)
   const home = botHome(bot, of)
   const saved = home && getStructuredAgentSessionHost()?.deps.store.getConversation(home)
   return Boolean(saved) && botHomeAgent(bot, of) !== undefined

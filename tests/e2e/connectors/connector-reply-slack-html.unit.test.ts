@@ -91,7 +91,11 @@ function slackThread({
             return { ok: true, value: { status: 'posted' } }
           }
         }),
-        records: { enabled: () => true, list: () => [bot] }
+        records: {
+          enabled: () => true,
+          list: () => [bot],
+          departures: { leaving: () => new Set() }
+        }
       },
       host: {
         getRuntimeId: () => 'test-runtime'

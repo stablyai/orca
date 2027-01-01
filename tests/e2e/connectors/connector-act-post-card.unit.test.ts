@@ -63,7 +63,11 @@ async function fixture(hello: () => string[] = () => ['actions', 'post.card']) {
             return { ok: true, value: { ok: true, result: { queued: true } } }
           }
         }),
-        records: { enabled: () => true, list: () => [{ id: 'bot', folderWorkspaceId: 'bot-home' }] }
+        records: {
+          enabled: () => true,
+          list: () => [{ id: 'bot', folderWorkspaceId: 'bot-home' }],
+          departures: { leaving: () => new Set() }
+        }
       },
       host: {
         getRuntimeId: () => 'runtime'
