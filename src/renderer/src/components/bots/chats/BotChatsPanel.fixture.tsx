@@ -428,6 +428,7 @@ export const teammateFilterOpen = filterOpen({
 const botHomeKey = folderWorkspaceKey(bot.folderWorkspaceId)
 export const continueFromPhone = defineFixture({
   width: 350,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture seeds only the tab fields BotChatsPanel and phone-continuation read.
   store: {
     ...chatsTab('working'),
     activeGroupIdByWorktree: { [botHomeKey]: 'g1' },

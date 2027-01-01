@@ -1,9 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import type { Bot } from '../../../../shared/bot-types'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { activateStructuredAgentSessionTabOnOwner } from '@/lib/agent-session/structured-agent-session-tab-activation'
-import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -12,7 +10,7 @@ import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { botHostTarget, botRefKey, type BotRef } from '../bot-hosts'
 
-export type PhoneContinuationOffer = {
+type PhoneContinuationOffer = {
   botKey: string
   workspaceId: string
   tabId: string
@@ -66,28 +64,23 @@ export function dismissPhoneContinuation(bot: BotRef): void {
   emit()
 }
 
-function hasValidOfferContext(
-  bot: BotRef,
-  offer: PhoneContinuationOffer
-): ReturnType<typeof useAppStore.getState>['unifiedTabsByWorktree'][string][number] | null {
-  if (sharedBotHostOf(bot.hostId) !== null || isPersonWorkspaceKey(offer.workspaceId)) {
-    return null
+function hasValidOfferContext(bot: BotRef, offer: PhoneContinuationOffer): boolean {
+  if (sharedBotHostOf(bot.hostId) !== null) {
+    return false
   }
   const state = useAppStore.getState()
   if (state.activeWorktreeId !== offer.workspaceId) {
-    return null
+    return false
   }
   const currentActiveTab = selectActiveTabForWorktree(state, offer.workspaceId)
   if (!currentActiveTab || currentActiveTab.id !== offer.fromActiveTabId) {
-    return null
+    return false
   }
-  return (
-    (state.unifiedTabsByWorktree[offer.workspaceId] ?? []).find(
-      (candidate) =>
-        candidate.id === offer.tabId &&
-        candidate.contentType === 'agent-session' &&
-        candidate.entityId === offer.sessionId
-    ) ?? null
+  return (state.unifiedTabsByWorktree[offer.workspaceId] ?? []).some(
+    (candidate) =>
+      candidate.id === offer.tabId &&
+      candidate.contentType === 'agent-session' &&
+      candidate.entityId === offer.sessionId
   )
 }
 
@@ -106,9 +99,10 @@ export async function acceptPhoneContinuation(
     return false
   }
   try {
+    const activeTabId = offer.fromActiveTabId
     const latest = await callRuntimeRpc(botHostTarget(bot.hostId), 'session.tabs.phonePick', {
       worktree: toRuntimeWorktreeSelector(offer.workspaceId),
-      activeTabId: offer.fromActiveTabId,
+      activeTabId,
       ...(offer.fromActiveSessionId ? { activeSessionId: offer.fromActiveSessionId } : {})
     })
     if (!latest || latest.sessionId !== offer.sessionId || latest.selectedAt !== offer.selectedAt) {
@@ -117,26 +111,17 @@ export async function acceptPhoneContinuation(
   } catch {
     return false
   }
-  if (seq !== requestSeq) {
+  if (seq !== requestSeq || !hasValidOfferContext(bot, offer)) {
     return false
   }
-  const tab = hasValidOfferContext(bot, offer)
-  if (!tab) {
-    return false
-  }
-  const state = useAppStore.getState()
-  state.focusGroup(offer.workspaceId, tab.groupId)
-  state.activateTab(tab.id, { worktreeId: offer.workspaceId })
-  state.setActiveTabType('agent-session', offer.workspaceId)
-  requestNativeChatComposerFocus(tab.id)
   // callerOnly sends both navigation:'caller' and notifyClients:false so remote hosts never move the phone.
-  void activateStructuredAgentSessionTabOnOwner(
-    offer.workspaceId,
-    offer.sessionId,
-    botHostTarget(bot.hostId),
-    { callerOnly: true }
-  ).catch(() => undefined)
-  return true
+  return activateStructuredAgentSessionTab({
+    worktreeId: offer.workspaceId,
+    tabId: offer.tabId,
+    sessionId: offer.sessionId,
+    target: botHostTarget(bot.hostId),
+    callerOnly: true
+  })
 }
 
 export async function checkPhoneContinuation(
@@ -151,8 +136,11 @@ export async function checkPhoneContinuation(
     currentOffer = null
     emit()
   }
-  // Never ask a teammate's shared bot host for another person's phone selection.
-  if (sharedBotHostOf(bot.hostId) !== null || isPersonWorkspaceKey(workspaceId)) {
+  // Never ask a teammate's shared bot host or non-home view for another person's phone selection.
+  if (
+    sharedBotHostOf(bot.hostId) !== null ||
+    workspaceId !== folderWorkspaceKey(bot.folderWorkspaceId)
+  ) {
     return
   }
   try {
@@ -214,18 +202,19 @@ export function usePhoneContinuation(
 ): PhoneContinuationOffer | null {
   const offer = useSyncExternalStore(subscribe, getPhoneContinuationOffer)
   const botKey = botRefKey(bot)
-  const homeWorkspaceId = workspaceId ?? folderWorkspaceKey(bot.folderWorkspaceId)
+  const ownHomeKey = folderWorkspaceKey(bot.folderWorkspaceId)
+  const homeWorkspaceId = workspaceId ?? ownHomeKey
   const matches =
     offer !== null &&
     offer.botKey === botKey &&
     offer.workspaceId === homeWorkspaceId &&
-    !isPersonWorkspaceKey(homeWorkspaceId) &&
+    homeWorkspaceId === ownHomeKey &&
     sharedBotHostOf(bot.hostId) === null
   const offerTabId = matches ? offer.tabId : null
   const fromActiveTabId = matches ? offer.fromActiveTabId : null
   const valid = useAppStoreFieldsWhen(
     matches,
-    ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'] as const,
+    ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
     (state) => {
       if (!offerTabId) {
         return false

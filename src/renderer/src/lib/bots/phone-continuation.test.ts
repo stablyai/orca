@@ -1,19 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 const callRuntimeRpc = vi.fn()
-const sharedBotHostOf = vi.fn(() => null as null | { environmentId: string })
-const focusGroup = vi.fn()
-const activateTab = vi.fn()
-const setActiveTabType = vi.fn()
-const requestNativeChatComposerFocus = vi.fn()
-const activateStructuredAgentSessionTabOnOwner = vi.fn(async () => undefined)
+const sharedBotHostOf = vi.fn<() => { environmentId: string } | null>(() => null)
+const activateStructuredAgentSessionTab = vi.fn(() => true)
 
-const storeState = {
+const storeState: {
+  activeWorktreeId: string
+  activeGroupIdByWorktree: Record<string, string>
+  groupsByWorktree: Record<string, { id: string; activeTabId: string; tabOrder: string[] }[]>
+  unifiedTabsByWorktree: Record<
+    string,
+    { id: string; groupId: string; contentType: string; entityId: string }[]
+  >
+} = {
   activeWorktreeId: 'folder:bot-1',
-  activeGroupIdByWorktree: { 'folder:bot-1': 'g1' } as Record<string, string>,
+  activeGroupIdByWorktree: { 'folder:bot-1': 'g1' },
   groupsByWorktree: {
     'folder:bot-1': [
       {
@@ -22,7 +26,7 @@ const storeState = {
         tabOrder: ['agent-session:chat-a', 'agent-session:chat-b']
       }
     ]
-  } as Record<string, { id: string; activeTabId: string; tabOrder: string[] }[]>,
+  },
   unifiedTabsByWorktree: {
     'folder:bot-1': [
       {
@@ -38,19 +42,13 @@ const storeState = {
         entityId: 'chat-b'
       }
     ]
-  } as Record<string, { id: string; groupId: string; contentType: string; entityId: string }[]>,
-  focusGroup,
-  activateTab,
-  setActiveTabType
+  }
 }
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
 vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', () => ({ sharedBotHostOf }))
-vi.mock('@/lib/text-input/focus/native-chat-composer-focus-intent', () => ({
-  requestNativeChatComposerFocus
-}))
 vi.mock('@/lib/agent-session/structured-agent-session-tab-activation', () => ({
-  activateStructuredAgentSessionTabOnOwner
+  activateStructuredAgentSessionTab
 }))
 vi.mock('@/store', () => ({
   useAppStore: { getState: () => storeState }
@@ -67,6 +65,7 @@ const {
   resetPhoneContinuationStateForTests
 } = await import('./phone-continuation')
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: phone-continuation only reads id, hostId, and folderWorkspaceId on Bot.
 const bot = {
   id: 'bot-1',
   hostId: LOCAL_EXECUTION_HOST_ID,
@@ -154,13 +153,13 @@ describe('phone continuation renderer controller', () => {
 
     expect(await acceptPhoneContinuation(bot, offer!)).toBe(true)
     expect(getPhoneContinuationOffer()).toBeNull()
-    expect(activateTab).toHaveBeenCalledWith('agent-chat-tab-v1-b', { worktreeId: workspaceId })
-    expect(activateStructuredAgentSessionTabOnOwner).toHaveBeenCalledWith(
-      workspaceId,
-      'chat-b',
-      { kind: 'local' },
-      { callerOnly: true }
-    )
+    expect(activateStructuredAgentSessionTab).toHaveBeenCalledWith({
+      worktreeId: workspaceId,
+      tabId: 'agent-chat-tab-v1-b',
+      sessionId: 'chat-b',
+      target: { kind: 'local' },
+      callerOnly: true
+    })
   })
 
   it('drops stale responses when an explicit target or workspace switch happened in flight', async () => {
@@ -240,8 +239,7 @@ describe('phone continuation renderer controller', () => {
       selectedAt: 6000
     })
     expect(await acceptPhoneContinuation(bot, offer)).toBe(false)
-    expect(activateTab).not.toHaveBeenCalled()
-    expect(activateStructuredAgentSessionTabOnOwner).not.toHaveBeenCalled()
+    expect(activateStructuredAgentSessionTab).not.toHaveBeenCalled()
 
     // Cannot verify (offline/error) must also refuse to jump.
     callRuntimeRpc.mockResolvedValueOnce({
@@ -254,7 +252,7 @@ describe('phone continuation renderer controller', () => {
     const offer2 = getPhoneContinuationOffer()!
     callRuntimeRpc.mockRejectedValueOnce(new Error('offline'))
     expect(await acceptPhoneContinuation(bot, offer2)).toBe(false)
-    expect(activateTab).not.toHaveBeenCalled()
+    expect(activateStructuredAgentSessionTab).not.toHaveBeenCalled()
 
     // Context moved (user switched active tab before clicking) must refuse to jump.
     callRuntimeRpc.mockResolvedValueOnce({
@@ -273,6 +271,6 @@ describe('phone continuation renderer controller', () => {
       selectedAt: 9000
     })
     expect(await acceptPhoneContinuation(bot, offer3)).toBe(false)
-    expect(activateTab).not.toHaveBeenCalled()
+    expect(activateStructuredAgentSessionTab).not.toHaveBeenCalled()
   })
 })

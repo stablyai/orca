@@ -35139,7 +35139,10 @@
         "everyone": "Everyone"
       },
       "kindConnector": "{{source}} chat",
-      "emptyHint": "New chats, automation runs, and their workers will appear here."
+      "emptyHint": "New chats, automation runs, and their workers will appear here.",
+      "continueFromPhone": "Continue from phone: {{title}}",
+      "continueFromPhoneLabel": "Continue from phone",
+      "dismissPhoneContinuation": "Dismiss"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",

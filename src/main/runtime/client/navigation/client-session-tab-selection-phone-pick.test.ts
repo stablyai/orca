@@ -155,8 +155,11 @@ describe('phone continuation selection state and boundaries', () => {
     const nav = new ClientTabNavigation({
       getSelections: () => store,
       tabListOf: () => 'host',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ClientTabNavigation only reads clientNavigationId on listeners in this test.
       getListeners: () => [{ clientNavigationId: 'phone-1' } as never],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ClientTabNavigation only reads clientNavigationId on listeners in this test.
       getListenersOf: () => [{ clientNavigationId: 'phone-1' } as never],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: emitToClient is mocked and never inspects the delivery token.
       createDelivery: () => ({}) as never,
       emitToClient,
       withHolds: (frame) => frame,
@@ -316,6 +319,7 @@ describe('phone continuation selection state and boundaries', () => {
     ])
     const shareDevices = new Map([['teammate-phone', { botId: 'bot-1', accountId: 'acc-1' }]])
     const teammates = new TeammateDevices({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isOwnerMobileDevice only calls store().get().
       store: () => ({ get: (id: string) => shareDevices.get(id) ?? null }) as never,
       registry: () => ({
         getDevice: (id: string) => registryDevices.get(id) ?? null,
@@ -348,6 +352,7 @@ describe('phone continuation selection state and boundaries', () => {
       [BOT_WORKTREE, snapshot],
       [OTHER_WORKTREE, makeSnapshot(OTHER_WORKTREE)]
     ])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.phonePick only accesses catalog, host.store, host.botShareDevices, and tabs.
     const runtime = {
       parts: {
         catalog: {
@@ -372,6 +377,7 @@ describe('phone continuation selection state and boundaries', () => {
     const call = (worktree: string, ctx: Partial<RpcContext> = {}) =>
       SESSION_TAB_PHONE_PICK_METHOD.handler(
         SESSION_TAB_PHONE_PICK_METHOD.params!.parse({ worktree, activeTabId: TAB_A }),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.phonePick only reads runtime, pairedDeviceId, clientKind, and callerScope.
         { runtime, ...ctx } as RpcContext
       )
 

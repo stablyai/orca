@@ -82,6 +82,65 @@ export default function BotChatsPanel(): React.JSX.Element | null {
   ) : null
 }
 
+function PhoneContinuationBanner({
+  bot,
+  workspaceId
+}: {
+  bot: Bot
+  workspaceId?: string
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const phoneOffer = usePhoneContinuation(bot, workspaceId)
+  if (!phoneOffer) {
+    return null
+  }
+  const phoneOfferLabel = t('bots.chats.continueFromPhone', 'Continue from phone: {{title}}', {
+    title: phoneOffer.title || t('bots.chats.untitled', 'New chat')
+  })
+  return (
+    <div
+      className="mx-0.5 mb-1.5 flex items-center gap-1 rounded-md border border-border/60 bg-muted/50 py-1 pr-1 pl-2"
+      role="region"
+      aria-label={t('bots.chats.continueFromPhoneLabel', 'Continue from phone')}
+    >
+      <button
+        type="button"
+        title={phoneOfferLabel}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs text-foreground transition-colors hover:text-primary focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+        onClick={() => {
+          void acceptPhoneContinuation(bot, phoneOffer).then((accepted) => {
+            if (accepted) {
+              void callBotRpc(bot, 'bots.chats.seen', {
+                sessionIds: [phoneOffer.sessionId]
+              }).catch(() => undefined)
+            }
+          })
+        }}
+      >
+        <Smartphone className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="truncate">{phoneOfferLabel}</span>
+      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="icon-xs"
+            className="size-5 shrink-0"
+            aria-label={t('bots.chats.dismissPhoneContinuation', 'Dismiss')}
+            onClick={() => dismissPhoneContinuation(bot)}
+          >
+            <X className="size-3" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          {t('bots.chats.dismissPhoneContinuation', 'Dismiss')}
+        </TooltipContent>
+      </Tooltip>
+    </div>
+  )
+}
+
 export function BotChatsTab({
   bot,
   workspaceId
@@ -91,12 +150,6 @@ export function BotChatsTab({
 }): React.JSX.Element {
   const t = useTranslate()
   const tree = useBotOwnChatTree(bot)
-  const phoneOffer = usePhoneContinuation(bot, workspaceId)
-  const phoneOfferLabel = phoneOffer
-    ? t('bots.chats.continueFromPhone', 'Continue from phone: {{title}}', {
-        title: phoneOffer.title || t('bots.chats.untitled', 'New chat')
-      })
-    : null
   // Its server is down: the last read shows with its actions off until it's back.
   const offline = useBotHostOffline(bot.hostId)
   const connecting = useBotHostDown(bot.hostId) === 'connecting'
@@ -291,50 +344,8 @@ export function BotChatsTab({
           className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-3"
         >
           <fieldset disabled={offline} aria-busy={search?.pending} className="contents">
-            {!searching && !offline && phoneOffer && phoneOfferLabel ? (
-              <div
-                className="mx-0.5 mb-1.5 flex items-center gap-1 rounded-md border border-border/60 bg-muted/50 py-1 pr-1 pl-2"
-                role="region"
-                aria-label={t('bots.chats.continueFromPhoneLabel', 'Continue from phone')}
-              >
-                <button
-                  type="button"
-                  title={phoneOfferLabel}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs text-foreground transition-colors hover:text-primary focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                  onClick={() => {
-                    void acceptPhoneContinuation(bot, phoneOffer).then((accepted) => {
-                      if (accepted) {
-                        void callBotRpc(bot, 'bots.chats.seen', {
-                          sessionIds: [phoneOffer.sessionId]
-                        }).catch(() => undefined)
-                      }
-                    })
-                  }}
-                >
-                  <Smartphone
-                    className="size-3.5 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{phoneOfferLabel}</span>
-                </button>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="size-5 shrink-0 text-muted-foreground hover:text-foreground"
-                      aria-label={t('bots.chats.dismissPhoneContinuation', 'Dismiss')}
-                      onClick={() => dismissPhoneContinuation(bot)}
-                    >
-                      <X className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">
-                    {t('bots.chats.dismissPhoneContinuation', 'Dismiss')}
-                  </TooltipContent>
-                </Tooltip>
-              </div>
+            {!searching && !offline ? (
+              <PhoneContinuationBanner bot={bot} workspaceId={workspaceId} />
             ) : null}
             {!searching && chats.length === 0 && tree.state !== 'ready' ? (
               // A host still connecting has nothing to say yet: its chats are loading, not unreadable.

@@ -10,7 +10,7 @@ export type SessionTabsInventory = {
   authoritative?: true
 }
 
-export type SessionTabPhonePickResult = {
+type SessionTabPhonePickResult = {
   tabId: string
   sessionId: string
   title: string
