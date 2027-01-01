@@ -152,6 +152,6 @@ export function worktreeRecordPlaceKey(path: string): string {
   const linux = linuxPathOf(path)
   const windows = linux ? toWindowsWslDrivePath(linux) : path
   // A record names no distro, so the same path in two distros counts as one.
-  const place = windows ? win32.normalize(windows).toLowerCase() : (linux ?? path)
+  const place = windows ? win32.normalize(windows).toLowerCase() : posix.normalize(linux ?? path)
   return place.replace(/(?<=[^:\\/])[\\/]+$/, '').normalize('NFC')
 }
