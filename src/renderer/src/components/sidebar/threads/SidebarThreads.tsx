@@ -4,8 +4,6 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
 import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
 import { SidebarSectionSplit } from '../SidebarBotsSplit'
@@ -22,6 +20,7 @@ import { useDeleteThread } from './use-delete-thread'
 import { useFrontThreadKeys } from './use-front-thread-keys'
 import { useThreadMoveFocus } from './use-thread-move-focus'
 import { useThreadOpening } from './use-thread-opening'
+import { isHomeThread } from './use-thread-order'
 
 const FOLD_KEY = 'threads-section'
 
@@ -141,8 +140,6 @@ export default function SidebarThreads({
           selectedKey={selectedKey}
           renderRow={(thread) => {
             const record = history.records.get(thread.paneKey)
-            const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
-            const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
             const editable = Boolean(
               record && history.canEdit(record.key) && deleting !== record.key
             )
@@ -150,7 +147,7 @@ export default function SidebarThreads({
               <ThreadRow
                 key={editable && record ? record.key : thread.paneKey}
                 thread={thread}
-                home={Boolean(home)}
+                home={isHomeThread(thread)}
                 selected={selectedKey === thread.paneKey}
                 done={Boolean(record?.done || record?.archived)}
                 editable={editable}
