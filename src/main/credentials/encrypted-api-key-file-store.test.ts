@@ -123,6 +123,15 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     const lockedReadErr = await summarizeOpenAiCompatibleSpeechProvider().catch((e: unknown) => e)
     expect(isSecretUnavailableError(lockedReadErr)).toBe(true)
 
+    // Availability can return before unseal succeeds. The old cached key cannot hide the failure.
+    setSecretStore({
+      ...getSecretStore(),
+      isEncryptionAvailable: () => true,
+      refreshStatus: async () => ({ encryptionAvailable: true, electronSyncAvailable: true })
+    })
+    const retryErr = await summarizeOpenAiCompatibleSpeechProvider().catch((e: unknown) => e)
+    expect(isSecretUnavailableError(retryErr)).toBe(true)
+
     // Once unlocked, the original key is still intact on disk.
     setSecretStore({
       ...baseStore,

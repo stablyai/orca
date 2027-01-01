@@ -196,6 +196,7 @@ export function createEncryptedApiKeyFileStore({
         liveAvailable === false &&
         isDesktopCoreOwnerBackend()
       ) {
+        cachedApiKey = null
         throw secretUnavailableError(`${providerLabel} API key could not be decrypted`)
       }
       return cachedApiKey.value
