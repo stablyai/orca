@@ -41,11 +41,14 @@ function useShareContents(share: SkillCloudOwnedShare): {
 } {
   const [names, setNames] = useState<string[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const loadingRef = useRef(false)
 
   const load = (): void => {
-    if (names || failed) {
+    if (names || loadingRef.current) {
       return
     }
+    loadingRef.current = true
+    setFailed(false)
     void (async () => {
       try {
         const operation = await window.api.skills.getPackage(share.packageId)
@@ -62,7 +65,9 @@ function useShareContents(share: SkillCloudOwnedShare): {
       } catch {
         setFailed(true)
       }
-    })()
+    })().finally(() => {
+      loadingRef.current = false
+    })
   }
 
   return { names, failed, load }

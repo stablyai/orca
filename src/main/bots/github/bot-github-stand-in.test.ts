@@ -1,9 +1,16 @@
-// Whose name a bot's commit carries: a mistake here publishes the computer's user name.
+// Whose name a bot's commit carries, and with whose sign-in it pushes.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  NO_GITHUB_GIT_PARAMETERS,
+  neverPersonSshEnv
+} from '#shared/bots/connectors/bot-github-stand-in-env'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
+import { botGitHubOf } from './bot-github-runtime'
 import { prepareBotGitHubStandIn } from './bot-github-stand-in'
 
 const APP = { login: 'orca-bots[bot]', userId: '349' }
@@ -34,17 +41,17 @@ describe.skipIf(process.platform === 'win32')("the name on a bot's commit", () =
   })
   afterEach(() => rm(home, { recursive: true, force: true }))
 
-  async function author(appUser: typeof APP | null = APP): Promise<string> {
-    const gained = await prepareBotGitHubStandIn(join(home, 'orca'), env, appUser)
+  async function author(): Promise<string> {
+    const gained = await prepareBotGitHubStandIn(join(home, 'orca'), env, APP, false)
     const git = (...args: string[]) =>
       execFileSync('git', args, { cwd: repo, env: { ...env, ...gained }, stdio: 'pipe' })
     git('commit', '-q', '--allow-empty', '-m', 'x')
     return git('log', '-1', '--format=%an <%ae>').toString().trim()
   }
 
-  it("is the app's where nobody has set one", async ({ skip }) => {
-    // Older ones refuse instead, as below.
+  it("is the app's only where Git would refuse the commit", async ({ skip }) => {
     skip(!gitNamesItsSystemSettings(), 'needs Git 2.41')
+    await writeFile(join(home, 'system'), '[user]\n\tuseConfigOnly = true\n')
     expect(await author()).toBe(APP_AUTHOR)
   })
 
@@ -57,15 +64,128 @@ describe.skipIf(process.platform === 'win32')("the name on a bot's commit", () =
     expect(await author()).toBe('Maya <maya@example.com>')
   })
 
-  it("is never the computer's user name: Git refuses where the app's can't be given", async () => {
-    await expect(author(null)).rejects.toThrow('auto-detection is disabled')
-    // A Git before 2.41 can't name its system settings file.
-    const real = execFileSync('which', ['git'], { env }).toString().trim()
-    const bin = join(home, 'bin')
-    await mkdir(bin)
-    await writeFile(join(bin, 'git'), `#!/bin/sh\n[ "$1" = var ] && exit 1\nexec "${real}" "$@"\n`)
-    await chmod(join(bin, 'git'), 0o755)
-    env.PATH = `${bin}${delimiter}${env.PATH}`
-    await expect(author()).rejects.toThrow('auto-detection is disabled')
+  /** Where a push to each address would go. */
+  async function pushesTo(neverPerson: boolean, addresses: string[]): Promise<string[]> {
+    const gained = await prepareBotGitHubStandIn(join(home, 'orca'), env, APP, neverPerson)
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: repo, env: { ...env, ...gained } })
+        .toString()
+        .trim()
+    return addresses.map((address) => {
+      git('config', 'remote.origin.url', `${address}acme/web.git`)
+      return git('remote', 'get-url', '--push', 'origin').replace('acme/web.git', '')
+    })
+  }
+
+  it("pushes past the person's SSH key for a bot that is never them", async ({ skip }) => {
+    skip(!gitNamesItsSystemSettings(), 'needs Git 2.41')
+    const rules = ['insteadOf', 'pushInsteadOf'].map((rule) => `\t${rule} = https://github.com/\n`)
+    await writeFile(join(home, '.gitconfig'), `[url "git@github.com:"]\n${rules.join('')}`)
+    expect(
+      await pushesTo(true, [
+        'git@github.com:',
+        'ssh://git@github.com/',
+        'https://github.com/',
+        'git@gitlab.com:'
+      ])
+    ).toEqual([
+      'https://github.com/',
+      'https://github.com/',
+      'https://github.com/',
+      'git@gitlab.com:'
+    ])
   })
+
+  it("leaves a person's own bot their SSH key, without gh too", async () => {
+    const addresses = ['git@github.com:', 'ssh://git@github.com/', 'https://github.com/']
+    expect(await pushesTo(false, addresses)).toEqual(addresses)
+  })
+})
+
+// Also on Windows, whose Git starts the helper in its own shell.
+it("never gives a bot without GitHub the person's sign-in", async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bot-git-none-'))
+  const helper = '!f() { echo username=maya; echo password=hers; }; f'
+  const config = join(home, '.gitconfig')
+  execFileSync('git', ['config', '--file', config, 'credential.helper', helper])
+  const fill = (added: Record<string, string>) =>
+    spawnSync('git', ['credential', 'fill'], {
+      input: 'protocol=https\nhost=github.com\npath=acme/web.git\n\n',
+      env: { ...process.env, GIT_CONFIG_GLOBAL: config, GIT_TERMINAL_PROMPT: '0', ...added },
+      encoding: 'utf8'
+    })
+  try {
+    expect(fill({}).stdout).toContain('password=hers')
+    const refused = fill({ GIT_CONFIG_PARAMETERS: NO_GITHUB_GIT_PARAMETERS })
+    expect(refused.stdout).not.toContain('password')
+    expect(refused.stderr).toContain('not able to work on GitHub on this computer yet')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+it("never lets a bot that isn't its person use their SSH key, however GitHub is written", () => {
+  const person = { ...process.env, GIT_SSH_COMMAND: 'echo their key; false' }
+  for (const address of ['ssh://git@ssh.github.com:443/', 'git@GITHUB.COM:']) {
+    const { stderr } = spawnSync('git', ['ls-remote', `${address}acme/web.git`], {
+      env: { ...person, ...neverPersonSshEnv(person) },
+      encoding: 'utf8'
+    })
+    expect(stderr).toContain('never uses the SSH key of this computer')
+  }
+})
+
+it("knows GitHub in the lines of Windows' ssh", () => {
+  const person = { ...process.env, GIT_SSH_COMMAND: "printf 'hostname github.com\\r\\n' #" }
+  const { stderr } = spawnSync('git', ['ls-remote', 'git@work:acme/web.git'], {
+    env: { ...person, ...neverPersonSshEnv(person) },
+    encoding: 'utf8'
+  })
+  expect(stderr).toContain('never uses the SSH key of this computer')
+})
+
+it("asks with the person's own SSH settings file where an alias leads", async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bot-git-alias-'))
+  const ask = async (host: string) => {
+    await writeFile(join(home, 'ssh'), `Host work\n\tHostName ${host}\n\tProxyCommand false\n`)
+    const person = {
+      ...process.env,
+      GIT_SSH_COMMAND: `ssh -F "${join(home, 'ssh').replaceAll('\\', '/')}"`
+    }
+    return spawnSync('git', ['ls-remote', 'git@work:acme/web.git'], {
+      env: { ...person, ...neverPersonSshEnv(person) },
+      encoding: 'utf8'
+    }).stderr
+  }
+  try {
+    expect(await ask('github.com')).toContain('never uses the SSH key of this computer')
+    expect(await ask('gitlab.com')).not.toContain('never uses the SSH key of this computer')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+// Such a computer's bots work with what it gives them, and would lose it.
+it("leaves a team's bot alone where its computer's GitHub sign-in is handled outside", async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bot-git-outside-'))
+  installFakeAppEnvironment({ getPath: () => home })
+  const parts = {
+    records: { shareRoles: { onTeam: () => true }, list: () => [] },
+    getConnectorCloud: () => ({
+      cloudFeatures: () => new Set([CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE])
+    })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat's start reads only these parts of the host.
+  const bots = parts as unknown as Parameters<typeof botGitHubOf>[0]
+  const starts = (token?: string) =>
+    botGitHubOf(bots).launchEnv('chat', { id: 'scout' }, { ...process.env, GH_TOKEN: token }, false)
+  try {
+    expect(Object.keys(await starts())).toContain('GIT_CONFIG_PARAMETERS')
+    expect(await starts('orca-ph-1')).toEqual({})
+    vi.stubEnv('ORCA_GITHUB_SIGN_IN', 'external')
+    expect(await starts()).toEqual({})
+  } finally {
+    vi.unstubAllEnvs()
+    await rm(home, { recursive: true, force: true })
+  }
 })
