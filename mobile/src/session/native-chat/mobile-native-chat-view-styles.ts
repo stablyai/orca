@@ -50,6 +50,7 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  floatingControlsInRail: { display: 'none' },
   listWrap: {
     flex: 1,
     position: 'relative'

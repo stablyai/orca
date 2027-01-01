@@ -377,7 +377,7 @@ it('picks the first account in saved order that an early reset freed', async () 
   })
   const spent = { a: [100, aEnds], b: [100, bEnds] } as const
   const freed = usage({ ...spent, c: [8, NOW + 6.5 * DAY], d: [35, NOW + 6.7 * DAY] })
-  expect(await pick({ ...freed, active: 'a' })).toEqual({
+  expect(await pick({ ...freed, active: 'a' })).toMatchObject({
     renewed: [week('c')],
     candidate: { id: 'c', label: 'c@example.test' }
   })

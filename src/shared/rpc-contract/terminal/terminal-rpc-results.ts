@@ -36,6 +36,15 @@ export type ExactTerminalStopResult = {
 }
 
 export type TerminalRpcResults = {
+  'customAcpAgent.launch': {
+    sessionId: string
+    handle: string
+    tabId: string
+    worktreeId: string
+    customAgentId: string
+    customAgentName: string
+    promptDelivered?: boolean
+  }
   'customCliAgent.launch': {
     terminal: CustomCliLaunchPublicTerminal
     frameSeq?: number
