@@ -19,6 +19,7 @@ import {
   botPurposeSnippet,
   type BotSearchRange
 } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText
@@ -99,7 +100,7 @@ export function phonePurposeSnippet(
 }
 
 export const matches = (row: Worktree, query: ComposedSearchQuery): boolean =>
-  includesComposedSearchText(row.displayName.toLowerCase(), query)
+  includesComposedSearchText(foldSearchText(row.displayName.toLowerCase()), query)
 
 /** A worker line on a server other than its bot's names it; one on a down server dims. */
 export function placeWorkerLine(
