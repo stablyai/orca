@@ -403,8 +403,15 @@ it('applies automation chat runs without re-walking the bot history', () => {
   const withWait = (name: string) => ({
     automations: [nightly, automationIn(home, { id: 'wait', name, once: {} })]
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a base reads only these fields of a link.
-  const link = { sessionId: linked, source: 'slack', place: '#ops' } as ExternalConversationLink
+  const link: ExternalConversationLink = {
+    source: 'slack',
+    externalId: 'C1:1',
+    sessionId: linked,
+    agent: 'claude',
+    paneKey: 'tab-1:1',
+    createdAt: 1,
+    place: '#ops'
+  }
   const seed: Seed = {
     db,
     bots: [bot],

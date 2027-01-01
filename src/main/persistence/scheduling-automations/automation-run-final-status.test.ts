@@ -135,7 +135,7 @@ it('lists runs and automations as last written, whatever a caller did with an ea
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a listing reads only these fields.
     names.map((name) => ({ name })) as PersistedState['automations']
   state.automations = named('Weekly', 'Daily')
-  listAutomations(state).reverse().pop()
+  listAutomations(state).splice(0)
   expect(listAutomations(state).map(({ name }) => name)).toEqual(['Daily', 'Weekly'])
   state.automations = named('Hourly')
   expect(listAutomations(state).map(({ name }) => name)).toEqual(['Hourly'])
