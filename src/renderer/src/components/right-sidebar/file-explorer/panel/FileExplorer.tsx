@@ -311,6 +311,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
     <FileExplorerHostModeProvider
       activeWorktreeId={activeWorktreeId}
       worktreePath={worktreePath}
+      showDotfiles={showDotfiles}
       exitHostModeRef={exitHostModeRef}
     >
       <div

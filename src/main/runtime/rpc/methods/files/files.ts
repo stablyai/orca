@@ -274,8 +274,7 @@ export const FILE_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: ServerDirectoryBrowse,
-    handler: async (params, { runtime }) =>
-      runtime.browseServerDir(params.path, { markGitRepos: params.markGitRepos })
+    handler: async ({ path, ...options }, { runtime }) => runtime.browseServerDir(path, options)
   }),
   ...FILE_MUTATION_METHODS,
   ...FILE_STAGED_SAVE_METHODS,

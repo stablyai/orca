@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useLayoutEffect, useMemo, useState } from 'react'
-import { CornerLeftUp, Folder, Link } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { ChevronsDown, CornerLeftUp, Folder, Link } from 'lucide-react'
+import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getFileTypeIcon } from '@/lib/file-icons/file-type-icons'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
@@ -33,6 +34,7 @@ export function FileExplorerHostList({
   showDotfiles: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const counts = uiNumberFormat({}, useIntlLocale())
   const { browser, filterQuery } = hostMode
   const deferredQuery = useDeferredValue(filterQuery)
   const listingEntries = browser.listing?.entries
@@ -49,13 +51,16 @@ export function FileExplorerHostList({
       scrollElement.scrollTo({ top: 0 })
     }
   }, [scrollElement, resolvedPath, deferredQuery])
+  const hasMore =
+    browser.listing?.hasMore === true && !isRemoteFileBrowserFilterQueryTooLarge(deferredQuery)
   const status = (
     <FileExplorerTreeStatus
       isLoading={browser.showLoading && !browser.listing}
       error={browser.error}
       isEmpty={browser.listing !== null && entries.length === 0}
       emptyMessage={
-        listingEntries?.length && deferredQuery.trim()
+        // The host already filtered a page, so an empty one is a miss, not an empty folder.
+        deferredQuery.trim() && (listingEntries?.length || browser.listing?.hasMore !== undefined)
           ? isRemoteFileBrowserFilterQueryTooLarge(deferredQuery)
             ? t(
                 'auto.components.sidebar.RemoteFileBrowser.largeInputNoMatches',
@@ -93,7 +98,7 @@ export function FileExplorerHostList({
           </span>
         </button>
       ) : null}
-      {browser.error !== null || !browser.listing || entries.length === 0 ? (
+      {browser.error !== null || !browser.listing || (entries.length === 0 && !hasMore) ? (
         <div className="h-full">{status}</div>
       ) : (
         // Host folders like /usr/lib hold tens of thousands of entries; only the viewport mounts.
@@ -115,6 +120,23 @@ export function FileExplorerHostList({
           )}
         />
       )}
+      {hasMore && browser.listing ? (
+        <button
+          type="button"
+          className={ROW_CLASS}
+          disabled={browser.loading}
+          onClick={browser.loadMore}
+        >
+          <ChevronsDown className="size-3 shrink-0 text-muted-foreground" />
+          <span className="truncate">{t('fileExplorer.host.loadMore', 'Load more')}</span>
+          <span className="ml-auto shrink-0 text-muted-foreground">
+            {t('fileExplorer.host.loadedOfTotal', '{{loaded}} of {{total}}', {
+              loaded: counts.format(browser.listing.entries.length),
+              total: counts.format(browser.listing.total ?? 0)
+            })}
+          </span>
+        </button>
+      ) : null}
     </div>
   )
 }

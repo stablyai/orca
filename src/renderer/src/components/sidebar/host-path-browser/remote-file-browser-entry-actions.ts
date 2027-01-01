@@ -8,9 +8,9 @@ import {
   isUncBrowsePath,
   joinHostBrowsePath
 } from '#shared/file-access/host-browse-paths'
+import { filterHostBrowseEntries } from '#shared/file-listing/host-directory-browse'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
-  includesComposedSearchText,
   matchComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
@@ -30,15 +30,9 @@ export function isRemoteFileBrowserFilterQueryTooLarge(
 }
 
 export function filterEntries<T extends DirEntry>(entries: T[], filter: string): T[] {
-  if (isRemoteFileBrowserFilterQueryTooLarge(filter)) {
-    return []
-  }
-  const trimmedFilter = filter.trim()
-  if (!trimmedFilter) {
-    return entries
-  }
-  const query = toComposedSearchQuery(foldSearchText(trimmedFilter))
-  return entries.filter((e) => includesComposedSearchText(foldSearchText(e.name), query))
+  return isRemoteFileBrowserFilterQueryTooLarge(filter)
+    ? []
+    : filterHostBrowseEntries(entries, filter)
 }
 
 // Enter prefers a unique folder; otherwise a unique file shows a hint, and ambiguous matches do nothing.

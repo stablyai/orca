@@ -2,12 +2,13 @@ import { joinPath } from '@/lib/path'
 import type { AppState } from '@/store/types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
-import { filterEntries } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
+import { isRemoteFileBrowserFilterQueryTooLarge } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import type { DirEntry } from '#shared/file-listing/directory-entry'
-import type {
-  HostBrowseEntryResolution,
-  HostDirectoryListing
+import {
+  filterHostBrowseEntries,
+  type HostBrowseEntryResolution,
+  type HostDirectoryListing
 } from '#shared/file-listing/host-directory-browse'
 import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -55,19 +56,52 @@ function requireDesktopFs(): Required<
   return { browseHostDir, resolveHostBrowseEntry }
 }
 
+export type HostBrowseFilter = { query: string; showDotfiles: boolean }
+
+/** What a host is asked to match; an oversized filter matches nothing, so it is never sent. */
+export function hostBrowseFilter(typed: string, showDotfiles: boolean): HostBrowseFilter {
+  return { query: isRemoteFileBrowserFilterQueryTooLarge(typed) ? '' : typed.trim(), showDotfiles }
+}
+
+// About 124 KB: a 1 MB/s link moves it in the time a host needs to list 100,000 entries.
+const HOST_BROWSE_PAGE_SIZE = 2_000
+
+/** A server answers with one filtered page, appended to `previous`; a local folder is listed whole. */
 export async function fetchHostDirectoryListing(
   source: HostBrowseSource,
-  dirPath: string
+  dirPath: string,
+  filter: HostBrowseFilter,
+  previous?: HostDirectoryListing
 ): Promise<HostDirectoryListing> {
   const exactPath = exactHostBrowsePath(dirPath)
-  return source.kind === 'local'
-    ? requireDesktopFs().browseHostDir({ dirPath: exactPath })
-    : browseRuntimeServerDirectory(source.environmentId, exactPath, { wake: true })
+  if (source.kind === 'local') {
+    return requireDesktopFs().browseHostDir({ dirPath: exactPath })
+  }
+  const last = previous?.entries.at(-1)
+  const next = await browseRuntimeServerDirectory(
+    source.environmentId,
+    exactPath,
+    { wake: true },
+    {
+      limit: HOST_BROWSE_PAGE_SIZE,
+      query: filter.query,
+      hideDotfiles: !filter.showDotfiles,
+      ...(last ? { after: { name: last.name, isDirectory: last.isDirectory } } : {})
+    }
+  )
+  // A whole folder, or another one, replaces the rows instead of mixing with them.
+  if (!previous || next.hasMore === undefined || next.resolvedPath !== previous.resolvedPath) {
+    return next
+  }
+  // An entry that changed type since the last page is listed again; only its new row is true.
+  const relisted = new Set(next.entries.map((entry) => entry.name))
+  const kept = previous.entries.filter((entry) => !relisted.has(entry.name))
+  return { ...next, entries: [...kept, ...next.entries] }
 }
 
 async function listsAsDirectory(source: HostBrowseSource, path: string): Promise<boolean> {
   try {
-    await fetchHostDirectoryListing(source, path)
+    await fetchHostDirectoryListing(source, path, hostBrowseFilter('', true))
     return true
   } catch {
     return false
@@ -156,8 +190,7 @@ export function filterHostEntries(
   query: string,
   showDotfiles: boolean
 ): DirEntry[] {
-  return filterEntries(
-    showDotfiles ? entries : entries.filter((entry) => !entry.name.startsWith('.')),
-    query
-  )
+  return isRemoteFileBrowserFilterQueryTooLarge(query)
+    ? []
+    : filterHostBrowseEntries(entries, query, !showDotfiles)
 }

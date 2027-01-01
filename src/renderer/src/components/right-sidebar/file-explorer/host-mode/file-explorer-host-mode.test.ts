@@ -17,6 +17,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
 
 const workspace = { worktreeId: 'wt-1', worktreePath: '/home/allen/codes' }
 const runtime: HostBrowseSource = { kind: 'runtime', environmentId: 'env-1' }
+const filter = { query: '', showDotfiles: true }
 const folder = (name: string, isSymlink = false): DirEntry => ({
   name,
   isDirectory: true,
@@ -52,7 +53,7 @@ async function browseServer(resolution: object) {
     return { resolvedPath: params.path, entries: [], pathFlavor: 'posix' }
   })
   const { result } = renderHook(() =>
-    useFileExplorerHostBrowser({ visitKey: '1', source: runtime, ...workspace })
+    useFileExplorerHostBrowser({ visitKey: '1', source: runtime, ...workspace, filter })
   )
   await vi.waitFor(() => expect(result.current.listing).not.toBeNull())
   const click = (entry: DirEntry) => act(async () => result.current.activateEntry(entry))
@@ -151,6 +152,8 @@ it('asks a host, which trims the path, for the folder whose own name ends in a s
     }
   })
   for (const source of [{ kind: 'local' } as const, runtime]) {
-    expect((await fetchHostDirectoryListing(source, '/srv/foo ')).resolvedPath).toBe('/srv/foo ')
+    expect((await fetchHostDirectoryListing(source, '/srv/foo ', filter)).resolvedPath).toBe(
+      '/srv/foo '
+    )
   }
 })

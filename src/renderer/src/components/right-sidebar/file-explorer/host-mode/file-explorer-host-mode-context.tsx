@@ -17,16 +17,18 @@ import { useFileExplorerHostMode } from './use-file-explorer-host-mode'
 export function FileExplorerHostModeProvider({
   activeWorktreeId,
   worktreePath,
+  showDotfiles,
   exitHostModeRef,
   children
 }: {
   activeWorktreeId: string | null
   worktreePath: string | null
+  showDotfiles: boolean
   /** Lets the explorer's search opener leave Host mode first. */
   exitHostModeRef: React.RefObject<(() => void) | null>
   children: React.ReactNode
 }): React.JSX.Element {
-  const hostMode = useFileExplorerHostMode({ activeWorktreeId, worktreePath })
+  const hostMode = useFileExplorerHostMode({ activeWorktreeId, worktreePath, showDotfiles })
   const { active, exit } = hostMode
   useLayoutEffect(() => {
     // Flushed so the search field is uncovered before it is asked to take focus.
