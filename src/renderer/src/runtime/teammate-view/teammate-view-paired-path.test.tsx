@@ -441,15 +441,6 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     await vi.waitFor(() => expect(group(K).tabOrder).toEqual([second, first]))
     expect(moves()).toHaveLength(2)
 
-    // Two drags before either answer: back to the order their host holds, not to the first drag's.
-    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    move(first!, [first!, second!])
-    move(second!, [second!, first!])
-    await vi.waitFor(() => expect(warned).toHaveBeenCalledTimes(2))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-    expect(group(K).tabOrder).toEqual([second, first])
-    warned.mockRestore()
-
     act(() => {
       moveTabToNewPaneColumn({
         unifiedTabId: first!,

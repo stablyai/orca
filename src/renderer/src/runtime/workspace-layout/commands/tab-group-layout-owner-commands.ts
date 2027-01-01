@@ -34,12 +34,6 @@ export type TabDropCompletion = {
 
 type TabReorder = Extract<TabDrop, { kind: 'reorder' }>
 
-/** Per group of a viewed workspace with reorders its host has not answered: the last order it holds. */
-const unansweredReorders = new Map<
-  string,
-  { held: string[]; drawn: string[] | undefined; waiting: number; refused: boolean }
->()
-
 /** Reorder within one group via main when it owns layout, else locally with the web-runtime mirror; true means main took it. */
 export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): boolean {
   if (dropTabThroughLayoutOwner(worktreeId, reorder)) {
@@ -48,48 +42,27 @@ export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): bool
   const { groupId, tabId, tabOrder } = reorder
   const orderNow = (): string[] | undefined =>
     useAppStore.getState().groupsByWorktree[worktreeId]?.find(({ id }) => id === groupId)?.tabOrder
-  const before = orderNow() ?? []
+  const before = orderNow()
   useAppStore.getState().reorderUnifiedTabs(groupId, tabOrder, { worktreeId })
-  const answered = mirrorWebRuntimeTabMove({
-    kind: 'reorder',
-    worktreeId,
-    tabId,
-    targetGroupId: groupId,
-    tabOrder
-  })
-  if (!isPersonWorkspaceKey(worktreeId)) {
-    return false
-  }
-  // A viewed workspace's order is its person's: what their host refused is not left drawn.
-  const key = `${worktreeId}\0${groupId}`
-  const reorders = unansweredReorders.get(key) ?? {
-    held: before,
-    drawn: undefined,
-    waiting: 0,
-    refused: false
-  }
-  unansweredReorders.set(key, reorders)
-  reorders.drawn = orderNow()
-  reorders.waiting += 1
-  void answered.then((accepted) => {
-    reorders.waiting -= 1
-    if (accepted) {
-      reorders.held = tabOrder
-    } else {
-      reorders.refused = true
+  const drawn = orderNow()
+  mirrorWebRuntimeTabMove(
+    { kind: 'reorder', worktreeId, tabId, targetGroupId: groupId, tabOrder },
+    () => {
+      // A viewed workspace's order is its person's: what their host refused is not left drawn.
+      if (
+        isPersonWorkspaceKey(worktreeId) &&
+        before &&
+        drawn &&
+        sameStringArray(orderNow() ?? [], drawn)
+      ) {
+        useAppStore.getState().reorderUnifiedTabs(groupId, before, {
+          worktreeId,
+          layoutOwnerHandled: true,
+          recordInteraction: false
+        })
+      }
     }
-    if (reorders.waiting > 0) {
-      return
-    }
-    unansweredReorders.delete(key)
-    if (reorders.refused && sameStringArray(orderNow() ?? [], reorders.drawn ?? [])) {
-      useAppStore.getState().reorderUnifiedTabs(groupId, reorders.held, {
-        worktreeId,
-        layoutOwnerHandled: true,
-        recordInteraction: false
-      })
-    }
-  })
+  )
   return false
 }
 
