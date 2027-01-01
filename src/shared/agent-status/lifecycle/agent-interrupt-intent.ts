@@ -36,7 +36,8 @@ const ESCAPE_ALSO_NAVIGATES_AGENT_TYPES: ReadonlySet<AgentType> = new Set([
   'codex',
   'omp',
   'pi',
-  'prime-agent'
+  'prime-agent',
+  'trae'
 ])
 
 export function isNavigationEscapeIntent(

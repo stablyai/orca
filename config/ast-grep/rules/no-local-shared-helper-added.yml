@@ -1,0 +1,175 @@
+# `hint` rules gate added lines only (scanAddedLineRules), so open pull requests cannot break main.
+# The TSX document below mirrors the TypeScript one; keep them in sync.
+id: no-local-shared-helper-added
+language: typescript
+severity: hint
+message: Import the shared helper instead of declaring a copy. isRecord and isPlainRecord (no arrays) are in src/shared/validation, isHighSurrogate and isLowSurrogate in src/shared/text/surrogate-safe-text-slice, compareCodeUnits in src/shared/text/compare-code-units, clamp in src/shared/numbers/clamp.
+files:
+  - src/**
+  - mobile/src/**
+ignores:
+  - '**/*.test.*'
+  - src/shared/validation/**
+  - src/shared/text/**
+  - src/shared/numbers/**
+  # Plain Node loads these without a bundler, so they cannot take an extensionless import.
+  - src/shared/runtime/bun-aot-rollout-policy.ts
+  - src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
+  # Injected into pages as source text, so it cannot call an import.
+  - src/preload/browser/extensions/**
+  # Imports nothing, so a release can bundle it with an older release's readers.
+  - src/shared/workspace-layout/wire-samples/wire-sample-checks.ts
+rule:
+  all:
+    - any:
+        - pattern: typeof $V === 'object' && $V !== null
+        - pattern: $V !== null && typeof $V === 'object'
+        - pattern: typeof $V === 'object' && $V !== null && !Array.isArray($V)
+        - pattern: $V !== null && typeof $V === 'object' && !Array.isArray($V)
+        - pattern: $V >= 0xd800 && $V <= 0xdbff
+        - pattern: $V >= 0xdc00 && $V <= 0xdfff
+        - pattern: $V >= 0xD800 && $V <= 0xDBFF
+        - pattern: $V >= 0xDC00 && $V <= 0xDFFF
+        # Only strings: NaN orders differently in the two spellings.
+        - all:
+            - any:
+                - pattern: '$V < $B ? -1 : $V > $B ? 1 : 0'
+                - pattern: '$V === $B ? 0 : $V < $B ? -1 : 1'
+            - inside:
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] }
+                has: { field: parameters, regex: '^\(\s*\w+: string,\s*\w+: string,?\s*\)$' }
+        - all:
+            - any:
+                - pattern: Math.min($MAX, Math.max($MIN, $V))
+                - pattern: Math.min(Math.max($V, $MIN), $MAX)
+            - inside:
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] }
+                has: { field: parameters, regex: '^\(\s*\w+: number(,\s*\w+: number){2},?\s*\)$' }
+    # The whole body of a function that takes the value itself; a type of its own is a different check.
+    - any:
+        - inside: { kind: arrow_function, field: body, matches: helper-constant }
+        - inside:
+            kind: parenthesized_expression
+            inside: { kind: arrow_function, field: body, matches: helper-constant }
+        - inside:
+            kind: return_statement
+            inside:
+              kind: statement_block
+              not: { has: { nthChild: 2 } }
+              any:
+                - inside: { kind: function_declaration, matches: helper-signature }
+                - inside: { kind: arrow_function, matches: helper-constant }
+    # A plain boolean can answer a question of its own, like isAutoMergeEnabled.
+    - not:
+        all:
+          - regex: typeof
+          - inside:
+              {
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] },
+                has: { field: return_type, regex: '^: boolean$' }
+              }
+constraints:
+  V: { kind: identifier }
+  MIN: { regex: '^[a-z]\w*$' }
+  MAX: { regex: '^[a-z]\w*$' }
+utils:
+  helper-constant:
+    all:
+      - matches: helper-signature
+      - inside: { kind: variable_declarator, field: value }
+  helper-signature:
+    all:
+      - has:
+          field: parameters
+          regex: '^\(\s*\w+: (unknown|number|string)(,\s*\w+: (number|string))*,?\s*\)$'
+      - not:
+          has:
+            field: return_type
+            not: { regex: '^: (boolean|number|\w+ is Record<string, unknown>)$' }
+---
+id: no-local-shared-helper-added-tsx
+language: tsx
+severity: hint
+message: Import the shared helper instead of declaring a copy. isRecord and isPlainRecord (no arrays) are in src/shared/validation, isHighSurrogate and isLowSurrogate in src/shared/text/surrogate-safe-text-slice, compareCodeUnits in src/shared/text/compare-code-units, clamp in src/shared/numbers/clamp.
+files:
+  - src/**
+  - mobile/src/**
+ignores:
+  - '**/*.test.*'
+  - src/shared/validation/**
+  - src/shared/text/**
+  - src/shared/numbers/**
+  # Plain Node loads these without a bundler, so they cannot take an extensionless import.
+  - src/shared/runtime/bun-aot-rollout-policy.ts
+  - src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
+  # Injected into pages as source text, so it cannot call an import.
+  - src/preload/browser/extensions/**
+  # Imports nothing, so a release can bundle it with an older release's readers.
+  - src/shared/workspace-layout/wire-samples/wire-sample-checks.ts
+rule:
+  all:
+    - any:
+        - pattern: typeof $V === 'object' && $V !== null
+        - pattern: $V !== null && typeof $V === 'object'
+        - pattern: typeof $V === 'object' && $V !== null && !Array.isArray($V)
+        - pattern: $V !== null && typeof $V === 'object' && !Array.isArray($V)
+        - pattern: $V >= 0xd800 && $V <= 0xdbff
+        - pattern: $V >= 0xdc00 && $V <= 0xdfff
+        - pattern: $V >= 0xD800 && $V <= 0xDBFF
+        - pattern: $V >= 0xDC00 && $V <= 0xDFFF
+        # Only strings: NaN orders differently in the two spellings.
+        - all:
+            - any:
+                - pattern: '$V < $B ? -1 : $V > $B ? 1 : 0'
+                - pattern: '$V === $B ? 0 : $V < $B ? -1 : 1'
+            - inside:
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] }
+                has: { field: parameters, regex: '^\(\s*\w+: string,\s*\w+: string,?\s*\)$' }
+        - all:
+            - any:
+                - pattern: Math.min($MAX, Math.max($MIN, $V))
+                - pattern: Math.min(Math.max($V, $MIN), $MAX)
+            - inside:
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] }
+                has: { field: parameters, regex: '^\(\s*\w+: number(,\s*\w+: number){2},?\s*\)$' }
+    # The whole body of a function that takes the value itself; a type of its own is a different check.
+    - any:
+        - inside: { kind: arrow_function, field: body, matches: helper-constant }
+        - inside:
+            kind: parenthesized_expression
+            inside: { kind: arrow_function, field: body, matches: helper-constant }
+        - inside:
+            kind: return_statement
+            inside:
+              kind: statement_block
+              not: { has: { nthChild: 2 } }
+              any:
+                - inside: { kind: function_declaration, matches: helper-signature }
+                - inside: { kind: arrow_function, matches: helper-constant }
+    # A plain boolean can answer a question of its own, like isAutoMergeEnabled.
+    - not:
+        all:
+          - regex: typeof
+          - inside:
+              {
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] },
+                has: { field: return_type, regex: '^: boolean$' }
+              }
+constraints:
+  V: { kind: identifier }
+  MIN: { regex: '^[a-z]\w*$' }
+  MAX: { regex: '^[a-z]\w*$' }
+utils:
+  helper-constant:
+    all:
+      - matches: helper-signature
+      - inside: { kind: variable_declarator, field: value }
+  helper-signature:
+    all:
+      - has:
+          field: parameters
+          regex: '^\(\s*\w+: (unknown|number|string)(,\s*\w+: (number|string))*,?\s*\)$'
+      - not:
+          has:
+            field: return_type
+            not: { regex: '^: (boolean|number|\w+ is Record<string, unknown>)$' }

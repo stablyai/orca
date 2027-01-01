@@ -133,7 +133,7 @@ function activateAndRevealFolderWorkspaceInternal(
   } else {
     markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
     if (!state.isNavigatingHistory) {
-      state.recordWorktreeVisit(workspaceKey)
+      state.recordWorktreeVisit(workspaceKey, opts?.executionHostId)
     }
   }
   // Why: same ordering as the worktree path — gate first, then resume only when not deferring.

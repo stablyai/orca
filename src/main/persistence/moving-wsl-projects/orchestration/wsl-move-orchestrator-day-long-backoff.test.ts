@@ -52,6 +52,53 @@ describe('a move whose preview keeps failing', () => {
     expect(reports()).toHaveLength(2)
   })
 
+  it('is a failed try when its host was lost and committed nothing, three in all', async () => {
+    let inDoubt = false
+    vi.mocked(ports.unsettledMove).mockImplementation(() => (inDoubt ? 'in-doubt' : null))
+    vi.mocked(ports.start).mockImplementation(async () => {
+      inDoubt = true
+      return { outcome: 'waiting-for-host', migrationId: 'm1', detail: '' }
+    })
+    vi.mocked(ports.settleMove).mockImplementation(async () => {
+      inDoubt = false
+      return null
+    })
+    for (const [i, wait] of [30 * MIN, 6 * 60 * MIN, 7 * 24 * 60 * MIN].entries()) {
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expect(ports.start).toHaveBeenCalledTimes(i + 1)
+      // Back, but gone again while it is asked: the try still counts once it answers.
+      vi.mocked(ports.settleMove).mockResolvedValueOnce({
+        outcome: 'refused',
+        code: 'wsl_move_already_in_flight',
+        detail: 'unverifiable'
+      })
+      await orchestrator.trigger('Ubuntu', 'connect')
+      await ports.advance(5 * MIN)
+      expect(orchestrator.list()[0]?.attempts).toBe(i + 1)
+      await ports.advance(wait - 1)
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expect(ports.start).toHaveBeenCalledTimes(i + 1)
+      ports.clock.now += 1
+    }
+    expect(orchestrator.list()[0]).toMatchObject({
+      state: { kind: 'parked', reason: 'attempts-exhausted' },
+      notice: { kind: 'needs-attention' }
+    })
+  })
+
+  it('is no failed try when the host it lost had committed it', async () => {
+    vi.mocked(ports.start).mockResolvedValueOnce({
+      outcome: 'waiting-for-host',
+      migrationId: 'm1',
+      detail: ''
+    })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    ports.finishedMove = () => ({ migrationId: 'm1' })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.start).toHaveBeenCalledTimes(2)
+    expect(orchestrator.list()[0]?.attempts).toBe(0)
+  })
+
   it('is reported with its reason, not when its notice is dismissed first', async () => {
     const kept: WslMoveOrchestratorRecord = {
       distro: 'Ubuntu',

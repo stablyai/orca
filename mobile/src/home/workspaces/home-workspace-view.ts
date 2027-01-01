@@ -9,6 +9,7 @@ import {
   type MobileViewState,
   type WorkspaceViewSettings
 } from '../../worktree/workspace-list/workspace-view-settings'
+import { isStringArray } from '../../../../src/shared/validation/string-array'
 
 /** Home's workspace view: the desktop list's options, kept on this phone and never sent to a desktop. */
 export type HomeWorkspaceView = Readonly<{
@@ -43,10 +44,6 @@ type StoredHomeWorkspaceView = {
   compactWorktreeCards?: unknown
   groupByComputer?: unknown
   visibleComputerIds?: unknown
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string')
 }
 
 function decodeHomeWorkspaceView(raw: string | null): HomeWorkspaceView {

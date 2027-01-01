@@ -31,6 +31,7 @@ import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 import { createPluginWorkerChatConnections } from './plugin-worker-chat-connections'
+import { createPluginWorkerChatSignIns } from './plugin-worker-chat-sign-ins'
 import { createPluginWorkerCloseDeadline } from './plugin-worker-close-deadline'
 import { endPluginWorkerTree, reapPluginWorkerGroup } from './plugin-worker-tree-end'
 
@@ -136,6 +137,7 @@ export async function startPluginWorker(
   const chat = holdsConnection
     ? createPluginWorkerChatConnections(requests, { kill: killWorker, gone: gone.promise }, log)
     : null
+  const signIns = holdsConnection ? createPluginWorkerChatSignIns(requests) : null
 
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
@@ -235,7 +237,9 @@ export async function startPluginWorker(
           }
           const { method, params } = message
           void (
-            chat?.handleCall(method, params) ?? options.executeHostCall(method, params, signal)
+            chat?.handleCall(method, params) ??
+            signIns?.handleCall(method, params) ??
+            options.executeHostCall(method, params, signal)
           ).then((outcome) => {
             lastActivityAt = Date.now()
             if (inFlightHostCalls.finish(id)) {
@@ -301,7 +305,17 @@ export async function startPluginWorker(
 
   return {
     commands: ready.commands,
-    ...(chat ? { chat: { apps: ready.chatApps ?? [], connect: chat.connect } } : {}),
+    ...(chat && signIns
+      ? {
+          chat: {
+            apps: ready.chatApps ?? [],
+            signIns: ready.chatSignIns ?? [],
+            signIn: signIns.signIn,
+            connect: chat.connect,
+            holdPosts: chat.holdPosts
+          }
+        }
+      : {}),
     invokeCommand(commandId, args) {
       return sendPluginWorkerRequest(
         requests,

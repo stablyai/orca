@@ -265,7 +265,9 @@ export function withWslHostAgents(
     }
     // After the WSL move the host owns the desktop's projects, so its card must count them too.
     // Bot homes are listed as bots, so like the desktop's own count this leaves them out.
-    const listed = hostRows.filter((row) => row.isArchived !== true && row.botHome !== true)
+    const listed = hostRows.filter(
+      (row) => row.isArchived !== true && row.botHome !== true && !row.idleCompanion
+    )
     if (info.rows && listed.length) {
       sum.wslWorkspaces ??= []
       const deletesSeen = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.deletesSeen

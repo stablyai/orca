@@ -91,6 +91,7 @@ export function publishTaskChange(
   if (isEmptyTaskChange(change)) {
     return
   }
+  store.getState().applyConfirmedIssueChange(item, change)
   const ownerRepo = parseGitHubIssueOrPRLink(item.url)?.slug
   const patch = (row: GitHubWorkItem): Partial<GitHubWorkItem> => {
     const next = applyTaskChange(row, change)

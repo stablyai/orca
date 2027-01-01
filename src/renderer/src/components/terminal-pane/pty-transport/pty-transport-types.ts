@@ -144,8 +144,9 @@ export type PtyConnectResult = TerminalLaunchResult & {
 
 export type PtyCallbacks = {
   onLaunchResult?: (result: TerminalAttachmentLaunchResult) => void
-  /** Called before an adopted PTY can publish buffered/live bytes. */
-  onReattachDetermined?: () => void
+  /** Called before an adopted PTY can publish buffered/live bytes. `replayEnd`: a retry adopted it,
+   *  so no `connect` caller settles the reattach; it ends with this promise. */
+  onReattachDetermined?: (replayEnd?: Promise<void>) => void
   onConnect?: () => void
   /** Recovered streams contain only new bytes; fetch retained history or idle/exited panes may stay blank. */
   onStreamRecovered?: () => void

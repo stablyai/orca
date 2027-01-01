@@ -251,6 +251,8 @@ export type AgentJournalApprovalItem = {
   personOnly?: true
   /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
   declineFeedback?: true
+  /** The provider asked about a command and did not say which: `detail` is at most its reason. */
+  withoutCommand?: true
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution

@@ -8,6 +8,7 @@ import {
   getLiveWorkspaceCleanupConfirmCandidates,
   isWorkspaceCleanupBulkExcluded,
   pruneWorkspaceCleanupSelection,
+  queryWorkspaceCleanupPickRows,
   toggleWorkspaceCleanupShownSelection
 } from './workspace-cleanup-presets'
 
@@ -70,6 +71,20 @@ describe('workspace cleanup presets', () => {
     expect(presetsOf('draft')).toEqual(['all', 'changed'])
     expect(rows.find((row) => row.candidate === draft)?.reason).toBe('changed')
     expect(needsWorkspaceCleanupRemovalApproval(draft)).toBe(true)
+  })
+
+  it('folds Turkish, typographic and Greek text in search', () => {
+    const cases = [
+      ['İstanbul-service', 'istanbul'],
+      ['istanbul-service', 'İstanbul'],
+      ['Alex’s-mac', "alex's"],
+      ['Όλυμπος', 'όλυμποσ']
+    ]
+    for (const [name, query] of cases) {
+      const built = buildWorkspaceCleanupPickRows([make(name)], FACET_NOW)
+      const shown = queryWorkspaceCleanupPickRows(built, query, 'all', false).shown
+      expect.soft(shown.map((row) => row.candidate.displayName)).toEqual([name])
+    }
   })
 })
 

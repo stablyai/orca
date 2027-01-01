@@ -21,6 +21,7 @@ type BackendSshOptions = Pick<
   RegisterBackendIpcRowsOptions,
   'runtime' | 'store' | 'coreIpcHost' | 'hostSend' | 'callHost'
 > & {
+  onLaunchHoldsReady: () => void
   abortSignal: AbortSignal
   awaitAfterProfileSave: (pending: Promise<void>) => void
 }
@@ -94,6 +95,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     (_event, args: { requestId: string; value: string | null }) => submitCredential(args)
   )
   const started = startSshApplication({
+    onLaunchHoldsReady: options.onLaunchHoldsReady,
     store,
     runtime,
     register: (channel, operation) =>

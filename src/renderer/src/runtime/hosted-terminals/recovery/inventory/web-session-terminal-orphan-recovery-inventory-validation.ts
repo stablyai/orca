@@ -1,9 +1,6 @@
 import type { RuntimeTerminalListResultWithoutPreview } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isRecord } from '#shared/validation/record'
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string')
-}
+import { isStringArray } from '#shared/validation/string-array'
 
 /** Accept only complete inventory envelopes; an incomplete answer cannot prove a PTY exited. */
 export function isTerminalListResult(

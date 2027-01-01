@@ -224,6 +224,7 @@ export type BareRecipientResolution =
   | (ResolvedRecipient & { ok: true })
   | {
       ok: false
+      chatMove?: true
       code:
         | 'terminal_not_found'
         | 'recipient_ambiguous'

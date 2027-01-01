@@ -38,7 +38,7 @@ type UseFileExplorerNodeCommandsParams = {
   inlineInput: InlineInput | null
   startRename: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
-  requestDeleteAll: (nodes: TreeNode[]) => void
+  requestDeleteAll: (nodes: TreeNode[]) => Promise<void>
   refreshDir: (dirPath: string) => Promise<void>
   handleClick: (node: TreeNode) => void
   handleDoubleClick: (node: TreeNode) => void

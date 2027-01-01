@@ -31,6 +31,10 @@ import {
   type AgentSessionHarnessSwitchRow
 } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
+import {
+  AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION,
+  hookSentBackReason
+} from '../../../agent-session/journal/agent-session-hook-outcome'
 import type { AgentSessionCompactionTokens } from '../../../agent-session/conversation-context/agent-session-compaction'
 import {
   readWholeAgentSessionFailureFact,
@@ -113,6 +117,8 @@ export type NativeChatNoticeLook =
       agent: 'Codex'
       tone: NativeChatNoticeTone
     }
+  /** The person's own hook sent the agent back to work. */
+  | { kind: 'hook'; reason: string }
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
   | { kind: 'line'; tone: NativeChatNoticeTone | null }
 
@@ -146,6 +152,13 @@ export function nativeChatNoticeLook(
   const failure = readWholeAgentSessionFailureFact(block.failure)
   if (failure?.kind === 'compactionFailed' || failure?.kind === 'compactionUnconfirmed') {
     return { kind: 'compaction', failure }
+  }
+  const hook =
+    presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION
+      ? hookSentBackReason(block.text)
+      : null
+  if (hook) {
+    return { kind: 'hook', reason: hook }
   }
   if (presentation === 'context-cleared') {
     return { kind: 'divider', label: 'contextCleared' }

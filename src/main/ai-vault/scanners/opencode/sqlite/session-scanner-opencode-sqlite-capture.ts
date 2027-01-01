@@ -23,6 +23,7 @@ import {
 import { zcodeVisibleMessageFilter } from '../../zcode/session-scanner-zcode-visibility'
 import { zcodeTranscriptOrder } from '../../zcode/session-scanner-zcode-order'
 import type SyncDatabase from '../../../../sqlite/sync-database'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 // Capture shares session decoding with listing but selects the full transcript instead of the preview window.
 
@@ -68,7 +69,7 @@ function toCaptureRow(value: unknown): CaptureRow | null {
 
 /** Combine a tool call and outcome from one part using the text format shared by other providers. */
 function toolPartText(partData: string): { text: string; textTruncated: boolean } | null {
-  const part = asRecord(parseJson(partData))
+  const part = asRecord(parseJsonOrNull(partData))
   if (!part) {
     return null
   }
@@ -77,14 +78,6 @@ function toolPartText(partData: string): { text: string; textTruncated: boolean 
   const lines = [call.text, openCodeToolOutcome(state)]
   const text = lines.filter((line) => line !== null).join('\n')
   return text.trim() ? { text, textTruncated: call.textTruncated } : null
-}
-
-function parseJson(value: string): unknown {
-  try {
-    return JSON.parse(value)
-  } catch {
-    return null
-  }
 }
 
 export type OpenCodeSqliteCapture = {

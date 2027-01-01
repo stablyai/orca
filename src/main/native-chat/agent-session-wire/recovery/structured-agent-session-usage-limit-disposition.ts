@@ -220,13 +220,20 @@ export function resolvePublishedUsageLimitState(args: {
   const published = publishedUsageLimitContinue(cut, hold, state)
   const chainEligible =
     args.record?.provider === 'antigravity' ? cut.chain === 0 : isEligibleSwitchChain(cut.chain)
-  const canSwitch = chainEligible && published?.state === 'scheduled' && !published.limitedAccount
+  const canSwitch =
+    chainEligible &&
+    published?.state === 'scheduled' &&
+    (!published.limitedAccount || hold.spentHost)
   const earlier =
     canSwitch &&
     !hold.unknownReset &&
     args.record?.location.wslDistro === null &&
     args.now !== undefined
-      ? args.auto?.earliestSwitchResetAt?.(args.record, args.now, cut.turnEndedAt)
+      ? args.auto?.earliestSwitchResetAt?.(
+          hold.spentHost ? { ...args.record, launchedAccount: undefined } : args.record,
+          args.now,
+          cut.turnEndedAt
+        )
       : undefined
   return earlier &&
     args.now !== undefined &&

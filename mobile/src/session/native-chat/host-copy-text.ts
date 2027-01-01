@@ -67,6 +67,10 @@ export function hostCopyCodeText(
             account: params.account
           })
         : null
+    case 'folderInaccessible':
+      return typeof params?.path === 'string'
+        ? t('hostCopy.folderInaccessible', HOST_COPY.folderInaccessible, { path: params.path })
+        : null
     case 'claudeAccountAlreadyAdded':
       return t('hostCopy.claudeAccountAlreadyAdded', HOST_COPY.claudeAccountAlreadyAdded)
     default:

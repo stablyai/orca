@@ -50,8 +50,12 @@ export function useAiVaultPanelHandle(
         searchInputRef.current?.select()
       },
       clearSearch: () => {
+        if (query === '') {
+          return false
+        }
         setQuery('')
-        return query !== ''
+        searchInputRef.current?.focus()
+        return true
       }
     }),
     [changeScope, query, searchInputRef, setQuery]

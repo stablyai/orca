@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
 import {
   evaluatesDuringRender,
   isFunctionLike,
@@ -33,6 +33,11 @@ const COPYING_STATICS = new Set(
 const EXTENSIONS = ['.ts', '.tsx', '/index.ts', '/index.tsx']
 const USE_STATE = /^(?:React\.)?useState$/
 const MAX_CALL_DEPTH = 3
+
+let ts
+function ensureTypeScript() {
+  ts ??= getTypeScript()
+}
 
 function unwrap(node) {
   let current = node
@@ -121,6 +126,7 @@ const isNullish = (node) =>
   node.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(node) && node.text === 'undefined')
 
 export function createFreshValueCheck(readSource) {
+  ensureTypeScript()
   const modules = new Map()
   function moduleOf(file) {
     if (!modules.has(file)) {
@@ -292,6 +298,7 @@ function stateRoot(node) {
 }
 
 export function freshComparisonWrites(file, check) {
+  ensureTypeScript()
   const module = check.moduleOf(file)
   const found = []
   if (!module) {
@@ -385,31 +392,56 @@ export function findFreshComparisonWrites(root) {
     signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
     maxEntries: 10_000
   })
+  const dependencyText = new Map()
+  const dependencyDigest = new Map()
+  const readDependency = (rel) => {
+    if (!dependencyText.has(rel)) {
+      if (sources.has(rel)) {
+        dependencyText.set(rel, sources.get(rel))
+      } else {
+        try {
+          dependencyText.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
+        } catch {
+          dependencyText.set(rel, null)
+        }
+      }
+    }
+    return dependencyText.get(rel)
+  }
+  const digestDependency = (rel) => {
+    if (!dependencyDigest.has(rel)) {
+      const text = readDependency(rel)
+      dependencyDigest.set(rel, text === null ? null : hash('sha256', text, 'base64url'))
+    }
+    return dependencyDigest.get(rel)
+  }
+  const isCachedPass = (entry) =>
+    entry === true ||
+    (Array.isArray(entry) && entry.every(([rel, digest]) => digestDependency(rel) === digest))
   const found = []
   for (const [file, source] of sources) {
     if (!source.includes('!==')) {
       continue
     }
     const key = hash('sha256', `${file}\0${source}`, 'base64url')
-    if (passes.get(key)) {
+    if (isCachedPass(passes.get(key))) {
       continue
     }
-    let selfContained = true
+    const dependencies = new Map()
     const check = createFreshValueCheck((rel) => {
       if (rel === file) {
         return source
       }
-      // Even a missing helper can appear later without an edit to this file.
-      selfContained = false
-      try {
-        return sources.get(rel) ?? fs.readFileSync(path.join(root, rel), 'utf8')
-      } catch {
-        return null
+      const text = readDependency(rel)
+      if (!dependencies.has(rel)) {
+        dependencies.set(rel, digestDependency(rel))
       }
+      return text
     })
     const writes = freshComparisonWrites(file, check)
-    if (selfContained && writes.length === 0) {
-      passes.set(key, true)
+    if (writes.length === 0) {
+      // Missing candidate paths store null, so creating a shadowed helper invalidates the entry.
+      passes.set(key, dependencies.size === 0 ? true : [...dependencies])
     }
     found.push(...writes)
   }

@@ -225,6 +225,7 @@ export function commitAgySwitchSelection(args: {
               if (
                 !personal ||
                 !stillEligible(deps.now()) ||
+                trigger.spentHost?.() === false ||
                 !(releaseWrite = reserveAntigravityAutomaticLoginWrite())
               ) {
                 throw new AntigravitySelectionSuperseded()

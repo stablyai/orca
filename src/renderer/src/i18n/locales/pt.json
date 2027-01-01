@@ -5248,8 +5248,7 @@
       },
       "errors": {
         "hostChangedInFlight": "O host mudou enquanto {{method}} estava em andamento; atualize para verificar se foi executado.",
-        "linearFilterUpdateRequired": "Este runtime remoto precisa ser atualizado para filtrar issues do Linear.",
-        "remoteDownloadUpdateRequired": "O download remoto de arquivos requer um servidor Orca mais recente. Atualize o servidor headless e tente novamente."
+        "linearFilterUpdateRequired": "Este runtime remoto precisa ser atualizado para filtrar issues do Linear."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} mais",
@@ -6591,8 +6590,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "As portas do espaço de trabalho estão indisponíveis para este host de execução.",
-        "managementUnsupported": "O ambiente de execução conectado ainda não oferece suporte ao gerenciamento de portas do espaço de trabalho."
+        "targetUnavailable": "As portas do espaço de trabalho estão indisponíveis para este host de execução."
       }
     },
     "components": {
@@ -7614,7 +7612,6 @@
             "0acdc17891": "Família de fonte padrão do terminal para novos painéis e atualizações em tempo real.",
             "33031c1465": "tamanho do texto",
             "0fe0073f0c": "Tamanho de fonte padrão do terminal para novos painéis e atualizações em tempo real.",
-            "ask_before_closing_running_terminals_description": "Confirme antes de fechar um terminal com um comando ou agente ativo.",
             "scrollSpeed": {
               "description": "Ajuste a rolagem normal, rápida e em tela cheia do terminal.",
               "dd481aaad2": "Velocidade de Rolagem"
@@ -7631,11 +7628,6 @@
             "wheel": "roda",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "confirmar",
-            "close_terminal": "fechar",
-            "running": "em execução",
-            "command": "comando",
-            "agent": "agente",
             "process": "processo",
             "prompt": "prompt",
             "stop": "parar",
@@ -8531,12 +8523,6 @@
           "ed3e3f069d": "Isso remove o servidor salvo do Orca. Não altera o host padrão para novos projetos.",
           "d25f0688b1": "Remover",
           "4b5c6d7e8f": "Nenhuma capacidade relatada",
-          "hostModelCapabilityUnknown": "Suporte de modelo do host: verificando capacidades do servidor",
-          "hostModelCapabilitySupported": "Suporte de modelo do host: pronto",
-          "hostModelCapabilityMissing": "Suporte de modelo do host: atualize o servidor para {{value0}}",
-          "hostModelCapabilityProjectSetup": "configuração do projeto",
-          "hostModelCapabilityTaskSourceContext": "contexto de origem de tarefa",
-          "hostModelCapabilityWorkspaceRunContext": "contexto de execução do espaço de trabalho",
           "serverConnected": "Conectado",
           "serverWorkspaceWindowClosed": "Janela do espaço de trabalho fechada",
           "serverRuntimeUnavailable": "Orca indisponível",
@@ -13493,7 +13479,8 @@
           "uncompared": "O Orca não conseguiu comparar esta versão com a que você aprovou. Confira o que ela pode acessar antes de atualizar.",
           "newInVersion": "Novidades nesta versão:",
           "titleMany": "Revisar {{value0}} atualizações",
-          "history": "Ver as alterações no {{value0}}"
+          "history": "Ver as alterações no {{value0}}",
+          "chatApp": "Não pede nada novo. O Orca pergunta antes de cada atualização de um plugin que conecta um app de chat."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "quem o publicou",
@@ -13610,7 +13597,8 @@
           "failed": "Não foi possível atualizar {{value0}}",
           "morePlugins": "e mais {{value0}} plugins",
           "uncompared": "O Orca não conseguiu compará-la com a versão que você aprovou.",
-          "held": "{{value0}} mudou depois da sua revisão, então aguarda sua revisão em Configurações → Plugins."
+          "held": "{{value0}} mudou depois da sua revisão, então aguarda sua revisão em Configurações → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} precisa da sua aprovação"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Confirme que você confia nesta pasta",
@@ -16731,7 +16719,7 @@
               },
               "retry": "O espaço de trabalho foi mantido aberto. Tente novamente; se o problema continuar, verifique a conexão do host.",
               "output": {
-                "unsaved": "Não foi possível salvar no disco parte da saída dos terminais, então o espaço de trabalho foi mantido aberto. Verifique o espaço livre em disco e tente novamente."
+                "unsaved": "Não foi possível salvar no disco parte da saída dos terminais, então o espaço de trabalho foi mantido aberto. Verifique se há espaço livre em disco e se o Orca consegue acessar a pasta de dados dele e tente novamente."
               },
               "twin": {
                 "unattributed": "O Orca não conseguiu identificar qual host executa os terminais deste espaço de trabalho, então ele foi mantido aberto. Reconecte os hosts e tente novamente."
@@ -24087,10 +24075,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Gerenciar agentes",
           "986f946354": "Terminal em Branco",
           "579c768bde": "Nenhum agente corresponde à sua busca.",
-          "48c6a5a9b4": "Buscar agentes...",
           "9c6b59fe58": "Definir como padrão",
           "1b0d6965fa": "Padrão atual"
         },
@@ -24266,7 +24252,6 @@
         "selectedProjectCount_many": "{{count}} projetos selecionados",
         "currentAccount": "Conta atual",
         "statusCheckingCapabilities": "verificando recursos do servidor",
-        "statusServerUpdateForTaskSources": "requer atualização do servidor para origens de tarefas",
         "statusProviderAuthNeeded": "requer autenticação do provedor",
         "statusSourceToolUnavailable": "ferramenta de origem indisponível",
         "statusProviderUnsupported": "provedor não compatível com este host",
@@ -24616,6 +24601,7 @@
         "close": "Fechar",
         "listLabel": "Agentes",
         "untitled": "Agente sem título",
+        "dismiss": "Descartar",
         "dismissAll": "Descartar tudo",
         "retry": "Tentar novamente",
         "stateStopped": "Parado",
@@ -24885,6 +24871,7 @@
         "details": "Detalhes",
         "plan": "Plano",
         "contextCleared": "Contexto limpo",
+        "hook": "Hook: {{reason}}",
         "historyRepaired": "Não foi possível carregar parte do histórico deste chat.",
         "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
         "continuedOutside": "Continuou fora deste chat.",
@@ -24945,13 +24932,18 @@
         "automaticSwitchOnwardMoved": "{{from}} está desconectado. Alternado para {{to}}",
         "permissionNextMessage": "{{mode}} se aplica a partir da sua próxima mensagem. Interrompa esta resposta para aplicar agora.",
         "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
-        "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}."
+        "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
+        "modelRequiresCliVersion": "{{model}} requer {{cli}} {{minVersion}} ou posterior.",
+        "modelRequiresNewerCli": "{{model}} requer uma versão mais recente de {{cli}}.",
+        "cliUpdatedSendAgain": "{{cli}} atualizada. Envie novamente.",
+        "cliUpdatedNewChat": "{{cli}} atualizada. Inicie um novo chat para usar a nova versão."
       },
       "composer": {
         "planMode": "Planejar",
         "send": "Enviar",
         "sendShortcutHint": "{{shortcut}} para enviar",
         "alternateSteerHint": "{{shortcut}} para orientar",
+        "escapeAgainToStop": "Pressione Esc novamente para parar",
         "alternateInterruptHint": "{{shortcut}} para interromper e enviar",
         "previewQueue": "Colocar na fila",
         "previewSteer": "Orientar",
@@ -27705,7 +27697,6 @@
     "agentSessionContinuation": {
       "untitledSession": "Sessão atual",
       "agent": "Agente",
-      "selectAgent": "Selecionar um Agente",
       "detectingAgents": "Detectando Agentes neste host do espaço de trabalho…",
       "detectionFailed": "Não foi possível detectar Agentes neste host do espaço de trabalho.",
       "noAgents": "Nenhum agente habilitado foi detectado no host deste espaço de trabalho.",
@@ -27853,6 +27844,15 @@
         "sendShortcutCopy": "Escolha {{shortcut}} ou {{shiftShortcut}} para adicionar novas linhas com Enter.",
         "sendShortcutSearchNewLine": "nova linha",
         "sendShortcutSearchShortcut": "atalho de teclado",
+        "escapeToStopTitle": "Parar com Esc",
+        "escapeToStopCopy": "Quantas vezes pressionar Esc na caixa de mensagem para parar o agente. O botão Parar sempre precisa de um só clique.",
+        "escapeToStopOptionStop": "Pressionar uma vez",
+        "escapeToStopOptionConfirm": "Pressionar duas vezes",
+        "escapeToStopOptionIgnore": "Não fazer nada",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "parar",
+        "escapeToStopSearchTwice": "pressionar duas vezes",
+        "escapeToStopSearchNothing": "não fazer nada",
         "followUpBehaviorCopy": "Retém mensagens e imagens até o fim do turno. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
         "behaviorTitle": "Comportamento",
         "resumeSearchUpdate": "atualizar",
@@ -28647,10 +28647,6 @@
       "runChatUnavailable": "O chat da execução está indisponível. O espaço de trabalho está aberto; a saída salva continua nos detalhes da execução.",
       "runTerminalUnavailable": "O terminal da execução está indisponível."
     },
-    "agentCombobox": {
-      "clearSelection": "Limpar seleção de agente",
-      "startInTerminal": "Iniciar {{value0}} em um terminal"
-    },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",
       "createDescription": "Escolha o projeto e o nome do espaço de trabalho. Selecione um agente se quiser iniciar um.",
@@ -28922,6 +28918,7 @@
       "redoDeleteKeptChanges": "Ao refazer, '{{name}}' foi mantido porque foi alterado após ser restaurado ao desfazer."
     },
     "agentNotes": {
+      "customCliUnavailable": "Suas notas continuam editáveis. Escolha um agente integrado, se disponível.",
       "targetSelected": "selecionado",
       "targetActive": "ativo",
       "empty": "Nenhuma nota para enviar.",
@@ -29093,6 +29090,10 @@
         "close": "Fechar",
         "closeAgent": "Fechar agente"
       }
+    },
+    "paneHeader": {
+      "split": "Dividir",
+      "buttons": "Botões do cabeçalho"
     }
   },
   "csv": {
@@ -29886,6 +29887,9 @@
     },
     "switchSessions": {
       "notChecked": "Não foi possível verificar sessões em execução de {{agent}}. As que ainda estiverem em execução permanecem na conta anterior até você reiniciá-las."
+    },
+    "usage": {
+      "otherAccount": "Outra conta"
     }
   },
   "fileSearch": {
@@ -31163,7 +31167,8 @@
     "compat": {
       "compatible": "O cliente e o servidor do ambiente de execução são compatíveis.",
       "clientTooOld": "Este cliente Orca é antigo demais para o servidor selecionado. Atualize o Orca nesta máquina. Protocolo do cliente: {{clientProtocol}}; o servidor exige o protocolo de cliente {{requiredProtocol}}.",
-      "serverTooOld": "Este app precisa de uma versão mais recente do Orca em {{host}}. Nesse computador, abra orca.dev/download e instale o Orca por cima da versão antiga. Até lá, tudo o que está em execução nele continua em execução."
+      "serverTooOld": "Este app precisa do Orca {{version}} ou mais recente em {{host}}. Nesse computador, abra orca.dev/download, instale o Orca por cima da versão antiga e reinicie-o. Até lá, tudo o que está em execução nele continua em execução.",
+      "serverTooOldOpenUpdates": "Este app precisa do Orca {{version}} ou mais recente em {{host}}. Abra “Atualizações” na barra de status para atualizá-lo ou ver como fazer isso. Até lá, tudo o que está em execução nele continua em execução."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Código de pareamento inválido. Era esperada uma URL orca://pair?... ou dados de pareamento sem URL.",
@@ -31433,7 +31438,11 @@
     "bots": "Bots",
     "models": "Modelos",
     "searchBotsAndModels": "Buscar bots e modelos",
-    "countMore": "mais {{count}}"
+    "countMore": "mais {{count}}",
+    "showFewer": "Mostrar menos",
+    "jumpTo": "Ir para",
+    "runsOn": "Funciona com",
+    "botOwnSettings": "O modelo e o raciocínio são definidos nas configurações de cada bot."
   },
   "wslMove": {
     "leftOut": {
@@ -32180,8 +32189,7 @@
         "jobProjectNotFound": "Não foi possível encontrar o projeto do GitLab deste job.",
         "jobLogFailed": "Falha ao carregar o log do job: {{detail}}",
         "issueSearchUpdateRequired": "Buscar issues requer um servidor Orca mais recente. Atualize o servidor e tente novamente.",
-        "mrInvolvementUpdateRequired": "Filtrar os merge requests em que você participa requer um servidor Orca mais recente. Atualize o servidor e tente novamente.",
-        "readyForReviewUpdateRequired": "Marcar um merge request como pronto requer um servidor Orca mais recente. Atualize o servidor e tente novamente."
+        "mrInvolvementUpdateRequired": "Filtrar os merge requests em que você participa requer um servidor Orca mais recente. Atualize o servidor e tente novamente."
       }
     },
     "startPoint": {
@@ -35732,6 +35740,14 @@
       "sessionRefused": "\"{{automation}}\" não pôde começar.",
       "askedYou": "{{bot}} perguntou a você",
       "accessAsked": "{{person}} pediu para usar {{bot}}",
+      "answerNotSent": "A resposta de {{bot}} não chegou ao {{app}}",
+      "answerRefused": "{{app}} a recusou. A resposta está no Orca.",
+      "answerLate": "{{app}} ainda não a aceita. O Orca continuará tentando por um dia.",
+      "answerTooOld": "{{app}} não a aceitou em um dia. A resposta está no Orca.",
+      "answerMayMiss": "Parte da resposta de {{bot}} pode estar faltando no {{app}}",
+      "answerUnsure": "{{app}} não confirmou esta parte:",
+      "chatClosed": "Alguém entrou nele, então o bot não lê nem escreve mais ali. Para continuar juntos, crie um novo grupo com o bot.",
+      "chatStopped": "{{bot}} parou em um chat direto no {{app}}",
       "webhookNeedsLook": "O webhook de {{bot}} precisa de atenção",
       "webhookRefusals": "\"{{automation}}\" recusou {{refused}} chamadas nos últimos 10 minutos. Se você não as espera, pause-a.",
       "webhookHourlyCap": "\"{{automation}}\" atingiu o limite de {{limit}} execuções por hora; as demais chamadas aguardam. Para interrompê-las, pause-a.",
@@ -36450,8 +36466,19 @@
       "removeNote": "O login é excluído e ninguém mais poderá pedir algo a {{name}} por lá. O plugin continua instalado.",
       "removeConfirm": "Remover",
       "removeFailed": "Não foi possível remover {{app}}.",
+      "unreachable": "Não é possível conectar ao {{app}} no momento. O Orca continua tentando.",
       "through": "Pelo plugin {{plugin}}",
-      "removeAction": "Remover {{app}}…"
+      "removeAction": "Remover {{app}}…",
+      "notRunning": "O plugin {{plugin}} não está em execução.",
+      "loginRejected": "{{service}} não aceitou esse login.",
+      "otherAccount": "Esse login pertence a outra conta.",
+      "signedOut": "{{app}} desconectou {{name}}. Reconecte para continuar.",
+      "blocked": "{{app}} não permite o acesso de {{name}}.",
+      "loginLost": "O login salvo não existe mais. Reconecte para continuar.",
+      "credentialsUnreadable": "Não foi possível ler os logins salvos dos apps de chat de plugins em {{host}}. Eles podem ter sido salvos por outra cópia do Orca. Se você configurar novamente, todos terão de ser informados de novo, para cada agente deste computador.",
+      "howToAsk": "Envie uma mensagem direta para <code>{{handle}}</code> ou mencione-o em um grupo. Responda às mensagens dele para continuar.",
+      "says": "{{app}} diz: {{text}}",
+      "codeExpired": "Código expirado."
     },
     "lark": {
       "setup": {
@@ -37667,6 +37694,8 @@
     "usage": {
       "blockedUntilReset": "Bloqueado até o limite ({{window}}) ser redefinido em {{duration}}",
       "blockedUntilResetUnknown": "Bloqueado até o limite ({{window}}) ser redefinido",
+      "limitReached": "Limite ({{limit}}) atingido · {{usage}}",
+      "modelWeekly": "{{model}} semanal",
       "cursorModelsPool": "Modelos do Cursor"
     }
   },

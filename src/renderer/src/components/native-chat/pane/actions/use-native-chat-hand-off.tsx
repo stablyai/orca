@@ -18,6 +18,7 @@ import { buildAgentSessionHandoffContext } from '../../../../../../shared/native
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
+import { nativeChatHandOffWorkspace, showNativeChatHandOff } from './native-chat-hand-off-workspace'
 
 export type NativeChatHandOff = {
   /** This chat can seed another agent from its owning workspace. */
@@ -149,10 +150,7 @@ export function useNativeChatHandOff({
         phase: 'prepared',
         request: {
           source,
-          worktreeId: directory.worktreeId,
-          workspacePath: directory.worktreePath,
-          initialCwd: directory.worktreePath,
-          groupId: pane.groupId,
+          ...nativeChatHandOffWorkspace(directory, pane.tabId, pane.groupId),
           launchSource: 'native_chat'
         }
       }
@@ -178,6 +176,7 @@ export function useNativeChatHandOff({
     pane.agent,
     pane.groupId,
     pane.sessionId,
+    pane.tabId,
     pane.target,
     chatTab,
     chatNaming,
@@ -201,6 +200,7 @@ export function useNativeChatHandOff({
             retire()
           }
         }}
+        onStarted={() => showNativeChatHandOff(request?.worktreeId, directory?.worktreeId)}
       />
     ) : null
   }

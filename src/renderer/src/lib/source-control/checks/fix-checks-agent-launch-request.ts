@@ -12,6 +12,8 @@ export type StartFixChecksAgentArgs = {
   workspaceHostId?: ExecutionHostId
   /** Start behind the user's view if they went to another workspace in the meantime. */
   keepsViewIfLeft?: true
+  /** For a page of its own: start behind the user's view if they are no longer on it. */
+  isStillOnPage?: () => boolean
   groupId?: string | null
   launchSource: LaunchSource
   telemetrySource?: WorkspaceCreateTelemetrySource

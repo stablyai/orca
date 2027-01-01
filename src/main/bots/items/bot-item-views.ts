@@ -27,6 +27,7 @@ export type OwnerShowBotItemOptions = {
   orchestrationDb: () => string | OrchestrationDb | null
   commentMailDeadlineMs?: number
   orchestrationReader?: Pick<OrchestrationReaderClient, 'readFile'>
+  signal?: AbortSignal
 }
 
 export async function botItemViewsFromRows(
@@ -35,12 +36,14 @@ export async function botItemViewsFromRows(
   rows: Awaited<ReturnType<BotItemsRemote['viewRows']>>,
   summary: boolean,
   includeDescriptionSnippet = false,
-  workerOptions?: { ownerDetail: true; onDeadlineExpired?: () => void }
+  workerOptions?: { ownerDetail: true; signal?: AbortSignal; onDeadlineExpired?: () => void }
 ): Promise<BotItem[]> {
+  workerOptions?.signal?.throwIfAborted()
   const links = Object.values(rows.links).flat()
   const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
   const workers =
     refs.length > 0 ? await deps.join.readLinkedWorkers(refs, workerOptions) : new Map()
+  workerOptions?.signal?.throwIfAborted()
   const automationsById = deps.join.automationsById(links)
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
@@ -116,7 +119,10 @@ export async function ownerShowBotItem(
   commentMail?: BotItemCommentMail
   workersTimedOut?: true
 }> {
-  const { record, rows, events, recent } = await store.ownerShowRows(query)
+  const signal = options?.signal
+  signal?.throwIfAborted()
+  const { record, rows, events, recent } = await store.ownerShowRows(query, signal)
+  signal?.throwIfAborted()
   if (!rows) {
     return { record, item: null, events: events.map(eventViewOf), recent: [] }
   }
@@ -125,6 +131,7 @@ export async function ownerShowBotItem(
   const [[view], commentMail] = await Promise.all([
     botItemViewsFromRows(deps, [record], rows, false, false, {
       ownerDetail: true,
+      ...(signal ? { signal } : {}),
       onDeadlineExpired: () => {
         workersTimedOut = true
       }
@@ -133,9 +140,11 @@ export async function ownerShowBotItem(
       recentViews,
       options?.orchestrationDb,
       options?.commentMailDeadlineMs,
-      options?.orchestrationReader
+      options?.orchestrationReader,
+      signal
     )
   ])
+  signal?.throwIfAborted()
   return {
     record,
     item: view!,

@@ -97,7 +97,7 @@ function formatSnapshotBody(snapshot: BrowserSnapshotResult['snapshot']): string
   return [`${summary}; replace ${range} with:`, ...change.lines].join('\n')
 }
 
-export type SavedBrowserScreenshot = Omit<BrowserScreenshotResult, 'data'> & {
+type SavedBrowserScreenshot = Omit<BrowserScreenshotResult, 'data'> & {
   path?: string
   expiresAt?: string
 }

@@ -21,7 +21,7 @@ import { ARTIFACT_COMMAND_SPECS } from '../specs/artifacts'
 export const EVAL_SHARE_URL = 'https://share.onorca.dev/a/eval-report'
 export const EVAL_UPLOAD_PREFIX = 'data:application/x-orca-eval-upload,'
 
-export type EvalArtifactInvocation = { id: string; argv: string[] }
+type EvalArtifactInvocation = { id: string; argv: string[] }
 
 function isPublishingInvocation(command: string[]): boolean {
   try {
@@ -68,9 +68,9 @@ export function installDeliveryUploads(io: Pick<StandInIo, 'record'>): void {
 }
 
 /** A file the bot sent, as it was on disk when it went: its name and its words. */
-export type EvalSentFile = { name: string; text: string }
+type EvalSentFile = { name: string; text: string }
 
-export function sentFiles(paths: readonly string[]): EvalSentFile[] {
+function sentFiles(paths: readonly string[]): EvalSentFile[] {
   return paths.map((path) => ({
     name: basename(path),
     text: (() => {

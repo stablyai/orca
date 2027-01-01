@@ -5,6 +5,7 @@ import {
   salvagedOptional,
   salvagingArray
 } from '../../../../src/shared/validation/zod-salvage'
+import { prMergeMethodSettings } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
 import {
   detailCheckListSchema,
   detailCommentListSchema,
@@ -124,7 +125,8 @@ export const taskProjectRowDetailSchema = z.union([
       item: salvagedOptional(
         'item',
         z.looseObject({
-          labels: salvagedOptional('labels', salvagingArray(z.string()))
+          labels: salvagedOptional('labels', salvagingArray(z.string())),
+          mergeMethodSettings: prMergeMethodSettings('mergeMethodSettings')
         })
       ),
       assignees: salvagedOptional('assignees', salvagingArray(z.string())),

@@ -230,7 +230,9 @@
         "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
         "setAsideUnanswered": "Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Close Orca anywhere else it’s connected to {{distro}}, then try again. If this keeps happening, run `wsl --shutdown` in Windows and connect again. That also stops every other distro and Docker Desktop.",
         "setAsideMoveFailed": "Orca couldn’t check {{distro}}: the old files couldn’t be moved. Nothing was changed. Make sure its disk isn’t full or read-only, then try again.",
-        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again."
+        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again.",
+        "unrecordedServer": "Another Orca server is running in {{distro}}, and Orca can’t confirm it’s safe to use. If Orca is connected to {{distro}} from somewhere else, close it there and try again. If that doesn’t help, save your work in {{distro}}, run `{{command}}` in PowerShell, then try again. This ends everything running in {{distro}}.",
+        "unrecordedServerBusy": "The Orca server in {{distro}} was changing while Orca tried to connect. Wait a moment, then try again."
       },
       "setAside": {
         "button": "Set aside old server files…",
@@ -5291,8 +5293,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Workspace ports are unavailable for this execution host.",
-        "managementUnsupported": "The connected runtime does not support workspace port management yet."
+        "targetUnavailable": "Workspace ports are unavailable for this execution host."
       }
     },
     "hooks": {
@@ -12352,12 +12353,6 @@
           "ed3e3f069d": "This removes the saved server from Orca. It does not change the default host for new projects.",
           "d25f0688b1": "Remove",
           "4b5c6d7e8f": "No capabilities reported",
-          "hostModelCapabilityUnknown": "Host model support: checking server capabilities",
-          "hostModelCapabilitySupported": "Host model support: ready",
-          "hostModelCapabilityMissing": "Host model support: update server for {{value0}}",
-          "hostModelCapabilityProjectSetup": "project setup",
-          "hostModelCapabilityTaskSourceContext": "task source context",
-          "hostModelCapabilityWorkspaceRunContext": "workspace run context",
           "serverConnected": "Connected",
           "serverWorkspaceWindowClosed": "Workspace window closed",
           "serverRuntimeUnavailable": "Orca unavailable",
@@ -14763,7 +14758,6 @@
             "0acdc17891": "Default terminal font family for new panes and live updates.",
             "33031c1465": "text size",
             "0fe0073f0c": "Default terminal font size for new panes and live updates.",
-            "ask_before_closing_running_terminals_description": "Confirm before closing a terminal with an active command or agent.",
             "scrollSpeed": {
               "description": "Adjust normal, fast and full-screen terminal scrolling.",
               "dd481aaad2": "Scroll speed"
@@ -14780,11 +14774,6 @@
             "wheel": "wheel",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "confirm",
-            "close_terminal": "close",
-            "running": "running",
-            "command": "command",
-            "agent": "agent",
             "process": "process",
             "prompt": "prompt",
             "stop": "stop",
@@ -17171,7 +17160,8 @@
           "uncompared": "Orca couldn’t compare this version with the one you approved. Check what it can access before you update.",
           "newInVersion": "New in this version:",
           "titleMany": "Review {{value0}} updates",
-          "history": "See its changes on {{value0}}"
+          "history": "See its changes on {{value0}}",
+          "chatApp": "Asks for nothing new. Orca asks before every update of a plugin that connects a chat app."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "its publisher",
@@ -17194,7 +17184,8 @@
           "failed": "Couldn’t update {{value0}}",
           "morePlugins": "and {{value0}} more plugins",
           "uncompared": "Orca couldn’t compare it with the version you approved.",
-          "held": "{{value0}} changed after you reviewed it, so it waits for your review in Settings → Plugins."
+          "held": "{{value0}} changed after you reviewed it, so it waits for your review in Settings → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} needs your approval"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Make sure you trust this folder",
@@ -20995,6 +20986,7 @@
           "stagedDiff": "{{name}} (staged diff)",
           "branchDiff": "{{name}} (branch diff)",
           "commitDiff": "{{name}} (commit diff)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (preview)",
           "allChanges": "All Changes",
@@ -22261,10 +22253,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Manage agents",
           "986f946354": "Blank Terminal",
           "579c768bde": "No agents match your search.",
-          "48c6a5a9b4": "Search agents...",
           "9c6b59fe58": "Set as default",
           "1b0d6965fa": "Current default"
         },
@@ -22594,7 +22584,6 @@
         "selectedProjectCount_other": "{{count}} selected projects",
         "currentAccount": "Current account",
         "statusCheckingCapabilities": "checking server capabilities",
-        "statusServerUpdateForTaskSources": "server update needed for task sources",
         "statusProviderAuthNeeded": "provider auth needed",
         "statusSourceToolUnavailable": "source tool unavailable",
         "statusProviderUnsupported": "provider unsupported on this host",
@@ -23243,6 +23232,7 @@
         "close": "Close",
         "listLabel": "Agents",
         "untitled": "Untitled agent",
+        "dismiss": "Dismiss",
         "dismissAll": "Dismiss all",
         "retry": "Retry",
         "stateStopped": "Stopped",
@@ -23370,8 +23360,7 @@
       },
       "errors": {
         "hostChangedInFlight": "The host changed while {{method}} was in flight; refresh to see whether it ran.",
-        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues.",
-        "remoteDownloadUpdateRequired": "Remote file download requires a newer Orca server. Update the headless server and try again."
+        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} more",
@@ -23905,6 +23894,7 @@
         "automaticSwitchMoved": "Moved to {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} is signed out. Switched to {{to}}",
         "contextCleared": "Context cleared",
+        "hook": "Hook: {{reason}}",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
         "details": "Details",
@@ -23953,6 +23943,10 @@
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, requests to run outside it are approved automatically. To work without the sandbox, start a new chat.",
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
+        "modelRequiresCliVersion": "{{model}} requires {{cli}} {{minVersion}} or later.",
+        "modelRequiresNewerCli": "{{model}} requires a newer {{cli}}.",
+        "cliUpdatedSendAgain": "{{cli}} updated. Send again.",
+        "cliUpdatedNewChat": "{{cli}} updated. Start a new chat to use the new version.",
         "harnessSwitched": "Switched from {{from}} to {{to}}",
         "changedFromCli": "Changed from the command line · {{when}}",
         "changedInChat": "Changed in this chat · {{when}}",
@@ -23977,6 +23971,7 @@
         "exitPlanMode": "Exit plan mode",
         "sendShortcutHint": "{{shortcut}} to send",
         "alternateSteerHint": "{{shortcut}} to steer",
+        "escapeAgainToStop": "Press Esc again to stop",
         "alternateInterruptHint": "{{shortcut}} to interrupt & send",
         "previewQueue": "Queue",
         "previewSteer": "Steer",
@@ -26375,7 +26370,6 @@
       "handOffToAnotherAgent": "Hand Off to Agent",
       "untitledSession": "Current session",
       "agent": "Agent",
-      "selectAgent": "Select an Agent",
       "detectingAgents": "Detecting Agents on this workspace host…",
       "detectionFailed": "Could not detect Agents on this workspace host.",
       "noAgents": "No enabled agents were detected on this workspace host.",
@@ -26525,6 +26519,15 @@
         "sendShortcutCopy": "Choose {{shortcut}} or {{shiftShortcut}} to add new lines with Enter.",
         "sendShortcutSearchNewLine": "new line",
         "sendShortcutSearchShortcut": "keyboard shortcut",
+        "escapeToStopTitle": "Stop with Esc",
+        "escapeToStopCopy": "How many times to press Esc in the message box to stop the agent. The Stop button always takes one click.",
+        "escapeToStopOptionStop": "Press once",
+        "escapeToStopOptionConfirm": "Press twice",
+        "escapeToStopOptionIgnore": "Do nothing",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "stop",
+        "escapeToStopSearchTwice": "press twice",
+        "escapeToStopSearchNothing": "do nothing",
         "followUpBehaviorCopy": "Hold messages and images until the turn ends. Cmd/Ctrl+Enter reverses this for one message. With an empty box, it sends the first queued message now.",
         "behaviorTitle": "Behavior",
         "resumeSearchUpdate": "update",
@@ -27295,10 +27298,6 @@
       "runChatUnavailable": "Run chat is unavailable. Showing its workspace; any saved output remains in Run Details.",
       "runTerminalUnavailable": "Run terminal is unavailable."
     },
-    "agentCombobox": {
-      "clearSelection": "Clear agent selection",
-      "startInTerminal": "Start {{value0}} in a terminal"
-    },
     "newWorkspace": {
       "agentOptional": "Agent [Optional]",
       "createDescription": "Choose the project and workspace name. Select an agent if you want to start one.",
@@ -27566,6 +27565,7 @@
       "fileOwnerResolveFailed": "Failed to resolve file owner."
     },
     "agentNotes": {
+      "customCliUnavailable": "Your notes are still editable. Choose a built-in agent if available.",
       "targetSelected": "selected",
       "targetActive": "active",
       "empty": "No notes to send.",
@@ -27735,6 +27735,10 @@
         "close": "Close",
         "closeAgent": "Close agent"
       }
+    },
+    "paneHeader": {
+      "split": "Split",
+      "buttons": "Header buttons"
     }
   },
   "dashboardPopout": {
@@ -29327,6 +29331,9 @@
       "moreActions": "More actions",
       "moreActionsFor": "More actions for {{label}}",
       "remove": "Remove…"
+    },
+    "usage": {
+      "otherAccount": "Other account"
     },
     "usageRead": {
       "updatesOnRun": "Updates the next time {{agent}} runs.",
@@ -31151,7 +31158,8 @@
     "compat": {
       "compatible": "Runtime client and server are compatible.",
       "clientTooOld": "This Orca client is too old for the selected server. Update Orca on this machine. Client protocol {{clientProtocol}}, server requires client protocol {{requiredProtocol}}.",
-      "serverTooOld": "This app needs a newer Orca on {{host}}. On that computer, open orca.dev/download and install Orca over the old version. Until then, anything running there keeps running."
+      "serverTooOld": "This app needs Orca {{version}} or newer on {{host}}. On that computer, open orca.dev/download, install Orca over the old version and restart it. Until then, anything running there keeps running.",
+      "serverTooOldOpenUpdates": "This app needs Orca {{version}} or newer on {{host}}. Open Updates in the status bar to update it or see how. Until then, anything running there keeps running."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Invalid pairing code. Expected an orca://pair?... URL or bare pairing payload.",
@@ -31413,7 +31421,11 @@
     "bots": "Bots",
     "models": "Models",
     "searchBotsAndModels": "Search bots and models",
-    "countMore": "{{count}} more"
+    "countMore": "{{count}} more",
+    "showFewer": "Show fewer",
+    "jumpTo": "Jump to",
+    "runsOn": "Runs on",
+    "botOwnSettings": "Model and reasoning are set in each bot’s settings."
   },
   "automations": {
     "botPaused": "{{bot}} is paused",
@@ -31701,8 +31713,7 @@
         "jobProjectNotFound": "Could not find this job's GitLab project.",
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
-        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
-        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Orca server. Update the server and try again."
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again."
       }
     },
     "startPoint": {
@@ -35557,6 +35568,14 @@
       "sessionRefused": "\"{{automation}}\" couldn't start.",
       "askedYou": "{{bot}} asked you",
       "accessAsked": "{{person}} asked to use {{bot}}",
+      "answerNotSent": "{{bot}}'s answer didn't reach {{app}}",
+      "answerRefused": "{{app}} refused it. The answer is in Orca.",
+      "answerLate": "{{app}} is not taking it yet. Orca keeps trying for a day.",
+      "answerTooOld": "{{app}} did not take it within a day. The answer is in Orca.",
+      "answerMayMiss": "Part of {{bot}}'s answer may be missing in {{app}}",
+      "answerUnsure": "{{app}} did not confirm this part:",
+      "chatClosed": "Somebody joined it, so the bot no longer reads or writes there. To go on together, make a new group with the bot.",
+      "chatStopped": "{{bot}} stopped in a direct chat in {{app}}",
       "webhookNeedsLook": "{{bot}}'s webhook needs a look",
       "webhookRefusals": "\"{{automation}}\" refused {{refused}} calls in the last 10 minutes. If you don't expect them, pause it.",
       "webhookHourlyCap": "\"{{automation}}\" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it."
@@ -35897,8 +35916,19 @@
       "removeNote": "Its login is deleted, and nobody can ask {{name}} there any more. The plugin stays installed.",
       "removeConfirm": "Remove",
       "removeFailed": "Could not remove {{app}}.",
+      "unreachable": "Can’t connect to {{app}} right now. Orca keeps trying.",
       "through": "Through the plugin {{plugin}}",
-      "removeAction": "Remove {{app}}…"
+      "removeAction": "Remove {{app}}…",
+      "notRunning": "The plugin {{plugin}} isn’t running.",
+      "loginRejected": "{{service}} didn’t accept that login.",
+      "otherAccount": "That login belongs to another account.",
+      "signedOut": "{{app}} signed {{name}} out. Reconnect to continue.",
+      "blocked": "{{app}} doesn’t let {{name}} in.",
+      "loginLost": "Its saved login is gone. Reconnect to continue.",
+      "credentialsUnreadable": "Couldn’t read the saved logins of plugins’ chat apps on {{host}}. They may have been saved by another copy of Orca. If you set it up again, all of them have to be entered again, for every agent on this computer.",
+      "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.",
+      "says": "{{app}} says: {{text}}",
+      "codeExpired": "Code expired."
     },
     "lark": {
       "setup": {

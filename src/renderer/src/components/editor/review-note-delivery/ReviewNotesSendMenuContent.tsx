@@ -16,7 +16,8 @@ import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messagin
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import {
   deriveNotesSendAgentTargets,
-  type NotesSendAgentTarget
+  type NotesSendAgentTarget,
+  type PromptForAgent
 } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 import { agentKindForAgentType } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -44,9 +45,10 @@ export function ReviewNotesSendMenuContent({
   worktreeId,
   groupId,
   prompt,
+  promptForAgent,
   placement,
   promptDelivery = 'submit-after-ready',
-  launchSource = 'notes_send',
+  launchSource: source,
   canSendPrompt,
   onPromptDelivered,
   onPromptHandedOff,
@@ -56,6 +58,7 @@ export function ReviewNotesSendMenuContent({
   worktreeId: string
   groupId: string
   prompt: string
+  promptForAgent?: PromptForAgent
   /** The other workspace showing these notes, whose agents get their own spelling of the paths. */
   placement?: { workspaceId: string; prompt: string } | null
   /** 'add-to-chat' puts the prompt where the picked or new agent takes input, never sending it. */
@@ -69,6 +72,7 @@ export function ReviewNotesSendMenuContent({
   onUnconfirmed?: (toastId?: string | number) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const launchSource = source ?? 'notes_send'
   const memberReason = useWorkspaceMemberReason(worktreeId)
   const hasPrompt = prompt.trim().length > 0
 
@@ -212,8 +216,12 @@ export function ReviewNotesSendMenuContent({
         workspaceId={worktreeId}
         prompt={prompt}
         now={now}
-        onSend={sendToAgentTarget}
-        onSendCrossWindow={sendToCrossWindowAgentTarget}
+        onSend={(target, workspaceId) =>
+          sendToAgentTarget(target, workspaceId, promptForAgent?.(target) ?? prompt)
+        }
+        onSendCrossWindow={(target, workspaceId) =>
+          sendToCrossWindowAgentTarget(target, workspaceId, promptForAgent?.(target) ?? prompt)
+        }
       />
       {memberReason ? null : (
         <>
@@ -228,6 +236,7 @@ export function ReviewNotesSendMenuContent({
             prompt={prompt}
             promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
             launchSource={launchSource}
+            sendingReviewNotes={mode === 'send' && source === 'notes_send' && !!onPromptHandedOff}
             canSendPrompt={canSendPrompt}
             onPromptDelivered={onPromptDelivered}
             onPromptDeliveryUnconfirmed={onUnconfirmed}

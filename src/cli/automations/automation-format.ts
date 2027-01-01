@@ -72,6 +72,10 @@ function formatBotAgent(target: NonNullable<Automation['bot']>): string {
   return `agent: ${[setup.agent, ...choices].join(' · ')} (own)`
 }
 
+function formatNextRun(automation: Automation): string {
+  return automation.enabled ? new Date(automation.nextRunAt).toISOString() : 'none'
+}
+
 // An event-only automation keeps a schedule no Orca reaches; show what starts it instead.
 function formatWhen(automation: Automation): string {
   const events = (automation.on ?? []).map(describeAutomationEventTrigger)
@@ -81,7 +85,7 @@ function formatWhen(automation: Automation): string {
   if (!hasAutomationSchedule(automation)) {
     return events.length > 0 ? `runs on events: ${events.join('; ')}` : 'never runs'
   }
-  const schedule = `${formatAutomationSchedule(automation.rrule)}  next: ${new Date(automation.nextRunAt).toISOString()}`
+  const schedule = `${formatAutomationSchedule(automation.rrule)}  next: ${formatNextRun(automation)}`
   return events.length > 0 ? `${schedule}  also on ${events.length} event(s)` : schedule
 }
 
@@ -189,9 +193,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
           )})`
         : 'none'
     }`,
-    ...(hasAutomationSchedule(automation)
-      ? [`nextRunAt: ${new Date(automation.nextRunAt).toISOString()}`]
-      : []),
+    ...(hasAutomationSchedule(automation) ? [`nextRunAt: ${formatNextRun(automation)}`] : []),
     ...projectLines,
     `workspaceMode: ${automation.workspaceMode}`,
     // The saved choice only: what an unset choice does depends on the host's Orca version.

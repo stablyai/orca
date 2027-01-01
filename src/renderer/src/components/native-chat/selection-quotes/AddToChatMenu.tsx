@@ -4,6 +4,7 @@ import {
   hiddenCharacterRemovalNotice,
   stripHiddenPromptCharacters
 } from '../../../../../shared/text/prompt-hidden-characters'
+import { useAppStore } from '@/store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -15,11 +16,17 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { ReviewNotesSendMenuContent } from '@/components/editor/review-note-delivery/ReviewNotesSendMenuContent'
+import { resolveMovedAgentPath } from '@/components/editor/review-note-delivery/notes-agent-checkout'
 import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/annotate/delivery/prevent-agent-send-target-outside-dismiss'
 import { setPointMenu, type OpenPointMenu, type AddToChatSource } from './add-to-chat-point-menu'
 
 /** The notes target list, adding the quote unsent to the chat or new agent the user picks. */
-function AddToChatTargets({ worktreeId, quote, launchSource }: AddToChatSource): React.JSX.Element {
+function AddToChatTargets({
+  worktreeId,
+  quote,
+  file,
+  launchSource
+}: AddToChatSource): React.JSX.Element {
   // A new agent opens where a new tab from this workspace would.
   const groupId = useAppStoreFields(
     ['activeGroupIdByWorktree', 'groupsByWorktree'],
@@ -41,6 +48,13 @@ function AddToChatTargets({ worktreeId, quote, launchSource }: AddToChatSource):
         worktreeId={worktreeId}
         groupId={groupId}
         prompt={text}
+        promptForAgent={(agent) => {
+          if (!file) {
+            return null
+          }
+          const toPath = resolveMovedAgentPath(useAppStore.getState(), worktreeId, agent)
+          return toPath && stripHiddenPromptCharacters(file.quoteAs(toPath(file.path))).text
+        }}
         mode="add-to-chat"
         launchSource={launchSource}
       />

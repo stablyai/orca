@@ -22,6 +22,7 @@ import { installBackendPowerSignals } from './backend-power-signals'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
 import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
 import type { BackendTelemetryHost } from './backend-telemetry-host'
+import { installBackendTeamRulesFeed } from './backend-team-rules-feed'
 import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 import { registerBackendTerminalServiceIpcHandlers } from './backend-terminal-service-ipc-registration'
 import { installBackendWindowBroadcast } from './backend-window-broadcast'
@@ -85,9 +86,10 @@ export async function registerBackendIpcRows(
     callHost
   }
 
+  registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
   registerCleanup(installBackendPowerSignals(ipcOptions))
-  registerCleanup(installBackendWslReask(ipcOptions))
+  registerCleanup(installBackendWslReask({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendLocalToolsIpcHandlers(ipcOptions))
   registerBackendCoreIpcHandlers({
     ...ipcOptions,

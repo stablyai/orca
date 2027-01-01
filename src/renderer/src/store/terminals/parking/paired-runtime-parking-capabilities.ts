@@ -5,6 +5,7 @@ import {
   lastVerifiedRuntimeStatus,
   type RuntimeHostStatusSnapshot
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { setsEqual } from '#shared/collections/sets-equal'
 
 type PairedRuntimeParkingCapability = { capabilities?: readonly string[] }
 
@@ -25,18 +26,6 @@ type PairedRuntimeParkingCapabilityStatuses = ReadonlyMap<
 type PairedRuntimeParkingEnvironmentIdsCache = {
   statuses: PairedRuntimeParkingCapabilityStatuses
   environmentIds: ReadonlySet<string>
-}
-
-function haveSameEnvironmentIds(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
-  if (left.size !== right.size) {
-    return false
-  }
-  for (const environmentId of left) {
-    if (!right.has(environmentId)) {
-      return false
-    }
-  }
-  return true
 }
 
 export function runtimeEnvironmentSupportsTerminalParking(
@@ -74,9 +63,7 @@ export function createPairedRuntimeParkingEnvironmentIdsSelector() {
       }
     }
     const environmentIds =
-      cached && haveSameEnvironmentIds(cached.environmentIds, capable)
-        ? cached.environmentIds
-        : capable
+      cached && setsEqual(cached.environmentIds, capable) ? cached.environmentIds : capable
     cache = { statuses, environmentIds }
     return environmentIds
   }

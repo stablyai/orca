@@ -6,6 +6,7 @@ import type { editor as monacoEditor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -314,10 +315,10 @@ export function useCombinedDiffSectionSave({
     if (!isVisible) {
       return
     }
+    // A save still under way can write text that was undone since, so its section counts as unsaved.
+    const isUnsaved = (s: DiffSection): boolean =>
+      s.dirty || sectionSaveChainsRef.current.has(s.key)
     const saveSections = async (paths: ReadonlySet<string>): Promise<void> => {
-      // A save still under way can write text that was undone since, so its section counts as unsaved.
-      const isUnsaved = (s: DiffSection): boolean =>
-        s.dirty || sectionSaveChainsRef.current.has(s.key)
       const unsaved = sectionsRef.current.filter((s) => paths.has(s.path) && isUnsaved(s))
       for (const { key } of unsaved) {
         const index = sectionsRef.current.findIndex((s) => s.key === key && isUnsaved(s))
@@ -327,9 +328,21 @@ export function useCombinedDiffSectionSave({
         }
       }
     }
+    // Why: Revert Block leaves the focus outside the file, so the save shortcut reaches the tab instead of a section.
+    const saveOnShortcut = (event: Event): void => {
+      if (event instanceof CustomEvent && event.detail?.fileId === file.id) {
+        for (const [index, section] of sectionsRef.current.entries()) {
+          if (isUnsaved(section)) {
+            void saveSection(index)
+          }
+        }
+      }
+    }
     shownCombinedDiffSaves.set(saveSections, file)
+    window.addEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveOnShortcut)
     return () => {
       shownCombinedDiffSaves.delete(saveSections)
+      window.removeEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveOnShortcut)
     }
   }, [file, isVisible, saveSection, sectionsRef])
 

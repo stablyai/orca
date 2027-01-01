@@ -3975,8 +3975,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。",
-        "managementUnsupported": "接続されているランタイムは、ワークスペースのポート管理にまだ対応していません。"
+        "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。"
       }
     },
     "hooks": {
@@ -8986,7 +8985,7 @@
                 "unverified": "古いホストランタイムでは、ターミナルの終了を確認できませんでした。ワークスペースは開いたままです。ホストを更新してから、もう一度お試しください。"
               },
               "output": {
-                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクの空き容量を確認してから、もう一度お試しください。"
+                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクに空き容量があること、Orca がデータフォルダーにアクセスできることを確認してから、もう一度お試しください。"
               },
               "twin": {
                 "unattributed": "Orca は、どのホストがこのワークスペースのターミナルを実行しているかを認識できなかったため、ワークスペースは開いたままになりました。ホストを再接続して、再試行してください。"
@@ -10999,12 +10998,6 @@
           "ed3e3f069d": "保存済みサーバーを Orca から削除します。新規プロジェクトの既定ホストは変わりません。",
           "d25f0688b1": "削除",
           "4b5c6d7e8f": "報告された機能はありません",
-          "hostModelCapabilityUnknown": "ホストモデル対応: サーバー機能を確認中",
-          "hostModelCapabilitySupported": "ホストモデル対応: 準備完了",
-          "hostModelCapabilityMissing": "ホストモデル対応: {{value0}} にはサーバーの更新が必要です",
-          "hostModelCapabilityProjectSetup": "プロジェクト設定",
-          "hostModelCapabilityTaskSourceContext": "タスクソースコンテキスト",
-          "hostModelCapabilityWorkspaceRunContext": "ワークスペース実行コンテキスト",
           "serverConnected": "接続済み",
           "serverChecking": "確認中…",
           "serverDisconnected": "切断済み",
@@ -13410,7 +13403,6 @@
             "0acdc17891": "新規ペインとライブアップデート用のデフォルトのターミナルフォントファミリー。",
             "33031c1465": "文字サイズ",
             "0fe0073f0c": "新規ペインとライブアップデートのデフォルトのターミナルフォントサイズ。",
-            "ask_before_closing_running_terminals_description": "コマンドや Agent が動作中のターミナルを閉じる前に確認します。",
             "scrollSpeed": {
               "description": "通常、高速、全画面のターミナルスクロールを調整します。",
               "dd481aaad2": "スクロール速度"
@@ -13427,11 +13419,6 @@
             "wheel": "ホイール",
             "trackpad": "トラックパッド",
             "tui": "TUI",
-            "a0c44061ee": "確認",
-            "close_terminal": "閉じる",
-            "running": "実行中",
-            "command": "コマンド",
-            "agent": "Agent",
             "process": "プロセス",
             "prompt": "プロンプト",
             "stop": "停止",
@@ -15824,7 +15811,8 @@
           "uncompared": "Orca はこのバージョンを承認済みのバージョンと比較できませんでした。更新する前にアクセス内容を確認してください。",
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
-          "history": "{{value0}} で変更を見る"
+          "history": "{{value0}} で変更を見る",
+          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が確認します。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",
@@ -15860,7 +15848,8 @@
           "failed": "{{value0}} を更新できませんでした",
           "morePlugins": "ほか {{value0}} 件のプラグイン",
           "uncompared": "Orca は承認済みのバージョンと比較できませんでした。",
-          "held": "{{value0}} は確認後に変更されたため、設定 → プラグイン で確認を待っています。"
+          "held": "{{value0}} は確認後に変更されたため、設定 → プラグイン で確認を待っています。",
+          "chatAppTitle": "{{value0}} {{value1}} には承認が必要です"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "このフォルダーを信頼できることを確認してください",
@@ -20928,10 +20917,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Agent の管理",
           "986f946354": "ブランクターミナル",
           "579c768bde": "検索に一致する Agent はありません。",
-          "48c6a5a9b4": "Agent を検索…",
           "9c6b59fe58": "デフォルトとして設定",
           "1b0d6965fa": "現在のデフォルト"
         },
@@ -21261,7 +21248,6 @@
         "selectedProjectCount_other": "選択したプロジェクト {{count}} 件",
         "currentAccount": "現在のアカウント",
         "statusCheckingCapabilities": "サーバーの機能を確認中",
-        "statusServerUpdateForTaskSources": "タスクソースの利用にはサーバーの更新が必要",
         "statusProviderAuthNeeded": "プロバイダー認証が必要",
         "statusSourceToolUnavailable": "ソースツールが利用不可",
         "statusProviderUnsupported": "このホストではプロバイダー未対応",
@@ -21905,6 +21891,7 @@
         "close": "閉じる",
         "listLabel": "Agent",
         "untitled": "無題の Agent",
+        "dismiss": "非表示",
         "dismissAll": "すべて非表示",
         "retry": "再試行",
         "stateStopped": "停止",
@@ -22051,8 +22038,7 @@
       },
       "errors": {
         "hostChangedInFlight": "{{method}} の実行中にホストが変更されました。実行されたか確認するため更新してください。",
-        "linearFilterUpdateRequired": "Linear Issue を絞り込むには、このリモートランタイムを更新する必要があります。",
-        "remoteDownloadUpdateRequired": "リモートファイルのダウンロードには新しいバージョンの Orca サーバーが必要です。ヘッドレスサーバーを更新して再試行してください。"
+        "linearFilterUpdateRequired": "Linear Issue を絞り込むには、このリモートランタイムを更新する必要があります。"
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} 他 {{count}} 件",
@@ -22540,6 +22526,7 @@
         "send": "送信",
         "sendShortcutHint": "{{shortcut}} で送信",
         "alternateSteerHint": "{{shortcut}} で今すぐ送信",
+        "escapeAgainToStop": "もう一度 Esc を押すと停止します",
         "alternateInterruptHint": "{{shortcut}} で中断して送信",
         "previewQueue": "キューに入れる",
         "previewSteer": "今すぐ送信",
@@ -23092,6 +23079,7 @@
       },
       "notices": {
         "contextCleared": "コンテキストをクリアしました",
+        "hook": "フック: {{reason}}",
         "compaction": "コンテキストを圧縮しました",
         "configurationWarning": "{{agent}} の設定に関する警告。詳細を表示。",
         "deprecationNotice": "{{agent}} からの非推奨のお知らせ。詳細を表示。",
@@ -23157,7 +23145,11 @@
         "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
         "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
         "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
-        "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。"
+        "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。",
+        "modelRequiresCliVersion": "{{model}} には {{cli}} {{minVersion}} 以降が必要です。",
+        "modelRequiresNewerCli": "{{model}} には新しい {{cli}} が必要です。",
+        "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
+        "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使うには新規チャットを開始してください。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} バイト",
@@ -25041,7 +25033,6 @@
       "handOffToAnotherAgent": "Agent に引き継ぐ",
       "untitledSession": "現在のセッション",
       "agent": "Agent",
-      "selectAgent": "Agent を選択",
       "detectingAgents": "このワークスペースホストで Agent を検出中…",
       "detectionFailed": "このワークスペースホストで Agent を検出できませんでした。",
       "noAgents": "このワークスペースホストでは有効な Agent が検出されませんでした。",
@@ -25190,6 +25181,15 @@
         "sendShortcutCopy": "{{shortcut}} か {{shiftShortcut}} を選ぶと、Enter で改行できます。",
         "sendShortcutSearchNewLine": "改行",
         "sendShortcutSearchShortcut": "キーボードショートカット",
+        "escapeToStopTitle": "Esc で停止",
+        "escapeToStopCopy": "メッセージ欄で Esc を何回押すと Agent を停止するかを選びます。停止ボタンは常に 1 回のクリックで停止します。",
+        "escapeToStopOptionStop": "1 回押す",
+        "escapeToStopOptionConfirm": "2 回押す",
+        "escapeToStopOptionIgnore": "何もしない",
+        "escapeToStopSearchEscape": "エスケープ",
+        "escapeToStopSearchStop": "停止",
+        "escapeToStopSearchTwice": "2 回押す",
+        "escapeToStopSearchNothing": "何もしない",
         "followUpBehaviorCopy": "ターンの終了までメッセージと画像を待機させます。Cmd/Ctrl+Enter で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
         "inlineVisualsTitle": "インライン表示",
         "inlineVisualsCopy": "新規チャットで、Agent がグラフ、図、モックアップを含められるようにします。",
@@ -25972,10 +25972,6 @@
       "generating": "タイトルを生成しています。クリックして停止します。",
       "failed": "説明から概要を生成できませんでした。"
     },
-    "agentCombobox": {
-      "clearSelection": "Agent の選択をクリア",
-      "startInTerminal": "ターミナルで {{value0}} を開始します"
-    },
     "newWorkspace": {
       "agentOptional": "Agent [任意]",
       "createDescription": "プロジェクトとワークスペース名を選択します。開始する場合は Agent を選択してください。",
@@ -26255,6 +26251,7 @@
       "redoDeleteKeptChanges": "元に戻して復元した後に「{{name}}」が変更されたため、やり直しでも保持されました。"
     },
     "agentNotes": {
+      "customCliUnavailable": "メモは引き続き編集できます。可能であれば組み込みの Agent を選択してください。",
       "targetSelected": "選択中",
       "targetActive": "アクティブな",
       "empty": "送信するメモはありません。",
@@ -26412,6 +26409,10 @@
         "close": "閉じる",
         "closeAgent": "Agent を閉じる"
       }
+    },
+    "paneHeader": {
+      "split": "分割",
+      "buttons": "ヘッダーのボタン"
     }
   },
   "dashboardPopout": {
@@ -29054,6 +29055,9 @@
     },
     "switchSessions": {
       "notChecked": "実行中の {{agent}} セッションを確認できませんでした。まだ実行中のセッションは、再起動するまで以前のアカウントのままになります。"
+    },
+    "usage": {
+      "otherAccount": "別のアカウント"
     }
   },
   "osDocumentOpen": {
@@ -30669,7 +30673,8 @@
     "compat": {
       "compatible": "ランタイムのクライアントとサーバーは互換性があります。",
       "clientTooOld": "この Orca クライアントは古すぎるため、選択したサーバーに接続できません。このマシンの Orca を更新してください。クライアントのプロトコルは {{clientProtocol}}、サーバーが要求するクライアントのプロトコルは {{requiredProtocol}} です。",
-      "serverTooOld": "このアプリには、{{host}} に新しいバージョンの Orca が必要です。そのコンピューターで orca.dev/download を開き、古いバージョンに上書きして Orca をインストールしてください。それまで、そこで実行中のものはそのまま動き続けます。"
+      "serverTooOld": "このアプリには、{{host}} に Orca {{version}} 以降が必要です。そのコンピューターで orca.dev/download を開き、古いバージョンに上書きして Orca をインストールし、再起動してください。それまで、そこで実行中のものはそのまま動き続けます。",
+      "serverTooOldOpenUpdates": "このアプリには、{{host}} に Orca {{version}} 以降が必要です。ステータスバーの「アップデート」を開くと、更新するか、更新方法を確認できます。それまで、そこで実行中のものはそのまま動き続けます。"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "ペアリングコードが無効です。orca://pair?... 形式の URL または生のペアリングデータが必要です。",
@@ -30931,7 +30936,11 @@
     "bots": "ボット",
     "models": "モデル",
     "searchBotsAndModels": "ボットとモデルを検索",
-    "countMore": "ほか {{count}} 件"
+    "countMore": "ほか {{count}} 件",
+    "showFewer": "表示数を減らす",
+    "jumpTo": "移動先",
+    "runsOn": "実行に使用",
+    "botOwnSettings": "モデルと推論は各ボットの設定で指定します。"
   },
   "wslMove": {
     "entry": {
@@ -31642,8 +31651,7 @@
         "jobProjectNotFound": "このジョブの GitLab プロジェクトが見つかりませんでした。",
         "jobLogFailed": "ジョブログを読み込めませんでした: {{detail}}",
         "issueSearchUpdateRequired": "Issue を検索するには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
-        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
-        "readyForReviewUpdateRequired": "MR をレビュー準備完了にするには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
+        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
       }
     },
     "startPoint": {
@@ -35617,6 +35625,14 @@
       "sessionRefused": "「{{automation}}」を開始できませんでした。",
       "askedYou": "{{bot}} から質問があります",
       "accessAsked": "{{person}} が {{bot}} の利用をリクエストしました",
+      "answerNotSent": "{{bot}} の回答が {{app}} に届きませんでした",
+      "answerRefused": "{{app}} に拒否されました。回答は Orca にあります。",
+      "answerLate": "{{app}} がまだ受け付けていません。Orca は 1 日の間、送信を試み続けます。",
+      "answerTooOld": "{{app}} が 1 日以内に受け付けませんでした。回答は Orca にあります。",
+      "answerMayMiss": "{{app}} で {{bot}} の回答の一部が欠けている可能性があります",
+      "answerUnsure": "{{app}} が次の部分の受信を確認しませんでした:",
+      "chatClosed": "ほかの人が参加したため、ボットはそこでの読み書きをやめました。一緒に続けるには、ボットを入れた新しいグループを作成してください。",
+      "chatStopped": "{{bot}} は {{app}} のダイレクトチャットで停止しました",
       "webhookNeedsLook": "{{bot}} の Webhook を確認してください",
       "webhookRefusals": "「{{automation}}」は直近 10 分間に {{refused}} 件の呼び出しを拒否しました。想定外であれば一時停止してください。",
       "webhookHourlyCap": "「{{automation}}」は 1 時間あたり {{limit}} 回の実行上限に達しました。以降の呼び出しは待機します。止めるには一時停止してください。",
@@ -35940,8 +35956,19 @@
       "removeNote": "ログイン情報が削除され、そこからは誰も {{name}} に依頼できなくなります。プラグインはインストールされたままです。",
       "removeConfirm": "削除",
       "removeFailed": "{{app}} を削除できませんでした。",
+      "unreachable": "現在 {{app}} に接続できません。Orca は再試行を続けます。",
       "through": "プラグイン {{plugin}} 経由",
-      "removeAction": "{{app}} を削除…"
+      "removeAction": "{{app}} を削除…",
+      "notRunning": "プラグイン {{plugin}} は実行されていません。",
+      "loginRejected": "{{service}} がそのログイン情報を受け付けませんでした。",
+      "otherAccount": "そのログイン情報は別のアカウントのものです。",
+      "signedOut": "{{app}} が {{name}} をログアウトさせました。続けるには再接続してください。",
+      "blocked": "{{app}} が {{name}} のアクセスを許可していません。",
+      "loginLost": "保存されたログイン情報がありません。続けるには再接続してください。",
+      "credentialsUnreadable": "{{host}} に保存されたプラグインのチャットアプリのログイン情報を読み取れませんでした。別の Orca が保存した可能性があります。もう一度設定すると、このコンピューターのすべての Agent について、すべてのログイン情報を入力し直す必要があります。",
+      "howToAsk": "<code>{{handle}}</code> にダイレクトメッセージを送るか、グループでメンションしてください。メッセージに返信して続けられます。",
+      "says": "{{app}} からのメッセージ: {{text}}",
+      "codeExpired": "コードの有効期限が切れました。"
     },
     "lark": {
       "setup": {
@@ -36958,6 +36985,8 @@
     "usage": {
       "blockedUntilReset": "{{window}} の上限が {{duration}} 後にリセットされるまでブロック中",
       "blockedUntilResetUnknown": "{{window}} の上限がリセットされるまでブロック中",
+      "limitReached": "上限（{{limit}}）に到達 · {{usage}}",
+      "modelWeekly": "{{model}} 週間",
       "cursorModelsPool": "Cursor モデル"
     }
   },

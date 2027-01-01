@@ -2033,7 +2033,15 @@
     },
     "notices": {
       "accessAsked": "{{person}} asked to use {{bot}}",
+      "answerLate": "{{app}} is not taking it yet. Orca keeps trying for a day.",
+      "answerMayMiss": "Part of {{bot}}'s answer may be missing in {{app}}",
+      "answerNotSent": "{{bot}}'s answer didn't reach {{app}}",
+      "answerRefused": "{{app}} refused it. The answer is in Orca.",
+      "answerTooOld": "{{app}} did not take it within a day. The answer is in Orca.",
+      "answerUnsure": "{{app}} did not confirm this part:",
       "askedYou": "{{bot}} asked you",
+      "chatClosed": "Somebody joined it, so the bot no longer reads or writes there. To go on together, make a new group with the bot.",
+      "chatStopped": "{{bot}} stopped in a direct chat in {{app}}",
       "couldNotFinish": "{{bot}} couldn't finish",
       "folderMissing": "\"{{automation}}\" couldn't start because the bot's folder is missing.",
       "notDelivered": "\"{{automation}}\" couldn't deliver its result.",
@@ -2348,7 +2356,6 @@
         "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
         "projectUnresolved": "Could not resolve GitLab project for this repository",
         "rateLimited": "GitLab rate limit hit. Try again in a few minutes.",
-        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Orca server. Update the server and try again.",
         "readyTitleConflict": "Cannot update the title while marking a merge request ready",
         "unexpectedResponse": "Unexpected response from GitLab"
       },
@@ -3119,7 +3126,6 @@
       "visualImageNotAnImage": "Not an image file",
       "visualImageNotFound": "Image not found",
       "visualImageTooLarge": "Image too large",
-      "visualImageUnavailable": "Image unavailable",
       "workerDock": {
         "backgroundCommandCount_one": "{{count}} background command",
         "backgroundCommandCount_other": "{{count}} background commands",
@@ -4198,7 +4204,9 @@
         "setAsidePortOtherDistro": "A program in another WSL distro is using port {{port}}. Close it, then try again.",
         "setAsideServerRunning": "An Orca server is still running in {{distro}} (process {{pid}}). Close Orca anywhere else it’s connected to {{distro}}. If the server keeps running, stop it with `kill {{pid}}` in {{distro}}. That also ends its open terminals and agents. Then try again.",
         "setAsideUnanswered": "Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Close Orca anywhere else it’s connected to {{distro}}, then try again. If this keeps happening, run `wsl --shutdown` in Windows and connect again. That also stops every other distro and Docker Desktop.",
-        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again."
+        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again.",
+        "unrecordedServer": "Another Orca server is running in {{distro}}, and Orca can’t confirm it’s safe to use. If Orca is connected to {{distro}} from somewhere else, close it there and try again. If that doesn’t help, save your work in {{distro}}, run `{{command}}` in PowerShell, then try again. This ends everything running in {{distro}}.",
+        "unrecordedServerBusy": "The Orca server in {{distro}} was changing while Orca tried to connect. Wait a moment, then try again."
       }
     }
   },

@@ -11,6 +11,7 @@ import type { LegacyComposedGesture } from 'react-native-gesture-handler'
 import { MobileNativeChatPinchZoom } from './viewport/mobile-native-chat-pinch-zoom'
 import type { MobileNativeChatRowKeys } from './projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageList } from './viewport/MobileNativeChatPageList'
+import { MobileNativeChatLeaveTailContext } from './viewport/mobile-native-chat-leave-tail-context'
 import {
   createMobileNativeChatRowVisibilityStore,
   MobileNativeChatRowVisibilityContext
@@ -64,7 +65,9 @@ type Props = Pick<
 export function MobileNativeChatRowList(props: Props): ReactElement {
   return (
     <MobileNativeChatPromptCardStateContext value={props.promptCardState}>
-      <MobileNativeChatRows {...props} />
+      <MobileNativeChatLeaveTailContext value={props.tail.onRowToggle}>
+        <MobileNativeChatRows {...props} />
+      </MobileNativeChatLeaveTailContext>
     </MobileNativeChatPromptCardStateContext>
   )
 }

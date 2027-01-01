@@ -13,14 +13,6 @@ import { largeAgentListInput, LARGE_LIST_NOW } from './test-support/large-agent-
 import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { MobileHomeAgentsTab } from '../home/tabs/MobileHomeAgentsTab'
 
-vi.mock('../home/workspaces/MobileHomeWorkspaces', () => ({ MobileHomeWorkspaces: () => null }))
-vi.mock('../home/workspaces/use-home-workspace-sheets', () => ({
-  useHomeWorkspaceSheets: () => ({ sheets: null })
-}))
-vi.mock('../components/controls/MobileSegmentedControl', () => ({
-  MobileSegmentedControl: () => null
-}))
-
 vi.mock('react-native', async () => {
   // Hoisted above the file's imports, so the factory loads React itself.
   const { createElement, Fragment } = await import('react')
@@ -179,8 +171,6 @@ const tab = (data: MobileHomeData, active = true) =>
       data,
       handlers,
       active,
-      segment: 'sessions',
-      onSegmentChange: () => {},
       onBarHeightChange: () => {}
     })
   )

@@ -7,7 +7,7 @@ export const DAY = 24 * HOUR
 // Read once, so every row of a run shares one clock.
 const NOW = Date.now()
 
-export type AdoptionAgent = {
+type AdoptionAgent = {
   agent?: 'claude' | 'codex'
   state: 'working' | 'done' | 'waiting' | 'blocked'
   asked: string

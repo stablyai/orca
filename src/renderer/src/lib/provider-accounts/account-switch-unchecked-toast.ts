@@ -10,6 +10,7 @@ export function warnRunningSessionsUnchecked(agent: AccountSwitchAgent): void {
       'accounts.switchSessions.notChecked',
       "Couldn't check for running {{agent}} sessions. Any still running stay on the previous account until you restart them.",
       { agent: tuiAgentDisplayName(agent) ?? agent }
-    )
+    ),
+    { id: `running-sessions-unchecked-${agent}` }
   )
 }

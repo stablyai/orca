@@ -1,4 +1,7 @@
-import { hostCopyDataCode } from '../../../../src/shared/host-copy/host-copy-error'
+import {
+  hostCopyDataCode,
+  hostCopyDataParams
+} from '../../../../src/shared/host-copy/host-copy-error'
 import { offlineWslRefusalText } from '../../automations/automation-offline-wsl-project-text'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
@@ -50,5 +53,9 @@ export function hostRpcErrorText(error: unknown, t: Translate): string {
 }
 
 function hostErrorWords(message: string, data: unknown, t: Translate): string {
-  return hostCopyCodeText(hostCopyDataCode(data), t) ?? offlineWslRefusalText(message, t) ?? message
+  return (
+    hostCopyCodeText(hostCopyDataCode(data), t, hostCopyDataParams(data)) ??
+    offlineWslRefusalText(message, t) ??
+    message
+  )
 }

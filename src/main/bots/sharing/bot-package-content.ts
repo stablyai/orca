@@ -12,7 +12,7 @@ import {
   type BotShareFlag
 } from '#shared/bots/sharing/bot-package'
 import { scanBotText, withoutUnsafeText } from '#shared/bots/sharing/bot-text-scan'
-import { compareCodeUnits } from './bot-package-transport'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 import { stripPngMetadata } from './png-metadata-strip'
 
 /** A file as written, by its package path; documents only, so always text. */

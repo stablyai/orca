@@ -4,12 +4,13 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
-import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMoveHostReadiness } from './wsl-move-orchestrator-ports'
 import { withoutWslMoveFailedTries } from './wsl-move-orchestrator-failing'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 
-type WslMoveHostSetupError = { failed: WslHostFailureReason; setupError: string }
+type WslMoveHostSetupError = Extract<WslMoveHostReadiness, { failed: unknown }> & {
+  setupError: string
+}
 
 export function isHostSetupError(
   readiness: WslMoveHostReadiness

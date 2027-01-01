@@ -5277,8 +5277,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Arbeitsbereich-Ports sind für diesen Ausführungs-Host nicht verfügbar.",
-        "managementUnsupported": "Die verbundene Laufzeitumgebung unterstützt noch keine Arbeitsbereich-Portverwaltung."
+        "targetUnavailable": "Arbeitsbereich-Ports sind für diesen Ausführungs-Host nicht verfügbar."
       }
     },
     "hooks": {
@@ -10322,7 +10321,7 @@
                 "unverified": "Die ältere Host-Laufzeitumgebung konnte das Beenden der Terminals nicht bestätigen. Der Arbeitsbereich blieb geöffnet; den Host aktualisieren und erneut versuchen."
               },
               "output": {
-                "unsaved": "Ein Teil der Terminalausgabe konnte nicht auf dem Datenträger gespeichert werden, daher blieb der Arbeitsbereich geöffnet. Den freien Speicherplatz prüfen und erneut versuchen."
+                "unsaved": "Ein Teil der Terminalausgabe konnte nicht auf dem Datenträger gespeichert werden, daher blieb der Arbeitsbereich geöffnet. Prüfen, ob freier Speicherplatz vorhanden ist und Orca auf seinen Datenordner zugreifen kann, dann erneut versuchen."
               },
               "twin": {
                 "unattributed": "Orca konnte nicht ermitteln, auf welchem Host die Terminals dieses Arbeitsbereichs laufen, daher blieb der Arbeitsbereich geöffnet. Die Hosts erneut verbinden und erneut versuchen."
@@ -12338,12 +12337,6 @@
           "ed3e3f069d": "Der gespeicherte Server wird aus Orca entfernt. Der Standard-Host für neue Projekte bleibt unverändert.",
           "d25f0688b1": "Entfernen",
           "4b5c6d7e8f": "Keine Funktionen gemeldet",
-          "hostModelCapabilityUnknown": "Unterstützung des Host-Modells: Serverfunktionen werden geprüft",
-          "hostModelCapabilitySupported": "Unterstützung des Host-Modells: bereit",
-          "hostModelCapabilityMissing": "Unterstützung des Host-Modells: Server für {{value0}} aktualisieren",
-          "hostModelCapabilityProjectSetup": "Projekteinrichtung",
-          "hostModelCapabilityTaskSourceContext": "Kontext der Aufgabenquelle",
-          "hostModelCapabilityWorkspaceRunContext": "Ausführungskontext des Arbeitsbereichs",
           "serverConnected": "Verbunden",
           "serverWorkspaceWindowClosed": "Arbeitsbereichsfenster geschlossen",
           "serverRuntimeUnavailable": "Orca nicht verfügbar",
@@ -14749,7 +14742,6 @@
             "0acdc17891": "Standardschriftfamilie für neue Terminal-Bereiche und direkte Aktualisierungen.",
             "33031c1465": "Textgröße",
             "0fe0073f0c": "Standardschriftgröße im Terminal für neue Bereiche und Aktualisierungen bestehender Bereiche.",
-            "ask_before_closing_running_terminals_description": "Vor dem Schließen eines Terminals mit aktivem Befehl oder Agenten nachfragen.",
             "scrollSpeed": {
               "description": "Normales, schnelles und Vollbild-Terminalscrollen anpassen.",
               "dd481aaad2": "Scrollgeschwindigkeit"
@@ -14766,11 +14758,6 @@
             "wheel": "Mausrad",
             "trackpad": "Trackpad",
             "tui": "TUI",
-            "a0c44061ee": "Bestätigen",
-            "close_terminal": "Schließen",
-            "running": "laufend",
-            "command": "Befehl",
-            "agent": "Agent",
             "process": "Prozess",
             "prompt": "Prompt",
             "stop": "Stoppen",
@@ -16844,7 +16831,8 @@
           "uncompared": "Orca konnte diese Version nicht mit der genehmigten vergleichen. Prüfe vor dem Update, worauf sie zugreifen kann.",
           "newInVersion": "Neu in dieser Version:",
           "titleMany": "{{value0}} Updates prüfen",
-          "history": "Änderungen auf {{value0}} ansehen"
+          "history": "Änderungen auf {{value0}} ansehen",
+          "chatApp": "Verlangt nichts Neues. Orca fragt vor jedem Update eines Plugins, das eine Chat-App verbindet."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "seinem Herausgeber",
@@ -17087,7 +17075,8 @@
           "failed": "Das Update für {{value0}} konnte nicht durchgeführt werden",
           "morePlugins": "und {{value0}} weitere Plugins",
           "uncompared": "Orca konnte es nicht mit der genehmigten Version vergleichen.",
-          "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung."
+          "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung.",
+          "chatAppTitle": "{{value0}} {{value1}} braucht deine Zustimmung"
         },
         "PluginThemeUseNow": {
           "assignedLight": "{{value0}} als helles Design festgelegt",
@@ -22247,10 +22236,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Agenten verwalten",
           "986f946354": "Leeres Terminal",
           "579c768bde": "Keine Agenten entsprechen der Suche.",
-          "48c6a5a9b4": "Agenten suchen…",
           "9c6b59fe58": "Als Standard festlegen",
           "1b0d6965fa": "Aktueller Standard"
         },
@@ -22583,7 +22570,6 @@
         "selectedProjectCount_other": "{{count}} ausgewählte Projekte",
         "currentAccount": "Aktuelles Konto",
         "statusCheckingCapabilities": "prüft Serverfunktionen",
-        "statusServerUpdateForTaskSources": "benötigt Serverupdate für Aufgabenquellen",
         "statusProviderAuthNeeded": "benötigt Anbieteranmeldung",
         "statusSourceToolUnavailable": "Quellwerkzeug nicht verfügbar",
         "statusProviderUnsupported": "Anbieter auf diesem Host nicht unterstützt",
@@ -23211,6 +23197,7 @@
         "close": "Schließen",
         "listLabel": "Agenten",
         "untitled": "Agent ohne Titel",
+        "dismiss": "Verwerfen",
         "dismissAll": "Alle verwerfen",
         "retry": "Wiederholen",
         "stateStopped": "Angehalten",
@@ -23356,8 +23343,7 @@
       },
       "errors": {
         "hostChangedInFlight": "Der Host hat sich geändert, während {{method}} ausgeführt wurde. Aktualisiere die Ansicht, um zu prüfen, ob der Aufruf ausgeführt wurde.",
-        "linearFilterUpdateRequired": "Diese entfernte Laufzeitumgebung muss aktualisiert werden, um Linear-Issues zu filtern.",
-        "remoteDownloadUpdateRequired": "Der Remote-Dateidownload erfordert einen neueren Orca-Server. Aktualisiere den Headless-Server und versuche es erneut."
+        "linearFilterUpdateRequired": "Diese entfernte Laufzeitumgebung muss aktualisiert werden, um Linear-Issues zu filtern."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} weitere",
@@ -23889,6 +23875,7 @@
       },
       "notices": {
         "contextCleared": "Kontext geleert",
+        "hook": "Hook: {{reason}}",
         "compaction": "Kontext komprimiert",
         "configurationWarning": "{{agent}}: Konfigurationswarnung. Details anzeigen.",
         "deprecationNotice": "{{agent}}: Hinweis zu veralteten Elementen. Details anzeigen.",
@@ -23954,13 +23941,18 @@
         "automaticSwitchOnwardMoved": "{{from}} ist abgemeldet. Gewechselt zu {{to}}",
         "permissionNextMessage": "{{mode}} gilt ab deiner nächsten Nachricht. Stoppe diese Antwort, um den Modus sofort anzuwenden.",
         "permissionOwnNextMessage": "Die Einstellungen von {{agent}} gelten ab deiner nächsten Nachricht. Stoppe diese Antwort, um sie sofort anzuwenden.",
-        "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}."
+        "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}.",
+        "modelRequiresCliVersion": "{{model}} erfordert {{cli}} {{minVersion}} oder neuer.",
+        "modelRequiresNewerCli": "{{model}} erfordert eine neuere Version von {{cli}}.",
+        "cliUpdatedSendAgain": "{{cli}} wurde aktualisiert. Sende erneut.",
+        "cliUpdatedNewChat": "{{cli}} wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden."
       },
       "composer": {
         "send": "Senden",
         "planMode": "Planen",
         "sendShortcutHint": "{{shortcut}} zum Senden",
         "alternateSteerHint": "{{shortcut}} zum Steuern",
+        "escapeAgainToStop": "Zum Stoppen erneut Esc drücken",
         "alternateInterruptHint": "{{shortcut}} zum Unterbrechen & Senden",
         "previewQueue": "Einreihen",
         "previewSteer": "Steuern",
@@ -25085,8 +25077,8 @@
         "afterStartOnly": "Diese Option ist erst nach dem Start der Sitzung verfügbar.",
         "valueRequired": "Diese Option benötigt einen Wert.",
         "toggleValueKnown": "Der Wert dieser Option ist bekannt; stattdessen „Ein“ oder „Aus“ auswählen.",
-        "unsentTerminalText": "Im Terminal steht nicht gesendeter Text, der dabei gelöscht würde. Senden oder löschen Sie ihn und ändern Sie dann den Denkaufwand.",
-        "unreadableTerminalInput": "Das Ändern des Denkaufwands könnte hier nicht gesendeten Text im Terminal löschen. Ändern Sie ihn stattdessen im Terminal."
+        "unsentTerminalText": "Im Terminal steht nicht gesendeter Text, der dabei gelöscht würde. Ihn zuerst senden oder löschen und dann den Denkaufwand ändern.",
+        "unreadableTerminalInput": "Das Ändern des Denkaufwands könnte hier nicht gesendeten Text im Terminal löschen. Stattdessen im Terminal ändern."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Das Ziel nach /goal beschreiben.",
@@ -26361,7 +26353,6 @@
       "handOffToAnotherAgent": "An Agenten übergeben",
       "untitledSession": "Aktuelle Sitzung",
       "agent": "Agent",
-      "selectAgent": "Agenten auswählen",
       "detectingAgents": "Agenten auf dem Host dieses Arbeitsbereichs werden erkannt…",
       "detectionFailed": "Agenten auf dem Host dieses Arbeitsbereichs konnten nicht erkannt werden.",
       "noAgents": "Auf dem Host dieses Arbeitsbereichs wurden keine aktivierten Agenten erkannt.",
@@ -26433,7 +26424,7 @@
         "balance": "ausgleichen",
         "equalizeSplitsFailed": "Die gleichmäßige Verteilung der Terminal-Teilungen konnte nicht deaktiviert werden.",
         "equalizeSplitsNotice": "Bereiche sind jetzt gleich groß",
-        "equalizeSplitsNoticeBody": "Auch nach dem Teilen oder Schließen.",
+        "equalizeSplitsNoticeBody": "Beim Teilen oder Schließen passen sich die übrigen Bereiche an.",
         "turnOff": "Deaktivieren",
         "copyTrimsGutterDescription": "Nur führende Leerzeichen entfernen, die alle ausgewählten Zeilen gemeinsam haben.",
         "copyOnSelectDescription": "Ausgewählten Text in Terminals und Chats automatisch kopieren.",
@@ -26507,6 +26498,15 @@
         "sendShortcutCopy": "Wähle {{shortcut}} oder {{shiftShortcut}}, um mit Enter neue Zeilen einzufügen.",
         "sendShortcutSearchNewLine": "neue Zeile",
         "sendShortcutSearchShortcut": "Tastenkürzel",
+        "escapeToStopTitle": "Mit Esc stoppen",
+        "escapeToStopCopy": "Wie oft du im Nachrichtenfeld Esc drücken musst, um den Agenten zu stoppen. Die Stopp-Schaltfläche braucht immer nur einen Klick.",
+        "escapeToStopOptionStop": "Einmal drücken",
+        "escapeToStopOptionConfirm": "Zweimal drücken",
+        "escapeToStopOptionIgnore": "Nichts tun",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "stoppen",
+        "escapeToStopSearchTwice": "zweimal drücken",
+        "escapeToStopSearchNothing": "nichts tun",
         "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "behaviorTitle": "Verhalten",
         "resumeSearchUpdate": "Aktualisieren",
@@ -27281,10 +27281,6 @@
       "terminal": "Terminal",
       "runChatUnavailable": "Der Ausführungschat ist nicht verfügbar. Der Arbeitsbereich wird angezeigt; gespeicherte Ausgaben bleiben in den Ausführungsdetails."
     },
-    "agentCombobox": {
-      "clearSelection": "Agentenauswahl aufheben",
-      "startInTerminal": "{{value0}} in einem Terminal starten"
-    },
     "newWorkspace": {
       "agentOptional": "Agent [optional]",
       "createDescription": "Projekt und Namen des Arbeitsbereichs auswählen. Optional einen Agenten zum Starten auswählen.",
@@ -27564,6 +27560,7 @@
       "redoDeleteKeptChanges": "„{{name}}“ wurde nach dem Wiederherstellen durch Rückgängig geändert und beim Wiederholen daher beibehalten."
     },
     "agentNotes": {
+      "customCliUnavailable": "Deine Notizen bleiben bearbeitbar. Wähle, falls verfügbar, einen integrierten Agenten.",
       "targetSelected": "ausgewählte",
       "targetActive": "aktive",
       "empty": "Keine Notizen zum Senden.",
@@ -27721,6 +27718,10 @@
         "close": "Schließen",
         "closeAgent": "Agenten schließen"
       }
+    },
+    "paneHeader": {
+      "split": "Bereich teilen",
+      "buttons": "Kopfzeilen-Schaltflächen"
     }
   },
   "dashboardPopout": {
@@ -29330,6 +29331,9 @@
     },
     "switchSessions": {
       "notChecked": "Laufende {{agent}}-Sitzungen konnten nicht geprüft werden. Noch laufende Sitzungen bleiben beim vorherigen Konto, bis du sie neu startest."
+    },
+    "usage": {
+      "otherAccount": "Anderes Konto"
     }
   },
   "fileSearch": {
@@ -31144,7 +31148,8 @@
     "compat": {
       "clientTooOld": "Dieser Orca-Client ist für den ausgewählten Server zu alt. Orca auf diesem Computer aktualisieren. Client-Protokoll: {{clientProtocol}}; der Server benötigt Client-Protokoll {{requiredProtocol}}.",
       "compatible": "Client und Server der Laufzeitumgebung sind kompatibel.",
-      "serverTooOld": "Diese App benötigt eine neuere Orca-Version auf {{host}}. Öffne dort orca.dev/download und installiere Orca über die alte Version. Bis dahin läuft dort alles weiter."
+      "serverTooOld": "Diese App benötigt Orca {{version}} oder neuer auf {{host}}. Öffne dort orca.dev/download, installiere Orca über die alte Version und starte es neu. Bis dahin läuft dort alles weiter.",
+      "serverTooOldOpenUpdates": "Diese App benötigt Orca {{version}} oder neuer auf {{host}}. Öffne „Updates“ in der Statusleiste, um es zu aktualisieren oder zu sehen, wie es geht. Bis dahin läuft dort alles weiter."
     },
     "health": {
       "available": "Verbunden",
@@ -31611,8 +31616,7 @@
         "jobProjectNotFound": "GitLab-Projekt dieses Jobs konnte nicht gefunden werden.",
         "jobLogFailed": "Job-Protokoll konnte nicht geladen werden: {{detail}}",
         "issueSearchUpdateRequired": "Zum Suchen von Issues ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut.",
-        "mrInvolvementUpdateRequired": "Zum Filtern von Merge Requests nach deiner Beteiligung ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut.",
-        "readyForReviewUpdateRequired": "Zum Markieren eines Merge Requests als bereit ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut."
+        "mrInvolvementUpdateRequired": "Zum Filtern von Merge Requests nach deiner Beteiligung ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut."
       }
     },
     "startPoint": {
@@ -35435,6 +35439,14 @@
       "sessionRefused": "„{{automation}}“ konnte nicht starten.",
       "askedYou": "{{bot}} hat dich gefragt",
       "accessAsked": "{{person}} möchte {{bot}} nutzen",
+      "answerNotSent": "Die Antwort von {{bot}} ist nicht in {{app}} angekommen",
+      "answerRefused": "{{app}} hat sie abgelehnt. Die Antwort steht in Orca.",
+      "answerLate": "{{app}} nimmt sie noch nicht an. Orca versucht es einen Tag lang weiter.",
+      "answerTooOld": "{{app}} hat sie innerhalb eines Tages nicht angenommen. Die Antwort steht in Orca.",
+      "answerMayMiss": "In {{app}} fehlt möglicherweise ein Teil der Antwort von {{bot}}",
+      "answerUnsure": "{{app}} hat diesen Teil nicht bestätigt:",
+      "chatClosed": "Jemand ist dazugekommen, deshalb liest und schreibt der Bot dort nicht mehr. Um gemeinsam weiterzumachen, lege eine neue Gruppe mit dem Bot an.",
+      "chatStopped": "{{bot}} hat in einem Direktchat in {{app}} aufgehört",
       "webhookNeedsLook": "Der Webhook von {{bot}} braucht deine Aufmerksamkeit",
       "webhookRefusals": "„{{automation}}“ hat in den letzten 10 Minuten {{refused}} Aufrufe abgelehnt. Wenn du sie nicht erwartest, pausiere die Automatisierung.",
       "webhookHourlyCap": "„{{automation}}“ hat die Grenze von {{limit}} Ausführungen pro Stunde erreicht; weitere Aufrufe warten. Um sie zu stoppen, pausiere die Automatisierung.",
@@ -35758,8 +35770,19 @@
       "removeNote": "Die Anmeldung wird gelöscht, und dort kann niemand mehr {{name}} fragen. Das Plugin bleibt installiert.",
       "removeConfirm": "Entfernen",
       "removeFailed": "{{app}} konnte nicht entfernt werden.",
+      "unreachable": "{{app}} ist gerade nicht erreichbar. Orca versucht es weiter.",
       "through": "Über das Plugin {{plugin}}",
-      "removeAction": "{{app}} entfernen…"
+      "removeAction": "{{app}} entfernen…",
+      "notRunning": "Das Plugin {{plugin}} läuft nicht.",
+      "loginRejected": "{{service}} hat diese Anmeldung nicht akzeptiert.",
+      "otherAccount": "Diese Anmeldung gehört zu einem anderen Konto.",
+      "signedOut": "{{app}} hat {{name}} abgemeldet. Verbinde es erneut, um fortzufahren.",
+      "blocked": "{{app}} lässt {{name}} nicht zu.",
+      "loginLost": "Die gespeicherte Anmeldung fehlt. Verbinde es erneut, um fortzufahren.",
+      "credentialsUnreadable": "Die gespeicherten Anmeldungen der Chat-Apps von Plugins auf {{host}} konnten nicht gelesen werden. Möglicherweise wurden sie von einer anderen Orca-Kopie gespeichert. Wenn du es erneut einrichtest, müssen sie alle neu eingegeben werden, für jeden Agenten auf diesem Computer.",
+      "howToAsk": "Sende eine Direktnachricht an <code>{{handle}}</code> oder erwähne den Bot in einer Gruppe. Antworte auf seine Nachrichten, um fortzufahren.",
+      "says": "{{app}} meldet: {{text}}",
+      "codeExpired": "Code abgelaufen."
     },
     "lark": {
       "setup": {
@@ -36385,7 +36408,11 @@
     "bots": "Bots",
     "models": "Modelle",
     "searchBotsAndModels": "Bots und Modelle suchen",
-    "countMore": "{{count}} weitere"
+    "countMore": "{{count}} weitere",
+    "showFewer": "Weniger anzeigen",
+    "jumpTo": "Springen zu",
+    "runsOn": "Läuft mit",
+    "botOwnSettings": "Modell und Denkprozess werden in den Einstellungen des jeweiligen Bots festgelegt."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",
@@ -36988,6 +37015,8 @@
     "usage": {
       "blockedUntilReset": "Gesperrt, bis das Limit ({{window}}) in {{duration}} zurückgesetzt wird",
       "blockedUntilResetUnknown": "Gesperrt, bis das Limit ({{window}}) zurückgesetzt wird",
+      "limitReached": "Limit ({{limit}}) erreicht · {{usage}}",
+      "modelWeekly": "{{model}} wöchentlich",
       "cursorModelsPool": "Cursor-Modelle"
     }
   },

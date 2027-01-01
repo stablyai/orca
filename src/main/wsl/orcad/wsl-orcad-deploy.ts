@@ -128,6 +128,7 @@ async function launchOverTransport(
   // Adopt unrecorded orcad before deploy/wake or its instance lock blocks launch.
   const adoption = await adoptUnrecordedWslOrcad(
     slot,
+    name,
     context.activationRecord,
     undefined,
     hints.instanceLock(context.activationRecord)

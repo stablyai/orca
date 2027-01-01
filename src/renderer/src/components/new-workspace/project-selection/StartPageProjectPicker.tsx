@@ -39,6 +39,7 @@ type PickerProps = ComponentProps<typeof ProjectCombobox> & {
   disabled: boolean
   chatSelected: boolean
   onChat?: () => void
+  onNewChat?: () => void
 }
 
 function useCreateShortcuts() {
@@ -153,6 +154,7 @@ export function StartPageProjectPicker({
   disabled,
   chatSelected,
   onChat,
+  onNewChat = onChat,
   scope,
   ...picker
 }: PickerProps) {
@@ -209,10 +211,11 @@ export function StartPageProjectPicker({
       }
       openSearchRef.current()
     } else if (action === 'chat') {
-      if (!onChat) {
+      if (!onNewChat) {
         return false
       }
-      chat()
+      onNewChat()
+      picker.onValueSelected?.()
     } else {
       const option = numbered[action - 1]
       if (!option) {

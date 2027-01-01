@@ -57,6 +57,7 @@ export function McpServerWorkspacesGroup({
   target,
   server,
   workspaces,
+  closedThreadKeys,
   loading = false,
   retrying = false,
   onRetry
@@ -64,6 +65,7 @@ export function McpServerWorkspacesGroup({
   target: RuntimeClientTarget
   server: McpServerView
   workspaces: readonly McpHostWorkspace[]
+  closedThreadKeys?: readonly string[]
   /** True only while the host's workspace list is still loading. */
   loading?: boolean
   retrying?: boolean
@@ -171,7 +173,7 @@ export function McpServerWorkspacesGroup({
           save(
             withMcpWorkspacesLater(
               chosen,
-              workspaces.map((workspace) => workspace.key),
+              [...workspaces.map((workspace) => workspace.key), ...(closedThreadKeys ?? [])],
               later
             )
           )

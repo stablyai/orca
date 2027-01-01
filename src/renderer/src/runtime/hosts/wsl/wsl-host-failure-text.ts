@@ -209,6 +209,26 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
       : translate('sidebar.wslHosts.statusDetails.setAsideUnfinished', DETAIL.setAsideUnfinished, {
           distro
         })
+  },
+  unrecordedServer: ({ text }) => {
+    const distro = text('distro')
+    const command = text('command')
+    return distro === null || command === null
+      ? null
+      : translate('sidebar.wslHosts.statusDetails.unrecordedServer', DETAIL.unrecordedServer, {
+          distro,
+          command
+        })
+  },
+  unrecordedServerBusy: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.unrecordedServerBusy',
+          DETAIL.unrecordedServerBusy,
+          { distro }
+        )
   }
 }
 

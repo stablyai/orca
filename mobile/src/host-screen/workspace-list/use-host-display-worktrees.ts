@@ -28,7 +28,7 @@ export function useResolvedHostPlatform(
 
 // Cached and partial catalog rows can omit text the list and Rename sheet read as strings.
 function hostListRows(desktop: readonly Worktree[], servers: readonly Worktree[]): Worktree[] {
-  const rows = desktop.concat(servers)
+  const rows = desktop.concat(servers).filter((row) => !row.idleCompanion)
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
     if (
@@ -89,13 +89,17 @@ export function useHostDisplayWorktrees(
       state.sleptIds,
       state.optimisticActiveWorktreeIdentity
     )
-    const hostContextOf = buildWorktreeHostContextOf(worktrees, {
-      repoHostIdByRepoId: state.repoHostIdByRepoId,
-      hostLabelById,
-      hostPlatform,
-      hostHealthById,
-      hostHealthLabelById
-    })
+    const hostContextOf = buildWorktreeHostContextOf(
+      worktrees,
+      {
+        repoHostIdByRepoId: state.repoHostIdByRepoId,
+        hostLabelById,
+        hostPlatform,
+        hostHealthById,
+        hostHealthLabelById
+      },
+      t
+    )
     return { worktrees, hostContextOf }
   }, [
     connState,
@@ -110,6 +114,7 @@ export function useHostDisplayWorktrees(
     hostLabelById,
     hostPlatform,
     hostHealthById,
-    hostHealthLabelById
+    hostHealthLabelById,
+    t
   ])
 }

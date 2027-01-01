@@ -245,13 +245,6 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       }
     }
     refuseFinished(completionReportDispatchId(db, original), formatFinishedReportReplyRefusal)
-    const recipient = refuseFinishedSenderOnUnreachable(db, original, refuseFinished, () =>
-      resolveCheckedReplyRecipient(runtime, db, original, {
-        from: params.from,
-        caller: sessionCallerOf(orchestrationCaller),
-        terminalRecipient
-      })
-    )
     const replyFrom = params.from ?? original.to_handle
     const answerTurn = await groupAnswerTurn(
       runtime,
@@ -264,6 +257,13 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       ? (messageId: string) =>
           runtimeBotGroups(runtime).store.bindPeerMail(messageId, answerTurn.operationId)
       : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
+    const recipient = refuseFinishedSenderOnUnreachable(db, original, refuseFinished, () =>
+      resolveCheckedReplyRecipient(runtime, db, original, {
+        from: params.from,
+        caller: sessionCallerOf(orchestrationCaller),
+        terminalRecipient
+      })
+    )
     const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
       runtime.parts.records.getTerminalPaneKey(replyFrom) ?? undefined
@@ -275,6 +275,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
       assertReplyDeliverable(runtime, db, recipient.to)
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
+      // Refuses a group room's second answer, before the original is marked read.
+      const payload = botAnswerPayload(db, original, answerTurn !== null, recipient)
       const stored = db.messages.insertMessage({
         from: replyFrom,
         senderDispatchId,
@@ -285,8 +287,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         threadId: original.thread_id ?? original.id,
         replyTo: original.id,
         runId: recipient.runId,
-        // Refuses a group room's second answer, before the original is marked read.
-        payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
+        payload,
+        aboutRequest: payload && original.id
       })
       bindGroupMail(stored.id)
       joinWorker?.(recipient)

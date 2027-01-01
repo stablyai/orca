@@ -104,6 +104,17 @@ function codexHookOutcomeRow(payload: unknown): AgentJournalPlainStatusItem | nu
   return status === 'blocked' || status === 'stopped' ? hookOutcomeRowBody(status, details) : null
 }
 
+/** A Stop hook's message Codex passed to the agent, which goes on working because of it. */
+function codexHookPromptRow(payload: unknown): AgentJournalPlainStatusItem | null {
+  const fragments: unknown[] =
+    isPlainRecord(payload) && Array.isArray(payload.fragments) ? payload.fragments : []
+  const reasons = fragments.flatMap((fragment) => {
+    const text = isPlainRecord(fragment) ? hookText(fragment.text) : null
+    return text ? [text] : []
+  })
+  return reasons.length > 0 ? hookOutcomeRowBody('sent-back', [reasons.join('\n')]) : null
+}
+
 /** Keep readable fallback text whole; clients render only frames carrying a sentence. */
 export function unhandledProviderFrameJournalItem(
   provider: string,
@@ -125,6 +136,11 @@ export function unhandledProviderFrameJournalItem(
       // Refused Codex prompts are never echoed, so no message can anchor this row.
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
     }
+  }
+  const hookPrompt =
+    provider === 'codex' && kind === 'item:hookPrompt' ? codexHookPromptRow(payload) : null
+  if (hookPrompt) {
+    return { body: hookPrompt, classification: 'timeline-substantive' }
   }
   const classification =
     options.reportsFailure === true

@@ -26,7 +26,7 @@ type PRFileContentCacheEntry = {
   byteCount: number
 }
 
-type PRFileContentRequestArgs = {
+export type PRFileContentRequestArgs = {
   repoPath: string
   repoId: string
   sourceContext?: TaskSourceContext | null
@@ -91,7 +91,7 @@ function requestPRFileContents(args: PRFileContentRequestArgs): Promise<GitHubPR
       })
 }
 
-/** Least recently used entries go first. Each surface makes its own cache, so neither can evict the other's entries. */
+/** Least recently used entries go first. Callers can share `pullRequestFileContentCache` or create an isolated cache. */
 export function createPRFileContentCache(): {
   load: (args: PRFileContentRequestArgs) => Promise<GitHubPRFileContents>
   /** Drops `request` if it is still the cached one, so the next load asks again. */
@@ -161,3 +161,6 @@ export function createPRFileContentCache(): {
 
   return { load, evictRequest }
 }
+
+/** Shared cache between the pull request file views and pull-request editor diff tabs. */
+export const pullRequestFileContentCache = createPRFileContentCache()

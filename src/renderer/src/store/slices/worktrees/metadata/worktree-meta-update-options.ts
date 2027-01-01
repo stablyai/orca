@@ -17,3 +17,6 @@ export type WorktreeMetaBatchUpdate = {
   updates: Partial<WorktreeMeta>
   executionHostId?: ExecutionHostId
 }
+export type WorktreeMetaBatchUpdateResult = {
+  succeeded: readonly WorktreeMetaBatchUpdate[]
+}

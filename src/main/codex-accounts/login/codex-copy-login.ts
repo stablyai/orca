@@ -1,3 +1,4 @@
+import { redactProviderTokens } from '#shared/observability/redactor'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import type { WslUncPathInfo } from '../../../shared/file-access/wsl-paths'
@@ -26,6 +27,7 @@ import { HostCopyError } from '#shared/host-copy/host-copy-error'
 export async function copyCodexLoginLink(options: {
   command: string
   hostEnv: Record<string, string>
+  envToDelete?: string[]
   wsl: WslUncPathInfo | null
   timeoutMs: number
   cancellation: LoginCancellation
@@ -54,6 +56,7 @@ export async function copyCodexLoginLink(options: {
         args,
         cliPath: wsl ? null : command,
         env: wsl ? undefined : hostEnv,
+        envToDelete: wsl ? undefined : options.envToDelete,
         timeoutMs: options.timeoutMs,
         signal: controller.signal,
         onNotification(method, params) {
@@ -95,6 +98,11 @@ export async function copyCodexLoginLink(options: {
       throw codexLoginSpawnError(command)
     }
     if (error instanceof Error && !(error instanceof HostCopyError)) {
+      const { message } = error
+      const redacted = wsl ? message : redactProviderTokens(message)
+      if (redacted !== message) {
+        error.message = redacted
+      }
       if (
         providerLaunchFailed(error) ||
         ('syscall' in error && String(error.syscall).startsWith('spawn'))
@@ -109,10 +117,10 @@ export async function copyCodexLoginLink(options: {
         throw withSignInReason(error, 'process_exit')
       }
       if (error.message.startsWith('codex app-server exited before completing the session')) {
-        throw withSignInReason(error, loginFailureReason(error.message))
+        throw withSignInReason(error, loginFailureReason(message))
       }
       if (!loginId && !('syscall' in error)) {
-        throw withSignInReason(error, loginFailureReason(error.message, 'link_failed'))
+        throw withSignInReason(error, loginFailureReason(message, 'link_failed'))
       }
     }
     throw error

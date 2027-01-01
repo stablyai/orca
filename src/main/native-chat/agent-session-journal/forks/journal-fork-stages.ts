@@ -1,3 +1,6 @@
+import { confirmMoveFiles } from './chat-move-install'
+import { installMoveQueue } from './chat-move-queue'
+import { commitChatArrival } from './journal-chat-move'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { MovedChatSource } from './chat-move-rows'
 import {
@@ -160,6 +163,7 @@ export class JournalForkStages {
           }
         : undefined
     if ('movedFrom' in stage.source) {
+      commitChatArrival(this.db, stage.target.sessionId, stage.source.movedFrom)
       this.db
         .prepare('DELETE FROM agent_session_store_meta WHERE key=?')
         .run(forgottenJournalChatKey(stage.target.sessionId))
@@ -246,6 +250,18 @@ export class JournalForkStages {
         origin ? JSON.stringify(origin) : null,
         stage.target.sessionId
       )
+    if (stage.place?.queue) {
+      installMoveQueue(
+        this.db,
+        this.stateDirectory,
+        { sessionId: stage.target.sessionId, epoch: stage.epoch },
+        sequence,
+        stage.place.queue
+      )
+    }
+    if ('movedFrom' in stage.source) {
+      confirmMoveFiles(this.db, stage.source, stage.target.sessionId)
+    }
     this.live.delete(stage.token)
     return {
       ...command,

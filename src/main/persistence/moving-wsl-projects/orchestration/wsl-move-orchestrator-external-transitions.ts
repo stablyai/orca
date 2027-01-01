@@ -27,6 +27,7 @@ import {
   withWslMoveNotice,
   wslMoveNeedsAttention
 } from './wsl-move-orchestrator-notice'
+import { wslMoveOnlyChanged } from './wsl-move-orchestrator-failures'
 import {
   wslMoveOrchestratorAnsweredState,
   wslMoveOrchestratorAnswerOf
@@ -154,7 +155,7 @@ export function applyWslMoveMenuMove(
     return replaced(applyWslMoveMenuMove(moved, now), now)
   }
   // The user moved the distro's projects themselves: what Orca's own moves could not do is moot.
-  const record = withoutWslMoveNeedsAttention(moved)
+  const { lostMove: _settled, ...record } = withoutWslMoveNeedsAttention(moved)
   const { state } = record
   const choice =
     state.kind === 'parked' &&
@@ -212,6 +213,8 @@ export function applyWslMoveUserAction(
   // replaced distro's host keeps the answer until a move really starts: it may find nothing to move.
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
     attempts: 0,
+    oneMoreTryUsed: undefined,
+    lostMove: undefined,
     appVersion,
     answer:
       record.state.kind === 'distro-replaced'
@@ -297,9 +300,22 @@ function withOlderBackoffExhausted(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  if (record.state.kind !== 'backoff' || record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+  const { state } = record
+  if (state.kind !== 'backoff' || record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
     return record
   }
+  // Tried once a day. A daily try that paused nothing has its own count.
+  if (wslMoveOnlyChanged(state) || (state.retries ?? state.waits) !== undefined) {
+    return record
+  }
+  return wslMoveGivenUp(record, now)
+}
+
+/** Given up without another try; the user is told unless they asked for the move. */
+export function wslMoveGivenUp(
+  record: WslMoveOrchestratorRecord,
+  now: number
+): WslMoveOrchestratorRecord {
   const parked = withWslMoveOrchestratorState(
     record,
     { kind: 'parked', reason: 'attempts-exhausted' },
@@ -319,7 +335,12 @@ export function settleWslMoveOrchestratorRecord(
     record.state.kind === 'moving' ||
     (record.state.kind === 'parked' && record.state.reason === 'finish-pending')
   const settled = resumed
-    ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
+    ? withWslMoveOrchestratorState(
+        record,
+        { kind: 'pending' },
+        now,
+        record.state.kind === 'moving' && record.oneMoreTryUsed ? { oneMoreTryUsed: 'cut-off' } : {}
+      )
     : withOlderBackoffExhausted(record, now)
   // Whatever stopped waiting (or an ask a week old) carries no ask or held automations on.
   return withWslMoveUserAskLapsed(withUserAskSettled(settled), now)

@@ -10,6 +10,7 @@ import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMemoryDrafts } from '../settings/use-bot-draft-back'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
+import { countWords } from '../../../../src/shared/text/word-count'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -100,7 +101,7 @@ export function MobileBotSoulPage(
       >
         {(text) => {
           const lines = text ? text.split('\n').length : 0
-          const words = text.trim() ? text.trim().split(/\s+/).length : 0
+          const words = countWords(text)
           return (
             <>
               <SectionHeader

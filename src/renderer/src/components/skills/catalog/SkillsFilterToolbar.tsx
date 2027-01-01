@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -59,9 +60,11 @@ export function SkillsFilterToolbar({
   const t = useTranslate()
   const inputRef = useRef<HTMLInputElement>(null)
   const sharedView = view === 'shared'
+  const hasQuery = filters.query !== ''
   const agentFiltered = filters.agent !== 'all'
   const showResultCount = filters.query.trim() !== '' || agentFiltered
   const filtered = showResultCount || filters.sourceKind !== 'all'
+  const clearQuery = (): void => onFiltersChange({ ...filters, query: '' })
   const searchLabel = sharedView
     ? t('auto.components.skills.SkillsPage.searchLinks', 'Search links')
     : t('auto.components.skills.SkillsPage.a68dee6a32', 'Search skills')
@@ -136,13 +139,24 @@ export function SkillsFilterToolbar({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-            <RailPageSearch inputRef={inputRef} hasValue={filters.query !== ''}>
+            <RailPageSearch inputRef={inputRef} hasValue={hasQuery}>
               <div className="relative w-full">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   ref={inputRef}
                   value={filters.query}
                   onChange={(event) => onFiltersChange({ ...filters, query: event.target.value })}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
+                      return
+                    }
+                    event.preventDefault()
+                    if (hasQuery) {
+                      clearQuery()
+                    } else {
+                      inputRef.current?.blur()
+                    }
+                  }}
                   placeholder={searchLabel}
                   aria-label={searchLabel}
                   density="compact"

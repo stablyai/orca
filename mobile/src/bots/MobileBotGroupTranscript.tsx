@@ -20,6 +20,7 @@ import {
   distanceFromTail,
   useMobileNativeChatTailFollow
 } from '../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
+import { MobileNativeChatLeaveTailContext } from '../session/native-chat/transcript/viewport/mobile-native-chat-leave-tail-context'
 import { MobileNativeChatFloatingControls } from '../session/native-chat/lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatEmptyStateView } from '../session/native-chat/transcript/viewport/MobileNativeChatEmptyStateView'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
@@ -168,14 +169,15 @@ export function MobileBotGroupTranscript({
             contentContainerStyle={styles.transcript}
             onContentSizeChange={tail.pinToTailAfterContentResize}
             onLayout={tail.pinToTail}
-            onScroll={(event) =>
-              Platform.OS === 'web'
-                ? tail.pageListProps.onEndDistance(
-                    distanceFromTail(event.nativeEvent),
-                    Date.now() - readerAt.current < READER_SCROLL_MS
-                  )
-                : tail.recordScrollMetrics(event.nativeEvent)
-            }
+            onScroll={(event) => {
+              tail.recordScrollMetrics(event.nativeEvent)
+              if (Platform.OS === 'web') {
+                tail.pageListProps.onEndDistance(
+                  distanceFromTail(event.nativeEvent),
+                  Date.now() - readerAt.current < READER_SCROLL_MS
+                )
+              }
+            }}
             onTouchMove={noteReader}
             onScrollBeginDrag={byReader(tail.beginUserScroll)}
             onScrollEndDrag={tail.endUserDrag}
@@ -190,7 +192,9 @@ export function MobileBotGroupTranscript({
                 </Text>
               </Pressable>
             ) : null}
-            {renderedPosts}
+            <MobileNativeChatLeaveTailContext value={tail.onRowToggle}>
+              {renderedPosts}
+            </MobileNativeChatLeaveTailContext>
             <View ref={endRef} />
           </ScrollView>
         </MobileNativeChatPinchZoom>

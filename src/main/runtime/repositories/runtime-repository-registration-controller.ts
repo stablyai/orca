@@ -74,11 +74,13 @@ export class RuntimeRepositoryRegistrationController {
     if (gitInfo && !gitInfo.isRepo) {
       const { describeWslUncAccessDenied } =
         await import('../../wsl/filesystem/wsl-unc-access-denied')
-      throw new Error(
-        gitInfo.ownershipError ??
-          (await describeWslUncAccessDenied(path, store.getSettings())) ??
-          `Not a valid git repository: ${path}`
-      )
+      const { gitRepoAccessDenied } =
+        await import('../../git/repositories/discovery/git-repo-access-denied')
+      const refusal =
+        gitInfo.ownershipError ?? (await describeWslUncAccessDenied(path, store.getSettings()))
+      throw refusal
+        ? new Error(refusal)
+        : ((await gitRepoAccessDenied(path)) ?? new Error(`Not a valid git repository: ${path}`))
     }
     // Store Git's resolved toplevel; symlink aliases/subfolders hide the main checkout as external.
     const repoPath = gitInfo?.rootPath ?? path

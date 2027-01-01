@@ -149,7 +149,7 @@ export function WslMoveOrchestratorStatusLine({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="text-muted-foreground">{line.text}</div>
           {line.kind === 'waiting' && line.detail ? (
-            <div title={line.detail} className="line-clamp-3 wrap-anywhere text-muted-foreground">
+            <div title={line.detail} className="line-clamp-10 wrap-anywhere text-muted-foreground">
               {line.detail}
             </div>
           ) : null}

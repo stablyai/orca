@@ -8,6 +8,7 @@ import type {
 } from '../../../../../shared/browser/element-grab/browser-grab-types'
 import type { BrowserAnnotationViewportReport } from '../../../../../shared/browser/annotations/browser-annotation-viewport-report'
 import { translate } from '@/i18n/i18n'
+import { clamp } from '#shared/numbers/clamp'
 
 export type BrowserOverlaySide = 'top' | 'bottom' | 'left' | 'right'
 
@@ -154,14 +155,10 @@ export function getBrowserOverlayAnchor(
     right: { x: elementRight, y: elementTop + height / 2 }
   }[side]
   return {
-    x: clampNumber(edge.x, 12, Math.max(12, containerWidth - 12)),
-    y: clampNumber(edge.y, 12, Math.max(12, containerHeight - 12)),
+    x: clamp(edge.x, 12, Math.max(12, containerWidth - 12)),
+    y: clamp(edge.y, 12, Math.max(12, containerHeight - 12)),
     side
   }
-}
-
-export function clampNumber(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
 }
 
 export function getLiveBrowserAnnotationRect(
