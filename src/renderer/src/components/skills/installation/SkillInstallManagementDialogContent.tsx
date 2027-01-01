@@ -15,7 +15,6 @@ import type { SkillBundleInstallResult } from '#shared/skills/installation/skill
 import type { SkillCloudPackageDetails } from '#shared/skills/sharing/skill-cloud-contract'
 import type { skillInstallManagementCopy } from './skill-install-management-copy'
 import { skillInstallResultLabel } from './skill-install-result-label'
-import { SkillBundleInstallOutcome } from './SkillBundleInstallOutcome'
 import { SkillInstallMachineSelect } from './SkillInstallMachineSelect'
 import { SkillInstallManagementStatus } from './SkillInstallManagementStatus'
 import { SkillManagedInstallRow } from './SkillManagedInstallRow'
@@ -89,13 +88,11 @@ export function SkillInstallManagementDialogContent({
         .find((group) => group.key === selectedKey)
         ?.installs.some((install) => install.state === 'modified')
     )
+  const bundleIncomplete = bundleResult?.status === 'failed' || bundleResult?.status === 'partial'
+  const statusResult = result ?? (bundleIncomplete ? { status: 'failed' as const } : null)
 
   return (
-    <DialogContent
-      surface="security"
-      scrollable
-      className="overflow-x-hidden sm:max-w-2xl [&>*]:min-w-0"
-    >
+    <DialogContent className="max-h-[calc(100vh-3rem)] overflow-x-hidden overflow-y-auto scrollbar-sleek sm:max-w-2xl [&>*]:min-w-0">
       <DialogHeader>
         <DialogTitle>{copy.title}</DialogTitle>
         <DialogDescription>{copy.description}</DialogDescription>
@@ -126,6 +123,7 @@ export function SkillInstallManagementDialogContent({
               details={selectedKey === group.key ? details : null}
               versionId={selectedKey === group.key ? versionId : ''}
               busy={busy}
+              mutating={closingDisabled}
               confirmRemove={selectedKey === group.key && confirmRemove}
               installActive={selectedKey === group.key && installActive}
               editedWarning={selectedKey === group.key && destructiveConflict}
@@ -141,11 +139,8 @@ export function SkillInstallManagementDialogContent({
           ))}
         </ul>
       ) : null}
-      {bundleResult?.status === 'failed' || bundleResult?.status === 'partial' ? (
-        <SkillBundleInstallOutcome result={bundleResult} />
-      ) : null}
       <SkillInstallManagementStatus
-        resultLabel={result ? skillInstallResultLabel(result, t) : null}
+        resultLabel={statusResult ? skillInstallResultLabel(statusResult, t) : null}
         progressLabel={progressLabel}
         error={error}
         notice={notice}

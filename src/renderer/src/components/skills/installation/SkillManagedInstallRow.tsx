@@ -46,6 +46,7 @@ export function SkillManagedInstallRow({
   details,
   versionId,
   busy,
+  mutating,
   confirmRemove,
   installActive,
   editedWarning,
@@ -63,6 +64,7 @@ export function SkillManagedInstallRow({
   details: SkillCloudPackageDetails | null
   versionId: string
   busy: boolean
+  mutating: boolean
   confirmRemove: boolean
   installActive: boolean
   editedWarning: boolean
@@ -88,7 +90,7 @@ export function SkillManagedInstallRow({
       <Collapsible
         open={open}
         onOpenChange={onOpenChange}
-        disabled={busy}
+        disabled={mutating}
         className="group/install"
       >
         <CollapsibleTrigger className="flex w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring">
