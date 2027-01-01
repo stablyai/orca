@@ -47,8 +47,6 @@
 1 src/main/browser/cdp/snapshots/snapshot-cursor-interactive-elements.ts # left over after #63993; PR #27269 still uses this group
 1 src/main/browser/cdp/snapshots/snapshot-engine.ts # left over after #63993; PR #27269 still uses this group
 1 src/main/browser/identity/wire-probes/browser-session-ua-cdp-collector.ts # only the user agent probes use it
-1 src/main/browser/network/tunnels/browser-proxy-certificate.ts # paired browser backend listener in the follow-up to #90530
-1 src/main/browser/network/tunnels/remote-browser-https-proxy.ts # paired browser backend listener in the follow-up to #90530
 1 src/main/daemon/provider-relay/relay-delivery-window.ts # flow control for the provider relay, not wired yet
 1 src/main/native-chat/agent-session-journal/outcomes/journal-state-schema.ts # compile check: every reducer key has a stored form
 1 src/main/plugins/catalog/plugin-private-marketplace-ssh-shim.cjs # stand-in SSH server for a plugin test
