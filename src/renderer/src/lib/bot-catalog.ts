@@ -361,6 +361,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   )
   markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
+  let failed = false
   try {
     const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
@@ -368,6 +369,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     })
     return stampBotHost(hostId, bot)
   } catch (error) {
+    failed = true
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
@@ -387,8 +389,15 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     )
     throw error
   } finally {
-    markBotWorkSaves(target, updates, false)
-    await endUpdate()
+    const { projectId, projectSecretGrants, ...workUpdates } = updates
+    markBotWorkSaves(target, failed ? workUpdates : updates, false)
+    try {
+      await endUpdate()
+    } finally {
+      if (failed) {
+        markBotWorkSaves(target, { projectId, projectSecretGrants }, false)
+      }
+    }
   }
 }
 
