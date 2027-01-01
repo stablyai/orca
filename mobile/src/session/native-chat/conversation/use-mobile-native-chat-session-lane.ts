@@ -67,6 +67,7 @@ export function useMobileNativeChatSessionLane({
     | 'nativeChatSessionCommands'
     | 'nativeChatWorkerApprovals'
     | 'nativeChatWorkerDock'
+    | 'nativeChatSteerInterrupts'
     | 'nativeChatPromptSuggestion'
     | 'nativeChatRewindUnavailable'
     | 'nativeChatPickedTargetSelection'
@@ -171,6 +172,8 @@ export function useMobileNativeChatSessionLane({
       nativeChatSessionCommands: sessionCommands,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
       nativeChatWorkerDock: workerDock,
+      // Unknown (an older host, or not yet read) keeps Steer.
+      nativeChatSteerInterrupts: structured && structuredSession.steering === 'queue',
       nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,
       nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null,
       nativeChatPickedTargetSelection: structured

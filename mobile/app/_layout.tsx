@@ -1,5 +1,9 @@
 import { startAndroidForegroundPushPresentation } from '../src/notifications/foreground-delivery/android-foreground-push'
 import { registerPushDismissalTask } from '../src/notifications/dismissal/push-background-dismissal'
+import {
+  handleNotificationReply,
+  restoreNotificationReplyDraft
+} from '../src/notifications/reply/notification-reply-response'
 import { readNativeNotificationData } from '../src/notifications/payload-identity/native-notification-data'
 import {
   notificationViewingOfRoute,
@@ -34,6 +38,13 @@ import {
 } from '../src/notifications/foreground-delivery/push-receive'
 import { startPushTokenSync } from '../src/notifications/push-registration'
 import { ensureDesktopNotificationChannel } from '../src/notifications/foreground-delivery/desktop-notification-channel'
+import { WatchGatewayHost } from '../src/watch/watch-gateway-host'
+import { OrcaWatchConnectivity } from '../modules/orca-watch-connectivity/src'
+import { watchGatewayEnabled } from '../src/watch/watch-gateway-availability'
+import {
+  dispatchWatchPromptResponse,
+  ensureWatchPromptCategory
+} from '../src/watch/watch-prompt-actions'
 import { loadHostCatalog } from '../src/host-catalog/host-store'
 import { LaunchPlaceRestore } from '../src/navigation/restore/LaunchPlaceRestore'
 import { LAUNCH_PLACE_KEY, launchPlaceReady } from '../src/navigation/restore/launch-place-session'
@@ -112,10 +123,20 @@ const storedLaunchPlace = bootPreferences.then(([, , , , place = null]) => place
 startHomeLaunch(bootPreferences.then(([, , , , , , page = null]) => page))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
+function registerWatchPromptCategory(): void {
+  // Builds without the watch module never mount a prompt handler, so they must not offer the actions.
+  if (!watchGatewayEnabled(Platform.OS, OrcaWatchConnectivity)) {
+    return
+  }
+  void ensureWatchPromptCategory().catch(() => {})
+}
+
 void ensureDesktopNotificationChannel().catch(() => {})
-// Channel names show in Android settings; rename them in the active language.
+registerWatchPromptCategory()
+// Channel names and watch action titles show in system UI; rename them in the active language.
 subscribeMobileUiLanguage(() => {
   void ensureDesktopNotificationChannel().catch(() => {})
+  registerWatchPromptCategory()
 })
 void registerPushDismissalTask().catch(() => {})
 
@@ -234,7 +255,12 @@ export default function RootLayout() {
     }
 
     async function handleNotificationResponse(response: Notifications.NotificationResponse) {
+      if (await handleNotificationReply(response)) {
+        clearLastNotificationResponse()
+        return
+      }
       if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) {
+        dispatchWatchPromptResponse(response)
         clearLastNotificationResponse()
         return
       }
@@ -253,6 +279,7 @@ export default function RootLayout() {
       }
 
       const target = await getNavigationTarget(response.notification)
+      await restoreNotificationReplyDraft(readNativeNotificationData(response.notification.request))
       clearLastNotificationResponse()
       if (disposed) {
         return
@@ -302,6 +329,7 @@ export default function RootLayout() {
 
   return (
     <RpcClientProvider>
+      <WatchGatewayHost />
       <OrcaQueryProvider>
         <NotificationViewingTracker />
         <LaunchPlaceRestore stored={storedLaunchPlace} />

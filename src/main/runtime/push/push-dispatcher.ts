@@ -13,43 +13,45 @@ import {
   type MirrorCoverage,
   type ExecutionHostPushCoverage
 } from './push-burst-slots'
+import {
+  buildMobilePushNotificationPayload,
+  redactedMobilePushNotificationId,
+  type MobilePushDeliveryMode
+} from './mobile-push-delivery-policy'
+import { captureNotificationReplyTarget } from './notification-reply-target'
+import {
+  notificationHasReplyFields,
+  notificationWithoutReplyFields
+} from './push-notification-reply-fields'
+import { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
 import type { PushSendResult, PushGatewayClient, PushSendNotification } from './push-gateway-client'
+import type { DesktopPushPrompt } from './desktop-push-prompt'
+import {
+  capturePushPrompt,
+  notificationForSound,
+  notificationWithAgentPrompt
+} from './push-dispatcher-prompt'
 import { PushOutcomeCounters } from './push-outcome-counters'
 import type {
   PushCoverageRequest,
   PushCoverageResult
 } from '#shared/rpc-contract/notifications/notifications-params'
 import {
-  buildMobilePushNotificationPayload,
-  redactedMobilePushNotificationId,
-  type MobilePushDeliveryMode
-} from './mobile-push-delivery-policy'
+  notificationReplyFields,
+  type NotificationReplyTarget
+} from '#shared/notifications/notification-reply'
+import type {
+  PushDispatcherOptions,
+  PushDispatcherRegistry,
+  PushTarget
+} from './push-dispatch-contract'
 
-import {
-  dropDeadPushRegistrations,
-  livePushTargets,
-  type PushDispatcherRegistry,
-  type PushTarget
-} from './push-target-registry'
-
-export {
-  dropDeadPushRegistrations,
-  livePushTargets,
-  type PushDispatcherRegistry
-} from './push-target-registry'
+export type { PushDispatcherRegistry } from './push-dispatch-contract'
+export { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
 
 const PUSH_RETRY_DELAY_MS = 2_000
 // Split requests at the gateway's per-send limit so extra paired phones still receive notifications.
 export const MAX_REGISTRATIONS_PER_SEND = 20
-
-type PushDispatcherOptions = {
-  client: Pick<PushGatewayClient, 'send'>
-  registry: PushDispatcherRegistry
-  deliveryMode?: MobilePushDeliveryMode
-  /** Test seam: lets a suite drive the single retry without real time. */
-  scheduleRetry?: (run: () => void, delayMs: number) => void
-  coverage?: ExecutionHostPushCoverage
-}
 
 export type { PushCoverageRequest }
 
@@ -65,12 +67,18 @@ export class PushDispatcher {
   private readonly registry: PushDispatcherRegistry
   private readonly deliveryMode: MobilePushDeliveryMode
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
+  private readonly prompt: DesktopPushPrompt | undefined
   private readonly coverage: ExecutionHostPushCoverage | undefined
+  private readonly replyFor: PushDispatcherOptions['replyFor']
+  private readonly replyCategory: PushDispatcherOptions['replyCategory']
 
   constructor(options: PushDispatcherOptions) {
     this.coverage = options.coverage
+    this.replyFor = options.replyFor
+    this.replyCategory = options.replyCategory
     this.client = options.client
     this.registry = options.registry
+    this.prompt = options.prompt
     this.deliveryMode = options.deliveryMode ?? 'full'
     this.scheduleRetry =
       options.scheduleRetry ??
@@ -82,6 +90,7 @@ export class PushDispatcher {
 
   start(): void {
     this.stopped = false
+    this.prompt?.gate.refresh()
   }
 
   stop(): void {
@@ -94,6 +103,9 @@ export class PushDispatcher {
     if (this.stopped || this.deliveryMode === 'disabled') {
       return
     }
+    // Before the coverage wait, so a newer prompt in this pane cannot replace the one that raised the alert.
+    capturePushPrompt(event, this.prompt)
+    const replyTarget = captureNotificationReplyTarget(event, this.replyFor)
     if (event.type === 'dismiss') {
       this.cancelPendingMirrors(event.dismissedDelivery ?? event)
     }
@@ -102,13 +114,13 @@ export class PushDispatcher {
         ? mirrorCoverage(this.registry, event, this.coverage)
         : undefined
     if (!answer) {
-      this.send(event)
+      this.send(event, undefined, replyTarget)
       return
     }
     this.pendingMirrors.add(event)
     void answer.then((covered) => {
       if (this.pendingMirrors.delete(event) && !this.stopped) {
-        this.send(event, covered)
+        this.send(event, covered, replyTarget)
       }
     })
   }
@@ -137,13 +149,17 @@ export class PushDispatcher {
       : { coveredTokenDigests: [] }
   }
 
-  private send(event: MobileNotificationEvent, covered?: MirrorCoverage): void {
+  private send(
+    event: MobileNotificationEvent,
+    covered: MirrorCoverage | undefined,
+    replyTarget: NotificationReplyTarget | null
+  ): void {
     try {
       const alert =
         event.type === 'notification' && event.emittedAt !== undefined && !event.executionHost
           ? this.slots.beginAlert(event)
           : undefined
-      const plan = this.planSend(event, covered)
+      const plan = this.planSend(event, covered, replyTarget)
       if (!plan) {
         return
       }
@@ -155,7 +171,7 @@ export class PushDispatcher {
           const batch = targets.slice(start, start + MAX_REGISTRATIONS_PER_SEND)
           const queued = this.deliver(
             batch,
-            { ...plan.notification, ...(!sound ? { sound: false } : {}) },
+            notificationForSound(plan.notification, sound),
             0,
             alert ? 'request' : covered?.receipts
           )
@@ -180,7 +196,8 @@ export class PushDispatcher {
 
   private planSend(
     event: MobileNotificationEvent,
-    covered?: MirrorCoverage
+    covered: MirrorCoverage | undefined,
+    capturedReplyTarget: NotificationReplyTarget | null
   ): { targets: PushTarget[]; notification: PushSendNotification } | null {
     if (event.type === 'dismiss') {
       const target = event.dismissedDelivery ?? event
@@ -231,14 +248,25 @@ export class PushDispatcher {
     if (targets.length === 0) {
       return null
     }
+    // Question previews cannot be recalled while gateway delivery is disabled.
+    const mode = isAgentSessionQuestionAttentionKey(event.notificationId)
+      ? 'redacted'
+      : this.deliveryMode
+    const notification = notificationWithAgentPrompt(
+      buildMobilePushNotificationPayload(mode, event, content),
+      event,
+      mode === 'full' ? this.prompt : undefined
+    )
+    if (notification.category || mode !== 'full') {
+      return { targets, notification }
+    }
+    this.replyCategory?.refresh()
+    const replyTarget = this.replyCategory?.allows()
+      ? captureNotificationReplyTarget(event, this.replyFor, capturedReplyTarget)
+      : null
     return {
       targets,
-      // Question previews cannot be recalled while gateway delivery is disabled.
-      notification: buildMobilePushNotificationPayload(
-        isAgentSessionQuestionAttentionKey(event.notificationId) ? 'redacted' : this.deliveryMode,
-        event,
-        content
-      )
+      notification: { ...notification, ...notificationReplyFields(notification, replyTarget) }
     }
   }
 
@@ -295,6 +323,21 @@ export class PushDispatcher {
         return queued
       }
       this.outcomes.record(result.reason)
+      // An older gateway rejects unknown reply fields and drops the whole alert. Send it once more
+      // without those fields, and stop attaching them until the next capability probe.
+      if (
+        attempt === 0 &&
+        result.reason === 'rejected' &&
+        notificationHasReplyFields(notification)
+      ) {
+        this.replyCategory?.refuse()
+        return await this.deliver(
+          currentTargets,
+          notificationWithoutReplyFields(notification),
+          attempt + 1,
+          receipts
+        )
+      }
       // Retry transport misses once; an identical refused payload will be refused again.
       if (attempt === 0 && result.reason === 'unreachable') {
         // Inside this delivery, so a mirroring host's coverage ask waits for the retry's outcome.

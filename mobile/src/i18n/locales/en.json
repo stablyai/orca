@@ -1461,6 +1461,15 @@
     }
   },
   "notifications": {
+    "reply": {
+      "unconfirmed": "Delivery unconfirmed; check the chat before sending again",
+      "refused": "The host refused the reply. Check the chat before sending again.",
+      "unreachable": "The host could not be reached. Your reply was saved.",
+      "action": "Reply",
+      "send": "Send",
+      "placeholder": "Message",
+      "failed": "Reply not sent"
+    },
     "notificationDeliverySection": {
       "sound": "Notification sound",
       "onlyWhenAgentNeedsInput": "Only when an agent needs me",
@@ -1473,6 +1482,13 @@
     "desktopChannel": {
       "silentName": "Orca silent notifications",
       "name": "Desktop Notifications"
+    },
+    "watchPrompt": {
+      "approve": "Approve",
+      "deny": "Deny",
+      "reply": "Reply",
+      "send": "Send",
+      "placeholder": "Message"
     }
   },
   "onboarding": {
@@ -8230,7 +8246,8 @@
       "answer": "Answer…",
       "changed": "It changed before your answer went. Check it again.",
       "outsideSandbox": "Runs outside the sandbox",
-      "alreadySent": "It was already sent."
+      "alreadySent": "It was already sent.",
+      "connectorFix": "Sign in or fix it"
     },
     "chat": {
       "nothingToReport": "Nothing to report",
