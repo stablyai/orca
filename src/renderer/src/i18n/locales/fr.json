@@ -29577,6 +29577,8 @@
         "ownerSilent": "L’appareil à l’origine de cette connexion ne répond plus.",
         "superseded": "Un changement de compte sur cet hôte a interrompu la connexion. Relancez-la.",
         "noPrompt": "La commande de connexion du serveur n’a affiché aucun lien de connexion en une minute. Mettez à jour Orca sur le serveur, puis réessayez.",
+        "addUnsupported": "Ce serveur utilise une ancienne version d’Orca qui ne permet pas d’ajouter des comptes depuis ici. Mettez Orca à jour sur ce serveur, ou exécutez-y `orca account add` dans un terminal.",
+        "reauthUnsupported": "Ce serveur utilise une ancienne version d’Orca qui ne permet pas de réauthentifier des comptes depuis ici. Mettez Orca à jour sur ce serveur, ou supprimez le compte et ajoutez-le à nouveau.",
         "failed": "Échec de la connexion. Réessayez."
       }
     },

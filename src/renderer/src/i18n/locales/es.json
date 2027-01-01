@@ -28544,6 +28544,8 @@
         "ownerSilent": "El dispositivo desde el que se intentó iniciar sesión dejó de responder.",
         "superseded": "Un cambio de cuenta en este host detuvo el inicio de sesión. Vuelve a iniciarlo.",
         "noPrompt": "El comando de inicio de sesión del servidor no mostró un enlace de inicio de sesión en un minuto. Actualiza Orca en el servidor y vuelve a intentarlo.",
+        "addUnsupported": "Este servidor ejecuta una versión anterior de Orca que no permite añadir cuentas desde aquí. Actualiza Orca en ese servidor o ejecuta allí `orca account add` en una terminal.",
+        "reauthUnsupported": "Este servidor ejecuta una versión anterior de Orca que no permite volver a autenticar cuentas desde aquí. Actualiza Orca en ese servidor, o elimina la cuenta y vuelve a añadirla.",
         "failed": "No se pudo iniciar sesión. Vuelve a intentarlo."
       }
     },
