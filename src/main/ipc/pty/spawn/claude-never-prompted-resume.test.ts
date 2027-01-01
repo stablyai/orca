@@ -37,9 +37,10 @@ const recorded = () => join(home, '.claude-work', 'projects', '-repo', `${ID}.js
 
 type Args = Parameters<typeof withClaudeNeverPromptedFreshStart>[0]['args']
 
-const restore = (args: Partial<Args> = {}, wslDistro: string | null = null) =>
+const restore = (args: Partial<Args> = {}, wslDistro: string | null = null, pinned = false) =>
   withClaudeNeverPromptedFreshStart(
     {
+      ...(pinned && { claudeAuth: { validateResume: () => home } }),
       codexRuntime: 'host',
       expectedWslDistro: wslDistro,
       args: {
@@ -73,6 +74,7 @@ it.skipIf(process.platform === 'win32')(
       writeFileSync(join(home, ...segments), '')
     }
 
+    expect(await restore({}, null, true)).toEqual(kept)
     expect(await restore({ resumeOrigin: undefined })).toEqual(kept)
     expect(await restore({ connectionId: 'ssh-1' })).toEqual(kept)
     expect(await restore({}, 'Ubuntu')).toEqual(kept)

@@ -82,12 +82,8 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
     return refuse('unknown_session')
   }
   // SessionStart can name an empty Claude pane before the first turn creates its transcript.
-  if (agent === 'claude') {
-    const path = pane.session.transcriptPath
-    const file = path && (await stat(path).catch(() => null))
-    if (!file || !file.isFile() || !file.size) {
-      return refuse('unknown_session')
-    }
+  if (agent === 'claude' && !(await hasClaudeTranscript(pane.session.transcriptPath))) {
+    return refuse('unknown_session')
   }
   if (pane.cannotFollow) {
     return refuse('cannot_follow')
@@ -312,4 +308,9 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
       }
     }
   }
+}
+
+export async function hasClaudeTranscript(path: string | undefined) {
+  const file = path && (await stat(path).catch(() => null))
+  return !!file && file.isFile() && file.size > 0
 }

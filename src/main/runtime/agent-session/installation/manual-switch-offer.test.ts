@@ -1,3 +1,11 @@
+import { createClaudeAccountRouting } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
+import { matchTerminalPaneAccount } from '../../terminal/identity/terminal-pane-account-match'
+import * as paths from '../../../codex/configuration/homes/codex-home-paths'
+import { makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
+import {
+  peekTerminalPaneAccount,
+  resetTerminalPaneAccountRegistryForTests
+} from '../../../pty/pane/terminal-pane-account-registry'
 import { setSelectedClaudeAccountIdForTarget } from '../../../claude-accounts/selection/runtime-selection'
 import { setSelectedCodexAccountIdForTarget } from '../../../codex-accounts/account-management/runtime-selection'
 import * as moves from '../../../providers/accounts/manual-account-moves'
@@ -6,7 +14,7 @@ import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/reco
 import { claudeService, fixture, holdOtherMoves } from './manual-switch-offer.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { afterEach, assert, expect, it, vi } from 'vitest'
-import { rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { desktopSelection } from '../../../providers/accounts/host-account-mutation-queue'
 import { rig } from '../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
@@ -16,6 +24,7 @@ import {
   HOST_TEST_NOW
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 afterEach(() => {
+  resetTerminalPaneAccountRegistryForTests()
   vi.restoreAllMocks()
 })
 
@@ -78,7 +87,54 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
         hostPick: { id: 'a', by: 'automatic' }
       }
     })
+    vi.spyOn(paths, 'getOrcaUserDataPath').mockReturnValue(home)
+    const transcriptPath = join(home, 'sleeping.jsonl')
+    writeFileSync(transcriptPath, 'used')
+    const sleeping = makeRow({
+      agentType: 'claude',
+      paneKey: 'asleep',
+      paneSleep: { ptyId: 'slept', incarnationId: 'original' },
+      providerSession: { key: 'session_id', id: 'sleeping-session', transcriptPath }
+    })
+    vi.spyOn(runtime.parts.agents, 'getAgentProviderSessionRows').mockReturnValue([sleeping])
+    vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockReturnValue([sleeping])
+    const router = createClaudeAccountRouting().install(home, () => {
+      throw new Error('unexpected launch')
+    })
+    try {
+      const alreadyThere = makeRow({
+        ...sleeping,
+        providerSession: {
+          key: 'session_id',
+          id: 'same',
+          transcriptPath: join(router.homeA.path, 'projects', 'repo', 'same.jsonl')
+        }
+      })
+      mkdirSync(join(router.homeA.path, 'projects', 'repo'), { recursive: true })
+      writeFileSync(alreadyThere.providerSession!.transcriptPath!, 'used')
+      vi.mocked(runtime.parts.agents.getAgentProviderSessionRows).mockReturnValueOnce([
+        alreadyThere
+      ])
+      adapter.terminal!.resumePaneAccount = () => undefined
+      expect(await list()).toMatchObject({ action: 'offer', count: 1 })
+    } finally {
+      router.uninstall()
+    }
+    adapter.terminal!.resumePaneAccount = () => 'old-account'
+    const empty = join(home, 'empty.jsonl')
+    writeFileSync(empty, '')
+    vi.mocked(runtime.parts.agents.getAgentProviderSessionRows).mockReturnValueOnce([
+      sleeping,
+      ...[undefined, empty].map((path, index) =>
+        makeRow({
+          ...sleeping,
+          paneKey: `unused-${index}`,
+          providerSession: { key: 'session_id', id: `unused-${index}`, transcriptPath: path }
+        })
+      )
+    ])
     const first = await list()
+    expect(first).toMatchObject({ count: 2 })
     assert(first.action === 'offer')
     const second = await list()
     assert(second.action === 'offer')
@@ -86,12 +142,35 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
       action: 'none'
     })
     expect(marker()?.keep).toBe(true)
+    expect(peekTerminalPaneAccount('slept')).toBeNull()
     expect(
       await manualSwitch(runtime, 'desktop', { ...target, offerId: second.offerId })
     ).toMatchObject({ action: 'admitted' })
     expect(marker()).toEqual({ id: 'a', by: 'person' })
     await pick()
     expect(marker()).toEqual({ id: 'a', by: 'person' })
+    store.updateSettings({
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: {
+        host: null,
+        wsl: {},
+        hostPick: { id: null, by: 'person', keep: true }
+      }
+    })
+    const saved = peekTerminalPaneAccount('slept')
+    expect(
+      matchTerminalPaneAccount(saved, {
+        provider: 'claude',
+        paneKey: sleeping.paneKey,
+        incarnationId: 'original',
+        sessionId: 'sleeping-session'
+      })
+    ).toEqual({ matched: true, accountId: 'a' })
+    expect(saved).toMatchObject({
+      accountId: 'a',
+      sessionId: 'sleeping-session',
+      incarnationId: 'original'
+    })
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

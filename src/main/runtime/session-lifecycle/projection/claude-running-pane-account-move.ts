@@ -1,3 +1,4 @@
+import { manualAccountMovesEnabled } from '../../agent-session/launch/structured-agent-account-route'
 import {
   conversationAgentOf,
   customAgentKeepsOwnClaudeLogin,
@@ -79,8 +80,14 @@ export class ClaudeRunningPaneMoves {
     this.selectionEpoch += 1
     const move = answered?.change ?? change
     // The switching client's choice wins: this host's own setting is one no paired desktop edits.
+    const settings = this.host.getSettings()
+    const kept =
+      settings?.activeClaudeManagedAccountIdsByRuntime?.hostPick?.keep &&
+      manualAccountMovesEnabled('claude')
     const policy: ClaudeSwitchPolicy =
-      move.runningSessions ?? this.host.getSettings()?.claudeAccountSwitchRunningSessions ?? 'ask'
+      move.runningSessions ??
+      (kept ? 'keep' : settings?.claudeAccountSwitchRunningSessions) ??
+      'ask'
     // A selection that moves nothing on the host (the same account again, a WSL lane) leaves the Ask open.
     if (answered || claudeHostAccountSwitch(change).movesHost) {
       this.askedMove = undefined

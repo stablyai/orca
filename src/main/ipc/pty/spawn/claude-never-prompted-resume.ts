@@ -24,6 +24,7 @@ type NeverPromptedResumeInput = Pick<
   PtySpawnLaunchOptionsInput,
   'codexRuntime' | 'expectedWslDistro'
 > & {
+  claudeAuth?: Pick<NonNullable<PtySpawnLaunchOptionsInput['claudeAuth']>, 'validateResume'> | null
   args: Pick<
     PtySpawnLaunchOptionsInput['args'],
     'connectionId' | 'launchConfig' | 'resumeOrigin' | 'resumeProviderSession'
@@ -57,6 +58,7 @@ export async function withClaudeNeverPromptedFreshStart(
     agent !== 'claude' ||
     // A restart the user asked for must resume exactly or refuse; only saved restores fall back.
     args.resumeOrigin !== 'saved' ||
+    input.claudeAuth?.validateResume ||
     // A transcript-less fork reopens its parent instead (claude-fork-resume-fallback).
     args.launchConfig?.forkParentSessionId ||
     session?.key !== 'session_id' ||

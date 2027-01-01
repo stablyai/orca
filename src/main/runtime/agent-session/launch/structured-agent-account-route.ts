@@ -59,9 +59,13 @@ export function structuredAgentAccountRoute(
   if (facts.live) {
     return facts.attempt ? { kind: 'unavailable' } : { kind: 'keep-child' }
   }
+  return routeKnownAccount(facts, own)
+}
+
+export function routeKnownAccount(facts: AccountFacts, own: string | null): StructuredAccountRoute {
   const { selectedId, hostPick, availability, attempt } = facts
   const kept = hostPick?.id === selectedId && hostPick.by === 'person' && hostPick.keep
-  if (!attempt && record.provider === 'claude' && !kept) {
+  if (!attempt && facts.provider === 'claude' && !kept) {
     return { kind: 'existing' }
   }
   const automatic =

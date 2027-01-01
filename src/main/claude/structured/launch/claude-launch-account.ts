@@ -172,7 +172,9 @@ export async function checkClaudeTarget(
 
 export async function prepareClaudeTarget(
   router: ClaudeProfileRouter | undefined,
-  basis: Pick<StructuredAgentLaunchBasis, 'record' | 'targetAccount' | 'accountFence'>,
+  basis: Pick<StructuredAgentLaunchBasis, 'targetAccount' | 'accountFence'> & {
+    record?: StructuredAgentLaunchBasis['record']
+  },
   sources: Pick<ClaudeChildEnvSources, 'overlay' | 'inheritedEnv'>,
   kept: boolean,
   followDesktopSelection: boolean
@@ -185,8 +187,8 @@ export async function prepareClaudeTarget(
     !router ||
     kept ||
     followDesktopSelection ||
-    basis.record.location.wslDistro !== null ||
-    basis.record.provider !== 'claude' ||
+    (basis.record &&
+      (basis.record.location.wslDistro !== null || basis.record.provider !== 'claude')) ||
     !target.current() ||
     !validAccountId(target.accountId)
   ) {
