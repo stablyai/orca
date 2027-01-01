@@ -162,27 +162,26 @@ function callEachCommand(
   isComment: boolean
   opensBlock: boolean
 } {
-  let { blockDepth, inForSet, forBodies, mayHideFor } = state
+  const next = { ...state }
   const escapable = isEscapableForCall(line, state.delayedExpansion)
   let text = ''
   let copied = 0
   let index = 0
-  let atCommandStart = true
   let opensBlock = false
   let reachedStatement = false
   let isComment = false
 
   while (index < line.length) {
-    if (inForSet) {
+    if (next.inForSet) {
       // A for set can span lines; its items are data up to the ) before do.
       const setEnd = scanUntil(line, index, ')')
       if (setEnd === line.length) {
         break
       }
-      inForSet = false
+      next.inForSet = false
       const doEnd = forDoEnd(line, setEnd)
       if (doEnd === -1) {
-        mayHideFor = true
+        next.mayHideFor = true
         // Leave the rest as written so each line is scanned once.
         break
       }
@@ -190,31 +189,10 @@ function callEachCommand(
       continue
     }
 
-    if (!atCommandStart) {
-      // ) ends a command only inside a block; cmd reads ( in arguments as text.
-      index = scanUntil(line, index, blockDepth > 0 ? ')&|' : '&|')
-      if (index === line.length) {
-        continue
-      }
-      if (line[index] === ')') {
-        blockDepth--
-        forBodies = forBodies.filter(({ depth }) => depth <= blockDepth)
-        const elseEnd = keywordEnd(line, skipBlanks(line, index + 1), 'else')
-        atCommandStart = elseEnd !== -1
-        mayHideFor ||= !atCommandStart && UNREAD_ELSE.test(line.slice(index + 1))
-        index = atCommandStart ? elseEnd : index + 1
-      } else {
-        const separatorEnd = commandSeparatorEnd(line, index)
-        atCommandStart = separatorEnd !== -1
-        index = atCommandStart ? separatorEnd : index + 1
-      }
-      continue
-    }
-
     const char = line[index]
     if (COMMAND_PREFIX_CHARS.includes(char)) {
       if (char === '(') {
-        blockDepth++
+        next.blockDepth++
         opensBlock = true
       }
       index++
@@ -232,9 +210,9 @@ function callEachCommand(
       if (setStart === line.length) {
         break
       }
-      inForSet = true
+      next.inForSet = true
       const variable = /%%([\w#])\s+in\s*$/i.exec(line.slice(wordEnd, setStart))?.[1] ?? ''
-      forBodies = [...forBodies, { depth: blockDepth, variable }]
+      next.forBodies = [...next.forBodies, { depth: next.blockDepth, variable }]
       index = setStart + 1
       continue
     }
@@ -243,8 +221,7 @@ function callEachCommand(
       index = conditionEnd
       continue
     }
-    mayHideFor ||= UNREAD_COMMAND.test(word)
-    atCommandStart = false
+    next.mayHideFor ||= UNREAD_COMMAND.test(word)
     const builtin = PATH_AND_ENV_BUILTIN.test(line.slice(index))
     if (char !== ')' && !builtin && !NOT_CALLED_WORDS.has(word)) {
       text += `${line.slice(copied, index)}call `
@@ -255,30 +232,50 @@ function callEachCommand(
         copied = wordEnd
       }
       // blockDepth may miss a ( after unread syntax, so any ) ends the command then.
-      const end = commandEnd(line, index, mayHideFor || blockDepth > 0)
-      mayHideFor ||= FOR_HEADER.test(line.slice(index, end))
+      const end = commandEnd(line, index, next.mayHideFor || next.blockDepth > 0)
+      next.mayHideFor ||= FOR_HEADER.test(line.slice(index, end))
       // cmd re-parses a piped command in a child shell, where these escapes would not survive.
       if (escapable && (line[end] !== '|' || line[end + 1] === '|')) {
-        text += escapeForCall(line.slice(copied, end), forBodies, mayHideFor)
+        text += escapeForCall(line.slice(copied, end), next.forBodies, next.mayHideFor)
         copied = end
       }
     }
+    index = nextCommandStart(line, index, next)
   }
 
-  return {
-    text: text + line.slice(copied),
-    state: {
-      blockDepth,
-      inForSet,
-      // A body with no open block ends with its line.
-      forBodies: inForSet ? forBodies : forBodies.filter(({ depth }) => depth < blockDepth),
-      mayHideFor,
-      scopedExit: state.scopedExit,
-      delayedExpansion: state.delayedExpansion
-    },
-    isComment,
-    opensBlock
+  if (!next.inForSet) {
+    // A body with no open block ends with its line.
+    next.forBodies = next.forBodies.filter(({ depth }) => depth < next.blockDepth)
   }
+  return { text: text + line.slice(copied), state: next, isComment, opensBlock }
+}
+
+// Index of the next command after the one at `from`, or line.length. Notes the blocks closed on the way in `state`.
+function nextCommandStart(line: string, from: number, state: CmdParseState): number {
+  let index = from
+  while (index < line.length) {
+    // ) ends a command only inside a block; cmd reads ( in arguments as text.
+    index = scanUntil(line, index, state.blockDepth > 0 ? ')&|' : '&|')
+    if (index === line.length) {
+      break
+    }
+    if (line[index] === ')') {
+      state.blockDepth--
+      state.forBodies = state.forBodies.filter(({ depth }) => depth <= state.blockDepth)
+      const elseEnd = keywordEnd(line, skipBlanks(line, index + 1), 'else')
+      if (elseEnd !== -1) {
+        return elseEnd
+      }
+      state.mayHideFor ||= UNREAD_ELSE.test(line.slice(index + 1))
+    } else {
+      const separatorEnd = commandSeparatorEnd(line, index)
+      if (separatorEnd !== -1) {
+        return separatorEnd
+      }
+    }
+    index++
+  }
+  return line.length
 }
 
 // Index of the &, | or, inside a block, ) that ends the command, or line.length.
