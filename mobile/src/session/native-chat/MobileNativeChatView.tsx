@@ -380,7 +380,10 @@ export function MobileNativeChatView({
       <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
         {trayContent}
-        <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
+        <MobileNativeChatOfflineQueue
+          queue={offlineQueue}
+          {...{ agent, sessionId, told: hostOutage?.tellsSends === true }}
+        />
       </MobileNativeChatQueueAbovePromptContext>
       {stateCard}
       {workerApproval.card}
