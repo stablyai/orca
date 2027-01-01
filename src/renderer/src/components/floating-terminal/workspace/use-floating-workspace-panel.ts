@@ -109,6 +109,14 @@ export function useFloatingWorkspacePanel() {
         target.focus({ preventScroll: true })
       } else {
         // Opened with its button: the press had taken the keyboard from where it was.
+        const focused = document.activeElement
+        // A retained panel still holds the focus in the frame that hides it.
+        if (
+          focused instanceof HTMLElement &&
+          focused.closest('[data-floating-terminal-panel][inert]')
+        ) {
+          focused.blur()
+        }
         returnFocusAfterCancel(null)
       }
     })
