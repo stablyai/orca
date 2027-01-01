@@ -136,10 +136,9 @@ function createFakeWindow(
   }
 }
 
-async function flushMicrotasks(turns = 4): Promise<void> {
-  for (let i = 0; i < turns; i += 1) {
-    await Promise.resolve()
-  }
+async function waitForNextTurn(): Promise<void> {
+  // Drain the full microtask chain so async probe continuations settle before asserting.
+  await new Promise<void>((resolve) => setImmediate(resolve))
 }
 
 const originalPlatform = process.platform
@@ -302,14 +301,14 @@ describe('mac-notch-fullscreen', () => {
         { id: 2, x: 1470, w: 1920, h: 1080, top: 0, lx: 0, lw: 0, rx: 0, rw: 0 }
       ])
     )
-    await flushMicrotasks()
+    await waitForNextTurn()
     expect(w1.isSimpleFullScreen()).toBe(true)
     expect(w2.isSimpleFullScreen()).toBe(true)
 
     resolveStale?.(
       JSON.stringify([{ id: 2, x: 1470, w: 1920, h: 1080, top: 0, lx: 0, lw: 0, rx: 0, rw: 0 }])
     )
-    await flushMicrotasks()
+    await waitForNextTurn()
     expect(w1.isSimpleFullScreen()).toBe(true)
     expect(w1.isFullScreen()).toBe(false)
     expect(w2.isSimpleFullScreen()).toBe(true)
