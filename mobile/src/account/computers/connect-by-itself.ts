@@ -19,13 +19,13 @@ type Computers = {
 
 /** Opens the account's computers that are on, as a tap would and each once per sign-in. */
 export function createConnectByItself(computers: Computers) {
-  let onConnected: ((hostId: string) => void) | null = null
+  /** `left`: it was shown, and nothing more is to be asked now. */
+  let app: 'unknown' | 'shown' | 'left' = 'unknown'
   let running: AbortController | null = null
   let tried = new Set<string>()
   let hasLooked = false
-  let isLeft = false
 
-  const isWanted = () => onConnected !== null
+  const isWanted = () => app === 'shown'
 
   function look(): void {
     computers.show({ connecting: isWanted() && !!computers.signInKey() && !hasLooked })
@@ -79,16 +79,12 @@ export function createConnectByItself(computers: Computers) {
     const result = await computers.open(next, stop.signal)
     clearTimeout(timer)
     stopped.removeEventListener('abort', abort)
-    if (result.status === 'opened') {
-      onConnected?.(result.hostId)
-    }
     return isFree() && result.status !== 'unreachable'
   }
 
   return {
     connectAll,
-    /** The app has left the screen. */
-    isLeft: () => isLeft,
+    isLeft: () => app === 'left',
     /** Somebody else signed in, or nobody. */
     startOver: () => {
       end()
@@ -96,13 +92,11 @@ export function createConnectByItself(computers: Computers) {
       hasLooked = false
       look()
     },
-    start: (onOpened: (hostId: string) => void): (() => void) => {
-      onConnected = onOpened
-      isLeft = false
+    start: (): (() => void) => {
+      app = 'shown'
       look()
       return () => {
-        onConnected = null
-        isLeft = true
+        app = 'left'
         end()
       }
     }

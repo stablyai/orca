@@ -48,7 +48,7 @@ export type PhoneComputers = {
    * Opens the account's computers that are on, as a tap would and each once per sign-in, as far as Home
    * keeps computers connected. Returns its stop.
    */
-  connectByItself: (onOpened: (hostId: string) => void) => () => void
+  connectByItself: () => () => void
   /** Runs while the app does. Returns its stop. */
   start: (removeHost: RemoveHost) => () => void
 }

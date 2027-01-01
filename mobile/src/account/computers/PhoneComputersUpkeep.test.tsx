@@ -33,7 +33,6 @@ vi.mock('./phone-computers', () => ({
 }))
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }))
 vi.mock('../../transport/connection/host-client-hooks', () => ({
-  useRefreshHostClient: () => () => {},
   useForgetHostClient: () => () => {
     phone.detach()
     phone.heard.push('closed')

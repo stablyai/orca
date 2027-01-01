@@ -114,11 +114,12 @@ beforeEach(() => {
 
 it('connects to as many computers as Home keeps connected, past one that refuses, each asked once', async () => {
   const { computers, settled } = signedInPhone(idsOf(1))
-  const opened: string[] = []
-  computers.connectByItself((hostId) => opened.push(hostId))
+  computers.connectByItself()
   await settled()
   expect(asked()).toEqual(['computer-1', 'computer-2', 'computer-3', 'computer-4'])
-  expect(opened).toEqual([0, 2, 3].map((index) => MACS[index].publicKey))
+  expect(phone.hosts.map((host) => host.publicKeyB64)).toEqual(
+    [0, 2, 3].map((index) => MACS[index].publicKey)
+  )
   await settled()
   expect(asked()).toHaveLength(4)
 })
@@ -132,7 +133,7 @@ it('asks none that is off, not allowed, or was taken off the phone', async () =>
     MACS[3]
   )
   const { computers, settled } = signedInPhone()
-  computers.connectByItself(() => {})
+  computers.connectByItself()
   await settled()
   expect(asked()).toEqual(['computer-4'])
   await setComputerRemoved(MACS[2].publicKey, false)
@@ -147,7 +148,7 @@ it('leaves alone the computers the phone has, and counts those that can be conne
     hostOf(MACS[2].publicKey, { userDisconnected: true })
   ]
   const { computers, settled } = signedInPhone()
-  computers.connectByItself(() => {})
+  computers.connectByItself()
   await settled()
   expect(asked()).toEqual(['computer-4'])
 })
@@ -161,7 +162,7 @@ it('gives way to a tap, and asks nothing more once the app is left', async () =>
     reached.resolve()
     await go.promise
   }
-  const stop = computers.connectByItself(() => {})
+  const stop = computers.connectByItself()
   await reached.promise
   const tapped = computers.open(MACS[4], new AbortController().signal)
   go.resolve()
@@ -187,10 +188,10 @@ it('goes on with the next computer when the app comes back before the one it lef
     reached.resolve()
     await go.promise
   }
-  const stop = computers.connectByItself(() => {})
+  const stop = computers.connectByItself()
   await reached.promise
   stop()
-  computers.connectByItself(() => {})
+  computers.connectByItself()
   await settled()
   expect(asked()).toEqual(['computer-1', 'computer-2', 'computer-3', 'computer-4'])
   go.resolve()

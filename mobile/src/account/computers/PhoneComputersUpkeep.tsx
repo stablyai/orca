@@ -4,10 +4,7 @@ import { useEffect, useRef } from 'react'
 import { removeHostAndCloseClient } from '../../host-catalog/host-removal-lifecycle'
 import { leaveHostRoute } from '../../host-route-exit'
 import { useAppInForeground } from '../../home/use-app-in-foreground'
-import {
-  useForgetHostClient,
-  useRefreshHostClient
-} from '../../transport/connection/host-client-hooks'
+import { useForgetHostClient } from '../../transport/connection/host-client-hooks'
 import { computersServiceUrl } from '../sign-in-service-url'
 import { phoneComputers } from './phone-computers'
 
@@ -25,7 +22,6 @@ const useInForeground: (shown: boolean) => boolean = computersServiceUrl
 export function PhoneComputersUpkeep() {
   const queryClient = useQueryClient()
   const forgetHostClient = useForgetHostClient()
-  const refreshHostClient = useRefreshHostClient()
   const inForeground = useInForeground(true)
   const router = useRouter()
   const shown = useRef<string | undefined>(undefined)
@@ -46,9 +42,6 @@ export function PhoneComputersUpkeep() {
       }),
     [forgetHostClient, queryClient, router]
   )
-  useEffect(
-    () => (inForeground ? phoneComputers.connectByItself(refreshHostClient) : undefined),
-    [inForeground, refreshHostClient]
-  )
+  useEffect(() => (inForeground ? phoneComputers.connectByItself() : undefined), [inForeground])
   return null
 }
