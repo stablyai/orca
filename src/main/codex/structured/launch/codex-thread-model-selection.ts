@@ -1,4 +1,5 @@
 import {
+  codexModelProviderKey,
   isCodexProviderModelId,
   parseCodexModelId
 } from '#shared/agent-session/options/model-catalog/codex-provider-model'
@@ -19,6 +20,11 @@ export function withCodexThreadModel(
   requested: string | undefined
 ): CodexStructuredLaunch {
   const { model: saved, ...settings } = launch
-  const model = launch.resumeThreadId && saved && isCodexProviderModelId(saved) ? saved : requested
+  const keepsSaved =
+    launch.resumeThreadId &&
+    saved &&
+    isCodexProviderModelId(saved) &&
+    codexModelProviderKey(requested) !== codexModelProviderKey(saved)
+  const model = keepsSaved ? saved : requested
   return { ...settings, ...(model ? { model } : {}) }
 }

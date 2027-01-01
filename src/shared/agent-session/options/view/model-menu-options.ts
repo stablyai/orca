@@ -9,7 +9,10 @@ import {
 } from '../structured-agent-session-options'
 import { structuredAgentSessionShownSnapshot } from './structured-agent-session-option-view'
 import { withoutUnprovenNewLaunchDefault } from '../model-catalog/host-model-catalog-snapshot-rules'
-import { isCodexProviderModelId } from '../model-catalog/codex-provider-model'
+import {
+  codexModelProviderKey,
+  isCodexProviderModelId
+} from '../model-catalog/codex-provider-model'
 import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
 
 export type ModelMenuSurface = 'chat' | 'terminal' | 'textGeneration'
@@ -22,11 +25,11 @@ export type ModelMenuInput = {
   coherentCatalog?: boolean
   newLaunch: boolean
   seedsModel: boolean
-  /** The setup is kept for chats only, as a bot's is, so a configured Codex choice applies. */
-  chatOnly?: boolean
+  /** Offers Codex models on the user's own providers. */
+  ownProviders?: boolean
 }
 
-/** A running thread can keep its configured selection, but its provider cannot change. */
+/** A started thread can change its model, but not its provider. */
 export function codexBoundModelSnapshot(
   snapshot: SessionOptionDescriptor[]
 ): SessionOptionDescriptor[] {
@@ -35,14 +38,12 @@ export function codexBoundModelSnapshot(
       return option
     }
     const { currentValue, choices } = option.kind
-    const bound = typeof currentValue === 'string' && isCodexProviderModelId(currentValue)
+    const provider = codexModelProviderKey(currentValue)
     return {
       ...option,
       kind: {
         ...option.kind,
-        choices: choices.filter((choice) =>
-          bound ? choice.value === currentValue : !isCodexProviderModelId(choice.value)
-        )
+        choices: choices.filter(({ value }) => codexModelProviderKey(value) === provider)
       }
     }
   })
@@ -66,11 +67,11 @@ export function modelMenuOptions(
     observed?.origin !== 'unknown' && observed
       ? {
           ...observed,
-          // Launch setup can send the same draft to a terminal. Provider picks belong to chats.
+          // Other menus also keep their pick as a default for later launches.
           models: observed.models
             .filter(
               (model) =>
-                input.chatOnly || input.agent !== 'codex' || !isCodexProviderModelId(model.id)
+                input.ownProviders || input.agent !== 'codex' || !isCodexProviderModelId(model.id)
             )
             .map((model) =>
               input.surface === 'chat'

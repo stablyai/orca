@@ -1,4 +1,5 @@
 import { snapshotCodexViewedImage } from '../items/codex-viewed-image-snapshot'
+import { codexEventWithoutAddress } from '../journal/codex-error-provider-address'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
@@ -26,7 +27,8 @@ export function codexAcquisitionNotificationHandler(input: {
   ) => void
   now: () => number
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
-  return (method, params) => {
+  return (method, received) => {
+    const params = codexEventWithoutAddress(method, received)
     const relay = input.acquisition.connection?.relay
     const directRelayReplay = isCodexRelayReplay(relay)
     const replayedAtReceipt = directRelayReplay || relay?.replaying?.() === true

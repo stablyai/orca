@@ -10,7 +10,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import { isCodexProviderModelId } from '#shared/agent-session/options/model-catalog/codex-provider-model'
+import { codexModelProviderKey } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 
 export type LaunchOptionsStageTarget = {
   expectedHomeKey?: string
@@ -124,12 +124,9 @@ export type AgentSessionOptionPick = {
 }
 
 function changesCodexModelProvider(record: AgentSessionRecord, model: string | undefined): boolean {
-  const saved = record.options?.model ?? ''
-  const next = model ?? ''
   return (
     record.provider === 'codex' &&
-    next !== saved &&
-    (isCodexProviderModelId(next) || isCodexProviderModelId(saved))
+    codexModelProviderKey(model) !== codexModelProviderKey(record.options?.model)
   )
 }
 

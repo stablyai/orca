@@ -1,3 +1,4 @@
+import { parseCodexModelId } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 import { extractString } from '../../shared/text/trimmed-string'
 
 // thread/fork does not inherit the parent's model; without one the copy is saved and
@@ -7,7 +8,8 @@ export function codexForkModelOverrides(
   selectedModel: string | undefined,
   sourceThread: Record<string, unknown> | null | undefined
 ): { model?: string; modelProvider?: string } {
-  const model = extractString(selectedModel) ?? extractString(sourceThread?.model)
-  const modelProvider = extractString(sourceThread?.modelProvider)
+  const selected = parseCodexModelId(extractString(selectedModel) ?? '')
+  const model = selected.model || extractString(sourceThread?.model)
+  const modelProvider = selected.provider ?? extractString(sourceThread?.modelProvider)
   return model ? { model, ...(modelProvider ? { modelProvider } : {}) } : {}
 }

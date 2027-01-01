@@ -9,6 +9,15 @@ export function isCodexProviderModelId(id: string): boolean {
   return id.startsWith(PREFIX)
 }
 
+/** What two ids share when one chat can switch between them: '' is the account's own provider. */
+export function codexModelProviderKey(id: string | undefined): string {
+  if (!id || !isCodexProviderModelId(id)) {
+    return ''
+  }
+  const slash = id.indexOf('/')
+  return slash === -1 ? id : id.slice(0, slash + 1)
+}
+
 export function parseCodexModelId(id: string): { model: string; provider?: string } {
   if (!isCodexProviderModelId(id)) {
     return { model: id }

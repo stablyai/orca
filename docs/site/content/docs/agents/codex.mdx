@@ -17,7 +17,7 @@ Pick **Codex** from the agent picker in the terminal tab bar's **New tab** menu.
 
 ## Custom models in Chat
 
-Register the provider in the selected Codex account's `config.toml` on the machine that runs Codex. For a local Responses-compatible server, the provider entry can look like this.
+Register the provider in `~/.codex/config.toml` on the machine that runs Codex. It also applies to accounts you added in Orca. For a local Responses-compatible server, the provider entry can look like this.
 
 ```toml
 [model_providers.local]
@@ -28,7 +28,7 @@ wire_api = "responses"
 
 If you set `model` and `model_provider` at the top level of `config.toml`, Orca shows that model as the default for a new Codex Chat, even if Codex omits it from its model list. Leave the selection alone to use the configured model and provider.
 
-To add another choice, create a named profile such as `local.config.toml` in that account's Codex home with the model ID and provider ID. Add `model_reasoning_effort` to offer a specific effort choice.
+To add another choice, create a named profile such as `local.config.toml` in the same folder with the model ID and provider ID, one file per model. Add `model_reasoning_effort` to offer a specific effort choice.
 
 ```toml
 model = "inkling-2-mini"
@@ -36,7 +36,7 @@ model_provider = "local"
 model_reasoning_effort = "xhigh"
 ```
 
-Create a Codex Chat and open the model picker in the composer before sending the first message. Select **inkling-2-mini · Local**. The picker reads the profile's model, provider and effort choice. The provider's endpoint and authentication come from the account's main config. Start another chat to choose a different provider.
+Create a Codex Chat and open the model picker in the composer before sending the first message. Select **inkling-2-mini · Local**. Orca reads only the model, provider and effort from a profile file. The provider's endpoint and authentication stay in the main config. A started chat can switch between models of its provider. Start another chat to use a different provider.
 
 A provider can read its key from an environment variable and send it in a request header such as `api-key`. Name the header and the variable in `env_http_headers`.
 

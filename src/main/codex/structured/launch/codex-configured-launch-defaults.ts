@@ -8,6 +8,7 @@ import { MAX_AGENT_STATE_FILE_BYTES } from '../../configuration/agent-state-file
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { labelFromModelId } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 
@@ -23,6 +24,7 @@ type CodexConfiguredLaunchDefaults = {
   authCredentialStore?: string
   usesLocalModelCatalog?: true
   modelProviders?: ReadonlyMap<string, string>
+  usesOwnProvider?: true
 }
 
 const workloadMarkers = [
@@ -153,6 +155,10 @@ export async function readCodexConfiguredLaunchDefaults(
       model: 'model' in config ? configuredText(config.model) : null,
       effort:
         'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null,
+      ...('model_provider' in config &&
+      (configuredText(config.model_provider) ?? 'openai') !== 'openai'
+        ? { usesOwnProvider: true as const }
+        : {}),
       ...('model_providers' in config
         ? { modelProviders: configuredModelProviders(config.model_providers) }
         : {})
@@ -173,15 +179,20 @@ export function applyCodexConfiguredLaunchDefaults(
     ? models.find((model) => model.id === configuredId)
     : undefined
   if (configuredId && !configuredModel) {
-    // Config proves the default model, while only a listing can describe its supported efforts.
+    // Codex runs a configured model the listing omits, so no listed row is what a launch runs.
+    const listed = models.map(({ defaultFastMode: _priorFast, ...model }) => ({
+      ...model,
+      isDefault: false
+    }))
+    if (!configured?.usesOwnProvider) {
+      return listed
+    }
+    // Codex never lists another provider's models, so config is the only proof of this one.
     return [
-      ...models.map(({ defaultFastMode: _priorFast, ...model }) => ({
-        ...model,
-        isDefault: false
-      })),
+      ...listed,
       {
         id: configuredId,
-        label: configuredId,
+        label: labelFromModelId(configuredId),
         isDefault: true,
         efforts: [],
         declaredDefaultEffort: null,

@@ -27,7 +27,7 @@ type ModelMenuEntry = Pick<AgentPickerEntry, 'agent' | 'catalog'> &
   Partial<
     Pick<
       AgentPickerEntry,
-      'defaultSurface' | 'textGeneration' | 'catalogRead' | 'coherentCatalog' | 'keptSetup'
+      'defaultSurface' | 'textGeneration' | 'catalogRead' | 'coherentCatalog' | 'ownProviders'
     >
   >
 
@@ -157,7 +157,7 @@ export function agentPickerModelMenu(
     coherentCatalog: entry.coherentCatalog,
     newLaunch: true,
     seedsModel: true,
-    chatOnly: entry.keptSetup !== undefined && surface === 'chat',
+    ownProviders: entry.ownProviders,
     saved
   })
 }

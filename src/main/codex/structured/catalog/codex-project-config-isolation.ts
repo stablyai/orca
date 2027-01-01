@@ -95,11 +95,14 @@ export async function createCodexCatalogInputStamper(input: {
     isSharedMirror || isManagedAccount ? systemHome : accountHomePath,
     'config.toml'
   )
-  const sourceHome = isSharedMirror ? systemHome : accountHomePath
-  // Orca mirrors config.toml into a managed account but not named profiles, so it offers its own.
-  const modelProfileFiles = await codexModelProfileFiles(sourceHome)
+  // An account added in Orca gets ~/.codex's providers from the mirror; its profiles stay there.
+  const modelProfileFiles = await codexModelProfileFiles(dirname(systemConfigPath))
   const configFiles = [
-    ...new Set([systemConfigPath, join(sourceHome, 'config.toml'), ...modelProfileFiles])
+    ...new Set([
+      systemConfigPath,
+      ...(isManagedAccount ? [join(accountHomePath, 'config.toml')] : []),
+      ...modelProfileFiles
+    ])
   ]
   const stampEnv = input.launchDirectory
     ? envWithPathRelativeTo(input.env, input.launchDirectory)

@@ -4,6 +4,7 @@ import { agentSessionRecordFixture } from '../../testing/agent-session-record-te
 import { computeNextLaunchOptions } from './structured-agent-session-next-launch-options'
 
 const AZURE = 'codex-provider:azure/gpt-deployment'
+const AZURE_MINI = 'codex-provider:azure/gpt-mini'
 const definition = { restingOptions: { acceptsKey: () => true } }
 
 // Codex refuses every turn whose model names a provider its thread did not open on.
@@ -30,5 +31,6 @@ it.each([
   expect(next(started, AZURE)).toBeUndefined()
   expect(next({ ...started, options: { model: AZURE } }, 'gpt-5.4')).toBeUndefined()
   expect(next(started, 'gpt-5')).toEqual({ model: 'gpt-5' })
+  expect(next({ ...started, options: { model: AZURE } }, AZURE_MINI)).toEqual({ model: AZURE_MINI })
   expect(next(waiting, AZURE)).toEqual({ model: AZURE })
 })
