@@ -9,6 +9,7 @@ import type {
 } from './types'
 import { addLongContext } from './claude-billable-tokens'
 import { longContextTurnTokens } from './claude-model-pricing'
+import { decodePackedClaudeUsageFile } from './persisted-token-columns'
 
 export type ClaudeUsageTokenCorrection = {
   previous: Readonly<ClaudeUsageTokenMaxima>
@@ -18,6 +19,7 @@ export type ClaudeUsageTokenCorrection = {
 
 type ClaudeUsageTokenCheckpoint = {
   ownedDedupeKeys: string[]
+  resumeState: ClaudeUsageParseResumeState | undefined
   find: (key: string) => Readonly<ClaudeUsageTokenMaxima> | undefined
   increase: (key: string, turn: ClaudeUsageTokenTotals) => ClaudeUsageTokenCorrection | null
   append: (
@@ -40,8 +42,9 @@ function projectionKey(projection: ClaudeUsageTurnProjection): string {
 export function createClaudeUsageTokenCheckpoint(
   previous?: ClaudeUsagePersistedFile
 ): ClaudeUsageTokenCheckpoint {
-  const state = previous?.parseResumeState
-  const ownedDedupeKeys = state && previous ? [...previous.ownedDedupeKeys] : []
+  const decoded = previous ? decodePackedClaudeUsageFile(previous) : undefined
+  const state = decoded?.parseResumeState ?? undefined
+  const ownedDedupeKeys = state && decoded ? [...decoded.ownedDedupeKeys] : []
   const ownedTokenMaxima = [...(state?.ownedTokenMaxima ?? [])]
   const projections = [...(state?.projections ?? [])]
   const indexByKey = new Map<string, number>()
@@ -63,6 +66,7 @@ export function createClaudeUsageTokenCheckpoint(
 
   return {
     ownedDedupeKeys,
+    resumeState: state,
     find(key) {
       const index = indexByKey.get(key)
       return index === undefined ? undefined : ownedTokenMaxima[index]

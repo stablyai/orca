@@ -15,6 +15,7 @@ import {
   createClaudeUsageTokenCheckpoint,
   restoreEncounterOrder
 } from './transcript-token-checkpoint'
+import { createClaudeUsageTokenRowReader } from './persisted-token-columns'
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
 
 export function isValidDeferredTokenMax(row: unknown): row is ClaudeUsageDeferredTokenMax {
@@ -151,22 +152,29 @@ function hasStrictTokenIncrease(
   owner: ClaudeUsagePersistedFile,
   updates: ReadonlyMap<string, ClaudeUsageTokenTotals>
 ): boolean {
-  const maxima = owner.parseResumeState?.ownedTokenMaxima
-  if (!maxima || maxima.length !== owner.ownedDedupeKeys.length) {
+  const readRow = createClaudeUsageTokenRowReader(owner)
+  if (!readRow) {
     return false
+  }
+  const current: ClaudeUsageTokenTotals = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    cacheWrite1hTokens: 0
   }
   for (let index = 0; index < owner.ownedDedupeKeys.length; index++) {
     const update = updates.get(owner.ownedDedupeKeys[index])
     if (!update) {
       continue
     }
-    const row = maxima[index]
+    readRow(index, current)
     if (
-      update.inputTokens > row[0] ||
-      update.outputTokens > row[1] ||
-      update.cacheReadTokens > row[2] ||
-      update.cacheWriteTokens > row[3] ||
-      update.cacheWrite1hTokens > row[4]
+      update.inputTokens > current.inputTokens ||
+      update.outputTokens > current.outputTokens ||
+      update.cacheReadTokens > current.cacheReadTokens ||
+      update.cacheWriteTokens > current.cacheWriteTokens ||
+      update.cacheWrite1hTokens > current.cacheWrite1hTokens
     ) {
       return true
     }
@@ -187,6 +195,10 @@ function applyDeferredClaudeTokenMaxima(
   mergeClaudeSessions(sessions, owner.sessions)
   mergeClaudeDailyAggregates(daily, owner.dailyAggregates)
   const owned = createClaudeUsageTokenCheckpoint(owner)
+  const resumeState = owned.resumeState
+  if (!resumeState) {
+    return owner
+  }
   for (const [key, totals] of updates) {
     if (!owned.find(key)) {
       continue
@@ -197,20 +209,21 @@ function applyDeferredClaudeTokenMaxima(
     }
   }
   const order = new Map(
-    owner.parseResumeState.encounterOrder.map((entry) => [entry.sessionId, [...entry.projectKeys]])
+    resumeState.encounterOrder.map((entry) => [entry.sessionId, [...entry.projectKeys]])
   )
+  const nextResumeState = {
+    ...resumeState,
+    ...owned.finish()
+  }
   const updated: ClaudeUsagePersistedFile = {
     ...owner,
     sessions: finalizeClaudeSessions(restoreEncounterOrder(sessions, order)),
     dailyAggregates: [...daily.values()].sort((a, b) =>
       a.day === b.day ? a.projectLabel.localeCompare(b.projectLabel) : a.day.localeCompare(b.day)
     ),
-    parseResumeState: {
-      ...owner.parseResumeState,
-      ...owned.finish()
-    }
+    parseResumeState: nextResumeState
   }
-  updated.parseResumeState!.projectionIntegrity = buildClaudeUsageProjectionIntegrity(updated)
+  nextResumeState.projectionIntegrity = buildClaudeUsageProjectionIntegrity(updated)
   return updated
 }
 

@@ -2,7 +2,8 @@ import type {
   ClaudeUsageParseResumeState,
   ClaudeUsagePersistedFile,
   ClaudeUsagePersistedState,
-  ClaudeUsageTokenMaxima
+  ClaudeUsageTokenMaxima,
+  ClaudeUsageTokenTotals
 } from './types'
 
 const TOKEN_CODEC_VERSION = 1
@@ -98,19 +99,34 @@ function readProjection(column: unknown, rowIndex: number, projectionCount: numb
   return value
 }
 
-export function* decodeClaudeUsagePersistedFile(
-  file: ClaudeUsagePersistedFile
-): Generator<void, ClaudeUsagePersistedFile> {
+type ValidatedPackedColumns = {
+  resume: ClaudeUsageParseResumeState
+  columns: unknown[]
+  rowCount: number
+  projectionCount: number
+}
+
+/** True when a resume checkpoint uses the packed column format. */
+export function isPackedClaudeUsageResumeState(state: unknown): boolean {
+  return Boolean(
+    state &&
+    typeof state === 'object' &&
+    !Array.isArray(state) &&
+    ('tokenCodecVersion' in state || 'ownedTokenColumns' in state)
+  )
+}
+
+function getValidatedPackedColumns(file: ClaudeUsagePersistedFile): ValidatedPackedColumns | null {
   const resume = file.parseResumeState
   if (resume === null || resume === undefined) {
-    return file
+    return null
   }
   const state: unknown = resume
   if (state === null || typeof state !== 'object' || Array.isArray(state)) {
     throw new Error('Saved Claude usage resume checkpoint is invalid.')
   }
-  if (!('tokenCodecVersion' in state) && !('ownedTokenColumns' in state)) {
-    return file
+  if (!isPackedClaudeUsageResumeState(state)) {
+    return null
   }
   if (
     !('tokenCodecVersion' in state) ||
@@ -130,17 +146,57 @@ export function* decodeClaudeUsagePersistedFile(
     throw new Error('Saved Claude usage token checkpoint requires six columns.')
   }
   const rowCount = file.ownedDedupeKeys.length
+  const projectionCount = state.projections.length
   for (const [index, column] of columns.entries()) {
     if (Array.isArray(column)) {
       if (column.length !== rowCount) {
         throw new Error('Saved Claude usage token column does not match its ownership keys.')
       }
     } else if (index === 5) {
-      readProjection(column, 0, state.projections.length)
+      readProjection(column, 0, projectionCount)
     } else {
       readToken(column, 0)
     }
   }
+  return { resume, columns, rowCount, projectionCount }
+}
+
+/** Validates packed token columns without allocating decoded tuples so verified files stay packed. */
+export function* validatePackedClaudeUsageFile(
+  file: ClaudeUsagePersistedFile
+): Generator<void, ClaudeUsagePersistedFile> {
+  const packed = getValidatedPackedColumns(file)
+  if (!packed) {
+    return file
+  }
+  const arrayColumnIndexes = packed.columns.flatMap((column, index) =>
+    Array.isArray(column) ? [index] : []
+  )
+  if (arrayColumnIndexes.length > 0) {
+    for (let rowIndex = 0; rowIndex < packed.rowCount; rowIndex++) {
+      for (const index of arrayColumnIndexes) {
+        if (index === 5) {
+          readProjection(packed.columns[5], rowIndex, packed.projectionCount)
+        } else {
+          readToken(packed.columns[index], rowIndex)
+        }
+      }
+      if ((rowIndex + 1) % DECODE_ROWS_PER_YIELD === 0) {
+        yield
+      }
+    }
+  }
+  return file
+}
+
+export function* decodeClaudeUsagePersistedFile(
+  file: ClaudeUsagePersistedFile
+): Generator<void, ClaudeUsagePersistedFile> {
+  const packed = getValidatedPackedColumns(file)
+  if (!packed) {
+    return file
+  }
+  const { resume, columns, rowCount, projectionCount } = packed
   const ownedTokenMaxima: ClaudeUsageTokenMaxima[] = []
   for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
     ownedTokenMaxima.push([
@@ -149,7 +205,7 @@ export function* decodeClaudeUsagePersistedFile(
       readToken(columns[2], rowIndex),
       readToken(columns[3], rowIndex),
       readToken(columns[4], rowIndex),
-      readProjection(columns[5], rowIndex, state.projections.length)
+      readProjection(columns[5], rowIndex, projectionCount)
     ])
     if ((rowIndex + 1) % DECODE_ROWS_PER_YIELD === 0) {
       yield
@@ -162,4 +218,58 @@ export function* decodeClaudeUsagePersistedFile(
   delete checkpoint.tokenCodecVersion
   delete checkpoint.ownedTokenColumns
   return { ...file, parseResumeState: checkpoint }
+}
+
+export function decodePackedClaudeUsageFile(
+  file: ClaudeUsagePersistedFile
+): ClaudeUsagePersistedFile {
+  const iterator = decodeClaudeUsagePersistedFile(file)
+  while (true) {
+    const next = iterator.next()
+    if (next.done) {
+      return next.value
+    }
+  }
+}
+
+/** Returns a zero-allocation reader for a row's five token counts, failing fast on corrupt packed checkpoints or elements. */
+export function createClaudeUsageTokenRowReader(
+  file: ClaudeUsagePersistedFile
+): ((rowIndex: number, out: ClaudeUsageTokenTotals) => void) | null {
+  const resume = file.parseResumeState
+  if (resume === null || resume === undefined) {
+    return null
+  }
+  const packed = getValidatedPackedColumns(file)
+  if (packed) {
+    const { columns } = packed
+    return (rowIndex, out) => {
+      const inputTokens = readToken(columns[0], rowIndex)
+      const outputTokens = readToken(columns[1], rowIndex)
+      const cacheReadTokens = readToken(columns[2], rowIndex)
+      const cacheWriteTokens = readToken(columns[3], rowIndex)
+      const cacheWrite1hTokens = readToken(columns[4], rowIndex)
+      out.inputTokens = inputTokens
+      out.outputTokens = outputTokens
+      out.cacheReadTokens = cacheReadTokens
+      out.cacheWriteTokens = cacheWriteTokens
+      out.cacheWrite1hTokens = cacheWrite1hTokens
+    }
+  }
+  const maxima = resume.ownedTokenMaxima
+  if (
+    !Array.isArray(file.ownedDedupeKeys) ||
+    !Array.isArray(maxima) ||
+    maxima.length !== file.ownedDedupeKeys.length
+  ) {
+    return null
+  }
+  return (rowIndex, out) => {
+    const row = maxima[rowIndex]
+    out.inputTokens = row[0]
+    out.outputTokens = row[1]
+    out.cacheReadTokens = row[2]
+    out.cacheWriteTokens = row[3]
+    out.cacheWrite1hTokens = row[4]
+  }
 }

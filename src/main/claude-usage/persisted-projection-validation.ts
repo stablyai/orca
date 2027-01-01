@@ -5,7 +5,11 @@ import type {
   ClaudeUsageSession
 } from './types'
 import { iterateClaudeUsageResumeProjection } from './transcript-resume-projection'
-import { decodeClaudeUsagePersistedFile } from './persisted-token-columns'
+import {
+  decodeClaudeUsagePersistedFile,
+  isPackedClaudeUsageResumeState,
+  validatePackedClaudeUsageFile
+} from './persisted-token-columns'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import {
   finalizeClaudeSessions,
@@ -49,8 +53,7 @@ export function hasClaudeUsageProtectedCheckpoint(file: ClaudeUsagePersistedFile
     typeof checkpoint !== 'object' ||
     Array.isArray(checkpoint) ||
     checkpoint.projectionIntegrity !== undefined ||
-    'tokenCodecVersion' in checkpoint ||
-    'ownedTokenColumns' in checkpoint
+    isPackedClaudeUsageResumeState(checkpoint)
   )
 }
 
@@ -84,14 +87,11 @@ export function* iterateClaudeUsageSourceValidation(
       }
       const checkpoint = file.parseResumeState
       const verified = verifiedSources?.has(file) ?? false
-      const packed = Boolean(
-        checkpoint && ('tokenCodecVersion' in checkpoint || 'ownedTokenColumns' in checkpoint)
-      )
-      file = yield* decodeClaudeUsagePersistedFile(file)
-      if (verified && files[index] !== file) {
-        // Verified inputs are the worker's private parsed array; release packed columns as decoded.
-        files[index] = file
-      }
+      const packed = isPackedClaudeUsageResumeState(checkpoint)
+      file =
+        verified && packed
+          ? yield* validatePackedClaudeUsageFile(file)
+          : yield* decodeClaudeUsagePersistedFile(file)
       if (
         (packed || file.parseResumeState?.projectionIntegrity !== undefined) &&
         !verified &&
