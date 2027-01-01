@@ -7,9 +7,11 @@ import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX
 } from '../connector-bot-slack-contract'
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
+import { GITHUB_REPOSITORY_PATTERN } from '../bots/connectors/bot-github-sign-in'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TeamsId } from '../connector-bot-teams-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
+import { botMcpAppHost } from '../bots/connectors/bot-mcp-apps'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
 import {
   CONNECTOR_CONNECT_SOURCES,
@@ -106,6 +108,14 @@ const GitHubUserId = lazyZodSchema(() => z.string().regex(GITHUB_ID_PATTERN).opt
 export const BotGitHubDefaultBot = lazyZodSchema(() =>
   z.object({ botId: Id.nullable(), userId: GitHubUserId })
 )
+/** What the calling bot's git and gh work with. Its run's token names the bot; without one the caller
+ *  is a worker's chat. `repository`: null for a command that names none. */
+export const BotGitHubSignInParams = lazyZodSchema(() =>
+  z.object({
+    botToken: z.string().min(1).optional(),
+    repository: z.string().regex(GITHUB_REPOSITORY_PATTERN).nullable()
+  })
+)
 export const BotGitHubUnlink = lazyZodSchema(() => z.object({ userId: GitHubUserId }))
 
 const DiscordSnowflake = lazyZodSchema(() => z.string().regex(DISCORD_SNOWFLAKE_PATTERN))
@@ -151,10 +161,17 @@ export const BotLarkConnectManual = lazyZodSchema(() =>
   z.object({
     botId: Id,
     region: LarkRegionSchema,
-    appId: z.string().trim().min(1).max(128),
+    appId: z.string().trim().min(1).max(256),
     appSecret: z.string().trim().min(1).max(256),
+    /** `host[:port]` of a company's own server; absent for the public one. */
+    serverAddress: z
+      .string()
+      .min(1)
+      .max(200)
+      .refine((address) => botMcpAppHost(address) === address)
+      .optional(),
     /** Update an existing app's secret in place; must match appId and its saved region. */
-    replaceAppId: z.string().trim().min(1).max(128).optional()
+    replaceAppId: z.string().trim().min(1).max(256).optional()
   })
 )
 export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))

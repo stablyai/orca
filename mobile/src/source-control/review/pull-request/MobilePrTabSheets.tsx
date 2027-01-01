@@ -32,6 +32,7 @@ import { formatReviewNumber } from './mobile-gitlab-mr-adapter'
 export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
   const t = useMobileTranslation()
   const [linkingRequestId, setLinkingRequestId] = useState<number | null>(null)
+  const [linkingDirty, setLinkingDirty] = useState(false)
   const linkingPr =
     linkingRequestId !== null &&
     tab.sheetRequest?.kind === 'linkPr' &&
@@ -44,7 +45,7 @@ export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
         sheetKey={(request: PrTabSheetRequest) => `${request.kind}\u0000${request.id}`}
         onClose={tab.closeSheet}
         onAfterClose={tab.onSheetAfterClose}
-        dismissible={!tab.creatingPr && !linkingPr}
+        dismissible={!tab.creatingPr && !linkingPr && !linkingDirty}
         dragContentToDismiss={false}
       >
         {(request) => {
@@ -68,6 +69,7 @@ export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
                   worktreeId={tab.worktreeId}
                   provider={tab.provider}
                   onCancel={tab.closeSheet}
+                  onDirtyChange={setLinkingDirty}
                   onSubmittingChange={(submitting) =>
                     setLinkingRequestId((current) =>
                       submitting ? request.id : current === request.id ? null : current

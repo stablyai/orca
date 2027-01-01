@@ -30,6 +30,8 @@ const row = mountFixture<Worktree>({
   displayName: 'feature',
   branch: 'feature'
 })
+const second = { ...row, worktreeId: 'repo-1::/w/second', worktreeInstanceId: 'seen' }
+const third = { ...row, worktreeId: 'repo-1::/w/third' }
 
 let connected: boolean
 let connectedAt: number
@@ -37,6 +39,7 @@ let fake: FakeRpcClient
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let renderer: ReactTestRenderer | undefined
 let replaceClient: () => void
+let returnToClient: () => void
 let drawElsewhere: () => void
 
 beforeEach(() => {
@@ -76,6 +79,7 @@ beforeEach(() => {
     })
     replaceClient = () =>
       renderer?.update(createElement(Screen, { ...props, client: { ...client } }))
+    returnToClient = () => renderer?.update(createElement(Screen, props))
   }
   mount({ client, listElsewhere: false })
   drawElsewhere = () => {
@@ -86,7 +90,9 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => renderer?.unmount())
-  markRowDelete('mac', row, 'failed')
+  for (const each of [row, second, third]) {
+    markRowDelete('mac', each, 'failed')
+  }
 })
 
 /** What the computer's list shows of the one row it still has. */
@@ -253,14 +259,99 @@ it('hides an accepted delete until a list read after it, which may show that it 
 it.each([
   ['a replaced connection leaves its script prompt behind', () => replaceClient()],
   ['its script prompt goes with the screen', () => renderer?.unmount()]
-])('gives the row back when %s', async (_case, leave) => {
+])('keeps the row listed when %s', async (_case, leave) => {
   await pressDelete()
   await reply(0, SCRIPT)
   await reply(1, { ui: { trustedOrcaHooks: {} } })
-  expect(listed()).toEqual([])
+  expect(listed()).toEqual([row])
   await settle(leave)
   expect(listed()).toEqual([row])
   expect(sent()).not.toContain('worktree.rm')
+})
+
+const UNTRUSTED = { ui: { trustedOrcaHooks: {} } }
+const replyToLast = (method: string, result: unknown) => reply(sent().lastIndexOf(method), result)
+/** Each asks about its script; the first question stays up and the others wait behind it. */
+async function pressAll(...items: Worktree[]): Promise<void> {
+  for (const item of items) {
+    await pressDelete(item)
+    await replyToLast('repo.hooks', SCRIPT)
+    await replyToLast('ui.get', UNTRUSTED)
+  }
+  expect(deletes.archiveTrustRequest?.item).toBe(items[0])
+  expect(rowDeletes().get('mac')?.size).toBe(0)
+}
+const deleted = () =>
+  fake.requests.flatMap(({ method, args }) => (method === 'worktree.rm' ? [args[1]] : []))
+
+// Security: a script that changed while its delete waited must be the one it asks about.
+it('asks for the next delete from a fresh read once the first question is closed', async () => {
+  await pressAll(row, second)
+  await settle(() => deletes.cancelArchiveTrust())
+  expect(sent()).toHaveLength(5)
+  const changed = { archiveTrust: { contentHash: 'hash-2', scriptContent: 'rm -rf build' } }
+  await reply(4, changed)
+  await reply(5, UNTRUSTED)
+  expect(deletes.archiveTrustRequest?.item).toBe(second)
+  expect(deletes.archiveTrustRequest?.prompt.contentHash).toBe('hash-2')
+  await settle(() => void deletes.approveArchiveTrust(false))
+  await reply(6, changed)
+  expect(deleted()).toMatchObject([
+    { worktree: 'id:repo-1::/w/second', worktreeInstanceId: 'seen', approvedArchiveHash: 'hash-2' }
+  ])
+})
+
+// Data loss: trusting the project lets a waiting delete run unasked, so only its own press may allow it.
+it.each([
+  [
+    'the phone reconnected while it waited',
+    () => {
+      connectedAt = 2
+    },
+    () => {}
+  ],
+  ['the computer changed while the answer was saved', () => {}, () => replaceClient()]
+])('drops a waiting delete when %s', async (_case, whileWaiting, whileSaving) => {
+  await pressAll(row, second)
+  whileWaiting()
+  await settle(() => void deletes.approveArchiveTrust(true))
+  await reply(4, SCRIPT)
+  expect(sent().at(-1)).toBe('ui.mutateOrcaHookTrust')
+  await settle(whileSaving)
+  await reply(5, UNTRUSTED)
+  expect(sent()).toHaveLength(7)
+  expect(deleted()).toMatchObject([{ worktree: 'id:repo-1::/w/feature' }])
+  expect(withoutDeletedRows([second], rowDeletes().get('mac'))).toEqual([second])
+})
+
+it('keeps a waiting delete dropped when the computer comes back during its read', async () => {
+  await pressAll(row, second)
+  await settle(() => deletes.cancelArchiveTrust())
+  await settle(() => replaceClient())
+  await settle(() => returnToClient())
+  await reply(4, SCRIPT)
+  await reply(5, { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } })
+  expect(sent()).toHaveLength(6)
+  expect(deletes.archiveTrustRequest).toBeNull()
+})
+
+// Race: a whole delete can take minutes, and the ones in line must not be held or forgotten meanwhile.
+it('goes on with every waiting delete once the project is trusted, before any delete ends', async () => {
+  const trusted = { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } }
+  await pressAll(row, second, third)
+  await settle(() => void deletes.approveArchiveTrust(true))
+  await replyToLast('repo.hooks', SCRIPT)
+  await replyToLast('ui.mutateOrcaHookTrust', trusted)
+  for (let waiting = 0; waiting < 2; waiting++) {
+    await replyToLast('repo.hooks', SCRIPT)
+    await replyToLast('ui.get', trusted)
+  }
+  expect(deleted()).toMatchObject([
+    { worktree: 'id:repo-1::/w/feature' },
+    { worktree: 'id:repo-1::/w/second' },
+    { worktree: 'id:repo-1::/w/third' }
+  ])
+  expect(sent().filter((method) => method === 'repo.hooks')).toHaveLength(6)
 })
 
 // Security: a project-wide approval may belong to a same-id project on a host Home never read.

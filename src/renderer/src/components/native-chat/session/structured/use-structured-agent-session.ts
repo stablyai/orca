@@ -207,6 +207,7 @@ export function useStructuredAgentSession(
       hasOlder: transportEnabled && state.hasOlder,
       loadingOlder: transportEnabled && loadingOlder,
       olderHistoryGeneration,
+      transcriptGeneration: state.transcriptGeneration ?? 0,
       loadOlder
     }
   })

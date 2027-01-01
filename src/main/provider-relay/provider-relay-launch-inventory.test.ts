@@ -80,7 +80,7 @@ it('keeps an idle-stopped shared server listed until every chat on it has saved 
       }
       records.set(id, withRelayedRunIdleStopped(records.get(id)!, instance, relayId))
     },
-    holdsUnreadable: () => false
+    holdsUnreadablePlacement: () => false
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup uses only these channel members.
   const channel = {
