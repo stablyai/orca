@@ -1,4 +1,6 @@
 import {
+  useEffect,
+  useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
@@ -69,6 +71,20 @@ function HardwareControl({
 }: HardwareControlProps) {
   const t = useTranslate()
   const [pressed, setPressed] = useState(false)
+  // A control removed mid-press (say, the frame switched off) would leave the guest's button held.
+  const pressedRef = useRef(false)
+  const releaseOnUnmountRef = useRef(() => onPress(control, 'up'))
+  useEffect(() => {
+    releaseOnUnmountRef.current = () => onPress(control, 'up')
+  })
+  useEffect(
+    () => () => {
+      if (pressedRef.current) {
+        releaseOnUnmountRef.current()
+      }
+    },
+    []
+  )
   // A disabled button gets no pointer-up; the control stream releases the press once its socket is back.
   if (disabled && pressed) {
     setPressed(false)
@@ -97,12 +113,14 @@ function HardwareControl({
 
   const release = (): void => {
     if (pressed) {
+      pressedRef.current = false
       setPressed(false)
       onPress(control, 'up')
     }
   }
   const press = (): void => {
     if (!pressed && !disabled) {
+      pressedRef.current = true
       setPressed(true)
       onPress(control, 'down')
     }

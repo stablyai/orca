@@ -92,14 +92,8 @@ function useServeSimHardwareInput(
   wsUrl: string | undefined,
   available: boolean
 ) {
-  // Tagged with its socket URL so a release only ever reaches the device that got the press.
-  const heldRef = useRef<{
-    wsUrl: string | undefined
-    buttons: Map<string, ServeSimHardwareButtonFrame>
-  }>({
-    wsUrl: undefined,
-    buttons: new Map()
-  })
+  // Keyed by socket URL so a release only reaches the device that got the press, and survives a switch to another.
+  const heldByUrlRef = useRef<Map<string, Map<string, ServeSimHardwareButtonFrame>>>(new Map())
 
   const send = useCallback(
     (frame: Uint8Array<ArrayBuffer>): boolean => {
@@ -122,13 +116,18 @@ function useServeSimHardwareInput(
       if (!send(encodeServeSimHardwareButtonFrame(button))) {
         return false
       }
-      if (heldRef.current.wsUrl !== wsUrl) {
-        heldRef.current = { wsUrl, buttons: new Map() }
-      }
-      if (button.phase === 'down') {
-        heldRef.current.buttons.set(button.button, button)
-      } else {
-        heldRef.current.buttons.delete(button.button)
+      if (wsUrl) {
+        const held = heldByUrlRef.current.get(wsUrl) ?? new Map()
+        if (button.phase === 'down') {
+          held.set(button.button, button)
+        } else {
+          held.delete(button.button)
+        }
+        if (held.size > 0) {
+          heldByUrlRef.current.set(wsUrl, held)
+        } else {
+          heldByUrlRef.current.delete(wsUrl)
+        }
       }
       return true
     },
@@ -142,14 +141,17 @@ function useServeSimHardwareInput(
 
   /** serve-sim keeps a button pressed when its socket drops, so a release waits until one can be sent. */
   const releaseHeldButtons = useCallback((): void => {
-    const held = heldRef.current
-    if (held.wsUrl !== wsUrl) {
+    const held = wsUrl ? heldByUrlRef.current.get(wsUrl) : undefined
+    if (!held || !wsUrl) {
       return
     }
-    for (const [name, button] of held.buttons) {
+    for (const [name, button] of held) {
       if (send(encodeServeSimHardwareButtonFrame({ ...button, phase: 'up' }))) {
-        held.buttons.delete(name)
+        held.delete(name)
       }
+    }
+    if (held.size === 0) {
+      heldByUrlRef.current.delete(wsUrl)
     }
   }, [send, wsUrl])
 
