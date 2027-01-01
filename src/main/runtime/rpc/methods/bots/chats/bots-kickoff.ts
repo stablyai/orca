@@ -4,6 +4,8 @@ import { botFirstKickoff } from '../../../../../../shared/bots/create/bot-import
 import { releaseReplacedHomes } from '../../../../../bots/workspaces/bot-home-chat-name'
 import { retryBotKickoff } from '../../../../../bots/create/bot-kickoff-retry'
 import { BotSessionRefusedError } from '../../../../../bots/chats/bot-session-refused-error'
+import type { JournalSqlReads } from '../../../../../native-chat/agent-session-journal/journal-sql-reads'
+import { readStructuredJournal } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost, runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
@@ -15,19 +17,20 @@ import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
  *  shows Orca's kickoff (and, on Try again, the owner's sends to check none reached the agent).
  *  Naming every send keeps a refused one that left no row. */
 function kickoffReads(runtime: RpcContext['runtime']) {
-  const reads = async (id: string) => (await requireStructuredHost(runtime)).journalReads(id)
+  const read = async <T>(id: string, run: (reads: JournalSqlReads) => Promise<T>) =>
+    readStructuredJournal(await requireStructuredHost(runtime), id, run)
   return {
-    fingerprints: async (id: string) => (await reads(id)).sendFingerprints(),
+    fingerprints: (id: string) => read(id, (reads) => reads.sendFingerprints()),
     snapshot: async (id: string, sends: readonly string[]) =>
       (
-        await (
-          await reads(id)
-        ).operationWindow({
-          caller: 'bots-kickoff',
-          afterSequence: 0,
-          operationIds: sends,
-          withoutToolOutput: true
-        })
+        await read(id, (reads) =>
+          reads.operationWindow({
+            caller: 'bots-kickoff',
+            afterSequence: 0,
+            operationIds: sends,
+            withoutToolOutput: true
+          })
+        )
       ).snapshot
   }
 }
