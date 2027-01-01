@@ -34,8 +34,6 @@ export function createSplitDragFrameState(options: {
   const startContainerPos = isHorizontal ? startRect.left : startRect.top
   const startAvailablePx = (isHorizontal ? startRect.width : startRect.height) - handleSize
   let draggedRatio: number | null = null
-  let lastAppliedRatio: number | null = null
-  let lastAriaValueNow = handle.getAttribute('aria-valuenow')
   let hasMoved = false
   let pendingPos: number | null = null
   let frameId: number | null = null
@@ -63,17 +61,22 @@ export function createSplitDragFrameState(options: {
         : Math.min(dragged, getSecondPaneMinRatioCap(secondPaneMinWidth, availablePx))
     draggedRatio = clamped
     const nextValueNow = String(Math.round(clamped * 100))
-    if (nextValueNow !== lastAriaValueNow) {
-      lastAriaValueNow = nextValueNow
-      // The read-out follows the drag only when the rounded percent changes; the store commits on release.
+    const nextValueText = `${nextValueNow}%`
+    // The read-out follows the drag only when the live rounded percent changes; the store commits on release.
+    if (handle.getAttribute('aria-valuenow') !== nextValueNow) {
       handle.setAttribute('aria-valuenow', nextValueNow)
-      handle.setAttribute('aria-valuetext', `${nextValueNow}%`)
     }
-    if (clamped !== lastAppliedRatio) {
-      lastAppliedRatio = clamped
-      // Write pane styles once per frame instead of every raw pointermove; commit to the store on release.
-      firstPane.style.flex = `${clamped} 1 0%`
-      secondPane.style.flex = `${1 - clamped} 1 0%`
+    if (handle.getAttribute('aria-valuetext') !== nextValueText) {
+      handle.setAttribute('aria-valuetext', nextValueText)
+    }
+    // Write pane styles once per frame instead of every raw pointermove; commit to the store on release.
+    const nextFirstFlex = `${clamped} 1 0%`
+    const nextSecondFlex = `${1 - clamped} 1 0%`
+    if (firstPane.style.flex !== nextFirstFlex) {
+      firstPane.style.flex = nextFirstFlex
+    }
+    if (secondPane.style.flex !== nextSecondFlex) {
+      secondPane.style.flex = nextSecondFlex
     }
   }
 

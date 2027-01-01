@@ -174,13 +174,15 @@ describe('ResizeHandle tab-row gaps', () => {
 function stubAnimationFrames() {
   let nextId = 1
   const pending = new Map<number, FrameRequestCallback>()
-  const requestSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+  const allScheduled: FrameRequestCallback[] = []
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
     const id = nextId
     nextId += 1
     pending.set(id, callback)
+    allScheduled.push(callback)
     return id
   })
-  const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
     pending.delete(id)
   })
   const flushNextFrame = (): void => {
@@ -190,7 +192,22 @@ function stubAnimationFrames() {
       callback(16)
     }
   }
-  return { pending, requestSpy, cancelSpy, flushNextFrame }
+  const runStaleCallbacks = (): void => {
+    for (const callback of allScheduled) {
+      callback(32)
+    }
+  }
+  return { pending, flushNextFrame, runStaleCallbacks }
+}
+
+function ariaWriteCount(spy: { mock: { calls: readonly (readonly unknown[])[] } }): number {
+  let count = 0
+  for (const [name] of spy.mock.calls) {
+    if (name === 'aria-valuenow' || name === 'aria-valuetext') {
+      count += 1
+    }
+  }
+  return count
 }
 
 function renderDraggableSplit(options?: { onRatioChange?: (ratio: number) => boolean | void }) {
@@ -254,15 +271,15 @@ describe('ResizeHandle pointer drag frame coalescing', () => {
       dispatchWindowPointer('pointermove', x, 1)
     }
 
-    expect(frames.requestSpy).toHaveBeenCalledTimes(1)
+    expect(frames.pending.size).toBe(1)
     expect(containerReads).toBe(0)
-    expect(setAttributeSpy).not.toHaveBeenCalled()
+    expect(ariaWriteCount(setAttributeSpy)).toBe(0)
     expect(dom.firstPane.style.flexGrow).toBe('0.5')
 
     frames.flushNextFrame()
 
     expect(containerReads).toBe(1)
-    expect(setAttributeSpy).toHaveBeenCalledTimes(2)
+    expect(ariaWriteCount(setAttributeSpy)).toBe(2)
     expect(dom.handle.getAttribute('aria-valuenow')).toBe('75')
     expect(dom.handle.getAttribute('aria-valuetext')).toBe('75%')
     expect(dom.firstPane.style.flexGrow).toBe('0.75')
@@ -272,7 +289,7 @@ describe('ResizeHandle pointer drag frame coalescing', () => {
       dispatchWindowPointer('pointerup', 750, 0)
     })
 
-    expect(setAttributeSpy).toHaveBeenCalledTimes(2)
+    expect(ariaWriteCount(setAttributeSpy)).toBe(2)
     expect(dom.onRatioChange).toHaveBeenCalledTimes(1)
     expect(dom.onRatioChange).toHaveBeenCalledWith(0.75)
   })
@@ -292,11 +309,11 @@ describe('ResizeHandle pointer drag frame coalescing', () => {
 
     expect(dom.firstPane.style.flexGrow).toBe('0.503')
     expect(dom.handle.getAttribute('aria-valuenow')).toBe('50')
-    expect(setAttributeSpy).not.toHaveBeenCalled()
+    expect(ariaWriteCount(setAttributeSpy)).toBe(0)
 
     dispatchWindowPointer('pointermove', 510, 1)
     frames.flushNextFrame()
-    expect(setAttributeSpy).toHaveBeenCalledTimes(2)
+    expect(ariaWriteCount(setAttributeSpy)).toBe(2)
     expect(dom.handle.getAttribute('aria-valuenow')).toBe('51')
     expect(dom.handle.getAttribute('aria-valuetext')).toBe('51%')
 
@@ -305,8 +322,16 @@ describe('ResizeHandle pointer drag frame coalescing', () => {
     dispatchWindowPointer('pointermove', 940, 1)
     frames.flushNextFrame()
 
-    expect(setAttributeSpy).toHaveBeenCalledTimes(4)
+    expect(ariaWriteCount(setAttributeSpy)).toBe(4)
     expect(dom.firstPane.style.flexGrow).toBe('0.85')
+    expect(dom.handle.getAttribute('aria-valuenow')).toBe('85')
+
+    // A mid-drag overwrite by React or an ancestor update is repaired on the next frame.
+    dom.handle.setAttribute('aria-valuenow', '50')
+    setAttributeSpy.mockClear()
+    dispatchWindowPointer('pointermove', 940, 1)
+    frames.flushNextFrame()
+    expect(ariaWriteCount(setAttributeSpy)).toBe(1)
     expect(dom.handle.getAttribute('aria-valuenow')).toBe('85')
 
     act(() => {
@@ -327,7 +352,6 @@ describe('ResizeHandle pointer drag frame coalescing', () => {
       dispatchWindowPointer('pointerup', 750, 0)
     })
 
-    expect(frames.cancelSpy).toHaveBeenCalledTimes(1)
     expect(frames.pending.size).toBe(0)
     expect(dom.firstPane.style.flexGrow).toBe('0.75')
     expect(dom.secondPane.style.flexGrow).toBe('0.25')
@@ -335,6 +359,11 @@ describe('ResizeHandle pointer drag frame coalescing', () => {
     expect(dom.handle.getAttribute('aria-valuetext')).toBe('75%')
     expect(dom.onRatioChange).toHaveBeenCalledTimes(1)
     expect(dom.onRatioChange).toHaveBeenCalledWith(0.75)
+
+    containerReads = 0
+    frames.runStaleCallbacks()
+    expect(containerReads).toBe(0)
+    expect(dom.firstPane.style.flexGrow).toBe('0.75')
   })
 
   it('restores rendered styles and leaves no pending frame when a fast drag is refused', () => {
@@ -349,18 +378,22 @@ describe('ResizeHandle pointer drag frame coalescing', () => {
       dispatchWindowPointer('pointerup', 750, 0)
     })
 
-    expect(frames.cancelSpy).toHaveBeenCalledTimes(1)
     expect(frames.pending.size).toBe(0)
     expect(onRatioChange).toHaveBeenCalledWith(0.75)
     expect(dom.firstPane.style.flexGrow).toBe('0.5')
     expect(dom.secondPane.style.flexGrow).toBe('0.5')
     expect(dom.handle.getAttribute('aria-valuenow')).toBe('50')
     expect(dom.handle.getAttribute('aria-valuetext')).toBe('50%')
+
+    frames.runStaleCallbacks()
+    expect(dom.firstPane.style.flexGrow).toBe('0.5')
+    expect(dom.handle.getAttribute('aria-valuenow')).toBe('50')
   })
 
   it('cancels the pending frame and flushes the queued position on pointercancel', () => {
     const frames = stubAnimationFrames()
     const dom = renderDraggableSplit()
+    const setAttributeSpy = vi.spyOn(dom.handle, 'setAttribute')
 
     fireEvent.pointerDown(dom.handle, { pointerId: 1, clientX: 500, buttons: 1 })
     dispatchWindowPointer('pointermove', 750, 1)
@@ -370,27 +403,41 @@ describe('ResizeHandle pointer drag frame coalescing', () => {
       dispatchWindowPointer('pointercancel', 750, 0)
     })
 
-    expect(frames.cancelSpy).toHaveBeenCalledTimes(1)
     expect(frames.pending.size).toBe(0)
     expect(dom.firstPane.style.flexGrow).toBe('0.75')
     expect(dom.handle.getAttribute('aria-valuenow')).toBe('75')
     expect(dom.onRatioChange).toHaveBeenCalledWith(0.75)
+
+    containerReads = 0
+    setAttributeSpy.mockClear()
+    frames.runStaleCallbacks()
+    expect(containerReads).toBe(0)
+    expect(ariaWriteCount(setAttributeSpy)).toBe(0)
+    expect(dom.onRatioChange).toHaveBeenCalledTimes(1)
   })
 
   it('cancels pending animation frames on unmount without post-unmount layout writes', () => {
     const frames = stubAnimationFrames()
     const dom = renderDraggableSplit()
+    const setAttributeSpy = vi.spyOn(dom.handle, 'setAttribute')
 
     fireEvent.pointerDown(dom.handle, { pointerId: 1, clientX: 500, buttons: 1 })
     containerReads = 0
+    setAttributeSpy.mockClear()
     dispatchWindowPointer('pointermove', 750, 1)
     expect(frames.pending.size).toBe(1)
 
     dom.unmount()
 
-    expect(frames.cancelSpy).toHaveBeenCalledTimes(1)
     expect(frames.pending.size).toBe(0)
     expect(containerReads).toBe(0)
+    expect(ariaWriteCount(setAttributeSpy)).toBe(0)
+    expect(dom.onRatioChange).not.toHaveBeenCalled()
+
+    frames.runStaleCallbacks()
+    expect(containerReads).toBe(0)
+    expect(ariaWriteCount(setAttributeSpy)).toBe(0)
+    expect(dom.firstPane.style.flexGrow).toBe('0.5')
     expect(dom.onRatioChange).not.toHaveBeenCalled()
   })
 })
