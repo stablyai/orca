@@ -11,6 +11,40 @@ import { createSelfSignedCertForHost } from './node-env-proxy-fetch.test-fixture
 const execFileAsync = promisify(execFile)
 const HELPER_URL = pathToFileURL(join(import.meta.dirname, 'node-system-ca.ts')).href
 
+// "Test Root", "Test Issuing" signed by it, and "Test Issuing" with the same key signed by an absent root.
+const COMPANY_ROOT = `-----BEGIN CERTIFICATE-----
+MIIBSTCB76ADAgECAgEBMAoGCCqGSM49BAMCMBQxEjAQBgNVBAMMCVRlc3QgUm9v
+dDAeFw0yNzAxMDExNjEyMDlaFw00OTA5MjIxNjEyMDlaMBQxEjAQBgNVBAMMCVRl
+c3QgUm9vdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEMF86tCf99Nioa/3Wme
+NYm+2Yyn4JaQQMbYE/JYQjA3+60m+yQed4FUaxCvgOXwo8iSvsrLDd1PCCWXuSZ/
+2a6jMjAwMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFJQ0RCWDtHtx0Zkfp6C4
+8xOI7RuaMAoGCCqGSM49BAMCA0kAMEYCIQC8RhtNLSm/Vqu7zV2SKjp08BSCaBUf
+RGKbQevy6JcbmQIhAKfCTbSLuu1o+buvV6puWSGhmmPBEvLUSaVQmC58V0mV
+-----END CERTIFICATE-----
+`
+const COMPANY_INTERMEDIATE = `-----BEGIN CERTIFICATE-----
+MIIBbjCCAROgAwIBAgIBAjAKBggqhkjOPQQDAjAUMRIwEAYDVQQDDAlUZXN0IFJv
+b3QwHhcNMjcwMTAxMTYxMjA5WhcNNDkwOTIyMTYxMjA5WjAXMRUwEwYDVQQDDAxU
+ZXN0IElzc3VpbmcwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQ9WkeukzZV0Z+V
+SFxxas2aWfOcpDH74l9vKgpxe2SPshUsygcCJTO+uNYKRpGoOl8A5VcTp7wvT0ip
+Z0yT4loMo1MwUTAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBRQerA3SyYI4iRD
+2KCz25uFhaZmHjAfBgNVHSMEGDAWgBSUNEQlg7R7cdGZH6eguPMTiO0bmjAKBggq
+hkjOPQQDAgNJADBGAiEAvAafUB/sAm6o00yo59mx86vcFZS2UXhkgqrPvmFd/cgC
+IQC3pnsb7y4Lhuxgog/0zdooxIWTACDA7Hs26oaTe9SbZA==
+-----END CERTIFICATE-----
+`
+const ORPHANED_INTERMEDIATE = `-----BEGIN CERTIFICATE-----
+MIIBcDCCARagAwIBAgIBBDAKBggqhkjOPQQDAjAXMRUwEwYDVQQDDAxSZXRpcmVk
+IFJvb3QwHhcNMjcwMTAxMTYxMjA5WhcNNDkwOTIyMTYxMjA5WjAXMRUwEwYDVQQD
+DAxUZXN0IElzc3VpbmcwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQ9WkeukzZV
+0Z+VSFxxas2aWfOcpDH74l9vKgpxe2SPshUsygcCJTO+uNYKRpGoOl8A5VcTp7wv
+T0ipZ0yT4loMo1MwUTAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBRQerA3SyYI
+4iRD2KCz25uFhaZmHjAfBgNVHSMEGDAWgBROKsaqjL145qMz5Jy1o9LvUnTi1zAK
+BggqhkjOPQQDAgNIADBFAiB5o1CxE3B626BFLV7QMwWhHvc0lJFbhkmYdY0Y23Qk
+KwIhAP/AZuNnciXZd6YVPx5dvIyMY61YOsxrQbvtZdRwkpaZ
+-----END CERTIFICATE-----
+`
+
 const PROBE_SCRIPT = `
 import * as tls from 'node:tls'
 import { enableOsTrustForOrcaRequests, getOsTrustCa } from ${JSON.stringify(HELPER_URL)}
@@ -240,6 +274,18 @@ setGlobalDispatcher(
     } else if (result.systemCount > 0) {
       expect(result.ca).not.toBeNull()
     }
+  })
+
+  it('leaves out a system intermediate whose issuer is missing, which would break good chains', async () => {
+    if (process.platform !== 'linux') {
+      return
+    }
+    const listPath = join(workDir, 'system-list.pem')
+    writeFileSync(listPath, COMPANY_INTERMEDIATE + ORPHANED_INTERMEDIATE + COMPANY_ROOT)
+    const { ca } = await runProbe({ env: { SSL_CERT_FILE: listPath } })
+    expect(ca).toContain(COMPANY_ROOT)
+    expect(ca).toContain(COMPANY_INTERMEDIATE)
+    expect(ca).not.toContain(ORPHANED_INTERMEDIATE)
   })
 
   it('returns nothing and leaves Node defaults untouched for every admin CA policy source', async () => {

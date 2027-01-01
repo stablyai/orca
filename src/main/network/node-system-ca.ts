@@ -1,3 +1,4 @@
+import { X509Certificate } from 'node:crypto'
 import { delimiter, isAbsolute } from 'node:path'
 import process from 'node:process'
 import * as tls from 'node:tls'
@@ -64,6 +65,39 @@ function hasCustomGlobalDispatcher(): boolean {
   return current.some((value, index) => value !== startupGlobalDispatchers[index])
 }
 
+function parseCurrentCerts(pems: readonly string[]): { pem: string; cert: X509Certificate }[] {
+  return pems.flatMap((pem) => {
+    try {
+      const cert = new X509Certificate(pem)
+      return Date.parse(cert.validTo) > Date.now() ? [{ pem, cert }] : []
+    } catch {
+      return []
+    }
+  })
+}
+
+/**
+ * Adds the system's roots, and its intermediates that lead to a listed root.
+ * OpenSSL may pick any listed certificate of a name, so one without its issuer breaks good chains.
+ */
+function mergeSystemCerts(bundled: readonly string[], system: readonly string[]): string[] {
+  const certs = parseCurrentCerts([...new Set([...bundled, ...system])])
+  const roots = certs.filter(({ cert }) => cert.subject === cert.issuer)
+  const rootNames = new Set(roots.map(({ cert }) => cert.subject))
+  const merged = new Set([...bundled, ...roots.map(({ pem }) => pem)])
+  let pending = certs.filter(({ cert }) => !rootNames.has(cert.subject))
+  for (let found = roots; found.length > 0;) {
+    const issuers = Map.groupBy(found, ({ cert }) => cert.subject)
+    const byIssuer = Map.groupBy(pending, ({ cert }) =>
+      Boolean(issuers.get(cert.issuer)?.some((issuer) => cert.checkIssued(issuer.cert)))
+    )
+    found = byIssuer.get(true) ?? []
+    pending = byIssuer.get(false) ?? []
+    found.forEach(({ pem }) => merged.add(pem))
+  }
+  return [...merged]
+}
+
 function resolveOsTrustCa(): readonly string[] | undefined {
   if (hasExplicitCaPolicy(process.env) || typeof tls.getCACertificates !== 'function') {
     return undefined
@@ -84,7 +118,7 @@ function resolveOsTrustCa(): readonly string[] | undefined {
     if (sysCerts.length === 0) {
       return undefined
     }
-    mergedCa ??= Array.from(new Set([...bundledCerts, ...sysCerts]))
+    mergedCa ??= mergeSystemCerts(bundledCerts, sysCerts)
     return mergedCa
   } catch (error) {
     if (!sysFailed) {
