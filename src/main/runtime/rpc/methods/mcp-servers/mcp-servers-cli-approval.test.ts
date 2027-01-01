@@ -464,7 +464,9 @@ it('shows the address that is saved and contacted, and says how much of it is hi
 it('takes no name from a word that may hold a key, and no value an agent would fill in', async () => {
   const unnamed = JSON.stringify({ command: 'npx', args: ['--api-key', 'HUSHVALUE', 'docs'] })
   const typed = ['npx --api-key HUSHVALUE docs', 'docs sk-HUSH12345', 'uv run sk-HUSH12345']
-  for (const source of [...typed, unnamed]) {
+  // "Copy as path" quotes go only after the name is made.
+  const quoted = { command: '"C:\\srv\\docs.exe"', args: ['--api-key', 'HUSHVALUE'] }
+  for (const source of [...typed, unnamed, JSON.stringify(quoted)]) {
     const { approve, text } = await call('add', { source })
     expect([approve, text.includes('--name'), /hush/i.test(text)]).toEqual([undefined, true, false])
     expect((await call('add', { source, name: 'docs' })).was).toBe('approval_required')
