@@ -35910,7 +35910,8 @@
         "memberFiles": "Ask {{name}}, which can run commands and change your files",
         "memberAccounts": "Get answers made with your accounts, like GitHub and Google",
         "memberChats": "See only their own chats",
-        "memberWarning": "They’ll use {{name}} as a Member. Share only with people you trust with this computer."
+        "memberWarning": "They’ll use {{name}} as a Member. Share only with people you trust with this computer.",
+        "memberChatsShared": "See their own chats, and chats shared with them"
       },
       "teammate": "Teammate",
       "everyone": {
@@ -35934,7 +35935,8 @@
         "memberLine": "Own chats with {{agent}}.",
         "adminLine": "Changes {{agent}} and sees all chats.",
         "none": "No access",
-        "admin": "Admin"
+        "admin": "Admin",
+        "memberLineShared": "Own chats with {{agent}}, and chats shared with them."
       },
       "accessWarningLevels": "{{name}} always uses your plan, files and accounts."
     },

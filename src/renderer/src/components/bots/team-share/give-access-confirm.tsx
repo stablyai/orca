@@ -3,6 +3,7 @@
 import { KeyRound, Laptop, MessageSquare, ShieldAlert } from 'lucide-react'
 import { DialogDescription } from '@/components/ui/dialog'
 import type { useTranslate } from '@/i18n/use-translate'
+import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import type { BotShareLevel } from '#shared/bots/sharing/bot-share-role'
 import { cn } from '@/lib/class-names'
 import { TONE } from '../access/bot-access-confirm'
@@ -114,7 +115,12 @@ export function GiveAccessFacts({
     {
       Icon: MessageSquare,
       text: member
-        ? t('bots.teamShare.give.memberChats', 'See only their own chats')
+        ? isBotChatSharingReleased()
+          ? t(
+              'bots.teamShare.give.memberChatsShared',
+              'See their own chats, and chats shared with them'
+            )
+          : t('bots.teamShare.give.memberChats', 'See only their own chats')
         : t('bots.teamShare.give.chats', 'Read all of {{name}}’s chats, yours too', {
             name: agent
           })

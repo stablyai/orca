@@ -35964,7 +35964,8 @@
         "memberFiles": "コマンドを実行し、あなたのファイルを変更できる {{name}} に依頼する",
         "memberAccounts": "GitHub や Google など、あなたのアカウントを使った回答を受け取る",
         "memberChats": "自分のチャットだけを見る",
-        "memberWarning": "{{name}} をメンバーとして使います。このコンピュータを任せられる人とだけ共有してください。"
+        "memberWarning": "{{name}} をメンバーとして使います。このコンピュータを任せられる人とだけ共有してください。",
+        "memberChatsShared": "自分のチャットと、共有されたチャットを見る"
       },
       "teammate": "チームメイト",
       "everyone": {
@@ -35988,7 +35989,8 @@
         "memberLine": "{{agent}} との自分のチャット。",
         "adminLine": "{{agent}} を変更でき、すべてのチャットを見られます。",
         "none": "アクセスなし",
-        "admin": "管理者"
+        "admin": "管理者",
+        "memberLineShared": "{{agent}} との自分のチャットと、共有されたチャット。"
       },
       "accessWarningLevels": "{{name}} は常にあなたのプラン、ファイル、アカウントを使います。"
     },

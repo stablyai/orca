@@ -35756,7 +35756,8 @@
         "memberFiles": "向 {{name}} 提問，它可以執行指令並變更你的檔案",
         "memberAccounts": "取得使用你的帳戶（例如 GitHub 和 Google）產生的回答",
         "memberChats": "只能看到自己的聊天",
-        "memberWarning": "對方將以成員身分使用 {{name}}。請只與你放心讓其使用這台電腦的人分享。"
+        "memberWarning": "對方將以成員身分使用 {{name}}。請只與你放心讓其使用這台電腦的人分享。",
+        "memberChatsShared": "能看到自己的聊天，以及分享給他們的聊天"
       },
       "teammate": "隊友",
       "everyone": {
@@ -35780,7 +35781,8 @@
         "memberLine": "自己與 {{agent}} 的聊天。",
         "adminLine": "可變更 {{agent}} 並查看所有聊天。",
         "none": "無存取權限",
-        "admin": "管理員"
+        "admin": "管理員",
+        "memberLineShared": "自己與 {{agent}} 的聊天，以及分享給他們的聊天。"
       },
       "accessWarningLevels": "{{name}} 一律使用你的方案、檔案和帳戶。"
     },

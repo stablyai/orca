@@ -40,7 +40,8 @@ import {
   teamSharePersonWaiting,
   type TeamSharePerson
 } from '../team-share/bot-team-share-people'
-import { levelActions, PersonRow, WaitingPersonRow } from './BotPersonRow'
+import { personLevel } from '../team-share/BotTeamShareLevels'
+import { PersonRow, WaitingPersonRow } from './BotPersonRow'
 import { BotConnectorList } from '@/components/settings/bots/BotConnectorsSection'
 import {
   useCanViewOwner,
@@ -386,10 +387,14 @@ function PeopleList({
                   ? () => viewTeammateWorkspace(bot, person.accountId, 'people-row')
                   : null
               }
-              actions={[
-                ...(manage && person.listed ? levelActions(t, person.listed, manage.list) : []),
+              level={
+                manage && person.listed
+                  ? personLevel(t, bot.name, person.listed, manage.list.onSetLevel)
+                  : null
+              }
+              actions={
                 // The team gives it to them, also while it can't be read: nothing to take away here.
-                ...(manage && person.shareId && !person.listed?.fromTeam
+                manage && person.shareId && !person.listed?.fromTeam
                   ? [
                       {
                         key: 'remove',
@@ -406,14 +411,15 @@ function PeopleList({
                           })
                       }
                     ]
-                  : [])
-              ]}
+                  : []
+              }
             />
           ))}
           {manage
             ? waitingShown.map((person) => (
                 <WaitingPersonRow
                   key={person.key}
+                  agent={bot.name}
                   person={person}
                   email={emailOfNamesake(teamSharePersonName(person), person.email)}
                   list={manage.list}

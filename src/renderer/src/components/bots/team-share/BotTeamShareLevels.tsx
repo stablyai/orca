@@ -11,14 +11,15 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import { useTranslate } from '@/i18n/use-translate'
+import { ContextMenuRadioGroup, ContextMenuRadioItem } from '@/components/ui/context-menu'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { BOTS_SHARE_LEVELS_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '#shared/bot-types'
+import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { BOT_SHARE_LEVELS } from '#shared/bots/sharing/bot-share-role'
 import {
   shareLevelName,
-  teamSharePersonName,
   teamShareResendable,
   type TeamSharePerson,
   type TeamSharePersonActions
@@ -31,25 +32,58 @@ export function useBotShareLevels(bot: Pick<Bot, 'hostId'>): boolean {
 
 type Choice = { value: string; name: string; line?: string }
 
+/** What a row may be set to, and what it is now. Picking that again does nothing. */
+type LevelChoice = {
+  value: Choice
+  choices: readonly Choice[]
+  onPick: (value: string) => void
+}
+
+/** The choices in a row's menu, under ⋯ or on right-click. */
+export function LevelChoices({
+  level: { value, choices, onPick },
+  menu = 'dropdown'
+}: {
+  level: LevelChoice
+  menu?: 'dropdown' | 'context'
+}): React.JSX.Element {
+  const [Group, Item] =
+    menu === 'context'
+      ? [ContextMenuRadioGroup, ContextMenuRadioItem]
+      : [DropdownMenuRadioGroup, DropdownMenuRadioItem]
+  return (
+    <Group value={value.value} onValueChange={(next) => next !== value.value && onPick(next)}>
+      {choices.map((choice) => (
+        <Item key={choice.value} value={choice.value} indicator="check">
+          <span className="min-w-0 wrap-anywhere">
+            <span className="block">{choice.name}</span>
+            {choice.line ? (
+              <span className="block text-xs text-muted-foreground">{choice.line}</span>
+            ) : null}
+          </span>
+        </Item>
+      ))}
+    </Group>
+  )
+}
+
 /** A row's value, and the menu that changes it. */
 function LevelMenu({
   label,
-  value,
-  choices,
-  onPick,
+  level,
   disabled = false,
   children
 }: {
   label: string
-  value: Choice
-  choices: readonly Choice[]
-  onPick: (value: string) => void
+  level: LevelChoice | null
   disabled?: boolean
   children?: React.ReactNode
 }): React.JSX.Element {
   return (
     <>
-      <span className="pr-1.5 text-xs text-muted-foreground">{value.name}</span>
+      {level ? (
+        <span className="pr-1.5 text-xs text-muted-foreground">{level.value.name}</span>
+      ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon-xs" aria-label={label} disabled={disabled}>
@@ -57,20 +91,7 @@ function LevelMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">
-          {choices.length > 0 ? (
-            <DropdownMenuRadioGroup value={value.value} onValueChange={onPick}>
-              {choices.map((choice) => (
-                <DropdownMenuRadioItem key={choice.value} value={choice.value} indicator="check">
-                  <span className="min-w-0">
-                    <span className="block">{choice.name}</span>
-                    {choice.line ? (
-                      <span className="block text-xs text-muted-foreground">{choice.line}</span>
-                    ) : null}
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          ) : null}
+          {level ? <LevelChoices level={level} /> : null}
           {children}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -78,19 +99,45 @@ function LevelMenu({
   )
 }
 
-function useLevelChoices(agent: string): Record<(typeof BOT_SHARE_LEVELS)[number], Choice> {
-  const t = useTranslate()
+function levelChoices(
+  t: Translate,
+  agent: string
+): Record<(typeof BOT_SHARE_LEVELS)[number], Choice> {
   return {
     member: {
       value: 'member',
       name: shareLevelName(t, 'member'),
-      line: t('bots.teamShare.level.memberLine', 'Own chats with {{agent}}.', { agent })
+      line: isBotChatSharingReleased()
+        ? t(
+            'bots.teamShare.level.memberLineShared',
+            'Own chats with {{agent}}, and chats shared with them.',
+            { agent }
+          )
+        : t('bots.teamShare.level.memberLine', 'Own chats with {{agent}}.', { agent })
     },
     admin: {
       value: 'admin',
       name: shareLevelName(t, 'admin'),
       line: t('bots.teamShare.level.adminLine', 'Changes {{agent}} and sees all chats.', { agent })
     }
+  }
+}
+
+/** A person's level to pick; null for somebody who declined, and where the computer knows no levels. */
+export function personLevel(
+  t: Translate,
+  agent: string,
+  person: TeamSharePerson,
+  onSetLevel: TeamSharePersonActions['onSetLevel']
+): LevelChoice | null {
+  if (!onSetLevel || (person.kind === 'account' && person.answer === 'declined')) {
+    return null
+  }
+  const levels = levelChoices(t, agent)
+  return {
+    value: levels[person.level ?? 'member'],
+    choices: BOT_SHARE_LEVELS.map((level) => levels[level]),
+    onPick: (next) => onSetLevel(person, next === 'admin' ? 'admin' : 'member')
   }
 }
 
@@ -108,15 +155,17 @@ export function EveryoneLevelMenu({
   onSwitch: (on: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { member } = useLevelChoices(agent)
+  const { member } = levelChoices(t, agent)
   const none = { value: 'none', name: t('bots.teamShare.level.none', 'No access') }
   return (
     <LevelMenu
       label={t('bots.teamShare.personActions', 'Actions for {{name}}', { name: title })}
-      value={on ? member : none}
-      choices={[none, member]}
+      level={{
+        value: on ? member : none,
+        choices: [none, member],
+        onPick: (next) => onSwitch(next === 'member')
+      }}
       disabled={disabled}
-      onPick={(next) => (next === 'member') !== on && onSwitch(!on)}
     />
   )
 }
@@ -124,6 +173,7 @@ export function EveryoneLevelMenu({
 export function PersonLevelMenu({
   agent,
   person,
+  label,
   onSetLevel,
   onRemove,
   onResend,
@@ -131,24 +181,15 @@ export function PersonLevelMenu({
 }: TeamSharePersonActions & {
   agent: string
   person: TeamSharePerson
-  onSetLevel: NonNullable<TeamSharePersonActions['onSetLevel']>
+  /** Their name, told apart from somebody else's who has the same. */
+  label: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const levels = useLevelChoices(agent)
   const declined = person.kind === 'account' && person.answer === 'declined'
   return (
     <LevelMenu
-      label={t('bots.teamShare.personActions', 'Actions for {{name}}', {
-        name: teamSharePersonName(person)
-      })}
-      value={declined ? { value: '', name: '' } : levels[person.level ?? 'member']}
-      choices={declined ? [] : BOT_SHARE_LEVELS.map((level) => levels[level])}
-      onPick={(next) => {
-        // Picked for somebody from the team, the same level becomes their own.
-        if (next !== person.level || person.fromTeam) {
-          onSetLevel(person, next === 'admin' ? 'admin' : 'member')
-        }
-      }}
+      label={t('bots.teamShare.personActions', 'Actions for {{name}}', { name: label })}
+      level={personLevel(t, agent, person, onSetLevel)}
     >
       {declined || person.fromTeam ? null : <DropdownMenuSeparator />}
       {teamShareResendable(person) ? (

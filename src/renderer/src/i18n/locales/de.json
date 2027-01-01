@@ -35782,7 +35782,8 @@
         "memberFiles": "{{name}} fragen, das Befehle ausführen und deine Dateien ändern kann",
         "memberAccounts": "Antworten bekommen, die mit deinen Konten wie GitHub und Google entstehen",
         "memberChats": "Nur die eigenen Chats sehen",
-        "memberWarning": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du diesen Computer anvertraust."
+        "memberWarning": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du diesen Computer anvertraust.",
+        "memberChatsShared": "Eigene und mit ihnen geteilte Chats sehen"
       },
       "teammate": "Teammitglied",
       "everyone": {
@@ -35806,7 +35807,8 @@
         "memberLine": "Eigene Chats mit {{agent}}.",
         "adminLine": "Ändert {{agent}} und sieht alle Chats.",
         "none": "Kein Zugriff",
-        "admin": "Admin"
+        "admin": "Admin",
+        "memberLineShared": "Eigene und mit ihnen geteilte Chats mit {{agent}}."
       },
       "accessWarningLevels": "{{name}} nutzt immer deinen Tarif, deine Dateien und deine Konten."
     },

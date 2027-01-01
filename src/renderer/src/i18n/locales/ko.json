@@ -35923,7 +35923,8 @@
         "memberFiles": "명령을 실행하고 내 파일을 변경할 수 있는 {{name}}에게 요청",
         "memberAccounts": "GitHub, Google 등 내 계정으로 만든 답변 받기",
         "memberChats": "자신의 채팅만 보기",
-        "memberWarning": "{{name}}을(를) 멤버로 사용합니다. 이 컴퓨터를 믿고 맡길 수 있는 사람에게만 공유하세요."
+        "memberWarning": "{{name}}을(를) 멤버로 사용합니다. 이 컴퓨터를 믿고 맡길 수 있는 사람에게만 공유하세요.",
+        "memberChatsShared": "자신의 채팅과 공유받은 채팅 보기"
       },
       "teammate": "팀원",
       "everyone": {
@@ -35947,7 +35948,8 @@
         "memberLine": "{{agent}}와(과) 나눈 자신의 채팅.",
         "adminLine": "{{agent}}을(를) 변경하고 모든 채팅을 봅니다.",
         "none": "액세스 없음",
-        "admin": "관리자"
+        "admin": "관리자",
+        "memberLineShared": "{{agent}}와(과) 나눈 자신의 채팅과 공유받은 채팅."
       },
       "accessWarningLevels": "{{name}}은(는) 항상 내 요금제, 파일, 계정을 사용합니다."
     },

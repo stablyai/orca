@@ -36584,7 +36584,8 @@
         "memberFiles": "Preguntar a {{name}}, que puede ejecutar comandos y modificar tus archivos",
         "memberAccounts": "Obtener respuestas hechas con tus cuentas, como GitHub y Google",
         "memberChats": "Ver solo sus propios chats",
-        "memberWarning": "Usarán {{name}} como miembros. Comparte solo con personas a las que confiarías este equipo."
+        "memberWarning": "Usarán {{name}} como miembros. Comparte solo con personas a las que confiarías este equipo.",
+        "memberChatsShared": "Ver sus propios chats y los que se compartan con ellos"
       },
       "teammate": "Compañero",
       "everyone": {
@@ -36608,7 +36609,8 @@
         "memberLine": "Sus propios chats con {{agent}}.",
         "adminLine": "Modifica {{agent}} y ve todos los chats.",
         "none": "Sin acceso",
-        "admin": "Administrador"
+        "admin": "Administrador",
+        "memberLineShared": "Sus propios chats con {{agent}} y los que se compartan con ellos."
       },
       "accessWarningLevels": "{{name}} siempre usa tu plan, tus archivos y tus cuentas."
     },

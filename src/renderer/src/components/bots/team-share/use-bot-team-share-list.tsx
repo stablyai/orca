@@ -15,6 +15,7 @@ import { botErrorMessage } from '../core/bot-presentation'
 import {
   teamSharePeople,
   teamShareSuggestions,
+  teamSharePersonLabel,
   teamSharePersonName,
   teamSharePersonWaiting,
   type TeamShareOwner,
@@ -198,7 +199,7 @@ export function useBotTeamShareList(
   const setLevel = (person: TeamSharePerson, level: BotShareLevel): Promise<boolean> => {
     const save = () => setBotTeamShareLevel(bot, person.key, level)
     return level === 'admin'
-      ? grant({ names: [teamSharePersonName(person)], level, makesAdmin: true }, save)
+      ? grant({ names: [teamSharePersonLabel(person, people)], level, makesAdmin: true }, save)
       : save().then(
           () => true,
           (error: unknown) => {
@@ -277,7 +278,10 @@ export function useBotTeamShareList(
     // A declined person is asked again under a new share id: a new grant once they accept.
     onShareAgain: (person) =>
       grant(
-        { names: [teamSharePersonName(person)], ...(levels ? { level: person.level } : {}) },
+        {
+          names: [teamSharePersonLabel(person, people)],
+          ...(levels ? { level: person.level } : {})
+        },
         () => resendBotTeamShare(bot, person.key, false)
       ),
     ...(levels ? { onSetLevel: setLevel } : {})

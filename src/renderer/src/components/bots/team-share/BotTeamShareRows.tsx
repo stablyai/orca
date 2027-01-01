@@ -18,6 +18,7 @@ import { BotOwnerAvatar } from '../connectors/bot-connector-people'
 import { EveryoneLevelMenu, PersonLevelMenu } from './BotTeamShareLevels'
 import type { BotTeamEveryoneRow } from './use-bot-team-everyone'
 import {
+  teamSharePersonLabel,
   teamSharePersonName,
   teamSharePersonWaiting,
   teamShareResendable,
@@ -220,24 +221,34 @@ export function TeamShareOwnerRow({
 export function TeamSharePersonRow({
   agent,
   person,
+  label,
   ...actions
-}: TeamSharePersonActions & { agent: string; person: TeamSharePerson }): React.JSX.Element {
+}: TeamSharePersonActions & {
+  agent: string
+  person: TeamSharePerson
+  /** Their name, with the email where somebody else on the list has the same. */
+  label: string
+}): React.JSX.Element {
   const { onSetLevel, onRemove, onResend, onShareAgain } = actions
   const t = useTranslate()
   const name = teamSharePersonName(person)
-  // Someone with access shows their email; anyone else, only where they stand.
-  const subline = teamSharePersonWaiting(person) ? teamShareWaitingStatus(person, t) : person.email
+  // Someone with access shows their email; anyone else where they stand, and their email if a namesake is listed.
+  const subline = !teamSharePersonWaiting(person)
+    ? person.email
+    : label === name
+      ? teamShareWaitingStatus(person, t)
+      : `${teamShareWaitingStatus(person, t)} · ${person.email}`
   const removeLabel = t('bots.teamShare.remove', 'Remove')
   const answer = person.kind === 'account' ? (person.answer ?? 'accepted') : null
   const trailing = onSetLevel ? (
-    <PersonLevelMenu {...actions} agent={agent} person={person} onSetLevel={onSetLevel} />
+    <PersonLevelMenu {...actions} agent={agent} person={person} label={label} />
   ) : answer === 'pending' || answer === 'declined' ? (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={t('bots.teamShare.personActions', 'Actions for {{name}}', { name })}
+          aria-label={t('bots.teamShare.personActions', 'Actions for {{name}}', { name: label })}
         >
           <Ellipsis className="size-3.5" />
         </Button>
@@ -291,7 +302,7 @@ export function TeamSharePersonRow({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={t('bots.teamShare.removePerson', 'Remove {{name}}', { name })}
+          aria-label={t('bots.teamShare.removePerson', 'Remove {{name}}', { name: label })}
           onClick={() => onRemove(person)}
         >
           <X className="size-3.5" />
@@ -345,6 +356,7 @@ export function TeamSharePeopleList({
           key={person.key}
           agent={agent}
           person={person}
+          label={teamSharePersonLabel(person, people)}
           onSetLevel={onSetLevel}
           onRemove={onRemove}
           onResend={onResend}

@@ -35673,7 +35673,8 @@
         "memberFiles": "Komut çalıştırabilen ve dosyalarınızı değiştirebilen {{name}} adlı bota sorabilir",
         "memberAccounts": "GitHub ve Google gibi hesaplarınızla hazırlanan yanıtlar alabilir",
         "memberChats": "Yalnızca kendi sohbetlerini görebilir",
-        "memberWarning": "{{name}} adlı botu üye olarak kullanacaklar. Yalnızca bu bilgisayarı emanet edebileceğiniz kişilerle paylaşın."
+        "memberWarning": "{{name}} adlı botu üye olarak kullanacaklar. Yalnızca bu bilgisayarı emanet edebileceğiniz kişilerle paylaşın.",
+        "memberChatsShared": "Kendi sohbetlerini ve onlarla paylaşılan sohbetleri görebilir"
       },
       "teammate": "Ekip arkadaşı",
       "everyone": {
@@ -35697,7 +35698,8 @@
         "memberLine": "{{agent}} ile kendi sohbetleri.",
         "adminLine": "{{agent}} adlı botu değiştirir ve tüm sohbetleri görür.",
         "none": "Erişim yok",
-        "admin": "Yönetici"
+        "admin": "Yönetici",
+        "memberLineShared": "{{agent}} ile kendi sohbetleri ve onlarla paylaşılan sohbetler."
       },
       "accessWarningLevels": "{{name}} her zaman sizin planınızı, dosyalarınızı ve hesaplarınızı kullanır."
     },

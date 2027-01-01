@@ -36491,7 +36491,8 @@
         "memberFiles": "Pedir a {{name}}, que pode executar comandos e alterar seus arquivos",
         "memberAccounts": "Receber respostas feitas com suas contas, como GitHub e Google",
         "memberChats": "Ver apenas as próprias conversas",
-        "memberWarning": "O acesso a {{name}} será como membro. Compartilhe apenas com pessoas a quem você confiaria este computador."
+        "memberWarning": "O acesso a {{name}} será como membro. Compartilhe apenas com pessoas a quem você confiaria este computador.",
+        "memberChatsShared": "Ver as próprias conversas e as compartilhadas com a pessoa"
       },
       "teammate": "Colega de equipe",
       "everyone": {
@@ -36515,7 +36516,8 @@
         "memberLine": "Conversas próprias com {{agent}}.",
         "adminLine": "Altera {{agent}} e vê todas as conversas.",
         "none": "Sem acesso",
-        "admin": "Administrador"
+        "admin": "Administrador",
+        "memberLineShared": "Conversas próprias com {{agent}} e as compartilhadas com a pessoa."
       },
       "accessWarningLevels": "{{name}} sempre usa seu plano, seus arquivos e suas contas."
     },

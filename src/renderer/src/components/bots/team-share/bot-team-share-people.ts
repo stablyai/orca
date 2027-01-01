@@ -2,7 +2,13 @@
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import type { useTranslate } from '@/i18n/use-translate'
-import { botShareOwnLevel, type BotShareLevel } from '#shared/bots/sharing/bot-share-role'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
+import {
+  botShareOwnLevel,
+  isTeamShareId,
+  type BotShareLevel
+} from '#shared/bots/sharing/bot-share-role'
 import { teamAccessNow, type BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import {
   BotShareEmailSchema,
@@ -112,10 +118,25 @@ export function nameWithEmail(name: string, email: string): string {
   return email ? `${name} (${email})` : name
 }
 
+/** Somebody's name on a list; with the email where two people on it have one name. */
+export function teamSharePersonLabel(
+  person: TeamSharePerson,
+  people: readonly TeamSharePerson[]
+): string {
+  const name = teamSharePersonName(person)
+  const same = foldSearchText(name)
+  return name !== person.email &&
+    people.filter((other) => foldSearchText(teamSharePersonName(other)) === same).length > 1
+    ? nameWithEmail(name, person.email)
+    : name
+}
+
 /** The bot's share list as rows, keyed by shareId: an account with its answer, an invite for an email. */
 export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSharePerson[] {
   return (shares ?? []).map((share): TeamSharePerson => {
-    const own = botShareOwnLevel(share)
+    // Off, somebody from the team shows as before levels, whatever was saved while it was on.
+    const own =
+      isBotLevelsReleased() || !isTeamShareId(share.shareId) ? botShareOwnLevel(share) : undefined
     const level = own ? { level: own } : { level: 'member' as const, fromTeam: true as const }
     return share.kind === 'account'
       ? {

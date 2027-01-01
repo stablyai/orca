@@ -35839,7 +35839,8 @@
         "memberFiles": "向 {{name}} 提问，它可以运行命令并更改你的文件",
         "memberAccounts": "获取使用你的账户（例如 GitHub 和 Google）生成的回答",
         "memberChats": "只能看到自己的聊天",
-        "memberWarning": "对方将以成员身份使用 {{name}}。请只与你放心让其使用这台电脑的人共享。"
+        "memberWarning": "对方将以成员身份使用 {{name}}。请只与你放心让其使用这台电脑的人共享。",
+        "memberChatsShared": "能看到自己的聊天，以及分享给他们的聊天"
       },
       "teammate": "队友",
       "everyone": {
@@ -35863,7 +35864,8 @@
         "memberLine": "自己与 {{agent}} 的聊天。",
         "adminLine": "可更改 {{agent}} 并查看所有聊天。",
         "none": "无访问权限",
-        "admin": "管理员"
+        "admin": "管理员",
+        "memberLineShared": "自己与 {{agent}} 的聊天，以及分享给他们的聊天。"
       },
       "accessWarningLevels": "{{name}} 始终使用你的套餐、文件和账户。"
     },

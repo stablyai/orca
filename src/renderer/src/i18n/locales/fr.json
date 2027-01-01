@@ -36584,7 +36584,8 @@
         "memberFiles": "Interroger {{name}}, qui peut exécuter des commandes et modifier vos fichiers",
         "memberAccounts": "Obtenir des réponses faites avec vos comptes, comme GitHub et Google",
         "memberChats": "Voir uniquement ses propres discussions",
-        "memberWarning": "Accès à {{name}} en tant que membre. Partagez uniquement avec des personnes à qui vous confieriez cet ordinateur."
+        "memberWarning": "Accès à {{name}} en tant que membre. Partagez uniquement avec des personnes à qui vous confieriez cet ordinateur.",
+        "memberChatsShared": "Voir ses propres discussions et celles qu’on partage avec elle"
       },
       "teammate": "Coéquipier",
       "everyone": {
@@ -36608,7 +36609,8 @@
         "memberLine": "Ses propres discussions avec {{agent}}.",
         "adminLine": "Modifie {{agent}} et voit toutes les discussions.",
         "none": "Aucun accès",
-        "admin": "Administrateur"
+        "admin": "Administrateur",
+        "memberLineShared": "Ses propres discussions avec {{agent}} et celles qu’on partage avec elle."
       },
       "accessWarningLevels": "{{name}} utilise toujours votre forfait, vos fichiers et vos comptes."
     },
