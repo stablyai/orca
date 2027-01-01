@@ -169,8 +169,9 @@ describe('remote runtime client E2EE framing', () => {
   it('fails only the pending dial if another connection authenticates v2 before open', async () => {
     const host = await startHost('current')
     const result = Promise.withResolvers<string>()
+    const onOpen = vi.fn()
     const opened = openRemoteRuntimeWebSocket(host.connection, {
-      onOpen: () => result.resolve('sent'),
+      onOpen,
       onFrame: () => {},
       onClose: () => result.resolve('closed'),
       onError: (_, error) => result.resolve(error.code)
@@ -181,6 +182,7 @@ describe('remote runtime client E2EE framing', () => {
     try {
       remoteRuntimeE2EEV2HostLatchStore().latch(host.connection.hostPublicKeyB64)
       await expect(result.promise).resolves.toBe('remote_runtime_unavailable')
+      expect(onOpen).not.toHaveBeenCalled()
       expect(host.authFramings).toEqual([])
     } finally {
       opened.socket.cleanup()
