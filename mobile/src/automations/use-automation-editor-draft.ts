@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationDraftEdits, newAutomationDraft, type AutomationDraft } from './automation-draft'
 import {
@@ -6,14 +6,15 @@ import {
   replacesOtherText,
   textStarts,
   useTextStarts,
-  type AutomationTextField
+  type AutomationTextField,
+  type TextStarts
 } from './automation-text-starts'
 import { automationSetupKey, type AutomationTargets } from './automation-target-inventory'
 import {
   discardAutomationEditorDraft,
-  laySavedEdits,
   readAutomationEditorDraft,
   saveAutomationEditorDraft,
+  untouchedEdits,
   watchAutomationEditorDraft
 } from './automation-editor-draft-row'
 
@@ -66,30 +67,54 @@ export function useAutomationEditorDraft(
   )
   // The user's choices, even where one equals the form it was opened on.
   const chosen = useRef(new Set(Object.keys(saved ?? {})))
+  // A save due from the drawing before one of these lays it on too, or it would remove the kept edits.
+  const laid = useRef<{ change: (form: AutomationDraft) => AutomationDraft; starts: TextStarts }[]>(
+    []
+  )
+  const [drawn, setDrawn] = useState(0)
+  const lay = (change: (form: AutomationDraft) => AutomationDraft, known: TextStarts = {}) => {
+    laid.current.push({ change, starts: known })
+    setDrawn(laid.current.length)
+    setDraft(change)
+    setStarts((now) => ({ ...now, ...known }))
+  }
+
+  const withLaid = (form: AutomationDraft, count: number) =>
+    laid.current.slice(count).reduce((now, { change }) => change(now), form)
+  const shown = useRef({ draft, drawn })
+  useLayoutEffect(() => {
+    shown.current = { draft, drawn }
+  }, [draft, drawn])
 
   useEffect(() => {
-    return watchAutomationEditorDraft(
-      draftKey,
-      (edits) => {
-        // Now: a save still due from before these edits clears them by the next render.
-        const known = keptTextStarts(draftKey, edits)
-        Object.keys(edits).forEach((field) => chosen.current.add(field))
-        setDraft((form) => laySavedEdits(form, original.current, edits))
-        setStarts((now) => ({ ...now, ...known }))
-      },
-      (edits, before) => {
-        const known = keptTextStarts(draftKey, edits)
-        // A choice equal to what the form opened on is no edit, so it is this editor's alone.
-        const own = [...chosen.current].filter((field) => !(field in before))
-        chosen.current = new Set([...own, ...Object.keys(edits)])
-        setDraft({ ...original.current, ...edits })
-        setStarts((now) => ({ ...now, ...known }))
-      }
-    )
+    const restore = (edits: Partial<AutomationDraft>) => {
+      const before = original.current
+      const now = withLaid(shown.current.draft, shown.current.drawn)
+      Object.keys(edits).forEach((field) => chosen.current.add(field))
+      lay(
+        (form) => ({ ...form, ...untouchedEdits(form, before, edits) }),
+        // Text typed meanwhile stays, and so does what it started from.
+        keptTextStarts(draftKey, untouchedEdits(now, before, edits))
+      )
+    }
+    // An earlier opening's read can land after this one was drawn and before it is watched.
+    const landed = initialDraft ? null : readAutomationEditorDraft(draftKey)
+    if (landed && landed !== saved) {
+      restore(landed)
+    }
+    return watchAutomationEditorDraft(draftKey, restore, (edits, before) => {
+      // A choice equal to what the form opened on is no edit, so it is this editor's alone.
+      const own = [...chosen.current].filter((field) => !(field in before))
+      chosen.current = new Set([...own, ...Object.keys(edits)])
+      const theirs = { ...original.current, ...edits }
+      lay(() => theirs, keptTextStarts(draftKey, edits))
+    })
   }, [draftKey])
 
   useEffect(() => {
-    saveAutomationEditorDraft(draftKey, automationDraftEdits(original.current, draft), starts)
+    const edits = automationDraftEdits(original.current, withLaid(draft, drawn))
+    const known = laid.current.slice(drawn).map((next) => next.starts)
+    saveAutomationEditorDraft(draftKey, edits, Object.assign({}, starts, ...known))
   }, [draft, draftKey])
 
   return {
@@ -102,7 +127,7 @@ export function useAutomationEditorDraft(
       const kept = new Set(chosen.current)
       original.current = { ...form }
       confirmed.current = true
-      setDraft((now) => {
+      lay((now) => {
         const edits = Object.entries(now).filter(
           ([field, value]) => kept.has(field) || value !== before.get(field)
         )

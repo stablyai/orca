@@ -36,14 +36,6 @@ function rawCellIndex(notebook: ParsedIpynb, index: number): number {
   return raw
 }
 
-export function updateIpynbCellSource(
-  content: NotebookSource,
-  index: number,
-  source: string
-): string {
-  return updateIpynbCellSources(content, [{ index, source }])
-}
-
 export function updateIpynbCellSources(
   content: NotebookSource,
   updates: { index: number; source: string }[]
@@ -237,18 +229,6 @@ function storeRun({ outputs, executionCount }: RunUpdate) {
     ),
     execution_count: executionCount
   }
-}
-
-export function updateIpynbCellRun(
-  content: NotebookSource,
-  index: number,
-  outputs: Record<string, unknown>[],
-  executionCount: number | null
-): string {
-  const notebook = readNotebook(content)
-  const edits: CellEdits = []
-  edits[rawCellIndex(notebook, index)] = storeRun({ index, outputs, executionCount })
-  return editIpynbJson(notebook, edits)
 }
 
 export function updateIpynbCellRuns(content: NotebookSource, updates: RunUpdate[]): string {

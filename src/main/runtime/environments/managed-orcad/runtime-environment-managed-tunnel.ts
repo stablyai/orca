@@ -4,10 +4,12 @@ import {
   type KnownRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
-import type {
-  SshManagedServerStatus,
-  SshManagedServerUpdateNote,
-  SshTarget
+import {
+  sshManagedServerIsDown,
+  type SshManagedServerServingNote,
+  type SshManagedServerStatus,
+  type SshManagedServerUpdateNote,
+  type SshTarget
 } from '#shared/remote-runtime/ssh/ssh-types'
 import { setManagedOrcadStartListener } from '../../../managed-server/lifecycle/orcad-managed-start-listener'
 import {
@@ -26,7 +28,7 @@ import {
   phoneWakeFor,
   type PhoneWake,
   wslHostPhoneRefusal
-} from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+} from '../../../wsl/host-lifecycle/connecting/wsl-host-phone-reach'
 import type { RelayedClientAudience } from '#shared/remote-runtime/relay/relayed-client-audience'
 import { broadcastSshState } from '../../../ssh/application/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../../ssh/port-forwarding/ssh-managed-port-forward-restore'
@@ -304,13 +306,47 @@ export function publishRestoreUpdate(
   })
 }
 
+/** The note that tells the user why the server can't run, if the card shows one. */
+function explainedNoteOn(
+  targetId: string,
+  environmentId: string
+): SshManagedServerServingNote | undefined {
+  const current = getSshHostServerStatus(targetId)
+  const serving =
+    current?.kind === 'managed' && current.environmentId === environmentId
+      ? current.serving
+      : undefined
+  return sshManagedServerIsDown(serving) ? serving : undefined
+}
+
 export function installManagedOrcadStartStatus(): void {
   setManagedOrcadStartListener({
     starting: (target) => {
       rememberManagedServerNotes(target.id)
+      const current = getSshHostServerStatus(target.id)
+      // Tried again every few seconds; the card must not flash "Connected" each time.
+      if (current?.kind === 'managed' && sshManagedServerIsDown(current.serving)) {
+        return
+      }
       publishHostServerStatus(target.id, { kind: 'setting-up', phase: 'starting' })
     },
+    answered: (target, environmentId) => {
+      if (explainedNoteOn(target.id, environmentId)) {
+        clearManagedServerNotes(target.id, environmentId)
+      }
+    },
     settled: (target, environmentId, serving) => {
+      // Asked again every few seconds; only a new reason is news.
+      const shown = explainedNoteOn(target.id, environmentId)
+      if (
+        shown &&
+        serving.state === 'unverifiable' &&
+        shown.programMissing === serving.programMissing &&
+        shown.hostWrites === serving.hostWrites &&
+        shown.notStarted === serving.notStarted
+      ) {
+        return
+      }
       if (serving.state === 'started') {
         void forgetLaunchSessionVerdictLazily(target.id).catch(() => {})
       }
