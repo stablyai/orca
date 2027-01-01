@@ -20,9 +20,13 @@ const NOT_IN_FILE_NAME = /[<>:|?*]/
 const EXTENSION = /\.(?=\d*[a-z])[a-z\d]{1,15}(?![a-z\d])/gi
 const CJK =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\u30FB\u30FC\uFF01-\uFF65]/u
+const URL_ESCAPED_SLASH = /%(?:25)*(?:2f|5c)/gi
 const PUNCTUATION = /[\p{P}\p{S}]/u
 const BEFORE_ROOT = /[\s'~:\uFF1A\p{Ps}]/u
-const LINE_LOOKAHEAD = 255
+// Up to the next separator on the line, if a folder name could be that long.
+const AHEAD = /(?:[^\\/"\n]|\\u[\da-f]{4}){0,255}[\\/]{0,2}/iy
+// Half of a surrogate pair also stays escaped, but breaks no line.
+const LINE_BREAK = /(?=\\(?!ud))/
 
 /** Each attachment-store path in `words` replaced by `mask`: the whole path from its root, even
  *  when a folder name has spaces ("/Users/Alice Smith/…"), or, written without a root, from its
@@ -30,16 +34,12 @@ const LINE_LOOKAHEAD = 255
 export function maskStorePaths(words: string, mask: string): string {
   let masked = ''
   let last = 0
-  let isJson = false
-  let plain = ''
+  let isJson: boolean | undefined
   for (const entry of words.matchAll(STORE_ENTRY)) {
     if (entry.index < last) {
       continue
     }
-    if (!plain) {
-      isJson = isJsonText(words)
-      plain = withPlainSlashes(words, isJson)
-    }
+    isJson ??= isJsonText(words)
     const start = pathStart(words, entry.index, last)
     const entryEnd = entry.index + entry[0].length
     let end = entryEnd
@@ -48,7 +48,14 @@ export function maskStorePaths(words: string, mask: string): string {
     }
     masked += words.slice(last, start) + mask
     const isQuoted = words[start - 1] === '"' && (!isJson || words[start - 2] === '\\')
-    masked += keptAfterPath(plain, entryEnd, end, isQuoted, mask)
+    AHEAD.lastIndex = end
+    const ahead = withPlainSlashes(AHEAD.exec(words)?.[0] ?? '', isJson)
+    masked += keptAfterPath(
+      withPlainSlashes(words.slice(entryEnd, end), isJson),
+      ahead.split(/["\n]|\\(?!ud)/, 1)[0],
+      isQuoted,
+      mask
+    )
     last = end
   }
   return masked + words.slice(last)
@@ -67,28 +74,32 @@ function isJsonText(words: string): boolean {
   }
 }
 
-/** `words`, equally long, with every path separator as `/`: any `\` left is a JSON escape. */
+/** `words` with every path separator as `/`, however a URL or JSON escapes it: any `\` left is another
+ *  JSON escape. */
 function withPlainSlashes(words: string, isJson: boolean): string {
-  return isJson ? words.replaceAll('\\\\', '//') : words.replaceAll('\\', '/')
+  const unescaped = isJson
+    ? words.replace(/\\[\\/]|(?:\\u[\da-f]{4})+/gi, (escape) =>
+        escape.startsWith('\\u')
+          ? JSON.stringify(JSON.parse(`"${escape}"`))
+              .slice(1, -1)
+              .replaceAll('\\\\', '//')
+          : '//'
+      )
+    : words.replaceAll('\\', '/')
+  return unescaped.replace(URL_ESCAPED_SLASH, '/')
 }
 
-/** What to keep of the masked run from an upload id at `from` to `end`: the words after the file name
- *  and each escaped line, masked when its slash may be another path's. */
-function keptAfterPath(
-  plain: string,
-  from: number,
-  end: number,
-  isQuoted: boolean,
-  mask: string
-): string {
-  const lines = plain.slice(from, end).split(/(?=\\)/)
+/** What to keep of the masked `run` after an upload id: the words after the file name and each escaped
+ *  line, masked when its slash may be another path's. `ahead` is the line after the run. */
+function keptAfterPath(run: string, ahead: string, isQuoted: boolean, mask: string): string {
+  const lines = run.split(LINE_BREAK)
   let kept = ''
   for (const [index, line] of lines.entries()) {
     const isLast = index === lines.length - 1
     const escape = index > 0 ? (/^\\(?:u.{4}|.?)/.exec(line)?.[0] ?? '') : ''
     const isPlainLine = index > 0 && !line.includes('/')
     kept += escape + (index > 0 && !isPlainLine ? mask : '')
-    if (isLast && startsFolderName(plain, end)) {
+    if (isLast && startsFolderName(ahead)) {
       continue
     }
     if (isPlainLine) {
@@ -96,19 +107,16 @@ function keptAfterPath(
       continue
     }
     const name = index === 0 && isQuoted ? undefined : FILE_NAME.exec(line)?.[1]
-    const rest = isLast ? plain.slice(end, end + LINE_LOOKAHEAD) : ''
-    kept += name ? wordsAfterFileName(name, rest.split(/["\n\\]/, 1)[0]) : ''
+    kept += name ? wordsAfterFileName(name, isLast ? ahead : '') : ''
   }
   return kept
 }
 
-/** Whether the words that stop at `end` may start a folder name with spaces: the next slash on the
- *  line follows a word, so its path has no root to begin at. */
-function startsFolderName(plain: string, end: number): boolean {
-  const slash = plain.indexOf('/', end)
-  return (
-    slash > end && !/["\n\\]/.test(plain.slice(end, slash)) && !BEFORE_ROOT.test(plain[slash - 1])
-  )
+/** Whether the words before `ahead` may start a folder name with spaces: the next slash on the line
+ *  follows a word, so its path has no root to begin at. */
+function startsFolderName(ahead: string): boolean {
+  const slash = ahead.indexOf('/')
+  return slash > 0 && !BEFORE_ROOT.test(ahead[slash - 1])
 }
 
 /** `text` without the file name it starts with, or '' when it may all be the name: CJK after its last
@@ -127,8 +135,9 @@ function wordsAfterFileName(text: string, restOfLine: string): string {
   ) {
     return ''
   }
-  while (end > nameEnd && PUNCTUATION.test(text[end - 1])) {
-    end--
+  const between = Array.from(text.slice(nameEnd, end))
+  while (PUNCTUATION.test(between.at(-1) ?? '')) {
+    end -= between.pop()?.length ?? 0
   }
   return end === 0 ? '' : text.slice(end)
 }

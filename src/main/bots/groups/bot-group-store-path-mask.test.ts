@@ -22,6 +22,7 @@ describe('masking attachment-store paths', () => {
     expect(mask(`[図](${store}/shot.png)を確認`)).toBe('[図]([image])を確認')
     expect(mask(`见 ${store}/合同，终稿.png。谢谢`)).toBe('见 [image]。谢谢')
     expect(mask(`见 ${store}/a.png，/Users/ada/notes.txt`)).toBe('见 [image]')
+    expect(mask(`见 ${store}/a.png，%2FUsers%5cada，谢谢`)).toBe('见 [image]')
     expect(mask(`见 ${store}/a.png，ada lee/orca/${STORE}/b.png`)).toBe('见 [image] [image]')
   })
 
@@ -31,6 +32,9 @@ describe('masking attachment-store paths', () => {
     expect(maskedText(`Saved "/Users/ada/${STORE}/a.png"\nNext`)).toBe('Saved "[image]"\nNext')
     expect(maskedText(`Saved ${windows}\r\nNext\tstep`)).toBe('Saved [image]\r\nNext\tstep')
     expect(maskedText(`Saved ${windows}\n/Users/ada/notes.txt`)).toBe('Saved [image]\n[image]')
+    const next = String.raw`\u002fUsers\u005Cada\u002Fnotes.txt`
+    expect(mask(`{"text":"/tmp/${STORE}/a.png，${next}"}`)).toBe('{"text":"[image]"}')
+    expect(mask(`{"text":"/tmp/${STORE}/a.png\\uff0cok"}`)).toBe('{"text":"[image]，ok"}')
   })
 
   it('masks each of several paths on one line, and leaves other words alone', () => {
