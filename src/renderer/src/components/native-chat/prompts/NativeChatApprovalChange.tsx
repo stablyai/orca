@@ -25,7 +25,7 @@ export function NativeChatApprovalChange({ change }: { change: Change }): React.
         data-native-chat-code-content
         // Focusable so the whole change can be scrolled from the keyboard.
         tabIndex={0}
-        className="max-h-[6lh] overflow-y-auto font-mono text-chat-code leading-relaxed scrollbar-sleek focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="max-h-[6lh] overflow-y-auto font-mono text-chat-code leading-relaxed scrollbar-sleek scrollbar-sleek-persistent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         {change.lines.map((line) => (
           <div
