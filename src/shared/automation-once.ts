@@ -203,13 +203,18 @@ export function onceRunEnding(
 }
 
 /** Its waits still waiting (their one run not started), deadlines first, soonest first. */
-export function pendingWaits<T extends Pick<Automation, 'id' | 'once'>>(
+export function pendingWaits<
+  T extends Pick<Automation, 'id' | 'once'> & Partial<Pick<Automation, 'enabled' | 'archivedAt'>>
+>(
   automations: readonly T[],
   runs:
     | readonly (RunTimes & Pick<AutomationRun, 'automationId' | 'status'>)[]
     | ReadonlyMap<string, readonly (RunTimes & Pick<AutomationRun, 'status'>)[]>
 ): T[] {
-  const waiting = automations.filter((automation) => automation.once)
+  const waiting = automations.filter(
+    (automation) =>
+      automation.once && automation.enabled !== false && automation.archivedAt === undefined
+  )
   if (waiting.length === 0) {
     return waiting
   }

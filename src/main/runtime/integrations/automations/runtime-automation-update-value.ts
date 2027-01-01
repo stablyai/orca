@@ -14,7 +14,15 @@ export function copyRuntimeAutomationPatchValues(
   updates: RuntimeAutomationUpdateInput,
   patch: AutomationUpdateInput
 ): void {
-  const keys = [...RUNTIME_AUTOMATION_PATCH_KEYS, 'bot', 'on', 'once', 'timezoneExplicit'] as const
+  const keys = [
+    ...RUNTIME_AUTOMATION_PATCH_KEYS,
+    'bot',
+    'on',
+    'once',
+    'timezoneExplicit',
+    'archivedAt',
+    'archivedReason'
+  ] as const
   for (const key of keys) {
     if (hasRuntimeAutomationUpdateValue(updates, key)) {
       Object.assign(patch, { [key]: updates[key] })

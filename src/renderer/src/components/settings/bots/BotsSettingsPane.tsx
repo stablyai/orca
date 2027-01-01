@@ -4,18 +4,28 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { botQueueFollowUps } from '../../../../../shared/bots/settings/bot-follow-up-behavior'
+import {
+  DEFAULT_ACTIVITY_SIDEBAR_HISTORY_LIMIT,
+  MAX_ACTIVITY_SIDEBAR_HISTORY_LIMIT,
+  MIN_ACTIVITY_SIDEBAR_HISTORY_LIMIT,
+  resolveActivitySidebarHistoryLimit
+} from '#shared/settings/activity-history-limit'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
-import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
+import {
+  botsSearchKeywords,
+  getWorkspaceCleanupSettingsSearchParts
+} from '../workspace-cleanup/workspace-cleanup-settings-search'
 import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-computers'
 import { BotAccountGroup, BotComputerGroups } from './BotSettingsGroups'
 import { BotWorkChoiceDefaultRows } from './BotWorkChoiceRows'
@@ -105,6 +115,37 @@ export function BotsSettingsPane({
               }
             }}
           />
+        ) : null}
+        {enabled ? (
+          <SearchableSetting
+            id="bots-activity-history-limit"
+            title={t('settings.bots.activityHistoryLimit', 'Activity sidebar history limit')}
+            description={t(
+              'settings.bots.activityHistoryLimitDescription',
+              'Initial number of waits shown in each ended and archived one-time bot wait list in the Activity sidebar. Use Show more to expand; pending waits, running jobs, and recurring schedules are always shown.'
+            )}
+            keywords={[
+              ...botsSearchKeywords(),
+              t('settings.bots.activityHistoryLimitKeywordActivity', 'activity'),
+              t('settings.bots.activityHistoryLimitKeywordHistory', 'history'),
+              t('settings.bots.activityHistoryLimitKeywordArchive', 'archive'),
+              t('settings.bots.activityHistoryLimitKeywordWaits', 'waits')
+            ]}
+          >
+            <NumberField
+              label={t('settings.bots.activityHistoryLimit', 'Activity sidebar history limit')}
+              description={t(
+                'settings.bots.activityHistoryLimitDescription',
+                'Initial number of waits shown in each ended and archived one-time bot wait list in the Activity sidebar. Use Show more to expand; pending waits, running jobs, and recurring schedules are always shown.'
+              )}
+              value={resolveActivitySidebarHistoryLimit(settings.activitySidebarHistoryLimit)}
+              defaultValue={DEFAULT_ACTIVITY_SIDEBAR_HISTORY_LIMIT}
+              min={MIN_ACTIVITY_SIDEBAR_HISTORY_LIMIT}
+              max={MAX_ACTIVITY_SIDEBAR_HISTORY_LIMIT}
+              integer
+              onChange={(value) => updateSettings({ activitySidebarHistoryLimit: value })}
+            />
+          </SearchableSetting>
         ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { MAX_ARCHIVE_ENDED_WAITS_BATCH_SIZE } from '../../automations/once-wait-archive'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ChoicePatch, OptionKey } from '../agent-launch/agent-launch-settings-params'
 import { AGENT_PERMISSION_CHOICES } from '../../agent-launch/permissions/tui-agent-permission-choice'
@@ -199,5 +200,13 @@ export const AutomationUpdate = lazyZodSchema(() =>
     callerSessionId: OptionalString,
     // An edit relying on the current new-per-run mode is refused if the stored mode changed first.
     expectedWorkspaceMode: z.literal('new_per_run').optional()
+  })
+)
+
+export const AutomationArchiveEndedWaits = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    automationIds: z.array(z.string().min(1)).max(MAX_ARCHIVE_ENDED_WAITS_BATCH_SIZE).optional(),
+    callerSessionId: OptionalString
   })
 )

@@ -2927,7 +2927,13 @@
       "moreBots": "{{count}} more",
       "keepOwnSetting_one": "{{names}} keeps its own setting.",
       "keepOwnSetting_other": "{{names}} keep their own setting.",
-      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
+      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}.",
+      "activityHistoryLimit": "Activity sidebar history limit",
+      "activityHistoryLimitDescription": "Initial number of waits shown in each ended and archived one-time bot wait list in the Activity sidebar. Use Show more to expand; pending waits, running jobs, and recurring schedules are always shown.",
+      "activityHistoryLimitKeywordActivity": "activity",
+      "activityHistoryLimitKeywordHistory": "history",
+      "activityHistoryLimitKeywordArchive": "archive",
+      "activityHistoryLimitKeywordWaits": "waits"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -33449,7 +33455,23 @@
       "cancel": "Cancel",
       "cancelNamed": "Cancel waiting for {{name}}",
       "noDeadline": "No deadline",
-      "until": "Until {{time}}"
+      "until": "Until {{time}}",
+      "reasonExpired": "Expired",
+      "reasonCancelled": "Cancelled",
+      "reasonFinished": "Finished",
+      "endedCount_one": "{{count}} ended wait",
+      "endedCount_other": "{{count}} ended waits",
+      "archivingEnded": "Archiving…",
+      "archiveEndedAction": "Archive ended waits",
+      "showMoreEnded": "Show {{count}} more ended",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "Archived waits ({{count}})",
+      "showMoreArchived": "Show {{count}} more archived",
+      "showFewerArchived": "Show fewer",
+      "archiveEndedSuccess_one": "Archived {{count}} ended wait",
+      "archiveEndedSuccess_other": "Archived {{count}} ended waits",
+      "archiveEndedUnsupportedHost": "Update this host’s Orca server to archive ended waits.",
+      "archiveEndedFailed": "Couldn’t archive ended waits"
     },
     "groups": {
       "needsYou": "· Needs you",

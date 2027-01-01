@@ -4277,7 +4277,13 @@
       "queueFollowUps": "Enfileirar mensagens enquanto o bot trabalha",
       "queueFollowUpsDescription": "Aguarda o bot terminar. Quando desativado, ele lê as mensagens seguintes na próxima etapa. Não afeta o Slack.",
       "askAgentSwitch": "Perguntar antes de trocar o agente de um bot",
-      "askAgentSwitchDescription": "Trocar de agente no Home Chat também muda o agente padrão do bot."
+      "askAgentSwitchDescription": "Trocar de agente no Home Chat também muda o agente padrão do bot.",
+      "activityHistoryLimit": "Limite de histórico da barra lateral de Atividade",
+      "activityHistoryLimitDescription": "Número inicial de itens exibidos em cada lista de esperas únicas encerradas e arquivadas de bots na barra lateral de Atividade. Use Mostrar mais para expandir; esperas pendentes, tarefas em execução e agendamentos recorrentes são sempre exibidos.",
+      "activityHistoryLimitKeywordActivity": "atividade",
+      "activityHistoryLimitKeywordHistory": "histórico",
+      "activityHistoryLimitKeywordArchive": "arquivo",
+      "activityHistoryLimitKeywordWaits": "esperas"
     },
     "automaticUpdates": {
       "title": "Comportamento de atualização",
@@ -36200,7 +36206,25 @@
       "cancel": "Cancelar",
       "cancelNamed": "Cancelar espera por {{name}}",
       "noDeadline": "Sem prazo",
-      "until": "Até {{time}}"
+      "until": "Até {{time}}",
+      "reasonExpired": "Expirada",
+      "reasonCancelled": "Cancelada",
+      "reasonFinished": "Concluída",
+      "endedCount_one": "{{count}} espera encerrada",
+      "endedCount_many": "{{count}} esperas encerradas",
+      "endedCount_other": "{{count}} esperas encerradas",
+      "archivingEnded": "Arquivando…",
+      "archiveEndedAction": "Arquivar esperas encerradas",
+      "showMoreEnded": "Mostrar mais {{count}} encerradas",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "Esperas arquivadas ({{count}})",
+      "showMoreArchived": "Mostrar mais {{count}} arquivadas",
+      "showFewerArchived": "Mostrar menos",
+      "archiveEndedSuccess_one": "{{count}} espera encerrada arquivada",
+      "archiveEndedSuccess_many": "{{count}} esperas encerradas arquivadas",
+      "archiveEndedSuccess_other": "{{count}} esperas encerradas arquivadas",
+      "archiveEndedUnsupportedHost": "Atualize o servidor Orca deste host para arquivar esperas encerradas.",
+      "archiveEndedFailed": "Não foi possível arquivar as esperas encerradas"
     },
     "options": {
       "title": "Opções do bot",

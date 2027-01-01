@@ -2938,7 +2938,13 @@
       "queueFollowUps": "Ставить сообщения в очередь, пока бот работает",
       "queueFollowUpsDescription": "Ждать завершения работы бота. Если выключено, бот читает новые сообщения на следующем шаге. На Slack не влияет.",
       "askAgentSwitch": "Спрашивать перед переключением агента бота",
-      "askAgentSwitchDescription": "Смена агента в главном чате также меняет агента бота по умолчанию."
+      "askAgentSwitchDescription": "Смена агента в главном чате также меняет агента бота по умолчанию.",
+      "activityHistoryLimit": "Лимит истории боковой панели «Активность»",
+      "activityHistoryLimitDescription": "Начальное число записей, отображаемых в каждом списке завершённых и архивированных одноразовых ожиданий ботов в боковой панели «Активность». Списки можно раскрыть кнопкой «Показать ещё»; активные ожидания, выполняющиеся задачи и повторяющиеся расписания отображаются всегда.",
+      "activityHistoryLimitKeywordActivity": "активность",
+      "activityHistoryLimitKeywordHistory": "история",
+      "activityHistoryLimitKeywordArchive": "архив",
+      "activityHistoryLimitKeywordWaits": "ожидания"
     },
     "automaticUpdates": {
       "title": "Автоматические обновления",
@@ -36229,7 +36235,27 @@
       "cancel": "Отмена",
       "cancelNamed": "Отменить ожидание {{name}}",
       "noDeadline": "Без срока",
-      "until": "До {{time}}"
+      "until": "До {{time}}",
+      "reasonExpired": "Истекло",
+      "reasonCancelled": "Отменено",
+      "reasonFinished": "Завершено",
+      "endedCount_one": "{{count}} завершённое ожидание",
+      "endedCount_few": "{{count}} завершённых ожидания",
+      "endedCount_many": "{{count}} завершённых ожиданий",
+      "endedCount_other": "{{count}} завершённого ожидания",
+      "archivingEnded": "Архивация…",
+      "archiveEndedAction": "Архивировать завершённые ожидания",
+      "showMoreEnded": "Показать ещё {{count}} завершённых",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "Архивированные ожидания ({{count}})",
+      "showMoreArchived": "Показать ещё {{count}} из архива",
+      "showFewerArchived": "Показать меньше",
+      "archiveEndedSuccess_one": "Архивировано {{count}} завершённое ожидание",
+      "archiveEndedSuccess_few": "Архивировано {{count}} завершённых ожидания",
+      "archiveEndedSuccess_many": "Архивировано {{count}} завершённых ожиданий",
+      "archiveEndedSuccess_other": "Архивировано {{count}} завершённого ожидания",
+      "archiveEndedUnsupportedHost": "Обновите сервер Orca на этом хосте, чтобы архивировать завершённые ожидания.",
+      "archiveEndedFailed": "Не удалось архивировать завершённые ожидания"
     },
     "failures": {
       "agentDisabledWithAlternatives": "Агент бота «{{agent}}» отключён в настройках агентов на этом хосте. Доступные агенты на этом хосте: {{agents}}.",

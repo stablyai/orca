@@ -3152,7 +3152,13 @@
       "queueFollowUps": "Folgenachrichten bei laufender Bot-Aufgabe einreihen",
       "queueFollowUpsDescription": "Warten, bis der Bot fertig ist. Wenn deaktiviert, liest er Folgenachrichten beim nächsten Schritt. Slack ist nicht betroffen.",
       "askAgentSwitch": "Vor dem Wechseln des Agenten eines Bots nachfragen",
-      "askAgentSwitchDescription": "Ein Agentenwechsel im Home-Chat ändert auch den Standardagenten des Bots."
+      "askAgentSwitchDescription": "Ein Agentenwechsel im Home-Chat ändert auch den Standardagenten des Bots.",
+      "activityHistoryLimit": "Verlaufslimit der Aktivitäts-Seitenleiste",
+      "activityHistoryLimitDescription": "Anfängliche Anzahl der Einträge, die in der Aktivitäts-Seitenleiste jeweils in der Liste beendeter und archivierter einmaliger Bot-Warteaufträge angezeigt werden. Mit „Mehr anzeigen“ erweiterbar; ausstehende Warteaufträge, laufende Aufgaben und wiederkehrende Zeitpläne werden immer angezeigt.",
+      "activityHistoryLimitKeywordActivity": "Aktivität",
+      "activityHistoryLimitKeywordHistory": "Verlauf",
+      "activityHistoryLimitKeywordArchive": "Archiv",
+      "activityHistoryLimitKeywordWaits": "Warteaufträge"
     },
     "windowMaterial": {
       "description": "Was hinter durchscheinenden Terminals angezeigt wird. Erfordert einen Neustart.",
@@ -34538,7 +34544,23 @@
       "cancel": "Abbrechen",
       "cancelNamed": "Warten auf {{name}} abbrechen",
       "noDeadline": "Keine Frist",
-      "until": "Bis {{time}}"
+      "until": "Bis {{time}}",
+      "reasonExpired": "Abgelaufen",
+      "reasonCancelled": "Abgebrochen",
+      "reasonFinished": "Abgeschlossen",
+      "endedCount_one": "{{count}} beendeter Warteauftrag",
+      "endedCount_other": "{{count}} beendete Warteaufträge",
+      "archivingEnded": "Wird archiviert…",
+      "archiveEndedAction": "Beendete Warteaufträge archivieren",
+      "showMoreEnded": "{{count}} weitere beendete anzeigen",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "Archivierte Warteaufträge ({{count}})",
+      "showMoreArchived": "{{count}} weitere archivierte anzeigen",
+      "showFewerArchived": "Weniger anzeigen",
+      "archiveEndedSuccess_one": "{{count}} beendeter Warteauftrag archiviert",
+      "archiveEndedSuccess_other": "{{count}} beendete Warteaufträge archiviert",
+      "archiveEndedUnsupportedHost": "Aktualisiere den Orca-Server dieses Hosts, um beendete Warteaufträge zu archivieren.",
+      "archiveEndedFailed": "Beendete Warteaufträge konnten nicht archiviert werden"
     },
     "groups": {
       "needsYou": "· Braucht dich",

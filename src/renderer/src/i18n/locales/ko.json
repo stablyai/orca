@@ -1595,7 +1595,13 @@
       "queueFollowUps": "봇이 작업하는 동안 후속 메시지를 대기열에 추가",
       "queueFollowUpsDescription": "봇이 완료될 때까지 기다립니다. 끄면 다음 단계에서 후속 메시지를 읽습니다. Slack에는 영향이 없습니다.",
       "askAgentSwitch": "봇의 에이전트를 전환하기 전에 확인",
-      "askAgentSwitchDescription": "홈 채팅에서 에이전트를 전환하면 봇의 기본 에이전트도 변경됩니다."
+      "askAgentSwitchDescription": "홈 채팅에서 에이전트를 전환하면 봇의 기본 에이전트도 변경됩니다.",
+      "activityHistoryLimit": "활동 사이드바 기록 표시 제한",
+      "activityHistoryLimitDescription": "활동 사이드바에서 종료된 일회성 봇 대기 목록과 보관된 일회성 봇 대기 목록에 각각 처음 표시할 항목 수입니다. 더 보기로 펼칠 수 있으며, 대기 중인 확인, 실행 중인 작업, 반복 일정은 항상 표시됩니다.",
+      "activityHistoryLimitKeywordActivity": "활동",
+      "activityHistoryLimitKeywordHistory": "기록",
+      "activityHistoryLimitKeywordArchive": "보관",
+      "activityHistoryLimitKeywordWaits": "대기"
     },
     "windowMaterial": {
       "description": "반투명 터미널 뒤에 보이는 것을 정합니다. 다시 시작해야 합니다.",
@@ -34785,7 +34791,23 @@
       "cancel": "취소",
       "cancelNamed": "{{name}} 대기 취소",
       "noDeadline": "기한 없음",
-      "until": "{{time}}까지"
+      "until": "{{time}}까지",
+      "reasonExpired": "만료됨",
+      "reasonCancelled": "취소됨",
+      "reasonFinished": "완료됨",
+      "endedCount_one": "종료된 대기 {{count}}개",
+      "endedCount_other": "종료된 대기 {{count}}개",
+      "archivingEnded": "보관 중…",
+      "archiveEndedAction": "종료된 대기 보관",
+      "showMoreEnded": "종료된 항목 {{count}}개 더 보기",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "보관된 대기 ({{count}})",
+      "showMoreArchived": "보관된 항목 {{count}}개 더 보기",
+      "showFewerArchived": "간략히 보기",
+      "archiveEndedSuccess_one": "종료된 대기 {{count}}개를 보관했습니다",
+      "archiveEndedSuccess_other": "종료된 대기 {{count}}개를 보관했습니다",
+      "archiveEndedUnsupportedHost": "종료된 대기를 보관하려면 이 호스트의 Orca 서버를 업데이트하세요.",
+      "archiveEndedFailed": "종료된 대기를 보관할 수 없습니다"
     },
     "groups": {
       "needsYou": "· 확인 필요",

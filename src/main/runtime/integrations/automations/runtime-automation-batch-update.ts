@@ -18,7 +18,10 @@ import {
  *  recording a bot's current agent). */
 export type RuntimeAutomationBatchUpdate = {
   id: string
-  updates: Pick<AutomationUpdateInput, 'enabled' | 'createdBy' | 'agentId'> & {
+  updates: Pick<
+    AutomationUpdateInput,
+    'enabled' | 'createdBy' | 'agentId' | 'archivedAt' | 'archivedReason'
+  > & {
     clearBotChat?: true | { home?: string }
   }
 }
@@ -57,7 +60,9 @@ export async function updateRuntimeAutomations(
   for (const { id, updates } of entries) {
     const patch: AutomationUpdateInput = {
       ...(updates.enabled !== undefined ? { enabled: updates.enabled } : {}),
-      ...(updates.createdBy !== undefined ? { createdBy: updates.createdBy } : {})
+      ...(updates.createdBy !== undefined ? { createdBy: updates.createdBy } : {}),
+      ...(updates.archivedAt !== undefined ? { archivedAt: updates.archivedAt } : {}),
+      ...(updates.archivedReason !== undefined ? { archivedReason: updates.archivedReason } : {})
     }
     if (updates.clearBotChat) {
       if (botsDisabledError) {

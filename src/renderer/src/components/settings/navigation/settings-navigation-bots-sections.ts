@@ -65,6 +65,20 @@ export function buildBotsPageSettingsSections({
           ),
           keywords: botsSearchKeywords()
         },
+        {
+          title: translate('settings.bots.activityHistoryLimit', 'Activity sidebar history limit'),
+          description: translate(
+            'settings.bots.activityHistoryLimitDescription',
+            'Initial number of waits shown in each ended and archived one-time bot wait list in the Activity sidebar. Use Show more to expand; pending waits, running jobs, and recurring schedules are always shown.'
+          ),
+          keywords: [
+            ...botsSearchKeywords(),
+            translate('settings.bots.activityHistoryLimitKeywordActivity', 'activity'),
+            translate('settings.bots.activityHistoryLimitKeywordHistory', 'history'),
+            translate('settings.bots.activityHistoryLimitKeywordArchive', 'archive'),
+            translate('settings.bots.activityHistoryLimitKeywordWaits', 'waits')
+          ]
+        },
         ...BOT_WORK_SWITCHES.map(({ key }) => ({
           ...botWorkChoiceCopy(key, translate),
           keywords: botsSearchKeywords()

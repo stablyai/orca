@@ -1844,7 +1844,13 @@
       "queueFollowUps": "ボットの作業中は追加メッセージをキューに入れる",
       "queueFollowUpsDescription": "ボットの作業完了まで待ちます。オフの場合は次のステップで追加のメッセージを読みます。Slack には影響しません。",
       "askAgentSwitch": "ボットの Agent を切り替える前に確認する",
-      "askAgentSwitchDescription": "ホームチャットで Agent を切り替えると、ボットのデフォルト Agent も変わります。"
+      "askAgentSwitchDescription": "ホームチャットで Agent を切り替えると、ボットのデフォルト Agent も変わります。",
+      "activityHistoryLimit": "アクティビティサイドバーの履歴表示上限",
+      "activityHistoryLimitDescription": "アクティビティサイドバーで、終了済みおよびアーカイブ済みの単発ボット待機リストごとに最初に表示する件数です。「さらに表示」で展開できます。待機中、実行中のジョブ、定期スケジュールは常に表示されます。",
+      "activityHistoryLimitKeywordActivity": "アクティビティ",
+      "activityHistoryLimitKeywordHistory": "履歴",
+      "activityHistoryLimitKeywordArchive": "アーカイブ",
+      "activityHistoryLimitKeywordWaits": "待機"
     },
     "sharedLinks": {
       "bots": "ボット",
@@ -34826,7 +34832,23 @@
       "cancel": "キャンセル",
       "cancelNamed": "{{name}} の待機をキャンセル",
       "noDeadline": "期限なし",
-      "until": "{{time}} まで"
+      "until": "{{time}} まで",
+      "reasonExpired": "期限切れ",
+      "reasonCancelled": "キャンセル済み",
+      "reasonFinished": "完了",
+      "endedCount_one": "終了した待機 {{count}} 件",
+      "endedCount_other": "終了した待機 {{count}} 件",
+      "archivingEnded": "アーカイブ中…",
+      "archiveEndedAction": "終了した待機をアーカイブ",
+      "showMoreEnded": "終了した待機をさらに {{count}} 件表示",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "アーカイブ済みの待機 ({{count}})",
+      "showMoreArchived": "アーカイブ済みをさらに {{count}} 件表示",
+      "showFewerArchived": "表示を減らす",
+      "archiveEndedSuccess_one": "終了した待機 {{count}} 件をアーカイブしました",
+      "archiveEndedSuccess_other": "終了した待機 {{count}} 件をアーカイブしました",
+      "archiveEndedUnsupportedHost": "終了した待機をアーカイブするには、このホストの Orca サーバーを更新してください。",
+      "archiveEndedFailed": "終了した待機をアーカイブできませんでした"
     },
     "groups": {
       "needsYou": "· 対応が必要",

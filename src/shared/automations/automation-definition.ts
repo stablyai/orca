@@ -27,6 +27,9 @@ export type AutomationMissedRunPolicy = 'run_once_within_grace'
 
 export type AutomationSchedulePreset = 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'custom'
 
+export const ONCE_WAIT_ARCHIVE_REASONS = ['finished', 'expired', 'cancelled'] as const
+export type OnceWaitArchiveReason = (typeof ONCE_WAIT_ARCHIVE_REASONS)[number]
+
 export type AutomationPrecheck = {
   command: string
   timeoutSeconds: number
@@ -104,6 +107,10 @@ export type Automation = {
   missedRunGraceMinutes: number
   createdAt: number
   updatedAt: number
+  /** When an ended one-time wait was archived out of the active Activity list; older builds omit it. */
+  archivedAt?: number
+  /** Why an ended one-time wait was archived; older builds omit it. */
+  archivedReason?: OnceWaitArchiveReason
   createdBy?: AutomationCreator
 }
 
@@ -172,6 +179,8 @@ export type AutomationUpdateInput = {
     | 'rrule'
     | 'dtstart'
     | 'enabled'
+    | 'archivedAt'
+    | 'archivedReason'
     | 'missedRunGraceMinutes'
     | 'createdBy'
   >

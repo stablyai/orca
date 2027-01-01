@@ -2795,7 +2795,13 @@
       "queueFollowUps": "Bot 工作時將後續訊息排入佇列",
       "queueFollowUpsDescription": "等到 bot 完成後再處理。關閉時，會在下一步讀取後續訊息。Slack 不受影響。",
       "askAgentSwitch": "切換 bot 的代理程式前先詢問",
-      "askAgentSwitchDescription": "在主聊天中切換代理程式，也會變更 bot 的預設代理程式。"
+      "askAgentSwitchDescription": "在主聊天中切換代理程式，也會變更 bot 的預設代理程式。",
+      "activityHistoryLimit": "活動側邊欄歷史顯示上限",
+      "activityHistoryLimitDescription": "在活動側邊欄中，已結束與已封存的一次性機器人等待清單各自初始顯示的數量。可使用「顯示更多」展開；待處理的等待、執行中的工作和週期性排程始終會顯示。",
+      "activityHistoryLimitKeywordActivity": "活動",
+      "activityHistoryLimitKeywordHistory": "歷史",
+      "activityHistoryLimitKeywordArchive": "封存",
+      "activityHistoryLimitKeywordWaits": "等待"
     },
     "windowMaterial": {
       "description": "半透明終端機後方顯示的內容。需要重新啟動。",
@@ -34542,7 +34548,23 @@
       "cancel": "取消",
       "cancelNamed": "取消等待 {{name}}",
       "noDeadline": "無截止時間",
-      "until": "直到 {{time}}"
+      "until": "直到 {{time}}",
+      "reasonExpired": "已過期",
+      "reasonCancelled": "已取消",
+      "reasonFinished": "已完成",
+      "endedCount_one": "{{count}} 筆已結束的等待",
+      "endedCount_other": "{{count}} 筆已結束的等待",
+      "archivingEnded": "正在封存…",
+      "archiveEndedAction": "封存已結束的等待",
+      "showMoreEnded": "再顯示 {{count}} 筆已結束的等待",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "已封存的等待 ({{count}})",
+      "showMoreArchived": "再顯示 {{count}} 筆已封存的等待",
+      "showFewerArchived": "顯示較少",
+      "archiveEndedSuccess_one": "已封存 {{count}} 筆已結束的等待",
+      "archiveEndedSuccess_other": "已封存 {{count}} 筆已結束的等待",
+      "archiveEndedUnsupportedHost": "請更新此主機的 Orca 伺服器以封存已結束的等待。",
+      "archiveEndedFailed": "無法封存已結束的等待"
     },
     "groups": {
       "needsYou": "· 需要你",

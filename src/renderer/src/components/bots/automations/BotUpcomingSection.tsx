@@ -42,6 +42,11 @@ import {
   useBotAutomationDeleteFocus,
   type BotAutomationFocusIntent
 } from './use-bot-automation-delete-focus'
+import { BotArchivedWaitsSection } from './BotArchivedWaitsSection'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+
+const NO_WAIT_ROWS: readonly BotAutomationRow[] = []
+const NO_OP = (): void => undefined
 
 type DeleteTarget = Omit<BotAutomationFocusIntent, 'admittedAsTrouble' | 'saved'>
 
@@ -60,6 +65,10 @@ function overrideOwner(route: {
 export function BotUpcomingSection({
   bot,
   rows,
+  endedWaits = NO_WAIT_ROWS,
+  archivedWaits = NO_WAIT_ROWS,
+  readOnly = false,
+  onRefreshActivity,
   hiddenKeys,
   upNext,
   hasAutomations,
@@ -71,6 +80,14 @@ export function BotUpcomingSection({
   bot: Bot
   /** In the fixed order `botAutomationCardRows` gives, without hidden ones; the card ranks them. */
   rows: readonly BotAutomationCardRow[]
+  /** Unarchived ended one-time waits eligible for one-click bulk archive. */
+  endedWaits?: readonly BotAutomationRow[]
+  /** Archived one-time waits accessible behind the collapsed history disclosure. */
+  archivedWaits?: readonly BotAutomationRow[]
+  /** Shared-bot viewer: hides write actions like bulk archive. */
+  readOnly?: boolean
+  /** Refreshes Activity after bulk archiving ended waits. */
+  onRefreshActivity?: () => void
   /** The card keys of automations deleted here and hidden, so the rest keep their places. */
   hiddenKeys: ReadonlySet<string>
   upNext: UpNextState | undefined
@@ -302,6 +319,17 @@ export function BotUpcomingSection({
             )}
           </p>
         )}
+        <BotArchivedWaitsSection
+          bot={bot}
+          endedWaits={endedWaits}
+          archivedWaits={archivedWaits}
+          offline={deletion.offline}
+          readOnly={readOnly}
+          now={now}
+          onRefreshActivity={onRefreshActivity ?? NO_OP}
+          sectionRef={section}
+          panelFallback={panelFallback}
+        />
       </BotPanelSection>
       <AutomationDeleteDialog
         key={dialogId}

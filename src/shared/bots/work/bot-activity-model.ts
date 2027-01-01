@@ -7,7 +7,7 @@ import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
 } from '../../agent-status/contracts/agent-status-types'
-import type { Automation } from '../../automations/automation-definition'
+import type { Automation, OnceWaitArchiveReason } from '../../automations/automation-definition'
 import type { AutomationRun, AutomationRunStatus } from '../../automations/history/automation-run'
 import type { Bot } from '../../bot-types'
 import type { OrchestrationSessionWorker } from '../../orchestration-session-workers'
@@ -23,7 +23,9 @@ import {
 } from './bot-activity-recorded-workers'
 import { handedAgentRows, type BotHandedAgentObservation } from './bot-activity-handed-agents'
 import type { BotUpNext } from '../look-around/bot-look-around'
-import { pendingWaits, waitDueAt } from '../../automation-once'
+import { waitDueAt } from '../../automation-once'
+import { classifyOnceWait, isEndedOnceWaitState } from '../../automations/once-wait-archive'
+import { groupedBy } from '../../collections/grouped-by'
 import { automationOriginsByPaneKey } from '../automations/bot-activity-automation-origins'
 
 /** Completed work kept on screen; older rows live in the Automations page and Session History. */
@@ -94,6 +96,10 @@ export type BotActivity = {
   automations: BotAutomationRow[]
   /** Its waits still waiting, by deadline. */
   waits: BotAutomationRow[]
+  /** Unarchived ended one-time waits eligible for bulk cleanup; absent from older hosts. */
+  endedWaits?: BotAutomationRow[]
+  /** Archived one-time waits kept for explicit history inspection; absent from older hosts. */
+  archivedWaits?: BotAutomationRow[]
   /** What the bot's looks found; absent while Look around is off. */
   upNext?: BotUpNext
 }
@@ -138,6 +144,8 @@ export type BotActivityInput = {
   automationChats?: ReadonlyMap<string, string>
   /** A chat's status row, live or retained, read whether or not it has a tab. */
   sessionStatus: (sessionId: string) => BotActivityStatus | null
+  /** Reference clock for classifying expired one-time waits; defaults to Date.now(). */
+  now?: number
 }
 
 function sessionOrigin(
@@ -216,6 +224,59 @@ export function automationRunDot(status: AutomationRunStatus): AgentDotState {
 /** Still going, or waiting on someone: everything else is finished. */
 function isLive(dot: AgentDotState): boolean {
   return dot === 'working' || dot === 'monitoring' || dot === 'blocked' || dot === 'waiting'
+}
+
+function partitionBotActivityAutomations(
+  automations: readonly Automation[],
+  runs: readonly AutomationRun[],
+  now: number
+): Pick<BotActivity, 'automations' | 'waits' | 'endedWaits' | 'archivedWaits'> {
+  const runsByAutomation = groupedBy(runs, (run) => run.automationId)
+  const recurringAutomations: Automation[] = []
+  const activeWaits: Automation[] = []
+  const endedOnceWaits: Automation[] = []
+  const endedReasonById = new Map<string, OnceWaitArchiveReason>()
+  const archivedOnceWaits: Automation[] = []
+  for (const automation of automations) {
+    if (!automation.once) {
+      recurringAutomations.push(automation)
+      continue
+    }
+    const state = classifyOnceWait(automation, runsByAutomation.get(automation.id) ?? [], now, {
+      preservePausedBotExpiry: true
+    })
+    if (state === 'pending') {
+      activeWaits.push(automation)
+    } else if (state === 'archived') {
+      archivedOnceWaits.push(automation)
+    } else if (isEndedOnceWaitState(state)) {
+      endedOnceWaits.push(automation)
+      endedReasonById.set(automation.id, state)
+    }
+  }
+  const byNewestWait = (a: BotAutomationRow, b: BotAutomationRow): number =>
+    (b.archivedAt ?? b.lastRun?.at ?? b.automation.updatedAt) -
+    (a.archivedAt ?? a.lastRun?.at ?? a.automation.updatedAt)
+
+  return {
+    automations: botAutomationRows(recurringAutomations, runs),
+    waits: botAutomationRows(activeWaits, []).sort(
+      (a, b) => waitDueAt(a.automation) - waitDueAt(b.automation)
+    ),
+    ...(endedOnceWaits.length > 0
+      ? {
+          endedWaits: botAutomationRows(endedOnceWaits, runs)
+            .map((row) => ({
+              ...row,
+              archivedReason: row.archivedReason ?? endedReasonById.get(row.automation.id)
+            }))
+            .sort(byNewestWait)
+        }
+      : {}),
+    ...(archivedOnceWaits.length > 0
+      ? { archivedWaits: botAutomationRows(archivedOnceWaits, runs).sort(byNewestWait) }
+      : {})
+  }
 }
 
 export function buildBotActivity(input: BotActivityInput): BotActivity {
@@ -338,12 +399,6 @@ export function buildBotActivity(input: BotActivityInput): BotActivity {
     workers: workers.sort(byNewest),
     inProgress: inProgress.sort(byNewest),
     completed: completed.sort(byNewest).slice(0, BOT_ACTIVITY_COMPLETED_LIMIT),
-    automations: botAutomationRows(
-      input.automations.filter((automation) => !automation.once),
-      input.runs
-    ),
-    waits: botAutomationRows(pendingWaits(input.automations, input.runs), []).sort(
-      (a, b) => waitDueAt(a.automation) - waitDueAt(b.automation)
-    )
+    ...partitionBotActivityAutomations(input.automations, input.runs, input.now ?? Date.now())
   }
 }

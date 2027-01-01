@@ -313,6 +313,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'artifacts.share': CALLERS_0,
   'artifacts.unshare': CALLERS_0,
   'artifacts.update': CALLERS_0,
+  'automation.archiveEndedWaits': CALLERS_1,
   'automation.cancelRun': CALLERS_12,
   'automation.create': CALLERS_1,
   'automation.delete': CALLERS_10,

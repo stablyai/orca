@@ -2155,6 +2155,12 @@
         "notConfig": "Paste a server URL or start command, or enter the configuration in Edit details."
       }
     },
+    "waits": {
+      "archiveEndedSuccess_one": "Archived {{count}} ended wait",
+      "archiveEndedSuccess_other": "Archived {{count}} ended waits",
+      "endedCount_one": "{{count}} ended wait",
+      "endedCount_other": "{{count}} ended waits"
+    },
     "webhooks": {
       "card": {
         "starts": "Webhook · starts “{{automation}}”",

@@ -21,6 +21,7 @@ import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '../source-control/listing/so
 import { DECLARED_DEFAULTS } from './declared-settings'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../terminal/replay/terminal-scrollback-policy'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
+import { DEFAULT_ACTIVITY_SIDEBAR_HISTORY_LIMIT } from './activity-history-limit'
 import { getDefaultWorkspaceCleanupRules } from '../workspace-cleanup/workspace-cleanup-policy'
 
 export function buildDefaultSettings(args: {
@@ -278,6 +279,7 @@ export function buildDefaultSettings(args: {
     experimentalMobile: false,
     mobileEmulatorEnabled: true,
     botsEnabled: true,
+    activitySidebarHistoryLimit: DEFAULT_ACTIVITY_SIDEBAR_HISTORY_LIMIT,
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     mobileEmulatorAndroidClipboardSync: true,
