@@ -4,8 +4,11 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
+  readlinkSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,6 +21,7 @@ import {
   nodeRuntimeStoreDir,
   probeRemoteNodeRuntimeCommand,
   promoteRemoteNodeRuntimeCommand,
+  recheckAndPromoteRemoteNodeRuntimeCommand,
   remoteNodeRuntimeDir
 } from './orcad-remote-node-runtime'
 import {
@@ -157,5 +161,39 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
     )
     expect(output).toContain(REMOTE_NODE_RUNTIME_SELFTEST_FAILED)
     expect(existsSync(runtimeDir)).toBe(false)
+  })
+
+  it('installs for a repair only where no program is, whatever the one there holds', () => {
+    const host = getRemoteHostPlatform('linux-x64')
+    const directory = mkdtempSync(join(tmpdir(), 'orcad-runtime-kept-'))
+    directories.push(directory)
+    const stageDir = join(directory, 'stage')
+    const program = join(directory, 'runtime', 'bin', 'node')
+    const bundledExecutablePath = join(directory, 'bundled-node')
+    const contents = '#!/bin/sh\necho v24.0.0\n'
+    mkdirSync(stageDir)
+    writeFileSync(bundledExecutablePath, contents, { mode: 0o755 })
+    const install = recheckAndPromoteRemoteNodeRuntimeCommand(host, {
+      stageDir,
+      runtimeDir: join(directory, 'runtime'),
+      bundledExecutablePath,
+      archive: '',
+      target: 'linux-x64-glibc',
+      token: 'tok',
+      expectedExecutableSha256: createHash('sha256').update(contents).digest('hex'),
+      expectedNodeVersion: '24.0.0',
+      keepPresent: true
+    })
+    expect(sh(install)).toBe(REMOTE_NODE_RUNTIME_READY)
+    expect(readFileSync(program, 'utf8')).toBe(contents)
+
+    writeFileSync(program, 'other bytes')
+    expect(() => sh(install)).toThrow('ORCA_NODE_RUNTIME_KEPT')
+    expect(readFileSync(program, 'utf8')).toBe('other bytes')
+
+    rmSync(program)
+    symlinkSync('nowhere', program)
+    expect(() => sh(install)).toThrow('ORCA_NODE_RUNTIME_KEPT')
+    expect(readlinkSync(program)).toBe('nowhere')
   })
 })
