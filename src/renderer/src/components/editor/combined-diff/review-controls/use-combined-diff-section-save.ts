@@ -7,23 +7,24 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT } from '@/lib/editor/autosave/editor-autosave'
-import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
 import { diffSectionHasBom, type DiffSection } from '../../diff/sections/diff-section-types'
 import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
-import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import { getLargeDiffRenderLimit } from '#shared/source-control/diff/large-diff-render-limit'
 import {
   getStoredTextDiffContent,
   getStoredTextDiffResult,
   isPrunedTextDiffResult
 } from '../../diff/large-files/large-diff-section-content'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { combinedDiffSectionSaveOperation } from '../load-sections/combined-diff-section-connection'
 import {
   EDITOR_NOT_SAVED_MESSAGE,
   editorSaveRefusalMessage,
+  isEditorSaveOwnerChangedError,
+  observeRemoteEditorSaveOutcome,
   writeEditorSave,
   type EditorSaveResult,
   type EditorSaveTrigger
@@ -33,6 +34,7 @@ import { isPhysicalFileHeld, wasGitDiscardedSince } from '../../autosave/editor-
 import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
+import { formatCombinedDiffSection } from './format-combined-diff-section'
 import { shownCombinedDiffSaves } from './shown-combined-diff-saves'
 import { useCombinedDiffAutoSave } from './use-combined-diff-auto-save'
 
@@ -101,13 +103,15 @@ export function useCombinedDiffSectionSave({
           ? section.diffResult
           : undefined
       const loaded = writtenContent ?? loadedResult?.modifiedContent
-      const content = modifiedEditor
-        ? diffFileText(
-            loaded ?? section.modifiedContent,
-            modifiedEditor.getValue(),
-            diffSectionHasBom(section)
-          )
-        : section.modifiedContent
+      const editorText = (): string | undefined =>
+        modifiedEditor?.getModel()
+          ? diffFileText(
+              loaded ?? section.modifiedContent,
+              modifiedEditor.getValue(),
+              diffSectionHasBom(section)
+            )
+          : undefined
+      let content = editorText() ?? section.modifiedContent
       const clearsBom = content === '' && diffSectionHasBom(section)
       const model = clearsBom ? modifiedEditor?.getModel() : undefined
       const emptyVersion = model
@@ -128,21 +132,48 @@ export function useCombinedDiffSectionSave({
         markConflict()
         return 'blocked-stale'
       }
+      let isRemoteTarget =
+        operation.context.target.kind === 'environment' ||
+        Boolean(file.runtimeEnvironmentId?.trim())
       try {
         const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
-        writer.assertCurrent()
+        isRemoteTarget = writer.context.target.kind === 'environment'
+        const beforeConnectionGeneration = writer.activeConnectionGeneration()
+        let provenRuntimeId: string | undefined
         const fileKey = editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath)
+        const isAutoSaveBlocked = (): boolean =>
+          trigger === 'autosave' &&
+          (isPhysicalFileHeld(fileKey) ||
+            wasGitDiscardedSince(fileKey, section.typedAtGitDiscardCount ?? 0))
         const writeResult = await withEditorFileWriteLock(fileKey, async () => {
           writer.assertCurrent()
-          if (
-            trigger === 'autosave' &&
-            (isPhysicalFileHeld(fileKey) ||
-              wasGitDiscardedSince(fileKey, section.typedAtGitDiscardCount ?? 0))
-          ) {
+          const formatted = await formatCombinedDiffSection({
+            viewId: file.id,
+            section,
+            absolutePath,
+            context: writer.mutationContext(),
+            trigger,
+            typed: content,
+            modifiedEditor,
+            editorText,
+            // Why not the open tab: a save started before it closed still has to reach the disk.
+            assertCurrent: writer.assertAuthorityCurrent,
+            onProvenRuntime: (runtimeId) => {
+              provenRuntimeId = runtimeId
+            },
+            isAutoSaveBlocked,
+            setSections
+          })
+          if (formatted === null) {
             return null
           }
+          content = formatted
           return writeEditorSave(
-            writer.mutationContext(),
+            {
+              ...writer.mutationContext(),
+              // The server that formatted the text has to be the one that writes it.
+              ...(provenRuntimeId && { expectedEnvironmentRuntimeId: provenRuntimeId })
+            },
             absolutePath,
             content,
             undefined,
@@ -156,7 +187,11 @@ export function useCombinedDiffSectionSave({
                   requireLosslessUtf8:
                     mode !== 'convert' &&
                     (utf8DiskSignature !== undefined || loaded.includes('\uFFFD'))
-                }
+                },
+            (runtimeId) => {
+              provenRuntimeId = runtimeId
+              writer.assertAuthorityCurrent(runtimeId)
+            }
           )
         })
         if (!writeResult) {
@@ -170,10 +205,16 @@ export function useCombinedDiffSectionSave({
           return 'blocked-stale'
         }
         try {
-          writer.assertCurrent()
-        } catch {
+          writer.assertCurrent(provenRuntimeId)
+        } catch (err) {
+          observeRemoteEditorSaveOutcome({ kind: 'error', error: err, isRemote: isRemoteTarget })
           return undefined
         }
+        observeRemoteEditorSaveOutcome({
+          kind: 'written',
+          operation: writer,
+          beforeConnectionGeneration
+        })
         // Why: the section list can be rebuilt while the write is pending, so re-resolve
         // by key — the captured index may now point at a different file.
         const savedIndex = sectionsRef.current.findIndex(
@@ -243,7 +284,8 @@ export function useCombinedDiffSectionSave({
       } catch (err) {
         console.error('Save failed:', err)
         // Why: a section keeps the host it loaded from, so after a reconnect "try again" can't work.
-        const ownerChanged = err instanceof Error && err.message === getOwnerChangedMessage()
+        const ownerChanged = isEditorSaveOwnerChangedError(err)
+        observeRemoteEditorSaveOutcome({ kind: 'error', error: err, isRemote: isRemoteTarget })
         if (trigger !== 'user') {
           throw ownerChanged ? err : new Error(EDITOR_NOT_SAVED_MESSAGE)
         }

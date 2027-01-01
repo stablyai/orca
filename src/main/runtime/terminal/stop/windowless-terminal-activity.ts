@@ -26,7 +26,7 @@ import type { TerminalCreateOptions } from '../launch/terminal-create-options'
 import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export type WindowlessTerminalActivityHost = {
+type WindowlessTerminalActivityHost = {
   getStore(): RuntimeStore | null
   getAuthoritativeWindowId(): number | null
   getLivePty(handle: string): LivePtyHandle | null

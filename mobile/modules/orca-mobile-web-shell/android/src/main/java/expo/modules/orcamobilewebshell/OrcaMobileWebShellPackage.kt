@@ -19,6 +19,11 @@ class OrcaMobileWebShellPackage : Package {
   ): List<ReactActivityLifecycleListener> = listOf(
     object : ReactActivityLifecycleListener {
       override fun onCreate(activity: Activity, savedInstanceState: Bundle?) {
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.TIRAMISU) {
+          // Android 13 can hand the app a null splash surface during a custom exit animation.
+          activity.splashScreen.clearOnExitAnimationListener()
+        }
+        activity.window?.let(MobileWebShellKeyboardMotion::observe)
         val intent = activity.intent
         val fromIcon = intent?.action == Intent.ACTION_MAIN && intent.data == null && intent.extras == null
         val coldStart = firstActivity
@@ -26,7 +31,7 @@ class OrcaMobileWebShellPackage : Package {
         val launch = MobileWebShellLaunchPage.take(activity, fromIcon)
         if (launch == null) {
           val ordinaryLaunch = intent?.data == null && (intent?.action == null || intent.action == Intent.ACTION_MAIN)
-          if (coldStart && ordinaryLaunch && Build.VERSION.SDK_INT >= 37) {
+          if (coldStart && ordinaryLaunch && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             // Expo blocks the first frame until JS is ready, which can outlast Android's input timeout.
             MobileWebShellLaunchCover.show(activity, withPicture = false, coldStart = true)
           }

@@ -134,9 +134,15 @@ export function acquireBackendPort(options: {
 
 export function adaptRendererPort(port: MessagePort): BackendPort {
   return {
-    postMessage: (message) => port.postMessage(message),
+    postMessage: (message, transfer) =>
+      transfer ? port.postMessage(message, [transfer]) : port.postMessage(message),
     onMessage(listener) {
-      const receive = (event: MessageEvent): void => listener(event.data)
+      const receive = (event: MessageEvent): void => {
+        for (const unexpected of event.ports ?? []) {
+          unexpected.close()
+        }
+        listener(event.data)
+      }
       port.addEventListener('message', receive)
       port.start()
       return () => port.removeEventListener('message', receive)

@@ -1,4 +1,4 @@
-import type { SpeechModelDownloadFile } from '../../shared/speech/speech-types'
+import type { SpeechModelDownloadFile } from '#shared/speech/speech-types'
 
 type GgufDownload = readonly [
   repository: string,
@@ -68,7 +68,7 @@ const GGUF_DOWNLOADS = {
   ]
 } satisfies Record<string, GgufDownload>
 
-export type GgufSpeechModelId = keyof typeof GGUF_DOWNLOADS
+type GgufSpeechModelId = keyof typeof GGUF_DOWNLOADS
 
 export function getGgufSpeechModelDownload(modelId: GgufSpeechModelId): {
   downloadFiles: SpeechModelDownloadFile[]

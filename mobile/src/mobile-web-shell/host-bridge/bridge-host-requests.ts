@@ -21,7 +21,7 @@ type RequestMessage = Extract<BridgeClientMessage, { type: 'request' }>
 // Suppress cancelled requests’ late replies so an id the page abandoned cannot receive an old answer.
 type PendingRequest = { live: boolean; retire?: () => void }
 
-export type BridgeHostRequestDeps = {
+type BridgeHostRequestDeps = {
   client: RpcClient
   isIdTaken: (id: string) => boolean
   sendReply: (id: string, payload: RpcResponse) => void

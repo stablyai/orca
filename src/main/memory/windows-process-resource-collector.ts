@@ -5,7 +5,7 @@ import {
 } from '@orca/process-host/windows-system-binary'
 import { performance } from 'node:perf_hooks'
 import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
-import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../shared/shell/launch/powershell-command-encoding'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '#shared/shell/launch/powershell-command-encoding'
 import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
 import { executableBasename } from './process-index'
 import { applyProcessCpuRates, CPU_MIN_SAMPLE_MS, CPU_STALE_AFTER_MS } from './process-cpu-rate'

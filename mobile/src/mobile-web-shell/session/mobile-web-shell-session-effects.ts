@@ -208,7 +208,7 @@ function waitWithSignal(delayMs: number, signal: AbortSignal): Promise<boolean> 
 }
 
 // Stage a newer build behind a running page and leave its commit to an entry with no readers.
-export async function stageUpdate(
+async function stageUpdate(
   args: Omit<FetchArgs, 'client'> & { client: RpcClient | null }
 ): Promise<void> {
   const { client, store, hostKey, flow, send, opened } = args

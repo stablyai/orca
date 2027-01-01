@@ -7,6 +7,7 @@ import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX
 } from '../connector-bot-slack-contract'
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
+import { GITHUB_REPOSITORY_PATTERN } from '../bots/connectors/bot-github-sign-in'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TeamsId } from '../connector-bot-teams-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
@@ -25,19 +26,28 @@ const Query = lazyZodSchema(() => z.string().max(200))
 export const BotPluginAccountRef = lazyZodSchema(() =>
   z.object({ botId: Id, accountId: z.string().min(1).max(4096) })
 )
+const PluginLogin = lazyZodSchema(() =>
+  z
+    .record(z.string().max(64), z.string().max(8_192))
+    .refine((login) => Object.keys(login).length <= 16)
+)
 /** The login goes only to the plugin and this host's own store. `accountId`: Reconnect. */
 export const BotPluginConnect = lazyZodSchema(() =>
   z.object({
     botId: Id,
     pluginKey: Id,
     app: Id,
-    login: z
-      .record(z.string().max(64), z.string().max(8_192))
-      .refine((login) => Object.keys(login).length <= 16),
+    login: PluginLogin,
     accountId: z.string().min(1).max(4096).optional(),
     /** The owner knows that every saved login goes when they cannot be read. */
     replaceUnreadable: z.literal(true).optional()
   })
+)
+
+export const BotPluginSignInRef = lazyZodSchema(() => z.object({ botId: Id, signIn: Id }))
+/** `answer`: what was typed for the question with that id. */
+export const BotPluginSignIn = lazyZodSchema(() =>
+  BotPluginSignInRef.extend({ answer: z.object({ ask: Id, typed: PluginLogin }).optional() })
 )
 
 export const BotPluginPeople = lazyZodSchema(() => BotPluginAccountRef.extend({ query: Query }))
@@ -96,6 +106,14 @@ export const BotGitHubUsers = lazyZodSchema(() => z.object({ query: Query }))
 const GitHubUserId = lazyZodSchema(() => z.string().regex(GITHUB_ID_PATTERN).optional())
 export const BotGitHubDefaultBot = lazyZodSchema(() =>
   z.object({ botId: Id.nullable(), userId: GitHubUserId })
+)
+/** What the calling bot's git and gh work with. Its run's token names the bot; without one the caller
+ *  is a worker's chat. `repository`: null for a command that names none. */
+export const BotGitHubSignInParams = lazyZodSchema(() =>
+  z.object({
+    botToken: z.string().min(1).optional(),
+    repository: z.string().regex(GITHUB_REPOSITORY_PATTERN).nullable()
+  })
 )
 export const BotGitHubUnlink = lazyZodSchema(() => z.object({ userId: GitHubUserId }))
 
@@ -235,8 +253,7 @@ export const BotLinkedAccount = lazyZodSchema(() =>
 const TelegramNumericId = lazyZodSchema(() => z.string().regex(TELEGRAM_NUMERIC_ID_PATTERN))
 /** Bounded JPEG profile photo for new one-tap Telegram creation (fits paired 1 MB RPC frame). */
 export const TELEGRAM_INITIAL_PHOTO_MAX_BYTES = 512 * 1024
-export const TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS =
-  Math.ceil(TELEGRAM_INITIAL_PHOTO_MAX_BYTES / 3) * 4
+const TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS = Math.ceil(TELEGRAM_INITIAL_PHOTO_MAX_BYTES / 3) * 4
 
 /** `replaceTelegramBotId`: Reconnect; that link and its people move to the new bot once it pairs. */
 export const BotTelegramStartPairing = lazyZodSchema(() =>

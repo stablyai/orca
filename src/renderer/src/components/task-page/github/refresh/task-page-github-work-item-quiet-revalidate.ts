@@ -1,5 +1,5 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
   adoptQuietSearchFieldsForItem,
   MAX_LAG_TRAILS
@@ -52,7 +52,7 @@ export function getTaskPageQuietRevalidateBackoffAttempt(attempts: Iterable<numb
   return eligible.length === 0 ? 0 : Math.max(...eligible)
 }
 
-export function settleQuietSearchRevalidate(args: {
+function settleQuietSearchRevalidate(args: {
   queryKey: string
   networkItems: readonly GitHubWorkItem[]
   fetchStartedAtGeneration: number

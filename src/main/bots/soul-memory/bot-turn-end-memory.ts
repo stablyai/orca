@@ -1,18 +1,18 @@
 // A bot chat's turn end: tags MEMORY.md's new lines, receipts the turn's own committed writes, and
 // records what of SOUL.md, MEMORY.md and memory/ the chat's next turn already knows.
 import { join } from 'node:path'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { toolCallMayWriteFiles } from '../../../shared/agent-session/requests/tool-call-side-effects'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import { toolCallMayWriteFiles } from '#shared/agent-session/requests/tool-call-side-effects'
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   type BotMemoryChange,
   botMemoryChange,
   isEmptyBotMemoryChange,
   onlyBotMemoryFactsChanged
-} from '../../../shared/bot-memory-lines'
+} from '#shared/bot-memory-lines'
 import type { TurnEndedRows } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import {
   type BotMemoryTopics,
@@ -20,8 +20,18 @@ import {
   botMemoryKnown,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
-import { type BotTurnGiven as Given, readThroughKey, runningBotTurn } from '../turns/bot-turn-given'
-import { memoryFactProof, writtenHomeFileText, wroteMemoryFacts } from '../turns/bot-turn-source'
+import {
+  type BotTurnGiven as Given,
+  noteBotPromptUpdates,
+  readThroughKey,
+  runningBotTurn
+} from '../turns/bot-turn-given'
+import {
+  memoryFactProof,
+  turnMayTouchHomeFile,
+  writtenHomeFileText,
+  wroteMemoryFacts
+} from '../turns/bot-turn-source'
 import {
   besideTurn,
   type BotChatJournal,
@@ -61,6 +71,16 @@ const hasEditRow = (rows: readonly AgentJournalRenderItem[]): boolean =>
       body.kind === 'diff' ||
       (body.kind === 'tool-call' && toolCallMayWriteFiles(body.name, body.input))
   )
+
+function notePromptEdits(entry: Given, rows: readonly AgentJournalRenderItem[]): void {
+  const files = entry.pendingPrompt ?? entry.prompt?.files
+  if (files) {
+    noteBotPromptUpdates(entry, {
+      memory: !files.memoryUpdated && turnMayTouchHomeFile(rows, entry.folder, 'MEMORY.md'),
+      soul: !files.soulUpdated && turnMayTouchHomeFile(rows, entry.folder, 'SOUL.md')
+    })
+  }
+}
 
 async function memoryWriter(
   chats: BotChatJournal,
@@ -169,6 +189,9 @@ export function endBotTurnMemory(
         const edited = hasEditRow(ended)
         const ownRows = since === null ? ended : turn
         const windowEdited = edited || (ownRows !== ended && hasEditRow(ownRows))
+        if (windowEdited) {
+          notePromptEdits(entry, ownRows)
+        }
         const topics = edited ? await readTopics(entry.folder) : new Map()
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
         // the files the agent had at its start.
@@ -264,6 +287,7 @@ export function endBotTurnMemory(
                   botMemoryChange(start, tagged.text),
                   start
                 ))))
+        noteBotPromptUpdates(entry, { memory: knownWrite })
         const now = given.get(sessionId) ?? entry
         const uncompacted = compactionGeneration(sessionId) === compactionGen
         const ownMemory =

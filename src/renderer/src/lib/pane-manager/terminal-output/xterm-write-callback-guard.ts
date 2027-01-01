@@ -1,5 +1,5 @@
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Completion errors must not starve later recovery and credit steps (#2836).
 const MAX_REPORTS_PER_CONTEXT = 5

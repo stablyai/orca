@@ -1,8 +1,6 @@
-import type {
-  SshConfigHostResolution,
-  SshTarget
-} from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+import type { SshConfigHostResolution, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 
 export type EditingTarget = {
   label: string
@@ -77,7 +75,7 @@ export function getEditingTargetFromSshConfigHost(host: SshConfigHostResolution)
   }
 }
 
-export type ParsedSshHostInput = {
+type ParsedSshHostInput = {
   host: string
   username?: string
   port?: number
@@ -159,6 +157,11 @@ export function getSshTargetDraftConnectionFields(
     username,
     port
   }
+}
+
+/** Explorer's "Copy as path" adds quotes that ssh would read as part of the file name. */
+export function getSshTargetDraftIdentityFile(draft: EditingTarget): string | undefined {
+  return withoutPastedWindowsPathWrapping(draft.identityFile).trim() || undefined
 }
 
 /** Without an alias, a non-default port is the only thing telling hosts on one gateway apart. */

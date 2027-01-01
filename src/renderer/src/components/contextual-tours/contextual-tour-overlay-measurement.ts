@@ -3,8 +3,8 @@ import type {
   ContextualTour,
   ContextualTourId,
   ContextualTourStepAction
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
-import type { ContextualTourOutcome } from '../../../../shared/feature-education/feature-education-telemetry'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
+import type { ContextualTourOutcome } from '#shared/feature-education/feature-education-telemetry'
 import { useAppStore } from '@/store'
 import {
   getContextualTourOutcomeStepTotal,
@@ -19,13 +19,13 @@ import { getLocalizedContextualTourStepCopy } from './contextual-tour-step-copy'
 import { isTourWorkspaceFolder } from './contextual-tour-active-workspace'
 import { translate } from '@/i18n/i18n'
 
-export type ContextualTourMeasurementAction =
+type ContextualTourMeasurementAction =
   | { kind: 'wait' }
   | { kind: 'advance' }
   | { kind: 'regress' }
   | { kind: 'cancel' }
 
-export type ContextualTourOverlayMeasurementResult =
+type ContextualTourOverlayMeasurementResult =
   | { kind: 'wait' }
   | { kind: 'advance' }
   | { kind: 'regress' }
@@ -36,7 +36,7 @@ export type ContextualTourOverlayMeasurementResult =
       telemetryTotalSteps: number
     }
 
-export function getContextualTourDisplayProgress(args: {
+function getContextualTourDisplayProgress(args: {
   tour: ContextualTour
   visibleStepIndexes: readonly number[]
   stepIndex: number
@@ -82,7 +82,7 @@ function withPassedSplitLesson(
   return [...visibleStepIndexes, firstSplit].sort((a, b) => a - b)
 }
 
-export function getContextualTourMeasurementAction(args: {
+function getContextualTourMeasurementAction(args: {
   tour: ContextualTour
   visibleStepIndexes: readonly number[]
   activeStepIndex: number
@@ -116,7 +116,7 @@ export function getContextualTourMeasurementAction(args: {
   return { kind: 'cancel' }
 }
 
-export function isContextualTourLastDisplayStep(args: {
+function isContextualTourLastDisplayStep(args: {
   tour: ContextualTour
   activeStepIndex: number
   progress: { current: number; total: number }

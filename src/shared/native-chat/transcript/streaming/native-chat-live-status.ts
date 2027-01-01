@@ -14,7 +14,7 @@ import type {
 } from '../../native-chat-types'
 import { LIFECYCLE_CLOCK_SKEW_SLACK_MS } from '../messages/native-chat-clock-skew'
 
-export type NativeChatLiveMergeInput = {
+type NativeChatLiveMergeInput = {
   /** Already deduped, ordered, and transcript-normalized by the live assembler. */
   messages: NativeChatMessage[]
   sessionId: string | null
@@ -35,7 +35,7 @@ export type NativeChatLiveMergeInput = {
   error?: string
 }
 
-export type NativeChatLiveMergedSession = NativeChatSession & {
+type NativeChatLiveMergedSession = NativeChatSession & {
   hookAwaitingInput: boolean
   hookWorking: boolean
 }

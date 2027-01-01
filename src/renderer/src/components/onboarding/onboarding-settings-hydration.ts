@@ -4,11 +4,11 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isTelemetryInstallId,
   parseOnboardingAgentSurfaceCohort
-} from '../../../../shared/telemetry/telemetry-settings-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/telemetry/telemetry-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type OnboardingSettingsHydrationUpdate = {
+type OnboardingSettingsHydrationUpdate = {
   settingsHydrated: boolean
   theme?: GlobalSettings['theme']
   selectedAgent?: TuiAgent

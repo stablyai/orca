@@ -46,7 +46,7 @@ export type WslHostLaunchPort = {
   connectFailed: (record: WslHostDeploymentRecord, error: unknown) => void
 }
 
-export type WslHostLaunchSkip =
+type WslHostLaunchSkip =
   | 'opted-out'
   | 'gated'
   | 'idle-stopped'
@@ -92,7 +92,7 @@ export function wslHostLeftOff(
 }
 
 /** Why the launch leaves this host alone; null when it may try. Spawns nothing. */
-export function wslHostLaunchSkip(
+function wslHostLaunchSkip(
   port: Pick<WslHostLaunchPort, 'deps' | 'connector' | 'mayWake' | 'status'>,
   record: WslHostDeploymentRecord,
   /** The launch's own connect failed, so a Failed status is its own. */

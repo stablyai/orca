@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { hostSnapshotAffirmsClientHostedPages } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsClientHostedPages } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type { SessionTabsResult } from './mobile-session-tabs'
 import { confirmsMirroredTabSelection } from './session-tab-snapshot-gate'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type AuthoritativeBrowserSnapshot = {
   hostId: string | undefined

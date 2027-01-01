@@ -1,3 +1,4 @@
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import * as telemetry from '../../telemetry/client'
 import { AutomaticSwitchLimitReachedDeduper } from '../../telemetry/automatic-account-switch-limit-telemetry'
 import { AutomaticSwitchContinuationTracker } from '../../telemetry/automatic-account-switch-telemetry'
@@ -7,8 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   createManagedAuth,
@@ -21,11 +22,19 @@ import { agentSessionRecordFixture } from '../../native-chat/testing/agent-sessi
 import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { createAccountRecoveryDeps } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
+import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '#shared/settings/account-fallback-cooldowns'
 import {
   MANAGED_ACCOUNT_LANES,
   switchAccountAfterLimit,
   type AutomaticAccountSwitchCut
 } from './automatic-account-switch'
+import {
+  createAgyHarness,
+  DESTINATION,
+  stopAgyHarnessRateLimits
+} from './automatic-antigravity-account-switch.test-fixture'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 
 vi.mock('../../rate-limits/providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
@@ -57,6 +66,32 @@ async function startLateChat(...args: Parameters<typeof createRenewalRig>) {
   onTestFinished(() => rig.dispose())
   return rig
 }
+
+it('reports the current reset after the selected account runs out during a long hold', async () => {
+  const t = await startLateChat('codex', ['a', 'b'], 'a', {})
+  const root = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+  const limit = t.host.usageLimitContinue
+  t.readInactive('b', 5, UNTIL)
+  t.enable()
+  t.setOpenWork(() => true)
+  await t.stop(SESSION, NOW + 3 * HOUR, NOW)
+  await t.sweep()
+  await eventually(() => expect(t.active()).toBe('b'))
+  await t.sweep()
+  t.setClock(NOW + 75_000)
+  await t.sweep()
+  expect(await limit.noticeAt(SESSION, root)).toBe('held')
+  t.readLive(100, NOW + 5 * HOUR)
+  t.setOpenWork(() => false)
+  t.setClock(t.now() + 10_000)
+  await t.sweep()
+  expect(t.sends()).toBe(0)
+  const app = await t.host.readUsageLimitContinue(SESSION)
+  expect(app?.state).toBe('scheduled')
+  expect(await limit.noticeAt(SESSION, root)).toBe(
+    app?.switchResetAt ?? app?.continueAt ?? app?.resetsAt
+  )
+})
 
 it.each(['claude', 'codex'] as const)(
   'continues a late %s stop once past a spent selection',
@@ -330,14 +365,36 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
   }
 })
 
-it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
-  'checks unread blocks once before giving up (%s)',
+it.each([
+  'room',
+  'fresh',
+  'elapsed',
+  'failed',
+  'late',
+  'manual',
+  'restarted',
+  'restarted, all spent',
+  'restarted, unreadable',
+  'restarted, known full refused',
+  'restarted, guess cleared by the read'
+] as const)(
+  'checks unread accounts once before giving up or picking one blind (%s)',
   async (scenario) => {
     const root = mkdtempSync(join(tmpdir(), 'orca-reread-'))
     const rateLimits = new RateLimitService()
     try {
+      const restarted = scenario.startsWith('restarted')
+      if (restarted) {
+        vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+      }
       const ids =
-        scenario === 'late' ? [...'abcdefghijkl'] : scenario === 'fresh' ? [...'acb'] : ['a', 'b']
+        scenario === 'late'
+          ? [...'abcdefghijkl']
+          : scenario === 'fresh'
+            ? [...'acb']
+            : restarted
+              ? [...'abc']
+              : ['a', 'b']
       let clock = NOW
       const { accounts, settings: initial, transcriptPath } = makeCodexFixture(root, ids)
       const marks = Object.fromEntries(
@@ -345,7 +402,7 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
           .slice(1)
           .map(({ id }) => [`v1:m:${id}:all`, NOW + (scenario === 'elapsed' ? 1_000 : HOUR)])
       )
-      let settings = { ...initial, accountCooldowns: { codex: marks } }
+      let settings = { ...initial, accountCooldowns: { codex: restarted ? {} : marks } }
       rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
       rateLimits.setInactiveCodexAccountsResolver(() =>
         accounts.slice(1).map(({ id, managedHomePath }) => ({
@@ -355,9 +412,24 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
         }))
       )
       const { makeReading } = await import('./automatic-switch.test-fixture')
+      if (scenario === 'restarted, guess cleared by the read') {
+        const guess = { codex: { 'v1:m:b:all': NOW - 1_000 + DEFAULT_ACCOUNT_COOLDOWN_MS } }
+        settings = { ...settings, accountCooldowns: guess, accountFallbackCooldowns: guess }
+        createAccountRecoveryDeps(
+          () => settings,
+          () => rateLimits,
+          (patch) => {
+            settings = Object.assign({}, settings, patch)
+          }
+        ).subscribeFallbackCooldownUsageRecovery()
+      }
       if (scenario === 'fresh') {
         const full = makeReading('codex', 'c', { weekly: [100, NOW + HOUR], updatedAt: NOW })
         rateLimits['parts'].inactiveCodex.cache.set('c', full)
+      }
+      if (scenario === 'restarted, known full refused') {
+        const old = { weekly: [100, NOW + 24 * HOUR] as const, updatedAt: NOW - HOUR }
+        rateLimits['parts'].inactiveCodex.cache.set('b', makeReading('codex', 'b', old))
       }
       const pending = Promise.withResolvers<void>()
       const entered = Promise.withResolvers<void>()
@@ -366,18 +438,37 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
         if (scenario === 'elapsed') {
           clock += 2_000
         }
-        if (scenario === 'failed' || scenario === 'elapsed') {
+        if (
+          scenario === 'failed' ||
+          scenario === 'elapsed' ||
+          scenario === 'restarted, unreadable'
+        ) {
           throw new Error('offline')
+        }
+        if (scenario === 'restarted, known full refused') {
+          return {
+            ...makeReading('codex', id, { updatedAt: NOW }),
+            status: 'error',
+            error: 'limited',
+            usageMetadata: { failureKind: 'rate-limited' }
+          }
         }
         if (scenario === 'manual') {
           settings = { ...settings, activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} } }
+        }
+        if (scenario === 'restarted, guess cleared by the read') {
+          if (id !== 'b') {
+            await pending.promise
+            throw new Error('late')
+          }
+          return makeReading('codex', id, { weekly: [10, NOW + HOUR], updatedAt: NOW })
         }
         if (scenario === 'late') {
           entered.resolve()
           await pending.promise
         }
         return makeReading('codex', id, {
-          weekly: [id === ids.at(-1) ? 10 : 100, NOW + HOUR],
+          weekly: [id === ids.at(-1) && scenario !== 'restarted, all spent' ? 10 : 100, NOW + HOUR],
           updatedAt: NOW
         })
       })
@@ -420,8 +511,24 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
         await vi.advanceTimersByTimeAsync(10001)
       }
       const outcome = await result
-      const helped = scenario === 'room' || scenario === 'fresh' || scenario === 'elapsed'
-      expect(moves).toEqual(helped ? ['b'] : [])
+      const helped = [
+        'room',
+        'fresh',
+        'elapsed',
+        'restarted',
+        'restarted, all spent',
+        'restarted, guess cleared by the read'
+      ].includes(scenario)
+      const moved: Partial<Record<typeof scenario, string[]>> = {
+        room: ['b'],
+        fresh: ['b'],
+        elapsed: ['b'],
+        restarted: ['c'],
+        'restarted, unreadable': ['b'],
+        'restarted, known full refused': ['c'],
+        'restarted, guess cleared by the read': ['b']
+      }
+      expect(moves).toEqual(moved[scenario] ?? [])
       if (scenario === 'fresh') {
         expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
       }
@@ -444,6 +551,18 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
     }
   }
 )
+
+it('moves once the last other account resets, without waiting out the pause between tries', async () => {
+  const t = await startLateChat('codex', ['a', 'b'], 'a', {})
+  t.readInactive('b', 100, NOW + 60_000)
+  await t.stop(SESSION, UNTIL, NOW, true)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual([])
+  t.setClock(NOW + 70_000)
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+})
 
 it.each([true, false])('leaves the account menu its own reading (refresh %s)', async (refresh) => {
   const rateLimits = new RateLimitService()
@@ -521,3 +640,143 @@ it.each([true, false])(
     }
   }
 )
+
+it('starts the next menu read after the Claude account that was refused', async () => {
+  const rateLimits = new RateLimitService()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  try {
+    rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+    rateLimits.setClaudeOAuthUsageEnabledResolver(() => true)
+    rateLimits.setInactiveClaudeAccountsResolver(() => [{ id: 'b' }, { id: 'c' }, { id: 'd' }])
+    const { makeReading } = await import('./automatic-switch.test-fixture')
+    vi.mocked(fetchInactiveClaudeAccountUsage).mockImplementation(async ({ id }, options) => {
+      const reading = makeReading('claude', id, { updatedAt: Date.now() })
+      if (id === 'd') {
+        options!.onAdmissionOutcome!('network-dispatched')
+        return reading
+      }
+      const usageMetadata =
+        id === 'b'
+          ? { failureKind: 'rate-limited' as const, retryAtMs: Date.now() + 5 * 60_000 }
+          : { failureKind: 'stale-token' as const }
+      options!.onAdmissionOutcome!('fresh-http-denial', usageMetadata.retryAtMs)
+      return { ...reading, status: 'error', error: 'refused', usageMetadata }
+    })
+    for (let pass = 0; pass < 4; pass++) {
+      await rateLimits.fetchInactiveClaudeAccountsOnOpen()
+      vi.setSystemTime(Date.now() + 5 * 60_000)
+    }
+    const ids = vi.mocked(fetchInactiveClaudeAccountUsage).mock.calls.map(([a]) => a.id)
+    expect(ids).toEqual(['b', 'c', 'd', 'b', 'c'])
+  } finally {
+    vi.useRealTimers()
+    rateLimits.stop()
+  }
+})
+
+async function setupAgyChatSwitchTest() {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+  const root = mkdtempSync(join(tmpdir(), 'orca-agy-chat-stall-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+    stopAgyHarnessRateLimits()
+    rmSync(root, { recursive: true, force: true })
+  })
+  const h = await createAgyHarness(root, { now: () => Date.now() })
+  await h.service.automaticSelectionBlock()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  return { h, root }
+}
+
+it('keeps an Antigravity chat busy during a 17 s stalled read and moves to B on retry', async () => {
+  const { h } = await setupAgyChatSwitchTest()
+  const cut = await h.makeCut('chat-stalled-17s', 'a', 'gemini-4-neon-high')
+  const [readStarted, releaseRead] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const stalledRead = h.service.runPromptFreeUsageOp(async () => {
+    readStarted.resolve()
+    await releaseRead.promise
+  })
+  await readStarted.promise
+
+  let firstSettledAt = -1
+  const firstPromise = h.runSwitch([cut], Date.now()).then((result) => {
+    firstSettledAt = Date.now() - NOW
+    return result
+  })
+  await vi.advanceTimersByTimeAsync(10_000)
+  const secondPromise = h.runSwitch([cut], Date.now())
+  await vi.advanceTimersByTimeAsync(7_000)
+  releaseRead.resolve()
+  await stalledRead
+  await vi.advanceTimersByTimeAsync(3_000)
+  const [first, second] = await Promise.all([firstPromise, secondPromise])
+  const third = await h.runSwitch([cut], Date.now())
+
+  expect(firstSettledAt).toBe(0)
+  expect(first).toEqual({ reasons: [], deferred: [cut] })
+  expect(second).toEqual({ reasons: [], deferred: [cut] })
+  expect(h.stops).toEqual([])
+  expect(third).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(await h.tokenContents()).toBe(DESTINATION)
+})
+
+it('does not make a person wait on their own chat message behind a mid-switch stalled read', async () => {
+  const { h } = await setupAgyChatSwitchTest()
+  const cut = await h.makeCut('chat-person-wait', 'a', 'gemini-4-neon-high')
+  let chatQueue = Promise.resolve()
+  const inChatQueue = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chatQueue.then(fn, fn)
+    chatQueue = next.then(
+      () => undefined,
+      () => undefined
+    )
+    return next
+  }
+
+  let stalledRead: Promise<unknown> | undefined
+  let personMsg: Promise<number> | undefined
+  const releaseRead = Promise.withResolvers<void>()
+  const switching = h.switchRequest(
+    {
+      provider: 'antigravity',
+      hostId: 'local',
+      cuts: [cut],
+      isCurrent: () => true,
+      stop: (reason) => {
+        h.stops.push(reason)
+      },
+      commitAtCut: (_trigger, run) =>
+        inChatQueue(async () => {
+          const readStarted = Promise.withResolvers<void>()
+          stalledRead = h.service.runPromptFreeUsageOp(async () => {
+            readStarted.resolve()
+            await releaseRead.promise
+          })
+          await readStarted.promise
+          const sentAt = Date.now()
+          personMsg = inChatQueue(async () => Date.now() - sentAt)
+          return run()
+        })
+    },
+    Date.now()
+  )
+
+  await vi.advanceTimersByTimeAsync(6_000)
+  releaseRead.resolve()
+  const [result, waitMs] = await Promise.all([switching, personMsg!])
+  await stalledRead
+
+  expect(waitMs).toBe(0)
+  expect(result).toEqual({ reasons: [], deferred: [cut] })
+  expect(h.stops).toEqual(['could-not-check'])
+  expect(h.vault().selectedAccountId).toBe('a')
+
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(await h.runSwitch([cut], Date.now())).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+})

@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { ProjectMember } from '#shared/project/project-types'
 
 export type MemberDraft = {

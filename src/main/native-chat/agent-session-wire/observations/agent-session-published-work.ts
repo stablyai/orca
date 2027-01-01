@@ -1,7 +1,7 @@
 import type {
   AgentSessionHistoryPage,
   AgentSessionHistoryResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionObservedWork } from './structured-agent-session-observed-work'
 

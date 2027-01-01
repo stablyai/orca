@@ -35,7 +35,7 @@ export type AgentLaunchExecutionContext = {
   queuedShell: AgentStartupShell | undefined
 }
 
-export type ExecutionHostLaunch = {
+type ExecutionHostLaunch = {
   /** The host fact, with a local launch's OS refined by the caller's platform (e.g. WSL). */
   host: KnownExecutionHostPlatform
   isRemote: boolean

@@ -1,4 +1,4 @@
-import { Menu, Tray, nativeTheme, type NativeImage } from 'electron'
+import { Menu, Tray, nativeTheme, screen, type NativeImage } from 'electron'
 import { isLinuxTrayHostRegistered } from './linux-tray-host'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
 import { createAppIconImage } from '../window/desktop-integration/app-icon'
@@ -58,6 +58,7 @@ let attentionActive = false
 let devIndicator: { label: string | null } | null = null
 
 let nativeThemeUpdatedListener: (() => void) | null = null
+let displayMetricsListener: (() => void) | null = null
 
 // Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
@@ -67,8 +68,15 @@ function baseTooltip(): string {
   return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
 }
 
-// Downscale the app image for Windows' 16px notification-area slot.
-const TRAY_ICON_SIZE = 16
+// Windows shows only the 1x image, in a slot of 16px times the primary display's scale.
+function trayIconSize(): number {
+  return process.platform === 'linux' ? 32 : Math.round(16 * screen.getPrimaryDisplay().scaleFactor)
+}
+
+function createAppTrayImage(appIcon: unknown): NativeImage {
+  const size = trayIconSize()
+  return createAppIconImage(appIcon).resize({ width: size, height: size })
+}
 
 function applyTrayImage(): void {
   if (!tray || tray.isDestroyed() || !baseTrayImage) {
@@ -152,6 +160,27 @@ function stopWatchingMacAppearance(): void {
   nativeThemeUpdatedListener = null
 }
 
+function watchWindowsDisplayScale(): void {
+  if (displayMetricsListener) {
+    return
+  }
+  displayMetricsListener = () => {
+    if (trayOptions && baseTrayImage && baseTrayImage.getSize().width !== trayIconSize()) {
+      baseTrayImage = createAppTrayImage(trayOptions.appIcon)
+      applyTrayImage()
+    }
+  }
+  screen.on('display-metrics-changed', displayMetricsListener)
+}
+
+function stopWatchingWindowsDisplayScale(): void {
+  if (!displayMetricsListener) {
+    return
+  }
+  screen.removeListener('display-metrics-changed', displayMetricsListener)
+  displayMetricsListener = null
+}
+
 /** A hidden launch on the user's own profile keeps its icon: Open there is a way back to its window (#31409). */
 function isHiddenAutomationLaunch(opts: SystemTrayOptions): boolean {
   return (
@@ -203,10 +232,7 @@ function createSystemTrayForPlatform(opts: SystemTrayOptions): SystemTray | null
       baseTrayImage = stampMacDevBadge(baseTrayImage)
     }
   } else {
-    baseTrayImage = createAppIconImage(opts.appIcon).resize({
-      width: process.platform === 'linux' ? 32 : TRAY_ICON_SIZE,
-      height: process.platform === 'linux' ? 32 : TRAY_ICON_SIZE
-    })
+    baseTrayImage = createAppTrayImage(opts.appIcon)
   }
 
   // The helper owns NSStatusItem so AppKit scene deadlocks cannot freeze main.
@@ -229,6 +255,9 @@ function createSystemTrayForPlatform(opts: SystemTrayOptions): SystemTray | null
   setTrayMenu(opts)
   if (process.platform !== 'darwin') {
     tray.setToolTip(baseTooltip())
+    if (process.platform === 'win32') {
+      watchWindowsDisplayScale()
+    }
   } else {
     watchMacAppearance()
     void pendingUpdaterSetupRegistration()?.then(rebuildSystemTrayMenu)
@@ -326,6 +355,7 @@ export function clearTrayAttentionOnFocus(): void {
 
 export function destroySystemTray(): Promise<void> {
   stopWatchingMacAppearance()
+  stopWatchingWindowsDisplayScale()
   if (tray && process.platform === 'darwin') {
     reportMenuBarHost(null)
     markMacIconShown(false)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { mascotAvatar } from '../../../../../shared/bot-avatar'
-import type { Bot } from '../../../../../shared/bot-types'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
 import {
   teamShareSuggestions,
   type TeamShareOwner,
@@ -114,8 +114,9 @@ function Scene({
         bot={BOT}
         hostName="Jinwoo’s MacBook Pro"
         owner={OWNER}
+        everyone={null}
         people={people}
-        othersListed={people.length > 0}
+        beyondTeam={false}
         query={query}
         onQueryChange={setQuery}
         suggestions={teamShareSuggestions(query, [])}

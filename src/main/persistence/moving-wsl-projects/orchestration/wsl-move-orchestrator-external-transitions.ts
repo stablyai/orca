@@ -24,9 +24,11 @@ import {
 } from './wsl-move-orchestrator-transitions'
 import {
   withoutWslMoveNeedsAttention,
+  withoutWslMoveUsersPart,
   withWslMoveNotice,
   wslMoveNeedsAttention
 } from './wsl-move-orchestrator-notice'
+import { withoutWslMoveFailedTries } from './wsl-move-orchestrator-failing'
 import { wslMoveOnlyChanged } from './wsl-move-orchestrator-failures'
 import {
   wslMoveOrchestratorAnsweredState,
@@ -155,7 +157,9 @@ export function applyWslMoveMenuMove(
     return replaced(applyWslMoveMenuMove(moved, now), now)
   }
   // The user moved the distro's projects themselves: what Orca's own moves could not do is moot.
-  const record = withoutWslMoveNeedsAttention(moved)
+  const { lostMove: _settled, ...record } = withoutWslMoveUsersPart(
+    withoutWslMoveNeedsAttention(moved)
+  )
   const { state } = record
   const choice =
     state.kind === 'parked' &&
@@ -166,6 +170,35 @@ export function applyWslMoveMenuMove(
   }
   const answer = wslMoveOrchestratorAnswerOf(record) ?? { choice: 'not-asked' as const }
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, { answer })
+}
+
+/** What the user's own finished move took. `all`: nothing is left that a move could take. */
+export type WslMoveUsersFinished = { migrationId: string; all: boolean }
+
+/** Orca's own failures end with it: the next launch would read them as a move that still fails. */
+export function withWslMoveOwnFailuresOver(
+  record: WslMoveOrchestratorRecord,
+  { migrationId, all }: WslMoveUsersFinished,
+  now: number
+): WslMoveOrchestratorRecord {
+  const { state } = record
+  if (!all) {
+    return withoutWslMoveFailedTries(record, now, 'part')
+  }
+  const cleared = {
+    ...withoutWslMoveFailedTries(record, now, 'move'),
+    attempts: 0,
+    oneMoreTryUsed: undefined
+  }
+  const stopped =
+    state.kind === 'backoff' ||
+    state.kind === 'deferred' ||
+    (state.kind === 'parked' &&
+      state.reason !== 'removal-pending' &&
+      state.reason !== 'finish-pending')
+  return stopped
+    ? withWslMoveOrchestratorState(cleared, { kind: 'done', migrationId }, now)
+    : cleared
 }
 
 /** The user's Move could not use the new host: the offer stands, saying why when it is stopped. */
@@ -214,6 +247,7 @@ export function applyWslMoveUserAction(
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
     attempts: 0,
     oneMoreTryUsed: undefined,
+    lostMove: undefined,
     appVersion,
     answer:
       record.state.kind === 'distro-replaced'

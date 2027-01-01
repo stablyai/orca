@@ -1,13 +1,10 @@
-import {
-  buildSearchUrl,
-  type SearchUrlOptions
-} from '../../../../../shared/browser/navigation/browser-url'
+import { buildSearchUrl, type SearchUrlOptions } from '#shared/browser/navigation/browser-url'
 import type { OpenWorkspaceBrowserTabRequest } from '@/lib/browser/workspace/workspace-browser-tab-open'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   getPreparedQuickOpenFiles,
   lowerQuickOpenText
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { joinPath } from '@/lib/path'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'

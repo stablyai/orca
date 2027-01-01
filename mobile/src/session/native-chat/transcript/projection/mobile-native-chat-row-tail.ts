@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 
 type Rows = readonly NativeChatMessage[]
 type Tail = { from: WeakRef<Rows>; kept: number; scope: 'all' | 'setup' }

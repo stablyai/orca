@@ -14,10 +14,9 @@ import { wasWorkspaceRemovedInOrca } from './workspaces-removed-in-orca'
 
 type Presence = typeof localWorktreePathPresence
 
-/** Git for Windows and WSL Git can't read each other's records there, so an absent row proves nothing. */
+/** Git reports worktrees on an unmounted drive, or written by the other Git on Windows, like deleted ones. */
 export function unlistedWorktreesNeedProof(repo: Repo): boolean {
   return (
-    process.platform === 'win32' &&
     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
     !isFolderRepo(repo) &&
     // A repo inside a distro is always read by that distro's Git.

@@ -11,6 +11,7 @@ import {
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { useTranslate } from '@/i18n/use-translate'
+import { editorRelativePathForCopy } from '@/store/slices/editor/tabs/editor-tab-content-type'
 
 export function EditorFileLocationMenuItems({
   file,
@@ -37,7 +38,7 @@ export function EditorFileLocationMenuItems({
         <Copy />
         {t('auto.components.editor.EditorPanelHeader.7c08a1f990', 'Copy Path')}
       </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => void copyPathText(file.relativePath)}>
+      <DropdownMenuItem onSelect={() => void copyPathText(editorRelativePathForCopy(file))}>
         <Copy />
         {t('auto.components.editor.EditorPanelHeader.269ce4842b', 'Copy Relative Path')}
       </DropdownMenuItem>

@@ -14,8 +14,8 @@ import { getWorkspaceCleanupChipFinishedLabel } from './workspace-cleanup-run-vi
 
 const RING_RADIUS = 4.5
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
-export const WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS = 2700
-export const WORKSPACE_CLEANUP_CHIP_FADE_MS = 300
+const WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS = 2700
+const WORKSPACE_CLEANUP_CHIP_FADE_MS = 300
 
 function ProgressRing({ progress }: { progress: number }): React.JSX.Element {
   const clamped = Math.max(0, Math.min(1, progress))

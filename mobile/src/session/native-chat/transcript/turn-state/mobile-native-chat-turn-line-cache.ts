@@ -1,6 +1,6 @@
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTurnFoldRow } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatTurnFoldRow } from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
 import type { MobileNativeChatTurnLineSide } from './mobile-native-chat-turn-line-sides'
 import { mobileNativeChatRunsInBackground } from './mobile-native-chat-turn-summary'
 

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isRecord } from '../../validation/record'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isSafeDisplayText, toSafeDisplayLine } from '../../text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
@@ -18,12 +19,24 @@ export const CHAT_WORKER_METHODS = {
   busy: 'chat.busy',
   download: 'chat.download',
   history: 'chat.history',
+  openDirect: 'chat.openDirect',
+  find: 'chat.find',
+  isMember: 'chat.isMember',
   /** Also answers for a connect that failed or was given up: afterwards nothing of it is left. */
   close: 'chat.close'
 } as const
 
 /** The functions of a connection that a plugin may leave out. */
-export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy', 'download', 'history'] as const
+export const CHAT_OPTIONAL_CALLS = [
+  'edit',
+  'remove',
+  'busy',
+  'download',
+  'history',
+  'openDirect',
+  'find',
+  'isMember'
+] as const
 /** What a chat app may show besides the simple text. */
 const CHAT_RICH_TEXT = ['tables', 'headings'] as const
 export type ChatOptionalCall = (typeof CHAT_OPTIONAL_CALLS)[number]
@@ -52,9 +65,10 @@ const MOST_TAGS = 100
 const MOST_FORWARDED = 100
 export const OWNER_TEXT_MAX_LENGTH = 1_000
 /** Far above any chat app's own limit. A longer message is refused, never cut: it is an order. */
-export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
+const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
 const HISTORY_TEXT_MAX_LENGTH = 2_000
 const MOST_EARLIER = 100
+const MOST_FOUND = 50
 const QUOTE_TEXT_MAX_LENGTH = 32 * 1024
 
 /** Refused, not cleaned: two ids that differ only in what Orca took out would become one. */
@@ -81,10 +95,11 @@ function word<const T extends string>(known: readonly T[], unknown: T) {
   return z.string().transform((text): T => known.find((entry) => entry === text) ?? unknown)
 }
 
-const personSchema = lazyZodSchema(() =>
+export const chatPersonSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
     name: label().optional(),
+    handle: label().optional(),
     bot: z.boolean().optional()
   })
 )
@@ -114,7 +129,7 @@ export type ChatTag = z.infer<typeof tagsSchema>[number]
 const quoteSchema = lazyZodSchema(() =>
   z.object({
     id: id().optional(),
-    sender: personSchema.partial({ id: true }).optional(),
+    sender: chatPersonSchema.partial({ id: true }).optional(),
     text: cut(QUOTE_TEXT_MAX_LENGTH).optional(),
     files: files()
   })
@@ -128,12 +143,17 @@ const placeSchema = lazyZodSchema(() =>
   })
 )
 
+/** Of what is said about a chat: a name that Orca cannot read must not hide that it is a group. */
+const toldPlaceSchema = lazyZodSchema(() =>
+  placeSchema.extend({ name: label().optional().catch(undefined) })
+)
+
 const incomingSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
     chat: placeSchema,
     thread: id().optional(),
-    sender: personSchema,
+    sender: chatPersonSchema,
     sentAt: time().optional(),
     text: z.string().max(CHAT_MESSAGE_TEXT_MAX_LENGTH),
     // Why catch: without them the names in the text are plain words.
@@ -157,6 +177,8 @@ const refusalSchema = lazyZodSchema(() =>
   z.object({
     /** Which chat it was in, if that could be read. */
     chat: id().optional().catch(undefined),
+    /** The message called it a group. */
+    isGroup: z.literal(true).optional().catch(undefined),
     why: z.enum(['too-long', 'unreadable']).catch('unreadable'),
     detail: cut(OWNER_TEXT_MAX_LENGTH)
   })
@@ -167,7 +189,7 @@ const messageAtSchema = lazyZodSchema(() =>
   z.object({ chat: id(), thread: id().optional(), message: id() })
 )
 const pressSchema = lazyZodSchema(() =>
-  z.object({ id: id(), at: messageAtSchema, button: id(), sender: personSchema })
+  z.object({ id: id(), at: messageAtSchema, button: id(), sender: chatPersonSchema })
 )
 /** Somebody pressed a button under a post. */
 export type ChatPress = z.infer<typeof pressSchema>
@@ -176,20 +198,25 @@ export const readChatPress = (press: unknown): ChatPress => pressSchema.parse(pr
 export const chatPressedParamsSchema = lazyZodSchema(() =>
   z.object({ connection: connectionId(), press: pressSchema })
 )
-/** `note`: only for who pressed. `post`: the new look of the post; without a text it keeps its own. */
-export type ChatPressed = { note?: string; post?: Pick<ChatChange, 'buttons'> & { text?: string } }
+/** `note`: only for who pressed. `post`: the whole post from now on. */
+export type ChatPressed = { note?: string; post?: ChatChange }
 
 const chatChangedSchema = lazyZodSchema(() =>
   z.discriminatedUnion('what', [
     z.object({
       what: z.literal('moved'),
-      chat: placeSchema.refine(({ kind }) => kind === 'group', 'only a group can move'),
+      chat: toldPlaceSchema.refine(({ kind }) => kind === 'group', 'only a group can move'),
       from: id()
     }),
-    z.object({ what: z.enum(['joined', 'left']), chat: placeSchema })
+    z.object({
+      what: z.literal('grown'),
+      chat: toldPlaceSchema.refine(({ kind }) => kind === 'group', 'it is a group from now on')
+    }),
+    z.object({ what: z.enum(['joined', 'left']), chat: toldPlaceSchema })
   ])
 )
-/** Of these Orca uses only `moved`: the group has a new id, and `from` is the old one. */
+/** `moved`: the group has a new id, and `from` is the old one. `grown`: somebody joined a chat of two.
+ *  Orca uses only these. */
 export type ChatPlaceChange = z.infer<typeof chatChangedSchema>
 export const readChatPlaceChange = (change: unknown): ChatPlaceChange =>
   chatChangedSchema.parse(change)
@@ -217,9 +244,11 @@ function parseChatIncoming(message: unknown): ChatIncoming | { refusal: ChatRefu
   }
   const [issue] = parsed.error.issues
   const place = z.object({ chat: z.object({ id: id() }) }).safeParse(message)
+  const known = z.object({ chat: placeSchema.pick({ kind: true }) }).safeParse(message)
   return {
     refusal: {
       chat: place.data?.chat.id,
+      ...(known.data?.chat.kind === 'group' ? { isGroup: true as const } : {}),
       why: issue?.code === 'too_big' && issue.path.join('.') === 'text' ? 'too-long' : 'unreadable',
       detail: `${issue?.path.join('.') || 'message'}: ${issue?.message}`
     }
@@ -244,7 +273,7 @@ export const chatStatusParamsSchema = lazyZodSchema(() =>
 /** What `connect` answered, without its functions: those stay in the worker. */
 const chatConnectedSchema = lazyZodSchema(() =>
   z.object({
-    me: personSchema,
+    me: chatPersonSchema,
     server: id().optional(),
     /** Which of `CHAT_OPTIONAL_CALLS` it has. */
     can: z.array(z.string()).default([]),
@@ -260,7 +289,8 @@ const chatConnectedSchema = lazyZodSchema(() =>
         mentions: z.boolean().optional()
       }),
       files: z.object({ maxBytes: z.number().int().positive() }).optional(),
-      buttons: z.object({ max: z.number().int().positive() }).optional()
+      buttons: z.object({ max: z.number().int().positive() }).optional(),
+      writesFirst: z.boolean().optional()
     })
   })
 )
@@ -289,6 +319,14 @@ const historySchema = lazyZodSchema(() =>
   )
 )
 
+/** What a search found; one that Orca cannot read is left out. */
+const found = <T>(schema: () => z.ZodType<T>) =>
+  z
+    .array(z.unknown())
+    .transform((entries) =>
+      entries.slice(0, MOST_FOUND).flatMap((entry) => schema().safeParse(entry).data ?? [])
+    )
+
 const sendResultSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({
@@ -297,7 +335,17 @@ const sendResultSchema = lazyZodSchema(() =>
       id: id().optional().catch(undefined),
       thread: id().optional().catch(undefined),
       sentAt: time().optional().catch(undefined),
-      messages: historySchema.optional().catch(undefined)
+      messages: historySchema.optional().catch(undefined),
+      chat: id().optional().catch(undefined),
+      member: z.boolean().optional().catch(undefined),
+      people: found(() => chatPersonSchema)
+        .optional()
+        .catch(undefined),
+      chats: found(() => toldPlaceSchema)
+        .optional()
+        .catch(undefined),
+      /** More groups were found than `chats` has: too many, or one that Orca could not read. */
+      isCut: z.literal(true).optional().catch(undefined)
     }),
     z.object({ kind: z.literal('later'), afterMs: time().optional().catch(undefined) }),
     z.object({
@@ -315,8 +363,15 @@ export type ChatSendResult = z.infer<typeof sendResultSchema>
 export type ChatDone = Exclude<ChatSendResult, { kind: 'moved' }>
 
 export function readChatSendResult(answer: unknown): ChatSendResult {
-  const parsed = sendResultSchema.safeParse(answer)
-  return parsed.success ? parsed.data : { kind: 'unknown' }
+  const { data } = sendResultSchema.safeParse(answer)
+  if (data?.kind !== 'done') {
+    return data ?? { kind: 'unknown' }
+  }
+  const told = isRecord(answer) ? answer.chats : undefined
+  const isWhole =
+    told === undefined ||
+    (Array.isArray(told) && told.length < MOST_FOUND && told.length === data.chats?.length)
+  return isWhole ? data : { ...data, isCut: true }
 }
 
 /** `id`: at most 40 plain characters. */

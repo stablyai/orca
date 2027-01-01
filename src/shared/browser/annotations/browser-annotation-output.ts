@@ -1,3 +1,4 @@
+import { browserGrabTargetFrame } from '../element-grab/browser-grab-target-frame'
 import {
   getBrowserAnnotationPayloads,
   type BrowserGrabComputedStyles,
@@ -32,7 +33,7 @@ function annotationElementLabel(payload: BrowserGrabPayload): string {
   return react ? `${inlineText(react)} ${base}` : base
 }
 
-export const BROWSER_ANNOTATION_INLINE_TEXT_MAX_LENGTH = 2048
+const BROWSER_ANNOTATION_INLINE_TEXT_MAX_LENGTH = 2048
 
 function inlineText(
   content: string,
@@ -188,12 +189,16 @@ export function formatBrowserAnnotationsAsMarkdown(
 
       if (payloads.length === 1) {
         const { target } = payload
+        const frame = browserGrabTargetFrame(payload)
         lines.push(`### ${index + 1}. ${annotationElementLabel(payload)}`)
         if (mixedPages && includeDiagnostics) {
           lines.push(`**Browser tab id:** ${inlineCode(inlineText(annotation.browserPageId))}`)
           lines.push(`**Viewport:** ${payload.page.viewportWidth}x${payload.page.viewportHeight}`)
         }
         lines.push(`**Intent:** ${annotation.intent}`)
+        if (frame) {
+          lines.push(`**Frame:** ${inlineCode(frame)}`)
+        }
         lines.push(`**Selector:** ${inlineCode(target.selector)}`)
         if (target.sourceFile) {
           lines.push(`**Source:** ${inlineText(target.sourceFile)}`)
@@ -216,7 +221,11 @@ export function formatBrowserAnnotationsAsMarkdown(
         lines.push('**Elements:**')
         payloads.forEach((item, itemIndex) => {
           const { target } = item
-          const details: string[] = [`Selector: ${inlineCode(target.selector)}`]
+          const frame = browserGrabTargetFrame(item)
+          const details: string[] = [
+            ...(frame ? [`Frame: ${inlineCode(frame)}`] : []),
+            `Selector: ${inlineCode(target.selector)}`
+          ]
           if (target.sourceFile) {
             details.push(`Source: ${inlineText(target.sourceFile)}`)
           }

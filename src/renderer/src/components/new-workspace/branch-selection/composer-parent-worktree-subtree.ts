@@ -1,13 +1,10 @@
 import {
   getLineageChildrenByParentIdentity,
   getLineageChildWorktree
-} from '../../../../../shared/folder-workspace-child-worktrees'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/folder-workspace-child-worktrees'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
 
 /** Worktrees reachable from the folder workspace, so a pick can't drop the new one out of it. */
 export function getFolderWorkspaceSubtreeIds(

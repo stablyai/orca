@@ -9,7 +9,7 @@ import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-export type StructuredSessionCliWriterGuardHost = {
+type StructuredSessionCliWriterGuardHost = {
   getAgentProviderSessionRows(): AgentStatusIpcPayload[]
   readHookCliWriterObservation: NonNullable<
     RuntimeConstructionDependencies['readHookCliWriterObservation']
