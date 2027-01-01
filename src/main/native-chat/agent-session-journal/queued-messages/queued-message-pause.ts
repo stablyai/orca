@@ -99,7 +99,7 @@ export const pausesAtUsageLimit = (pauses: readonly DerivedQueuePause[]): boolea
 export type QueuePauseFacts = {
   epoch: string
   marks: JournalQueuePauseMarks
-  clearDivider?: number
+  clearDivider: number
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   mailHeldSequence?: number
@@ -173,7 +173,8 @@ export function createQueuePauseContext(
   if (lost > 0) {
     pauses.push({ reason: 'restarted', since: { epoch, sequence: lost }, lostConversation: true })
   }
-  return { ...input, pauses, clearMembers, closed }
+  // A mail release's mark keeps only personal drafts, so it is no close for what Orca sends itself.
+  return { ...input, pauses, clearMembers, closed: closed === input.mailHeldSequence ? 0 : closed }
 }
 
 const roomPause = (input: QueuePauseFacts, waits: boolean): Pick<DerivedQueuePause, 'room'> =>
@@ -204,7 +205,7 @@ function contextPauseHolds(
   const cleared =
     card.unattended &&
     card.queuedAt?.epoch === context.epoch &&
-    Math.max(card.queuedAt.sequence, context.closed) < (context.clearDivider ?? 0)
+    Math.max(card.queuedAt.sequence, context.closed) < context.clearDivider
   return !cleared && queuedBefore(pause, card) && heldSince(pause, card, context)
 }
 

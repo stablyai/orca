@@ -264,7 +264,8 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
     statusOf,
     deliveries: () => results.deliver.mock.calls,
     failNextHome: () => (homeCanOpen = false),
-    passTo: (offset: number) => limited!.pass(offset, reading(0, NOW + offset)),
+    passTo: (offset: number, used = 0, reset?: number) =>
+      limited!.pass(offset, reading(used, NOW + offset, reset)),
     comment: async (): Promise<AutomationRun> => {
       const key = `comment-${++events}`
       const taken = () =>
@@ -344,17 +345,12 @@ it.each(['the limited account', 'a hand-picked account with room'] as const)(
 )
 
 it.each([
-  { case: 'closed on its own at a turn', waitsAt: 'turn', continueOn: false, action: 'close' },
-  { case: 'tab hidden at a turn', waitsAt: 'turn', continueOn: false, action: 'hide' },
-  {
-    case: 'failed reset then restart at a turn',
-    waitsAt: 'turn',
-    continueOn: false,
-    action: 'failed-reset'
-  },
-  { case: 'restarted then rewound', waitsAt: 'limit', continueOn: true, action: 'restart-rewind' },
-  { case: 'cleared by an older version', waitsAt: 'limit', continueOn: true, action: 'old-clear' }
-] as const)('an event $case swallows no later event', async ({ waitsAt, continueOn, action }) => {
+  ['closed on its own at a turn', 'turn', false, 'close'],
+  ['tab hidden at a turn', 'turn', false, 'hide'],
+  ['failed reset then restart at a turn', 'turn', false, 'failed-reset'],
+  ['restarted then rewound', 'limit', true, 'restart-rewind'],
+  ['cleared by an older version', 'limit', true, 'old-clear']
+] as const)('an event %s swallows no later event', async (_case, waitsAt, continueOn, action) => {
   const home = await eventBot(waitsAt, continueOn, action === 'restart-rewind' ? true : undefined)
   const first = await home.comment()
   if (action === 'close') {
@@ -401,28 +397,26 @@ it.each([
 })
 
 it.each([
-  { case: 'fresh chat', restart: false, stillLimited: false, continueOn: true },
-  { case: 'quit before the clear', restart: 'before', stillLimited: false, continueOn: true },
-  { case: 'quit before the first claim', restart: 'saved', stillLimited: false, continueOn: true },
-  { case: 'restart right after clear', restart: 'after', stillLimited: false, continueOn: true },
-  { case: 'still limited, auto-continue on', restart: false, stillLimited: true, continueOn: true },
-  {
-    case: 'still limited, auto-continue off',
-    restart: false,
-    stillLimited: true,
-    continueOn: false
-  }
+  ['fresh chat', false, false, true],
+  ['quit before the clear', 'before', false, true],
+  ['quit before the first claim', 'saved', false, true],
+  ['restart right after clear', 'after', false, true],
+  ['still limited, auto-continue on', false, true, true],
+  ['still limited, auto-continue off', false, true, false],
+  ['restart after reset with auto-continue off', 'reset', true, false]
 ] as const)(
-  'clearing while an event waits at a limit ($case)',
-  async ({ restart, stillLimited, continueOn }) => {
+  'clearing while an event waits at a limit (%s)',
+  async (_case, restart, stillLimited, continueOn) => {
     const home = await eventBot('limit', continueOn)
     const first = await home.comment()
     let second: AutomationRun | undefined
     let draftId: string | undefined
     const cardState = async (id: string) =>
       (await (await home.oldJournal()).queuedMessages.get(id))?.state
-    if (restart === 'before' || restart === 'saved') {
-      await home.limited!.queueAgent('agent mail', mailNotice())
+    if (restart === 'before' || restart === 'saved' || restart === 'reset') {
+      if (restart !== 'reset') {
+        await home.limited!.queueAgent('agent mail', mailNotice())
+      }
       second = await home.comment()
       draftId = hostTestOperationId()
       const { queuedMessages } = await home.oldJournal()
@@ -438,6 +432,7 @@ it.each([
         await home.show(OLD_HOME)
       }
     }
+    const third = restart === 'reset' ? await home.comment() : undefined
     if (restart === 'saved') {
       home.rig.host.queued.drain.dispose()
     }
@@ -478,27 +473,42 @@ it.each([
       expect(dispatches()).toHaveLength(second ? 3 : 1)
       return
     }
-    await home.finishTurn(OLD_HOME, sentId, 'fresh-limit', { resetsAt: NOW + 2 * 3_600_000 })
+    const reset = NOW + 7_200_000
+    await home.finishTurn(OLD_HOME, sentId, 'fresh-limit', { resetsAt: reset })
     if (!continueOn) {
       await eventually(() => expect(home.deliveries()).toHaveLength(1))
       expect(home.deliveries()[0]![0]).toMatchObject({
         run: { id: first.id },
         ended: { outcome: 'failure' }
       })
-      expect(await home.passTo(3_600_000 + 60_000)).toEqual([])
+    }
+    expect(await home.passTo(3_660_000, third ? 100 : 0, third ? reset : undefined)).toEqual([])
+    if (!continueOn && !third) {
       return
     }
-    expect(await home.passTo(3_600_000 + 60_000)).toEqual([])
-    expect(home.statusOf(first.id)).toBe('dispatched')
-    let offset = 2 * 3_600_000
+    if (continueOn) {
+      expect(home.statusOf(first.id)).toBe('dispatched')
+    }
+    let offset = reset - NOW
     await eventually(async () => {
-      await home.passTo((offset += 60_000))
+      await home.passTo((offset += 60_000), 0, third ? reset : undefined)
       const child = home.rig.host.collaboratorsForTests().sessions.get(OLD_HOME)?.child
       if (child?.phase === 'starting') {
         home.rig.proveOpen()
       }
       expect(dispatches()).toHaveLength(2)
     })
+    if (third) {
+      home.rig.host.queued.drain.dispose()
+      await home.finish(second!)
+      await home.restart()
+      await home.show(OLD_HOME)
+      await home.finish(third)
+      const runIds = eventCalls().map(([c]) => c.body.automationRun?.runId)
+      expect(runIds).toEqual([first.id, second!.id, third.id])
+      expect(await cardState(draftId!)).toBe('waiting')
+      return
+    }
     const contId = dispatches().at(-1)![0].clientMessageId
     const contSub = await (await home.rig.host.journalReads(OLD_HOME)).submission(contId)
     expect(contSub?.continuesTurnItemId).toBe(

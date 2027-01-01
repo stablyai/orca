@@ -126,7 +126,7 @@ function watchEventRun(
   const bot = makeTestBot({ id: 'bot-1', name: 'Ada', agent: 'codex', chatSessionId: SESSION })
   return watchAndDeliverBotRun({
     turns: watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host }),
-    send: { ...send },
+    send,
     results: {
       deliver: async ({ ended }) =>
         'outcome' in ended && ended.outcome === 'success'
@@ -223,9 +223,9 @@ it.each(['manual Continue', 'typed Continue'] as const)(
     const watched =
       kind === 'manual Continue'
         ? watchEventRun(host, 'run-1', firstSend)
-        : watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host }).next({
-            ...firstSend
-          })
+        : watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host }).next(
+            firstSend
+          )
     await queueAgent('ev-held', { ...EVENT_SEND, fence: fence() })
     const from = current.dispatch.mock.calls.length
     if (kind === 'manual Continue') {
@@ -271,7 +271,6 @@ it('reports a run that switched and then gave up as wait, while keeping manual',
   vi.spyOn(host, 'journalReads').mockResolvedValue({ ...reads, turnContinuation: async () => cont })
   const sw = vi.spyOn(host.usageLimitContinue, 'awaitLimitSwitch')
   const disp = vi.spyOn(host.usageLimitContinue, 'disposition')
-
   sw.mockResolvedValueOnce('held').mockResolvedValueOnce(null)
   disp.mockResolvedValueOnce('pending').mockResolvedValueOnce('ended')
   const switched = createLimitFollower(host, SESSION)
@@ -279,7 +278,6 @@ it('reports a run that switched and then gave up as wait, while keeping manual',
   expect(switched.followed).toBe('switch')
   await switched.after('t2', cont.clientMessageId)
   expect(switched.followed).toBe('wait')
-
   cont = saved!
   sw.mockResolvedValue(null)
   disp.mockResolvedValue('ended')
@@ -296,11 +294,9 @@ it('skips later schedule slots behind a limit across crashes, but not when close
   onTestFinished(() => setStructuredAgentSessionHost(null))
   const asks = await queueSlot(await journal(), 'run-slot-crash')
   expect(await asks()).toBe(true)
-
   waits.asleep = true
   expect(await asks()).toBe(false)
   waits.asleep = false
-
   for (const _crash of [1, 2]) {
     await current.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(current.host)
@@ -311,12 +307,10 @@ it('skips later schedule slots behind a limit across crashes, but not when close
     ])
     expect(await asks()).toBe(true)
   }
-
   await current.host.tabs.setSessionTabVisibility(SESSION, false)
   expect(await asks()).toBe(false)
   await current.host.tabs.setSessionTabVisibility(SESSION, true)
   expect(await asks()).toBe(true)
-
   await (await journal()).appendStopEvent({ reason: 'user-stop' }, fence())
   expect(await asks()).toBe(false)
 })
@@ -346,18 +340,10 @@ it('lets later schedule slots run behind a usage limit with neither reset nor en
 it.each(['manual Continue', 'reset'] as const)(
   'keeps automation runs held on a hand-picked account until %s',
   async (release) => {
-    const { current, fence, journal, pickB, pass } = await manualPickChat({
-      switchingOn: false,
-      continueOn: false
-    })
+    const chat = await manualPickChat({ switchingOn: false, continueOn: false })
+    const { current, fence, journal, pickB, pass, queueAgent } = chat
     const j = await journal()
-    const sendEvent = async (text: string) => {
-      const sent = await current.send(text, undefined, { ...EVENT_SEND, fence: fence() }).result
-      if (!sent.ok || !('queued' in sent.value)) {
-        throw new Error(`Expected ${text} to queue`)
-      }
-      return sent.value.queued.messageId
-    }
+    const sendEvent = (text: string) => queueAgent(text, { ...EVENT_SEND, fence: fence() })
     const draft = release === 'reset' ? hostTestOperationId() : null
     if (draft) {
       await j.queuedMessages.insert({
@@ -376,7 +362,6 @@ it.each(['manual Continue', 'reset'] as const)(
     const ev2 = await sendEvent('ev2')
     expect(await pass(30_000, reading(0, NOW + 30_000))).toEqual([])
     expect(current.dispatch.mock.calls.slice(from)).toEqual([])
-
     if (release === 'manual Continue') {
       await pressManualContinue(current, fence)
       await eventually(() => expect(current.dispatch.mock.calls.length).toBe(from + 1))
