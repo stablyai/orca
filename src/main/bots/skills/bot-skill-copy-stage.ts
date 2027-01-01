@@ -7,7 +7,9 @@ import { BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
 import { verifyRealAgentSkillsDir, type DirIdentity } from './bot-skill-copy-staging-guard'
 import {
+  exceedsFileLimits,
   finalizeTreeStat,
+  isSameRealDir,
   readSortedDirectoryNames,
   recordFileStat,
   sameSkillPath,
@@ -218,11 +220,7 @@ export async function copySkillTreeContained(args: {
         }
       } else if (entryStat.isFile()) {
         counters.fileCount += 1
-        if (
-          counters.fileCount > limits.maximumFiles ||
-          entryStat.size > BigInt(limits.maximumSingleFileBytes) ||
-          counters.totalBytes + Number(entryStat.size) > limits.maximumTotalBytes
-        ) {
+        if (exceedsFileLimits(entryStat, counters, limits)) {
           return 'limit'
         }
         const copied = await copyFileVerifiedStreaming({
@@ -262,12 +260,7 @@ export async function copySkillTreeContained(args: {
   }
   for (const dir of visitedDirs) {
     const after = await lstat(dir.path, { bigint: true }).catch(() => null)
-    if (
-      !after?.isDirectory() ||
-      after.isSymbolicLink() ||
-      after.dev !== dir.dev ||
-      after.ino !== dir.ino
-    ) {
+    if (!isSameRealDir(after, dir)) {
       return { status: 'failed' }
     }
   }

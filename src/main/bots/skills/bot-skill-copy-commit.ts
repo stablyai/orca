@@ -22,7 +22,7 @@ import {
   invalidateVerifiedTreeCache,
   type RecordedSkillTreeStat
 } from './bot-skill-copy-stat-cache'
-import { digestSkillTree, fingerprintSkillTree } from './bot-skill-copy-tree'
+import { digestSkillTree, fingerprintSkillTree, isSameRealDir } from './bot-skill-copy-tree'
 
 export type StagedManagedSkillCopy = {
   mode: 'missing' | 'replace-link' | 'replace-copy'
@@ -43,12 +43,7 @@ export type StagedManagedSkillCopy = {
 
 async function validateStagedBeforePublish(item: StagedManagedSkillCopy): Promise<boolean> {
   const dirStat = await lstat(item.staged, { bigint: true }).catch(() => null)
-  if (
-    !dirStat?.isDirectory() ||
-    dirStat.isSymbolicLink() ||
-    dirStat.dev !== item.stagedDirIdentity.dev ||
-    dirStat.ino !== item.stagedDirIdentity.ino
-  ) {
+  if (!isSameRealDir(dirStat, item.stagedDirIdentity)) {
     return false
   }
   if (item.destStat) {
