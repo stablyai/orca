@@ -47,6 +47,8 @@ function wordKey(text: string): string {
 type Spelling = { term: string; lead: string; trail: string }
 // keyEnds: the last letter of each key, as a char code.
 type Dictionary = { byKey: Map<string, Spelling>; longestKey: number; keyEnds: Set<number> }
+type Match = { end: number; spelling: Spelling; particles: string }
+type Range = { from: number; to: number }
 
 // Whether `particle` can be written onto `stem`; anything can follow a stem that ends in no Hangul syllable.
 function particleFits(stem: string, particle: string): boolean {
@@ -176,17 +178,27 @@ export function createDictationDictionary(
     keyEnds: new Set(keys.map((key) => key.charCodeAt(key.length - 1)))
   }
   return (text) => {
+    const resolved: Range[] = []
     if (unspacedAliases.size > 0) {
-      text = text.replace(unspacedAliasRe, (alias) => unspacedAliases.get(alias) ?? alias)
+      let growth = 0
+      text = text.replace(unspacedAliasRe, (alias, offset: number) => {
+        const term = unspacedAliases.get(alias) ?? alias
+        const from = offset + growth
+        resolved.push({ from, to: from + term.length })
+        growth += term.length - alias.length
+        return term
+      })
     }
-    return byKey.size > 0 ? replaceWordRuns(text, dictionary, nearMiss) : text
+    return byKey.size > 0 ? replaceWordRuns(text, resolved, dictionary, nearMiss) : text
   }
 }
 
 // At each word, the longest run of joined words whose key is a term's becomes that term, keeping Korean
 // particles written onto its last word; failing that, the word alone when it is a near miss of one.
+// `resolved` is where "heard as" entries already put their terms, in order.
 function replaceWordRuns(
   text: string,
+  resolved: readonly Range[],
   dictionary: Dictionary,
   nearMiss: NearMissMatcher<Spelling> | null
 ): string {
@@ -201,11 +213,30 @@ function replaceWordRuns(
   )
   const nearMisses = nearMiss?.(words.map((word) => word.key)) ?? null
   const { byKey, longestKey } = dictionary
+  const touchesNext = (i: number): boolean => words[i]?.to === words[i + 1]?.from
+  let nextResolved = 0
+  // A resolved term stays as it is. It can still be part of a longer term, but not one cut out of a run of letters.
+  const keepResolved = (start: number, found: Match): Match | null => {
+    const { from } = words[start]
+    const { to } = words[found.end]
+    const range = resolved[nextResolved]
+    if (!range || range.from >= to) {
+      return found
+    }
+    if (range.from <= from && to <= range.to) {
+      const spelling = { term: text.slice(from, to), lead: '', trail: '' }
+      return { end: found.end, spelling, particles: '' }
+    }
+    return touchesNext(start - 1) || touchesNext(found.end) ? null : found
+  }
   let out = ''
   let cursor = 0
   for (let start = 0; start < words.length;) {
+    while (resolved[nextResolved]?.to <= words[start].from) {
+      nextResolved++
+    }
     let key = ''
-    let match: { end: number; spelling: Spelling; particles: string } | null = null
+    let match: Match | null = null
     for (let end = start; end < words.length && end - start < MAX_WORDS_PER_TERM; end++) {
       if (end > start && !joinsNext[end - 1]) {
         break
@@ -214,11 +245,11 @@ function replaceWordRuns(
       key += words[end].key
       const found = key.length <= longestKey && byKey.get(key)
       if (found) {
-        match = { end, spelling: found, particles: '' }
+        match = keepResolved(start, { end, spelling: found, particles: '' }) ?? match
       } else {
         const beforeParticles = termBeforeParticles(dictionary, prefix, words[end].key)
         if (beforeParticles) {
-          match = { end, ...beforeParticles }
+          match = keepResolved(start, { end, ...beforeParticles }) ?? match
         }
       }
       if (key.length > longestKey) {
@@ -228,7 +259,7 @@ function replaceWordRuns(
     // Only a single word: in ordinary speech, words run together sound like terms ("is to" and "Istio").
     const nearMissOf = match ? undefined : nearMisses?.[start]
     if (nearMissOf) {
-      match = { end: start, spelling: nearMissOf, particles: '' }
+      match = keepResolved(start, { end: start, spelling: nearMissOf, particles: '' })
     }
     if (!match) {
       start++
