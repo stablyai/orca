@@ -81,7 +81,7 @@ export function UsageReadingSurface({
           <TooltipTrigger asChild>
             <SharedTrigger shared={shared} />
           </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={6} className="whitespace-pre-line">
+          <TooltipContent side="top" sideOffset={6} className="max-w-80 whitespace-pre-line">
             {/* Why a component: it mounts, and so formats, only while the tooltip is open. */}
             <ReadingText read={read} />
           </TooltipContent>

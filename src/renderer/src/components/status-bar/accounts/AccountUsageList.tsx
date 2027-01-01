@@ -22,11 +22,15 @@ import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-t
 import { FullSpentBarContext, UsageBar } from '../usage/usage-meter'
 import { formatPoolRosterLabel } from '../usage/usage-pool-label'
 import { getWindowSections } from '../usage/provider-usage-labels'
-import { ProviderUsageErrorMessage } from '../usage/provider-usage-error-message'
-import { getProviderUsageErrorMessage } from '#shared/agent-usage/status-copy/usage-error-copy'
+import {
+  getProviderUsageErrorMessage,
+  getProviderUsageStatusLabel,
+  isUsageWaitingForCli
+} from '#shared/agent-usage/status-copy/usage-error-copy'
 import { ProviderExtraUsageSection } from '../usage/provider-extra-usage-section'
 import { PrepaidBalanceDetails } from '../usage/PrepaidBalanceDetails'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
+import { AccountUsageUnavailable } from './AccountUsageGauge'
 
 const AccountListTime = createContext(0)
 const AccountExpiry = createContext(0)
@@ -158,6 +162,23 @@ export function LiveAccountUsage(props: LiveAccountUsageProps): React.JSX.Elemen
   return <AccountReading {...props} resetThrough={resetThrough} />
 }
 
+/** One line for a failed read, so it never outgrows the account's own row. */
+function AccountReadFailure({ limits }: { limits: ProviderRateLimits }): React.JSX.Element {
+  const t = useTranslate()
+  // Why: beside shown limits, a status such as "Usage unavailable" would contradict them.
+  const label =
+    hasUsageData(limits) && !isUsageWaitingForCli(limits)
+      ? t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed')
+      : getProviderUsageStatusLabel(limits, t)
+  const message = getProviderUsageErrorMessage(limits, t)
+  return (
+    <AccountUsageUnavailable
+      label={label}
+      reason={message === label ? (limits.error ?? message) : message}
+    />
+  )
+}
+
 const AccountReading = React.memo(function AccountReading({
   limits: reading,
   usageSignInHint,
@@ -179,6 +200,9 @@ const AccountReading = React.memo(function AccountReading({
   const pools = React.useMemo(() => createPoolGroupLabelIndex(buckets ?? []), [buckets])
   if (fetching && !hasUsageData(limits)) {
     return <InlineUsageSkeleton />
+  }
+  if (limits.status === 'error' && !hasUsageData(limits) && !usageSignInHint) {
+    return <AccountReadFailure limits={limits} />
   }
   if (
     !sections.some(({ window }) => window) ||
@@ -253,14 +277,7 @@ const AccountReading = React.memo(function AccountReading({
           usagePercentageDisplay={display}
         />
       ) : null}
-      {limits.error ? (
-        <ProviderUsageErrorMessage
-          label={undefined}
-          message={getProviderUsageErrorMessage(limits, t)}
-          stale
-          inverted={false}
-        />
-      ) : null}
+      {limits.error ? <AccountReadFailure limits={limits} /> : null}
       {limits.prepaidBalance ? (
         <PrepaidBalanceDetails
           balance={limits.prepaidBalance}
