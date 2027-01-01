@@ -11,7 +11,7 @@ Difference per runner = bun - mean of node and node2, 95 % t interval. Judged at
 - PASS = private working set wholly below -5 MB, and commit's mean difference not above the larger of 5 MB and the control's mean |node - node2|.
 - FAIL = private working set wholly above 0, or commit wholly above that limit. Anything else = NO CLEAR SAVING. All four states must pass.
 
-START Defender on 2 runners, off 2 runners, 8 rounds each, arms rotated. Before them one start of Node and one of Bun, not recorded, because the first start after an install is much slower. A round = new profile, warm-up (not used), 3 next starts, and one start after the file cache (and Defender's own memory of files) is emptied.
+START Defender on 2 runners, off 2 runners, 5 rounds each, arms rotated (8 before the trial showed 4.5 minutes per arm and round; changed before any counted start). Before them one start of Node and one of Bun, not recorded, because the first start after an install is much slower. A round = new profile, warm-up (not used), 3 next starts, and one start after the file cache (and Defender's own memory of files) is emptied.
 Value = app's first line of code to the first cmd.exe prompt; a PowerShell opened right after it is reported.
 (Changed before any counted start: it said PowerShell first, but on this runner that is PowerShell 7, which loads the CI image's own modules for up to 13 s.) Median per runner of the round's difference bun - mean of node and node2 (next start: mean of the three).
 SLOWER = that median is above the larger of 100 ms and 3 % of Node, on either runner. The control (node against node2) must stay inside the same limit on both runners, else UNANSWERED. Judged for new profile, next start and after a restart, Defender on and off apart.

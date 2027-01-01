@@ -46,7 +46,7 @@ const oneStart = async (o, arm, step, memo) => {
   return reads
 }
 const start = async () => {
-  const ARMS = ['node', 'bun', 'bunonce', 'node2'], N = TRIAL ? 1 : 8
+  const ARMS = ['node', 'bun', 'bunonce', 'node2'], N = TRIAL ? 1 : 5
   say('protection', protection())
   need(protection() === (DEFENDER ? 'True' : 'False'), 'Defender is not in the wanted state')
   for (const arm of ['node', 'bun']) {

@@ -1,11 +1,27 @@
 {
- "group": "quit-trial",
  "jobs": [
   {
    "cases": "start",
    "round": 1,
+   "defender": "on",
+   "tag": "start"
+  },
+  {
+   "cases": "start",
+   "round": 1,
    "defender": "off",
-   "trial": "1",
+   "tag": "start"
+  },
+  {
+   "cases": "start",
+   "round": 2,
+   "defender": "on",
+   "tag": "start"
+  },
+  {
+   "cases": "start",
+   "round": 2,
+   "defender": "off",
    "tag": "start"
   }
  ]
