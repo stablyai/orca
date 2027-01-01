@@ -2,6 +2,11 @@ import { join } from 'node:path'
 import { isRecord } from '#shared/validation/record'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import {
+  CONNECTOR_CLIENT_LIMITS,
+  CONNECTOR_PATHS,
+  type ConnectorTrigger
+} from '#shared/connectors/connector-cloud-contract'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import {
   pollClientHarness,
@@ -33,8 +38,9 @@ function start() {
     shareRolesFile: () => join(root, 'roles.json'),
     filesystem: { ...localBotHomeFilesystem }
   })
-  const connect = (withMarks = true) =>
+  const connect = (withMarks = true, triggers?: () => ConnectorTrigger[]) =>
     h.startClient(fakeSeam(), undefined, (machine) => {
+      machine.triggers = triggers ?? machine.triggers
       machine.bots = () => store.getBots().map(({ id, name }) => ({ ...FAKE_BOT, id, name }))
       machine.botMarks = withMarks
         ? {
@@ -102,6 +108,31 @@ describe('the mark of a bot that ever moved', () => {
     expect(botMarksSaid(store, 'ada')).toEqual({ marks: { [id]: 'm3' } })
   })
 
+  it('counts when a hello is filled up with rules', async () => {
+    const { bots, store, connect } = start()
+    const { id } = await bots.create({ name: 'Scout', agent: 'claude' })
+    store.parts.bots.saveBotOfferRow('botMark', id, { account: 'ada', mark: 'm'.repeat(30_000) })
+    h.fake.botMarks.set(id, 'm'.repeat(30_000))
+    const places = [`slack:T1:${'C'.repeat(11_000)}`]
+    const client = connect(true, () =>
+      Array.from({ length: CONNECTOR_CLIENT_LIMITS.maxHelloTriggers }, (_, n) => ({
+        id: `rule-${n}`,
+        automationId: 'auto',
+        botId: id,
+        source: 'slack' as const,
+        event: 'slack.message',
+        graceMinutes: 60,
+        places
+      }))
+    )
+    await settle(1_000)
+    client.stop()
+    const [hello] = h.fake.hellos
+    expect(hello).toMatchObject({ triggersTruncated: true, marks: { [id]: expect.any(String) } })
+    const size = Buffer.byteLength(JSON.stringify(hello))
+    expect(size).toBeLessThanOrEqual(CONNECTOR_CLIENT_LIMITS.maxRequestBytes)
+  })
+
   /** A bot with the mark `old` was deleted here, and Orca starts again beside `others` more bots. */
   async function deleted(others = 1) {
     const first = start()
@@ -147,6 +178,24 @@ describe('the mark of a bot that ever moved', () => {
     client.sayChanged()
     await settle(1_000)
     expect(said()[3]).toBeUndefined()
+    client.stop()
+  })
+
+  it('says what it knew of the bots as it began to send a long list', async () => {
+    h.fake.features = ['bots.pages']
+    const { bots, connect, other, store } = await deleted(21)
+    store.parts.bots.saveBotOfferRow('botMark', other, { account: 'ada', mark: 'its' })
+    h.fake.holdBefore.add(CONNECTOR_PATHS.botPages)
+    const client = connect()
+    await settle(1_000)
+    await bots.delete({ botId: other, deleteFolder: true })
+    h.fake.release(CONNECTOR_PATHS.botPages)
+    await settle(1_000)
+    // The list still has the bot.
+    const paged = h.fake.hellos.map(marksIn).find(({ marks }) => marks)
+    expect(paged).toMatchObject({ marks: { [other]: 'its' } })
+    expect(paged!.deleted).not.toHaveProperty(other)
+    expect(botMarksSaid(store, 'ada').deleted).toEqual({ [other]: 'its' })
     client.stop()
   })
 
