@@ -220,7 +220,9 @@ export class ConnectorReplyRecovery {
           console.warn('[connector] could not settle reply outbox rows', error)
         )
       } while (this.again.has(sessionId))
-    })().finally(() => this.settling.delete(sessionId))
+      // In the same step as the last check: a call after it starts a new pass.
+      this.settling.delete(sessionId)
+    })()
     this.settling.set(sessionId, pass)
     return pass
   }

@@ -252,9 +252,17 @@ function historyPage(
   const from = cursor ? request.fromSequence : undefined
   const where = `session_id=? AND epoch=? AND hidden=0${request.scope === 'own-agent' ? ' AND root=1' : ''}`
   const isHydrate = request.direction === 'hydrate'
+  const isInitialClientTail =
+    request.direction === 'tail' &&
+    request.reader?.form !== 'bounded' &&
+    request.scope !== 'own-agent' &&
+    request.rowReplay !== true &&
+    request.limit === AGENT_SESSION_INITIAL_HISTORY_LIMIT
   const limit = isHydrate ? AGENT_SESSION_INITIAL_HISTORY_LIMIT : resolveHistoryLimit(request.limit)
   const turnTarget =
-    isHydrate && request.reader?.form !== 'bounded' ? HYDRATE_HISTORY_TURN_TARGET : undefined
+    (isHydrate && request.reader?.form !== 'bounded') || isInitialClientTail
+      ? HYDRATE_HISTORY_TURN_TARGET
+      : undefined
   const sourceLimit = 2 * (turnTarget?.maxOwnRows ?? limit)
   const sourceWindow = (window: Parameters<typeof readJournalDomainSourceHeaders>[2]) =>
     readJournalDomainSourceHeaders(
