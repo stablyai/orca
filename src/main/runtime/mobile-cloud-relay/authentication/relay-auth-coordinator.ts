@@ -192,7 +192,10 @@ export class RelayAuthCoordinator {
         return
       }
       const nextIdentityKey = relayIdentity.relayIdentityKey(context.identity)
-      if (expectedIdentityKey && nextIdentityKey !== expectedIdentityKey) {
+      if (
+        expectedIdentityKey &&
+        !relayIdentity.sameRelayAccount(nextIdentityKey, expectedIdentityKey)
+      ) {
         this.retry.reset()
         this.unavailable = { reason: 'identity_changed' }
         this.publish('offline')

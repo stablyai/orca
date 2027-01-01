@@ -10,7 +10,7 @@ import type {
 import type { RelayHostCloseReason } from '../../../shared/remote-runtime/relay/relay-host-close-reason'
 import { isBackgroundRefreshSuspended } from '../../power/system-power-lifecycle'
 import { readRelayAuthContext } from './authentication/relay-auth-context'
-import { relayIdentityKey } from './authentication/relay-auth-identity'
+import { relayIdentityKey, sameRelayAccount } from './authentication/relay-auth-identity'
 import { RelayAuthCoordinator } from './authentication/relay-auth-coordinator'
 import { RelayUnavailableError } from './authentication/relay-readiness'
 import { RelaySessionBroker } from './session-lifecycle/relay-session-broker'
@@ -60,6 +60,14 @@ export class DesktopRelayService {
     }
     this.runtimeRpc = options.runtimeRpc
     this.revokeOutbox = options.runtimeRpc.getRelayRevokeOutbox()
+    const phones = options.runtimeRpc.getDeviceRegistry()
+    const shares = options.runtimeRpc.getBotShareDevices()
+    this.revokeOutbox.dropLeftovers((deviceId) => {
+      const gone = [phones, shares].every(
+        (all) => all?.lookupDeviceKey(deviceId).kind === 'unknown'
+      )
+      return phones?.getDevice(deviceId) ?? shares?.get(deviceId) ?? (gone ? null : 'unsure')
+    })
     this.demandLedger = new RelayDemandLedger({
       deviceRegistry: options.runtimeRpc.getDeviceRegistry()!,
       botShareDevices: () => options.runtimeRpc.getBotShareDevices()?.list() ?? [],
@@ -143,7 +151,7 @@ export class DesktopRelayService {
     if (
       broker instanceof RelaySessionBroker &&
       broker.hostId === item.relayHostId &&
-      broker.ownerIdentityKey === item.ownerIdentityKey
+      sameRelayAccount(broker.ownerIdentityKey, item.ownerIdentityKey)
     ) {
       void this.flushRevoke(broker, item)
     }

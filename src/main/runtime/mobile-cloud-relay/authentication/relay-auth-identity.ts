@@ -17,6 +17,15 @@ export function relayIdentityKey(identity: RelayIdentity): string {
   return `${identity.userId}\0${identity.profileId}\0${identity.organizationId}`
 }
 
+/** Whether two keys are one account and profile: Relay keeps devices by these, whatever team is active. */
+export function sameRelayAccount(a: string, b: string): boolean {
+  return relayAccountOf(a) === relayAccountOf(b)
+}
+
+function relayAccountOf(identityKey: string): string {
+  return identityKey.slice(0, identityKey.lastIndexOf('\0') + 1) || identityKey
+}
+
 // Only null proves session loss; transient reads throw and lost entitlement is not sign-out.
 export function authLossCloseReason(
   context: RelayAuthContext | null

@@ -6,6 +6,7 @@ import {
   isUnreadableError,
   writeSecureJsonFile
 } from '#shared/secure-storage/secure-file'
+import { sameRelayAccount } from '../authentication/relay-auth-identity'
 
 export type RelayDeviceBinding = {
   relayHostId: string
@@ -43,6 +44,8 @@ export class RelayRevokeOutbox {
   private items: RelayRevokeOutboxItem[]
   /** Unreadable disk state must never be treated as an empty outbox. */
   private outboxUnreadable = false
+  /** Sent only under the very team they were queued under: their device may still be paired here. */
+  private held = new Set<string>()
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, OUTBOX_FILENAME)
@@ -68,8 +71,35 @@ export class RelayRevokeOutbox {
 
   pendingFor(ownerIdentityKey: string, relayHostId: string): readonly RelayRevokeOutboxItem[] {
     return this.items.filter(
-      (item) => item.ownerIdentityKey === ownerIdentityKey && item.relayHostId === relayHostId
+      (item) =>
+        item.relayHostId === relayHostId &&
+        (item.ownerIdentityKey === ownerIdentityKey ||
+          (sameRelayAccount(item.ownerIdentityKey, ownerIdentityKey) && !this.held.has(item.reqId)))
     )
+  }
+
+  /** Older builds queued a device's removal when it renewed its access under another team. Relay removes
+   *  by device, so sending one would cut off a device that is still paired here. */
+  dropLeftovers(
+    /** Null once no device here has the id; `unsure` while the lists can't be read whole. */
+    find: (deviceId: string) => { relayBinding?: RelayDeviceBinding } | null | 'unsure'
+  ): void {
+    this.held.clear()
+    for (const item of this.items) {
+      const device = find(item.relayDeviceId)
+      if (device === 'unsure') {
+        this.held.add(item.reqId)
+        continue
+      }
+      const now = device?.relayBinding
+      if (
+        now?.relayHostId === item.relayHostId &&
+        now.ownerIdentityKey !== item.ownerIdentityKey &&
+        sameRelayAccount(now.ownerIdentityKey, item.ownerIdentityKey)
+      ) {
+        this.remove(item.reqId)
+      }
+    }
   }
 
   remove(reqId: string): void {
