@@ -22,9 +22,11 @@ import { useAutomationRunWording } from './automation-run-wording'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
 import { NativeChatAutomationRowFrame, ROW_NOTE } from './NativeChatAutomationRowFrame'
 
-// A page paints itself in the chat's canvas; here that is the opened row's own fill.
+// A page paints itself in the chat's canvas; here that is the opened row's own fill. The base is read one
+// element up, since a variable can't name itself, and --chat-pane is see-through over a theme image.
+const PAGE_BASE = '[--chat-page-base:var(--chat-canvas)]'
 const PAGE_ON_CARD =
-  '[--chat-canvas:color-mix(in_srgb,var(--foreground)_3.5%,var(--chat-pane))] dark:[--chat-canvas:color-mix(in_srgb,var(--foreground)_4.5%,var(--chat-pane))]'
+  '[--chat-canvas:color-mix(in_srgb,var(--foreground)_3.5%,var(--chat-page-base))] dark:[--chat-canvas:color-mix(in_srgb,var(--foreground)_4.5%,var(--chat-page-base))]'
 
 // The note carries no rules; past every schedule, so no schedule is worded.
 const NO_RULES = { dtstart: Number.MAX_SAFE_INTEGER, rrule: '' }
@@ -75,14 +77,16 @@ export function NativeChatAutomationResultRow({
       clampDetails={pages === undefined}
     >
       <>
-        <NativeChatMarkdown
-          content={pages ?? note.result}
-          visualMessageId={pages === undefined ? undefined : note.runId}
-          visualSessionId={note.sessionId}
-          variant="document"
-          renderCodeBlock={NativeChatCodeBlock}
-          className={cn('text-sm text-card-foreground', pages !== undefined && PAGE_ON_CARD)}
-        />
+        <div className={pages === undefined ? undefined : PAGE_BASE}>
+          <NativeChatMarkdown
+            content={pages ?? note.result}
+            visualMessageId={pages === undefined ? undefined : note.runId}
+            visualSessionId={note.sessionId}
+            variant="document"
+            renderCodeBlock={NativeChatCodeBlock}
+            className={cn('text-sm text-card-foreground', pages !== undefined && PAGE_ON_CARD)}
+          />
+        </div>
         {note.untold ? null : (
           <p className={`${ROW_NOTE} mt-2`}>
             {note.readWith !== undefined
