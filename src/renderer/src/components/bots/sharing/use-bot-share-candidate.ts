@@ -14,6 +14,10 @@ export type BotShareCandidateState = {
   /** The shown candidate was built from the picks on screen; false while a later pick builds, or
    *  after it failed, so Publish never sends a candidate for other picks. */
   committed: boolean
+  /** Publish has not sent the note on screen or a changed pick yet. */
+  hasUnpublishedEdits: () => boolean
+  /** Publish sent the note on screen and every pick, so the dialog holds no unpublished edits. */
+  markPublished: () => void
   building: boolean
   error: string | null
   /** Builds the candidate again with these picks; the shown one stays until the new one is ready.
@@ -59,6 +63,8 @@ export function useBotShareCandidate(
   // A rebuild carries the note on screen, so its candidate digests as that publish would.
   const noteRef = useRef(note)
   const noteEdited = useRef(kept?.note !== undefined)
+  // The note the dialog opened with, which an edit is measured against.
+  const baseNote = useRef('')
   const changedPicks = useRef<BotShareSelection>(kept?.picks ?? {})
   const ticks = useRef<BotShareTicks>(kept?.ticks ?? new Map())
   const [building, setBuilding] = useState(true)
@@ -104,6 +110,7 @@ export function useBotShareCandidate(
         const { last, candidate } = result.value
         picked = applyTicks(last.selection, ticks.current, candidate.available)
         setSelection(picked)
+        baseNote.current = last.setupNote
         if (!noteEdited.current) {
           setNote(last.setupNote)
         }
@@ -164,6 +171,11 @@ export function useBotShareCandidate(
     return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
   }
 
+  const committed =
+    built !== null &&
+    !building &&
+    !error &&
+    JSON.stringify(built.selection) === JSON.stringify(selection)
   return {
     candidate: built?.candidate ?? null,
     selection,
@@ -172,11 +184,15 @@ export function useBotShareCandidate(
       noteEdited.current = true
       setNote(next)
     },
-    committed:
-      built !== null &&
-      !building &&
-      !error &&
-      JSON.stringify(built.selection) === JSON.stringify(selection),
+    committed,
+    hasUnpublishedEdits: () => noteRef.current !== baseNote.current || ticks.current.size > 0,
+    markPublished: () => {
+      noteRef.current = note
+      baseNote.current = note
+      noteEdited.current = false
+      ticks.current = new Map()
+      changedPicks.current = {}
+    },
     building,
     error,
     select,
