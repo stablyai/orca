@@ -78,24 +78,21 @@ describe('Claude terminal limit delivery', () => {
     'respects the phone quiet period on %s',
     async (result) => {
       const followup = Promise.withResolvers<boolean>()
+      const selection = Promise.withResolvers<undefined>()
       const options =
         result === 'success'
           ? { followup: { deliver: () => followup.promise } }
-          : {
-              switchImpl: async () => {
-                if (result === 'error') {
-                  await new Promise((resolve) => setTimeout(resolve, 15_000))
-                  throw new Error('account selection failed')
-                }
-                return undefined
-              }
-            }
+          : { switchImpl: async () => (result === 'error' ? selection.promise : undefined) }
       await run(options, async (_trigger, _news, alerts) => {
         await vi.advanceTimersByTimeAsync(9_999)
         expect(alerts).toEqual([])
         await vi.advanceTimersByTimeAsync(1)
         expect(alerts).toEqual(result === 'refusal' ? [10_000] : [])
-        await vi.advanceTimersByTimeAsync(17_000)
+        await vi.advanceTimersByTimeAsync(5_000)
+        if (result === 'error') {
+          selection.reject(new Error('account selection failed'))
+        }
+        await vi.advanceTimersByTimeAsync(12_000)
         followup.resolve(true)
         await vi.advanceTimersByTimeAsync(0)
         expect(alerts).toEqual(result === 'success' ? [] : [result === 'error' ? 15_000 : 10_000])
