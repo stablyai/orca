@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { commandFirst, ghTarget, onlyAPersonMay, printsSignIn } from './gh-command'
+
+const mayOnlyPerson = (args: string[], stdin = '') =>
+  onlyAPersonMay(commandFirst(args), () => stdin)
+const REVIEWS = 'repos/acme/web/pulls/3/reviews'
+
+// The app's sign-in can approve and merge, so a spelling missed here is an approval nobody gave.
+describe('what only a person may do', () => {
+  it.each([
+    [['pr', 'merge', '3', '--squash']],
+    [['pr', '-R', 'acme/web', 'merge', '3']],
+    [['-R', 'acme/web', 'pr', 'merge', '3']],
+    [['--repo=acme/web', 'pr', 'review', '3', '--approve']],
+    [['pr', 'review', '3', '--approve']],
+    [['pr', 'review', '-ab', 'ok']],
+    [['api', '-X', 'PUT', 'repos/acme/web/pulls/3/merge']],
+    [['api', '--method=put', '/repos/acme/web/pulls/3/merge']],
+    [['api', REVIEWS, '-f', 'event=APPROVE']],
+    [['api', REVIEWS, '-if', 'event=APPROVE']],
+    [['api', `${REVIEWS}/9/events`, '-fevent=approve']],
+    [['api', 'graphql', '-f', 'query=mutation { enablePullRequestAutoMerge(input: {}) { x } }']],
+    [
+      [
+        'api',
+        'graphql',
+        '-f',
+        'query=mutation($e: E!) { submitPullRequestReview(input: {event: $e}) { x } }',
+        '-f',
+        'e=APPROVE'
+      ]
+    ],
+    [['api', REVIEWS, '--input', '/no/such/file']]
+  ])('refuses gh %j', (args) => {
+    expect(mayOnlyPerson(args)).toBe(true)
+  })
+
+  it('reads a body from stdin', () => {
+    const args = ['api', REVIEWS, '--input', '-']
+    expect(mayOnlyPerson(args, '{"event": "APPROVE"}')).toBe(true)
+    expect(mayOnlyPerson(args, '{"event": "COMMENT", "body": "I approve"}')).toBe(false)
+  })
+
+  it.each([
+    [['pr', 'review', '3', '--comment', '-b', 'I approve of this']],
+    [['pr', 'create', '--title', 'merge']],
+    [['api', 'repos/acme/web/pulls/3/merge']],
+    [['api', REVIEWS, '-f', 'event=COMMENT', '-f', 'body=do not approve']]
+  ])('lets gh %j through', (args) => {
+    expect(mayOnlyPerson(args)).toBe(false)
+  })
+})
+
+it('never prints the sign-in', () => {
+  expect(printsSignIn(['auth', 'token'])).toBe(true)
+  expect(printsSignIn(['auth', 'status', '-t'])).toBe(true)
+  expect(printsSignIn(['auth', 'status'])).toBe(false)
+})
+
+// A wrong repository here is a sign-in for a repository the command never named.
+it('takes the repository the command names, never one from its text', () => {
+  const at = (args: string[]) => ghTarget(args, {}, 'git@github.com:acme/web.git')
+  const repository = (name: string) => ({ kind: 'repository', repository: name })
+  expect(at(['pr', 'create', '--body', 'https://github.com/x/y/pull/3'])).toEqual(
+    repository('acme/web')
+  )
+  expect(at(['pr', 'view', 'https://github.com/acme/api/pull/3'])).toEqual(repository('acme/api'))
+  expect(at(['pr', 'list', '-R', 'acme/docs'])).toEqual(repository('acme/docs'))
+  expect(at(['api', 'repos/{owner}/{repo}/pulls'])).toEqual(repository('acme/web'))
+  expect(at(['issue', 'close', '3', '-c', 'https://github.com/x/y/pull/9'])).toEqual(
+    repository('acme/web')
+  )
+  expect(at(['api', 'https://api.github.com/repos/acme/api/pulls'])).toEqual(repository('acme/api'))
+  expect(at(['api', 'repos/:owner/:repo/pulls'])).toEqual(repository('acme/web'))
+  for (const remote of ['https://me@github.com/a/b.git', 'ssh://git@ssh.github.com:443/a/b.git']) {
+    expect(ghTarget(['pr', 'list'], {}, remote)).toEqual(repository('a/b'))
+  }
+  expect(ghTarget(['pr', 'list'], {}, 'https://gitlab.com/a/b')).toEqual({
+    kind: 'elsewhere'
+  })
+  expect(at(['pr', 'list', '-R', 'ghe.example.com/a/b'])).toEqual({ kind: 'elsewhere' })
+})
