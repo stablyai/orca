@@ -29,8 +29,12 @@ import {
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
+import { usePluginUsage } from '../usage/use-plugin-usage'
 import { useUsageMachine } from '../usage/use-usage-host-options'
-import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
+import {
+  isLocalUsageMachine,
+  usageAreaSurface
+} from '../../../../../shared/agent-usage/display/usage-machine'
 import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -44,6 +48,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const ownerUsage = useOwnerUsageRateLimits(localRateLimits, usageMachine.pickedHostId)
   const { rateLimits, remoteOwner, refreshRemote } = ownerUsage
   const remoteOwned = remoteOwner !== null
+  const pluginUsage = usePluginUsage(isLocalUsageMachine(usageMachine.pickedHostId, remoteOwned))
   const settings = useAppStoreKey('settings')
   const refreshRateLimits = appStoreActions.refreshRateLimits
   const refreshProviderUsage = appStoreActions.refreshProviderUsage
@@ -185,8 +190,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: isUsageEmptyState(rateLimits, usageSettings),
-    hasMeters: hasVisibleUsageMeters,
+    empty: pluginUsage.length === 0 && isUsageEmptyState(rateLimits, usageSettings),
+    hasMeters: hasVisibleUsageMeters || pluginUsage.length > 0,
     menuOpen: usageMenuOpen,
     loading: usageLoading
   })
@@ -285,6 +290,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     menuPoint,
     ownerUsage,
     pendingUsageProviders,
+    pluginUsage,
     petEnabled,
     recordFeatureInteraction,
     remoteOwner,

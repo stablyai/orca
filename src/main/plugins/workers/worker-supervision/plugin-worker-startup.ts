@@ -54,6 +54,7 @@ export type StartedPluginWorker = {
   generation: number
   handle: PluginWorkerHandle
   lease: PluginWorkerSlotLease
+  endLifetime(): void
   completeStart(): { exited: boolean; code: number | null }
 }
 
@@ -64,7 +65,12 @@ export async function startPluginWorkerAttempt(options: {
   slots: PluginWorkerSlotPool
   entryPath: string
   factory?: PluginWorkerFactory
-  executeHostCall: PluginWorkerHostCallExecutor
+  executeHostCall: (
+    method: string,
+    params: unknown,
+    signal: AbortSignal | undefined,
+    lifetime: AbortSignal
+  ) => ReturnType<PluginWorkerHostCallExecutor>
   onPanelPost?: (post: PluginWorkerPanelPost) => void
   log: PluginWorkerLogSink
   assertActive: () => void
@@ -75,6 +81,8 @@ export async function startPluginWorkerAttempt(options: {
 }): Promise<StartedPluginWorker> {
   const lease = await options.slots.acquire(options.signal)
   let handle: PluginWorkerHandle | null = null
+  const lifetime = new AbortController()
+  const workerSignal = AbortSignal.any([lifetime.signal, options.signal])
   let retained = false
   try {
     options.assertActive()
@@ -91,7 +99,8 @@ export async function startPluginWorkerAttempt(options: {
       grantedCapabilities: options.spec.grantedCapabilities,
       allowProposed: options.spec.allowProposed === true,
       holdsConnection: options.spec.holdsConnection === true,
-      executeHostCall: options.executeHostCall,
+      executeHostCall: (method, params, signal) =>
+        options.executeHostCall(method, params, signal, workerSignal),
       onPanelPost: options.onPanelPost,
       log: options.log,
       signal: options.signal
@@ -106,12 +115,14 @@ export async function startPluginWorkerAttempt(options: {
       generation: options.generation,
       handle,
       lease,
+      endLifetime: () => lifetime.abort(),
       completeStart: () => {
         startCompleted = true
         return { exited: earlyExit, code: earlyExitCode }
       }
     }
     handle.onExit((code) => {
+      lifetime.abort()
       if (!startCompleted) {
         earlyExit = true
         earlyExitCode = code
@@ -122,6 +133,7 @@ export async function startPluginWorkerAttempt(options: {
     retained = true
     return worker
   } catch (error) {
+    lifetime.abort()
     if (handle) {
       await options.close(handle)
     }

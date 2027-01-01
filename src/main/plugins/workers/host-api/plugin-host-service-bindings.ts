@@ -62,6 +62,7 @@ export function bindPluginHostServices(input: {
   /** The calling plugin's `contributes.settings`: defaults and value checks. */
   declaredSettings?: readonly PluginSettingContribution[]
   statusBar?: PluginStatusBarState | null
+  publishUsage?: PluginHostServices['publishUsage']
   appearance?: PluginAppearanceService | null
   editorTypography?: PluginEditorTypographySource | null
   /** Ids of the calling plugin's `contributes.statusBarItems`, and its install's revision. */
@@ -76,6 +77,7 @@ export function bindPluginHostServices(input: {
     desktop: input.desktop ?? null,
     confirm: input.desktop?.confirm ?? null,
     panels: input.panels ?? null,
+    publishUsage: input.publishUsage,
     statusBar: input.statusBar
       ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
       : null,

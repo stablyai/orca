@@ -1,3 +1,4 @@
+import { PLUGIN_USAGE_CHANGED_CHANNEL } from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import type { PluginService } from '../../plugins/plugin-service'
 import { pluginStatusBarRevision } from '../../plugins/status-bar/plugin-status-bar-state'
@@ -9,7 +10,14 @@ export function registerPluginStatusBarHandlers(
   pluginService: PluginService,
   ipc: IpcHandleRegistrar
 ): void {
-  const { statusBar } = pluginService.options
+  const { statusBar, usage } = pluginService.options
+  ipc.handle('plugins:usageState', () => usage?.snapshot() ?? [])
+  if (usage) {
+    pluginService.onChanged(() =>
+      usage.prune((key) => pluginService.findApprovedPlugin(key, true) !== null)
+    )
+    usage.onChanged((readings) => broadcastToAllWindows(PLUGIN_USAGE_CHANGED_CHANNEL, readings))
+  }
   ipc.handle('plugins:statusBarState', () => statusBar?.snapshot() ?? {})
   if (!statusBar) {
     return

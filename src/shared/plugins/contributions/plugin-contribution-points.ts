@@ -1,4 +1,10 @@
+import {
+  PLUGIN_USAGE_PROVIDER_LIMIT,
+  PLUGIN_USAGE_PROVIDERS_SINCE,
+  pluginUsageProviderContributionSchema
+} from './plugin-usage-provider-contribution'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { PluginCatalogType } from '../catalog/plugin-catalog-types'
 import {
   PLUGIN_CHAT_APP_LIMIT,
@@ -84,6 +90,7 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'newFiles',
   'settings',
   'statusBarItems',
+  'usageProviders',
   'mcpServers',
   'chatApps'
 ] as const
@@ -251,6 +258,19 @@ export const pluginContributesFields = {
     'Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled.',
     PLUGIN_STATUS_BAR_SINCE
   ),
+  usageProviders: lazyZodSchema(() =>
+    z
+      .array(pluginUsageProviderContributionSchema)
+      .min(1)
+      .max(PLUGIN_USAGE_PROVIDER_LIMIT)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'Local desktop usage rows published by the worker.',
+          PLUGIN_USAGE_PROVIDERS_SINCE
+        )
+      )
+  ),
   mcpServers: contributionList(
     pluginMcpServerContributionSchema,
     PLUGIN_MCP_SERVER_LIMIT,
@@ -326,6 +346,7 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   // Why sandboxed-ui: only code reads a setting, and panels are the least code there is.
   settings: { execution: 'sandboxed-ui', catalogType: null, bindsContent: false },
   // Why declarative: a static item only names its own command; updating it needs a worker.
+  usageProviders: { execution: 'trusted-worker', catalogType: null, bindsContent: false },
   statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false },
   // Why bound: a command server runs on the host for every agent session, so approval names it.
   mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true },

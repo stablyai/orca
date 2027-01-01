@@ -44,7 +44,8 @@ export type PluginWorkerManagerOptions = {
     pluginKey: string,
     method: string,
     params: unknown,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    workerLifetime?: AbortSignal
   ) => ReturnType<PluginWorkerHostCallExecutor>
   onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
@@ -192,8 +193,8 @@ export class PluginWorkerManager {
           slots: this.slots.for(spec, log),
           entryPath: this.options.entryPath,
           factory: this.options.workerFactory,
-          executeHostCall: (method, params, callSignal) =>
-            this.options.executeHostCall(spec.pluginKey, method, params, callSignal),
+          executeHostCall: (method, params, callSignal, lifetime) =>
+            this.options.executeHostCall(spec.pluginKey, method, params, callSignal, lifetime),
           onPanelPost: (post) => this.options.onPanelPost?.(spec.pluginKey, post),
           log,
           assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
@@ -288,6 +289,7 @@ export class PluginWorkerManager {
     activation?.controller.abort()
     const record = this.workers.get(pluginKey)
     if (record) {
+      record.endLifetime()
       this.workers.delete(pluginKey)
     }
     this.supervisor.reset(pluginKey)
@@ -324,6 +326,7 @@ export class PluginWorkerManager {
       this.nextGeneration(pluginKey)
       this.known.delete(pluginKey)
       this.workers.delete(pluginKey)
+      record.endLifetime()
       this.supervisor.markExited(pluginKey, { crashed: false })
       this.options.log(pluginKey)('info', 'worker reaped after idle period')
       this.options.onWorkerStateChange(pluginKey)
@@ -362,6 +365,7 @@ export class PluginWorkerManager {
       ),
       ...activations.map((activation) => activation.task.catch(() => undefined)),
       ...workers.map(async (record) => {
+        record.endLifetime()
         await record.handle.dispose(closeWithinMs).catch(() => undefined)
         record.lease.release()
       })

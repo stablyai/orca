@@ -19,6 +19,7 @@ function fastPathResultWhenPluginRuntimeUnloaded(
   channel: string
 ): { hit: true; value: unknown } | { hit: false } {
   switch (channel) {
+    case 'plugins:usageState':
     case 'plugins:listLanguagePacks':
     case 'plugins:listThemes':
     case 'plugins:listTerminalThemes':

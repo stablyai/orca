@@ -53,6 +53,7 @@ function useInstalledPluginContributionSource(
       vmRecipes: plugin.vmRecipes?.map((recipe) => recipe.name) ?? [],
       newFiles: plugin.newFiles ?? [],
       statusBarItems: statusBarItemTitles(plugin.statusBarItems),
+      usageProviders: plugin.usageProviders?.map(({ title }) => title) ?? [],
       mcpServers: plugin.mcpServers ?? [],
       chatApps: plugin.chatApps?.map((chatApp) => chatApp.name) ?? []
     }

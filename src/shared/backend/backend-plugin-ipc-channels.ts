@@ -16,6 +16,7 @@ export const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:openPanelPush',
   'plugins:closePanelPush',
   'plugins:statusBarState',
+  'plugins:usageState',
   'plugins:editorSaveHook',
   'plugins:getSettings',
   'plugins:setSetting',
@@ -62,7 +63,8 @@ export const BACKEND_PLUGIN_HOST_SEND_CHANNELS = [
   'plugins:installCountsChanged',
   'plugins:autoUpdateChanged',
   'plugins:panelPush',
-  'plugins:statusBarChanged'
+  'plugins:statusBarChanged',
+  'plugins:usageChanged'
 ] as const
 
 export const BACKEND_PLUGIN_WRITES = [

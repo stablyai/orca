@@ -3027,6 +3027,7 @@
     "sourceControl.discard.unstagedFilesIncludingUntrackedDescription",
     "sourceControl.discard.unstagedSelectionIncludingUntrackedDescription",
     "startupFailure.finishFailed",
+    "statusBar.usage.pluginProviders",
     "terminal.close.queuedTitle",
     "terminal.close.stopAll",
     "terminal.codexSharedServerBanner.alsoStop",

@@ -120,13 +120,14 @@ export class PluginService {
       entryPath: options.hostEntryPath ?? '',
       maxActive: options.maxActiveWorkers,
       idleReapMs: options.idleReapMs,
+      desktopUsage: !!options.usage,
       workerFactory: options.workerFactory,
       contentVerifier: this.contentVerifier,
       capabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
       isCurrentApproved: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey)),
       isApprovalKept: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey, true)),
-      executeHostCall: (pluginKey, method, params, signal) =>
-        this.executeHostCall(pluginKey, method, params, 'worker', signal ? { signal } : undefined),
+      executeHostCall: (pluginKey, method, params, signal, workerLifetime) =>
+        this.executeHostCall(pluginKey, method, params, 'worker', { signal, workerLifetime }),
       onPanelPost: (pluginKey, post) => this.panelBridge.onWorkerPost(pluginKey, post),
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
       onStateChanged: () => this.notifyChanged(false)
@@ -214,7 +215,11 @@ export class PluginService {
     await this.reconciled.reconcile(next, (plugin) =>
       isPluginApproved(enabled, plugin, consentLists)
     )
-    const nextSpecs = collectApprovedWorkerSpecs(next, (plugin) => this.isRuntimeApproved(plugin))
+    const nextSpecs = collectApprovedWorkerSpecs(
+      next,
+      (plugin) => this.isRuntimeApproved(plugin),
+      !!this.options.usage
+    )
     // Notify before slow shutdown so feature-off unmounts panels immediately.
     this.notifyChanged(true)
     await this.workerController.reconcile(nextSpecs, (key) => this.findValidPlugin(key))
@@ -360,7 +365,7 @@ export class PluginService {
   async restartPlugin(pluginKey: string): Promise<void> {
     await this.deactivatePlugin(pluginKey)
     const plugin = this.findApprovedPlugin(pluginKey)
-    if (plugin && pluginNeedsResidentWorker(plugin.manifest)) {
+    if (plugin && pluginNeedsResidentWorker(plugin.manifest, !!this.options.usage)) {
       // Why not awaited: a worker that never becomes ready would hold the restart; ensure records its error.
       void this.workerController.ensure(plugin).catch(() => undefined)
     }
@@ -375,8 +380,10 @@ export class PluginService {
       this.installed.discovered,
       (plugin) => this.activationState(plugin) === 'approved'
     )
-    const nextSpecs = collectApprovedWorkerSpecs(this.installed.discovered, (plugin) =>
-      this.isRuntimeApproved(plugin)
+    const nextSpecs = collectApprovedWorkerSpecs(
+      this.installed.discovered,
+      (plugin) => this.isRuntimeApproved(plugin),
+      !!this.options.usage
     )
     await this.workerController.reconcile(nextSpecs)
     this.notifyChanged(true)

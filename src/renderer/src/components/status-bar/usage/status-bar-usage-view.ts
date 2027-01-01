@@ -11,6 +11,7 @@ export type StatusBarUsageView = Pick<
   | 'isEmptyUsageState'
   | 'isRefreshing'
   | 'pendingUsageProviders'
+  | 'pluginUsage'
   | 'remoteOwner'
   | 'rosterProviders'
   | 'showEmptyUsageCta'

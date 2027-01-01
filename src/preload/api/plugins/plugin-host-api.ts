@@ -1,3 +1,4 @@
+import type { PluginUsageReading } from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
 import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { EditorSaveHookDecision } from '../../../shared/plugins/events/plugin-editor-save-hook'
@@ -282,6 +283,8 @@ export type PluginsApi = {
   onAutoUpdateChanged: (callback: (event: PluginAutoUpdateEvent) => void) => () => void
   /** What workers set with `statusBar.update`. Desktop only; older hosts reject. */
   statusBarState?: () => Promise<PluginStatusBarOverrides>
+  usageState?: () => Promise<PluginUsageReading[]>
+  onUsageChanged?: (callback: (readings: PluginUsageReading[]) => void) => () => void
   /** Runs plugins' `editor.save.before` on a buffer about to be saved. Older hosts lack it. */
   editorSaveHook?: (event: {
     workspaceId: string | null

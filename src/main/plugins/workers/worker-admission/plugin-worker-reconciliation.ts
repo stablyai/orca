@@ -19,7 +19,8 @@ export function isApprovedWorkerSpec(
 
 export function collectApprovedWorkerSpecs(
   plugins: readonly DiscoveredPlugin[],
-  isApproved: (plugin: ValidDiscoveredPlugin) => boolean
+  isApproved: (plugin: ValidDiscoveredPlugin) => boolean,
+  desktopUsage = false
 ): ReadonlyMap<string, PluginWorkerSpawnSpec> {
   const specs = new Map<string, PluginWorkerSpawnSpec>()
   for (const plugin of plugins) {
@@ -28,7 +29,11 @@ export function collectApprovedWorkerSpecs(
     }
     specs.set(
       plugin.pluginKey,
-      buildPluginWorkerSpawnSpec(plugin, capabilityKinds(plugin.manifest.capabilities))
+      buildPluginWorkerSpawnSpec(
+        plugin,
+        capabilityKinds(plugin.manifest.capabilities),
+        desktopUsage
+      )
     )
   }
   return specs

@@ -247,12 +247,14 @@ export function UsageRosterPanel({
   actionsAvailable = true,
   machine,
   loading = NOT_LOADING,
+  supplementalRows,
   renderRow
 }: {
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
   machine?: UsageMachineView
   loading?: UsageRosterLoading
+  supplementalRows?: React.ReactNode
   statusBarUsageMode: StatusBarUsageMode
   isRefreshing: boolean
   onRefresh: () => void
@@ -430,9 +432,10 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         })}
+        {supplementalRows}
         <UsageRosterRest
           isLoading={loading.isLoading}
-          isEmpty={sorted.length === 0}
+          isEmpty={sorted.length === 0 && !supplementalRows}
           rows={waitingRows}
           mode={statusBarUsageMode}
         />
