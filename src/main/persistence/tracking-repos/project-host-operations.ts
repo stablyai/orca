@@ -36,7 +36,7 @@ import {
 import { repoGitUsernameCacheKey } from './repo-hydration'
 
 export type ProjectHostMutationOperations = {
-  state: PersistedState
+  runtime: { readonly state: PersistedState }
   gitUsernameCache: Map<string, string>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   hydrateRepo: (repo: Repo) => Repo
@@ -130,7 +130,7 @@ export class ProjectHostPersistenceOperations {
   }
 
   private get state(): PersistedState {
-    return this.operations.state
+    return this.operations.runtime.state
   }
 
   private get gitUsernameCache(): Map<string, string> {

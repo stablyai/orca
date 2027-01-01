@@ -169,6 +169,7 @@ function Request({
   if (prompt.body.kind === 'approval') {
     return (
       <NativeChatApprovalCard
+        key={`${prompt.itemId}:${prompt.revision}`}
         approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
         onChoose={(optionId) => void hold.respond(prompt, { kind: 'option', optionId })}
         isSubmitting={hold.holds(prompt)}
