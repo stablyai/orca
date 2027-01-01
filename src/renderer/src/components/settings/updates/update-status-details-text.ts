@@ -43,7 +43,7 @@ export function detailsText(
               )
         return `${guidance.summary} ${line}`
       }
-      return `${guidance.summary} ${guidance.explainer}`
+      return [guidance.summary, guidance.explainer].filter(Boolean).join(' ')
     }
     case 'unsupported-system':
       return status.state === 'not-available' && status.unsupportedSystemUpdate
