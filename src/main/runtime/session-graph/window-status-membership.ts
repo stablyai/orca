@@ -76,37 +76,37 @@ function collectWindowGraphWorktrees(
   return worktrees
 }
 
-export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
+type CollectedStatusMembers = {
   members: Map<string, RendererStatusMember>
+  /** Workspaces whose collected members replace the ones the window's replica holds. */
   reconciled: Set<string>
-} {
-  const {
-    pool,
-    windowId,
-    isAuthoritative,
-    graph,
-    rawBindings,
-    changedMobileWorktrees,
-    fromMap,
-    mainWrites
-  } = host
-  const scopedWorktrees = isAuthoritative
-    ? null
-    : collectWindowGraphWorktrees(graph, host.getLeafWorktreeId)
-  const members = new Map<string, RendererStatusMember>()
-  const reconciled = new Set<string>()
-  const retained = new Set<string>()
-  for (const worktreeId of changedMobileWorktrees) {
+  /** Changed workspaces no step has answered for yet; they keep the members the replica holds. */
+  retained: Set<string>
+}
+
+function retainChangedWorktrees(
+  host: WindowStatusMembershipHost,
+  scopedWorktrees: ReadonlySet<string> | null,
+  { reconciled, retained }: CollectedStatusMembers
+): void {
+  for (const worktreeId of host.changedMobileWorktrees) {
     if (
       !scopedWorktrees ||
       scopedWorktrees.has(worktreeId) ||
-      pool.hasWorktree(windowId, worktreeId)
+      host.pool.hasWorktree(host.windowId, worktreeId)
     ) {
       reconciled.add(worktreeId)
       retained.add(worktreeId)
     }
   }
-  for (const snapshot of graph.mobileSessionTabs ?? []) {
+}
+
+/** Members from the rows the window itself published, where main accepted exactly that version. */
+function collectPublishedMembers(
+  host: WindowStatusMembershipHost,
+  { members, reconciled, retained }: CollectedStatusMembers
+): void {
+  for (const snapshot of host.graph.mobileSessionTabs ?? []) {
     if (!reconciled.has(snapshot.worktree)) {
       continue
     }
@@ -135,66 +135,66 @@ export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
         paneKey,
         leafId: tab.leafId,
         worktreeId: snapshot.worktree,
-        rendererPtyId: boundRendererPtyId(rawBindings, paneKey, tab.ptyId ?? null),
+        rendererPtyId: boundRendererPtyId(host.rawBindings, paneKey, tab.ptyId ?? null),
         statusSuppressionTitle: tab.statusSuppressionTitle ?? ''
       })
     }
   }
-  if (!scopedWorktrees && host.mainRowCollector && host.mainRowContext) {
-    host.mainRowCollector.collect(
-      host.mainRowContext,
-      members,
-      reconciled,
-      retained,
-      rawBindings,
-      changedMobileWorktrees,
-      host.boundWorktrees
-    )
-  } else {
-    const boundTabIds = new Set(
-      [...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? [])
-    )
-    // Secondary windows send only changed snapshots/views, so background workspaces they own
-    // keep their fromMap membership until the window itself drops; also refresh any changed ones.
-    if (scopedWorktrees) {
-      for (const worktreeId of changedMobileWorktrees) {
-        if (fromMap.has(worktreeId)) {
-          scopedWorktrees.add(worktreeId)
-        }
-      }
-    }
-    const candidateWorktrees = scopedWorktrees ?? host.allStoredWorktreeIds()
-    for (const worktreeId of candidateWorktrees) {
-      const stored = host.getStoredSnapshot(worktreeId)
-      if (!stored || !mainWrites(worktreeId)) {
-        continue
-      }
-      const changed =
-        changedMobileWorktrees.has(worktreeId) ||
-        fromMap.get(worktreeId) !== stored ||
-        stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId))
-      if (!changed) {
-        continue
-      }
-      fromMap.set(worktreeId, stored)
-      reconciled.add(worktreeId)
-      retained.delete(worktreeId)
-      for (const tab of stored.tabs) {
-        if (tab.type !== 'terminal') {
-          continue
-        }
-        const paneKey = terminalTabStatusPaneKey(worktreeId, tab)
-        if (paneKey === null) {
-          continue
-        }
-        const paneTitle = host.getLeafPaneTitle(tab.parentTabId, tab.leafId)
-        members.set(
-          paneKey,
-          storedTabStatusMember(paneKey, worktreeId, tab, paneTitle, rawBindings)
-        )
+}
+
+/** Members from main's own rows, for a window the main-row collector does not serve. */
+function collectMainWrittenMembers(
+  host: WindowStatusMembershipHost,
+  scopedWorktrees: Set<string> | null,
+  { members, reconciled, retained }: CollectedStatusMembers
+): void {
+  const { rawBindings, changedMobileWorktrees, fromMap } = host
+  const boundTabIds = new Set(
+    [...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? [])
+  )
+  // Secondary windows send only changed snapshots/views, so background workspaces they own
+  // keep their fromMap membership until the window itself drops; also refresh any changed ones.
+  if (scopedWorktrees) {
+    for (const worktreeId of changedMobileWorktrees) {
+      if (fromMap.has(worktreeId)) {
+        scopedWorktrees.add(worktreeId)
       }
     }
   }
+  for (const worktreeId of scopedWorktrees ?? host.allStoredWorktreeIds()) {
+    const stored = host.getStoredSnapshot(worktreeId)
+    if (!stored || !host.mainWrites(worktreeId)) {
+      continue
+    }
+    const changed =
+      changedMobileWorktrees.has(worktreeId) ||
+      fromMap.get(worktreeId) !== stored ||
+      stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId))
+    if (!changed) {
+      continue
+    }
+    fromMap.set(worktreeId, stored)
+    reconciled.add(worktreeId)
+    retained.delete(worktreeId)
+    for (const tab of stored.tabs) {
+      if (tab.type !== 'terminal') {
+        continue
+      }
+      const paneKey = terminalTabStatusPaneKey(worktreeId, tab)
+      if (paneKey === null) {
+        continue
+      }
+      const paneTitle = host.getLeafPaneTitle(tab.parentTabId, tab.leafId)
+      members.set(paneKey, storedTabStatusMember(paneKey, worktreeId, tab, paneTitle, rawBindings))
+    }
+  }
+}
+
+/** Members the replica already holds, for the changed workspaces' panes that main's rows still list. */
+function keepRetainedMembers(
+  host: WindowStatusMembershipHost,
+  { members, retained }: CollectedStatusMembers
+): void {
   for (const worktreeId of retained) {
     const stored = host.getStoredSnapshot(worktreeId)
     const storedKeys = new Set<string>(
@@ -206,14 +206,45 @@ export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
           : []
       )
     )
-    for (const member of pool.membersForWorktree(windowId, worktreeId)) {
+    for (const member of host.pool.membersForWorktree(host.windowId, worktreeId)) {
       if (storedKeys.has(member.paneKey)) {
         members.set(member.paneKey, {
           ...member,
-          rendererPtyId: boundRendererPtyId(rawBindings, member.paneKey, member.rendererPtyId)
+          rendererPtyId: boundRendererPtyId(host.rawBindings, member.paneKey, member.rendererPtyId)
         })
       }
     }
   }
+}
+
+export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
+  members: Map<string, RendererStatusMember>
+  reconciled: Set<string>
+} {
+  const scopedWorktrees = host.isAuthoritative
+    ? null
+    : collectWindowGraphWorktrees(host.graph, host.getLeafWorktreeId)
+  const collected: CollectedStatusMembers = {
+    members: new Map(),
+    reconciled: new Set(),
+    retained: new Set()
+  }
+  const { members, reconciled, retained } = collected
+  retainChangedWorktrees(host, scopedWorktrees, collected)
+  collectPublishedMembers(host, collected)
+  if (!scopedWorktrees && host.mainRowCollector && host.mainRowContext) {
+    host.mainRowCollector.collect(
+      host.mainRowContext,
+      members,
+      reconciled,
+      retained,
+      host.rawBindings,
+      host.changedMobileWorktrees,
+      host.boundWorktrees
+    )
+  } else {
+    collectMainWrittenMembers(host, scopedWorktrees, collected)
+  }
+  keepRetainedMembers(host, collected)
   return { members, reconciled }
 }
