@@ -264,6 +264,7 @@ export type AutomaticSwitchTerminalAdapter = {
     }
   ): string | null | undefined
   accountRevision?(): number
+  keepsAccount?(): boolean
   hostAccount(): string | null
   noteOffHostLimit?(
     accountId: string | null,
