@@ -224,7 +224,11 @@ export function mergeLiveActiveCatalog<
       fetchedAt: 0,
       models: live.map(buildLiveOption)
     },
-    catalogRead: 'settled'
+    catalogRead:
+      entry.agent === 'omp' &&
+      (entry.catalogRead === 'pending' || entry.catalogRead === 'unsupported')
+        ? entry.catalogRead
+        : 'settled'
   }
 }
 
@@ -314,6 +318,9 @@ export function buildHarnessSwitcherChatEntries(
       defaultSurface: 'chat',
       ownProviders: true,
       surfaces: entry.surfaces.includes('chat') ? entry.surfaces : ['chat', ...entry.surfaces],
+      ...(entry.agent === 'omp' && !entry.surfaces.length
+        ? { catalogRead: 'unsupported' as const }
+        : {}),
       ...(useLive ? { structuredDefaultsPending: false, structuredDefaultsUnread: true } : {}),
       structured: options ? { ...structured, options } : structured
     }

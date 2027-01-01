@@ -31,7 +31,8 @@ export function AgentPickerRefreshModelsButton({
     !ownerKey ||
     !entry.surfaces.length ||
     entry.catalogRead === 'unsupported' ||
-    !(keepsRicherAgentModelListing(entry.agent) || expiresAgentModelListing(entry.agent))
+    (!(keepsRicherAgentModelListing(entry.agent) || expiresAgentModelListing(entry.agent)) &&
+      entry.agent !== 'omp')
   ) {
     return null
   }
