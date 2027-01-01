@@ -38,6 +38,9 @@ const buttonVariants = cva(
         'composer-secondary': `bg-secondary text-secondary-foreground hover:bg-secondary/80 ${composerDisabledButtonClasses}`,
         destructive:
           'bg-destructive text-white hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/40 dark:bg-destructive/60 dark:focus-visible:ring-destructive/50',
+        // A tinted destructive action inside a toast card, where the solid fill would dominate.
+        'destructive-soft':
+          'bg-destructive/10 text-destructive hover:bg-destructive/15 focus-visible:ring-destructive/40 dark:bg-destructive/15 dark:hover:bg-destructive/25',
         // A solid affirmative action; the green flips with the theme, so take the surface ink.
         success:
           'bg-status-success text-background hover:bg-status-success/90 focus-visible:border-status-success focus-visible:ring-status-success/40',
@@ -292,7 +295,11 @@ const Button = React.forwardRef<
       className={cn(buttonVariants({ variant, size, className }))}
       autoFocus={autoFocus}
       // A button that takes focus by itself can appear under a key that is still held.
-      onKeyDown={variant === 'destructive' || autoFocus ? ignoreHeldKey(onKeyDown) : onKeyDown}
+      onKeyDown={
+        variant === 'destructive' || variant === 'destructive-soft' || autoFocus
+          ? ignoreHeldKey(onKeyDown)
+          : onKeyDown
+      }
       {...props}
     />
   )

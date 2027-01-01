@@ -6,16 +6,19 @@ import { showDeleteWorktreeFailureToast } from './delete-worktree-failure-toast'
 
 function DeleteFailureToastStage({
   worktreeName,
-  toastWidth
+  toastWidth,
+  error
 }: {
   worktreeName: string
   toastWidth?: string
+  /** A raw failure with no force-delete offer; omitted shows the changed-files refusal. */
+  error?: string
 }): React.JSX.Element {
   useEffect(() => {
     showDeleteWorktreeFailureToast({
-      error: 'branch has changes',
-      canForceDelete: true,
-      forceDeleteReason: 'dirty',
+      error: error ?? 'branch has changes',
+      canForceDelete: error === undefined,
+      forceDeleteReason: error === undefined ? 'dirty' : null,
       onViewChanges: () => {},
       onForceDelete: () => {},
       onAlwaysForceDelete: async () => {},
@@ -26,7 +29,7 @@ function DeleteFailureToastStage({
     return () => {
       toast.dismiss()
     }
-  }, [worktreeName])
+  }, [worktreeName, error])
 
   const offset = { top: '24px', left: '16px' }
   const toastStyle: (React.CSSProperties & Record<`--${string}`, string>) | undefined = toastWidth
@@ -90,6 +93,22 @@ export const longWorkspaceName = defineFixture({
   width: 480,
   render: () => (
     <DeleteFailureToastStage worktreeName="Fix dictation bubble position across multiple HiDPI monitors on macOS and Linux" />
+  ),
+  interact: async () => {
+    await waitFor(() => document.querySelector('[data-sonner-toast][data-mounted="true"]'))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  }
+})
+
+const TIMED_OUT_NAME = 'STA-1234 [Bug]: Dictation leaves the car display stuck on listening'
+
+export const gitTimedOut = defineFixture({
+  width: 480,
+  render: () => (
+    <DeleteFailureToastStage
+      worktreeName={TIMED_OUT_NAME}
+      error={`Failed to delete worktree at /tmp/${TIMED_OUT_NAME}. git timed out.`}
+    />
   ),
   interact: async () => {
     await waitFor(() => document.querySelector('[data-sonner-toast][data-mounted="true"]'))

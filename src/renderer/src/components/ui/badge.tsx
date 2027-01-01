@@ -68,9 +68,6 @@ const badgeVariants = cva(
         /** Who sent a chat message from another app, over its bubble; a button when it opens. */
         chatSender:
           'h-5 max-w-full border-chat-user-border px-2 text-2xs font-normal text-chat-foreground-faint focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [button&]:cursor-pointer [button&]:hover:bg-accent',
-        /** Inline workspace or entity name highlighted inside toast or notice copy. */
-        inlineEntity:
-          'max-w-full cursor-default justify-start overflow-visible rounded-md border-transparent bg-secondary px-1.5 py-0 align-baseline text-[13px] leading-5 text-foreground',
         /** Someone whose words a chat message carries as context only, such as a person without access. */
         chatContextSender:
           'h-5 max-w-full border-dashed border-chat-user-border px-2 text-2xs font-normal text-chat-foreground-faint'

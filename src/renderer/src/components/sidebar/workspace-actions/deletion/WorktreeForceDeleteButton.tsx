@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { ButtonGroup } from '../../../ui/button-group'
@@ -29,6 +30,7 @@ export function WorktreeForceDeleteButton({
   onAlwaysForceDelete,
   onSavingChange,
   size = 'sm',
+  soft = false,
   disabled = false,
   buttonRef,
   menuSide,
@@ -43,6 +45,8 @@ export function WorktreeForceDeleteButton({
   onAlwaysForceDelete?: () => Promise<void>
   onSavingChange?: (saving: boolean) => void
   size?: 'sm' | 'default'
+  /** Tinted and compact, for the failure card. */
+  soft?: boolean
   disabled?: boolean
   buttonRef?: Ref<HTMLButtonElement>
   menuSide?: 'top' | 'bottom'
@@ -134,7 +138,7 @@ export function WorktreeForceDeleteButton({
     >
       <ButtonGroup
         ref={groupRef}
-        className="max-w-full"
+        className={cn('max-w-full', soft && 'gap-px')}
         onBlur={(event) => {
           if (
             event.relatedTarget instanceof HTMLElement &&
@@ -147,8 +151,8 @@ export function WorktreeForceDeleteButton({
         <Button
           ref={buttonRef}
           type="button"
-          variant="destructive"
-          size={size}
+          variant={soft ? 'destructive-soft' : 'destructive'}
+          size={soft ? 'toolbar' : size}
           disabled={disabled || isSaving}
           className="min-w-0 shrink"
           onClick={forceDelete}
@@ -160,8 +164,8 @@ export function WorktreeForceDeleteButton({
             <Button
               ref={triggerRef}
               type="button"
-              variant="destructive"
-              size={size === 'sm' ? 'icon-sm' : 'icon'}
+              variant={soft ? 'destructive-soft' : 'destructive'}
+              size={soft ? 'icon-toolbar' : size === 'sm' ? 'icon-sm' : 'icon'}
               disabled={disabled || isSaving}
               aria-label={
                 moreActionsLabel ?? t('workspaceDeletion.moreActions', 'More force delete options')

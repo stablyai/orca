@@ -218,8 +218,8 @@ export function DeleteNestedWorktreesDialog({
     <>
       <Button
         type="button"
-        variant="destructive"
-        size="sm"
+        variant="destructive-soft"
+        size="toolbar"
         disabled={deleting}
         onClick={() => void review()}
       >
