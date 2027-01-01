@@ -16,7 +16,7 @@ import { ownerOf, ownerOfTab } from '../app-window-routing'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
 export const OWNERSHIP_BOT_OPEN_CHANNEL = 'ownership:botOpen'
-export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
+const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
 
 const PENDING_BOT_OPEN_TTL_MS = 30_000
 

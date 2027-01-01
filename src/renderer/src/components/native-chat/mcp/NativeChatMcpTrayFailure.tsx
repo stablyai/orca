@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 
-export function McpTrayFailureAnnouncement({ title }: { title: string }): React.JSX.Element {
+function McpTrayFailureAnnouncement({ title }: { title: string }): React.JSX.Element {
   const t = useTranslate()
   return (
     <span className="sr-only">
@@ -10,7 +10,7 @@ export function McpTrayFailureAnnouncement({ title }: { title: string }): React.
   )
 }
 
-export function McpTrayStaticFailure(): React.JSX.Element {
+function McpTrayStaticFailure(): React.JSX.Element {
   return <McpTrayFailureStatus hasDetails={false} open={false} detailsId="" onToggle={() => {}} />
 }
 

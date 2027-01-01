@@ -3,7 +3,7 @@ export type FreedForkParents = {
   attachedParent: string | null
 }
 
-export type CodexRolloutForkLinks = {
+type CodexRolloutForkLinks = {
   link(
     rolloutId: string,
     base: string | null,

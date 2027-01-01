@@ -99,10 +99,11 @@ export function useMarkdownPreviewViewport({
   }, [inputRef, isSearchOpen, setIsSearchOpen])
 
   const closeSearch = useCallback(() => {
+    rootRef.current?.focus({ preventScroll: true })
     setIsSearchOpen(false)
     setQuery('')
     setActiveMatchIndex(-1)
-  }, [setActiveMatchIndex, setIsSearchOpen, setQuery])
+  }, [rootRef, setActiveMatchIndex, setIsSearchOpen, setQuery])
 
   const clearReviewNotesCopiedResetTimer = useCallback((): void => {
     if (reviewNotesCopiedResetTimerRef.current !== null) {
@@ -261,7 +262,6 @@ export function useMarkdownPreviewViewport({
         event.preventDefault()
         event.stopPropagation()
         closeSearch()
-        root.focus()
       }
     }
 

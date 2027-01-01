@@ -1,12 +1,12 @@
 // This desktop's own Orca account creates a paired computer's bot's app, from a one-time code.
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotSlack } from '@/lib/bot-slack-state'
-import type { Bot } from '../../../../../shared/bot-types'
+import { refreshBotSlack } from '@/lib/bots/connectors/bot-slack-state'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   type BotSlackResult,
   type ConnectorBotSlackAppResponse
-} from '../../../../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import type { BotSlackSetupStep } from './slack-setup-step'
 
 /** The app to install, or the step that says why there is none. */

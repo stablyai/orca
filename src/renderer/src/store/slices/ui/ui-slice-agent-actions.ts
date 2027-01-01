@@ -1,5 +1,5 @@
 import type { UISlice } from './ui-slice-contract'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { agentKindForAgentType } from '../../../lib/agent-status/aggregation/worktree-agent-status'
 import {
   deriveRunningAgentSendTargets,
@@ -235,10 +235,12 @@ export function createUiAgentActions(
             import('@/lib/agent-session/messaging/terminal/active-agent-note-send'),
             import('@/lib/agent-session/messaging/agent-message-send')
           ])
+          const { tabId } = target
+          const messageTarget = runningAgentMessageTarget(target)
           return sendMessageToAgent({
             worktreeId: mode.worktreeId,
-            prompt: mode.prompt,
-            target: runningAgentMessageTarget(target)
+            prompt: mode.promptForAgent?.({ tabId, messageTarget }) ?? mode.prompt,
+            target: messageTarget
           })
         })
         .catch(() => {

@@ -2,21 +2,19 @@
 // agent rows, as a workspace's agent row says them.
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { Translate } from '@/i18n/use-translate'
-import {
-  getCompactAgentStatus,
-  getCompactAgentTimestamp
-} from '@/components/sidebar/workspace-card/activity/worktree-card-compact-agent-row'
+import { agentRowTimeAt } from '@/components/dashboard/rows/agent-finished-timestamp'
+import { getCompactAgentStatus } from '@/components/sidebar/workspace-card/activity/worktree-card-compact-agent-row'
 import {
   selectBotRowLine as selectSharedBotRowLine,
   type BotRowLine,
   type BotRowLineInput as SharedBotRowLineInput,
   type BotRowLineReader
-} from '../../../../../../shared/bots/sidebar/bot-row-line'
-import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
-import { botGroupRowLine } from '../../../../../../shared/bots/sidebar/bot-sidebar-entries'
+} from '#shared/bots/sidebar/bot-row-line'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupRowLine } from '#shared/bots/sidebar/bot-sidebar-entries'
 import { botRowMessagePreview } from '#shared/bots/chats/bot-chat-preview-text'
 
-export type { BotRowLine, BotRowPlace } from '../../../../../../shared/bots/sidebar/bot-row-line'
+export type { BotRowLine, BotRowPlace } from '#shared/bots/sidebar/bot-row-line'
 export type BotRowLineInput = SharedBotRowLineInput<DashboardAgentRow>
 
 // Built per call on the render's t: React Compiler memoizes the pick on its inputs, so a status read
@@ -39,7 +37,7 @@ function desktopRows(t: Translate): BotRowLineReader<DashboardAgentRow> {
         t
       ),
     message: (row) => row.entry.lastAssistantMessage,
-    at: (row) => getCompactAgentTimestamp(row)
+    at: agentRowTimeAt
   }
 }
 

@@ -1,5 +1,7 @@
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { getProjectGroupSubtreeIds } from '../../../../shared/project/groups/project-groups'
 import {
   getRepoExecutionHostId,
@@ -9,7 +11,7 @@ import { catalogOwnsHost } from './project-group-owner-routing'
 
 export type ProjectGroupRemovalProject = { id: string; hostId: ExecutionHostId }
 
-export type ProjectGroupRemovalTargets = {
+type ProjectGroupRemovalTargets = {
   groupExists: boolean
   deletedGroupIds: Set<string>
   projectIds: string[]
@@ -60,4 +62,21 @@ export function selectProjectGroupRemovalTargets(
     projectIds,
     projects
   }
+}
+
+/** The workspaces a group delete removes; one made for a project stays with its project. */
+export function selectProjectGroupRemovalWorkspaces(
+  projectGroups: readonly ProjectGroup[],
+  folderWorkspaces: readonly FolderWorkspace[],
+  { deletedGroupIds }: Pick<ProjectGroupRemovalTargets, 'deletedGroupIds'>,
+  hostId?: ExecutionHostId | null
+): { id: string; hostId: ExecutionHostId }[] {
+  return folderWorkspaces.flatMap((workspace) => {
+    const workspaceHostId = getFolderWorkspaceHostId(workspace, projectGroups)
+    return !workspace.projectId &&
+      deletedGroupIds.has(workspace.projectGroupId) &&
+      (!hostId || catalogOwnsHost(hostId, workspaceHostId))
+      ? [{ id: workspace.id, hostId: workspaceHostId }]
+      : []
+  })
 }

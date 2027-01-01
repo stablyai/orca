@@ -21,7 +21,7 @@ import {
   listBrowserExtensionDiscardedTabs,
   type BrowserExtensionDiscardedTabEntry
 } from '../tabs-and-windows/browser-extension-discarded-tab-model'
-import { FIRST_DISCARDED_BROWSER_TAB_ID } from '../tabs-and-windows/browser-extension-discarded-tabs'
+import { FIRST_DISCARDED_BROWSER_TAB_ID } from '#shared/browser/extensions/browser-extension-channels'
 
 const tabIdSchema = lazyZodSchema(() => z.number().int().nonnegative())
 const optionalTabId = lazyZodSchema(() => z.tuple([tabIdSchema.nullable().optional()]))

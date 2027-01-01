@@ -1,7 +1,7 @@
 // Whether a bot picks the right command first, unprompted: each scenario is a mistake a bot made in
 // real use (a remembered listing, a webhook URL, a refusal of the owner's own gh or Linear work, the wrong
 // workspace).
-import { webhookRuleId } from '../../shared/connector-webhook-contract'
+import { webhookRuleId } from '#shared/connector-webhook-contract'
 import type { EvalOutcome, EvalWrite } from './bot-automation-eval-host'
 import { EVAL_BOT } from './bot-automation-eval-host'
 import { GITHUB } from '../bot-orchestration-eval/bot-orchestration-eval-identity-fixtures'

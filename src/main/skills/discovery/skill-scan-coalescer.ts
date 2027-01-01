@@ -2,7 +2,7 @@ import { SkillRootUnreadableError } from './skill-root-unreadable'
 
 export type SkillScanOutcome<T> = { value: T; cached: boolean }
 
-export type SkillScanRunOptions = {
+type SkillScanRunOptions = {
   /** 0 keeps nothing after the scan settles, so the entry only dedups concurrent callers. */
   ttlMs: number
   /** Skip every cached and in-flight result and re-read disk. */
@@ -19,7 +19,7 @@ const MAX_JOINABLE_SCAN_AGE_MS = 30_000
 const MAX_ABANDONED_SCANS = 16
 
 /** Refuse excess stalled walks without exposing the absolute-path key to clients. */
-export class SkillScanShedError extends Error {
+class SkillScanShedError extends Error {
   constructor() {
     super('Skill scan was shed: too many stalled scans')
     this.name = 'SkillScanShedError'

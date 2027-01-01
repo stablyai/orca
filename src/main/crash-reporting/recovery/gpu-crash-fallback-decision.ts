@@ -1,4 +1,4 @@
-export type GpuCrashFallbackOptions = {
+type GpuCrashFallbackOptions = {
   /** Rolling window in milliseconds; bursts can begin at any point in a session. */
   windowMs: number
   threshold: number

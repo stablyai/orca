@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFacetCandidate as makeCandidate } from '../../query/workspace-cleanup-facet.test.fixture'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { createWorkspaceCleanupRunReporter } from './workspace-cleanup-run-reporter'
 import {
   getWorkspaceCleanupRunCounts,

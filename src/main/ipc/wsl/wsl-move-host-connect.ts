@@ -12,7 +12,7 @@ import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
 
 export type WslMoveHostConnectMode = 'user' | 'automatic'
 
-/** #33843: a Remove that could not prove the server stopped leaves `pendingStop` set. */
+/** A Remove that could not prove the server stopped leaves `pendingStop` set. */
 export async function wslHostRemovalPending(
   userDataPath: string,
   distro: string
@@ -21,7 +21,6 @@ export async function wslHostRemovalPending(
     userDataPath,
     defaultWslOrcadEnvironmentId(distro)
   )
-  // Optional until #33843 lands: older records have no such field.
   return !!record && 'pendingStop' in record && !!record.pendingStop
 }
 

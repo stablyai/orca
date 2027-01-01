@@ -261,18 +261,28 @@ export async function handleStructuredAgentSessionCreateSupport(
       params.resumeFrom.providerSessionId,
       params.resumeFrom.closingPaneKeys
     )
+    if (params.resumeFrom.closingPaneKeys?.length) {
+      // Only an installed host knows which chats were deleted.
+      await ensureHostInstalled(ctx, params.agent)
+    }
     await Promise.all([
       ctx.runtime.parts.chatHost.structuredResumeCheck.assertFolder(
         params.worktree,
         params.agent,
         params.resumeFrom.providerSessionId
       ),
-      params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
-        ? ctx.runtime.parts.chatHost.structuredResumeCheck.assertAntigravityTranscript(
-            params.worktree,
-            params.resumeFrom.providerSessionId,
-            ctx.signal
-          )
+      params.resumeFrom.closingPaneKeys?.length
+        ? params.agent === 'antigravity'
+          ? ctx.runtime.parts.chatHost.structuredResumeCheck.assertAntigravityTranscript(
+              params.worktree,
+              params.resumeFrom.providerSessionId,
+              ctx.signal
+            )
+          : ctx.runtime.parts.chatHost.structuredResumeCheck.assertSavedConversationFound(
+              params.worktree,
+              params.agent,
+              params.resumeFrom.providerSessionId
+            )
         : undefined
     ])
     ctx.runtime.parts.stops.coordinatorPanes.expectReplacementChat(

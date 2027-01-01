@@ -3,14 +3,15 @@ import { admitTranscriptPath } from '../transcript-discovery/transcript-path-adm
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   getTuiAgentDetectCommands,
+  isTuiAgent,
   TUI_AGENT_CONFIG
-} from '../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/agent-launch/catalog/tui-agent-config'
 import { sessionIdFromFileName } from '../../ai-vault/parsing/session-scanner-accumulator'
 
 export type StructuredAgentTranscriptImportSettings = {
@@ -131,9 +132,10 @@ export type StructuredAgentCliConversations = {
 
 /** Match binary basenames case-insensitively, with or without .exe. */
 export function sessionHistoryBinaryNames(history: StructuredAgentSessionHistory): string[] {
+  const rowTuiAgents = history.rowAgents.filter(isTuiAgent)
   const agents: readonly TuiAgent[] = history.resumeAgents?.length
-    ? [...new Set<TuiAgent>([...history.rowAgents, ...history.resumeAgents])]
-    : history.rowAgents
+    ? [...new Set<TuiAgent>([...rowTuiAgents, ...history.resumeAgents])]
+    : rowTuiAgents
   const binaries = new Set<string>()
   for (const agent of agents) {
     const config = TUI_AGENT_CONFIG[agent]

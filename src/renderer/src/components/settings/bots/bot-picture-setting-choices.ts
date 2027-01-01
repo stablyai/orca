@@ -25,7 +25,7 @@ export type KeptPicture = {
 }
 
 /** A choice compared by value: the mascot's avatar, or which kept picture. */
-export type PictureKey = string
+type PictureKey = string
 
 export function choiceKey(choice: BotPictureValue, kept: KeptPicture | null): PictureKey {
   return choice.kind === 'mascot'

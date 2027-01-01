@@ -85,7 +85,7 @@ function getGitHubCacheHostScope(
   return null
 }
 
-export function getLegacyGitHubRepoCacheKey(
+function getLegacyGitHubRepoCacheKey(
   repoPath: string,
   repoId: string | undefined,
   suffix: string

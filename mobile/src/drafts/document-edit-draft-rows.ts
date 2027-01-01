@@ -1,11 +1,14 @@
+import { canonicalJson } from '#shared/json/canonical-json'
 import { decodeDeviceStoreValue } from '../device-store/device-store-value-codec'
 import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
   durableDraftRow,
+  fitsDeviceStore,
   keepDurableDraftRow,
   pageDraftRowBackend,
   releaseDurableDraftRow,
   resetDurableDraftRowsForTests,
+  splitDraftRowKey,
   workspaceDraftRowKey,
   type DurableDraftRow,
   type DurableDraftRowBackend,
@@ -55,6 +58,21 @@ const bumpDiscardVersion = (key: string): void => {
   }
 }
 
+type AdoptedListener = (before: DocumentEditDraft | null, now: DocumentEditDraft | null) => void
+const adoptedListeners = new Map<string, Set<AdoptedListener>>()
+
+/** Tells an open editor that another page changed its saved edits, so it decides again what to offer. */
+export function onDocumentEditDraftAdopted(key: string, listener: AdoptedListener): () => void {
+  const listeners = adoptedListeners.get(key) ?? new Set()
+  adoptedListeners.set(key, listeners.add(listener))
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      adoptedListeners.delete(key)
+    }
+  }
+}
+
 export const fileEditDraftKey = (scope: WorkspaceDraftScope, path: string): string =>
   workspaceDraftRowKey('fileEdit', scope, path)
 
@@ -89,6 +107,20 @@ function slotFor(key: string, markdown?: MarkdownDraftLocation): Slot {
           const parsed = documentEditDraftSchema.safeParse(value)
           if (!created.saved && parsed.success) {
             created.draft = parsed.data
+          }
+        },
+        adopt: (value, before) => {
+          const ours = documentEditDraftSchema.safeParse(before).data ?? null
+          const theirs = documentEditDraftSchema.safeParse(value).data ?? null
+          // A draft past the store's cap comes back shrunk, which is no other page's doing.
+          const kept = ours && !fitsDeviceStore(ours) ? shrinkDocumentEditDraft(ours) : ours
+          if (
+            canonicalJson(created.draft) === canonicalJson(ours) &&
+            canonicalJson(theirs) !== canonicalJson(kept)
+          ) {
+            created.draft = theirs
+            created.offered = null
+            adoptedListeners.get(key)?.forEach((listener) => listener(ours, theirs))
           }
         }
       })
@@ -156,11 +188,19 @@ export function dropDocumentEditDraft(key: string, markdown?: MarkdownDraftLocat
   }
 }
 
-export function dropMarkdownTabDraft(scope: WorkspaceDraftScope, tabId: string): void {
+/** `saved` names the draft on offer when that is what the computer has now, so only an older one is left to offer. */
+export function dropMarkdownTabDraft(
+  scope: WorkspaceDraftScope,
+  tabId: string,
+  saved?: Pick<DocumentEditDraft, 'content' | 'baseHash'>
+): void {
   const key = markdownTabDraftKey(scope, tabId)
   const slot = slots.get(key)
   if (slot) {
     slot.indexTarget = { scope, tabId }
+    if (saved && slot.draft?.content === saved.content && slot.draft.baseHash === saved.baseHash) {
+      slot.offered = slot.draft.older ?? null
+    }
     dropDocumentEditDraft(key)
   }
 }
@@ -171,11 +211,12 @@ async function readStoredDraftValue(
   key: string,
   fallback?: DurableDraftRowBackend
 ): Promise<StoredDraftRead> {
-  const store = readPageDeviceStore()
+  const { hostId, storeKey } = splitDraftRowKey(key)
+  const store = readPageDeviceStore(hostId)
   if (!store?.available()) {
     return (fallback ?? pageDraftRowBackend(key)).read()
   }
-  const read = await store.read('draft', [key])
+  const read = await store.read('draft', [storeKey])
   if (read.status !== 'ok') {
     return { ok: false }
   }
@@ -191,7 +232,11 @@ function storedDraftIs(read: StoredDraftRead, draft: DocumentEditDraft | null): 
 }
 
 /** The draft left once a document's newest one is discarded: the offer it was typed over, if any. */
-function draftBehind({ draft, offered }: Slot): DocumentEditDraft | null {
+function draftBehind({ draft, offered }: Slot, live?: string): DocumentEditDraft | null {
+  // Discard may beat the first read. The unread row predates the live edits being discarded.
+  if (live !== undefined && draft?.content !== live) {
+    return draft
+  }
   return offered && draft && !sameDocumentEditDraft(offered, draft)
     ? offered
     : (draft?.older ?? null)
@@ -204,7 +249,8 @@ function draftBehind({ draft, offered }: Slot): DocumentEditDraft | null {
 export function discardMarkdownTabDraft(
   scope: WorkspaceDraftScope,
   tabId: string,
-  expected?: Pick<DocumentEditDraft, 'content' | 'baseHash' | 'savedAt'>
+  expected?: Pick<DocumentEditDraft, 'content' | 'baseHash' | 'savedAt'>,
+  live?: string
 ): Promise<boolean> {
   const key = markdownTabDraftKey(scope, tabId)
   return serializeByKey(pendingDiscardsByKey, key, async () => {
@@ -231,7 +277,8 @@ export function discardMarkdownTabDraft(
       await pruneMarkdownDraftIndex(scope, [tabId]).catch(() => false)
       return true
     }
-    const liveSlot = slots.get(key) ?? (current?.data?.older ? slotFor(key) : undefined)
+    const needsSlot = current?.data && (current.data.older || live !== undefined)
+    const liveSlot = slots.get(key) ?? (needsSlot ? slotFor(key) : undefined)
     if (!liveSlot) {
       // Clear storage directly without allocating a Slot/Row when the tab was never opened on this page.
       return clearDirectly()
@@ -248,7 +295,7 @@ export function discardMarkdownTabDraft(
       return currentSlot ? false : clearDirectly()
     }
     const prev = { draft: liveSlot.draft, offered: liveSlot.offered, saved: liveSlot.saved }
-    const older = draftBehind(liveSlot)
+    const older = draftBehind(liveSlot, live)
     liveSlot.offered = older
     saveDocumentEditDraft(key, older)
     liveSlot.row.save('immediate')

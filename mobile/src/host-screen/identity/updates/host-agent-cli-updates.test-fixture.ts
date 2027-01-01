@@ -3,7 +3,7 @@ import type {
   AgentCliUpdateAgent,
   AgentCliUpdateCheckResult,
   AgentCliUpdateRunResult
-} from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {

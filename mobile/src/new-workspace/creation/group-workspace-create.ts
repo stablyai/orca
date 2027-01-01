@@ -1,9 +1,9 @@
 // A project group's folder workspace from New workspace: agent.launch when an agent starts in it, else
 // folderWorkspace.create. Never resent: each create makes a new workspace, so a lost reply is reported, not retried.
 import * as z from 'zod'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '../../i18n/mobile-i18n'
 import { readAgentLaunchCreateOutcome } from '../../session/agent-launch/agent-launch-request'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -14,7 +14,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import { agentLaunchRun } from './mobile-workspace-create-operations'
 import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
 
-const folderWorkspaceCreateRun = bindDeferredRpcOperation(
+export const folderWorkspaceCreateRun = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'folderWorkspace.create',
     method: 'folderWorkspace.create',

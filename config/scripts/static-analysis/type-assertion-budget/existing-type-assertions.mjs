@@ -1,6 +1,7 @@
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 
 function assertionTokens(source) {
+  const ts = getTypeScript()
   const scanner = ts.createScanner(
     ts.ScriptTarget.Latest,
     true,
@@ -14,7 +15,8 @@ function assertionTokens(source) {
   return JSON.stringify(tokens)
 }
 
-export function createExistingTypeAssertionMatcher(sources) {
+function collectAssertions(sources) {
+  const ts = getTypeScript()
   const assertions = new Set()
   for (const { file, source } of sources) {
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
@@ -29,5 +31,13 @@ export function createExistingTypeAssertionMatcher(sources) {
     }
     visit(ast)
   }
-  return (source) => assertions.has(assertionTokens(source))
+  return assertions
+}
+
+export function createExistingTypeAssertionMatcher(sources) {
+  let assertions
+  return (source) => {
+    assertions ??= collectAssertions(sources)
+    return assertions.has(assertionTokens(source))
+  }
 }

@@ -4,17 +4,17 @@ import {
   filesystemPathToFileUri,
   fileUriToFilesystemPath,
   resolveHrefFromFilesystemPath
-} from '../../../../../shared/file-links/file-uri-path'
+} from '#shared/file-links/file-uri-path'
 import {
   encodeLocalPathHashes,
   parseFileLinkLocation,
   parseLineHashFragment,
   toSameFolderFileLinkHref
-} from '../../../../../shared/file-links/file-link-location'
+} from '#shared/file-links/file-link-location'
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
-} from '../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 
 // Share classification across preview, rich-editor and link-bubble activation.
 
@@ -135,7 +135,7 @@ export function resolveMarkdownLinkTarget(
     return null
   }
 
-  if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
+  if (['http:', 'https:', 'mailto:'].includes(resolved.protocol)) {
     return { kind: 'external', url: resolved.toString() }
   }
 

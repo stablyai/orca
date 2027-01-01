@@ -8,17 +8,18 @@ import {
   PluginApprovalRequiredError,
   PluginCliError,
   type PluginApprovalUpdateInfo
-} from '../../../shared/plugins/approval/plugin-cli-approval'
-import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
-import { pluginUpdateGrowsAccess } from '../../../shared/plugins/approval/plugin-update-access-growth'
-import {
-  isSamePluginSource,
-  pluginSourceLabel
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { parsePluginGitInstallInput } from '../../../shared/plugins/installation/plugin-git-install-input'
-import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
+} from '#shared/plugins/approval/plugin-cli-approval'
+import type { PluginConsentRequest } from '#shared/plugins/approval/plugin-consent-request'
+import { pluginUpdateNeedsApproval } from '#shared/plugins/approval/plugin-update-access-growth'
+import { isSamePluginSource, pluginSourceLabel } from '#shared/plugins/catalog/plugin-marketplace'
+import { parsePluginGitInstallInput } from '#shared/plugins/installation/plugin-git-install-input'
+import type { PluginInstallSource } from '#shared/plugins/installation/plugin-install-lockfile'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
-import type { PluginPolicySource } from '../activation/plugin-activation-policy'
+import {
+  livePluginActivationState,
+  type PluginPolicySource
+} from '../activation/plugin-activation-policy'
+import type { PluginService } from '../plugin-service'
 import {
   installCatalogReleaseWithApproval,
   readApprovedPredecessor,
@@ -41,6 +42,9 @@ export type PluginCliInstallService = PluginCliApprovalService & {
   readonly options: PluginCliApprovalService['options'] &
     PluginPolicySource & { userDataPath: string; hostVersion: string }
   refresh: () => Promise<void>
+  isBeingRemoved: PluginService['isBeingRemoved']
+  findApprovedPlugin: PluginService['findApprovedPlugin']
+  replaceVersion: PluginService['replaceVersion']
 }
 
 export type PluginCliInstallDeps = {
@@ -158,17 +162,29 @@ export async function settlePluginCliCandidate(
   const { service, applyConsent } = deps
   const { pluginKey } = candidate
   const previous = (await deps.catalogs.installer.readInstallLockfile()).plugins[pluginKey] ?? null
-  const predecessor = readApprovedPredecessor(service.options, service.findValidPlugin(pluginKey))
+  const installed = service.findValidPlugin(pluginKey)
+  const predecessor = readApprovedPredecessor(service.options, installed)
+  const approvedDevCopy =
+    installed?.isDev === true &&
+    livePluginActivationState(service.options, installed) === 'approved'
   const repositoryMoved = previous ? pluginInstallMove(previous.source, candidate.location) : null
-  const growth = predecessor ? await readPreviewAccessGrowth(predecessor, candidate) : null
+  // Whoever has a chat app is asked, also while it is off or when the new version has none.
+  const replacesChatApp =
+    installed?.isDev === false && (installed.manifest.contributes.chatApps?.length ?? 0) > 0
+  const known = replacesChatApp ? installed : predecessor
+  const growth = known ? await readPreviewAccessGrowth(known, candidate) : null
   const keepsApproval =
-    growth !== null && repositoryMoved === null && !pluginUpdateGrowsAccess(growth)
+    predecessor !== null &&
+    growth !== null &&
+    repositoryMoved === null &&
+    !pluginUpdateNeedsApproval(growth)
   // Why: updating a plugin that is not running grants nothing; it stays as the user left it.
   const grants = action === 'install' || predecessor !== null
   // Why a move needs the flag for every kind: a content-only fingerprint does not name its source.
   const needsFlag =
-    grants &&
-    (repositoryMoved !== null || (!keepsApproval && pluginNeedsCliApproval(candidate.manifest)))
+    replacesChatApp ||
+    (grants &&
+      (repositoryMoved !== null || (!keepsApproval && pluginNeedsCliApproval(candidate.manifest))))
   if (needsFlag) {
     const update: PluginApprovalUpdateInfo | undefined = previous
       ? { fromVersion: previous.version, growth, repositoryMoved }
@@ -223,6 +239,7 @@ export async function settlePluginCliCandidate(
     contentHash: outcome.contentHash,
     resolvedCommit: outcome.resolvedCommit,
     approval,
+    ...(approvedDevCopy ? { approvedDevCopy } : {}),
     source: candidate.source
   }
 }

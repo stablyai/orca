@@ -215,7 +215,7 @@ function action(value: unknown): DnrRuleAction {
   }
 }
 
-export type DnrRuleSchemaResult = { ok: true; rule: DnrRule } | { ok: false; message: string }
+type DnrRuleSchemaResult = { ok: true; rule: DnrRule } | { ok: false; message: string }
 
 /** Reads one rule from extension-supplied JSON; never trusts the input's shape. */
 export function readDnrRuleJson(value: unknown): DnrRuleSchemaResult {

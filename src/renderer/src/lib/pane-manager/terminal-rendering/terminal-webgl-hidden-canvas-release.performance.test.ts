@@ -22,7 +22,6 @@ vi.mock('./pane-webgl-renderer', () => ({
   disposeWebgl: vi.fn((pane: ManagedPaneInternal) => {
     pane.webglAddon = null
   }),
-  isPaneAwaitingWebglAddon: () => false,
   isPaneWebglContextLost: vi.fn(() => false),
   markComplexScriptOutput: vi.fn(),
   resetWebglTextureAtlas: vi.fn(),

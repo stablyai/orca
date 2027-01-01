@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import type { BrowserCertificateProceedFailureReason } from '../../../../src/shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCertificateProceedFailureReason } from '#shared/browser/workspaces/browser-workspace-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import { browserCertificateProceed } from '../page-interaction/mobile-browser-command-operations'

@@ -2,11 +2,11 @@ import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
 import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 
 /** A same-host reattach is tried this many times in all before its agent counts as lost. */
-export const RELAY_ATTACH_ATTEMPTS = 3
+const RELAY_ATTACH_ATTEMPTS = 3
 /** The wait before each retry; a host stalled on spool I/O gets this long to catch up. */
-export const RELAY_ATTACH_RETRY_DELAYS_MS = [1_000, 3_000] as const
+const RELAY_ATTACH_RETRY_DELAYS_MS = [1_000, 3_000] as const
 
-export type RelayAttachRetry<T> = {
+type RelayAttachRetry<T> = {
   /** Rechecked before every dispatch and after each reply: false (quit, hand-off, a newer
    *  transport) stops quietly. */
   current: () => boolean

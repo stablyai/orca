@@ -19,10 +19,11 @@ export function ProjectOptionMark({
   if (option.kind === 'project-group') {
     return <FolderOpen className="size-3.5 shrink-0 text-muted-foreground" />
   }
-  return option.repo ? <RepoMark repo={option.repo} /> : <RepoBadgeMark color={option.badgeColor} />
+  const markRepo = option.iconRepo ?? option.repo
+  return markRepo ? <RepoMark repo={markRepo} /> : <RepoBadgeMark color={option.badgeColor} />
 }
 
-export function MatchedText({
+function MatchedText({
   text,
   hits,
   className
@@ -121,7 +122,7 @@ export function ProjectOptionRow({
     <div
       role="option"
       id={optionId}
-      aria-selected={armed}
+      aria-selected={current}
       data-armed={armed || undefined}
       data-current={current ? 'true' : undefined}
       onMouseDown={(event) => event.preventDefault()}
@@ -149,7 +150,7 @@ export function ProjectOptionRow({
             detail={option.detail}
             hits={detailHits}
             className={cn(
-              'text-[11px] leading-[15px]',
+              'text-xs leading-4',
               ambiguous ? 'text-foreground/80' : 'text-muted-foreground'
             )}
           />
@@ -192,7 +193,7 @@ export function ChatOption({
     <div
       role="option"
       id={armed ? `${listId}-armed` : undefined}
-      aria-selected={armed}
+      aria-selected={current}
       data-armed={armed || undefined}
       data-current={current || undefined}
       onMouseDown={(event) => event.preventDefault()}
@@ -200,7 +201,9 @@ export function ChatOption({
       onClick={onChoose}
       className={cn(COMBOBOX_MENU_ROW, 'min-h-8 py-2', armed && 'bg-accent text-accent-foreground')}
     >
-      <MessageCircle className="size-4" />
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+        <MessageCircle className="size-3.5" />
+      </span>
       <span className="flex-1">{t('agentPicker.surfaceChat', 'Chat')}</span>
       {shortcut}
       {current ? <Check className="size-3.5" /> : null}
