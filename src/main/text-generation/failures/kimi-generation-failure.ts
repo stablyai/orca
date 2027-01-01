@@ -159,6 +159,38 @@ function promptInputFailure(terminal: string): TextGenerationFailureFields | nul
   return null
 }
 
+/** A blocked response, or an error Kimi names by category (`provider.auth_error`, `context.overflow`). */
+function providerFailure(terminal: string): TextGenerationFailureFields | null {
+  if (
+    terminal === 'Provider safety policy blocked the response.' ||
+    terminal === 'Provider filtered response'
+  ) {
+    return textGenerationFailure('kimiResponseBlocked')
+  }
+  const category =
+    /^(provider\.[a-z_]+|context\.overflow|config\.invalid):(?: |$)/.exec(terminal)?.[1] ?? terminal
+  switch (category) {
+    case 'provider.auth_error':
+    case 'Provider authentication error':
+      return textGenerationFailure('kimiAuthFailed')
+    case 'provider.connection_error':
+    case 'Provider connection error':
+      return textGenerationFailure('kimiConnectionFailed')
+    case 'provider.rate_limit':
+    case 'provider.overloaded':
+    case 'Provider rate limit':
+      return textGenerationFailure('kimiProviderLimited')
+    case 'context.overflow':
+    case 'Context window overflow':
+      return textGenerationFailure('kimiContextOverflow')
+    case 'config.invalid':
+    case 'Invalid configuration':
+      return textGenerationFailure('kimiConfigInvalid')
+    default:
+      return null
+  }
+}
+
 function stderrDiagnosis(stderr: string): TextGenerationFailureFields | null {
   // Only the CLI's terminal error lines select copy; hook narration is not a diagnosis.
   for (const line of stderr.split(/\r?\n/)) {
@@ -187,32 +219,9 @@ function stderrDiagnosis(stderr: string): TextGenerationFailureFields | null {
     if (promptInput) {
       return promptInput
     }
-    if (
-      terminal === 'Provider safety policy blocked the response.' ||
-      terminal === 'Provider filtered response'
-    ) {
-      return textGenerationFailure('kimiResponseBlocked')
-    }
-    const category =
-      /^(provider\.[a-z_]+|context\.overflow|config\.invalid):(?: |$)/.exec(terminal)?.[1] ??
-      terminal
-    switch (category) {
-      case 'provider.auth_error':
-      case 'Provider authentication error':
-        return textGenerationFailure('kimiAuthFailed')
-      case 'provider.connection_error':
-      case 'Provider connection error':
-        return textGenerationFailure('kimiConnectionFailed')
-      case 'provider.rate_limit':
-      case 'provider.overloaded':
-      case 'Provider rate limit':
-        return textGenerationFailure('kimiProviderLimited')
-      case 'context.overflow':
-      case 'Context window overflow':
-        return textGenerationFailure('kimiContextOverflow')
-      case 'config.invalid':
-      case 'Invalid configuration':
-        return textGenerationFailure('kimiConfigInvalid')
+    const provider = providerFailure(terminal)
+    if (provider) {
+      return provider
     }
   }
   return null
