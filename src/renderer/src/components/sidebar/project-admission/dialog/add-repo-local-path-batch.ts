@@ -7,6 +7,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import { errorMessage } from '#shared/errors/error-message'
 import {
+  showBatchStoppedToast,
   showSkippedBatchFoldersToast,
   showWslFoldersNotAddedToast
 } from '../completion/add-repo-skipped-folders-toast'
@@ -23,7 +24,9 @@ export type LocalPathAddResult =
       /** Set when the add waits on "Open as Folder" or nested review: the project it added, or null. */
       projectAdded?: Promise<PausedLocalPathAdd | null>
     }
-  | { status: 'cancelled' | 'skipped' | 'failed' }
+  | { status: 'cancelled' | 'skipped' }
+  /** `asksToOpenFolder`: nothing went wrong, "Open as Folder" is waiting for an answer. */
+  | { status: 'failed'; asksToOpenFolder: boolean }
 
 export type LocalPathAddMode = 'single' | 'batch'
 
@@ -71,7 +74,7 @@ export async function addLocalPathsForGeneration({
   const shouldDeferGitRepoReady = paths.length > 1
   let skippedCount = 0
   let sawFailure = false
-  for (const path of paths) {
+  for (const [index, path] of paths.entries()) {
     const result = await addLocalPathForGeneration(
       path,
       source,
@@ -84,6 +87,10 @@ export async function addLocalPathsForGeneration({
     }
     if (result.status === 'failed') {
       sawFailure = true
+      const notTried = paths.length - index - 1
+      if (notTried > 0 && !result.asksToOpenFolder) {
+        showBatchStoppedToast(path, notTried)
+      }
       break
     }
     if (result.status === 'cancelled') {

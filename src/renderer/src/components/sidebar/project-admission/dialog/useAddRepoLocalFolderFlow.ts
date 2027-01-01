@@ -209,15 +209,24 @@ export function useAddRepoLocalFolderFlow({
             }
           }
           setAddProjectBusyLabel(addRepoBusyLabels.openingProject())
+          const confirmFolder = folderConfirmation(() => gen === localAddGenRef.current)
+          let asksToOpenFolder = false
           const repo = await appStoreActions.addRepoPath(path, undefined, {
             runtimeEnvironmentId: activeRuntimeEnvironmentId ?? null,
-            onNonGitFolder: folderConfirmation(() => gen === localAddGenRef.current)
+            onNonGitFolder: (folder) => {
+              asksToOpenFolder = true
+              if (confirmFolder) {
+                confirmFolder(folder)
+              } else {
+                openModal('confirm-non-git-folder', folder)
+              }
+            }
           })
           if (gen !== localAddGenRef.current) {
             return { status: 'cancelled' }
           }
           if (!repo) {
-            return { status: 'failed' }
+            return { status: 'failed', asksToOpenFolder }
           }
           if (isGitRepoKind(repo)) {
             // Why: a transient non-authoritative refresh must not strand a persisted repo.

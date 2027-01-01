@@ -10400,7 +10400,10 @@
           "7ab10e4974": "Use a host path to add projects from a remote host.",
           "skippedBatchFolders": "Some folders were skipped",
           "skippedBatchFoldersDescription": "Add skipped folders individually to review or confirm them.",
-          "stoppedByHostChange": "“{{folder}}” wasn’t added because you chose another host."
+          "stoppedByHostChange": "“{{folder}}” wasn’t added because you chose another host.",
+          "batchStopped_one": "{{count}} more folder wasn’t added",
+          "batchStopped_other": "{{count}} more folders weren’t added",
+          "batchStoppedDescription": "Orca stopped at “{{folder}}”. Add the rest again."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} failed",
