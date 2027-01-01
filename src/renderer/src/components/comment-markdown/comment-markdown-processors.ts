@@ -5,15 +5,19 @@ import { unified, type PluggableList, type Processor } from 'unified'
 import type { VFile } from 'vfile'
 
 // Attaching plugins costs more than a short parse. A processor is freed with its plugin list.
-const remarkProcessors = new WeakMap<PluggableList, Processor<Root>>()
-const rehypeProcessors = new WeakMap<PluggableList, Processor>()
+const remarkProcessors = new WeakMap<PluggableList, Processor<Root, Root, Root>>()
+const rehypeProcessors = new WeakMap<PluggableList, Processor<undefined, HtmlRoot, HtmlRoot>>()
 
-export function sharedRemarkProcessor(plugins: PluggableList): Processor<Root> {
+// A last step that types what `runSync` returns; it changes nothing.
+const endsInRoot = () => (tree: Root) => tree
+const endsInHtmlRoot = () => (tree: HtmlRoot) => tree
+
+export function sharedRemarkProcessor(plugins: PluggableList): Processor<Root, Root, Root> {
   const known = remarkProcessors.get(plugins)
   if (known) {
     return known
   }
-  const processor = unified().use(remarkParse).use(plugins)
+  const processor = unified().use(remarkParse).use(plugins).use(endsInRoot)
   remarkProcessors.set(plugins, processor)
   return processor
 }
@@ -28,7 +32,7 @@ export function sharedRemarkPlugin(
     // Transforms mutate mdast; each render owns a fresh copy of the pristine parse.
     this.parser = (source, file) =>
       parsed?.source === source ? structuredClone(parsed.tree) : processor.parse(file)
-    return (tree, file) => processor.runSync(tree, file) as Root
+    return (tree, file) => processor.runSync(tree, file)
   }
 }
 
@@ -38,9 +42,9 @@ export function sharedRehypePlugin(
 ): () => (tree: HtmlRoot, file: VFile) => HtmlRoot {
   let processor = rehypeProcessors.get(plugins)
   if (!processor) {
-    processor = unified().use(plugins)
+    processor = unified().use(plugins).use(endsInHtmlRoot)
     rehypeProcessors.set(plugins, processor)
   }
   const shared = processor
-  return () => (tree, file) => shared.runSync(tree, file) as HtmlRoot
+  return () => (tree, file) => shared.runSync(tree, file)
 }
