@@ -2341,7 +2341,7 @@
       "newAgentsTitle": "Новые агенты",
       "defaultSurfaceServerDescription": "Эту настройку по умолчанию используют агенты, которых запускает {{host}}, включая CLI и исполнителей оркестрации. Агенты, открытые с этого компьютера, используют его настройку.",
       "cliUpdateCheck": {
-        "description": "Обновлять поддерживаемые локальные CLI между сеансами",
+        "description": "Напоминать об обновлениях или автоматически обновлять поддерживаемые CLI (macOS, Linux); остальные обновляются вручную.",
         "keywordCheck": "проверка",
         "keywordCli": "командная строка",
         "keywordUpdate": "обновление",
@@ -32071,6 +32071,7 @@
         "createFailed": "Не удалось создать задачу в Linear",
         "createdButUnavailable": "Задача создана, но получить её не удалось",
         "noApiKey": "API-ключ не сохранён.",
+        "changedWhileTested": "Это подключение к Linear изменилось во время проверки.",
         "notConnected": "Нет подключения к Linear",
         "projectCreateFailed": "Не удалось создать проект в Linear",
         "projectIdRequired": "Необходимо указать идентификатор проекта",
@@ -32434,6 +32435,7 @@
         "hostUpdate": "сначала нужно обновить хост",
         "attemptsExhausted": "перенос не завершился после нескольких попыток"
       },
+      "openAtLastTry": "При последней попытке в папках проектов были открыты эти терминалы: {{names}}. Закройте те, что ещё открыты, и повторите попытку.",
       "finishPending": "Предыдущий перенос на хост {{distro}} там уже завершён. Orca завершит его здесь при перезапуске или сейчас — по кнопке «Проверить снова».",
       "pathConflict": "Перенос проектов на хост {{distro}} приостановлен: {{path}} уже есть на хосте как другой проект. Удалите один из них, затем нажмите «Проверить снова».",
       "pathConflictUnnamed": "Перенос проектов на хост {{distro}} приостановлен: один из проектов уже есть на хосте как другой проект. Удалите один из них, затем нажмите «Проверить снова».",
@@ -34799,7 +34801,10 @@
       "reachTeams": "Публиковать сообщения в Microsoft Teams от имени {{name}}",
       "controlBriefOwnName": "Они могут поручать {{name}} работу в {{service}}; она выполняется от его собственного имени.",
       "controlBriefIfAddedOwnName": "Любой, кого вы добавите, сможет поручать {{name}} работу в {{service}}; она выполняется от его собственного имени.",
-      "reachOwnName": "Работать в {{service}} от имени {{name}}"
+      "reachOwnName": "Работать в {{service}} от имени {{name}}",
+      "controlBriefAsApp": "Они могут поручать {{name}} работу на GitHub от имени orca-bots.",
+      "controlBriefIfAddedAsApp": "Любой, кого вы добавите, сможет поручать {{name}} работу на GitHub от имени orca-bots.",
+      "reachGitHubAs": "Комментировать, делать ревью и отправлять изменения на GitHub от имени {{account}}"
     },
     "automations": {
       "failed": "Ошибка",
@@ -35760,6 +35765,13 @@
         "status": "Вход в gh не выполнен ({{host}})",
         "line": "Вход в gh не выполнен ({{host}}). Выполните там команду <code>gh auth login</code>.",
         "copy": "Копировать {{text}}"
+      },
+      "worksAs": {
+        "account": "Работает как @{{name}} через gh ({{host}}).",
+        "app": "Работает как orca-bots. Чтобы работа шла от вашего имени, выполните <code>gh auth login</code> ({{host}}).",
+        "appNoGh": "Работает как orca-bots. Чтобы открывать pull request, нужен gh ({{host}}).",
+        "copy": "Копировать {{text}}",
+        "thisComputer": "этот компьютер"
       }
     },
     "accessRequest": {
@@ -37005,7 +37017,8 @@
       "search": "Поиск людей",
       "shareButton": "Поделиться",
       "tab": "Люди",
-      "viewTabs": "Показать вкладки",
+      "lastChat": "Последний чат: {{when}}",
+      "notOpened": "Бот {{name}} ещё не открыт",
       "viewing": "Рабочее пространство пользователя {{name}}",
       "youOwner": "Вы · владелец"
     },
@@ -37337,11 +37350,9 @@
         "copyAdminLink": "Скопировать ссылку для администратора",
         "checkAgain": "Проверить снова",
         "useQrInstead": "Использовать QR-код",
-        "step1Title": "Выберите Feishu или Lark",
         "step2Title": "Отсканируйте QR-код в {{service}}",
         "manualShort": "Настроить вручную",
         "openInBrowser": "Открыть в браузере",
-        "showQr": "Показать QR-код",
         "tryIt": "Попробуйте в {{service}}",
         "tryItDm": "Напишите в личные сообщения {{name}}",
         "tryItGroup": "или упомяните в любой группе, где есть {{name}}",
@@ -37379,38 +37390,30 @@
       },
       "manual": {
         "devConsole": "Открыть консоль разработчика {{service}}",
-        "step1Tail": "и нажмите <strong>Create Custom App</strong> с именем <strong>{{name}}</strong> или используйте существующее приложение.",
-        "step2": "В разделе <strong>Add Features</strong> включите <strong>Bot</strong>. В разделе <strong>Permissions & Scopes</strong> импортируйте этот JSON разрешений:",
-        "copyPermissions": "Скопировать JSON разрешений",
-        "step3": "В разделе <strong>Credentials & Basic Info</strong> скопируйте <strong>App ID</strong> и <strong>App Secret</strong> в поля ниже и нажмите <strong>Подключить</strong>.",
-        "back": "Назад",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "Вставьте App Secret",
-        "storageNote": "Место хранения: {{host}}. Данные никогда не отправляются в Orca Cloud. После подключения Orca покажет оставшиеся шаги в консоли.",
         "connect": "Подключить",
         "copyPairingCode": "Скопировать сообщение сопряжения",
         "appIdPlaceholder": "cli_…",
         "pairingPrompt": "Отправьте это сообщение в личный чат с {{name}} в {{service}}, чтобы Orca подтвердила, что приложение принадлежит вам.",
         "updateStorageNote": "Место хранения: {{host}}. Данные никогда не отправляются в Orca Cloud.",
         "saveAndReconnect": "Сохранить и переподключить",
-        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, затем вставьте новый <strong>App Secret</strong> ниже. Чтобы использовать другое приложение, удалите этот коннектор и настройте его заново."
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, затем вставьте новый <strong>App Secret</strong> ниже. Чтобы использовать другое приложение, удалите этот коннектор и настройте его заново.",
+        "serverLabel": "Адрес {{service}} (необязательно)",
+        "serverHint": "Для собственного сервера {{service}}: адрес его Developer Console. Для {{site}} оставьте пустым.",
+        "serverUnreachable": "По адресу {{address}} сервер {{service}} не ответил. Проверьте адрес и сеть.",
+        "serverCertificate": "Сертификат {{address}} не является доверенным на {{host}}. Установите там сертификат вашей компании и повторите попытку.",
+        "serverNeedsUpdate": "Для собственного сервера {{service}} нужна более новая версия Orca. Обновите Orca на {{host}}.",
+        "serverOf": "Адрес {{service}}: {{address}}"
       },
       "manualFinish": {
         "title": "Завершите настройку в {{service}}",
         "connectedLine": "Подключено · постоянное соединение активно",
-        "step1": "<strong>Events & Callbacks → Event configuration:</strong> выберите режим подписки <strong>Receive events through persistent connection</strong>, затем нажмите <strong>Verify</strong> и <strong>Save</strong>.",
-        "step2": "<strong>Add Events:</strong> добавьте событие сообщения",
-        "copyMessageEvent": "Скопировать im.message.receive_v1",
-        "step2Hint": "Вкладка Messenger → «Message received» или найдите по названию.",
-        "step3": "<strong>Callback configuration:</strong> выберите постоянное соединение, нажмите <strong>Save</strong>, затем добавьте",
-        "copyCallbackEvent": "Скопировать card.action.trigger",
-        "step4": "<strong>Version Management & Release:</strong> создайте версию и опубликуйте.",
-        "step5": "<strong>Напишите {{name}} в личные сообщения в {{service}}</strong> для проверки.",
-        "step5Pairing": "<strong>Напишите {{name}} в личные сообщения в {{service}}</strong> этот код, чтобы подтвердить и привязать учётную запись.",
         "waiting": "Ожидание вашего первого сообщения…",
         "openConsole": "Открыть консоль {{service}}",
-        "newCodeSoon": "Новый код скоро появится здесь."
+        "newCodeSoon": "Новый код скоро появится здесь.",
+        "socketWaitingLine": "Ключи приняты · ожидание постоянного соединения с {{address}}"
       },
       "region": {
         "feishu": "Feishu (中国大陆)",
@@ -37484,6 +37487,27 @@
         "planLimitReached": "Достигнут лимит тарифа {{service}}",
         "planLimitDetail": "В тарифе {{service}} вашей компании на этот месяц не осталось доступного использования приложений.",
         "openAdmin": "Открыть панель администратора {{service}}"
+      },
+      "steps": {
+        "createTitle": "Создайте приложение",
+        "openConsole": "Открыть консоль",
+        "create": "Выберите <strong>Create Custom App</strong>, затем добавьте <strong>Bot</strong> в разделе <strong>Add Features</strong>.",
+        "permissionsTitle": "Добавьте разрешения",
+        "copyPermissions": "Копировать разрешения",
+        "permissions": "В разделе <strong>Permissions & Scopes</strong> вставьте их в <strong>Batch import/export scopes</strong>.",
+        "keysTitle": "Вставьте ключи",
+        "keys": "Они указаны в разделе <strong>Credentials & Basic Info</strong>. Хранятся только здесь: {{host}}.",
+        "eventsTitle": "Включите приём сообщений",
+        "copyEvent": "Копировать событие",
+        "events": "В разделе <strong>Events & Callbacks</strong> выберите <strong>Receive events through persistent connection</strong>, затем <strong>Verify</strong> и <strong>Save</strong>. В <strong>Add Events</strong> найдите <strong>{{event}}</strong>.",
+        "callbackTitle": "Включите кнопки",
+        "copyCallback": "Копировать callback",
+        "callback": "В разделе <strong>Callback configuration</strong> выберите постоянное соединение и нажмите <strong>Save</strong>. Затем добавьте <strong>{{callback}}</strong>.",
+        "publishTitle": "Опубликуйте приложение",
+        "publish": "В разделе <strong>Version Management & Release</strong> создайте версию и опубликуйте её.",
+        "testTitle": "Отправьте сообщение {{name}}",
+        "pairTitle": "Отправьте это сообщение {{name}} в {{service}}",
+        "copyMessage": "Копировать сообщение"
       }
     },
     "toolOauth": {
@@ -37501,7 +37525,6 @@
     "sharedAgents": {
       "ownerOffline": "Компьютер пользователя {{ownerName}} не в сети",
       "unshared": "Доступ к этому агенту больше не предоставлен.",
-      "ownerLeft": "{{owner}} больше не в команде {{team}}, поэтому доступ к {{bot}} закрыт.",
       "removeEnded": "Убрать {{bot}}"
     },
     "sideChats": "Боковые чаты",
@@ -38267,7 +38290,7 @@
     "unconfirmed": "Не подтверждено",
     "loading": "Загрузка…",
     "choose": "Выбрать…",
-    "automaticHelp": "Обновлять поддерживаемые CLI между сеансами",
+    "automaticHelp": "Обновляет поддерживаемые CLI. Другие CLI обновляются вручную.",
     "automaticDefaultHelp": "Обновляет Claude Code. Выберите ещё раз, чтобы добавить другие.",
     "autoHelpLabel": "Об автообновлении CLI агентов",
     "autoHelpTitle": "Что охватывает «Автообновление»",
@@ -39534,9 +39557,7 @@
     "alreadyOpen": "Этот файл уже открыт в том рабочем пространстве.",
     "failed": "Не удалось переместить вкладку в это рабочее пространство.",
     "otherHost": "Вкладки можно перемещать только между рабочими пространствами на одном хосте.",
-    "menuItem": "Переместить в рабочее пространство…",
-    "title": "Переместить вкладку в рабочее пространство",
-    "description": "Выберите рабочее пространство на том же хосте."
+    "menuItem": "Переместить в рабочее пространство"
   },
   "pullRequestSidebar": {
     "changes": "Изменения",
@@ -39553,6 +39574,16 @@
     "statusRefreshFailed": "Не удалось обновить статус",
     "writePermissionDenied": "У вас нет разрешения изменять этот {{review}}.",
     "writeUnreachable": "Нет связи с {{host}}.",
-    "writeFailureDetails": "Подробности"
+    "writeFailureDetails": "Подробности",
+    "branchNotCheckedOut": "Эта ветка здесь не активна.",
+    "convertToDraft": "Перевести в черновик",
+    "fixChecks": "Исправить проверки",
+    "inMergeQueue": "В очереди на слияние",
+    "leaveQueue": "Убрать из очереди",
+    "moreConflictingFiles": "Ещё {{count}}",
+    "queued": "В очереди",
+    "readyForReview": "Передать на проверку",
+    "resolveComments": "Устранить замечания",
+    "resolveConflicts": "Разрешить конфликты"
   }
 }

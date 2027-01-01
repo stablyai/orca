@@ -185,16 +185,15 @@ async function downloadProgram(
     const snapshot = readManagedRuntimeInstall(subject)
     return snapshot.kind === 'known' ? snapshot.state.operation : null
   }
-  const release = observeManagedRuntimeInstall(subject)
+  const answer = Promise.withResolvers<void>()
+  const release = observeManagedRuntimeInstall(subject, answer.resolve)
   const ended = (result: ProgramResult['result'], cause?: ManagedRuntimeInstallFailure): void =>
     countProgram(agent, 'orca_copy', result, cause)
   try {
-    // Until the first answer, a download somebody else started can't be told from our own.
+    // An answer kept from an earlier look misses a download somebody else has started since.
     await untilAborted<void>(signal, (done) => {
-      const check = () => readManagedRuntimeInstall(subject).kind !== 'unknown' && done()
-      const stop = subscribeManagedRuntimeInstalls(check)
-      check()
-      return stop
+      void answer.promise.then(done)
+      return () => {}
     })
     if (readManagedRuntimeInstall(subject).kind === 'readFailed') {
       ended('failed')

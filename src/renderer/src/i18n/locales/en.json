@@ -30494,6 +30494,7 @@
         "hostUpdate": "the host needs an update first",
         "attemptsExhausted": "it didn't complete after several tries"
       },
+      "openAtLastTry": "At the last try, these terminals were open in the projects’ folders: {{names}}. Close any that still are, then try again.",
       "finishPending": "An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again.",
       "pathConflict": "Moving projects to the {{distro}} host is paused: {{path}} is already on the host as a different project. Remove one of them, then Check again.",
       "pathConflictUnnamed": "Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.",
@@ -31420,6 +31421,7 @@
         "commentFailed": "Failed to create comment",
         "projectCreateFailed": "Linear project create failed",
         "noApiKey": "No API key stored.",
+        "changedWhileTested": "This Linear connection changed while it was being tested.",
         "workspaceAuthExpired": "Linear authentication expired for this workspace.",
         "projectNameRequired": "Project name is required",
         "projectIdRequired": "Project ID is required",
@@ -32248,7 +32250,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared.",
-      "ownerLeft": "{{owner}} is no longer on {{team}}, so {{bot}} is no longer shared.",
       "removeEnded": "Remove {{bot}}"
     },
     "connectorBrowser": {
@@ -33059,6 +33060,13 @@
         "status": "gh signed out on {{host}}",
         "line": "gh is signed out on {{host}}. Run <code>gh auth login</code> there.",
         "copy": "Copy {{text}}"
+      },
+      "worksAs": {
+        "account": "Works as @{{name}}, from gh on {{host}}.",
+        "app": "Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.",
+        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
+        "copy": "Copy {{text}}",
+        "thisComputer": "this computer"
       }
     },
     "automations": {
@@ -33214,7 +33222,10 @@
       "yourComputer": "your computer",
       "controlBriefOwnName": "They can have {{name}} work in {{service}}, under its own name.",
       "controlBriefIfAddedOwnName": "Anyone you add can have {{name}} work in {{service}}, under its own name.",
-      "reachOwnName": "Work in {{service}} as {{name}}"
+      "reachOwnName": "Work in {{service}} as {{name}}",
+      "controlBriefAsApp": "They can have {{name}} work on GitHub as orca-bots.",
+      "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as orca-bots.",
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",
@@ -35880,7 +35891,8 @@
       "tab": "People",
       "search": "Search people",
       "youOwner": "You · owner",
-      "viewTabs": "View tabs",
+      "lastChat": "Last chat {{when}}",
+      "notOpened": "Hasn’t opened {{name}} yet",
       "removeAccess": "Remove access…",
       "noMatch": "No one matches.",
       "newSinceLooked": "New since you looked",
@@ -36164,11 +36176,9 @@
         "copyAdminLink": "Copy admin approval link",
         "checkAgain": "Check again",
         "useQrInstead": "Use QR code instead",
-        "step1Title": "Choose Feishu or Lark",
         "step2Title": "Scan QR code in {{service}}",
         "manualShort": "Set up manually",
         "openInBrowser": "Open in browser",
-        "showQr": "Show QR code",
         "tryIt": "Try it in {{service}}",
         "tryItDm": "Direct message {{name}}",
         "tryItGroup": "or mention in any group {{name}} is in",
@@ -36204,38 +36214,30 @@
       },
       "manual": {
         "devConsole": "Open {{service}} Developer Console",
-        "step1Tail": "and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>, or use an existing app.",
-        "step2": "In <strong>Add Features</strong>, enable <strong>Bot</strong>. In <strong>Permissions & Scopes</strong>, batch-import this permissions JSON:",
-        "copyPermissions": "Copy permissions JSON",
-        "step3": "In <strong>Credentials & Basic Info</strong>, paste <strong>App ID</strong> and <strong>App Secret</strong> below, then click <strong>Connect</strong>.",
-        "back": "Back",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "Paste App Secret",
-        "storageNote": "Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.",
+        "serverLabel": "{{service}} address (optional)",
+        "serverHint": "For self-hosted {{service}}: its Developer Console address. Leave empty for {{site}}.",
+        "serverUnreachable": "No {{service}} server answered at {{address}}. Check the address and your network.",
         "connect": "Connect",
         "copyPairingCode": "Copy pairing message",
         "appIdPlaceholder": "cli_…",
         "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.",
         "updateStorageNote": "Stored on {{host}}. Never sent to Orca Cloud.",
         "saveAndReconnect": "Save & reconnect",
-        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, then paste the new <strong>App Secret</strong> below. To use a different app, remove this connector and set it up again."
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, then paste the new <strong>App Secret</strong> below. To use a different app, remove this connector and set it up again.",
+        "serverCertificate": "The certificate of {{address}} isn’t trusted on {{host}}. Install your company’s certificate there, then try again.",
+        "serverNeedsUpdate": "Self-hosted {{service}} needs a newer Orca. Update Orca on {{host}}.",
+        "serverOf": "{{service}} address: {{address}}"
       },
       "manualFinish": {
         "title": "Finish in {{service}}",
         "connectedLine": "Connected · persistent connection is live",
-        "step1": "<strong>Events & Callbacks → Event configuration:</strong> set Subscription mode to <strong>Receive events through persistent connection</strong>, then <strong>Verify</strong> and <strong>Save</strong>.",
-        "step2": "<strong>Add Events:</strong> add the message event",
-        "copyMessageEvent": "Copy im.message.receive_v1",
-        "step2Hint": "Messenger tab → “Message received”, or search the name.",
-        "step3": "<strong>Callback configuration:</strong> choose persistent connection, <strong>Save</strong>, then add",
-        "copyCallbackEvent": "Copy card.action.trigger",
-        "step4": "<strong>Version Management & Release:</strong> create a version and publish.",
-        "step5": "<strong>DM {{name}} in {{service}}</strong> to test.",
-        "step5Pairing": "<strong>DM {{name}} in {{service}}</strong> with this code to verify and link your account.",
         "waiting": "Waiting for your first message…",
         "openConsole": "Open {{service}} Console",
-        "newCodeSoon": "A new code will appear here shortly."
+        "newCodeSoon": "A new code will appear here shortly.",
+        "socketWaitingLine": "Keys accepted · waiting for the live connection to {{address}}"
       },
       "region": {
         "feishu": "Feishu (中国大陆)",
@@ -36309,6 +36311,27 @@
         "planLimitReached": "{{service}} plan limit reached",
         "planLimitDetail": "Your company’s {{service}} plan has no app usage left this month.",
         "openAdmin": "Open {{service}} admin"
+      },
+      "steps": {
+        "createTitle": "Create the app",
+        "openConsole": "Open console",
+        "create": "Choose <strong>Create Custom App</strong>, then add <strong>Bot</strong> under <strong>Add Features</strong>.",
+        "permissionsTitle": "Add the permissions",
+        "copyPermissions": "Copy permissions",
+        "permissions": "In <strong>Permissions & Scopes</strong>, paste into <strong>Batch import/export scopes</strong>.",
+        "keysTitle": "Paste the keys",
+        "keys": "From <strong>Credentials & Basic Info</strong>. They stay on {{host}}.",
+        "eventsTitle": "Let messages in",
+        "copyEvent": "Copy event",
+        "events": "In <strong>Events & Callbacks</strong>, choose <strong>Receive events through persistent connection</strong>, then <strong>Verify</strong> and <strong>Save</strong>. Under <strong>Add Events</strong>, search for <strong>{{event}}</strong>.",
+        "callbackTitle": "Let buttons work",
+        "copyCallback": "Copy callback",
+        "callback": "In <strong>Callback configuration</strong>, choose persistent connection and <strong>Save</strong>. Then add <strong>{{callback}}</strong>.",
+        "publishTitle": "Publish the app",
+        "publish": "In <strong>Version Management & Release</strong>, create a version and publish it.",
+        "testTitle": "Send {{name}} a message",
+        "pairTitle": "Send {{name}} this message in {{service}}",
+        "copyMessage": "Copy message"
       }
     },
     "toolOauth": {
@@ -38136,9 +38159,7 @@
     "alreadyOpen": "This file is already open in that workspace.",
     "failed": "Could not move the tab to that workspace.",
     "otherHost": "Tabs can only move between workspaces on the same host.",
-    "menuItem": "Move to Workspace…",
-    "title": "Move Tab to Workspace",
-    "description": "Choose a workspace on the same host."
+    "menuItem": "Move to Workspace"
   },
   "pullRequestSidebar": {
     "changes": "Changes",
@@ -38155,6 +38176,16 @@
     "statusRefreshFailed": "Couldn't refresh status",
     "writePermissionDenied": "You don't have permission to change this {{review}}.",
     "writeUnreachable": "Can't reach {{host}}.",
-    "writeFailureDetails": "Details"
+    "writeFailureDetails": "Details",
+    "branchNotCheckedOut": "This branch isn't checked out here.",
+    "convertToDraft": "Convert to draft",
+    "fixChecks": "Fix checks",
+    "inMergeQueue": "In merge queue",
+    "leaveQueue": "Leave queue",
+    "moreConflictingFiles": "+{{count}} more",
+    "queued": "Queued",
+    "readyForReview": "Ready for review",
+    "resolveComments": "Resolve comments",
+    "resolveConflicts": "Resolve conflicts"
   }
 }

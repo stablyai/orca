@@ -23,11 +23,20 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     return /^[A-Za-z0-9_-]{12,}$/.test(value) && /\\d/.test(value) && /[A-Z]/.test(value);
   }
 
+  // Named form controls shadow the form's own members (form.id, form.getAttribute, ...).
+  function nativeProp(el, key) {
+    return Reflect.get(Object.getPrototypeOf(el), key, el);
+  }
+
+  function nativeAttribute(el, name) {
+    return nativeProp(el, 'getAttribute').call(el, name);
+  }
+
   function getStableClasses(el, maxCount) {
-    if (!el.classList) return [];
+    var classList = nativeProp(el, 'classList');
     var result = [];
-    for (var i = 0; i < el.classList.length && result.length < maxCount; i++) {
-      var cls = el.classList[i];
+    for (var i = 0; i < classList.length && result.length < maxCount; i++) {
+      var cls = classList[i];
       if (!cls || cls.length > 60 || containsSecret(cls)) continue;
       if (/^css-[a-z0-9]+$/i.test(cls) || looksHashy(cls)) continue;
       result.push(cls);
@@ -36,12 +45,11 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   }
 
   function buildSelectorPart(el) {
-    var tag = el.tagName;
+    var tag = nativeProp(el, 'tagName');
     if ((pickerFrameDom.ownerDocument(el) || document).contentType !== 'image/svg+xml') {
       tag = tag.toLowerCase();
     }
-    // A form control named "id" shadows form.id with the control itself.
-    var id = el.getAttribute('id');
+    var id = nativeAttribute(el, 'id');
     if (id && !containsSecret(id)) {
       return tag + '#' + cssEscape(id);
     }
@@ -61,16 +69,16 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   }
 
   function getNthOfTypeSuffix(current) {
-    var tag = current.tagName;
+    var tag = nativeProp(current, 'tagName');
     var index = 1;
-    var sibling = current.previousElementSibling;
+    var sibling = nativeProp(current, 'previousElementSibling');
     while (sibling) {
       if (sibling.tagName === tag) index++;
       sibling = sibling.previousElementSibling;
     }
     if (index > 1) return ':nth-of-type(' + index + ')';
 
-    sibling = current.nextElementSibling;
+    sibling = nativeProp(current, 'nextElementSibling');
     while (sibling) {
       if (sibling.tagName === tag) return ':nth-of-type(1)';
       sibling = sibling.nextElementSibling;
@@ -104,13 +112,13 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     var current = el;
     var root = (pickerFrameDom.ownerDocument(el) || document).documentElement;
     while (current && current !== root && parts.length < 6) {
-      var tag = current.tagName.toLowerCase();
+      var tag = nativeProp(current, 'tagName').toLowerCase();
       if (tag === 'html' || tag === 'body') break;
       var label = tag;
-      var aria = current.getAttribute('aria-label');
-      var role = current.getAttribute('role');
+      var aria = nativeAttribute(current, 'aria-label');
+      var role = nativeAttribute(current, 'role');
       var stableClasses = getStableClasses(current, 1);
-      var id = current.getAttribute('id');
+      var id = nativeAttribute(current, 'id');
       if (id && !containsSecret(id)) {
         label = '#' + cssEscape(id);
       } else if (aria && !containsSecret(aria)) {
@@ -183,8 +191,8 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     var current = pickerFrameDom.parentElement(el);
     var root = (pickerFrameDom.ownerDocument(el) || document).documentElement;
     while (current && current !== root && path.length < BUDGET.ancestorPathMaxEntries) {
-      var tag = current.tagName.toLowerCase();
-      var role = current.getAttribute('role');
+      var tag = nativeProp(current, 'tagName').toLowerCase();
+      var role = nativeAttribute(current, 'role');
       path.push(role ? tag + '[role=' + role + ']' : tag);
       current = pickerFrameDom.parentElement(current);
     }
