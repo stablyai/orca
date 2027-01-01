@@ -47,7 +47,6 @@ import {
   type ReaderSlotRequestOptions
 } from './sql-reader/journal-sql-reader-coalescing'
 import { JournalSqlReaderLine } from './sql-reader/journal-sql-reader-line'
-import { JOURNAL_SQL_READERS } from './sql-reader/journal-sql-reader-requests'
 
 /** Four WAL readers isolate slow pages; unpinned reads share one line and run on the first free reader. */
 export class JournalSqlReaderPool {
@@ -318,9 +317,7 @@ export class JournalSqlReaderPool {
       return
     }
     this.triedNewerHost = true
-    if (this.slots.length >= JOURNAL_SQL_READERS) {
-      this.retireSlot(idle[0]!)
-    }
+    // May be one over the limit until it is ready; closing a reader first would make reads wait.
     try {
       this.createSlot()
     } catch {

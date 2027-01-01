@@ -144,23 +144,9 @@ async function listOne(client: DaemonClient): Promise<boolean> {
 }
 
 /** A daemon kept only for its chats stops once they end; nothing else lists it while the app runs. */
-const RETAINED_RELIST_MS = 5 * 60_000
-let retainedRelist: ReturnType<typeof setTimeout> | null = null
-
-function relistRetainedDaemons(clients: readonly DaemonClient[]): void {
+export async function listRetainedDaemonRelays(clients: readonly DaemonClient[]): Promise<void> {
   const retained = clients.filter((client) => client.getDaemonIdentity()?.retainedForChats)
-  if (retainedRelist || retained.length === 0) {
-    return
-  }
-  retainedRelist = setTimeout(() => {
-    void Promise.all(retained.map(listOne))
-      .catch(() => {})
-      .then(() => {
-        retainedRelist = null
-        relistRetainedDaemons(retained)
-      })
-  }, RETAINED_RELIST_MS)
-  retainedRelist.unref?.()
+  await Promise.all(retained.map(listOne))
 }
 
 /**
@@ -185,7 +171,6 @@ export function listKeptProviderRelays(clients: () => Promise<DaemonClient[]>): 
         })
       } else {
         launchListed = true
-        relistRetainedDaemons(all ?? [])
       }
       listing = null
     })()
