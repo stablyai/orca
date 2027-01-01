@@ -72,16 +72,22 @@ export function useTaskPageGitHubListState(
     CROSS_REPO_DISPLAY_LIMIT
   )
   const githubPageSize = githubPerRepoPageLimit * Math.max(1, selectedRepos.length)
-  const { githubResumeContextKey, pages, setPages, countedTotalPages, setCountedTotalPages } =
-    useTaskPageGitHubCollectionState({
-      collections,
-      selectedRepos,
-      selectedReposKey,
-      initialTaskQuery,
-      appliedTaskSearch,
-      githubPageSize,
-      githubPerRepoPageLimit
-    })
+  const {
+    githubResumeContextKey,
+    pages,
+    incompletePages,
+    setPages,
+    countedTotalPages,
+    setCountedTotalPages
+  } = useTaskPageGitHubCollectionState({
+    collections,
+    selectedRepos,
+    selectedReposKey,
+    initialTaskQuery,
+    appliedTaskSearch,
+    githubPageSize,
+    githubPerRepoPageLimit
+  })
   const [currentPage, setCurrentPage] = useState(0)
   const pagesRef = useRef(pages)
   const currentPageRef = useRef(currentPage)
@@ -109,7 +115,13 @@ export function useTaskPageGitHubListState(
   const hardRefreshEpochRef = useRef(0)
   useEffect(() => {
     const page = pages[currentPage]
-    if (!taskResumeApplied || taskSource !== 'github' || githubMode !== 'items' || !page) {
+    if (
+      !taskResumeApplied ||
+      taskSource !== 'github' ||
+      githubMode !== 'items' ||
+      !page ||
+      incompletePages.has(currentPage)
+    ) {
       return
     }
     taskPageGitHubResumeCache.write(
@@ -125,6 +137,7 @@ export function useTaskPageGitHubListState(
     currentPage,
     githubMode,
     githubResumeContextKey,
+    incompletePages,
     pages,
     taskResumeApplied,
     taskSource
@@ -197,6 +210,7 @@ export function useTaskPageGitHubListState(
       githubPageSize,
       githubResumeContextKey,
       pages,
+      incompletePages,
       setPages,
       currentPage,
       setCurrentPage,

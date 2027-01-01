@@ -27,8 +27,14 @@ export function useTaskPageGitHubListProjection(
     | 'githubMutations'
   >
 ) {
-  const { githubPerRepoPageLimit, pages, currentPage, countedTotalPages, provenPageLimit } =
-    groups.githubPages
+  const {
+    githubPerRepoPageLimit,
+    pages,
+    incompletePages,
+    currentPage,
+    countedTotalPages,
+    provenPageLimit
+  } = groups.githubPages
   const { tasksFiltering } = groups.githubLoad
   const { perRepoSourceState } = groups.githubSources
   const { activeGithubTaskKind, githubWorkItemMutation } = groups.githubMutations
@@ -107,26 +113,24 @@ export function useTaskPageGitHubListProjection(
     filteredWorkItems,
     showPRManagementColumns
   )
-  let lastLoadedPageIndex = 0
+  let loadedPages = 1
   for (let index = 0; index < pages.length; index += 1) {
-    if (pages[index] !== null) {
-      lastLoadedPageIndex = index
+    if (pages[index] !== null && !incompletePages.has(index)) {
+      loadedPages = index + 1
     }
   }
-  // Why: when counts fail, one repo that filled its allocation is enough evidence to expose one more reachable page.
+  const lastReachablePage = Math.max(currentPage, loadedPages - 1)
+  // A full healthy repo can offer a next-page probe even while another repo is offline.
   const mayHaveUncountedPage =
-    (lastLoadedPageIndex + 1) * githubPerRepoPageLimit < GITHUB_SEARCH_RESULT_WINDOW &&
+    (lastReachablePage + 1) * githubPerRepoPageLimit < GITHUB_SEARCH_RESULT_WINDOW &&
     hasRepoWithFullPage(
-      (pages[lastLoadedPageIndex] ?? []).map((item) => item.repoId),
+      (pages[lastReachablePage] ?? []).map((item) => item.repoId),
       githubPerRepoPageLimit
     )
-  const fallbackTotalPages = mayHaveUncountedPage
-    ? Math.max(pages.length, lastLoadedPageIndex + 2)
-    : Math.max(1, pages.length)
   const totalPages = deriveAdvertisedTotalPages({
-    loadedPages: pages.length,
+    loadedPages,
     countedTotalPages,
-    fallbackTotalPages,
+    fallbackTotalPages: mayHaveUncountedPage ? lastReachablePage + 2 : loadedPages,
     provenPageLimit
   })
 
@@ -140,6 +144,6 @@ export function useTaskPageGitHubListProjection(
     showPRManagementColumns,
     githubTaskGridClass,
     ensurePRChecksLoaded,
-    totalPages
+    totalPages: Math.max(currentPage + 1, totalPages)
   }
 }

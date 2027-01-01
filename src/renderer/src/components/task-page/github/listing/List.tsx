@@ -32,6 +32,7 @@ export function TaskPageGitHubList({
   const {
     githubResumeContextKey,
     pages,
+    incompletePages,
     currentPage,
     setCurrentPage,
     currentPageRef,
@@ -160,7 +161,7 @@ export function TaskPageGitHubList({
               if (githubListScrollRef.current) {
                 githubListScrollRef.current.scrollTop = 0
               }
-              if (pages[page] !== null && pages[page] !== undefined) {
+              if (pages[page] && (page === 0 || !incompletePages.has(page))) {
                 currentPageRef.current = page
                 setCurrentPage(page)
               } else {
