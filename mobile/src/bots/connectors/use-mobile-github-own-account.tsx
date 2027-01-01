@@ -39,7 +39,7 @@ export function useMobileGitHubOwnAccount({
   )
   const connectLabel = isStopped
     ? t('bots.github.connectAccount.again', 'Connect again')
-    : t('bots.github.connectAccount.menu', 'Connect an account…')
+    : t('bots.github.connectAccount.menu', 'Work as another account…')
 
   const page = (): ReactNode => {
     if (open === 'connect' && client) {

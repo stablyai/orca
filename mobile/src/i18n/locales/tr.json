@@ -8161,7 +8161,7 @@
         "useNote": "Bu hesap {{bot}} için kullanılsın mı?",
         "someoneElse": "Başka bir hesapla oturum aç",
         "use": "@{{login}} hesabını kullan",
-        "menu": "Hesap bağla…",
+        "menu": "Başka bir hesapla çalış…",
         "again": "Yeniden bağlan",
         "disconnectMenu": "@{{login}} bağlantısını kes…",
         "disconnectTitle": "@{{login}} bağlantısı kesilsin mi?",

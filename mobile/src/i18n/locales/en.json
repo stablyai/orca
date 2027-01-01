@@ -9465,7 +9465,7 @@
       },
       "connectAccount": {
         "again": "Connect again",
-        "menu": "Connect an account…",
+        "menu": "Work as another account…",
         "disconnectMenu": "Disconnect @{{login}}…",
         "useTitle": "Signed in as @{{login}}",
         "title": "Connect a GitHub account",

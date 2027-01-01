@@ -32653,7 +32653,7 @@
         "useNote": "이 계정을 {{bot}}에 사용할까요?",
         "someoneElse": "다른 계정으로 로그인",
         "use": "@{{login}} 사용",
-        "menu": "계정 연결…",
+        "menu": "다른 계정으로 작업…",
         "disconnectMenu": "@{{login}} 연결 해제…",
         "disconnectTitle": "@{{login}} 연결을 해제할까요?",
         "disconnectNote": "{{bot}}은(는) 더 이상 GitHub에서 @{{login}} 계정으로 작업하지 않습니다.",

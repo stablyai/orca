@@ -10301,7 +10301,7 @@
         "useNote": "要將此帳戶用於 {{bot}} 嗎？",
         "someoneElse": "使用其他帳戶登入",
         "use": "使用 @{{login}}",
-        "menu": "連接帳戶…",
+        "menu": "以其他帳戶工作…",
         "again": "重新連線",
         "disconnectMenu": "中斷 @{{login}} 的連線…",
         "disconnectTitle": "要中斷 @{{login}} 的連線嗎？",

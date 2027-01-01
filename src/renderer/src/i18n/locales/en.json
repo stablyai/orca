@@ -33066,7 +33066,7 @@
       },
       "connectAccount": {
         "disconnectMenu": "Disconnect @{{login}}…",
-        "menu": "Connect an account…",
+        "menu": "Work as another account…",
         "useTitle": "Signed in as @{{login}}",
         "useNote": "Use this account for {{bot}}?",
         "someoneElse": "Sign in as someone else",

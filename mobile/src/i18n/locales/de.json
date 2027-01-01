@@ -10376,7 +10376,7 @@
         "useNote": "Dieses Konto für {{bot}} verwenden?",
         "someoneElse": "Mit einem anderen Konto anmelden",
         "use": "@{{login}} verwenden",
-        "menu": "Konto verbinden…",
+        "menu": "Als anderes Konto arbeiten…",
         "again": "Erneut verbinden",
         "disconnectMenu": "@{{login}} trennen…",
         "disconnectTitle": "@{{login}} trennen?",

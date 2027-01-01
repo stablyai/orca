@@ -10056,7 +10056,7 @@
         "useNote": "要将此账户用于 {{bot}} 吗？",
         "someoneElse": "使用其他账户登录",
         "use": "使用 @{{login}}",
-        "menu": "连接账户…",
+        "menu": "以其他账户工作…",
         "again": "重新连接",
         "disconnectMenu": "断开 @{{login}}…",
         "disconnectTitle": "要断开 @{{login}} 吗？",

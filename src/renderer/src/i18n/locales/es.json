@@ -33287,7 +33287,7 @@
         "useNote": "¿Usar esta cuenta para {{bot}}?",
         "someoneElse": "Iniciar sesión con otra cuenta",
         "use": "Usar @{{login}}",
-        "menu": "Conectar una cuenta…",
+        "menu": "Trabajar con otra cuenta…",
         "disconnectMenu": "Desconectar @{{login}}…",
         "disconnectTitle": "¿Desconectar @{{login}}?",
         "disconnectNote": "{{bot}} ya no trabajará en GitHub como @{{login}}.",

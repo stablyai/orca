@@ -10366,7 +10366,7 @@
         "useNote": "このアカウントを {{bot}} に使いますか？",
         "someoneElse": "別のアカウントでサインイン",
         "use": "@{{login}} を使う",
-        "menu": "アカウントを接続…",
+        "menu": "別のアカウントで作業…",
         "again": "再接続",
         "disconnectMenu": "@{{login}} の接続を解除…",
         "disconnectTitle": "@{{login}} の接続を解除しますか？",

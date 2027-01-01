@@ -85,7 +85,7 @@ export function useGitHubOwnAccount(
         ? [
             {
               key: 'connect-account',
-              label: t('bots.github.connectAccount.menu', 'Connect an account…'),
+              label: t('bots.github.connectAccount.menu', 'Work as another account…'),
               icon: <UserRoundPlus />,
               onClick: connect
             }
