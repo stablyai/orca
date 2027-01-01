@@ -3,10 +3,7 @@ import { appStoreActions } from '@/store/actions'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
 import { forgetCreateReviewDraft } from '../../source-control/panel/worktree-operation-store'
-import {
-  getRepoExecutionHostId,
-  getWorktreeExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
 import { matchesCreatedGitLabReview } from '../refresh/checks-panel-git-status-snapshot'
@@ -61,7 +58,7 @@ export function useChecksPanelCreatedReview({
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
         if (activeWorktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(activeWorktreeId, createdLink.worktree, {
-            executionHostId: getWorktreeExecutionHostId({ hostId: activeWorktreeHostId }, repo)
+            executionHostId: activeWorktreeHostId
           })
         }
         const linkedReviewNumbers = {
