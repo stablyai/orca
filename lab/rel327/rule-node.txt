@@ -39,3 +39,6 @@ CHANGE: 2122211cf572. After a failed start the host is asked whether the server'
     with the permission back Node answers within 2 minutes and nobody presses anything; with space freed one Connect is enough (no Disconnect first); at the end the card is healthy again.
  5: the card cases of rule-missing-2.txt again, limits as there: no message during slow links, kills with whole files, or a first loss that is repaired.
 RETRIES, #93699 (part G) against main (part M), case 10: starts tried in the first 6 minutes. More than main by over 10 %: blocks.
+
+RUNS 53055948773 (G, case 11, x64 and arm64) and 53056575798 (K, cases 5 and 11) are VOID for these cases: only parts H and M got the 2 GB disk, so the lab tried to fill the runner's own disk and its command ran out of time before the server was killed.
+Parts G and K now get the same small disk. Only these cases run again, limits as before. Every other case of both runs is judged as it was.

@@ -1,20 +1,28 @@
 {
- "atOnce": 2,
- "rule": "rule-node.txt: #93883, the card",
+ "atOnce": 3,
+ "rule": "rule-node.txt: full-disk cases again",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "K",
-   "build": 53055372737,
-   "version": "1.4.329-hourly.202612311600"
+   "part": "G",
+   "build": 53054739826,
+   "version": "1.4.329-hourly.202612311500"
+  },
+  {
+   "arch": "arm64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "G",
+   "build": 53054739826,
+   "version": "1.4.329-hourly.202612311500"
   },
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "5",
+   "part": "K",
    "build": 53055372737,
    "version": "1.4.329-hourly.202612311600"
   }

@@ -57,7 +57,7 @@ const release = await serveRelease()
 const PHASE = process.env.PHASE
 if (PHASE !== 'test') {
   // Part H fills this host's disk, so its folder gets one of its own.
-  hostUp('h1', 'uihost', /^[HM]$/.test(process.env.PART) ? ['--tmpfs', '/home/tester/.orca-remote:exec,size=2g,uid=1000,gid=1000,mode=755'] : [])
+  hostUp('h1', 'uihost', /^[GHKM]$/.test(process.env.PART) ? ['--tmpfs', '/home/tester/.orca-remote:exec,size=2g,uid=1000,gid=1000,mode=755'] : [])
   hostUp('h2')
 }
 await until('ssh', () => sshWorks('h1') && sshWorks('h2'), 30000)
