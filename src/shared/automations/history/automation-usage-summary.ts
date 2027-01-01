@@ -43,10 +43,17 @@ export function summarizeAutomationRunUsage(
   let hasKnownCost = false
   let hasUnpricedModels = false
   let latest: AutomationRun | null = null
+  let latestListedAt = Number.NEGATIVE_INFINITY
 
   for (const run of runs) {
-    if (!latest || getAutomationRunListedAt(run) > getAutomationRunListedAt(latest)) {
+    const listedAt = getAutomationRunListedAt(run)
+    if (
+      !latest ||
+      listedAt > latestListedAt ||
+      (listedAt === latestListedAt && run.createdAt > latest.createdAt)
+    ) {
       latest = run
+      latestListedAt = listedAt
     }
     const usage = run.usage
     if (!usage || usage.status !== 'known') {
