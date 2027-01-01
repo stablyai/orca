@@ -86,7 +86,7 @@ type Chat = {
   queueReads?: number
   journal?: unknown
   queued?: unknown
-  queueCard?: unknown | ((signal?: AbortSignal) => Promise<unknown>)
+  queueCard?: (signal?: AbortSignal) => unknown
   publish?: (hint: unknown) => void
   afterSnapshot?: () => void
   afterQueued?: () => void
@@ -117,10 +117,7 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
     journalReads: async () => ({
       queue: async (_query: unknown, options?: { signal?: AbortSignal }) => {
         chat.queueReads = (chat.queueReads ?? 0) + 1
-        const card =
-          typeof chat.queueCard === 'function'
-            ? await chat.queueCard(options?.signal)
-            : chat.queueCard
+        const card = await chat.queueCard?.(options?.signal)
         if (card instanceof Error) {
           throw card
         }
@@ -310,13 +307,14 @@ const row = (body: Record<string, unknown>, extra: Record<string, unknown> = {})
 it('codes typed sign-in failures on returned cards, rejected sends and failed turns, and leaves rows without known params to their stored text', async () => {
   const fromCard = await runWith({
     queued: queued('returned'),
-    queueCard: card(
-      'returned',
-      fact('notSignedIn', {
-        account: 'managed',
-        detail: { text: 'secret-token', audience: 'person' }
-      })
-    )
+    queueCard: () =>
+      card(
+        'returned',
+        fact('notSignedIn', {
+          account: 'managed',
+          detail: { text: 'secret-token', audience: 'person' }
+        })
+      )
   })
   expect(fromCard).toMatchObject({
     status: 'dispatch_failed',
@@ -367,7 +365,7 @@ it('keeps the generic failure when the chat changed agents after the run started
   const cases: [Partial<Chat>, string][] = [
     [{ snapshot: chatWith(derivedId, 'failure'), failureItems: [authRow] }, 'agentDidNotComplete'],
     [
-      { queued: queued('returned'), queueCard: card('returned', fact('notSignedIn')) },
+      { queued: queued('returned'), queueCard: () => card('returned', fact('notSignedIn')) },
       'agentDidNotReceiveQueuedPrompt'
     ]
   ]
@@ -383,7 +381,7 @@ it('never reports sign-in on non-auth failures, withdrawn or changed cards, stal
     snapshot: emptyChat(),
     working: false,
     queued: queued('withdrawn'),
-    queueCard: card('returned', fact('notSignedIn'))
+    queueCard: () => card('returned', fact('notSignedIn'))
   }
   expect((await observeAfterRestart(withdrawn, true)).errorCode).toBe(
     'agentDidNotReceiveQueuedPrompt'
@@ -396,9 +394,9 @@ it('never reports sign-in on non-auth failures, withdrawn or changed cards, stal
     null,
     new Error('unreadable')
   ]) {
-    expect((await runWith({ queued: queued('returned'), queueCard })).errorCode).toBe(
-      'agentDidNotReceiveQueuedPrompt'
-    )
+    expect(
+      (await runWith({ queued: queued('returned'), queueCard: () => queueCard })).errorCode
+    ).toBe('agentDidNotReceiveQueuedPrompt')
   }
 
   for (const [state, kind] of [
