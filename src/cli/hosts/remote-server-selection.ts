@@ -6,7 +6,7 @@ export type RemoteServerSelection = { label: string; flag?: string }
 
 function environmentArgs(value: string): string[] {
   // Keep flag-like names in one argument, including dotted names in PowerShell.
-  return value.startsWith('--') ? [`--environment=${value}`] : ['--environment', value]
+  return value.startsWith('-') ? [`--environment=${value}`] : ['--environment', value]
 }
 
 export function environmentFlag(value: string): string {
