@@ -4,7 +4,7 @@ import type { BotSessionActivityRow } from './bot-activity-model'
 
 export const BOT_DAILY_WINDOW_MS = 24 * 60 * 60 * 1000
 
-export type BotDailyCounts = { done: number; failed: number }
+type BotDailyCounts = { done: number; failed: number }
 
 export type BotDailyTotals = BotDailyCounts & {
   /** The host read only its newest workers, so the counts are a floor. */

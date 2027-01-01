@@ -7,7 +7,7 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import type { Bot } from '#shared/bot-types'
 import { onBotDocumentVisibilityChange } from '@/lib/bot-visibility-listener'
 
-export const BOT_ACTIVITY_REREAD_MS = 15 * 60_000
+const BOT_ACTIVITY_REREAD_MS = 15 * 60_000
 const CHECK_MS = 60_000
 
 /** While mounted and the window visible, `refresh` once `read` is 15 minutes old by this
