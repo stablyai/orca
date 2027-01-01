@@ -80,7 +80,7 @@ ORCA worktree rm --worktree id:<repoId>::<path> --json
 - Every worktree of a repository shares one `git stash`: set work aside with a WIP commit instead. Never run a bare `git stash pop`, `drop` or `clear`; restore your own entry with `git stash apply <sha>`.
 - `--setup run|skip` overrides the project's setup policy. Pass `--activate` or `--run-hooks` only when the user asked to switch the view. Do not close extra tabs unless you have checked they are unused shells.
 - After a restart or `terminal_handle_stale`, list again and use only the new handle; never send to both.
-- Run `ORCA workspace cleanup` or change its rules only when the user explicitly asks.
+- Only if the user explicitly asks: `ORCA workspace cleanup` or `ORCA settings set`.
 - To find a dev server's port, run `ORCA ports --json` instead of `lsof`.
 
 ## Workspace card

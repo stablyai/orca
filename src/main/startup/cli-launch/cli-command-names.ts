@@ -80,6 +80,7 @@ export const CLI_COMMAND_NAMES = [
   'select-all',
   'serve',
   'set',
+  'settings',
   'sheets',
   'skills',
   'slack',

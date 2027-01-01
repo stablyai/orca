@@ -30,6 +30,11 @@ export const HOST_HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./managed-server.js')).MANAGED_SERVER_HANDLERS
   },
   {
+    name: 'host-settings',
+    keys: ['settings get', 'settings set'],
+    load: async () => (await import('./host-settings.js')).HOST_SETTINGS_HANDLERS
+  },
+  {
     name: 'vm',
     keys: ['vm recipe doctor'],
     load: async () => (await import('./vm.js')).VM_HANDLERS
