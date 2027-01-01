@@ -36,11 +36,12 @@ import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import type { SessionPageMotion } from './motion/use-session-page-motion'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
+import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
 import { useThemedStyles } from '../theme/themed-styles'
+import { AppColorScheme } from '../theme/AppColorScheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useSessionHeaderActions } from './use-session-header-actions'
-import { SessionThreadsButton } from './threads/SessionThreadsButton'
+import { useIsStepping, useOpensBeside } from '../navigation/open-beside'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useNavRail, useNavRailRoomOverKeyboard } from '../layout/nav-rail'
@@ -83,7 +84,11 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
   const { nativeChatController, nativeChatTranscriptIsLocalReadable } = controller.nativeChat
   const { sessionViewReady, showNativeChat, setTabView } = nativeChatController
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
+  // With Feed's steps or the work beside a chat in the strip there is no room, and ⋯ has it too.
+  const stepping = useIsStepping()
+  const crowded = useOpensBeside() && (stepping || controller.screenLayout.canDockPanel)
   if (
+    crowded ||
     // The strip then holds Back and what the message needs, one button each.
     (overKeyboard && showNativeChat) ||
     !sessionViewReady ||
@@ -165,7 +170,6 @@ export function MobileSessionHeader({
   const statusDot = answering ? { state: 'reconnecting' as const } : presentation.statusDot
   const { routeBot, botStatus } = controller.bot
   const { terminalResume } = controller.subscriptions
-  const { activeSessionTab } = controller.selection
   const { activeSessionTabId } = controller.tabState
   // A switched-back terminal shows its last screen at once; only a slow catch-up shows the refresh line.
   const catchingUp = useSyncExternalStore(terminalResume.subscribe, terminalResume.anyCatchingUp)
@@ -174,6 +178,8 @@ export function MobileSessionHeader({
     (catchingUp || pendingTab !== null) && connState === 'connected'
   )
   const inRail = useNavRail()
+  // A terminal's keys fill the side strip, so all but Back stays in the bar.
+  const terminalGround = useTerminalRailGround(controller)
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
   const titleRef = useRef<HostInstance>(null)
   const revealSidebar = useHostSidebarReveal()
@@ -209,7 +215,7 @@ export function MobileSessionHeader({
     }
   }
   const { trailing, menu, openMenu } = useSessionHeaderActions(
-    { controller, tabs, sidebar, inRail, titleRef },
+    { controller, tabs, sidebar, inRail: inRail && terminalGround === null, titleRef },
     press
   )
   const workspace = routeBot
@@ -239,12 +245,14 @@ export function MobileSessionHeader({
       onPress={press(handleBack)}
     />
   ) : null
+  const viewSwitch =
+    !routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null
   // The side strip starts with Back on every screen.
   const leading = (
     <>
       {inRail ? back : reveal}
       {inRail ? reveal : back}
-      {!routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null}
+      {terminalGround === null ? viewSwitch : null}
     </>
   )
   // The tab is the title; with none open, the workspace is.
@@ -297,6 +305,7 @@ export function MobileSessionHeader({
             style={[
               // Every tab is one ground from the top: the header sits on the canvas, with no line under it.
               styles.sessionChrome,
+              terminalGround !== null && { backgroundColor: terminalGround },
               topChrome.space && {
                 paddingLeft: topChrome.space.left,
                 paddingRight: topChrome.space.right,
@@ -308,21 +317,29 @@ export function MobileSessionHeader({
             <NavBar
               leading={leading}
               center={title}
-              trailing={trailing}
-              style={barStyles.inChrome}
+              trailing={
+                terminalGround === null ? (
+                  trailing
+                ) : (
+                  <>
+                    {viewSwitch}
+                    {trailing}
+                  </>
+                )
+              }
+              trailingInBar={terminalGround !== null}
+              style={[
+                barStyles.inChrome,
+                terminalGround !== null && { backgroundColor: terminalGround }
+              ]}
             />
-            {inRail ? (
-              <SessionThreadsButton
-                hostId={hostId}
-                openPaneKey={sessionTabPaneKey(activeSessionTab)}
-                onLeave={controller.markdownActions.requestLeaveSession}
-              />
-            ) : null}
             {showRefreshLine ? <NavBarRefreshLine /> : null}
           </SafeAreaView>
         </View>
       </GestureDetector>
-      <MobileSessionHeaderMoreMenu controller={controller} tabs={tabs} {...menu} />
+      <AppColorScheme>
+        <MobileSessionHeaderMoreMenu controller={controller} tabs={tabs} {...menu} />
+      </AppColorScheme>
     </View>
   )
 }

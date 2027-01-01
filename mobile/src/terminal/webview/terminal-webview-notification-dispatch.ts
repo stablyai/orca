@@ -99,6 +99,9 @@ export function dispatchTerminalWebViewNotification(
         ...(typeof search === 'number' ? { search } : {})
       })
     }
+  } else if (msg.type === 'question') {
+    const asks = typeof msg.asks === 'string' || msg.asks === null ? msg.asks : undefined
+    handlers.onQuestion?.(asks, msg.readable === true)
   } else if (msg.type === 'mobile-clip-cancel-by-pinch') {
     console.warn('[mobile-clip] selection cancelled by pinch')
   }

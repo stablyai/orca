@@ -106,6 +106,8 @@ export type TerminalSelectionEvents = {
   // The reader scrolled back from the newest output, or returned to it.
   onScrolledUpChange?: (scrolledUp: boolean) => void
   onFindResults?: (results: TerminalFindResults) => void
+  // Only an in-process document tells: what its agent asks, as `readTerminalQuestion` has it.
+  onQuestion?: (asks: string | null | undefined, readable: boolean) => void
 }
 
 export type TerminalWebViewProps = {
