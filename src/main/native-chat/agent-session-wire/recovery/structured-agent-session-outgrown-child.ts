@@ -156,11 +156,14 @@ async function launchedWithOtherStartupConfig(
   return await changed().catch(() => false)
 }
 
-function launchedWithReloadRequested(
+async function launchedWithReloadRequested(
   child: OutgrownChildReading['child'],
-  requested: (() => boolean) | undefined
-): boolean {
-  return Boolean(child && child.phase !== 'starting' && !child.close && requested?.() === true)
+  requested: (() => Promise<boolean> | boolean) | undefined
+): Promise<boolean> {
+  if (!child || child.phase === 'starting' || child.close || !requested) {
+    return false
+  }
+  return (await Promise.resolve(requested()).catch(() => false)) === true
 }
 
 function canReuseLimitAgent(
@@ -204,7 +207,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     refusedCliRefresh?: () => Promise<'due' | 'not-due' | 'pending'>
     launchCliOutdated?: () => Promise<boolean>
     launchStartupConfigChanged?: () => Promise<boolean>
-    reloadRequested?: () => boolean
+    reloadRequested?: () => Promise<boolean> | boolean
     runLaunchFence?: number
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
@@ -316,7 +319,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
                             deps.launchStartupConfigChanged
                           ))
                         ? 'startup-config'
-                        : launchedWithReloadRequested(session.child, deps.reloadRequested)
+                        : (await launchedWithReloadRequested(session.child, deps.reloadRequested))
                           ? 'reload'
                           : null
   if (reason === null) {
@@ -343,7 +346,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     canReuseLimitAgent(deps, child, limitContinue, switchedSpentAccount) &&
     !(await launchedWithOtherTools(child, deps.launchToolsChanged)) &&
     !(await launchedWithOtherStartupConfig(child, deps.launchStartupConfigChanged)) &&
-    !launchedWithReloadRequested(child, deps.reloadRequested)
+    !(await launchedWithReloadRequested(child, deps.reloadRequested))
   ) {
     return 'current'
   }

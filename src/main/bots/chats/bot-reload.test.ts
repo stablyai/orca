@@ -7,6 +7,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-
 import type { Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { createPendingSessionReloads } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-reload'
+import { createStructuredAgentSessionOutgrownRetirement } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-outgrown-retirement'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -629,5 +630,181 @@ describe('bots.reload RPC', () => {
     reloadsWithDispose.retryIfPending(HOME)
     await eventually(() => expect(warnings.length).toBe(beforeDisposeWarn + 1))
     expect(reloadsWithDispose.hasPending(HOME)).toBe(false)
+  })
+
+  it('defers immediate reload and retries while keptLaunchOutgrown reports unacked replay, retiring once durable', async () => {
+    const child = asStub<StructuredAgentSessionProviderChild>({
+      generation: 'gen-kept-replay',
+      fence: 1,
+      phase: 'ready'
+    })
+    const cursor = { epoch: 'epoch-1', sequence: 0 }
+    const session = asStub<StructuredAgentSessionHostSession>({
+      child,
+      journal: {
+        cursor: () => cursor,
+        physicalCursor: () => cursor,
+        reads: { input: async () => ({ submission: null }) }
+      }
+    })
+    const sessions = new Map<string, StructuredAgentSessionHostSession>([[HOME, session]])
+    let keptVerdict: boolean | 'pending' | undefined = false
+    const keptChecks: number[] = []
+    const stopReloadAgent = vi.fn(async () => {
+      session.child = null
+    })
+    const reloads = createPendingSessionReloads({
+      sessions,
+      serialize: (_id, task) => task(),
+      delivering: () => false,
+      startingFlight: () => false,
+      readStopping: async () => false,
+      retainedWork: () => ({
+        currentWork: async () => ({
+          kind: 'child-work' as const,
+          working: false,
+          activeTurn: false,
+          actionablePrompt: false,
+          newestTurnCompletedAt: undefined
+        }),
+        childWorkOpen: () => false,
+        providerHoldsDispatch: () => false,
+        childWork: () => []
+      }),
+      keptLaunchOutgrown: async () => {
+        keptChecks.push(1)
+        return keptVerdict
+      },
+      stopReloadAgent,
+      isDisposed: () => false,
+      logger: { warn: () => {}, error: () => {} }
+    })
+
+    // Immediate reload on idle child with keptLaunchOutgrown === false must defer and stay armed.
+    expect(await reloads.reloadSession(HOME)).toBe('deferred')
+    expect(stopReloadAgent).not.toHaveBeenCalled()
+    expect(session.child).toBe(child)
+    expect(reloads.hasPending(HOME)).toBe(true)
+
+    // Retry while keptLaunchOutgrown === 'pending' must also keep child attached and stay armed.
+    keptVerdict = 'pending'
+    const checksBeforePending = keptChecks.length
+    reloads.retryIfPending(HOME)
+    await eventually(() => expect(keptChecks.length).toBeGreaterThan(checksBeforePending))
+    expect(stopReloadAgent).not.toHaveBeenCalled()
+    expect(session.child).toBe(child)
+    expect(reloads.hasPending(HOME)).toBe(true)
+
+    // Retry while keptLaunchOutgrown === false keeps child attached and stays armed.
+    keptVerdict = false
+    const checksBeforeFalse = keptChecks.length
+    reloads.retryIfPending(HOME)
+    await eventually(() => expect(keptChecks.length).toBeGreaterThan(checksBeforeFalse))
+    expect(stopReloadAgent).not.toHaveBeenCalled()
+    expect(session.child).toBe(child)
+    expect(reloads.hasPending(HOME)).toBe(true)
+
+    // Once replay becomes durable (true), retry retires the idle child and clears pending.
+    keptVerdict = true
+    reloads.retryIfPending(HOME)
+    await eventually(() => expect(session.child).toBeNull())
+    expect(stopReloadAgent).toHaveBeenCalledTimes(1)
+    expect(reloads.hasPending(HOME)).toBe(false)
+  })
+
+  it('honors keptLaunchOutgrown on delivery and outgrown retirement triggered by a pending reload', async () => {
+    let keptVerdict: boolean | 'pending' | undefined = false
+    let keptCalls = 0
+    const r = (rig = await createQueuedMessageTestRig({
+      sessionId: HOME,
+      location: botLoc(),
+      restartable: true,
+      wrapAdapter: (scripted) => ({
+        ...scripted,
+        acquire: async (request) => {
+          const result = await scripted.acquire(request)
+          // Fresh child after retirement is no longer a kept reattached child.
+          if (keptVerdict === true) {
+            keptVerdict = undefined
+          }
+          return result
+        },
+        keptLaunchOutgrown: async () => {
+          keptCalls += 1
+          return keptVerdict
+        }
+      })
+    }))
+    await eventually(() => {
+      expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child?.phase).toBe('ready')
+      expect(r.host.startingSessionIds()).toEqual([])
+    })
+    const firstChild = r.host.collaboratorsForTests().sessions.get(HOME)?.child
+    expect(firstChild).toBeTruthy()
+
+    // Explicit host reload on idle kept child defers specifically because keptLaunchOutgrown returned false.
+    const callsBeforeReload = keptCalls
+    expect(await r.host.reloadSessionChild(HOME)).toBe('deferred')
+    expect(keptCalls).toBeGreaterThan(callsBeforeReload)
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(firstChild)
+
+    // Direct check on outgrown retirement with pending reload: false and 'pending' refuse retirement.
+    const stopped: string[] = []
+    const retire = createStructuredAgentSessionOutgrownRetirement({
+      deps: r.host.deps,
+      sessions: r.host.collaboratorsForTests().sessions,
+      retainedWork: () => ({
+        currentWork: async () => ({
+          kind: 'child-work' as const,
+          working: false,
+          activeTurn: false,
+          actionablePrompt: false,
+          newestTurnCompletedAt: undefined
+        }),
+        childWorkOpen: () => false,
+        providerHoldsDispatch: () => false,
+        childWork: () => []
+      }),
+      readStopping: async () => false,
+      reloadRequested: () => true,
+      stopOutgrownAgent: async (sessionId) => {
+        stopped.push(sessionId)
+      }
+    })
+    keptVerdict = false
+    expect(await retire(HOME, undefined, undefined)).toBe('current')
+    expect(stopped).toEqual([])
+    keptVerdict = 'pending'
+    expect(await retire(HOME, undefined, undefined)).toBe('current')
+    expect(stopped).toEqual([])
+
+    // Delivery path with reloadPending armed and keptLaunchOutgrown === false does NOT retire firstChild.
+    keptVerdict = false
+    const send1 = r.send('deliver while kept reload waits on replay', undefined, {
+      sessionId: HOME
+    })
+    await send1.result
+    await eventually(() => {
+      expect(r.dispatch.mock.calls.some(([c]) => c.clientMessageId === send1.id)).toBe(true)
+    })
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(firstChild)
+    await r.settleAccepted(send1.id, 'turn-reload-unacked')
+    await eventually(async () => {
+      const work = await r.host.currentWork(HOME)
+      expect(work?.working()).toBe(false)
+    })
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(firstChild)
+
+    // Once replay is durable (true), the armed reload retires firstChild on the next idle delivery.
+    keptVerdict = true
+    const send2 = r.send('deliver after replay durable', undefined, { sessionId: HOME })
+    await send2.result
+    await eventually(() => {
+      const current = r.host.collaboratorsForTests().sessions.get(HOME)?.child
+      expect(current).not.toBeNull()
+      expect(current).not.toBe(firstChild)
+      expect(current?.phase).toBe('ready')
+      expect(r.dispatch.mock.calls.some(([c]) => c.clientMessageId === send2.id)).toBe(true)
+    })
   })
 })

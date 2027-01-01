@@ -113,6 +113,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     startingFlight: (id) => startFlights.has(id) || acquireAborts.has(id),
     readStopping: input.clientDelivery.readStopping,
     retainedWork: (id) => retainedWork(id),
+    keptLaunchOutgrown: (id, owes) => deps.adapter.keptLaunchOutgrown?.(id, true, owes),
     stopReloadAgent: (id, onlyIf) => {
       deps.store.requireWritableRecord(id)
       return input.stopAgent(id, {
@@ -257,18 +258,13 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       if (await owesWork(id, continuingId)) {
         return 'not-due'
       }
-      if (configChanged) {
-        const kept = await deps.adapter.keptLaunchOutgrown?.(id, true, () =>
-          owesWork(id, continuingId)
-        )
-        if (kept === 'pending') {
-          return 'pending'
-        }
-        if (kept === false) {
-          return 'not-due'
-        }
+      const kept = await deps.adapter.keptLaunchOutgrown?.(id, true, () =>
+        owesWork(id, continuingId)
+      )
+      if (kept === 'pending') {
+        return 'pending'
       }
-      return 'due'
+      return kept === false ? 'not-due' : 'due'
     },
     readiness: input.readiness,
     startFlights,

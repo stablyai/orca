@@ -356,7 +356,7 @@ export async function fingerprintBotStartupConfig(
 type LaunchedStartupConfig = {
   home: string
   provider: string
-  /** Null when a genuine fresh launch hit a transient I/O error; prevents crash-loop retirement. */
+  /** Null when a genuine fresh launch hit a transient I/O error; keeps checking and retires once reads recover. */
   fingerprint: string | null
 }
 
@@ -433,9 +433,6 @@ export function createSessionStartupConfigTracker(maxEntries = 2_000) {
     if (!entry) {
       // A kept/reattached child for a tracked provider has no trusted baseline: retire when idle.
       return Boolean(fallback && hasStartupConfigFingerprint(fallback.provider))
-    }
-    if (entry.fingerprint === null) {
-      return false
     }
     const current = await fingerprintBotStartupConfig(entry.provider, entry.home).catch(() => null)
     return current !== null && current !== entry.fingerprint

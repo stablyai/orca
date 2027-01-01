@@ -1,5 +1,5 @@
 // Guards pre-turn startup-config retirement, symlink-escape safety, and busy-turn deferral for Codex/Copilot bots.
-import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -305,6 +305,47 @@ describe('bot startup config fingerprint', () => {
     // Replacing with a new child instance without binding still reports changed until bound.
     expect(await tracker.changed(HOME, { provider: 'copilot', home }, { id: 'other' })).toBe(true)
   })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps checking after a failed launch capture and triggers idle retirement on first successful read',
+    async () => {
+      const home = await makeDir('orca-failed-capture-fp-')
+      const rulesDir = join(home, '.codex', 'rules')
+      await mkdir(rulesDir, { recursive: true })
+      await writeFile(join(rulesDir, 'orca.rules'), 'prefix_rule(pattern=["a"])\n')
+
+      const tracker = createSessionStartupConfigTracker()
+      const childWithFailedCapture = { id: 'failed-launch-capture' }
+      await chmod(rulesDir, 0o000)
+      try {
+        await tracker.capturePendingLaunch(HOME, 'codex', home)
+        await tracker.bindChildLaunch(HOME, childWithFailedCapture, { provider: 'codex', home })
+
+        // While the filesystem still fails, changed() stays false to avoid crash-loop retirement.
+        expect(
+          await tracker.changed(HOME, { provider: 'codex', home }, childWithFailedCapture)
+        ).toBe(false)
+      } finally {
+        await chmod(rulesDir, 0o700)
+      }
+
+      // After recovery and a startup edit, the first successful read triggers idle retirement
+      // rather than adopting the post-recovery scan as baseline for the already-running child.
+      await writeFile(join(rulesDir, 'orca.rules'), 'prefix_rule(pattern=["b"])\n')
+      expect(await tracker.changed(HOME, { provider: 'codex', home }, childWithFailedCapture)).toBe(
+        true
+      )
+      expect(await tracker.changed(HOME, { provider: 'codex', home }, childWithFailedCapture)).toBe(
+        true
+      )
+
+      // Once the replacement child launches after recovery, it records a valid baseline.
+      const replacementChild = { id: 'replacement-after-recovery' }
+      await tracker.capturePendingLaunch(HOME, 'codex', home)
+      await tracker.bindChildLaunch(HOME, replacementChild, { provider: 'codex', home })
+      expect(await tracker.changed(HOME, { provider: 'codex', home }, replacementChild)).toBe(false)
+    }
+  )
 
   it('does not overwrite a warm source child startup-config baseline during a conversation copy readLaunch', async () => {
     const home = await makeDir('orca-copy-read-fp-')
