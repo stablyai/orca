@@ -122,12 +122,6 @@ function BrowserPasswordsProfile({
     toast.error(t('settings.browser.passwords.authFailed', 'Could not confirm it was you'))
   }
 
-  const readFailed = async (): Promise<void> => {
-    toast.error(t('settings.browser.passwords.readFailed', 'Could not read this password.'))
-    // The row may be stale: another window can have changed the saved logins.
-    await refresh()
-  }
-
   const openAdd = (): void => {
     editRequest.current += 1
     setForm({ mode: 'add' })
@@ -144,7 +138,8 @@ function BrowserPasswordsProfile({
       if (details.reason === 'auth-failed') {
         authFailed()
       } else {
-        await readFailed()
+        // The row may be stale: another window can have changed the saved logins.
+        await refresh()
       }
       return
     }
@@ -170,7 +165,8 @@ function BrowserPasswordsProfile({
     } else if (result.reason === 'auth-failed') {
       authFailed()
     } else {
-      await readFailed()
+      toast.error(t('browser.grabToast.copyFailed', "Couldn't copy"))
+      await refresh()
     }
   }
 
@@ -192,7 +188,7 @@ function BrowserPasswordsProfile({
       return
     }
     if (!(await api.deleteEntry({ browserProfileId, entryId: item.id }))) {
-      toast.error(t('settings.browser.passwords.deleteFailed', 'Could not delete this password.'))
+      toast.error(t('settings.browser.passwords.deleteAllFailed', 'Could not delete password data'))
     }
     await refresh()
   }

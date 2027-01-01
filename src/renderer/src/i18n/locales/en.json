@@ -2017,8 +2017,6 @@
         "deleteAllConfirmDescription": "All saved passwords, notes, and never-save sites in the {{profile}} profile will be permanently deleted. This can’t be undone.",
         "deletedAll": "Password data deleted",
         "deleteAllFailed": "Could not delete password data",
-        "deleteFailed": "Could not delete this password.",
-        "readFailed": "Could not read this password.",
         "form": {
           "invalidSite": "Enter a website address, like example.com.",
           "invalidPassword": "Enter a password.",
