@@ -58,6 +58,16 @@ export async function coreChatActionArgs(
       const before = getPresentNonBlankStringFlag(flags, 'before')
       const download = getPresentNonBlankStringFlag(flags, 'download')
       if (download) {
+        const paging = [
+          ...(limit !== undefined ? ['--limit'] : []),
+          ...(before !== undefined ? ['--before'] : [])
+        ]
+        if (paging.length > 0) {
+          throw new RuntimeClientError(
+            'invalid_argument',
+            `--download saves a file and cannot be combined with ${paging.join(', ')}.`
+          )
+        }
         refuseForwardedShell()
       }
       return {
