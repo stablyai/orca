@@ -114,6 +114,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
       onMenuOpenChange?.(next)
       if (!next) {
         setQuery('')
+        setCommandValueOverride(null)
       }
     },
     [onMenuOpenChange]

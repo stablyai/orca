@@ -201,9 +201,10 @@ it('does not delete when the connection was replaced during Delete Anyway', asyn
 // Data loss: Delete on a message may not lose changes the confirm never named, nor reach another workspace.
 it('deletes despite its script only the workspace asked about, and still keeps unshown changes', async () => {
   const other = { ...row, worktreeId: 'repo-1::/w/other' }
-  await pressDelete(row, false)
+  await pressDelete({ ...row, worktreeInstanceId: 'seen' }, false)
   await reply(0, { archiveTrust: null })
   await reply(1, { ui: { trustedOrcaHooks: {} } })
+  expect(fake.requests[2].args[1]).toMatchObject({ worktreeInstanceId: 'seen' })
   await refuseForScript(2)
   await pressDelete(other)
   await reply(3, { archiveTrust: null })
@@ -217,6 +218,7 @@ it('deletes despite its script only the workspace asked about, and still keeps u
   await reply(7, { ui: { trustedOrcaHooks: {} } })
   expect(fake.requests[8].args[1]).toMatchObject({
     worktree: `id:${row.worktreeId}`,
+    worktreeInstanceId: 'seen',
     keepUncommittedChanges: true,
     allowFailedArchiveHook: true
   })
@@ -327,7 +329,7 @@ it.each([
   ['the approved version', false, 'hash-1'],
   ['no version once every later one is trusted', true, undefined]
 ])('names %s in the delete', async (_case, alwaysTrust, approvedArchiveHash) => {
-  await pressDelete()
+  await pressDelete({ ...row, worktreeInstanceId: 'seen' })
   await reply(0, SCRIPT)
   await reply(1, { ui: { trustedOrcaHooks: {} } })
   await settle(() => void deletes.approveArchiveTrust(alwaysTrust))
@@ -338,6 +340,7 @@ it.each([
   expect(sent().at(-1)).toBe('worktree.rm')
   expect(fake.requests.at(-1)?.args[1]).toEqual({
     worktree: 'id:repo-1::/w/feature',
+    worktreeInstanceId: 'seen',
     force: true,
     runHooks: true,
     approvedArchiveHash

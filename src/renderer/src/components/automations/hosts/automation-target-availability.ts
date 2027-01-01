@@ -4,6 +4,7 @@ import {
 } from './automation-captured-owner'
 import type { Automation } from '#shared/automations/automation-definition'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import {
   setupHostMatchesRunContext,
   repoHostMatchesRunContext
@@ -137,7 +138,10 @@ export function getAutomationTargetAvailability(
       )
     }
   }
-  if (automation.workspaceMode === 'existing' && !workspace) {
+  if (
+    automation.workspaceMode === 'existing' &&
+    (!workspace || isWorktreeRetiredByRemoval(workspace))
+  ) {
     return unavailable(
       'missing-workspace',
       t(

@@ -27770,7 +27770,8 @@
         "failed": "无法保存新侧边栏设置。请重试",
         "laterTitle": "随时可以试用对话视图"
       }
-    }
+    },
+    "agentElsewhere": "在 {{workspace}} 中"
   },
   "editor": {
     "recoveredText": {
@@ -36535,6 +36536,7 @@
     },
     "wish": {
       "you": "你",
+      "about": "{{what}}，由 {{name}} 提出",
       "working": "{{name}} 正在处理",
       "saving": "Orca 尚无法确定是否已保存",
       "approvedBy": "已由 {{name}} 批准",

@@ -478,7 +478,8 @@
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin.",
         "laterTitle": "İleti dizileri görünümünü istediğiniz zaman deneyin"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}} içinde"
   },
   "app": {
     "saving": {
@@ -36386,6 +36387,7 @@
     },
     "wish": {
       "you": "siz",
+      "about": "{{what}}, isteyen: {{name}}",
       "working": "{{name}} bunun üzerinde çalışıyor",
       "saving": "Orca bunun kaydedilip kaydedilmediğini henüz bilmiyor",
       "approvedBy": "Onaylayan: {{name}}",

@@ -475,7 +475,8 @@
         "failed": "無法儲存新的側邊欄設定。請再試一次。",
         "laterTitle": "隨時可以試用討論串檢視"
       }
-    }
+    },
+    "agentElsewhere": "在 {{workspace}} 中"
   },
   "app": {
     "saving": {
@@ -36489,6 +36490,7 @@
     },
     "wish": {
       "you": "你",
+      "about": "{{what}}，由 {{name}} 提出",
       "working": "{{name}} 正在處理",
       "saving": "Orca 還無法確認是否已儲存",
       "approvedBy": "已由 {{name}} 核准",
