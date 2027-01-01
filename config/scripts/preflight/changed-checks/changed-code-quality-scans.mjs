@@ -33,8 +33,9 @@ export const OXLINT_SCANS = [
     args: ['--config', 'config/oxlint-changed-plugins.json']
   },
   {
+    // Files outside the root tsconfig projects can lose Node's types when linted without the rest of the repo.
     label: 'type-aware code quality',
-    wholeFileIn: /^(?:src|config|tests)\//,
+    wholeFileIn: /^src\/(?:main|preload|renderer|shared)\//,
     args: ['--type-aware', '--config', 'config/oxlint-code-quality-type-aware.json']
   },
   {
