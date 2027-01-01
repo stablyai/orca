@@ -254,6 +254,7 @@ export function NativeChatApprovalCard({
                 approval={approval}
                 url={url}
                 declineWords={declineWords}
+                wasRead={wasRead}
                 quiet={quiet}
                 stacked={stacked}
                 wrapOptions={wrapOptions}

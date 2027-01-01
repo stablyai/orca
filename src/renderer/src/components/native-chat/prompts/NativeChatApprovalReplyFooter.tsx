@@ -23,12 +23,14 @@ import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-
 export function NativeChatApprovalReplyFooter({
   answersRef,
   words,
+  wasRead,
   wrapOptions,
   leading,
   children
 }: {
   answersRef: React.RefObject<HTMLDivElement | null>
   words: NativeChatApprovalDeclineWords
+  wasRead: (press: KeyboardEvent) => boolean
   wrapOptions: boolean
   /** Sits at the start of the answers' row. */
   leading?: React.ReactNode
@@ -37,6 +39,8 @@ export function NativeChatApprovalReplyFooter({
   const t = useTranslate()
   const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  // The reply began with a key pressed before the card could be read, maybe meant for a message.
+  const beganUnread = useRef(false)
   const typed = words.value.trim() !== ''
   useLayoutEffect(() => {
     const card = inputRef.current?.closest<HTMLElement>('[data-native-chat-approval-card]')
@@ -48,12 +52,13 @@ export function NativeChatApprovalReplyFooter({
       const modified = event.ctrlKey || event.metaKey || event.altKey || event.isComposing
       const inField = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement
       if (/^\S$/.test(event.key) && !modified && !inField && !tookOverPastDraft(card)) {
+        beganUnread.current = !wasRead(event)
         focusAtEnd(inputRef.current)
       }
     }
     card.addEventListener('keydown', onKeyDown)
     return () => card.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [wasRead])
   const clear = (): void => {
     words.onChange('')
     inputRef.current?.focus()
@@ -74,13 +79,16 @@ export function NativeChatApprovalReplyFooter({
         value={words.value}
         maxLength={APPROVAL_DECLINE_WORDS_MAX_LENGTH}
         onChange={(event) => words.onChange(event.target.value)}
+        onPointerDown={() => (beganUnread.current = false)}
+        onBlur={() => (beganUnread.current = false)}
         onKeyDown={(event) => {
           const enter = nativeChatEnterAction(event, sendShortcut, isMacPlatform())
           if (enter === 'send' || enter === 'alternate') {
             event.preventDefault()
-            if (!event.repeat && typed) {
+            if (!event.repeat && typed && !beganUnread.current) {
               words.onSend()
             }
+            beganUnread.current = false
             return
           }
           // A text area does not break the line on Alt+Enter on every platform.
@@ -94,6 +102,7 @@ export function NativeChatApprovalReplyFooter({
             event.preventDefault()
             event.stopPropagation()
             words.onChange('')
+            beganUnread.current = false
           }
         }}
         placeholder={words.placeholder}

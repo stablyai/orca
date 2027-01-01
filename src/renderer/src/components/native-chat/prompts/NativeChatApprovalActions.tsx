@@ -14,6 +14,7 @@ export function NativeChatApprovalActions({
   approval,
   url,
   declineWords,
+  wasRead,
   quiet,
   stacked,
   wrapOptions,
@@ -25,6 +26,7 @@ export function NativeChatApprovalActions({
   approval: ChatApproval
   url: string | null
   declineWords: NativeChatApprovalDeclineWords | undefined
+  wasRead: (press: KeyboardEvent) => boolean
   quiet: boolean
   stacked: boolean
   wrapOptions: boolean
@@ -59,6 +61,7 @@ export function NativeChatApprovalActions({
       <NativeChatApprovalReplyFooter
         answersRef={answersRef}
         words={declineWords}
+        wasRead={wasRead}
         wrapOptions={wrapOptions}
         leading={detailsToggle}
       >
