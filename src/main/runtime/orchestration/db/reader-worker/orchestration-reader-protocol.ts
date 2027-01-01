@@ -89,6 +89,10 @@ export type OrchestrationReads = {
     args: { dispatchIds: readonly string[] }
     value: ServerOwnedWorkerRow[]
   }
+  unreadReportDispatches: {
+    args: { dispatchIds: readonly string[] }
+    value: string[]
+  }
   workerAttentionInputs: {
     args: { dispatchIds: readonly string[] }
     value: Map<string, WorkerAttentionInput>

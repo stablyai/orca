@@ -9,6 +9,7 @@ import {
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
 import { ensureItemSlackIntentsTable } from './bot-item-slack-intents'
 import {
+  BOT_ITEMS_ITEM_LINK_STEP,
   BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   BOT_ITEMS_REASSIGN_STEP,
@@ -158,25 +159,40 @@ const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
   }
 ]
 
+const ITEM_ADD_KEYS_SQL = `CREATE TABLE IF NOT EXISTS item_add_keys (
+  owner_bot_id TEXT NOT NULL,
+  key_hash TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  maker_bot_id TEXT NOT NULL,
+  item_uid TEXT NOT NULL UNIQUE REFERENCES items(uid) ON DELETE CASCADE,
+  PRIMARY KEY (owner_bot_id, key_hash)
+) WITHOUT ROWID;`
+
 /** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
- *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts.
- *  Step 9 adds creation keys without changing the items older builds read and write. */
+ *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts; step 9 lets an item
+ *  link another. Step 10 adds creation keys without raising the write floor. */
 export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ...BOT_ITEMS_STEPS_THROUGH_4,
   BOT_ITEMS_REASSIGN_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   SHARING_PREVIEW_CATCHUP_STEP,
   BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  BOT_ITEMS_ITEM_LINK_STEP,
   {
     raisesWriteFloor: false,
-    sql: `CREATE TABLE IF NOT EXISTS item_add_keys (
-      owner_bot_id TEXT NOT NULL,
-      key_hash TEXT NOT NULL,
-      request_hash TEXT NOT NULL,
-      maker_bot_id TEXT NOT NULL,
-      item_uid TEXT NOT NULL UNIQUE REFERENCES items(uid) ON DELETE CASCADE,
-      PRIMARY KEY (owner_bot_id, key_hash)
-    ) WITHOUT ROWID;`
+    sql: ITEM_ADD_KEYS_SQL,
+    apply(db) {
+      // A v9 preview had creation keys in place of the item-link migration.
+      if (
+        db.pragma('user_version', { simple: true }) === 9 &&
+        db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'item_add_keys'")
+          .get()
+      ) {
+        db.exec(BOT_ITEMS_ITEM_LINK_STEP.sql)
+      }
+      db.exec(ITEM_ADD_KEYS_SQL)
+    }
   }
 ]
 

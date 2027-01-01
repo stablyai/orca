@@ -10,7 +10,8 @@ import {
   botItemPrRefOfUrl,
   parseBotItemNumber,
   parseBotItemPrRef,
-  type BotItem
+  type BotItem,
+  isOpenBotItemStatus
 } from '../../../../../../shared/bots/items/bot-items'
 import {
   terminalItemLinkRefusal,
@@ -164,7 +165,7 @@ export function botNamed(value: string, writer: Bot, bots: readonly Bot[]): Bot 
   return bot
 }
 
-/** `dispatch:<id>`, `automation:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a
+/** `dispatch:<id>`, `automation:<id>`, `item:<n>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a
  *  path. One form per thing, so `item list --link` finds it however it was written. */
 export function parseItemLink(ref: string): BotItemLinkInput {
   const value = ref.trim()
@@ -172,6 +173,13 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   const body = rest.join(':')
   if ((scheme === 'dispatch' || scheme === 'automation') && body) {
     return { kind: scheme, ref: body }
+  }
+  if (scheme === 'item') {
+    const number = parseBotItemNumber(value)
+    if (number === null) {
+      throw new BotItemError('invalid_argument', `${value}: an item link is item:<number>.`)
+    }
+    return { kind: 'item', ref: String(number) }
   }
   if (scheme === 'pr') {
     if (!parseBotItemPrRef(body)) {
@@ -194,6 +202,20 @@ export function parseItemLink(ref: string): BotItemLinkInput {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+}
+
+/** Refuses a link to an item this computer doesn't have; says which are closed already, since no close
+ *  is left to wait for. */
+export async function linkedItemsAdvice(
+  store: BotItemsRemote,
+  links: readonly BotItemLinkInput[]
+): Promise<Pick<BotItemWriteOutcome, 'advice'>> {
+  const numbers = links.flatMap((link) => (link.kind === 'item' ? [link.ref] : []))
+  const items = await Promise.all(numbers.map((number) => resolveItem(store, number)))
+  const tip = items
+    .filter(({ status }) => !isOpenBotItemStatus(status))
+    .map(({ number, status }) => `Item ${number} is already ${status}.`)
+  return tip.length > 0 ? { advice: { codes: ['already_closed'], tip: tip.join('\n') } } : {}
 }
 
 /** A file in the folder of the item's bot, by its path there: one form, from whichever folder it was linked. */

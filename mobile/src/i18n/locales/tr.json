@@ -5606,6 +5606,7 @@
         "undo": "Geri al"
       },
       "githubStatus": {
+        "ipAllowList": "IP izin listesi tarafından engellendi",
         "notInstalled": "Orca kurulu değil",
         "unlinked": "Bağlı değil"
       },
@@ -9215,16 +9216,14 @@
     },
     "needs": {
       "access": "{{person}} erişim istedi",
+      "appsNeedYou": "{{count}} uygulama sizi bekliyor",
       "permission": "İzin gerekiyor",
       "waiting": "Sizi bekliyor",
       "whereItRuns": "{{need}} · çalıştığı yerde açın",
       "actionFor": "{{action}}: {{title}}",
       "open": "Aç",
-      "fixConnector": "{{name}} öğesini aç",
       "pairedAsk": "{{from}}, {{name}} botuna mesaj göndermek istiyor",
-      "connectorFix": "Oturum açın veya sorunu düzeltin",
       "questions": "{{count}} soru",
-      "signInApps": "{{count}} uygulamada oturum açın",
       "listSeparator": ", ",
       "sent": "“{{answer}}” gönderildi",
       "answer": "Yanıtla…",
@@ -9850,7 +9849,7 @@
       "deleteWorkerRunning": "Klasöründe onun başlatmadığı bir worker hâlâ çalışıyor. Önce onu durdurun, sonra botu silin.",
       "deleteSharedWorkspace": "Başka bir bot bu botun çalışma alanını kullanıyor, bu yüzden silinemez.",
       "deleteTrashFailed": "Dosyaları Çöp Sepeti’ne taşınamadı, bu yüzden hiçbir şey silinmedi.",
-      "deleteRecycleBinFailed": "Dosyaları Geri Dönüşüm Kutusu’na taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteRecycleBinFailed": "Bir program dosyalarından birini hâlâ açık tutuyor olabilir, bu yüzden hiçbir şey silinmedi. Programı kapatıp yeniden deneyin.",
       "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "automations": {
