@@ -181,17 +181,17 @@ export class BrowserRouteWebContentsRegistry {
     })
   }
 
-  /** `history` takes the place of loading `rawUrl` when the guest has not loaded anything yet. */
+  /** Opens wait for a usable document. A history snapshot instead restores a freed guest. */
   async navigateGuest(
     claim: BrowserRouteGuestLifecycleClaim,
     rawUrl: string,
-    history?: History
+    navigation?: History | 'open'
   ): Promise<boolean> {
     return navigateBrowserRouteGuest(
       claim.registration,
       rawUrl,
       this.currentGuestState(claim),
-      history
+      navigation
     )
   }
 

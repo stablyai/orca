@@ -1,3 +1,4 @@
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import type { EventEmitter } from 'node:events'
 import type { BrowserRouteGuestLifecycleClaim } from './browser-route-page-authority'
 import type { BrowserRouteGuestState } from './browser-route-webcontents-state'
@@ -46,7 +47,15 @@ export function initializeBrowserRouteGuest(
         reject(new Error('browser_client_page_initialization_failed'))
       }
     }
-    const committed = (_event: Electron.Event, destination: string): void => finish(destination)
+    let blankCommitted = false
+    const committed = (_event: Electron.Event, destination: string): void => {
+      // A late blank finish would settle the next loadURL before its page has arrived.
+      if (url === ORCA_BROWSER_BLANK_URL && destination === url) {
+        blankCommitted = true
+      } else {
+        finish(destination)
+      }
+    }
     const inPage = (_event: Electron.Event, destination: string, mainFrame: boolean): void => {
       if (mainFrame) {
         finish(destination)
@@ -84,16 +93,8 @@ export function initializeBrowserRouteGuest(
     signal.addEventListener('abort', abort, { once: true })
     try {
       void guest.loadURL(url).then(
-        () => {
-          if (!settled) {
-            finish()
-          }
-        },
-        () => {
-          if (!settled) {
-            finish()
-          }
-        }
+        () => finish(blankCommitted ? url : undefined),
+        () => finish()
       )
     } catch {
       finish()

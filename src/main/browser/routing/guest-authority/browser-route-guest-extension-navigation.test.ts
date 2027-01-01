@@ -1,5 +1,9 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import { isBrowserRouteGuestNavigationAllowed } from './browser-route-guest-lifecycle'
+import {
+  isBrowserRouteGuestNavigationAllowed,
+  navigateBrowserRouteGuest
+} from './browser-route-guest-lifecycle'
 
 const EXT_A = 'eiaeiblijfjekdanodkjadfinkhbfgcd'
 const EXT_B = 'fdjamakpfbbddfjaooikfcpapjohcfmg'
@@ -94,4 +98,30 @@ describe('browser route guest chrome-extension:// navigation boundary', () => {
       )
     ).toBe(false)
   })
+})
+
+it('releases a hosted open at the guest deadline even when the caller serves the page', async () => {
+  const state = makeRouteGuestState({ currentUrl: 'data:text/html,' })
+  const response = Promise.withResolvers<void>()
+  state.guest.loadURL.mockReturnValue(response.promise)
+  const guest = Object.assign(new EventEmitter(), state.guest)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Direct navigation needs only the registration, grant and guest load events.
+  const current = { ...state, guest } as unknown as NonNullable<
+    Parameters<typeof navigateBrowserRouteGuest>[2]
+  >
+  vi.useFakeTimers()
+  try {
+    const opened = navigateBrowserRouteGuest(
+      state.registration!,
+      'https://example.org/',
+      current,
+      'open'
+    )
+    await vi.advanceTimersByTimeAsync(30_000)
+    await expect(opened).resolves.toBe(false)
+    expect(guest.listenerCount('did-finish-load')).toBe(0)
+  } finally {
+    response.resolve()
+    vi.useRealTimers()
+  }
 })

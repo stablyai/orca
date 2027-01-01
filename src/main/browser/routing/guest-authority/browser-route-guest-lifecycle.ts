@@ -1,4 +1,9 @@
 import {
+  currentBrowserDocument,
+  untilLoadedOrUsable
+} from '../../guest-lifecycle/browser-guest-document'
+import { waitForBrowserGuestLoad } from '../../guest-lifecycle/browser-guest-load'
+import {
   startBrowserPageAttach,
   waitForBrowserPageReady
 } from '../../guest-lifecycle/browser-page-memory'
@@ -146,7 +151,7 @@ export async function navigateBrowserRouteGuest(
   registration: BrowserRoutePageGuestIdentity,
   rawUrl: string,
   state: BrowserRouteGuestState | undefined,
-  history?: History
+  navigation?: History | 'open'
 ): Promise<boolean> {
   const normalized = normalizeBrowserNavigationUrl(rawUrl)
   if (
@@ -160,10 +165,20 @@ export async function navigateBrowserRouteGuest(
     return false
   }
   try {
-    await (startBrowserPageAttach(state.guest, normalized)
-      ? waitForBrowserPageReady(registration.browserPageId, state.guest)
-      : ((history && startBrowserGuestHistoryRestore(state.guest, history)) ??
-        state.guest.loadURL(normalized)))
+    const { guest } = state
+    if (startBrowserPageAttach(guest, normalized)) {
+      await waitForBrowserPageReady(registration.browserPageId, guest)
+    } else if (navigation === 'open') {
+      const outgoing = currentBrowserDocument(guest)
+      await untilLoadedOrUsable(
+        guest,
+        waitForBrowserGuestLoad(guest, () => guest.loadURL(normalized)),
+        outgoing
+      )
+    } else {
+      await ((navigation && startBrowserGuestHistoryRestore(guest, navigation)) ??
+        guest.loadURL(normalized))
+    }
     return true
   } catch {
     return false
