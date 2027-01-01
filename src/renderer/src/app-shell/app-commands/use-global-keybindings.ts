@@ -57,6 +57,7 @@ import { isAgentTerminalPreviewTarget } from '@/components/dashboard/terminal-pr
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
 const MODAL_EXCLUSIVE_ACTION_IDS: ReadonlySet<KeybindingActionId> = new Set<KeybindingActionId>([
+  'floatingWorkspace.maximize',
   'sidebar.explorer.toggle',
   'sidebar.search.toggle',
   'sidebar.sourceControl.toggle',
