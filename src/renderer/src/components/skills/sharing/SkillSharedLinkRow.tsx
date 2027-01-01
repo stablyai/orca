@@ -64,10 +64,10 @@ function useShareContents(share: SkillCloudOwnedShare): {
         )
       } catch {
         setFailed(true)
-      } finally {
-        loadingRef.current = false
       }
-    })()
+    })().finally(() => {
+      loadingRef.current = false
+    })
   }
 
   return { names, failed, load }
