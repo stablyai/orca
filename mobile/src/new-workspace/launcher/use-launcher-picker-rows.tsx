@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { STEP_CODE_SEARCH_ALIASES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { matchBotSearchText } from '#shared/bots/sidebar/bot-sidebar-search'
 import { searchAgentPickerModels } from '#shared/agent-launch/picker/agent-launch-picker-search'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
@@ -103,8 +104,11 @@ export function useLauncherPickerRows(args: {
       return browseAll()
     }
     const words = query.toLowerCase().split(/\s+/)
-    const named = (name: string) => {
-      const parts = name.toLowerCase().split(/[\s-]+/)
+    const named = ({ id, label }: NewWorktreeAgentOption) => {
+      const parts = label.toLowerCase().split(/[\s-]+/)
+      if (id === 'step.code') {
+        parts.push(...STEP_CODE_SEARCH_ALIASES)
+      }
       return words.every((word) => parts.some((part) => part.startsWith(word)))
     }
     return [
@@ -114,7 +118,7 @@ export function useLauncherPickerRows(args: {
             matchBotSearchText(bot.name, query) || matchBotSearchText(bot.computer ?? '', query)
         )
         .map(botRow),
-      ...agents.filter((agent) => named(agent.label)).map((agent) => agentRow(agent)),
+      ...agents.filter(named).map((agent) => agentRow(agent)),
       ...modelMatches(searched, query)
     ]
   }

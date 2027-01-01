@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, stat, utimes } from 'node:fs/promises'
+import { mkdtemp, readdir, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -120,6 +120,30 @@ describe('a team that blocks full access', () => {
     expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
   })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'pins Step Code and refuses a Smallstep replacement before spawn',
+  async () => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-step-')))
+    try {
+      const file = join(dir, 'step')
+      const launch = () =>
+        assemble({
+          args: { cols: 80, rows: 24, launchAgent: 'step.code' },
+          env: { PATH: dir },
+          launchCommand: "step '--' '--version 한글 42'"
+        })
+      await writeFile(file, '#!/bin/sh\n# AI coding assistant .stepcode/config.toml\n', {
+        mode: 0o755
+      })
+      expect((await launch()).spawnOptions.command).toBe(`'${file}' '--' '--version 한글 42'`)
+      await writeFile(file, '#!/bin/sh\n# plumbing for distributed systems\n')
+      await expect(launch()).rejects.toMatchObject({ code: 'agent_unconfigured' })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
 
 describe('Windows launch env in WSL terminals', () => {
   function makeProjectStore(envVars: Record<string, string>) {

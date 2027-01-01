@@ -48,8 +48,11 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   openclaw: 'OpenClaw',
   copilot: 'GitHub Copilot',
   grok: 'Grok',
+  'step.code': 'Step Code',
   jcode: 'Jcode'
 }
+
+export const STEP_CODE_SEARCH_ALIASES = ['stepfun', 'stepcode'] as const
 
 /** Derive the exhaustive list here so shared modules need no renderer import. */
 export const ALL_TUI_AGENTS = Object.keys(TUI_AGENT_DISPLAY_NAMES) as readonly TuiAgent[]

@@ -105,8 +105,8 @@ export function parseSafeAgentInvocation(
   findIndex: (tokens: readonly string[], shell: AgentStartupShell) => number,
   subcommand?: string
 ) {
-  const { start, end: sliceEnd } = unwrapAgentCommandSlice(command, shell)
-  const inner = command.slice(start, sliceEnd)
+  const slice = unwrapAgentCommandSlice(command, shell)
+  const inner = command.slice(slice.start, slice.end)
   const parsed = tokenizeStartupCommand(inner, shell)
   if (!parsed.ok) {
     return null
@@ -141,7 +141,7 @@ export function parseSafeAgentInvocation(
       return null
     }
   }
-  return { start, inner, parsed, head: subcommand === undefined ? index : index + 1 }
+  return { ...slice, inner, parsed, head: subcommand === undefined ? index : index + 1 }
 }
 
 /**

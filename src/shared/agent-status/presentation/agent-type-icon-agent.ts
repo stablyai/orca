@@ -50,6 +50,7 @@ const ICONABLE_AGENT_TYPES: Record<TerminalAgent, true> = {
   dsh: true,
   dsb: true,
   reasonix: true,
+  'step.code': true,
   jcode: true
 }
 
