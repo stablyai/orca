@@ -39,7 +39,9 @@ export async function readBotTurn(
   actsFor: BotRequestAsker[]
   triggeredBy: AutomationTriggeredBy | null
 }> {
-  const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
+  const target = runtime.parts.bots
+    .getExternalConversationSeam()
+    ?.replyTarget(chatPaneKey(sessionId))
   const conversation: BotRequestConversation | null = target
     ? {
         source: target.key.source,

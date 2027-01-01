@@ -350,8 +350,8 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     Object.assign(hostRef.current!, { hasSession: () => true, subscribeStatus: () => () => {} })
     vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue(partialRuntimeStore())
     vi.spyOn(BotsDbWorkerClient.prototype, 'items').mockReturnValue(remote)
-    vi.spyOn(h.runtime.botWork, 'started').mockResolvedValue()
-    h.runtime.botItems.store()
+    vi.spyOn(h.runtime.parts.bots.botWork, 'started').mockResolvedValue()
+    h.runtime.parts.bots.botItems.store()
     return { uid, number, remote }
   }
 
@@ -375,7 +375,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   }
 
   afterEach(() => {
-    h.runtime.botItems.dispose()
+    h.runtime.parts.bots.botItems.dispose()
     itemsStore?.dispose()
     itemsStore = undefined
     h.close()
@@ -476,7 +476,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     expect(await remote.get(uid)).toMatchObject({ status: 'working', waitEvent: null })
 
     const wait = await remote.set(uid, { status: 'waiting', note: 'Waiting for checks' }, actor)
-    h.runtime.botItems.dispatchChanged(id)
+    h.runtime.parts.bots.botItems.dispatchChanged(id)
     await flushAsyncFollowThrough()
     expect(await remote.get(uid)).toMatchObject({ status: 'waiting', waitEvent: wait.eventId })
   })

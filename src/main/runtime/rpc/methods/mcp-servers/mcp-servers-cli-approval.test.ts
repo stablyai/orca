@@ -112,7 +112,7 @@ beforeEach(() => {
     }
   })
   runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime.lookAround, 'botOfLook').mockImplementation((id) =>
+  vi.spyOn(runtime.parts.bots.lookAround, 'botOfLook').mockImplementation((id) =>
     id === 'look' ? 'scout' : null
   )
   dispatcher = new RpcDispatcher({

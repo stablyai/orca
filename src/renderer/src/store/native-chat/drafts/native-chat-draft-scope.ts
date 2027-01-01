@@ -9,6 +9,7 @@ import {
   EDIT_DRAFT_SCOPE_PREFIX,
   SETUP_DRAFT_SCOPE_PREFIX,
   PENDING_CREATION_PREFIX,
+  QUESTION_ANSWER_DRAFT_SCOPE_PREFIX,
   isReservedDraftTabId
 } from '#shared/native-chat/input/drafts/draft-namespace'
 
@@ -27,6 +28,17 @@ export function structuredAgentSessionDraftScopeKey(sessionId: string): string {
 export function structuredAgentSessionIdOfDraftScope(scopeKey: string): string | null {
   return scopeKey.startsWith(STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX)
     ? scopeKey.slice(STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX.length)
+    : null
+}
+
+/** The unsent answer to a structured chat's open question, kept apart from its composer draft. */
+export function questionAnswerDraftScopeKey(sessionId: string): string {
+  return `${QUESTION_ANSWER_DRAFT_SCOPE_PREFIX}${sessionId}`
+}
+
+export function questionAnswerSessionIdOfDraftScope(scopeKey: string): string | null {
+  return scopeKey.startsWith(QUESTION_ANSWER_DRAFT_SCOPE_PREFIX)
+    ? scopeKey.slice(QUESTION_ANSWER_DRAFT_SCOPE_PREFIX.length)
     : null
 }
 
