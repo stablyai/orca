@@ -14,6 +14,8 @@ type SynchronizedOutputSequence = {
   wasReconciled: boolean
   /** Output may have crossed the attach unseen, so only a full snapshot is safe. */
   snapshotMayCoverMissingState: boolean
+  /** Where the stream before this attach broke. */
+  lossSequence: number | undefined
 }
 
 /** The process a provider reset replaced: whether main had one, and output printed since the spawn. */
@@ -28,6 +30,8 @@ export class PtyOutputSequences {
   private readonly endpointLosses = new Map<string, EndpointLoss[]>()
   /** The daemon's output count when main reattached to a running process, in the daemon's numbering. */
   private readonly reattachedSequences = new Map<string, number>()
+  /** Where main last missed output the current process printed. */
+  private readonly gapSequences = new Map<string, number>()
 
   of(ptyId: string): number {
     return this.sequences.get(ptyId) ?? 0
@@ -42,6 +46,15 @@ export class PtyOutputSequences {
     const outputSequence = (this.sequences.get(ptyId) ?? 0) + chars
     this.sequences.set(ptyId, outputSequence)
     return outputSequence
+  }
+
+  noteGap(ptyId: string, droppedChars: number): void {
+    // The daemon's snapshot counts the bytes it dropped, so skipping them would repeat live chunks.
+    this.gapSequences.set(ptyId, this.advance(ptyId, Math.max(0, droppedChars)))
+  }
+
+  hasGap(ptyId: string): boolean {
+    return this.gapSequences.has(ptyId)
   }
 
   /** The provider's output count when main reattached to a process already running. */
@@ -165,6 +178,10 @@ export class PtyOutputSequences {
       this.reattachedSequences.set(ptyId, baseline)
     } else if (providerSequence.generation === 'reset') {
       this.reattachedSequences.delete(ptyId)
+      // The new process can already have lost output before its spawn reply arrives.
+      if ((this.gapSequences.get(ptyId) ?? 0) <= sequenceAtSpawnStart) {
+        this.gapSequences.delete(ptyId)
+      }
     }
     this.reconciledPtys.add(ptyId)
     this.providerOffsets.set(ptyId, providerOffset)
@@ -178,7 +195,8 @@ export class PtyOutputSequences {
     return {
       sequence: synchronizedSequence,
       wasReconciled: wasInitialized,
-      snapshotMayCoverMissingState
+      snapshotMayCoverMissingState,
+      lossSequence: lossBeforeSnapshot?.sequence
     }
   }
 
@@ -188,5 +206,6 @@ export class PtyOutputSequences {
     this.providerOffsets.delete(ptyId)
     this.endpointLosses.delete(ptyId)
     this.reattachedSequences.delete(ptyId)
+    this.gapSequences.delete(ptyId)
   }
 }

@@ -33,6 +33,9 @@ const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
 const PR_ONLY_FILTER =
   /^(?:draft:(?:true|false)|is:unmerged|linked:issue|status:(?:pending|success|failure)|review:(?:none|required|approved|changes_requested)|(?:base|head|merged|review-involves|user-review-requested|team-review-requested(?:-user)?):\S+)$/
 
+// Pull requests never match these; `reason:completed` is left out because it matches closed pull requests too.
+const ISSUE_ONLY_FILTER = /^(?:linked:pr|reason:(?:duplicate|not planned))$/
+
 const QUOTED_LABEL_LIST = /^-?label:(?:(?:"(?:\\.|[^"\\])*"|(?!')[^\s",]+)(?:,|$)){2,}$/i
 
 /** `label:"help wanted",bug` matches either label; quoting the whole list would name one that doesn't exist.
@@ -145,8 +148,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     }
 
     sawPrOnlyFilter ||= PR_ONLY_FILTER.test(normalized)
-    // Why: `linked:pr` finds issues that a pull request closes, so only issues can match it.
-    sawIssueOnlyFilter ||= normalized === 'linked:pr'
+    sawIssueOnlyFilter ||= ISSUE_ONLY_FILTER.test(normalized)
     // Preserve unknown qualifiers/exact-phrase quoting for GitHub search semantics.
     freeTextTokens.push(raw)
   }

@@ -17,6 +17,7 @@ import {
   toFolderWorkspaceLinkedTask
 } from './folder-workspace-source-selection'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import type { SubmitFolderWorkspaceCreateParams } from './folder-workspace-composer-submit-input'
 import { planFolderWorkspaceLaunch } from './folder-workspace-launch-planning'
@@ -80,7 +81,7 @@ export async function submitFolderWorkspaceCreate(
     connectionId: projectGroup.connectionId ?? null,
     linkedTask: toFolderWorkspaceLinkedTask(linkedWorkItem),
     ...(linkedTaskSourceContext ? { linkedTaskSourceContext } : {}),
-    ...(quickAgent ? { createdWithAgent: quickAgent } : {}),
+    ...(quickAgent && isTuiAgent(quickAgent) ? { createdWithAgent: quickAgent } : {}),
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
   })
   if (!result) {

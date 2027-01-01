@@ -1,11 +1,20 @@
 import { create } from 'zustand'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import type { AutomationResultNote } from '#shared/bots/automations/bot-automation-result-note'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** Names one automation in `nativeChatExpandedAutomationResults`; two hosts can share an automation ID. */
 export function automationExpansionKey(hostId: ExecutionHostId, automationId: string): string {
   return JSON.stringify([hostId, automationId])
+}
+
+/** The result with its run's pages. Without the run's own chat there is no folder to read them from. */
+export function automationResultPages(
+  note: AutomationResultNote,
+  hasOwner: boolean
+): string | undefined {
+  return hasOwner && note.sessionId ? note.resultWithPages : undefined
 }
 
 /** Choices still being saved, shown on every box of their automation so the next click undoes them. */

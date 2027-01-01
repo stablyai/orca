@@ -1,3 +1,4 @@
+import { MONACO_BASE_OPTIONS } from '@/components/editor/monaco/monaco-base-options'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Components } from 'react-markdown'
 import type { editor } from 'monaco-editor'
@@ -271,7 +272,7 @@ function IpynbSourceEditor({
     // Notebook sources use \n, but on Windows Monaco starts text without line breaks on CRLF.
     model.setEOL(monaco.editor.EndOfLineSequence.LF)
     const editorInstance = monaco.editor.create(container, {
-      dropIntoEditor: { enabled: false },
+      ...MONACO_BASE_OPTIONS,
       model,
       readOnly: !cell.editable,
       automaticLayout: true,

@@ -28,7 +28,10 @@ import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatNoticeBlock } from '#shared/native-chat/transcript/notices/native-chat-notice'
-import { automationExpansionKey } from '../../automation-run/automation-expansion-setting'
+import {
+  automationExpansionKey,
+  automationResultPages
+} from '../../automation-run/automation-expansion-setting'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useResolvedAskMessageIds } from '../../bot-items/bot-item-live-read'
 import { useBotRequestFoldedMail } from '../../bot-request-folded-mail'
@@ -165,18 +168,20 @@ export function useNativeChatTranscriptSlots(
     useShallow((settings) => settings?.nativeChatExpandedAutomationResults)
   )
   const resultHostId = getRuntimeTargetHostId(visualOwner?.target ?? { kind: 'local' })
+  const hasVisualOwner = visualOwner !== null
   const opensAutomationResult = useMemo(
     () =>
       expandedResults?.length
         ? (message: NativeChatMessage) => {
             const note = nativeChatNoticeBlock(message.blocks)?.automationResult
             return (
-              !!note?.result &&
+              note !== undefined &&
+              (automationResultPages(note, hasVisualOwner) ?? note.result) !== '' &&
               expandedResults.includes(automationExpansionKey(resultHostId, note.automationId))
             )
           }
         : undefined,
-    [expandedResults, resultHostId]
+    [expandedResults, hasVisualOwner, resultHostId]
   )
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const unfoldedForFind = useDeferredValue(botChat && findActive, false)

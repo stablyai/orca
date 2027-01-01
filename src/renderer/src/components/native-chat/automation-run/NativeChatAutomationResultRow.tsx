@@ -1,4 +1,5 @@
 import { Checkbox } from '@/components/ui/checkbox'
+import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,12 +24,19 @@ import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disc
 import { NativeChatTranscriptScrollContext } from '../viewport/scroll/native-chat-transcript-scroll-context'
 import {
   automationExpansionKey,
+  automationResultPages,
   setAutomationExpansion,
   usePendingExpansion
 } from './automation-expansion-setting'
 import { useAutomationRunWording } from './automation-run-wording'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
 import { NativeChatAutomationRowFrame, ROW_NOTE } from './NativeChatAutomationRowFrame'
+
+// A page paints itself in the chat's canvas; here that is the opened row's own fill. The base is read one
+// element up, since a variable can't name itself, and --chat-pane is see-through over a theme image.
+const PAGE_BASE = '[--chat-page-base:var(--chat-canvas)]'
+const PAGE_ON_CARD =
+  '[--chat-canvas:color-mix(in_srgb,var(--foreground)_3.5%,var(--chat-page-base))] dark:[--chat-canvas:color-mix(in_srgb,var(--foreground)_4.5%,var(--chat-page-base))]'
 
 // The note carries no rules; past every schedule, so no schedule is worded.
 const NO_RULES = { dtstart: Number.MAX_SAFE_INTEGER, rrule: '' }
@@ -66,10 +74,11 @@ export function NativeChatAutomationResultRow({
     (settings) => settings?.nativeChatExpandedAutomationResults?.includes(automationKey) === true
   )
   const disclosureKey = `automation-result:${note.runId}`
+  const pages = automationResultPages(note, owner !== null)
   const pendingExpansion = usePendingExpansion((pending) => pending[automationKey])
   const { open, setOpen } = useNativeChatDisclosure(
     disclosureKey,
-    expandedByDefault && note.result !== ''
+    expandedByDefault && (pages ?? note.result) !== ''
   )
   const finished = note.outcome === 'finished'
   const sentHere = note.outcome === 'sentHere'
@@ -85,6 +94,8 @@ export function NativeChatAutomationResultRow({
       timestamp={note.at}
       open={open}
       onToggle={() => setOpen(!open)}
+      // Cut at four lines, a page would show only its heading.
+      clampDetails={pages === undefined}
       detailsFullKey={`${disclosureKey}:full`}
       detailsOpenByDefault={expandedByDefault}
       detailsTail={
@@ -135,12 +146,16 @@ export function NativeChatAutomationResultRow({
         )
       }
     >
-      <NativeChatMarkdown
-        content={note.result}
-        variant="document"
-        renderCodeBlock={NativeChatCodeBlock}
-        className="text-sm text-card-foreground"
-      />
+      <div className={pages === undefined ? undefined : PAGE_BASE}>
+        <NativeChatMarkdown
+          content={pages ?? note.result}
+          visualMessageId={pages === undefined ? undefined : note.runId}
+          visualSessionId={note.sessionId}
+          variant="document"
+          renderCodeBlock={NativeChatCodeBlock}
+          className={cn('text-sm text-card-foreground', pages !== undefined && PAGE_ON_CARD)}
+        />
+      </div>
     </NativeChatAutomationRowFrame>
   )
 }
