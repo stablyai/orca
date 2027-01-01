@@ -87,7 +87,7 @@ export function useMobileNativeChatSendAgain(
   return {
     sendRef,
     send: async (text, intent) => {
-      const own = key !== null && readMobileNativeChatDraft(key)?.text === text
+      const own = key !== null && (readMobileNativeChatDraft(key)?.text ?? '') === text
       const box = own ? readBox(key) : null
       const accepted = await send(text, intent)
       // A goal stays with Send, which knows whether the box is still setting one.

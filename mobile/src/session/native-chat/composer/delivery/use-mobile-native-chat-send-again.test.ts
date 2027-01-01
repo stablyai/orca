@@ -98,6 +98,19 @@ describe('useMobileNativeChatSendAgain', () => {
     expect(again.sendAgain).toBeUndefined()
   })
 
+  it('sends an attachment that failed on its own in a chat nothing was typed in', async () => {
+    render(null)
+    act(() =>
+      addMobileNativeChatDraftImages(mobileNativeChatDraftDestination(SCOPE), [
+        { path: '/shop/shoe.png', previewUri: 'file:///shoe.png' }
+      ])
+    )
+    await act(async () => void (await again.send('')))
+    sent.length = 0
+    await act(async () => again.sendAgain?.onPress())
+    expect(sent).toEqual([{ text: '' }])
+  })
+
   it('queues a message that was to queue, whatever the default is by then', async () => {
     render(STEERS)
     await fail('After this, the footer', { alternate: true })
