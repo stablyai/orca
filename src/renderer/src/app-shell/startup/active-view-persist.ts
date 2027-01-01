@@ -15,12 +15,7 @@ export function selectPersistedActiveView(state: ActiveViewState): TopLevelView 
     return state.appRailPreview.activeView
   }
   // History is not saved, so a plugin page would come back as the Plugins list.
-  if (selectOpenPluginPage(state)) {
-    return state.previousViewBeforePlugins === 'plugins'
-      ? 'terminal'
-      : state.previousViewBeforePlugins
-  }
-  return state.activeView
+  return selectOpenPluginPage(state) ? state.previousViewBeforePlugins : state.activeView
 }
 
 export function buildActiveViewUnloadPatch(

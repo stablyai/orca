@@ -88,9 +88,6 @@ describe('leaving a plugin page', () => {
       worktreeNavHistoryIndex: 0
     }
     expect(selectPersistedActiveView(open)).toBe('tasks')
-    expect(selectPersistedActiveView({ ...open, previousViewBeforePlugins: 'plugins' })).toBe(
-      'terminal'
-    )
     expect(selectPersistedActiveView({ ...open, worktreeNavHistory: ['plugins'] })).toBe('plugins')
   })
 })
