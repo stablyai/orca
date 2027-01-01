@@ -1,3 +1,4 @@
+import type { CustomCliAgentRowInput } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { ClosedTerminalTabTombstonesByTabId } from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type {
@@ -74,6 +75,7 @@ export type TerminalState = {
       env?: Record<string, string>
       envToDelete?: string[]
       launchConfig?: SleepingAgentLaunchConfig
+      customCliAgent?: CustomCliAgentRowInput
       resumeProviderSession?: AgentProviderSessionMetadata
       resumeOrigin?: 'saved'
       resumeSource?: SavedResumeStartupSource
@@ -148,7 +150,6 @@ export type TerminalState = {
   >
   cacheTimerByKey: Record<string, number | null>
   lastTerminalInputAtByPaneKey: Record<string, number>
-  deferredSshReconnectTargets: string[]
   deferredSshSessionIdsByTabId: Record<string, string>
 }
 export type TerminalSlice = TerminalState & TerminalActions & PairedTerminalTabCloseIntentSlice

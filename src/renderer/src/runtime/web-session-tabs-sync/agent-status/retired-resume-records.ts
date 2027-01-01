@@ -1,6 +1,7 @@
 import { removePaneKeys } from '@/store/slices/agent-status/pane-authority/agent-status-pane-keyed-records'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { resumableAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 
 /** Drops this client's saved records of conversations the host saw their users end: a mirrored
@@ -19,7 +20,8 @@ export function withoutRetiredResumeRecords(
     // A typed agent's status names no agent once its shell is back; its session still names it.
     if (
       record &&
-      (status.agentType === undefined || record.agent === status.agentType) &&
+      (status.agentType === undefined ||
+        record.agent === resumableAgentOf(status.agentType, status.harness)) &&
       agentProviderSessionsEqual(record.agent, record.providerSession, status.providerSession)
     ) {
       retired.add(paneKey)

@@ -13,7 +13,7 @@ import {
 import { runWslMoveHostAutomationsExclusive } from '../cutover-recovery/wsl-move-host-automations-lock'
 import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
 
-export const WSL_MOVE_LOCAL_AUTOMATIONS_STORE_ID = 'local-automations'
+const WSL_MOVE_LOCAL_AUTOMATIONS_STORE_ID = 'local-automations'
 
 export type WslMoveLocalAutomationsProfile = Pick<Store, 'flushPendingOrThrowAsync'> &
   StorePartsPick<{ automations: 'disableAutomations' }>

@@ -1,6 +1,6 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import type { LinearTeam } from '#shared/linear/workspace-types'
 import type { JiraProject } from '#shared/jira/jira-types'
 import { jiraListProjects } from '@/runtime/jira/runtime-jira-client'
@@ -16,14 +16,16 @@ const NO_TEAMS: LinearTeam[] = []
 export function useTaskPageProviderMetadata(
   groups: Pick<
     TaskPageGroups,
-    'providerStatus' | 'accountScope' | 'sourceState' | 'sourceHosts' | 'resumeState'
+    'providerStatus' | 'accountScope' | 'sourceState' | 'sourceHosts' | 'resumeState' | 'jiraLoad'
   >
 ) {
-  const { providerRuntimeContextKey, linearConnected, jiraConnected } = groups.providerStatus
+  const { providerRuntimeContextKey, linearConnected, jiraConnected, jiraStatus } =
+    groups.providerStatus
   const { selectedLinearWorkspaceId, selectedJiraSiteId } = groups.accountScope
   const { taskSource } = groups.sourceState
   const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
   const { taskResumeApplied } = groups.resumeState
+  const { jiraRefreshNonce } = groups.jiraLoad
   const { listLinearTeams } = appStoreActions
   // Fetch all teams; the current issue window may contain only a subset.
   const [loadedTeams, setLoadedTeams] = useState<{ cacheKey: string; teams: LinearTeam[] } | null>(
@@ -88,6 +90,16 @@ export function useTaskPageProviderMetadata(
   ])
   const [availableJiraProjects, setAvailableJiraProjects] = useState<JiraProject[]>([])
   const [jiraProjectsLoading, setJiraProjectsLoading] = useState(false)
+  const jiraProjectsFailedRef = useRef(false)
+  const [jiraProjectsRetryNonce, setJiraProjectsRetryNonce] = useState(0)
+  const jiraCredentialReadable = jiraStatus.credentialError === undefined
+  useEffect(() => {
+    // Only a failed list reloads on Refresh or once the login is readable again; a loaded one may back an open issue form.
+    if (jiraCredentialReadable && jiraProjectsFailedRef.current) {
+      jiraProjectsFailedRef.current = false
+      setJiraProjectsRetryNonce((nonce) => nonce + 1)
+    }
+  }, [jiraCredentialReadable, jiraRefreshNonce])
   useEffect(() => {
     if (!taskResumeApplied) {
       return
@@ -98,6 +110,7 @@ export function useTaskPageProviderMetadata(
       return
     }
     let cancelled = false
+    jiraProjectsFailedRef.current = false
     setAvailableJiraProjects([])
     setJiraProjectsLoading(true)
     // Why: key on the default host, not on every setting. An unrelated setting change emptied this
@@ -113,6 +126,7 @@ export function useTaskPageProviderMetadata(
       })
       .catch(() => {
         if (!cancelled) {
+          jiraProjectsFailedRef.current = true
           console.warn('[TaskPage] Failed to fetch Jira projects')
         }
       })
@@ -130,7 +144,8 @@ export function useTaskPageProviderMetadata(
     jiraConnected,
     selectedJiraSiteId,
     taskResumeApplied,
-    jiraTaskSourceContext
+    jiraTaskSourceContext,
+    jiraProjectsRetryNonce
   ])
 
   return {

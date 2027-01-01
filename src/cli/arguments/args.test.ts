@@ -76,6 +76,11 @@ describe('parseArgs', () => {
     expect(resolveHelpPath(parse(['sheets', 'create', '--h']))).toEqual(['sheets', 'create'])
     expect(parse(['sheets', 'create', '--', '-h']).flags.get('title')).toBe('-h')
     expect(parse(['sheets', 'create', '--title=-h']).flags.get('title')).toBe('-h')
+    // Why: `-h` after a value flag was taken as the title, so the command ran instead of showing help.
+    expect(resolveHelpPath(parse(['sheets', 'create', '--title', '-h']))).toEqual([
+      'sheets',
+      'create'
+    ])
   })
 
   it.each([
@@ -135,6 +140,30 @@ describe('parseArgs', () => {
     const parsed = parseArgs(argv, paths, COMMAND_SPECS)
 
     expect(getRepeatedStringFlag(parsed.flags, flag)).toEqual(values)
+  })
+
+  it('refuses a second chat attach --file instead of sending only the last file', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const attach = (app: string, ...args: string[]) => {
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs([app, 'attach', 'some-ref', ...args], paths, COMMAND_SPECS)
+      )
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      return parsed.flags.get('file')
+    }
+
+    expect(() => attach('slack', '--file', 'report.pdf', '--file=numbers.csv')).toThrow(
+      'Pass --file only once for slack attach.'
+    )
+    // An unset "$REPORT" must not vanish behind the next file either.
+    expect(() => attach('telegram', '--file', '', '--file', 'numbers.csv')).toThrow(
+      'Pass --file only once for telegram attach.'
+    )
+    expect(() => attach('lark', '--file=report.pdf', '--file', 'numbers.csv')).toThrow(
+      'Pass --file only once for lark attach.'
+    )
+    expect(attach('slack', '--file', 'report.pdf')).toBe('report.pdf')
   })
 
   it('keeps an explicit Linear label clear distinct from an incomplete replacement', async () => {

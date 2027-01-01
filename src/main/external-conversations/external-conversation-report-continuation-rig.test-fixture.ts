@@ -1,3 +1,9 @@
+import { journalTurnAnsweredMessages } from '#shared/agent-session/journal/journal-turn-answered-messages'
+import { findLinkForSession } from './external-conversation-links'
+import { SlackMirror } from './slack-mirror'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
@@ -15,6 +21,7 @@ import type { ConversationEvent } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
+import { restoreSlackPause } from './external-conversation-restart-cuts'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
@@ -25,7 +32,7 @@ import {
   RESETS_AT,
   SESSION_ID,
   turnRecordItem,
-  usageLimitStatusItem,
+  accountFailureStatusItem,
   WORKTREE_ID
 } from './external-conversation-report-continuation.test-fixture'
 
@@ -58,6 +65,7 @@ export function createReportContinuationRig() {
   let currentRow: AgentStatusIpcPayload | null = null
   let activeTurnOpener: AgentJournalRenderItem | null = null
   let nextWorkersReadHook: (() => Promise<void> | void) | null = null
+  let root: string | undefined
   let disposition: string | undefined = 'pending'
   const paneListeners = new Set<(change: AgentPaneChange) => void>()
   const completionListeners = new Set<TurnCompletionEmit>()
@@ -84,13 +92,21 @@ export function createReportContinuationRig() {
       }),
       canonicalItemIds: async (ids: readonly string[]) =>
         ids.map((itemId) => ({ itemId, canonicalItemId: itemId })),
-      turnAttribution: async () => ({
-        cursor: { epoch: 'e1', sequence },
-        turnItemId: items.at(-1)?.itemId ?? 'turn',
-        opener: activeTurnOpener,
-        stamps: [],
-        messages: activeTurnOpener ? [activeTurnOpener] : []
-      })
+      acceptedSendOfRow: async (id: string) =>
+        submissions.find((s) => agentJournalSubmissionKey(s.clientMessageId) === id),
+      turnAttribution: async (id: string) => {
+        const row = items.find((i) => i.itemId === id)
+        const opener = row
+          ? items.find((i) => i.itemId === readAgentJournalTurn(row.body)?.userItemId)
+          : activeTurnOpener
+        return {
+          cursor: { epoch: 'e1', sequence },
+          turnItemId: items.at(-1)?.itemId ?? 'turn',
+          opener,
+          stamps: [],
+          messages: opener ? journalTurnAnsweredMessages({ items, submissions }, opener, id) : []
+        }
+      }
     })
   } as unknown as ConversationChat
 
@@ -116,13 +132,14 @@ export function createReportContinuationRig() {
     () => {},
     usageLimitReplyPause(
       () => backing.replyJournal,
-      usageLimitDisposition,
+      async (_, turn) => (disposition === 'pending' ? (root ?? turn) : undefined),
       async () => RESETS_AT
     )
   )
 
   let recovery: ConnectorReplyRecovery
   let seam: ExternalConversationSeam
+  let mirror: SlackMirror
   let events: ConversationEvent[] = []
   let release: () => void
 
@@ -142,6 +159,7 @@ export function createReportContinuationRig() {
       fillTurn: fill,
       filled: () => {},
       usageLimitDisposition,
+      restorePause: restoreSlackPause(backing.store, (end) => seam.tellTurnEnd(end)),
       continuationsSettled: Promise.resolve()
     })
     setConnectorClaimSource((id, cut) => recovery.claimFor(id, cut, backing.store))
@@ -150,6 +168,18 @@ export function createReportContinuationRig() {
       recovery.turnEnded(turn.sessionId)
       return filledTurn
     }
+    mirror = new SlackMirror({
+      store: backing.store,
+      cloud: () => ({
+        cloudFeatures: () => new Set(['slack.mirror']),
+        call: async (_path, _sent, schema) => ({ ok: true, value: schema.parse({ ts: '1' }) })
+      }),
+      orcaName: () => 'Owner',
+      botSetting: () => true,
+      readMessage: async () => null,
+      emitTurnEnd: (event) => seam.tellTurnEnd(event),
+      signal: new AbortController().signal
+    })
     seam = new ExternalConversationSeam(
       quietSeamDeps({
         store: backing.store,
@@ -160,6 +190,9 @@ export function createReportContinuationRig() {
           return () => paneListeners.delete(listener)
         },
         replyFill: () => liveFill,
+        slackNotice: recovery.slackNotice,
+        flushSlackHolds: recovery.flushSlackHolds,
+        slackMirror: () => mirror,
         actsForOf: () => 'owner',
         promptsAudience: () => true
       })
@@ -182,8 +215,11 @@ export function createReportContinuationRig() {
     messageId: string,
     body: AgentJournalMessageItem,
     options?: {
+      origin?: AgentJournalSubmission['origin']
+      continuesTurnItemId?: string
       answeredInTurn?: { turnItemId: string; via: 'start' | 'steer' }
       dispatchState?: AgentJournalSubmission['dispatchState']
+      rejection?: AgentJournalSubmission['rejection']
     }
   ): AgentJournalRenderItem {
     const { item, submission } = backing.admitToJournal(messageId, body, options?.answeredInTurn)
@@ -191,7 +227,20 @@ export function createReportContinuationRig() {
     items = [...items, item]
     submissions = [
       ...submissions,
-      { ...submission, ...(options?.dispatchState ? { dispatchState: options.dispatchState } : {}) }
+      {
+        ...submission,
+        origin: options?.origin ?? 'client',
+        continuesTurnItemId: options?.continuesTurnItemId,
+        ...(options?.rejection
+          ? {
+              origin: 'host' as const,
+              dispatchState: 'rejected' as const,
+              handoverRecorded: true,
+              rejection: options.rejection
+            }
+          : {}),
+        ...(options?.dispatchState ? { dispatchState: options.dispatchState } : {})
+      }
     ]
     return item
   }
@@ -212,13 +261,14 @@ export function createReportContinuationRig() {
     at: number
     assistantText?: string
     usageLimit?: boolean
+    failure?: AgentSessionFailureFact
   }): Promise<void> {
     const turnId = input.turnId ?? `provider-${input.turnItemId}`
     if (input.assistantText) {
       pushItem(assistantMessageItem(input.turnItemId, input.at, input.assistantText))
     }
-    if (input.usageLimit) {
-      pushItem(usageLimitStatusItem(input.turnItemId, input.at))
+    if (input.usageLimit || input.failure) {
+      pushItem(accountFailureStatusItem(input.turnItemId, input.at, input.failure))
     }
     pushItem(
       turnRecordItem({
@@ -285,8 +335,12 @@ export function createReportContinuationRig() {
   }
 
   return {
+    statusChanged: () => recovery.statusChanged(SESSION_ID),
+    recover: () => recovery.boot(),
     journalDb: backing.journalDb,
     admitMessage,
+    mirror: () => mirror,
+    link: () => findLinkForSession(backing.store, SESSION_ID)?.link,
     buildRealWorkerDoneBody: backing.buildRealWorkerDoneBody,
     seam: () => seam,
     chatHost: host.chat,
@@ -295,7 +349,9 @@ export function createReportContinuationRig() {
     simulateRestartAfterCut,
     postedThreadReplies,
     setLinks: backing.setLinks,
-    setDisposition: (next: string | undefined) => {
+    store: backing.store,
+    setDisposition: (next: string | undefined, turn?: string) => {
+      root = turn
       disposition = next
     },
     onNextWorkersRead: (hook: () => Promise<void> | void) => {

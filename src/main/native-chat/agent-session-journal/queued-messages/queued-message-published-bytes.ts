@@ -12,7 +12,7 @@ export const QUEUED_MESSAGES_PUBLISHED_MAX_BYTES =
   (REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - AGENT_SESSION_HISTORY_MAX_PAGE_BYTES) / 2
 
 /** Keep room for the largest personal message despite agent-origin cards. */
-export const QUEUED_MESSAGES_PERSON_RESERVE_BYTES = MAX_PROMPT_BYTES + 1024
+const QUEUED_MESSAGES_PERSON_RESERVE_BYTES = MAX_PROMPT_BYTES + 1024
 
 export function queuedMessagePublishedBytesRefusal(
   bytes: number,

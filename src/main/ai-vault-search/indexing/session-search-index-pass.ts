@@ -20,6 +20,7 @@ import { REMOVALS_PER_FLUSH } from '../discovery/session-search-deleted-sources'
 import type { SessionSearchDirectoryReader } from '../discovery/session-search-directory-listings'
 import {
   isCurrentSessionSearchAlias,
+  resolveSessionSearchIndexedFile,
   sessionSearchReadDecision
 } from './session-search-read-decision'
 import type {
@@ -27,7 +28,7 @@ import type {
   SessionSearchIndexStore
 } from '../storage/session-search-store-types'
 
-export type SessionSearchIndexPassOptions = {
+type SessionSearchIndexPassOptions = {
   signal?: AbortSignal
   /** Snapshot of indexed rows; a missing key means the path has no row. */
   rows: ReadonlyMap<string, SessionSearchFileRow>
@@ -90,7 +91,7 @@ export async function runSessionSearchIndexPass(
       }
       const path = candidate.file.path
       const row = options.rows.get(path)
-      const cursor = row ? store.indexedFile(path, fileIdentity(candidate.file)) : null
+      const cursor = resolveSessionSearchIndexedFile(store, row, path, fileIdentity(candidate.file))
       const decision = sessionSearchReadDecision({ candidate, row, cursor, cutoffMs })
       if (decision === 'skip') {
         if (isCurrentSessionSearchAlias({ candidate, row, cursor, cutoffMs })) {

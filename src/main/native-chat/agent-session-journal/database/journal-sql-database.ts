@@ -1,7 +1,7 @@
 import { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../forks/journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { JournalSqlOwner } from '../journal-sql-owner'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
@@ -52,7 +52,7 @@ export class JournalSqlDatabase {
       journalDatabasePath(stateDirectory),
       options.readerPath,
       (cache) => {
-        if (!this.readOnly && !this.closed && !this.activity.isSessionActive(cache.sessionId)) {
+        if (!this.readOnly && !this.closed) {
           void this.writer.maintain({ kind: 'outline-cache', cache }).catch((error: unknown) => {
             if (!this.closed) {
               options.onMaintenanceError(error, cache.sessionId)

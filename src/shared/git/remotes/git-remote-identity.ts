@@ -9,7 +9,7 @@ export type GitRemoteIdentity = {
   canonicalKey: string
   remoteName: string
   remoteUrl: string
-  /** Set when an SSH remote's web UI is not at `https://<host>`. */
+  /** Set when an SSH remote's web UI is not at `https://<host>`, or confirms a dotless host. */
   webOrigin?: string
 }
 
@@ -81,7 +81,7 @@ export function unwrapBracketedScpHost(host: string): string {
   }
 }
 
-export type ParsedScpRemote = {
+type ParsedScpRemote = {
   user: string | null
   host: string
   port?: number
@@ -174,7 +174,13 @@ const sshOver443Hosts = new Set(['ssh.github.com', 'altssh.gitlab.com', 'altssh.
 // Public SSH aliases identify the forge's default web endpoint only.
 function cloneAliasKey(url: string, key: string): string | null {
   if (httpScheme(url)) {
-    return normalizeGitRemoteUrl(url, { keepPort: true })
+    // Why: www.github.com and www.bitbucket.org serve the same repositories; clone accepts both spellings.
+    return (
+      normalizeGitRemoteUrl(url, { keepPort: true })?.replace(
+        /^www\.(?=(?:github\.com|bitbucket\.org)\/)/,
+        ''
+      ) ?? null
+    )
   }
   const ssh = /^(?:ssh|git\+ssh|ssh\+git):\/\//i.test(url.trim())
     ? new URL(url.trim())
@@ -189,6 +195,11 @@ function cloneAliasKey(url: string, key: string): string | null {
   return key.replace(/^[^/]+/, normalizeForgeWebHost)
 }
 
+// Only these hosts are known to ignore case; a self-hosted server can hold Team/App and team/app.
+function foldForgePathCase(key: string): string {
+  return /^(?:github\.com|gitlab\.com|bitbucket\.org)\//.test(key) ? key.toLowerCase() : key
+}
+
 export function isSameCloneRemote(left: string, right: string): boolean {
   // One server can use different ports for SSH, HTTP and HTTPS.
   const scheme = httpScheme(left)
@@ -198,12 +209,17 @@ export function isSameCloneRemote(left: string, right: string): boolean {
   if (!leftKey || !rightKey) {
     return false
   }
-  if (leftKey === rightKey) {
+  if (foldForgePathCase(leftKey) === foldForgePathCase(rightKey)) {
     return true
   }
 
-  const aliasKey = cloneAliasKey(left, leftKey)
-  return aliasKey !== null && aliasKey === cloneAliasKey(right, rightKey)
+  const leftAlias = cloneAliasKey(left, leftKey)
+  const rightAlias = cloneAliasKey(right, rightKey)
+  return (
+    leftAlias !== null &&
+    rightAlias !== null &&
+    foldForgePathCase(leftAlias) === foldForgePathCase(rightAlias)
+  )
 }
 
 export function normalizeGitRemoteUrl(

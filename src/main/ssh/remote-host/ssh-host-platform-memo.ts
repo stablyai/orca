@@ -1,5 +1,5 @@
 /** Memoize session host facts for SSH state and connect telemetry without extra probes; keys are local target ids. */
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import type { RemoteHostPlatform, WindowsShellEvidence } from './ssh-remote-platform'
 
 export type SshHostPlatformFacts = {
@@ -69,6 +69,6 @@ export function knownSshHostPlatform(targetId: string): SshHostPlatformFacts | n
   return known.get(targetId) ?? null
 }
 
-export function forgetSshHostPlatform(targetId: string): void {
+function forgetSshHostPlatform(targetId: string): void {
   known.delete(targetId)
 }

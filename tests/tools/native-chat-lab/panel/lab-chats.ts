@@ -3,12 +3,12 @@ import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-t
 import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useAppStore } from '@/store/index'
-import { createStructuredAgentSessionOperationId } from '../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
-} from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { RpcResultByMethod } from '../../../../src/shared/rpc-contract/rpc-result-by-method'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { LabAgentId, LabCommand, LabSendRequest } from '../scenarios/lab-contract'
 import { LAB_SCENARIOS } from '../scenarios/lab-scenarios'
 import type { LabAction, LabScenario } from '../scenarios/lab-script'

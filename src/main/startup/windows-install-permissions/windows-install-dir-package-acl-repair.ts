@@ -11,13 +11,13 @@ import {
 
 /** electron/electron#51761: orphan package ACEs without well-known package grants deny LPAC module reads and kill children at init (0x80000003). Add root inheritance for future files and explicit flagless grants for existing protected files; preserve all original ACEs, including the orphan. */
 
-export const WINDOWS_INSTALL_DIR_ACL_REPAIR_BREADCRUMB = 'windows_install_dir_acl_repair'
-export const WINDOWS_INSTALL_DIR_ACL_REPAIR_MARKER_FILE = 'windows-install-dir-acl-repair.json'
-export const WINDOWS_INSTALL_DIR_ACL_REPAIR_SCHEME_VERSION = 1
+const WINDOWS_INSTALL_DIR_ACL_REPAIR_BREADCRUMB = 'windows_install_dir_acl_repair'
+const WINDOWS_INSTALL_DIR_ACL_REPAIR_MARKER_FILE = 'windows-install-dir-acl-repair.json'
+const WINDOWS_INSTALL_DIR_ACL_REPAIR_SCHEME_VERSION = 1
 
 /** Manual fallback only: * forces locale-independent SID parsing; tree grants are flagless because icacls silently skips file grants with OI/CI. */
-export const INSTALL_DIR_ROOT_GRANT = `*${RESTRICTED_APP_PACKAGES_SID}:(OI)(CI)(RX)`
-export const INSTALL_DIR_TREE_GRANT = `*${RESTRICTED_APP_PACKAGES_SID}:(RX)`
+const INSTALL_DIR_ROOT_GRANT = `*${RESTRICTED_APP_PACKAGES_SID}:(OI)(CI)(RX)`
+const INSTALL_DIR_TREE_GRANT = `*${RESTRICTED_APP_PACKAGES_SID}:(RX)`
 
 export type WindowsInstallDirAclRepairResult =
   /** `alreadyRepaired`: the marker records a completed repair, not an exhausted retry budget. */
@@ -25,7 +25,7 @@ export type WindowsInstallDirAclRepairResult =
   | { mode: 'repaired' }
   | { mode: 'failed'; reason: string; failedFileCount: number | null }
 
-export type WindowsInstallDirAclRepairOptions = {
+type WindowsInstallDirAclRepairOptions = {
   installDir?: string
   platform?: NodeJS.Platform
   isServeMode?: boolean

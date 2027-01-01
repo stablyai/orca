@@ -3,7 +3,7 @@ import type {
   RemovedBrowserHistory
 } from '#shared/workspace-session/browser-history-edit'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
-import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
+import type { ManagedBrowserProfileOwner } from '#shared/browser/profiles/browser-profile-scope'
 
 /** What a new tab opens on; a partition only when it must not be derived from the profile. */
 export type NewBrowserTabProfile = { sessionProfileId: string | null; sessionPartition?: string }
@@ -20,10 +20,10 @@ import type {
   BrowserSessionProfileChange,
   BrowserViewportPresetId,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceDocHistoryEntry } from '../../../../../shared/workspace-session/workspace-doc-history'
-import type { BrowserPageAnnotation } from '../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceDocHistoryEntry } from '#shared/workspace-session/workspace-doc-history'
+import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
 import type {
   BrowserPageConversionLeg,
   BrowserPageConversionTarget
@@ -34,9 +34,9 @@ import type {
   PendingClientHostedBrowserClose
 } from '@/runtime/browser/closing/client-hosted-browser-close-intents'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TabSplitDirection, TabSplitTarget } from '../tabs/tabs-slice-contract'
-import type { RuntimeBrowserPlacement } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
+import type { RuntimeBrowserPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
 
 export type CreateBrowserTabOptions = {
   isCurrentRequest?: (browserTabId: string) => boolean
@@ -47,7 +47,7 @@ export type CreateBrowserTabOptions = {
   title?: string
   sessionProfileId?: string | null
   sessionPartition?: string | null
-  // Place the new tab in a specific group (e.g. "Open Preview to the Side"); defaults to the worktree's active group.
+  // Place the new tab in a specific group (e.g. "Open in Orca Browser to the Side"); defaults to the worktree's active group.
   targetGroupId?: string
   /** Creates the tab in a new split group instead of targetGroupId. */
   split?: TabSplitTarget
@@ -66,7 +66,7 @@ export type CreateBrowserTabOptions = {
   namedByPage?: true
 }
 
-export type CreateBrowserPageOptions = {
+type CreateBrowserPageOptions = {
   activate?: boolean
   title?: string
   browserRuntimeEnvironmentId?: string | null
@@ -82,10 +82,12 @@ export type BrowserTabPageState = {
   faviconUrl?: string | null
   canGoBack?: boolean
   canGoForward?: boolean
+  /** Only in-page commits report whether the active history index stayed put. */
+  replacedEntry?: boolean
   loadError?: BrowserLoadError | null
 }
 
-export type SetBrowserPageUrlOptions = {
+type SetBrowserPageUrlOptions = {
   preserveLoadError?: boolean
 }
 

@@ -1,10 +1,10 @@
-import type { RemoteServerUpdaterSnapshot } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
-import type { RemoteServerUpdateStageTransport } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-stages'
-import { RemoteServerUpdaterStatusError } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-updater-polling'
+import type { RemoteServerUpdaterSnapshot } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { RemoteServerUpdateStageTransport } from '#shared/remote-runtime/host-updates/remote-server-update-stages'
+import { RemoteServerUpdaterStatusError } from '#shared/remote-runtime/host-updates/remote-server-updater-polling'
 import type { RpcClientContextValue } from '../../../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../src/shared/errors/error-message'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { scopeRpcClientToExecutionHost } from '../../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { translate } from '../../../i18n/mobile-i18n'
 import { checkHostUpdater } from './host-orca-update-check'
@@ -48,6 +48,12 @@ export function connectedClient(connections: RpcClientContextValue, key: string)
   }
   // The computer forwards a call tagged with the server to that server's own updater.
   return server ? scopeRpcClientToExecutionHost(client, server) : client
+}
+
+export function isUpdateTargetConnected(connections: RpcClientContextValue, key: string): boolean {
+  const { hostId } = hostOrcaUpdateTarget(key)
+  const entry = connections.getAllClients().find((one) => one.hostId === hostId)
+  return entry?.client.getState() === 'connected'
 }
 
 export async function readSnapshot(

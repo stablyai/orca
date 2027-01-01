@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** Login outlives Settings; read on mount as well as subscribing so reopened panes recover pending links. */
-export function useCodexPendingLoginUrl(): string | null {
+export function useCodexPendingLoginUrl(enabled: boolean): string | null {
   const [url, setUrl] = useState<string | null>(null)
   const publishedRef = useRef(false)
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     let mounted = true
     publishedRef.current = false
     const unsubscribe = window.api.codexAccounts.onPendingLoginUrlChanged((next) => {
@@ -25,7 +28,7 @@ export function useCodexPendingLoginUrl(): string | null {
       mounted = false
       unsubscribe()
     }
-  }, [])
+  }, [enabled])
 
-  return url
+  return enabled ? url : null
 }

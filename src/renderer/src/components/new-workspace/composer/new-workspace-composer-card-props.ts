@@ -31,7 +31,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 
 import type { EphemeralVmRecipeOption } from '../run-target/run-target-options'
 
-export type RepoOption = React.ComponentProps<typeof RepoCombobox>['repos'][number]
+type RepoOption = React.ComponentProps<typeof RepoCombobox>['repos'][number]
 
 export const EMPTY_PROJECT_OPTIONS: NewWorkspaceProjectOption[] = []
 export const EMPTY_PROJECT_HOST_SETUP_OPTIONS: ProjectHostSetupOption[] = []
@@ -56,7 +56,7 @@ export type ComposerPageSections = {
   disabledReason: string | undefined
 }
 
-export type ComposerPageLayout = StartPageComposerProps & {
+type ComposerPageLayout = StartPageComposerProps & {
   Composer: React.ComponentType<
     NewWorkspaceComposerCardProps & StartPageComposerProps & ComposerPageSections
   >
@@ -68,7 +68,7 @@ export type NewWorkspaceComposerCardProps = {
   contentClassName?: string
   composerRef?: React.RefObject<HTMLDivElement | null>
   nameInputRef?: React.RefObject<HTMLInputElement | null>
-  quickAgent: TuiAgent | null
+  quickAgent: string | null
   agentSurfaceRows?: AgentComboboxSurfaceRows
   disabledTuiAgents?: readonly TuiAgent[]
   /** The Default the picker marks, from the same preferences that preselect the agent. */
@@ -77,7 +77,7 @@ export type NewWorkspaceComposerCardProps = {
   agentPickerDraft?: AgentPickerDraft
   agentSetupDisabled?: boolean
   onQuickAgentChange: (
-    agent: TuiAgent | null,
+    agent: string | null,
     surface?: AgentComboboxSurfaceRows['surface'],
     draft?: AgentPickerDraft,
     entry?: AgentPickerEntry
@@ -90,7 +90,7 @@ export type NewWorkspaceComposerCardProps = {
   projectOptions?: NewWorkspaceProjectOption[]
   selectedProjectId?: string | null
   selectedRepoIsGit: boolean
-  onRepoChange: (value: string) => void
+  onRepoChange: (value: string, hostId?: ExecutionHostId) => void
   onProjectChange: (value: string) => void
   projectHostSetupOptions?: ProjectHostSetupOption[]
   selectedProjectHostSetupId?: string | null
@@ -141,6 +141,7 @@ export type NewWorkspaceComposerCardProps = {
   onOpenJiraSettings?: () => void
   smartNameSelection: SmartWorkspaceNameSelection | null
   onClearSmartNameSelection: () => void
+  githubNumberChoice?: SmartWorkspaceNameFieldProps['githubNumberChoice']
   reuseEligibleBranch?: string | null
   canReuseSelectedBranch: boolean
   reuseSelectedBranch: boolean

@@ -14,22 +14,19 @@ import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-backgrou
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   AUTOMATIONS_CHANGED_EVENT,
   automationsChangedWindowDetail
 } from '@/components/automations/events/automations-changed-window-event'
-import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotChangeKind,
-  BotChangeScope
-} from '../../../../../shared/bots/core/bot-change-scope'
+import type { Bot } from '#shared/bot-types'
+import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import type { BotHostRead } from './bot-host-read-store'
 import {
   onBotDocumentVisibilityChange,
   onBotSystemResumed,
   onBotWindowFocus
-} from '@/lib/bot-visibility-listener'
+} from '@/lib/bots/hosts/bot-visibility-listener'
 
 export {
   createBotHostRead,
@@ -37,8 +34,8 @@ export {
   type BotHostReadState,
   type BotReadSettled
 } from './bot-host-read-store'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** The changes the store sees first: a read of none of them (items) re-reads on its host's notices only. */

@@ -6,13 +6,14 @@ import { PendingCredentialCleanupCard } from '../pending-credential-cleanup-card
 import { useSettingsAppFacts } from '../settings-app-facts'
 import SettingsMenuScreen from '../settings-menu-screen'
 
-export default function SettingsHomeScreen() {
+export default function SettingsHomeScreen({ onBack }: { onBack?: () => void }) {
   const router = useRouteHandoff()
   const t = useMobileTranslation()
   const { account, version, updateAvailable } = useSettingsAppFacts()
   return (
     <SettingsMenuScreen
       push={(route) => router.push(route)}
+      onBack={onBack}
       accountItem={accountSettingsItem(account, (route) => router.push(route), t)}
       openExternal={openExternalLink}
       aboutValue={

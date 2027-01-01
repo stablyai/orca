@@ -76,6 +76,7 @@ export function exportRequestOf(
     generation: plan.generation,
     repoIds: plan.repoIds,
     folderWorkspaceIds: plan.folderWorkspaceIds,
+    ...(plan.hostProjectGroupIds ? { hostProjectGroupIds: plan.hostProjectGroupIds } : {}),
     runHistoryAsBlob: !findUnsupportedMigrationBlobKind(
       [{ blobKind: 'automation-run-history' }],
       host.capabilities
@@ -133,8 +134,8 @@ function isWholeMoveFailure(error: unknown): boolean {
 }
 
 /** Checked before the pause: no terminal is put to sleep only to find the move too large. */
-function assertFitsOncePaused({ manifest }: WslMoveManifestExport): void {
-  assertWslMoveManifestFits(manifest, wslMovePauseGrowthBytes(manifest))
+function assertFitsOncePaused({ manifest }: WslMoveManifestExport, spareBytes = 0): void {
+  assertWslMoveManifestFits(manifest, wslMovePauseGrowthBytes(manifest) + spareBytes)
 }
 
 export const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
@@ -148,6 +149,8 @@ export async function exportPlannedWslMove(
     migrationId: string
     startedAt: Date
     request: WslMoveRequest
+    /** Kept free beside what the pause usually adds. */
+    spareBytes?: number
   }
 ): Promise<{ plan: WslMovePlan; exported: WslMoveManifestExport } | WslMoveRefusal> {
   const { host, migrationId, startedAt, request } = args
@@ -174,7 +177,7 @@ export async function exportPlannedWslMove(
   try {
     const whole = check(args.plan)
     if ('exported' in whole) {
-      assertFitsOncePaused(whole.exported)
+      assertFitsOncePaused(whole.exported, args.spareBytes)
       return { plan: args.plan, exported: whole.exported }
     }
     const picked = Boolean(request.repoIds || request.folderWorkspaceIds)
@@ -196,7 +199,7 @@ export async function exportPlannedWslMove(
         ...(picked ? {} : { refused: plan.refused })
       })
     }
-    assertFitsOncePaused(exported)
+    assertFitsOncePaused(exported, args.spareBytes)
     return { plan, exported }
   } catch (error) {
     if (error instanceof WholeWslMoveBlockedError) {

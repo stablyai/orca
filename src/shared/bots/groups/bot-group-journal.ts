@@ -91,7 +91,8 @@ function buildBotGroupJournalIndex(
     const turnId =
       (sitsInTurnItDidNotOpen ? undefined : rowTurn) ??
       openedBy.get(promptKey) ??
-      rowTurn ??
+      // A follow-up still waiting to be read must not show the running turn as its own.
+      (submission?.dispatchState === 'pending' ? undefined : rowTurn) ??
       (providerId ? openedBy.get(providerId) : undefined) ??
       submission?.answeredInTurn?.turnItemId
     return { submission, prompt, turnId }

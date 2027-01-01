@@ -7,11 +7,14 @@ import { useTranslate } from '@/i18n/use-translate'
 export function PRViewedCheckbox({
   checked,
   pending,
+  compact = false,
   filePath,
   onToggle
 }: {
   checked: boolean
   pending: boolean
+  /** The box alone, for a narrow row. It keeps keyboard focus while its change is sent. */
+  compact?: boolean
   filePath: string
   onToggle: () => void
 }): React.JSX.Element {
@@ -31,13 +34,17 @@ export function PRViewedCheckbox({
                 })
               : t('github.viewed.markFile', 'Mark {{path}} as viewed', { path: filePath })
           }
-          disabled={pending}
+          disabled={pending && !compact}
+          aria-disabled={pending}
           onClick={(event) => {
             event.stopPropagation()
-            onToggle()
+            if (!pending) {
+              onToggle()
+            }
           }}
           className={cn(
             'flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[11px] text-muted-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            compact && '-mr-1 size-6 justify-center p-0',
             checked && 'text-foreground',
             pending && 'cursor-default opacity-60'
           )}
@@ -56,7 +63,9 @@ export function PRViewedCheckbox({
               <Check className="size-3" strokeWidth={3} />
             ) : null}
           </span>
-          <span>{t('auto.components.GitHubItemDialog.af924014f8', 'Viewed')}</span>
+          {compact ? null : (
+            <span>{t('auto.components.GitHubItemDialog.af924014f8', 'Viewed')}</span>
+          )}
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={4}>

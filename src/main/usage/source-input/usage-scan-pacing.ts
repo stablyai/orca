@@ -1,5 +1,5 @@
 // A cold scan of a large history must not saturate the disk an agent or editor is also using.
-export const USAGE_SCAN_MAX_READ_BYTES_PER_SECOND = 32 * 1024 * 1024
+const USAGE_SCAN_MAX_READ_BYTES_PER_SECOND = 32 * 1024 * 1024
 // Below this lead, sleeping costs more wakeups than it saves disk time.
 const MIN_PAUSE_MS = 50
 // Stays far inside the scan worker's no-progress deadline; debt beyond it is forgiven.
@@ -30,7 +30,7 @@ export class UsageScanReadBudget {
 }
 
 // A paced cold scan can outlast a session; saving progress lets the next launch resume instead of restart.
-export const USAGE_SCAN_CHECKPOINT_INTERVAL_MS = 30_000
+const USAGE_SCAN_CHECKPOINT_INTERVAL_MS = 30_000
 
 /** Saves the per-source records a scan would leave if it stopped now. */
 export type UsageScanCheckpoint<T> = (sources: T[]) => Promise<void>

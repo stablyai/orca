@@ -45,14 +45,14 @@ import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session
 import { agentSessionPendingQuestionFields } from '#shared/notifications/agent-turn-notification-fields'
 import { createStructuredQuestionAttention } from './structured-agent-session-question-attention'
 
-export type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
+type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
 export type BotGroupRoomOfSession = {
   group: Pick<BotGroup, 'id' | 'folderWorkspaceId'>
   threadId: string | undefined
 }
 
-export type StructuredAttentionMobileDeliveryDeps = {
+type StructuredAttentionMobileDeliveryDeps = {
   isFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   readNotificationSettings: () => NotificationSettings | undefined
   /** In-memory metadata only: a lookup that could wait would let the alert outlive its prompt. */
@@ -270,7 +270,7 @@ export function createStructuredAttentionMobileDelivery(
         ...(summary ? { agentType: summary.agent } : {}),
         ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
         ...(!questionId && news.agentState === 'blocked'
-          ? agentSessionPendingQuestionFields(summary)
+          ? agentSessionPendingQuestionFields(summary, edge)
           : {}),
         ...(lastAssistantMessage ? { agentLastAssistantMessage: lastAssistantMessage } : {}),
         ...(isBotSession ? { agentBotSession: true as const } : {})

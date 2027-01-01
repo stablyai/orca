@@ -10,7 +10,7 @@ const JIRA_CREATE_SYSTEM_FIELD_KEYS = new Set([
   'assignee'
 ])
 
-export const JIRA_ASSIGNEE_FIELD_KEY = 'assignee'
+const JIRA_ASSIGNEE_FIELD_KEY = 'assignee'
 
 // Jira rejects fields absent from the create screen.
 export function hasJiraAssigneeCreateField(fields: readonly JiraCreateField[]): boolean {
@@ -22,7 +22,7 @@ export function isVisibleJiraCreateField(field: JiraCreateField): boolean {
 }
 
 /** User fields lack allowedValues; schema type distinguishes scalar/array users from free text. */
-export function isJiraUserCreateField(field: JiraCreateField): boolean {
+function isJiraUserCreateField(field: JiraCreateField): boolean {
   return (
     field.schema?.type === 'user' ||
     (field.schema?.type === 'array' && field.schema?.items === 'user')
@@ -34,8 +34,20 @@ export function isJiraScalarUserCreateField(field: JiraCreateField): boolean {
   return field.schema?.type === 'user'
 }
 
+export function isJiraMultilineCreateField(field: JiraCreateField): boolean {
+  const type = field.schema?.type
+  return (
+    !field.allowedValues?.length &&
+    type !== 'user' &&
+    type !== 'issuelink' &&
+    type !== 'array' &&
+    type !== 'number' &&
+    (field.schema?.custom?.includes(':textarea') || type === 'textarea')
+  )
+}
+
 /** Send user-field keys because the host cannot infer user IDs from string values. */
-export function getJiraUserCreateFieldKeys(fields: readonly JiraCreateField[]): string[] {
+function getJiraUserCreateFieldKeys(fields: readonly JiraCreateField[]): string[] {
   return fields.filter(isJiraUserCreateField).map((field) => field.key)
 }
 
@@ -96,7 +108,7 @@ export function getJiraCreateOptionPayload(
   return fallback
 }
 
-export function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: string): unknown {
+function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: string): unknown {
   const trimmed = draftValue.trim()
   if (!trimmed) {
     return undefined
@@ -127,13 +139,13 @@ export function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: st
     const numberValue = Number(trimmed)
     return Number.isFinite(numberValue) ? numberValue : trimmed
   }
-  if (field.schema?.custom?.includes(':textarea') || field.schema?.type === 'textarea') {
+  if (isJiraMultilineCreateField(field)) {
     return buildJiraCreateTextAdf(trimmed)
   }
   return trimmed
 }
 
-export function buildJiraCreateCustomFields(
+function buildJiraCreateCustomFields(
   fields: readonly JiraCreateField[],
   values: Record<string, string>
 ): Record<string, unknown> | undefined {

@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type {
   BrowserImportFolderPreview,
-  BrowserImportPreview
+  BrowserImportPreview,
+  BrowserImportSourcesApi
 } from '#shared/browser/import/browser-data-import-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
@@ -73,15 +75,16 @@ function useInstalledSources(
   const [searchFailed, setSearchFailed] = useState(false)
 
   const searchForBrowsers = useCallback(async (): Promise<void> => {
-    if (fetchCallbackRef.current) {
-      fetchCallbackRef.current()
-      return
-    }
     setSearchFailed(false)
-    await appStoreActions.fetchDetectedBrowsers()
-    // Settling without a result means the search itself never ran.
-    const state = useAppStore.getState()
-    if (mountedRef.current && !state.detectedBrowsersLoaded) {
+    let loaded: boolean
+    if (fetchCallbackRef.current) {
+      loaded = await fetchCallbackRef.current()
+    } else {
+      await appStoreActions.fetchDetectedBrowsers()
+      loaded = useAppStore.getState().detectedBrowsersLoaded
+    }
+    // Settling without a result means the search failed or never ran.
+    if (mountedRef.current && !loaded) {
       setSearchFailed(true)
     }
   }, [mountedRef])
@@ -94,7 +97,6 @@ function useInstalledSources(
 
   return {
     groups,
-    detectedBrowsers,
     sourceMachine,
     detectedBrowsersLoaded,
     searchFailed: ready && searchFailed,
@@ -149,15 +151,22 @@ const PREVIEW_SLOT_TIMEOUT_MS = 60_000
 
 async function previewInstalledBrowser(
   signal: AbortSignal,
-  read: () => Promise<BrowserImportPreview>
+  api: BrowserImportSourcesApi,
+  family: string,
+  directory: string,
+  mode?: 'extensionNames'
 ) {
+  const requestId = `preview:${createNonSecureContextUuid()}`
+  const cancel = () => void api.release(requestId).catch(() => {})
   const release = await installedPreviews.acquire(0, signal)
   // Bound the wait for the next selection without discarding a late result for the current one.
   const deadline = setTimeout(release, PREVIEW_SLOT_TIMEOUT_MS)
   try {
     signal.throwIfAborted()
-    return await read()
+    signal.addEventListener('abort', cancel, { once: true })
+    return await api.previewBrowser(family, directory, mode, requestId)
   } finally {
+    signal.removeEventListener('abort', cancel)
     clearTimeout(deadline)
     release()
   }
@@ -172,8 +181,6 @@ export function useBrowserImportPreview(
     (BrowserImportPreview & Pick<BrowserImportFolderPreview, 'issue' | 'pendingHistory'>) | null
   >(null)
   const [version, setVersion] = useState(0)
-  const lifetime = useRef<AbortSignal | null>(null)
-  const namesRequested = useRef(false)
   const { browserFamily, profileDirectory } = source
   const folder = browserFamily === 'folder'
   const enabled = api && browserFamily !== 'file' && !source.machine
@@ -183,8 +190,6 @@ export function useBrowserImportPreview(
     }
     const controller = new AbortController()
     const { signal } = controller
-    lifetime.current = signal
-    namesRequested.current = false
     const request = folder
       ? api.previewFolder(profileDirectory, 'allow-pending').then((result) => {
           if (signal.aborted || !result.pendingHistory) {
@@ -193,7 +198,7 @@ export function useBrowserImportPreview(
           setPreview(result)
           return api.previewFolder(profileDirectory)
         })
-      : previewInstalledBrowser(signal, () => api.previewBrowser(browserFamily, profileDirectory))
+      : previewInstalledBrowser(signal, api, browserFamily, profileDirectory)
     void request
       .then((result) => {
         if (!signal.aborted) {
@@ -209,15 +214,13 @@ export function useBrowserImportPreview(
   }, [api, enabled, browserFamily, profileDirectory, folder, version])
   const loadingNames = showExtensions && preview?.needsExtensionNames
   useEffect(() => {
-    const signal = lifetime.current
-    if (!api || !loadingNames || !preview || !signal || signal.aborted || namesRequested.current) {
+    if (!api || !loadingNames || !preview) {
       return
     }
-    namesRequested.current = true
+    const controller = new AbortController()
+    const { signal } = controller
     // A profile may have changed. Only update labels for IDs originally offered.
-    void previewInstalledBrowser(signal, () =>
-      api.previewBrowser(browserFamily, profileDirectory, 'extensionNames')
-    )
+    void previewInstalledBrowser(signal, api, browserFamily, profileDirectory, 'extensionNames')
       .catch((): BrowserImportPreview => ({}))
       .then(({ extensions }) => {
         if (signal.aborted) {
@@ -233,6 +236,7 @@ export function useBrowserImportPreview(
           })
         })
       })
+    return () => controller.abort()
   }, [api, browserFamily, profileDirectory, loadingNames, preview])
   return {
     preview: preview ?? {},

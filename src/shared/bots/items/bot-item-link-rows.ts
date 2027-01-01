@@ -19,7 +19,7 @@ import {
   botItemUrlHost
 } from './bot-item-link-names'
 
-type BotItemLinkBrand = 'github' | 'linear' | 'slack'
+export type BotItemLinkBrand = 'github' | 'linear' | 'slack'
 
 export type BotItemLinkRow =
   | { kind: 'worker'; key: string; link: Extract<BotItemLinkView, { kind: 'dispatch' }> }
@@ -271,6 +271,9 @@ export function botItemLinkRowsWithRecency(links: readonly BotItemLinkView[]): {
             index
           )
         }
+        break
+      case 'item':
+        // What a Waiting item waits for is in its note and Activity.
         break
     }
   }

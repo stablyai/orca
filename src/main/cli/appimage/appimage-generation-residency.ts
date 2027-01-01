@@ -5,7 +5,7 @@ import { resolve, sep } from 'node:path'
 import type { ProcessLivenessVerdict } from '../../daemon/endpoint/identity/daemon-incarnation-evidence-types'
 import { hasErrorCode } from '#shared/errors/errno-code'
 
-export type ResidentExecutableScan =
+type ResidentExecutableScan =
   | { status: 'scanned'; executables: readonly string[]; unreadablePid: string | null }
   | { status: 'unavailable' }
 

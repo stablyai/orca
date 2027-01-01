@@ -14,7 +14,7 @@ type GenericUpdateFeedOptions = {
   useMultipleRangeRequest: false
 }
 
-export type GenericUpdateFeedConfigOptions = {
+type GenericUpdateFeedConfigOptions = {
   /** Dev channels (hourly/adhoc) live in dedicated unsigned repos that publish `latest.yml`. */
   releaseChannel?: ReleaseChannel
   /** Explicit pinned downgrade to a pre-bridge Windows tag whose release predates `stable*.yml`. */

@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { botMemberSource, type Bot, type BotMember } from '../../../../../shared/bot-types'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
-import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
+import { botMemberSource, type Bot, type BotMember } from '#shared/bot-types'
+import { BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import {
   BotConnectorCaption,
@@ -68,7 +68,12 @@ export function BotWhoCanAskInsetList({
                   {requestLine(request)}
                 </span>
                 <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <Button size="xs" variant="outline" onClick={() => list.review(request)}>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={service.loading}
+                    onClick={() => list.review(request)}
+                  >
                     {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
                   </Button>
                   <Button size="xs" variant="ghost" onClick={() => list.decline(request)}>

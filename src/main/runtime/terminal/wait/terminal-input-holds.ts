@@ -15,13 +15,16 @@ import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
 import type { AntigravityMailGuard } from './antigravity-mail-guard'
+import type { ExactAgentName } from './launched-agent-foreground'
+import type { OpenAgentEditors } from './open-agent-editors'
 
-export type TerminalInputHoldsHost = {
+type TerminalInputHoldsHost = {
   getRecipientAgent(ptyId: string): TerminalAgent | null
   /** An approval someone still has to answer, for this pane or, with no key, for any. */
   hasOpenApproval(paneKey?: string): boolean
   getRespawnedAt(ptyId: string): number | undefined
   getLastAgentStatus(ptyId: string): AgentStatus | null
+  editors: OpenAgentEditors
 }
 
 /** What a terminal shows that typed input would answer: an approval, a dialog or an open subagent. */
@@ -58,7 +61,7 @@ export class TerminalInputHolds {
   }
 
   /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Codex question,
-   *  Claude or Codex menu, Claude subagent view, or fail-closed agy signal/screen. */
+   *  Claude or Codex menu, Claude subagent view, an editor as last read, or fail-closed agy signal/screen. */
   readForDelivery(ptyId: string, agent: TerminalAgent | null): PtyInputHold {
     if (this.workerStopPtyIds.has(ptyId)) {
       return 'stopping'
@@ -74,7 +77,10 @@ export class TerminalInputHolds {
     if (this.isClaudeSubagentOpen(ptyId, agent)) {
       return 'open-subagent'
     }
-    if (agent === 'codex' && isCodexInputElsewhere(this.screens, ptyId)) {
+    // A wrapper can hide Codex from the process list. Its hook may veto typing, never authorize it.
+    const codex =
+      agent === 'codex' || (agent === null && this.currentHookRow(ptyId)?.agentType === 'codex')
+    if ((codex && isCodexInputElsewhere(this.screens, ptyId)) || this.host.editors.isOpen(ptyId)) {
       return 'overlay'
     }
     return this.mailGuard.readDeliveryScreenHold(ptyId, agent)
@@ -97,6 +103,13 @@ export class TerminalInputHolds {
     return this.isMenuOpen(ptyId, agent)
   }
 
+  /** Whether the pane's agent waits for an editor a person opened from it, for its prompt or another file. */
+  async readEditorOpen(ptyId: string, front?: ExactAgentName): Promise<boolean> {
+    return (
+      this.host.getRecipientAgent(ptyId) !== null && (await this.host.editors.read(ptyId, front))
+    )
+  }
+
   blocksMail(ptyId: string): boolean {
     return this.readForDelivery(ptyId, this.host.getRecipientAgent(ptyId)) !== null
   }
@@ -106,6 +119,10 @@ export class TerminalInputHolds {
   }
 
   async prepareScreenBeforeEnter(ptyId: string, options?: { deferred?: boolean }): Promise<void> {
+    if (options?.deferred) {
+      // The editor may have opened over a notice still waiting for its Enter.
+      await this.readEditorOpen(ptyId)
+    }
     if (
       !this.isAwaitingUserInput(ptyId) &&
       (options?.deferred === true ||
@@ -140,13 +157,14 @@ export class TerminalInputHolds {
     if (agent !== 'codex' || this.host.getLastAgentStatus(ptyId) !== 'working') {
       return false
     }
+    const row = this.currentHookRow(ptyId)
+    return !!row && isCodexAsyncQuestionOpen(row)
+  }
+
+  private currentHookRow(ptyId: string) {
     const join = this.hookRows.read(ptyId)
     const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
-    return (
-      !!row &&
-      isCodexAsyncQuestionOpen(row) &&
-      row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1)
-    )
+    return row && row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1) ? row : null
   }
 
   private isMenuOpen(ptyId: string, agent: TerminalAgent | null): boolean {

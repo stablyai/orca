@@ -4,9 +4,9 @@ import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write
 import {
   isStreamedBrowserClipboardKey,
   readStreamedBrowserClipboardText
-} from '../../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import { copyFailedGrabToastMessage } from '../annotate/grab/grab-toast-messages'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   buildRemoteClipboardCommandExpression,
   buildRemoteCutDeleteExpression,

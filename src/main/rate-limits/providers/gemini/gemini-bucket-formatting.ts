@@ -30,7 +30,7 @@ function humanizeModelId(modelId: string): string {
     .join(' ')
 }
 
-export function getBucketName(modelId: string): string {
+function getBucketName(modelId: string): string {
   return MODEL_ID_TO_BUCKET_NAME[modelId] ?? humanizeModelId(modelId)
 }
 

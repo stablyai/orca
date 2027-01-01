@@ -1,7 +1,8 @@
 // A Google setup card in a bot's chat on the phone, drawn from the bot's setup run, so it
 // follows the run as the bot, the computer or this phone moves it.
 import { Globe } from 'lucide-react-native'
-import type { GoogleSetupCardRef } from '../../../../../../src/shared/google/google-setup-card'
+import { botGoogleAccess } from '#shared/google/google-bot-accounts'
+import type { GoogleSetupCardRef } from '#shared/google/google-setup-card'
 import { useHostBotById } from '../../../../bots/core/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileBotCardFallback } from './MobileBotCardFallback'
@@ -60,6 +61,7 @@ export function MobileGoogleSetupCard({
         hostKey: host.hostKey,
         botId: bot.id,
         botName: bot.name,
+        access: botGoogleAccess(bot),
         run,
         blocker: setup.blocker,
         fontScale

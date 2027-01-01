@@ -11,13 +11,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import type { RowEntry } from '@/lib/workspace/creation/smart-workspace-name-field-model'
-import type { SmartNameMode } from '../../../../../../shared/new-workspace/smart-workspace-source-results'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 import { useWorkItemSourceSearch } from '../../../new-workspace/source-search/use-work-item-source-search'
 import { SmartWorkspaceSourceTabs } from '../../../new-workspace/source-search/SmartWorkspaceSourceTabs'
 import { SmartWorkspaceSourceResultList } from '../../../new-workspace/source-search/SmartWorkspaceSourceResultList'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
   ATTACHMENT_INPUT_KINDS,
   isAttachmentInputKind,
@@ -27,8 +27,9 @@ import {
 } from '@/lib/workspace/references/worktree-attachment-editing'
 import {
   getWorkspaceAttachmentSourceContext,
+  isWorkspaceAttachmentLinked,
   matchesWorkspaceAttachmentQuery,
-  isWorkspaceAttachmentLinked
+  preserveWorkspaceAttachmentFragment
 } from '@/lib/workspace/references/workspace-attachment-source-result'
 
 import type { WorkspaceAttachmentComposerProps } from './WorkspaceAttachmentComposer'
@@ -62,8 +63,9 @@ export function WorkspaceAttachmentSearch({
     [props.repo, props.workspace]
   )
   const repos = useMemo(() => (props.repo ? [props.repo] : []), [props.repo])
+  const parsedDirect = parseWorkspaceAttachmentInput(query, kind)
   const add = (item: WorkspaceAttachment): void => {
-    if (!props.onAdd(item)) {
+    if (!props.onAdd(preserveWorkspaceAttachmentFragment(parsedDirect, item))) {
       return
     }
     onQueryChange('')
@@ -116,7 +118,6 @@ export function WorkspaceAttachmentSearch({
     }
   }
   const rows = controller.rows
-  const parsedDirect = parseWorkspaceAttachmentInput(query, kind)
   const resolvedDirectRow =
     !controller.isQueryStale && parsedDirect
       ? rows.find((row) => {

@@ -1,10 +1,12 @@
 import {
+  agentSessionFailureFact,
   isSubmissionRejectionFact,
   type AgentSessionFailureFact,
   type AgentSessionFailureKind,
   type SubmissionRejectionFact,
   type SubmissionRejectionKind
 } from './agent-session-failure'
+import { agentSessionSetupFor } from '../lifecycle/launch/agent-session-setup-commands'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
 import { cliMissingSentence, notSignedInSentence } from './agent-session-availability-sentences'
 import {
@@ -65,6 +67,8 @@ export type AgentSessionFailureWordsContext = {
   antigravityRestart?: keyof typeof ANTIGRAVITY_RESTART
   /** The chat's agent, when the writer knows it. */
   agentName?: string
+  /** `agentName` was chosen by a person, so it may match a built-in agent it isn't. */
+  customAgent?: boolean
   stopNotice?: 'pauseUnconfirmed' | 'stopUnconfirmed' | 'workloadUnconfirmed'
   /** Names the legacy queue-full marker; without it a full queue is worded as a sentence. */
   provider?: 'claude' | 'codex'
@@ -342,6 +346,20 @@ const LEGACY_REJECTION_MARKERS: Partial<
         : undefined
 }
 
+function withNotSignedInAgent(
+  fact: AgentSessionFailureFact,
+  context: AgentSessionFailureWordsContext
+): AgentSessionFailureFact {
+  if (fact.kind !== 'notSignedIn' || fact.agent || context.customAgent) {
+    return fact
+  }
+  const failingAgent =
+    agentSessionSetupFor(context.agentName ?? context.provider)?.agent ??
+    context.provider ??
+    context.agentName
+  return failingAgent ? agentSessionFailureFact(fact.kind, { ...fact, agent: failingAgent }) : fact
+}
+
 /** The words a status row reporting this fact records. */
 export function agentSessionFailureWords(
   fact: AgentSessionFailureFact,
@@ -356,17 +374,21 @@ export function agentSessionFailureWords(
   fact: AgentSessionFailureFact,
   context: AgentSessionFailureWordsContext & { surface: AgentSessionFailureSurface }
 ): AgentSessionFailureRowWords | AgentJournalDispatchRejection {
+  const stamped = withNotSignedInAgent(fact, context)
   if (context.surface === 'row') {
-    return { text: branded(agentSessionFailureSentence(fact, 'row', context)), failure: fact }
+    return {
+      text: branded(agentSessionFailureSentence(stamped, 'row', context)),
+      failure: stamped
+    }
   }
   // The rejection overload admits only these; a caller that got past the types is Orca's bug.
-  if (!isSubmissionRejectionFact(fact)) {
-    throw new Error(`agent session failure kind ${fact.kind} cannot reject a message`)
+  if (!isSubmissionRejectionFact(stamped)) {
+    throw new Error(`agent session failure kind ${stamped.kind} cannot reject a message`)
   }
   const words =
-    LEGACY_REJECTION_MARKERS[fact.kind]?.(context) ??
-    agentSessionFailureSentence(fact, 'rejection', context)
-  return { reason: branded(words), rejection: fact }
+    LEGACY_REJECTION_MARKERS[stamped.kind]?.(context) ??
+    agentSessionFailureSentence(stamped, 'rejection', context)
+  return { reason: branded(words), rejection: stamped }
 }
 
 function branded(words: string): AgentSessionFailureSentence {

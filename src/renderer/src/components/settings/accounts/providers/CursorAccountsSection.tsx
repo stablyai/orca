@@ -8,11 +8,12 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
-import type { CursorAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { CursorAccountStatus } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
+import { AccountUsagePercentage } from '../AccountUsagePercentage'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 
@@ -189,6 +190,21 @@ export function CursorAccountsSection(): React.JSX.Element {
                     )}
               </p>
             </>
+          ) : status.keychainPermissionNeeded ? (
+            <>
+              <p className="text-xs font-medium">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeeded',
+                  'Click Refresh usage to read your Cursor usage'
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeededHelp',
+                  "macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
+                )}
+              </p>
+            </>
           ) : status.error ? null : (
             <>
               <p className="text-xs font-medium">
@@ -205,7 +221,9 @@ export function CursorAccountsSection(): React.JSX.Element {
               </p>
             </>
           )}
-          {status?.error ? <p className="text-xs text-destructive">{status.error}</p> : null}
+          {status?.error && !status.keychainPermissionNeeded ? (
+            <p className="text-xs text-destructive">{status.error}</p>
+          ) : null}
         </div>
         <Button
           variant="outline"
@@ -237,7 +255,7 @@ export function CursorAccountsSection(): React.JSX.Element {
             {pools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={pool.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">{pool.name}</span>
               </div>
@@ -245,7 +263,7 @@ export function CursorAccountsSection(): React.JSX.Element {
             {monthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(monthly.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={monthly.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}

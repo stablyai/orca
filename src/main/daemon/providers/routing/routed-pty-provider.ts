@@ -3,8 +3,8 @@ import type {
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
+import type { WriteSettlement } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 /** Forwards each per-terminal call to the provider that owns the terminal. */
 export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
@@ -16,6 +16,11 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
 
   write(id: string, data: string): boolean | void {
     return this.providerFor(id).write(id, data)
+  }
+
+  writeNumbered: NonNullable<IPtyProvider['writeNumbered']> = (id, data, frame, reply) => {
+    const provider = this.providerFor(id)
+    return provider.writeNumbered ? provider.writeNumbered(id, data, frame, reply) : 'unsupported'
   }
 
   async writeWithSettlement(id: string, data: string, policy?: 'typing'): Promise<WriteSettlement> {

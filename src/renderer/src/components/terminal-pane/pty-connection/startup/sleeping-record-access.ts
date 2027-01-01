@@ -72,10 +72,7 @@ export type SleepingRecordAccess = {
 type SleepingRecordAccessSession = CommandInferredPaneAgentSession &
   SleepingRecordAccess &
   SavedResumeStartupCancellationSession &
-  Pick<
-    ConnectPanePtySession,
-    'runtimeEnvironmentId' | 'startupDraftPasteAttempted' | 'visibleForegroundSampleSettled'
-  >
+  Pick<ConnectPanePtySession, 'startupDraftPasteAttempted' | 'visibleForegroundSampleSettled'>
 
 export function installSleepingRecordAccess(session: SleepingRecordAccessSession): void {
   session.getSleepingRecordForPane = (
@@ -158,7 +155,6 @@ export function installSleepingRecordAccess(session: SleepingRecordAccessSession
       ? session.paneStartup.draftPrompt
       : null
   session.startupDraftPromptNeedsPaste =
-    !(session.runtimeEnvironmentId && session.paneStartup?.freshAgentLaunch) &&
     session.startupDraftPrompt !== null &&
     !session.startupDraftAgentConfig?.draftPromptFlag &&
     !session.startupDraftAgentConfig?.draftPromptEnvVar
@@ -205,6 +201,7 @@ export function installSleepingRecordAccess(session: SleepingRecordAccessSession
     useAppStore
       .getState()
       .registerAgentLaunchConfig(session.cacheKey, session.paneStartup.launchConfig, {
+        customCliAgent: session.paneStartup.customCliAgent,
         agentType: session.paneStartup.launchAgent ?? session.paneStartup.initialAgentStatus?.agent,
         ...(session.launchToken ? { launchToken: session.launchToken } : {}),
         tabId: session.deps.tabId,
@@ -249,6 +246,7 @@ export function installSleepingRecordAccess(session: SleepingRecordAccessSession
       effectiveLaunchConfig.agentCommand
     )?.agent
     useAppStore.getState().registerAgentLaunchConfig(session.cacheKey, effectiveLaunchConfig, {
+      customCliAgent: session.paneStartup?.customCliAgent,
       agentType:
         metadata?.launchAgent ??
         session.paneStartup?.launchAgent ??

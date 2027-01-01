@@ -39,7 +39,9 @@ export type ServedSshRuntimeChannelState = Omit<
   activeWorkspaceExecutionHostId?: ExecutionHostId | null
 }
 
-export type ServedSshRuntimeChannel = {
+type ServedFolder = Pick<FolderWorkspace, 'connectionId' | 'projectGroupId'>
+
+type ServedSshRuntimeChannel = {
   runtimeEnvironmentId: string
   worktreeId: string
   worktreePath: string | null
@@ -88,6 +90,35 @@ function recordAnchorCandidate(
   }
 }
 
+/** Which records live on the server itself, and which it only proxies from another SSH host. */
+function splitByMachine(
+  records: readonly Pick<ProjectGroup, 'id' | 'connectionId' | 'executionHostId'>[],
+  runtimeHostId: ExecutionHostId
+): { onServer: Set<string>; nestedSsh: Set<string> } {
+  const onServer = new Set<string>()
+  const nestedSsh = new Set<string>()
+  for (const record of records) {
+    if (record.connectionId?.trim()) {
+      nestedSsh.add(record.id)
+    } else if (record.executionHostId === runtimeHostId) {
+      onServer.add(record.id)
+    }
+  }
+  return { onServer, nestedSsh }
+}
+
+/** The worktree's own host decides; without one, its owning server or its repo does. */
+function serverOwnsWorktree(
+  worktree: Pick<Worktree, 'hostId' | 'runtimeOwnerEnvironmentId'>,
+  server: { id: string; hostId: ExecutionHostId },
+  repoIsOnServer: boolean
+): boolean {
+  const worktreeHost = worktree.hostId?.trim()
+  return worktreeHost
+    ? worktreeHost === server.hostId
+    : repoIsOnServer || worktree.runtimeOwnerEnvironmentId?.trim() === server.id
+}
+
 /** Resolve the managed Orca server serving an SSH host and a local workspace anchor on it; null if unserved. */
 export function resolveServedSshRuntimeChannel(
   state: ServedSshRuntimeChannelState | undefined,
@@ -108,44 +139,26 @@ export function resolveServedSshRuntimeChannel(
   }
   const runtimeHostId = toRuntimeExecutionHostId(runtimeEnvironmentId)
 
-  const runtimeRepoIds = new Set<string>()
-  const nestedSshRepoIds = new Set<string>()
-  for (const repo of state.repos) {
-    if (repo.connectionId?.trim()) {
-      nestedSshRepoIds.add(repo.id)
-    } else if (repo.executionHostId === runtimeHostId) {
-      runtimeRepoIds.add(repo.id)
-    }
-  }
-
-  const runtimeGroupIds = new Set<string>()
-  const nestedSshGroupIds = new Set<string>()
-  for (const group of state.projectGroups) {
-    if (group.connectionId?.trim()) {
-      nestedSshGroupIds.add(group.id)
-    } else if (group.executionHostId === runtimeHostId) {
-      runtimeGroupIds.add(group.id)
-    }
-  }
-
+  const repos = splitByMachine(state.repos, runtimeHostId)
+  const groups = splitByMachine(state.projectGroups, runtimeHostId)
   const worktreesByRepo = selectWorktreesByRepo(state)
   const folderWorkspaces = selectFolderWorkspaces(state) ?? []
+  const isNestedFolder = (folder: ServedFolder): boolean =>
+    Boolean(folder.connectionId?.trim() || groups.nestedSsh.has(folder.projectGroupId))
 
   // Only reuse preferredWorktreeId directly when it is local to this managed server (not a nested SSH proxy).
   if (
     preferredWorktreeId &&
     getResolvedExecutionHostIdForWorktree(state, preferredWorktreeId) === runtimeHostId
   ) {
-    const isNestedFolder = folderWorkspaces.some(
-      (folder) =>
-        folderWorkspaceKey(folder.id) === preferredWorktreeId &&
-        Boolean(folder.connectionId?.trim() || nestedSshGroupIds.has(folder.projectGroupId))
+    const isInNestedFolder = folderWorkspaces.some(
+      (folder) => folderWorkspaceKey(folder.id) === preferredWorktreeId && isNestedFolder(folder)
     )
-    const isNestedRepo = Object.entries(worktreesByRepo).some(
+    const isInNestedRepo = Object.entries(worktreesByRepo).some(
       ([repoId, worktrees]) =>
-        nestedSshRepoIds.has(repoId) && worktrees.some((wt) => wt.id === preferredWorktreeId)
+        repos.nestedSsh.has(repoId) && worktrees.some((wt) => wt.id === preferredWorktreeId)
     )
-    if (!isNestedFolder && !isNestedRepo) {
+    if (!isInNestedFolder && !isInNestedRepo) {
       return {
         runtimeEnvironmentId,
         worktreeId: preferredWorktreeId,
@@ -154,6 +167,7 @@ export function resolveServedSshRuntimeChannel(
     }
   }
 
+  const owner = { id: runtimeEnvironmentId, hostId: runtimeHostId }
   const search: AnchorSearch = {
     bestContaining: null,
     rootMatch: null,
@@ -162,30 +176,21 @@ export function resolveServedSshRuntimeChannel(
 
   for (const [repoId, worktrees] of Object.entries(worktreesByRepo)) {
     // Skip repos proxying a nested SSH host behind this server; their filesystem is another machine.
-    if (nestedSshRepoIds.has(repoId)) {
+    if (repos.nestedSsh.has(repoId)) {
       continue
     }
-    const repoOwnedByRuntime = runtimeRepoIds.has(repoId)
     for (const worktree of worktrees) {
-      const worktreeHost = worktree.hostId?.trim() || null
-      const worktreeRuntimeEnv = worktree.runtimeOwnerEnvironmentId?.trim() || null
-      const ownedByRuntimeHost =
-        worktreeHost === runtimeHostId ||
-        (!worktreeHost && (worktreeRuntimeEnv === runtimeEnvironmentId || repoOwnedByRuntime))
-      if (ownedByRuntimeHost) {
+      if (serverOwnsWorktree(worktree, owner, repos.onServer.has(repoId))) {
         recordAnchorCandidate(search, worktree.id, worktree.path, preferredWorktreeRoot, targetPath)
       }
     }
   }
 
   for (const folder of folderWorkspaces) {
-    if (folder.connectionId?.trim() || nestedSshGroupIds.has(folder.projectGroupId)) {
-      continue
-    }
-    const folderHost = folder.executionHostId?.trim() || null
-    const ownedByRuntimeHost =
-      folderHost === runtimeHostId || (!folderHost && runtimeGroupIds.has(folder.projectGroupId))
-    if (ownedByRuntimeHost) {
+    const folderHost =
+      folder.executionHostId?.trim() ||
+      (groups.onServer.has(folder.projectGroupId) ? runtimeHostId : null)
+    if (folderHost === runtimeHostId && !isNestedFolder(folder)) {
       recordAnchorCandidate(
         search,
         folderWorkspaceKey(folder.id),

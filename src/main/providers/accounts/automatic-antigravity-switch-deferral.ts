@@ -1,7 +1,8 @@
 import {
   AntigravityAutomaticSelectionBlocked,
   AntigravitySelectionSuperseded,
-  type AntigravityAutomaticSelectionBlock
+  type AntigravityAutomaticSelectionBlock,
+  type AntigravitySelectionKind
 } from '../../antigravity/credentials/native-account-selection-commit'
 import { AntigravityKeychainAccessError } from '../../antigravity/credentials/native-macos-credentials'
 import type {
@@ -41,13 +42,14 @@ const states = new WeakMap<object, ProviderState>()
 
 const keyOf = ({ trigger, cutId }: Entry) => `${cutId}|${trigger.onward?.accountId ?? ''}`
 // A terminal pane asks once per turn end and no sweep comes back for it, so its cuts keep no state.
-const isTerminal = ({ trigger }: Entry) => !trigger.record && trigger.subject?.kind === 'terminal'
+export const isTerminal = ({ trigger }: Pick<Entry, 'trigger'>) =>
+  !trigger.record && trigger.subject?.kind === 'terminal'
 const couldNotCheck = (trigger: AutomaticAccountSwitchCut): AutomaticAccountSwitchSkip => ({
   cut: trigger,
   reason: 'could-not-check'
 })
 
-export function agySwitchDeferral(
+function agySwitchDeferral(
   service: object,
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
 ) {
@@ -177,7 +179,7 @@ export function agySwitchDeferral(
 }
 
 /** Adds cuts that ended or wait to an attempt's result; a move keeps only reasons it didn't handle. */
-export function withAgyDeferral(
+function withAgyDeferral(
   result: AutomaticAccountSwitchResult | undefined,
   ended: readonly AutomaticAccountSwitchSkip[],
   held: readonly AutomaticAccountSwitchCut[]
@@ -199,7 +201,11 @@ export function withAgyDeferral(
 /** Starts an attempt: waiting cuts are held, cuts past a bound end, and the account service is
  *  checked before any account is read, so a wait makes no provider calls. */
 export async function openAgyAttempt<E extends Entry>(
-  service: { automaticSelectionBlock: () => Promise<AntigravityAutomaticSelectionBlock> },
+  service: {
+    automaticSelectionBlock: (
+      kind?: AntigravitySelectionKind
+    ) => Promise<AntigravityAutomaticSelectionBlock>
+  },
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
   entries: readonly E[],
   clock: () => number,
@@ -219,7 +225,7 @@ export async function openAgyAttempt<E extends Entry>(
   if (!due.length) {
     return { result: settle() }
   }
-  const block = await service.automaticSelectionBlock()
+  const block = await service.automaticSelectionBlock(due.every(isTerminal) ? 'terminal' : 'chat')
   if (!unchanged()) {
     return { result: settle() }
   }

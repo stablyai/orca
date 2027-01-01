@@ -17,7 +17,8 @@ import { getWorkspaceCleanupGitState } from '../candidate-evidence/workspace-cle
 
 export const WORKSPACE_CLEANUP_PRESETS = ['all', 'merged', 'idle', 'clean', 'changed'] as const
 export type WorkspaceCleanupPreset = (typeof WORKSPACE_CLEANUP_PRESETS)[number]
-export type WorkspaceCleanupPresetCounts = Record<WorkspaceCleanupPreset, number>
+type WorkspaceCleanupPresetCounts = Record<WorkspaceCleanupPreset, number>
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 export type WorkspaceCleanupPickRow = {
   candidate: WorkspaceCleanupCandidate
@@ -105,10 +106,11 @@ export function queryWorkspaceCleanupPickRows(
   newestFirst: boolean
 ): { shown: WorkspaceCleanupPickRow[]; counts: WorkspaceCleanupPresetCounts } {
   const counts: WorkspaceCleanupPresetCounts = { all: 0, merged: 0, idle: 0, clean: 0, changed: 0 }
-  const needle = toComposedSearchQuery(foldSearchText(query.trim()))
+  // Why per word: the searched fields have a fixed order, and a person may type them in any other.
+  const words = foldSearchText(query.trim()).split(SEARCH_WORD_SEPARATOR).map(toComposedSearchQuery)
   const shown: WorkspaceCleanupPickRow[] = []
   for (const row of rows) {
-    if (needle.lower && !includesComposedSearchText(row.searchText, needle)) {
+    if (!words.every((word) => includesComposedSearchText(row.searchText, word))) {
       continue
     }
     for (const member of row.presets) {

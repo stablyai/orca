@@ -75,6 +75,7 @@ export type DirectorPath = (typeof DIRECTOR_PATHS)[number]
 // 'assign:200', 'resolve:503'), so they are left out of the path's request count.
 export const DIRECTOR_NON_STATUS_LABELS = [
   'assign:elsewhere',
+  'assign:owner_claim',
   'assign:take_back',
   'resolve:unassigned'
 ]
