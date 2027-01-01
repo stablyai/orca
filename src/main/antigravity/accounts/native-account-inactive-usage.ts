@@ -1,4 +1,5 @@
 import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
+import { ANTIGRAVITY_CLI_LOGIN_ID } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
 import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import {
@@ -35,6 +36,8 @@ export type InactiveAntigravityCandidatesSnapshot = {
     credentials: string
     storedReadingUpdatedAt: number | null
     storedReading?: ProviderRateLimits | null
+    /** Later than this agy could renew its token, so the read no longer starts. */
+    readBefore?: number
   }[]
 }
 
@@ -47,6 +50,35 @@ export type InactiveAntigravityUsageRecordInput = {
   onActive?: () => void
   selectedAtRead?: boolean
   now?: number
+}
+
+// agy renews a token with under five minutes left; the rest is for the read itself.
+const CLI_LOGIN_MIN_TOKEN_LEFT_MS = 10 * 60_000
+
+/** The computer's own login beside the account in use, unless a saved account already shows its usage,
+ *  or reading it could raise a keychain question or make agy renew it. */
+async function unsavedCliLogin(
+  deps: AntigravityUsageReadDeps,
+  vault: AntigravityAccountVault,
+  signal?: AbortSignal
+): Promise<InactiveAntigravityCandidatesSnapshot['accounts']> {
+  const none = { ...vault, selectedAccountId: null }
+  const { login } = await resolvePromptFreeLogin(deps, none, false, signal)
+  if (login?.kind !== 'credential' || login.accountId !== null) {
+    return []
+  }
+  const readBefore = (login.credential.accessTokenExpiresAt ?? 0) - CLI_LOGIN_MIN_TOKEN_LEFT_MS
+  return Date.now() < readBefore
+    ? [
+        {
+          id: ANTIGRAVITY_CLI_LOGIN_ID,
+          email: login.email,
+          credentials: login.credential.contents,
+          storedReadingUpdatedAt: null,
+          readBefore
+        }
+      ]
+    : []
 }
 
 export async function readInactiveAntigravityAccounts(
@@ -63,23 +95,31 @@ export async function readInactiveAntigravityAccounts(
     return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
   }
   const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
+  const cliLogin =
+    deps.privateUserData && vault.selectedAccountId
+      ? await unsavedCliLogin(deps, vault, signal)
+      : []
   return {
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
     hasActiveLogin: login !== null,
-    accounts: vault.accounts.map((a) => {
-      const storedReading = storedAntigravityReading(a, target)
-      return {
-        id: a.id,
-        email: a.email,
-        ...(deps.privateUserData && {
-          profile: profileUsageRead(deps.privateUserData, a, activeAccountId)
-        }),
-        credentials: a.credentials,
-        storedReadingUpdatedAt: storedReading?.updatedAt ?? null,
-        storedReading
-      }
-    })
+    accounts: [
+      // First, so other accounts' reads can't use up its token's time.
+      ...cliLogin,
+      ...vault.accounts.map((a) => {
+        const storedReading = storedAntigravityReading(a, target)
+        return {
+          id: a.id,
+          email: a.email,
+          ...(deps.privateUserData && {
+            profile: profileUsageRead(deps.privateUserData, a, activeAccountId)
+          }),
+          credentials: a.credentials,
+          storedReadingUpdatedAt: storedReading?.updatedAt ?? null,
+          storedReading
+        }
+      })
+    ]
   }
 }
 

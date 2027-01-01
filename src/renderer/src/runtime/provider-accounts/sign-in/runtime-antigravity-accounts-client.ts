@@ -148,12 +148,12 @@ export function reorderAntigravityAccounts(
   )
 }
 
-/** Selects a saved account. This desktop window restarts its own agy terminals, so its host only
+/** Selects a saved account, or with null the computer's own login. This desktop window restarts its own agy terminals, so its host only
  *  lists them; any other client hands the host its own choice for the host's terminals. */
 export async function selectAntigravityAccount(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
-  accountId: string,
+  accountId: string | null,
   runningSessions: ClaudeAccountSwitchRunningSessions
 ): Promise<AntigravityAccountSelectResult> {
   if (owner.kind === 'environment') {
@@ -206,7 +206,9 @@ async function assertChatSignInHost(owner: RuntimeClientTarget): Promise<void> {
 export async function callAntigravityChatSignIn<Action extends 'Start' | 'Cancel' | 'Complete'>(
   owner: RuntimeClientTarget,
   action: Action,
-  params?: { flowId: string; callbackUrl?: string } | { intent: AntigravityChatSignInIntent }
+  params?:
+    | { flowId: string; callbackUrl?: string }
+    | { intent: AntigravityChatSignInIntent; accountId?: string }
 ): Promise<RuntimeRpcSuccess<RpcResultByMethod[`accounts.antigravityChatSignIn${Action}`]>> {
   await assertChatSignInHost(owner)
   return callRuntimeRpcResponse<RpcResultByMethod[`accounts.antigravityChatSignIn${Action}`]>(

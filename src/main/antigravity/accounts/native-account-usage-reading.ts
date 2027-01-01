@@ -93,6 +93,9 @@ export async function resolvePromptFreeLogin(
   if (signal?.aborted) {
     return { login: null, activeAccountId: null }
   }
+  // With private logins, holding the same login as a saved account doesn't put that account in use.
+  const inUse = (id: string | null, selected?: unknown) =>
+    deps.privateUserData && !selected ? null : id
   const credentialLogin = (
     credential: AntigravityNativeCredential | null,
     selected?: AntigravityAccountVault['accounts'][number]
@@ -117,7 +120,7 @@ export async function resolvePromptFreeLogin(
         accountId: matched?.id ?? null,
         email: resolveAntigravityLoginEmail(credential, matched)
       },
-      activeAccountId: matched?.id ?? null,
+      activeAccountId: inUse(matched?.id ?? null, selected),
       subjectKnown: credential.identity !== null,
       verified: resolved.status !== 'ambiguous'
     }
@@ -165,7 +168,7 @@ export async function resolvePromptFreeLogin(
               ? resolveStoredAntigravityEmail(matched)
               : null)
       },
-      activeAccountId,
+      activeAccountId: inUse(activeAccountId),
       subjectKnown: Boolean(known?.subject),
       verified: known !== null
     }

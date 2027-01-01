@@ -6,13 +6,14 @@ import { translate } from '@/i18n/i18n'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import type { AntigravityAccountState } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getOptionalEmailAccountInlineLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
 import type { AntigravityTerminalAccountNotice } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 /** `chats`: the host's own accounts, which its chats follow (a WSL distro's run none). */
 export function announceAntigravityAccountSwitch(
   state: AntigravityAccountState,
-  accountId: string,
+  accountId: string | null,
   chats = true
 ): void {
   const account = state.accounts.find((entry) => entry.id === accountId)
@@ -23,7 +24,9 @@ export function announceAntigravityAccountSwitch(
             account,
             account.subject ?? translate('accounts.antigravity.saved', 'Saved Google account')
           )
-        : translate('accounts.antigravity.saved', 'Saved Google account')
+        : accountId === null
+          ? cliLoginLabel('antigravity', translate)
+          : translate('accounts.antigravity.saved', 'Saved Google account')
     }),
     chats
       ? {
