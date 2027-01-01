@@ -3,7 +3,8 @@ import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   forgetHostModelCatalogSnapshots,
-  recordHostModelCatalogSnapshot
+  recordHostModelCatalogSnapshot,
+  subscribeHostModelCatalogSnapshots
 } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
   prefetchSavedAgentPickerAnswers,
@@ -65,6 +66,31 @@ it('prefers a workspace unavailable answer over an account fallback snapshot unt
   expect(savedAgentPickerAnswer(LOCAL, 'claude', 'id:wt-unavail')).toEqual(recovered)
 })
 
+// The chat and the picker each write this cache; a chat's later sign-in success must win.
+it('clears a cached workspace sign-in failure after a successful direct chat catalog write', () => {
+  const signedOut: AgentSessionModelCatalogResult = {
+    origin: 'unknown',
+    unavailable: { reason: 'notSignedIn' }
+  }
+  rememberAgentPickerAnswer(LOCAL, 'claude', 'id:wt-recovered', signedOut)
+
+  recordHostModelCatalogSnapshot(LOCAL, 'claude', 'id:wt-elsewhere', catalog('sonnet'))
+  expect(savedAgentPickerAnswer(LOCAL, 'claude', 'id:wt-recovered')).toEqual(signedOut)
+
+  // Closed pickers re-read inside the change notification, so the failure must be gone by then.
+  let seenDuringNotify: AgentSessionModelCatalogResult | undefined
+  const unsubscribe = subscribeHostModelCatalogSnapshots(() => {
+    seenDuringNotify = savedAgentPickerAnswer(LOCAL, 'claude', 'id:wt-recovered')
+  })
+  const recovered = catalog('opus')
+  try {
+    recordHostModelCatalogSnapshot(LOCAL, 'claude', 'id:wt-recovered', recovered)
+  } finally {
+    unsubscribe()
+  }
+  expect(seenDuringNotify).toEqual(recovered)
+})
+
 it('rejects a delayed prefetch after a definitive unknown foreground answer', async () => {
   const first = deferred<AgentSessionModelCatalogResult>()
   callStructuredAgentSessionMock.mockReturnValueOnce(first.promise)
@@ -119,4 +145,32 @@ it('invalidates in-flight prefetches on evictHost without clobbering replacement
   replacement.resolve(fresh)
   await flushMicrotasks()
   expect(savedAgentPickerAnswer(ENV_READD, 'claude', 'id:wt-env')).toEqual(fresh)
+})
+
+it('uses an account-level modelsDifferByWorkspace catalog only when no workspace is named', () => {
+  const accountCodex: AgentSessionModelCatalogResult = {
+    origin: 'probe',
+    fetchedAt: 1,
+    listingNamesConfiguredModel: true,
+    modelsDifferByWorkspace: true,
+    models: [{ id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra', isDefault: true, efforts: [] }]
+  }
+  recordHostModelCatalogSnapshot(LOCAL, 'codex', null, accountCodex)
+
+  const workspaceLess = savedAgentPickerAnswer(LOCAL, 'codex', undefined)
+  expect(workspaceLess?.origin).toBe('probe')
+  expect(workspaceLess?.origin === 'probe' ? workspaceLess.models.map((m) => m.id) : []).toEqual([
+    'gpt-6.3-astra'
+  ])
+  expect(workspaceLess?.origin === 'probe' ? workspaceLess.models[0]?.isDefault : undefined).toBe(
+    false
+  )
+  // Must still never leak into a specific workspace whose config can differ.
+  expect(savedAgentPickerAnswer(LOCAL, 'codex', 'id:wt-1')).toBeUndefined()
+
+  // Conversely, a specific workspace's modelsDifferByWorkspace catalog must not leak to workspace-less launches.
+  forgetHostModelCatalogSnapshots(LOCAL, ['codex'])
+  recordHostModelCatalogSnapshot(LOCAL, 'codex', 'id:wt-1', accountCodex)
+  expect(savedAgentPickerAnswer(LOCAL, 'codex', undefined)).toBeUndefined()
+  expect(savedAgentPickerAnswer(LOCAL, 'codex', 'id:wt-1')).toEqual(accountCodex)
 })

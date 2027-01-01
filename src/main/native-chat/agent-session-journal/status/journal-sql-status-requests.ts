@@ -4,28 +4,28 @@ import {
   latestStructuredAgentSessionPrompt,
   structuredAgentSessionRequestFromItem,
   type StructuredAgentSessionLatestRequest
-} from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
+} from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import {
   commandTurnsByBody,
   isStructuredAgentSessionCommandRow
-} from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
+} from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
   normalizeOptionalField,
   normalizeStatusPromptField
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { stripQuietBotMarker } from '../../../../shared/bot-quiet-result'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
+import { stripQuietBotMarker } from '#shared/bot-quiet-result'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { codexBrowserCompletionTitle } from '../../../../shared/agent-session/journal/codex-browser-completion'
-import { antigravityUserDisplayText } from '../../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
+import { antigravityUserDisplayText } from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import {
   structuredAgentSessionBotRequest,
   type StructuredAgentSessionBotRequest
-} from '../../../../shared/agent-session/requests/structured-agent-session-bot-request'
+} from '#shared/agent-session/requests/structured-agent-session-bot-request'
 import { readConnectorMessageAsker } from '#shared/connector-message-asker'
 import { withTeamsNames } from '#shared/connectors/teams-tags'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
@@ -34,9 +34,9 @@ import {
   type JournalStatusItem,
   type JournalStatusPosition
 } from './journal-status-items'
-import { resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
+import { resolveQuietSqlAssistant, type JournalQuietFallback } from './journal-sql-quiet-answer'
 
-export type JournalRequestStatus = {
+type JournalRequestStatus = {
   hasRequest: boolean
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
@@ -49,6 +49,7 @@ export type JournalRequestStatus = {
   lastAssistantItemId?: string
   /** A bot's session: who sent its newest request, skipping Orca's own messages. */
   botLatestRequest?: StructuredAgentSessionBotRequest | null
+  quietFallback?: JournalQuietFallback
 }
 
 type Candidate = JournalStatusItem | Pick<JournalStatusItem, 'position'>
@@ -232,13 +233,16 @@ export function readJournalSqlRequestStatus(
     (assistantScope?.kind === 'turn'
       ? assistantScope.turnItemId !== latestTurnOrdinal.itemId
       : !assistantRow || assistantRow.position.ordinal < latestTurnOrdinal.ordinal)
-  // The prompt row, then every user row before it: the same rows newest first as the array read.
-  function* newestUsers(newest: typeof firstPrompt) {
-    if (newest) {
+  // Bot requests skip agent mail; use the person-prompt partial index instead of walking mail.
+  function* newestBotUsers(newest: typeof firstPrompt) {
+    if (!newest) {
+      return
+    }
+    if (newest.item.body.kind === 'message' && newest.item.body.from === undefined) {
       yield newest.item
-      for (const row of selects({ kind: 'users', before: newest.position })) {
-        yield row.item
-      }
+    }
+    for (const row of selects({ kind: 'users', fromPerson: true, before: newest.position })) {
+      yield row.item
     }
   }
   function* askers() {
@@ -261,11 +265,12 @@ export function readJournalSqlRequestStatus(
       prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''
     ),
     ...(botSession
-      ? { botLatestRequest: structuredAgentSessionBotRequest(newestUsers(firstPrompt)) }
+      ? { botLatestRequest: structuredAgentSessionBotRequest(newestBotUsers(firstPrompt)) }
       : {}),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {}),
+    ...(resolved.quietFallback ? { quietFallback: resolved.quietFallback } : {}),
     ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
     ...(assistantRow && !resolved.quietAnswer
       ? { lastAssistantItemId: assistantRow.item.itemId }

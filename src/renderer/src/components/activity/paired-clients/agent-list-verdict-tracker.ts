@@ -1,5 +1,6 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentListVerdict } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
+import type { AgentListVerdict } from '#shared/agent-status/presentation/agent-list-status'
 import { isRunningActivityState } from '../events/activity-event-state'
 import { isClearableActivityThread } from '../thread-list/activity-clear-completed'
 import {
@@ -11,14 +12,14 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 type ListedVerdict = Extract<AgentListVerdict, { listed: true }>
 
-export type AgentListVerdictSources = {
+type AgentListVerdictSources = {
   threads: readonly AgentPaneThread[]
   thread: (paneKey: string) => AgentPaneThread | undefined
   statuses: ReadonlyMap<string, AgentStatusEntry>
   acknowledgedAt: Readonly<Record<string, number>>
 }
 
-export type AgentListVerdictChanges = {
+type AgentListVerdictChanges = {
   changed: Record<string, AgentListVerdict>
   removed: string[]
 }
@@ -212,7 +213,8 @@ export function createAgentListVerdictTracker() {
       return undefined
     }
     // Read as the desktop's bot chat rows read it, so a closed chat's row on the phone agrees.
-    return entry.state === 'done' && (sources.acknowledgedAt[paneKey] ?? 0) < entry.stateStartedAt
+    return entry.state === 'done' &&
+      (sources.acknowledgedAt[paneKey] ?? 0) < agentAttentionTurnAt(entry)
       ? { listed: false, unread: true }
       : { listed: false }
   }

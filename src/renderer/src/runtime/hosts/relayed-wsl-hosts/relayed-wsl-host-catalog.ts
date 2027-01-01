@@ -1,24 +1,25 @@
 // Paired machines' own WSL hosts (runtime.client-relay.v1), as main lists them. Each is a host this
 // window loads catalogs from and opens terminals on, through the machine it runs on.
-import type { RelayedWslMachinesListed } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslMachinesListed } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import type {
   RelayedWslHostMachine,
   RelayedWslHostView
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+} from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   loadableRelayedWslHostIds,
   relayedWslContactEpoch,
   forgetRelayedWslMachineContact,
   relayedWslHostOf,
   setRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   syncRelayedWslHostStatuses,
   type RelayedWslHostStatusStore
 } from './relayed-wsl-host-statuses'
 
 type HostRead = Promise<readonly RelayedWslHostView[]>
+type MachineLoss = 'removed' | 'revoked'
 
 /** Per paired machine, so one machine's failed list keeps what was last read there. Concurrent
  *  refreshes (every all-host catalog load asks) share one list. */
@@ -78,15 +79,14 @@ export class RelayedWslHostCatalog {
     return read
   }
 
-  /** A paired machine was removed: its hosts go now, so no section or status of theirs outlives it,
-   *  and a list read already out (sent while it was paired) can't bring them back. */
-  forget(machineId: string): void {
+  /** Withdraw the machine’s hosts and fence any earlier read that could bring them back. */
+  forget(machineId: string, reason: MachineLoss = 'removed'): void {
     this.forgottenAt.set(machineId, this.sequence)
     this.lastPartial.delete(machineId)
-    // A full read already out would show nothing of it once paired again: a refresh after this
-    // sends a new one instead of joining it. Its own read stays shared: a fresh relist queues
-    // behind it, and an answer from it is ignored (see load).
-    this.inflight.delete(undefined)
+    // Removal must allow a new pairing to refresh. A revoked machine relists on verification.
+    if (reason === 'removed') {
+      this.inflight.delete(undefined)
+    }
     if (this.byMachine.delete(machineId)) {
       // Its machine's id, so publishing reads no other machine's host statuses.
       this.publish(
@@ -95,6 +95,13 @@ export class RelayedWslHostCatalog {
         undefined,
         machineId
       )
+    }
+  }
+
+  // A full read begun while this machine was away will miss it even after verification.
+  relistOnRecovery(machineId: string): void {
+    if (this.inflight.has(undefined) && !this.byMachine.has(machineId)) {
+      void this.refreshFresh(machineId)
     }
   }
 
@@ -162,18 +169,6 @@ export class RelayedWslHostCatalog {
   }
 }
 
-/** Which paired machines vouch for the relay changed by gaining one: their hosts were not listed
- *  by a load that ran before they verified, so the catalogs load again. */
-export class RelayVouchWatch {
-  private vouched: ReadonlySet<string> = new Set()
-
-  gained(next: ReadonlySet<string>): boolean {
-    const gained = [...next].some((id) => !this.vouched.has(id))
-    this.vouched = next
-    return gained
-  }
-}
-
 let statusStore: RelayedWslHostStatusStore | null = null
 
 /** Where each listed host's status goes; set once at startup (relayed-wsl-host-status-install.ts). */
@@ -196,12 +191,19 @@ export function refreshRelayedWslHosts(): Promise<readonly RelayedWslHostView[]>
   return catalog.refresh()
 }
 
-/** Paired machines just removed from this window's list: their WSL hosts go with them. */
-export function forgetRelayedWslMachines(machineIds: readonly string[]): void {
+/** A removed or revoked machine takes its WSL hosts with it. */
+export function forgetRelayedWslMachines(
+  machineIds: readonly string[],
+  reason?: MachineLoss
+): void {
   for (const machineId of machineIds) {
-    catalog.forget(machineId)
+    catalog.forget(machineId, reason)
   }
   forgetRelayedWslMachineContact(machineIds)
+}
+
+export function relistRecoveredWslMachine(machineId: string): void {
+  catalog.relistOnRecovery(machineId)
 }
 
 /** A list read started after this call, never one already out (e.g. sent while a machine was away). */

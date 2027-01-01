@@ -1,8 +1,11 @@
+import { requireStructuredSessionHost } from '../structured-sessions/creation/structured-agent-session-gate'
+import { findOwnAgentCli } from '../../../../agent-cli-update/agent-cli-own-install'
+import { installedVersion } from '../../../../agent-cli-update/agent-cli-installed-version'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 // Updates for the user's own agent CLIs, checked and run on the host they are installed on.
 
 import { captureAgentCliPolicy } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
-import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../../../shared/agent-launch/installation/agent-cli-update'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '#shared/agent-launch/installation/agent-cli-update'
 import {
   AgentCliConsentGetParams,
   AgentCliConsentSetParams,
@@ -11,7 +14,7 @@ import {
   AgentCliAutoResultParams,
   AgentCliUpdateCheckParams,
   AgentCliUpdateRunParams
-} from '../../../../../shared/rpc-contract/host-management/agent-cli-update-params'
+} from '#shared/rpc-contract/host-management/agent-cli-update-params'
 import {
   checkAgentCliUpdates,
   onAgentCliUpdateFinished,
@@ -197,8 +200,25 @@ export const AGENT_CLI_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateRunParams,
-    handler: ({ agent }, { runtime }): Promise<RpcResultByMethod['agentCliUpdate.run']> =>
-      runAgentCliUpdate(agent, runtime.parts.host.requireStore().getSettings())
+    handler: (
+      { agent, sessionId, retryMessageId },
+      ctx
+    ): Promise<RpcResultByMethod['agentCliUpdate.run']> => {
+      const settings = ctx.runtime.parts.host.requireStore().getSettings()
+      const host = sessionId ? requireStructuredSessionHost(ctx, sessionId) : null
+      const update = retryMessageId
+        ? findOwnAgentCli(agent, settings).then(async (cli) => {
+            const version = cli && (await installedVersion(agent, cli, 'fresh'))
+            return version
+              ? { ok: true as const, version }
+              : { ok: false as const, output: "Couldn't verify update" }
+          })
+        : runAgentCliUpdate(agent, settings)
+      if (host && sessionId) {
+        void host.restartResume.continueAfterClaudeUpdate(sessionId, update, retryMessageId)
+      }
+      return update
+    }
   }),
   // Names each agent whose update finished, so every client checks again.
   defineStreamingMethod({

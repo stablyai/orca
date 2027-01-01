@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import type { WorkbenchCursorTarget } from './workbench-terminal-storyboard-state'
 
-export type WorkbenchCursorPosition = { x: number; y: number; visible: boolean }
+type WorkbenchCursorPosition = { x: number; y: number; visible: boolean }
 
 export function useWorkbenchTerminalCursor(
   panelRef: RefObject<HTMLDivElement | null>,

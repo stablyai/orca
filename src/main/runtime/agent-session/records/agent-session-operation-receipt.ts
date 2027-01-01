@@ -7,7 +7,7 @@ import type {
 import type { AgentSessionRecordAcceptance } from './agent-session-store-mutation'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 
-export type AgentSessionOperationReceiptInput = (
+type AgentSessionOperationReceiptInput = (
   | Parameters<typeof settleAgentSessionOperationInto>[1]
   | (AgentSessionOperationAcceptance & { outcome: AgentSessionOperationOutcome })
 ) & { record?: { sessionId: string; action: AgentSessionRecordAcceptance } }

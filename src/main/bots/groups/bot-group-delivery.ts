@@ -1,15 +1,11 @@
-import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { z } from 'zod'
-import type {
-  BotGroupMessage,
-  BotGroupSend,
-  BotGroupTurn
-} from '../../../shared/bots/groups/bot-group'
-import { isBotGroupPersonPost } from '../../../shared/bots/groups/bot-group-turn-takeovers'
-import { botGroupPostReach } from '../../../shared/bots/groups/bot-group-post-reach'
+import type { BotGroupMessage, BotGroupSend, BotGroupTurn } from '#shared/bots/groups/bot-group'
+import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { botGroupPostReach } from '#shared/bots/groups/bot-group-post-reach'
 import { titleThread } from './bot-group-thread-rename'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import * as attachments from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from '../chats/bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
@@ -32,7 +28,7 @@ import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { placeRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
-import { remoteAsksFor } from './bot-group-remote-question'
+import { remoteAsksFor, type RemoteAskBody } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 
 export type SendBotGroupMessageOptions = {
@@ -46,7 +42,7 @@ export async function sendBotGroupMessage(
   options: SendBotGroupMessageOptions = {}
 ): Promise<BotGroupMessage> {
   // The remote questions of a post stored by this call; a replayed send dispatches none.
-  let remoteBodies: Map<string, string> | null = null
+  let remoteBodies: Map<string, RemoteAskBody> | null = null
   const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
     const existing = groups.store.message(input.messageId)
     if (existing) {
@@ -181,7 +177,8 @@ export async function deliverTurn(
           message,
           original,
           botName: turn.botName,
-          roomName: botGroupRoomTitle(group, message.threadId),
+          roomName: group.name,
+          threadTitle: message.threadId ? botGroupRoomTitle(group, message.threadId) : undefined,
           peerNames: groups.runtime.parts.bots.records
             .list()
             .filter(

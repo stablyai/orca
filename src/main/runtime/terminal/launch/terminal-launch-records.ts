@@ -11,8 +11,9 @@ import {
 
 type LaunchStart = Parameters<typeof seedPtyLaunchTitle>[2]
 
-export type TerminalLaunchRecordsHost = {
+type TerminalLaunchRecordsHost = {
   nextTitleSequence(): number
+  lastCommandFinishSequence(ptyId: string): number
   setManagementTitle(pty: RuntimePtyWorktreeRecord, title: string, observedAt: number): void
   getSavedResult(ptyId: string): TerminalLaunchResult | undefined
   saveResult(ptyId: string, result: TerminalLaunchResult): void
@@ -31,6 +32,12 @@ export class TerminalLaunchRecords {
     return { sequence: this.host.nextTitleSequence(), epochMs: Date.now() }
   }
 
+  /** Only a finish recorded since this spawn can retire it. A reused PTY id may have older marks. */
+  recordCustomCli(pty: RuntimePtyWorktreeRecord, id: string | undefined, start: LaunchStart): void {
+    pty.customCliLaunch =
+      id && this.host.lastCommandFinishSequence(pty.ptyId) <= start.sequence ? { id } : undefined
+  }
+
   savedResultOf(ptyId: string): TerminalLaunchResult | undefined {
     return this.host.getSavedResult(ptyId)
   }
@@ -45,6 +52,7 @@ export class TerminalLaunchRecords {
     pty.runtimeSessionOwned = true
     const launched = recordTerminalLaunchMetadata(pty, result, launch, command, this.identity)
     if (!launch.adoptedStablePane) {
+      this.recordCustomCli(pty, launch.customCliAgentId, start)
       seedPtyLaunchTitle(pty, launch.effectiveTitle, start, (title, at) =>
         this.host.setManagementTitle(pty, title, at)
       )

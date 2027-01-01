@@ -1,12 +1,19 @@
 // Model catalog mapping, reasoning effort conversion, and live option mutations for Muse MSP.
 
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import { errorMessage } from '#shared/errors/error-message'
+import * as failures from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import type { StructuredAgentSessionDispatchInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { MspConnection } from './msp-connection'
 import { museApprovalModeForPermission } from './msp-launch'
 import {
+  MspRpcError,
+  isMspAuthError,
   isMspRecord,
   mspModelListResultSchema,
   parseMspApprovalMode,
@@ -47,10 +54,6 @@ export function isMuseContributorModel(
   return (
     id.includes('contributor') || label.includes('contributor') || profile.includes('contributor')
   )
-}
-
-export function isMuseMspOptionKey(key: string): boolean {
-  return key === 'model' || key === 'effort'
 }
 
 function effortChoice(effort: string, description?: string | null): AgentSessionOptionChoice {
@@ -186,6 +189,39 @@ export async function applyMuseMspOption(input: {
     return { effort: value }
   }
   throw new Error(`Unsupported Muse session option: ${key}`)
+}
+
+export async function applyMuseDispatchOptions(ctx: {
+  input: StructuredAgentSessionDispatchInput
+  connection: MspConnection
+  getCurrentOptions: () => Readonly<Record<string, string>>
+  applyOption: (key: string, value: string, signal?: AbortSignal) => Promise<unknown>
+  assertProcessMatches: () => void
+}): Promise<boolean> {
+  for (const key of ['model', 'effort'] as const) {
+    const value = ctx.input.executionOptions?.[key]
+    if (value && value !== ctx.getCurrentOptions()[key]) {
+      try {
+        await ctx.applyOption(key, value, ctx.input.signal)
+      } catch (error) {
+        throwIfSignalAborted(ctx.input.signal)
+        if (ctx.connection.closed || (ctx.input.isCurrent && !ctx.input.isCurrent())) {
+          return false
+        }
+        if (!(error instanceof MspRpcError)) {
+          throw new AgentSessionOptionRejectedError(error)
+        }
+        const detail = failures.providerDiagnostic(errorMessage(error), 'person')
+        if (isMspAuthError(error)) {
+          const fact = failures.agentSessionFailureFact('notSignedIn', { detail })
+          throw new AgentSessionOptionRejectedError(error, 'optionRejected', fact)
+        }
+        throw failures.withProviderDiagnostic(new AgentSessionOptionRejectedError(error), detail)
+      }
+      ctx.assertProcessMatches()
+    }
+  }
+  return true
 }
 
 function verifyMuseApprovalModeResult(result: unknown, requested: MspApprovalMode): void {

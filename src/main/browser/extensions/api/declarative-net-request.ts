@@ -27,7 +27,7 @@ import { testDnrMatchOutcome, testMatchRequestSchema } from './declarative-net-r
  * (browser-extension-dnr-session.ts). onRuleMatchedDebug stays native: Chrome offers it only to
  * unpacked extensions, for debugging.
  */
-export const DNR_NAMESPACE_PERMISSIONS = [
+const DNR_NAMESPACE_PERMISSIONS = [
   'declarativeNetRequest',
   'declarativeNetRequestWithHostAccess'
 ] as const

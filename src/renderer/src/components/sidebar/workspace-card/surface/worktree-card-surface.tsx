@@ -61,18 +61,22 @@ export function WorktreeCardSurface({ card }: CardSurfaceProps): React.JSX.Eleme
   )
 }
 
+const drawTabCard = (card: WorktreeCardController): React.JSX.Element => <CardSurface card={card} />
+
 function UnifiedCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
   const ownCard = <UnifiedCard card={card} />
-  return useSplitsIntoThreads(card) ? <SharedHomeThreads card={card} fallback={ownCard} /> : ownCard
+  return useSplitsIntoThreads(card) ? (
+    <SharedHomeThreads card={card} drawTab={drawTabCard} fallback={ownCard} />
+  ) : (
+    ownCard
+  )
 }
 
 function UnifiedCard({ card }: CardSurfaceProps): React.JSX.Element {
   const threadRows = useCardThreadRows(card)
   const unnamed = useIsUnnamedThread(card.worktree)
   if (threadRows?.replacesTitle) {
-    return (
-      <TabCards card={card} rows={threadRows} draw={(tabCard) => <CardSurface card={tabCard} />} />
-    )
+    return <TabCards card={card} rows={threadRows} draw={drawTabCard} />
   }
   const [agent] = card.inlineAgentRows
   const name = unnamed && agent ? agentThreadName(agent.entry) : null

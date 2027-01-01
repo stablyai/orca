@@ -2,12 +2,12 @@ import { useCallback, useMemo, useState } from 'react'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult
-} from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
-import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../src/shared/mcp-servers/mcp-servers'
-import type { StructuredAgentSessionComposerOptions } from '../../../../../src/shared/agent-session/view/structured-agent-session-composer'
-import type { AgentSessionMcpRequest } from '../../../../../src/shared/agent-session/view/use-agent-session-mcp-panel'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
+import type { StructuredAgentSessionComposerOptions } from '#shared/agent-session/view/structured-agent-session-composer'
+import type { AgentSessionMcpRequest } from '#shared/agent-session/view/use-agent-session-mcp-panel'
 import { useRouteHandoff } from '../../../navigation/route-handoff'
 import {
   useWorkspaceExecutionHost,

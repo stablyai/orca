@@ -1,9 +1,11 @@
-// A teammate setting a shared bot up in Teams signs in as themselves. The owner's own route would link
+// A sign-in links the right person: a teammate setting a shared bot up in Teams signs in as themselves. The owner's own route would link
 // them to the owner's account, so no call of theirs may ever reach it.
-import { beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
+import { BotShareRoles } from '../bots/team-share/bot-share-roles'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_CONNECT_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-connect'
+import { BOT_SLACK_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-slack'
 import { BOT_TEAMS_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-teams'
 
 const ACME = '00000001-0000-4000-8000-000000000000'
@@ -17,12 +19,25 @@ const BO_AT_CY = { ...CY, viewedBy: { accountId: 'bo' } }
 const OWNER_AT_CY = { ...CY, viewedBy: 'owner' }
 
 let features: Set<string>
+let switchedOn: string[]
+let reachable: boolean
+let signedIn: string
+let beforeSending: () => unknown
 let asked: string[]
+let sent: unknown[]
 let answers: Record<string, object>
+let shareRoles: Pick<BotShareRoles, 'endWithAccess'>
 
+afterEach(() => vi.unstubAllEnvs())
 beforeEach(() => {
   features = new Set(['teams', 'teams.teammateSetup'])
+  switchedOn = []
+  reachable = true
+  signedIn = 'ada'
+  beforeSending = () => {}
   asked = []
+  sent = []
+  shareRoles = { endWithAccess: () => {} }
   answers = {
     [`${CONNECTOR_PATHS.github}/connect`]: { ok: true, value: PAGE },
     [`${TEAMS}/setup`]: { ok: true, value: PAGE },
@@ -31,12 +46,29 @@ beforeEach(() => {
 })
 
 const cloud = {
-  signedInAccount: () => 'ada',
+  signedInAccount: () => signedIn,
+  hasActiveHello: () => true,
+  knownAccount: () => 'ada',
   origin: () => 'https://connect.example',
   cloudFeatures: () => features,
+  refreshCloudFeatures: async () => {
+    features = new Set([...features, ...(reachable ? switchedOn : [])])
+    return reachable
+  },
   withConnection: (run: () => Promise<unknown>) => run(),
-  call: async (path: string) => {
+  call: async (
+    path: string,
+    body?: unknown,
+    _schema?: unknown,
+    options?: { beforeSend?: () => object | undefined }
+  ) => {
+    await beforeSending()
+    const refused = options?.beforeSend?.()
+    if (refused) {
+      return refused
+    }
     asked.push(path)
+    sent.push(body)
     return answers[path]
   }
 }
@@ -46,7 +78,7 @@ function call(name: string, params: object, callerScope: object | undefined): Pr
     assertEnabled: () => {},
     list: () => [],
     update: async () => null,
-    shareRoles: { endWithAccess: () => {} }
+    shareRoles
   }
   const bots = {
     getConnectorCloud: () => cloud,
@@ -54,7 +86,7 @@ function call(name: string, params: object, callerScope: object | undefined): Pr
     records
   }
   const runtime = { parts: { bots } }
-  const methods = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS]
+  const methods = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS, ...BOT_SLACK_METHODS]
   const method = methods.find((entry) => entry.name === name)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
   const parsed = method.params?.parse(params) as never
@@ -152,4 +184,141 @@ it('ends a teammate’s sign-in only for the teammate who began it', async () =>
   await setUp(BO)
   await call('bots.teams.cancel', { botId: 'scout' }, BO)
   expect(await redeem(BO)).toEqual(expired)
+})
+
+it('leaves a teammate’s newest sign-in waiting however many they started before it', async () => {
+  const share = { kind: 'account', shareId: 'by-hand', accountId: 'bo', status: 'active' }
+  shareRoles = new BotShareRoles({
+    file: () => '/no-such-folder/bot-share-roles.json',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the roles read only this much of a share.
+    bots: () => [{ id: 'scout', shares: [share] }] as never,
+    changed: () => {}
+  })
+  for (let started = 0; started < 30; started += 1) {
+    await setUp(BO)
+  }
+  await new Promise((settled) => setImmediate(settled))
+  const redeemPath = `${CONNECTOR_PATHS.teams}/connect/redeem`
+  answers[redeemPath] = { ok: false, error: 'reached_the_cloud' }
+  const result = 'r'.repeat(43)
+  await call('bots.teams.redeem', { botId: 'scout', result }, BO)
+  expect(asked).toContain(redeemPath)
+  await call('bots.teams.cancel', { botId: 'scout' }, BO)
+})
+
+it('sends a Slack sign-in held to one person only to a cloud that holds it to them', async () => {
+  const path = `${CONNECTOR_PATHS.slack}/connect`
+  answers[path] = { ok: true, value: PAGE }
+  const start = (slackPerson: object, more: object = {}) =>
+    call(
+      'bots.connect.start',
+      { source: 'slack', switchAccount: false, returnTo: 'client', slackPerson, ...more },
+      OWNER
+    )
+  const off = { ok: false, error: 'slack_sign_in_off' }
+  // Without team sharing the window is told so, even where the cloud has it.
+  switchedOn = ['slack.ownerSignIn']
+  expect(await start({ pressed: 'sealed' })).toEqual(off)
+  vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
+  // An older cloud drops the field and would link whoever signs in.
+  switchedOn = []
+  expect(await start({ pressed: 'sealed' })).toEqual(off)
+  expect(sent).toEqual([])
+
+  // Switched on since this computer's last hello: it asks again rather than refuse.
+  switchedOn = ['slack.ownerSignIn']
+  expect(await start({ pressed: 'sealed' })).toMatchObject({ ok: true })
+  expect(await start({ teamId: 'T1' })).toMatchObject({ ok: true })
+  expect(sent).toEqual([
+    { v: 1, pressed: 'sealed' },
+    { v: 1, teamId: 'T1' }
+  ])
+  await call('bots.connect.cancel', { source: 'slack' }, OWNER)
+
+  // The person was shown another account than the computer has by now.
+  sent = []
+  const slackPerson = { pressed: 'sealed' }
+  expect(await start(slackPerson, { expectedAccountId: 'cy' })).toEqual({
+    ok: false,
+    error: 'account_changed'
+  })
+  expect(sent).toEqual([])
+})
+
+it('sends a Slack sign-in only as the account it was started for, and says when the cloud can’t be asked', async () => {
+  vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
+  const path = `${CONNECTOR_PATHS.slack}/connect`
+  answers[path] = { ok: true, value: PAGE }
+  const client = { switchAccount: false, returnTo: 'client' }
+  const slack = { source: 'slack', ...client, slackPerson: { pressed: 'sealed' } }
+  const start = () => call('bots.connect.start', slack, OWNER)
+  switchedOn = ['slack.ownerSignIn']
+  reachable = false
+  expect(await start()).toEqual({ ok: false, error: 'cloud_unreachable' })
+  reachable = true
+
+  // Another account signs in while the start waits for its token.
+  const changed = { ok: false, error: 'account_changed' }
+  beforeSending = () => (signedIn = 'cy')
+  expect(await start()).toEqual(changed)
+  expect(asked).toEqual([])
+
+  // Or while it waits for another start, and the first is back by the time this one is sent.
+  signedIn = 'ada'
+  const githubSent = Promise.withResolvers<void>()
+  beforeSending = () => githubSent.promise
+  const github = call('bots.connect.start', { source: 'github', ...client }, OWNER)
+  const waiting = start()
+  await new Promise((resolve) => setTimeout(resolve))
+  signedIn = 'cy'
+  beforeSending = () => (signedIn = 'ada')
+  githubSent.resolve()
+  expect(await github).toMatchObject({ ok: true })
+  expect(await waiting).toEqual(changed)
+  expect(asked).not.toContain(path)
+  await call('bots.connect.cancel', { source: 'github' }, OWNER)
+})
+
+it('asks for the owner’s Slack sign-in only where this computer would take it', async () => {
+  const slack = { state: 'installed', teamId: 'T1', appId: 'A1', botUserId: 'UB', needsOwner: true }
+  answers[`${CONNECTOR_PATHS.bots}/scout/slack`] = { ok: true, value: { ...slack, teams: [slack] } }
+  answers[CONNECTOR_PATHS.links] = { ok: false, error: 'links_off' }
+  const read = async () => JSON.stringify(await call('bots.slack.state', { botId: 'scout' }, OWNER))
+  expect(await read()).not.toContain('needsOwner')
+  vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
+  expect((await read()).match(/needsOwner/g)).toHaveLength(2)
+})
+
+// Ben installed Scout for Maya: he was shown as its owner, and could not be added to who can ask.
+it('names as a Slack bot’s owner only the one person its account links there', async () => {
+  const slack = { state: 'installed', teamId: 'T1', appId: 'A1', botUserId: 'UB' }
+  const ben = { installerUserId: 'U-ben', poster: { name: 'Ben Park', avatarUrl: 'https://x/ben' } }
+  answers[`${CONNECTOR_PATHS.bots}/scout/slack`] = { ok: true, value: { ...slack, ...ben } }
+  const link = { source: 'slack', workspaceId: 'T1', userId: 'U-maya', name: 'Maya Lin' }
+  const owner = async (...links: object[]) => {
+    answers[CONNECTOR_PATHS.links] = { ok: true, value: { links } }
+    return call('bots.slack.state', { botId: 'scout' }, OWNER)
+  }
+  expect(await owner(link)).toMatchObject({
+    value: { owner: { userId: 'U-maya', name: 'Maya Lin', avatarUrl: undefined } }
+  })
+  // Two people can share a name: only the same Slack id makes the poster's picture the owner's.
+  const pictureWith = async (id: { userId?: string }) => {
+    const poster = { name: 'Maya Lin', avatarUrl: 'https://x/maya', ...id }
+    answers[`${CONNECTOR_PATHS.bots}/scout/slack`] = {
+      ok: true,
+      value: { ...slack, ...ben, poster }
+    }
+    return owner(link)
+  }
+  for (const id of [{}, { userId: 'U-other' }]) {
+    expect(await pictureWith(id)).toMatchObject({ value: { owner: { avatarUrl: undefined } } })
+  }
+  expect(await pictureWith({ userId: 'U-maya' })).toMatchObject({
+    value: { owner: { avatarUrl: 'https://x/maya' } }
+  })
+  const unknown = { value: { owner: undefined } }
+  expect(await owner()).toMatchObject(unknown)
+  expect(await owner(link, { ...link, userId: 'U-ben' })).toMatchObject(unknown)
+  expect(await owner({ ...link, workspaceId: 'T2' })).toMatchObject(unknown)
 })

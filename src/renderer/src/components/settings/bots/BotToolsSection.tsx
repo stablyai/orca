@@ -9,7 +9,7 @@ import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/Connect
 import { AddBotToolDialog } from '@/components/bots/tools/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/tools/BotToolFinishSignIn'
 import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/tools/BotToolKeyEntry'
-import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
+import { botToolSubtitle, botToolTitle } from '#shared/bots/tools/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/tools/bot-tools-client'
 import { useBotToolSignInAction } from '@/components/bots/tools/bot-tool-sign-in-action'
 import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
@@ -17,7 +17,7 @@ import { retryToolsFor } from '@/components/bots/tools/bot-tool-reads'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { toolsLine } from '@/components/bots/settings-view/bot-settings-row-states'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botToolProblemOwnWords,
   botToolProblemText,
@@ -26,14 +26,14 @@ import {
   type BotOwnTool,
   type BotToolProblem,
   type BotTools
-} from '../../../../../shared/bot-tools'
+} from '#shared/bot-tools'
 import { cn } from '@/lib/class-names'
 import { BotHostMcpServersRow } from './BotHostMcpServersRow'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { ComposioToolRow } from '@/components/bots/composio/ComposioToolRow'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
-import { COMPOSIO_SESSION_MCP_URL } from '../../../../../shared/composio/composio-apps'
+import { COMPOSIO_SESSION_MCP_URL } from '#shared/composio/composio-apps'
 
 function OwnToolRow(props: {
   bot: Bot
@@ -247,7 +247,7 @@ function InheritedToolsRow(props: {
           {props.tools.map((tool) => (
             <li
               key={`${tool.plugin ? 'plugin' : 'server'}:${tool.name}`}
-              className="flex min-h-7 items-center gap-2 text-sm"
+              className="flex min-h-7 items-center gap-2 py-0.5 text-sm"
             >
               {tool.plugin ? (
                 <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted">
@@ -256,10 +256,15 @@ function InheritedToolsRow(props: {
               ) : (
                 <BotToolLogo name={tool.name} size="sm" />
               )}
-              <span className="min-w-0 flex-1 wrap-anywhere">{botToolTitle(tool.name)}</span>
-              {tool.plugin ? (
-                <Badge variant="compactMuted">{t('settings.bots.tools.plugin', 'Plugin')}</Badge>
-              ) : null}
+              {/* The badge drops below only when the name would get under 88px and less than its own width. */}
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="min-w-0 grow basis-[calc-size(max-content,min(size,5.5rem))] wrap-anywhere">
+                  {botToolTitle(tool.name)}
+                </span>
+                {tool.plugin ? (
+                  <Badge variant="compactMuted">{t('settings.bots.tools.plugin', 'Plugin')}</Badge>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>

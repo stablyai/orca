@@ -1,8 +1,10 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
-  classifyCodexRateLimitWindows,
   CODEX_SESSION_WINDOW_MINUTES,
-  CODEX_WEEKLY_WINDOW_MINUTES,
+  CODEX_WEEKLY_WINDOW_MINUTES
+} from '#shared/agent-usage/rate-limits/codex-window-minutes'
+import {
+  classifyCodexRateLimitWindows,
   type CodexRateLimitWindowsSnapshot
 } from './codex-rate-limit-window-classification'
 import { mapCodexCredits } from './codex-credit-balance'

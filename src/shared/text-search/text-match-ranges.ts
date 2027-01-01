@@ -1,7 +1,7 @@
 import { buildLocaleLowercaseIndex, type FindFoldMode } from '../locale-lowercase-index'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 
-export const TEXT_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const TEXT_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
 export function isTextSearchQueryTooLarge(
   query: string,
@@ -140,5 +140,10 @@ function isWordGraphemeBefore(text: string, index: number): boolean {
 }
 
 function isWholeWordMatch(text: string, start: number, end: number): boolean {
-  return !isWordGraphemeBefore(text, start) && !isWordCharacter(codePointAt(text, end))
+  if (isWordGraphemeBefore(text, start)) {
+    return false
+  }
+  const next = codePointAt(text, end)
+  // A digit keycap is a symbol on either side of a word. Its emoji selector is optional.
+  return !isWordCharacter(next) || /^[0-9]\uFE0F?\u20E3/u.test(text.slice(end, end + 3))
 }

@@ -19,7 +19,7 @@ export function customEditorToggleValue(
   return `${CUSTOM_EDITOR_TOGGLE_PREFIX}${editor.key}`
 }
 
-export function customEditorKeyOfToggle(value: CustomEditorToggleValue): string {
+function customEditorKeyOfToggle(value: CustomEditorToggleValue): string {
   return value.slice(CUSTOM_EDITOR_TOGGLE_PREFIX.length)
 }
 

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { WindowsClaudeHookHelperCheckReason } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { reportWindowsClaudeHookHelperProblem } from '../../../claude/hooks/windows-hook-helper-state'
 import { windowsDiscovery } from '../../../worker-thread-child-process/windows-discovery'
@@ -88,10 +89,13 @@ async function runPlacement(isEnabled: () => boolean): Promise<'done' | 'cancell
     if (!existing) {
       return
     }
-    const current = await readFile(target).catch(() => null)
-    if (current?.equals(existing)) {
-      await rm(target, { force: true }).catch(() => undefined)
+    // Windows can keep a just-exited program locked; each retry spares a newer copy.
+    const rmIfUnchanged = async (path: string): Promise<void> => {
+      if ((await readFile(path)).equals(existing)) {
+        await rm(path, { force: true })
+      }
     }
+    await removeTree(target, { rm: rmIfUnchanged }).catch(() => undefined)
   }
   if (!isEnabled()) {
     return 'cancelled'
@@ -140,7 +144,11 @@ async function runPlacement(isEnabled: () => boolean): Promise<'done' | 'cancell
     }
     return 'done'
   } finally {
-    await rm(stageDir, { recursive: true, force: true }).catch(() => undefined)
+    const removed = removeTree(stageDir).catch(() => undefined)
+    // A cancelled run must not hold up the next one while it waits for a lock.
+    if (isEnabled()) {
+      await removed
+    }
   }
 }
 

@@ -38,15 +38,12 @@ import {
 } from './window-tab-start-in-main'
 
 /** True when local main's frame stream is open and already draws this workspace. */
-export function canCreateTerminalTabThroughLocalFrames(
-  state: AppState,
-  worktreeId: string
-): boolean {
+function canCreateTerminalTabThroughLocalFrames(state: AppState, worktreeId: string): boolean {
   return layoutFramesFlowing() && framesDrawWorkspace(state)(worktreeId)
 }
 
 /** Send a main-first terminal create without drawing ahead or holding tabs; main's frame is the one commit. */
-export function createTerminalTabInLayoutOwner(
+function createTerminalTabInLayoutOwner(
   state: AppState,
   command: CommandOf<'createTerminalTab'> & { tabId: string; leafId: string },
   options: {

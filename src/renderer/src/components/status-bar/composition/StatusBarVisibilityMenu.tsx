@@ -22,6 +22,7 @@ export function StatusBarVisibilityMenu({
   const t = useTranslate()
   const {
     detectedAgentIds,
+    disabledTuiAgents,
     menuOpen,
     menuPoint,
     ownerUsage,
@@ -45,23 +46,27 @@ export function StatusBarVisibilityMenu({
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="min-w-0 w-fit" sideOffset={0} align="start">
-        {statusBarVisibilityItems(t, detectedAgentIds, ownerUsage.rateLimits).map(
-          ({ id, icon, label, feature }) => (
-            <DropdownMenuCheckboxItem
-              key={id}
-              checked={statusBarItems.includes(id)}
-              onCheckedChange={() => {
-                if (feature) {
-                  recordFeatureInteraction(feature)
-                }
-                toggleStatusBarItem(id)
-              }}
-            >
-              {icon}
-              {label}
-            </DropdownMenuCheckboxItem>
-          )
-        )}
+        {statusBarVisibilityItems(
+          t,
+          detectedAgentIds,
+          ownerUsage.rateLimits,
+          disabledTuiAgents
+        ).map(({ id, icon, label, feature }) => (
+          <DropdownMenuCheckboxItem
+            key={id}
+            checked={statusBarItems.includes(id)}
+            onCheckedChange={() => {
+              if (feature) {
+                recordFeatureInteraction(feature)
+              }
+              toggleStatusBarItem(id)
+            }}
+            onSelect={(event) => event.preventDefault()}
+          >
+            {icon}
+            {label}
+          </DropdownMenuCheckboxItem>
+        ))}
         {showPlugins ? (
           <>
             <DropdownMenuSeparator />

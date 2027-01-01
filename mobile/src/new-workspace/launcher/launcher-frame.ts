@@ -36,6 +36,8 @@ export type LauncherFrame = {
     carried: ComposerSourceState | null
     onShown: (source: ComposerSourceState) => void
   }
+  /** The workspace stays with its computer, for coming back to it. */
+  place: { last: (hostId: string) => string; onShown: (hostId: string, place: string) => void }
 }
 
 /** Null in a page, whose launcher belongs to the computer that serves it. */

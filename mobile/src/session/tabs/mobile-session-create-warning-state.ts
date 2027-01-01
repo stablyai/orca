@@ -1,7 +1,7 @@
 /** What a new workspace's session says about its creation: the host's words, and whether setup needs a newer host. */
-export type MobileSessionCreateWarning = { text: string; setupUpdate: boolean }
+type MobileSessionCreateWarning = { text: string; setupUpdate: boolean }
 
-export type MobileSessionCreateWarningState = {
+type MobileSessionCreateWarningState = {
   source: MobileSessionCreateWarning
   visible: MobileSessionCreateWarning
 }

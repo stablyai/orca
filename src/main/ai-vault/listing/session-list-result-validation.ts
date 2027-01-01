@@ -1,25 +1,23 @@
 import { z } from 'zod'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { AiVaultSessionAccountHomeSchema } from '../../../shared/ai-vault/contracts/ai-vault-session-account-home'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AiVaultSessionAccountHomeSchema } from '#shared/ai-vault/contracts/ai-vault-session-account-home'
 import {
-  AI_VAULT_AGENTS,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
+  isAiVaultAgent as isSharedAiVaultAgent,
   type AiVaultAgent,
   type AiVaultListResult,
   type AiVaultScanIssue,
   type AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 
 const VALIDATION_SLICE_MS = 8
 
-const aiVaultAgentSet = new Set<string>(AI_VAULT_AGENTS)
-
 export function isAiVaultAgent(agent: string): agent is AiVaultAgent {
-  return aiVaultAgentSet.has(agent)
+  return isSharedAiVaultAgent(agent)
 }
 
 const nodePlatformSchema = lazyZodSchema(() =>
@@ -75,6 +73,7 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
       .max(AI_VAULT_SCOPE_PATHS_MAX_COUNT)
       .optional()
       .catch(undefined),
+    latestCwd: z.string().optional().catch(undefined),
     branch: z.string().nullable(),
     model: z.string().nullable(),
     filePath: z.string(),

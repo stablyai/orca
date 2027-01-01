@@ -1,5 +1,5 @@
-import { formatAgentTypeLabel } from '../../../../../src/shared/agent-status/presentation/agent-type-label'
-import type { StructuredSessionOpenFailure } from '../../../../../src/shared/agent-session/view/open-structured-agent-session'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import type { StructuredSessionOpenFailure } from '#shared/agent-session/view/open-structured-agent-session'
 import { translate } from '../../../i18n/mobile-i18n'
 
 /** `hostUpdate`: the shared update line for this screen's computer, said for a chat only a newer

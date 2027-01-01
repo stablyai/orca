@@ -49,7 +49,7 @@ export type AgentProviderSessionMetadata = {
   transcriptPath?: string
   /** Folder the agent ran in; resume runs there, not the pane's start folder (#16960). */
   cwd?: string
-  /** Antigravity's live concrete model id (e.g. `gemini-helium-low`); `agy --conversation` does not restore it. */
+  /** Antigravity's live concrete model id (e.g. `gemini-helium-low`), which `agy --conversation` does not restore; or the model a person switched Claude to. */
   model?: string
   /** Claude's live effort level; resume replays it because Claude restores only its saved per-model default. */
   effort?: string

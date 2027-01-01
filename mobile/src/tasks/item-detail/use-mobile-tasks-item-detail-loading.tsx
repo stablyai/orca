@@ -1,19 +1,39 @@
 import { translate } from '../../i18n/mobile-i18n'
-import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
-import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
+import {
+  githubTaskKey,
+  requireGitHubTaskTarget,
+  sameGitHubTask,
+  taskItemResultKey
+} from './github-task-identity'
+import { withKeptDetail } from './kept-task-detail'
+import { readGitHubTask } from './task-detail-read-ahead'
+import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import {
   matchesGitHubWorkItemTarget,
   GitHubWorkItemTargetError
-} from '../../../../src/shared/github/work-items/work-item-target'
-import type { ProviderCheckSummary } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitLabWorkItem } from '../mobile-tasks-provider-detail-types'
-import type { ItemDetailMetadataEffectsModel } from './use-mobile-tasks-item-detail-metadata-effects'
+} from '#shared/github/work-items/work-item-target'
+import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
-import { createJiraTask, createLinearTask } from './mobile-tasks-item-mapping'
-import type { HostedReviewDecision } from '../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import {
+  createJiraTask,
+  createLinearTask,
+  jiraDetail,
+  linearDetail
+} from './mobile-tasks-item-mapping'
+import {
+  isOlderRead,
+  matchesGitLabDetail,
+  refreshedGitHubRow,
+  refreshedGitHubTask,
+  refreshedGitLabTask,
+  updateRows
+} from './refreshed-hosted-task'
+import type { HostedReviewDecision } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { buildGitHubCheckSummary } from '../hosted-review/github-check-summary'
 import { buildGitLabCheckSummary } from '../hosted-review/gitlab-check-summary'
 import { useEffect, useRef } from 'react'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
+import { taskItemStateBucket } from '../task-list/task-stream-state-match'
 
 import {
   githubItemDetailRead,
@@ -21,32 +41,12 @@ import {
   linearIssueCommentsRead,
   linearIssueRead
 } from './mobile-task-item-detail-operations'
+import { askableRead } from '../../query/askable-reads'
 
-type GitLabHydratedStatus = Pick<GitLabWorkItem, 'mergeable' | 'reviewDecision' | 'reviewerCount'>
-
-function gitLabHydrationUnchanged(
-  source: GitLabWorkItem,
-  summary: ProviderCheckSummary,
-  status: GitLabHydratedStatus
-): boolean {
-  const current = source.checksSummary
-  return (
-    current?.state === summary.state &&
-    current.total === summary.total &&
-    current.passed === summary.passed &&
-    current.failed === summary.failed &&
-    current.cancelled === summary.cancelled &&
-    current.pending === summary.pending &&
-    current.neutral === summary.neutral &&
-    current.scope === summary.scope &&
-    (status.mergeable === undefined || source.mergeable === status.mergeable) &&
-    (status.reviewDecision === undefined || source.reviewDecision === status.reviewDecision) &&
-    (status.reviewerCount === undefined || source.reviewerCount === status.reviewerCount)
-  )
-}
-
-export type ItemDetailLoadingInput = Pick<
-  ItemDetailMetadataEffectsModel,
+type ItemDetailLoadingInput = Pick<
+  ListAndDetailEffectsModel,
+  | 'actionItem'
+  | 'invalidateTaskStreams'
   | 'detailRequestItem'
   | 'client'
   | 'detailRefreshSeq'
@@ -54,10 +54,28 @@ export type ItemDetailLoadingInput = Pick<
   | 'hydrateActionItem'
   | 'setDetailError'
   | 'setDetailLoading'
-  | 'setDetailPayload'
+  | 'setItemDetail'
+  | 'savingItems'
   | 'setItems'
   | 'tasksSupported'
+  | 'unaskedItem'
 >
+
+function hydrateHostedTask(
+  model: ItemDetailLoadingInput,
+  update: (task: ActionableTaskItem) => ActionableTaskItem
+) {
+  const shown = model.actionItem
+  if (!shown) {
+    return
+  }
+  const next = update(shown)
+  // Drop a merged or closed item from its old list before changing the state used to match it.
+  if (taskItemStateBucket(shown) !== taskItemStateBucket(next)) {
+    model.invalidateTaskStreams({ removed: shown })
+  }
+  model.hydrateActionItem((current) => (current === shown ? next : current))
+}
 
 export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingInput>(
   model: Model
@@ -70,9 +88,11 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     hydrateActionItem,
     setDetailError,
     setDetailLoading,
-    setDetailPayload,
+    setItemDetail,
+    savingItems,
     setItems,
-    tasksSupported
+    tasksSupported,
+    unaskedItem
   } = model
   const lastLoadedItem = useRef<typeof actionItem>(null)
   useEffect(() => {
@@ -81,7 +101,6 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       lastLoadedItem.current = null
     }
     if (!tasksSupported || !actionItem || !client) {
-      setDetailPayload(null)
       setDetailLoading(false)
       setDetailError('')
       return
@@ -91,52 +110,64 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     const canonical = detailRefreshRequested.current
     detailRefreshRequested.current = false
     // Opening an item or the user's refresh may start its stopped WSL distro; a reconnect reload may not.
-    const wakeWslDistro = canonical || lastLoadedItem.current !== actionItem
+    const previous = lastLoadedItem.current
+    const wakeWslDistro =
+      canonical || (previous !== actionItem && unaskedItem.current !== actionItem)
+    const afterEdit = !canonical && previous?.key === actionItem.key && previous !== actionItem
     lastLoadedItem.current = actionItem
-    setDetailPayload(null)
+    const startedAt = Date.now()
+    const showDetail = (read: DetailPayload, askedAt = startedAt) =>
+      setItemDetail(
+        actionItem,
+        (kept) => withKeptDetail(actionItem, read, kept, askedAt),
+        Date.now()
+      )
+    const isSaving = () => savingItems.current.has(taskItemResultKey(actionItem))
     setDetailError('')
     setDetailLoading(true)
 
     const loadDetails = async (): Promise<void> => {
       if (actionItem.provider === 'github') {
         const target = requireGitHubTaskTarget(actionItem.source)
-        const params = {
-          repo: `id:${actionItem.source.repoId}`,
-          number: target.number,
-          type: target.type
-        }
-        const reply = await withGitHubTargetOperation({
-          client,
-          params,
-          ownerRepo: target.repository,
-          read: true,
-          canonical,
-          send: (selected, exact, options) =>
-            githubItemDetailRead.request(selected, { ...params, ...exact }, options)
-        })
+        const { reply, askedAt } = await readGitHubTask(client, actionItem, canonical, !previous)
         const details = githubItemDetailRead.interpret(reply)
         if (!details?.item || !matchesGitHubWorkItemTarget(details.item, target)) {
           throw new GitHubWorkItemTargetError(target)
         }
         if (!stale) {
-          setDetailPayload({
-            provider: 'github',
-            targetKey: githubTaskKey(actionItem.source),
-            body: details.body ?? '',
-            bodyUnavailable: details.bodyUnavailable,
-            comments: details.comments ?? [],
-            commentsLoaded: details.commentsLoaded,
-            labels: details.item?.labels ?? actionItem.source.labels,
-            assignees: details.assignees ?? [],
-            reviewDecision: details.item?.reviewDecision ?? actionItem.source.reviewDecision,
-            reviewRequests: details.item?.reviewRequests ?? actionItem.source.reviewRequests ?? [],
-            latestReviews: details.item?.latestReviews ?? actionItem.source.latestReviews ?? [],
-            headSha: details.headSha,
-            baseSha: details.baseSha,
-            pullRequestId: details.pullRequestId,
-            checks: details.checks ?? [],
-            files: details.files ?? []
-          })
+          showDetail(
+            {
+              provider: 'github',
+              targetKey: githubTaskKey(actionItem.source),
+              body: details.body ?? '',
+              bodyUnavailable: details.bodyUnavailable,
+              imageUrls: details.bodyImageUrls,
+              comments: details.comments ?? [],
+              commentsLoaded: details.commentsLoaded,
+              labels: details.item?.labels ?? actionItem.source.labels,
+              assignees: details.assignees ?? [],
+              // A host that lost its second read names the commit only on the item.
+              headSha: details.headSha ?? details.item.headSha,
+              mergeMethodSettings: details.item.mergeMethodSettings,
+              checks: details.checks ?? []
+            },
+            askedAt
+          )
+          if (isSaving()) {
+            return
+          }
+          const listedChecks = details.checks?.length
+            ? buildGitHubCheckSummary(details.checks)
+            : undefined
+          const read = { ...details.item, listedChecks }
+          hydrateHostedTask(model, (current) =>
+            sameGitHubTask(current, actionItem) ? refreshedGitHubTask(current, read) : current
+          )
+          setItems((rows) =>
+            updateRows(rows, (row) =>
+              sameGitHubTask(row, actionItem) ? refreshedGitHubRow(row, read) : row
+            )
+          )
         }
         return
       }
@@ -156,11 +187,11 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           { timeoutMs: 30_000 }
         )
         const details = gitlabItemDetailRead.interpret(reply)
-        if (!details) {
+        if (!details || !matchesGitLabDetail(actionItem.source, details.item)) {
           throw new Error(translate('tasks.itemDetail.notFound', 'Details not found'))
         }
         if (!stale) {
-          setDetailPayload({
+          showDetail({
             provider: 'gitlab',
             body: details.body ?? '',
             comments: details.comments ?? [],
@@ -169,6 +200,9 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             ...(details.headSha ? { headSha: details.headSha } : {}),
             pipelineJobs: details.pipelineJobs ?? []
           })
+          if (isSaving()) {
+            return
+          }
           const checksSummary = buildGitLabCheckSummary(
             details.pipelineJobs ?? [],
             details.pipeline
@@ -180,42 +214,22 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
                 ? 'review_required'
                 : undefined
           const hydratedStatus = {
-            ...(details.item?.mergeable !== undefined ? { mergeable: details.item.mergeable } : {}),
             ...(reviewDecision !== undefined ? { reviewDecision } : {}),
             ...(details.reviewers !== undefined ? { reviewerCount: details.reviewers.length } : {})
           }
-          hydrateActionItem((current) =>
-            current?.provider === 'gitlab' &&
-            current.source.id === actionItem.source.id &&
-            !gitLabHydrationUnchanged(current.source, checksSummary, hydratedStatus)
-              ? {
-                  ...current,
-                  source: {
-                    ...current.source,
-                    checksSummary,
-                    ...hydratedStatus
-                  }
-                }
-              : current
+          const refreshed = (task: Extract<TaskItem, { provider: 'gitlab' }>) =>
+            refreshedGitLabTask(task, details.item ?? {}, checksSummary, hydratedStatus)
+          // Two GitLab servers can give the same id to different merge requests.
+          const isSame = ({ source }: Extract<TaskItem, { provider: 'gitlab' }>) =>
+            source.id === actionItem.source.id && source.url === actionItem.source.url
+          hydrateHostedTask(model, (current) =>
+            current.provider === 'gitlab' && isSame(current) ? refreshed(current) : current
           )
-          setItems((current) => {
-            let changed = false
-            const next = current.map((candidate) => {
-              if (
-                candidate.provider !== 'gitlab' ||
-                candidate.source.id !== actionItem.source.id ||
-                gitLabHydrationUnchanged(candidate.source, checksSummary, hydratedStatus)
-              ) {
-                return candidate
-              }
-              changed = true
-              return {
-                ...candidate,
-                source: { ...candidate.source, checksSummary, ...hydratedStatus }
-              }
-            })
-            return changed ? next : current
-          })
+          setItems((rows) =>
+            updateRows(rows, (row) =>
+              row.provider === 'gitlab' && isSame(row) ? refreshed(row) : row
+            )
+          )
         }
         return
       }
@@ -226,16 +240,10 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           siteId: actionItem.source.siteId
         })
         if (!stale) {
-          setDetailPayload({
-            provider: 'jira',
-            description: issue.description ?? '',
+          showDetail({
+            ...jiraDetail(issue),
             comments,
-            commentsLoaded,
-            labels: issue.labels ?? [],
-            assignee: issue.assignee?.displayName,
-            projectName: issue.project.name || issue.project.key,
-            issueTypeName: issue.issueType.name,
-            priorityName: issue.priority?.name
+            commentsLoaded
           })
           hydrateActionItem((current) => {
             if (
@@ -253,6 +261,17 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
               current.source.assignee?.accountId === issue.assignee?.accountId
             return alreadyHydrated ? current : createJiraTask(issue)
           })
+          setItems((rows) =>
+            updateRows(rows, (row) =>
+              row.provider === 'jira' &&
+              row.source.key === issue.key &&
+              row.source.siteId === issue.siteId &&
+              row.updatedAt !== issue.updatedAt &&
+              !isOlderRead(issue.updatedAt, row.updatedAt)
+                ? createJiraTask(issue)
+                : row
+            )
+          )
         }
         return
       }
@@ -279,38 +298,64 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       const issue = linearIssueRead.interpret(issueReply)
       const accepted = linearIssueCommentsRead.interpret(commentsReply)
       const comments = accepted.accepted ? (accepted.value ?? []) : []
-      if (!issue) {
+      const workspaceId = actionItem.source.workspaceId ?? issue?.workspaceId
+      const isSame = (source: Pick<typeof actionItem.source, 'id' | 'workspaceId'>) =>
+        source.id === actionItem.source.id &&
+        (!workspaceId || !source.workspaceId || source.workspaceId === workspaceId)
+      if (!issue || !isSame(issue)) {
         throw new Error(translate('tasks.itemDetail.notFound', 'Details not found'))
       }
       if (!stale) {
-        setDetailPayload({
-          provider: 'linear',
-          description: issue.description ?? '',
+        showDetail({
+          ...linearDetail(issue),
+          imageUrls: issue.descriptionImageUrls,
           comments,
-          ...(accepted.accepted ? {} : { commentsLoaded: false }),
-          labels: issue.labels ?? [],
-          assignee: issue.assignee?.displayName,
-          project: issue.project,
-          children: issue.subIssues ?? []
+          ...(accepted.accepted ? {} : { commentsLoaded: false })
         })
-        hydrateActionItem((current) => {
-          if (current?.provider !== 'linear' || current.source.id !== issue.id) {
-            return current
+        if (isSaving()) {
+          return
+        }
+        const refreshed = (task: Extract<TaskItem, { provider: 'linear' }>) => {
+          if (!isSame(task.source) || isOlderRead(issue.updatedAt, task.updatedAt)) {
+            return task
           }
-          const currentChildren = current.source.subIssues ?? []
+          // The reload following a successful status edit can still see the old status.
+          const state =
+            afterEdit &&
+            (issue.state.name === actionItem.statusBeforeEdit ||
+              Date.parse(issue.updatedAt) <= Date.parse(actionItem.updatedAt))
+              ? actionItem.source.state
+              : issue.state
+          const children = task.source.subIssues ?? []
           const nextChildren = issue.subIssues ?? []
-          const alreadyHydrated =
-            current.source.project?.id === issue.project?.id &&
-            currentChildren.length === nextChildren.length &&
-            currentChildren.every((child, index) => child.id === nextChildren[index]?.id)
-          return alreadyHydrated
-            ? current
-            : (createLinearTask(issue) as Extract<TaskItem, { provider: 'linear' }>)
-        })
+          if (
+            task.title === issue.title &&
+            (!state.name || task.status === state.name) &&
+            task.updatedAt === issue.updatedAt &&
+            task.source.project?.id === issue.project?.id &&
+            children.length === nextChildren.length &&
+            children.every((child, index) => child.id === nextChildren[index]?.id)
+          ) {
+            return task
+          }
+          return createLinearTask({
+            ...issue,
+            workspaceId: workspaceId ?? task.source.workspaceId,
+            state: state.name ? state : task.source.state,
+            team: issue.team.id ? issue.team : task.source.team,
+            createdAt: issue.createdAt ?? task.source.createdAt
+          })
+        }
+        hydrateActionItem((current) =>
+          current?.provider === 'linear' ? refreshed(current) : current
+        )
+        setItems((rows) =>
+          updateRows(rows, (row) => (row.provider === 'linear' ? refreshed(row) : row))
+        )
       }
     }
 
-    void loadDetails()
+    void askableRead(loadDetails)
       .catch((err) => {
         if (!stale) {
           setDetailError(
@@ -324,6 +369,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         if (!stale) {
           setDetailLoading(false)
         }
+        // The answer that landed stands; an earlier ask answering after it is old.
+        stale = true
       })
 
     return () => {

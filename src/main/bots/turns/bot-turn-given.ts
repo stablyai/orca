@@ -19,12 +19,39 @@ import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from '../soul-memory/bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { readBotHomeFiles, type BotHomeFiles } from './bot-preamble'
+import type { CompactionPrompt } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { Held } from './bot-turn-context-types'
 import {
   botLaunchedTurnRules,
+  botRulesKey,
   type BotLaunchedRules,
   type BotTurnRules
 } from './bot-turn-rules-update'
+
+type PromptFiles = {
+  memory: string
+  soul: string
+  memoryText: string
+  /** `botRulesKey` of the rules beside the files. */
+  rules: string
+  memoryUpdated?: true
+  soulUpdated?: true
+}
+
+// A send can be taken before the opening commits or after compaction clears its receipts.
+export function noteBotPromptUpdates(
+  entry: BotTurnGiven,
+  { memory, soul }: Pick<BotTurnCarried, 'memory' | 'soul'>
+): void {
+  for (const files of [entry.pendingPrompt, entry.prompt?.files]) {
+    if (files && memory) {
+      files.memoryUpdated = true
+    }
+    if (files && soul) {
+      files.soulUpdated = true
+    }
+  }
+}
 
 /** Null: the agent's copy is unknown, so the next turn sends the file. */
 export type BotTurnGiven = BotTurnSkills & {
@@ -39,6 +66,10 @@ export type BotTurnGiven = BotTurnSkills & {
   lastHad: { soul: string | null; memory: string | null }
   /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
   launchedHomeKeys: { soul: string; memory: string }
+  /** Rendered at launch, confirmed on open, and used only after a matching live compaction. */
+  pendingPrompt: PromptFiles | null
+  prompt: { context: string; files: PromptFiles } | null
+  recovery: PromptFiles | null
   /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
@@ -46,7 +77,7 @@ export type BotTurnGiven = BotTurnSkills & {
   lists: BotListReceipt
   /** What recent sends gave, until one is known to have never run. */
   carried: readonly BotTurnCarried[]
-  /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
+  /** Persisted memo of the stops said (`botIdleItemsNote`); null: none yet. */
   idleItems: string | null
   /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
   personTurns: string | null
@@ -87,6 +118,14 @@ function parsedReadThrough(key: string | undefined): AgentJournalCursor | null {
   return epoch && Number.isSafeInteger(sequence) ? { epoch, sequence } : null
 }
 
+// Resumed prompts normally stay with the agent, except for a new agy session, or once Claude or Codex
+// compacts.
+function launchMemory(memory: string | null, agent: BotLaunchedRules['agent'], delivered: boolean) {
+  return delivered || agent === 'antigravity' || agent === 'claude' || agent === 'codex'
+    ? botMemoryKnown(null, memory)
+    : null
+}
+
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
  *  it when `resumed` (so a topic edited while it was stopped is told). */
 export function launchedBotTurnGiven(launch: {
@@ -118,13 +157,20 @@ export function launchedBotTurnGiven(launch: {
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
   const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
+  const rendered = launchMemory(files.memory, launch.orcaRules.agent, delivered)
   return {
     botId: launch.botId,
     folder: launch.folder,
     soul,
     memory,
+    pendingPrompt:
+      rendered === null
+        ? null
+        : { ...launchedHomeKeys, memoryText: rendered, rules: botRulesKey(launch.orcaRules) },
+    prompt: kept?.prompt ?? null,
+    recovery: kept?.recovery ?? null,
     memoryText: delivered
-      ? botMemoryKnown(null, files.memory)
+      ? rendered
       : memory !== null && kept?.memory === memory
         ? kept.memoryText
         : null,
@@ -160,13 +206,59 @@ export function launchedBotTurnGiven(launch: {
   }
 }
 
+export function openedBotPrompt(
+  entry: BotTurnGiven | undefined,
+  opened: CompactionPrompt | null
+): Partial<BotTurnGiven> {
+  if (!entry || !opened || entry.pendingPrompt === null) {
+    return { pendingPrompt: null, prompt: null, recovery: null }
+  }
+  const { context } = opened
+  const files = entry.pendingPrompt
+  if (opened.created) {
+    return {
+      ...entry.launchedHomeKeys,
+      memoryText: files.memoryText,
+      pendingPrompt: null,
+      prompt: { context, files },
+      recovery: null
+    }
+  }
+  const prior = entry.prompt
+  const matches =
+    prior?.context === context &&
+    (opened.source === 'opening' ||
+      (prior.files.soul === files.soul &&
+        prior.files.memory === files.memory &&
+        (entry.orcaRules.agent !== 'codex' || prior.files.rules === files.rules)))
+  // Claude and Codex bring back this launch's files; what turns told the chat before them is unknown.
+  const returned =
+    opened.source === 'opening-or-launch'
+      ? { context, files: { ...files, memoryUpdated: true as const, soulUpdated: true as const } }
+      : null
+  return {
+    pendingPrompt: null,
+    prompt: matches ? prior : returned,
+    recovery: matches ? entry.recovery : null
+  }
+}
+
 /** Forget what the agent holds of home files, recent chats and skill updates (compaction or
  *  rewind), keeping `lastHad` so the UI row names only files that actually changed. */
-export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
+export function clearedBotTurnFiles(
+  entry: BotTurnGiven,
+  liveContext?: string
+): Partial<BotTurnGiven> {
   return {
     soul: null,
     memory: null,
     memoryText: null,
+    recovery:
+      liveContext !== undefined &&
+      entry.pendingPrompt === null &&
+      entry.prompt?.context === liveContext
+        ? entry.prompt.files
+        : null,
     // An in-flight send can populate even a previously empty list after compaction.
     lists: unknownBotLists(),
     // Orca's rules are held apart from the files.
@@ -182,9 +274,19 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
   }
 }
 
-/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. */
-export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
-  return held === null && entry.orcaRules.recorded !== null ? clearedBotTurnFiles(entry) : {}
+/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. So can
+ *  a compaction, which leaves the chat in the `context` its prompt was confirmed for. */
+export function rewoundBotTurnFiles(
+  entry: BotTurnGiven,
+  held: Held,
+  context?: string
+): Partial<BotTurnGiven> {
+  const sameContext = context !== undefined && entry.prompt?.context === context
+  // `recorded` alone misses a rewind after a turn that broke off: planning that turn already nulled it.
+  const relied = entry.orcaRules.recorded !== null || entry.prompt !== null
+  return held === null && relied && !sameContext
+    ? { ...clearedBotTurnFiles(entry), prompt: null, pendingPrompt: null }
+    : {}
 }
 
 /** What a turn reads of the home: null for a file deleted from it, undefined when nothing says what the
@@ -221,10 +323,23 @@ export function botTurnHomeUpdate(
   const topics = files.memory === undefined ? entry.topics : topicsRead
   const soul = files.soul === undefined ? entry.soul : fingerprint(files.soul)
   const memory = files.memory === undefined ? entry.memory : fingerprint(files.memory)
+  const recovery = entry.memory === null ? entry.recovery : null
+  const known = recovery ? recovery.memoryText : entry.memoryText
+  const previousUpdate = recovery?.memoryUpdated
+  // A summary may keep an update and lose its retraction, even if the chat heard both.
   const memoryNow =
-    memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory ?? null) : null
+    memory !== entry.memory && (memory !== recovery?.memory || previousUpdate)
+      ? botMemoryUpdateText(
+          known,
+          files.memory ?? null,
+          entry.memory === null ? { previousUpdate } : undefined
+        )
+      : null
   const topicsNow = entry.topics && topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
-  const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
+  const soulNow =
+    soul !== entry.soul && (soul !== entry.recovery?.soul || entry.recovery?.soulUpdated)
+      ? botSoulUpdateText(files.soul, personTurn)
+      : null
   // The row names only a file that differs from what the chat last had, not a resume's resend.
   const hadSoul = entry.soul ?? entry.lastHad.soul
   const hadMemory = entry.memory ?? entry.lastHad.memory
@@ -261,12 +376,13 @@ export function botTurnHomeUpdate(
         : {})
     },
     given: () => ({
+      recovery: memory === null || soul === null ? entry.recovery : null,
       ...(files.soul === undefined ? {} : { soul }),
       ...(files.memory === undefined
         ? {}
         : {
             memory,
-            memoryText: botMemoryKnown(entry.memoryText, files.memory),
+            memoryText: memory === recovery?.memory ? known : botMemoryKnown(known, files.memory),
             memoryRecord,
             topics: topicsRead
           })

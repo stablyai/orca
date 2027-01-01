@@ -4,8 +4,8 @@ import {
   terminalProviderSessionIsGone
 } from './terminal-provider-gone-sessions'
 
-export type SnapshotCapability = { id: string; authoritative: boolean | null }
-export type SnapshotCapabilityResolver = (ids: string[]) => Promise<SnapshotCapability[]>
+type SnapshotCapability = { id: string; authoritative: boolean | null }
+type SnapshotCapabilityResolver = (ids: string[]) => Promise<SnapshotCapability[]>
 const authoritativeSnapshotByPtyId = new Map<string, boolean>()
 const unknownCapabilityRetryAtByPtyId = new Map<string, number>()
 const unknownCapabilityAttemptsByPtyId = new Map<string, number>()

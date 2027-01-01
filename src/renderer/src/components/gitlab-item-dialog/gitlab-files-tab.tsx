@@ -5,7 +5,7 @@ import { LoaderCircle, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TabsContent } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 
@@ -19,6 +19,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
   const t = useTranslate()
   const {
     details,
+    error,
     inlineCommentBody,
     inlineCommentFilePath,
     inlineCommentLine,
@@ -47,7 +48,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
         <div className="flex items-center justify-center py-12">
           <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
         </div>
-      ) : details?.files?.length ? (
+      ) : error && !details ? null : details?.files?.length ? (
         <>
           <div className="rounded-md border border-border/50 bg-muted/20 p-3">
             <div className="grid grid-cols-[minmax(0,1fr)_80px] gap-2">
@@ -108,7 +109,10 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
           </div>
           <div className="space-y-2">
             {details.files.map((file) => (
-              <div key={file.path} className="rounded-md border border-border/50 bg-muted/10">
+              <div
+                key={file.path}
+                className="rounded-md border border-border/50 bg-muted/10 [contain-intrinsic-size:auto_360px] [content-visibility:auto]"
+              >
                 <div className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-2">
                   <div className="min-w-0">
                     <div className="break-all font-mono text-xs text-foreground">{file.path}</div>
@@ -128,7 +132,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                   </div>
                 </div>
                 {file.diff ? (
-                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-4 text-foreground scrollbar-sleek">
+                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-4 text-foreground -outline-offset-1 scrollbar-sleek">
                     {file.diff}
                   </pre>
                 ) : (

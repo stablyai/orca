@@ -12,7 +12,7 @@ const NO_DAEMON_SKIP_ARGS: ReadonlySet<string> = new Set(CODEX_NO_DAEMON_SKIP_AR
 // A hung capability probe must not block pane creation indefinitely.
 const HELP_PROBE_TIMEOUT_MS = 5_000
 
-export type LocalCodexLaunch = {
+type LocalCodexLaunch = {
   command: string | undefined
   /** False for SSH and WSL spawns: their shell's codex function probes on that host. */
   executesOnThisHost: boolean

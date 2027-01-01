@@ -5,28 +5,25 @@ import { dirname, join } from 'node:path'
 import {
   ORCAD_VERSION,
   ORCAD_VERSION_FILENAME
-} from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
-import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
-import {
-  hasStrippedCaPolicy,
-  ORCA_OS_CA_POLICY_SET_ENV
-} from '../../../../shared/network/os-ca-policy'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { hasStrippedCaPolicy, ORCA_OS_CA_POLICY_SET_ENV } from '#shared/network/os-ca-policy'
 import {
   ORCAD_LOCAL_SERVE_SELECTION_ENTRY,
   ORCAD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS,
   SERVE_RUNTIME_ENV,
   parseServeRuntimeSelection,
   type ServeRuntimeSelection
-} from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
-import { findBundledWebClientRoot } from '../../../../shared/web-client/bundled-web-client-root'
+} from '#shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
+import { findBundledWebClientRoot } from '#shared/web-client/bundled-web-client-root'
 import { findAppSpeechRecognizerDir } from '../../app-launch/serve-speech-recognizer'
 import { appLaunchEnv } from '../../orca-app-executable'
 import { getMacAppBundlePath } from '../updates/mac-app-update-bundle'
 import { resolveAppImageBuildWatch } from '../updates/serve-appimage-update'
-import { appImageEphemeralRootOf } from '../../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { appImageEphemeralRootOf } from '#shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import { waitForRecipeJson } from './serve-recipe-json'
 import { refuseIfProfileServed } from './serve-electron-preflight'
 import { superviseForegroundServe } from '../updates/serve-update-supervisor'
@@ -35,16 +32,16 @@ import { redactingSpawn, shouldRedactSupervisedStdout } from './serve-pairing-re
 import {
   orcadServeArgs,
   type ServeOrcaAppArgs
-} from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import { ORCA_SERVE_APPIMAGE_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
-import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
+} from '#shared/remote-runtime/serve-supervisor/orcad-serve-argv'
+import { ORCA_SERVE_APPIMAGE_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { SPEECH_RECOGNIZER_DIR_ENV } from '#shared/speech/native-recognizer/speech-recognizer-package'
 import {
   ORCA_SERVE_CANDIDATE_TXN_ENV,
   ORCA_SERVE_SUPERVISOR_IPC_ENV,
   ORCAD_SUPERVISOR_IPC_VERSION
-} from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { ORCA_SERVE_SUPERVISED_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { ORCA_SERVE_SUPERVISED_ENV } from '#shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A first run may download and verify the pinned Node; bound it well past that. */
 const SELECTION_TIMEOUT_MS = 10 * 60_000
@@ -237,10 +234,8 @@ export async function serveSelectedOrcadRuntime(options: {
         options.args.recipeJson !== true && getMacAppBundlePath(options.executable) !== null
     }))
   if (selection.kind === 'orcad') {
-    // Exit 3 waits for the profile owner; orcad’s exit 78 would count against the crash brake.
-    const refusal = options.args.supervise
-      ? await refuseIfProfileServed(options.args, options.userDataPath)
-      : null
+    // Refuse before spawning; orcad’s own exit 3 has no --json envelope.
+    const refusal = await refuseIfProfileServed(options.args, options.userDataPath)
     if (refusal !== null) {
       return refusal
     }

@@ -11,12 +11,12 @@ export type RichMarkdownVisibleTextSegment = {
   visibleTo: number
 }
 
-export type RichMarkdownVisibleTextMap = {
+type RichMarkdownVisibleTextMap = {
   text: string
   segments: RichMarkdownVisibleTextSegment[]
 }
 
-type VisibleTextOptions = { paragraphSoftBreaksAsSpaces?: boolean }
+type VisibleTextOptions = { paragraphWhitespace?: 'collapse' | 'soft-breaks' }
 
 export function createRichMarkdownVisibleTextMap(
   doc: RichMarkdownVisibleTextContainer,
@@ -68,8 +68,17 @@ export function forEachRichMarkdownVisibleTextSegment(
   visit: (segment: Omit<RichMarkdownVisibleTextSegment, 'visibleFrom' | 'visibleTo'>) => boolean,
   options?: VisibleTextOptions
 ): void {
+  const paragraphWhitespace = options?.paragraphWhitespace
+  let paragraphText: { from: number; to: number; parts: string[] } | undefined
   let stopped = false
   let sawVisibleBlock = false
+  const flushParagraphText = () => {
+    if (paragraphText) {
+      const { from: paragraphFrom, parts } = paragraphText
+      paragraphText = undefined
+      stopped = !visitCollapsedWhitespace(parts.join(''), paragraphFrom, true, visit)
+    }
+  }
   const inspect = (
     node: ProseMirrorNode,
     pos: number,
@@ -78,6 +87,17 @@ export function forEachRichMarkdownVisibleTextSegment(
   ) => {
     if (stopped) {
       return false
+    }
+    const normalizesWhitespace =
+      paragraphWhitespace !== undefined &&
+      node.isText &&
+      parent?.type.name === 'paragraph' &&
+      !node.marks.some((mark) => mark.type.name === 'code')
+    if (paragraphText && (!normalizesWhitespace || paragraphText.to !== pos)) {
+      flushParagraphText()
+      if (stopped) {
+        return false
+      }
     }
     const startsVisibleBlock = isRichMarkdownVisibleBlockStart(node)
     if (startsVisibleBlock) {
@@ -106,15 +126,18 @@ export function forEachRichMarkdownVisibleTextSegment(
       visible = source.slice(startOffset, endOffset)
       segmentFrom = pos + startOffset
       segmentTo = pos + endOffset
-      // Paragraphs are white-space: normal; each soft-break run shows as one space over its full source range.
-      if (
-        options?.paragraphSoftBreaksAsSpaces &&
-        parent?.type.name === 'paragraph' &&
-        visible.includes('\n') &&
-        !node.marks.some((mark) => mark.type.name === 'code')
-      ) {
-        stopped = !visitCollapsedSoftBreaks(visible, segmentFrom, visit)
-        return !stopped
+      if (normalizesWhitespace) {
+        if (paragraphWhitespace === 'collapse') {
+          // A visible space can span adjacent text nodes with different marks.
+          paragraphText ??= { from: segmentFrom, to: segmentTo, parts: [] }
+          paragraphText.to = segmentTo
+          paragraphText.parts.push(visible)
+          return true
+        }
+        if (visible.includes('\n')) {
+          stopped = !visitCollapsedWhitespace(visible, segmentFrom, false, visit)
+          return !stopped
+        }
       }
     } else if (node.isLeaf) {
       visible = getRichMarkdownLeafVisibleText(node, pos, parent, index)
@@ -134,24 +157,25 @@ export function forEachRichMarkdownVisibleTextSegment(
     return !stopped
   }
   doc.nodesBetween(from, to, inspect)
+  if (!stopped) {
+    flushParagraphText()
+  }
 }
 
-function visitCollapsedSoftBreaks(
+function visitCollapsedWhitespace(
   text: string,
   from: number,
+  collapseHorizontalWhitespace: boolean,
   visit: (segment: Omit<RichMarkdownVisibleTextSegment, 'visibleFrom' | 'visibleTo'>) => boolean
 ): boolean {
+  // Consume horizontal runs even in soft-break mode to avoid retrying each start of a long run.
+  const runs = collapseHorizontalWhitespace ? /[ \t\n]{2,}|[\t\n]/g : /[ \t]*\n[ \t]*|[ \t]+/g
   let offset = 0
-  // Linear scan: a /[ \t]*\n[ \t]*/g regex retries every start in a long blank run (quadratic).
-  for (let newline = text.indexOf('\n'); newline !== -1; newline = text.indexOf('\n', offset)) {
-    let runFrom = newline
-    while (runFrom > offset && isSoftBreakBlank(text.charCodeAt(runFrom - 1))) {
-      runFrom--
+  for (const { 0: whitespace, index: runFrom } of text.matchAll(runs)) {
+    if (!collapseHorizontalWhitespace && !whitespace.includes('\n')) {
+      continue
     }
-    let runTo = newline + 1
-    while (runTo < text.length && isSoftBreakBlank(text.charCodeAt(runTo))) {
-      runTo++
-    }
+    const runTo = runFrom + whitespace.length
     if (
       runFrom > offset &&
       !visit({
@@ -172,10 +196,6 @@ function visitCollapsedSoftBreaks(
     offset >= text.length ||
     visit({ kind: 'text', text: text.slice(offset), from: from + offset, to: from + text.length })
   )
-}
-
-function isSoftBreakBlank(charCode: number): boolean {
-  return charCode === 0x20 || charCode === 0x09
 }
 
 export function getRichMarkdownLeafVisibleText(

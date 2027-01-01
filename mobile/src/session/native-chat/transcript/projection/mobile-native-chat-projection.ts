@@ -1,15 +1,15 @@
-import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatToolFoldKind,
   type NativeChatToolFoldKind
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
-import { withoutRecordedCodexScripts } from '../../../../../../src/shared/native-chat/tools/native-chat-codex-script-rows'
-import { foldSubagentItems } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
+} from '#shared/native-chat/tools/native-chat-tool-fold'
+import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
+import { foldSubagentItems } from '#shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import {
   nativeChatImageTranscriptUnits,
   normalizeImageTranscriptUnit
-} from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+} from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import {
   finishMobileNativeChatMessages,
   foldMobileNativeChatMessages
@@ -22,7 +22,7 @@ import { projectMobileNativeChatTail } from './mobile-native-chat-projection-tai
 import {
   buildNativeChatFoldUnits,
   type NativeChatFoldUnit as Unit
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-fold-units'
+} from '#shared/native-chat/transcript/folding/native-chat-fold-units'
 
 type ImageUnit = { sources: readonly NativeChatMessage[]; rows: NativeChatMessage[] }
 export type MobileNativeChatProjection = {

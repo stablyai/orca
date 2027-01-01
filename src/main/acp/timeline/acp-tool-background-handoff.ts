@@ -20,7 +20,7 @@ export { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS }
 
 export type AcpToolBackgroundOptions = {
   executeOnly?: boolean
-  include?: (call: { name: string }) => boolean
+  include?: (call: { name: string; execute?: boolean }) => boolean
   /** Calls it refuses close without a task. */
   detaches?: (call: { name: string }) => boolean
   liveInTurn?: boolean
@@ -38,6 +38,11 @@ export class AcpToolBackgroundHandoff {
   private readonly settled = new BoundedMap<string, SettledBackgroundedCall>({ maxEntries: 128 })
   private readonly aliases = new AcpBackgroundTaskAliases()
   private readonly agentKills = new PendingAgentTaskKills()
+  private awaitingCommandReport = false
+  private awaitingScheduleReport = false
+  private readonly reports = new Set<string>()
+
+  reportCallIds = (): string[] => [...this.reports]
 
   /** Record the background task that continues a call closed as launched. */
   handoff(
@@ -87,6 +92,8 @@ export class AcpToolBackgroundHandoff {
         ? { state: 'running', turn: options.turn, liveInTurn: true }
         : {
             state: 'running',
+            name: body.name,
+            command: !!command,
             liveInTurn: false,
             holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
           }
@@ -96,7 +103,7 @@ export class AcpToolBackgroundHandoff {
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
   restate(
-    task: { taskId: string; parentToolUseId?: string },
+    task: { taskId: string; parentToolUseId?: string; kind?: string; label?: string },
     liveInTurn = false,
     at = Date.now()
   ): void {
@@ -111,6 +118,8 @@ export class AcpToolBackgroundHandoff {
           ? { state: 'running', liveInTurn: true }
           : {
               state: 'running',
+              name: task.label,
+              command: task.kind === 'command',
               liveInTurn: false,
               holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
             }
@@ -130,6 +139,32 @@ export class AcpToolBackgroundHandoff {
   /** Calls left unverifiable by a non-cancel turn failure hold idle eviction for a bounded window. */
   hasUnverified(now = Date.now()): boolean {
     return this.pruneExpiredUnverified(now)
+  }
+
+  usageLimitWork(
+    now: number,
+    hold: AcpDialect['canOutliveFailedTurn'],
+    scheduleHoldUntil?: number
+  ) {
+    const withinScheduleHold = now < (scheduleHoldUntil ?? Infinity)
+    let command = this.awaitingCommandReport
+    let schedule = withinScheduleHold && this.awaitingScheduleReport
+    for (const entry of this.active.values()) {
+      if (entry.state === 'unverifiable' && now >= entry.holdUntil) {
+        continue
+      }
+      if (
+        entry.liveInTurn ||
+        (entry.state === 'running' ? entry.command : entry.update.fallbackKind === 'command')
+      ) {
+        command = true
+        continue
+      }
+      if (withinScheduleHold && holdsSchedule(entry, hold)) {
+        schedule = true
+      }
+    }
+    return command || schedule ? { command, schedule } : undefined
   }
 
   private settleTask(taskId: string, update: AcpBackgroundTaskUpdate, liveInTurn: boolean): void {
@@ -176,7 +211,12 @@ export class AcpToolBackgroundHandoff {
 
   noteAgentKill = (): void => this.agentKills.note()
 
-  endTurn = (): void => this.agentKills.reset()
+  endTurn(): void {
+    this.agentKills.reset()
+    this.awaitingCommandReport = false
+    this.awaitingScheduleReport = false
+    this.reports.clear()
+  }
 
   /** A backgrounded call's later updates report its task instead of the closed call. */
   update(
@@ -194,6 +234,7 @@ export class AcpToolBackgroundHandoff {
     if (!held && !latched) {
       return undefined
     }
+    const running = held?.state === 'running'
     const normalized = dialect.normalizeToolUpdate?.(raw) ?? raw
     const rawRunning = dialect.toolReceiptRunning?.(normalized)
     const rawRunningId = rawRunning ? rawRunning.taskId : false
@@ -205,17 +246,20 @@ export class AcpToolBackgroundHandoff {
         ? rawRunningId
         : false
     const runningPid = runningId && rawRunning ? rawRunning.pid : undefined
+    if (normalized.status === 'in_progress') {
+      this.noteReport(held ?? latched, dialect, normalized.toolCallId, 'working')
+    }
     if ((normalized.status !== 'completed' && normalized.status !== 'failed') || runningId) {
       if (latched && runningId) {
         return latched.update
       }
       if (runningId) {
         this.aliases.link(runningId, normalized.toolCallId)
-        if (held?.state === 'running' && !held.liveInTurn) {
+        if (running && !held.liveInTurn) {
           const { holdUntil: _expired, ...rest } = held
           this.active.set(normalized.toolCallId, { ...rest, liveInTurn: true })
         }
-      } else if (held?.state === 'running' && !held.liveInTurn) {
+      } else if (running && !held.liveInTurn) {
         held.holdUntil = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       }
       if (held?.state === 'unverifiable') {
@@ -241,12 +285,61 @@ export class AcpToolBackgroundHandoff {
         ...(runningPid === undefined ? {} : { pid: runningPid })
       }
     }
-    const settled = settledBackgroundTaskUpdate(normalized, at, readOutput, (exitCode, output) =>
-      this.agentKills.take(dialect.agentTaskKill?.isTermination(normalized, exitCode, output))
-    )
+    let terminated = false
+    const settled = settledBackgroundTaskUpdate(normalized, at, readOutput, (exitCode, output) => {
+      terminated = dialect.agentTaskKill?.isTermination(normalized, exitCode, output) === true
+      return this.agentKills.take(terminated)
+    })
+    if (held) {
+      this.holdReport(held, dialect, settled.state, terminated)
+    }
+    this.noteReport(held ?? latched, dialect, normalized.toolCallId, settled.state, terminated)
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
-    this.settleTask(normalized.toolCallId, settled, held?.state === 'running' && held.liveInTurn)
+    this.settleTask(normalized.toolCallId, settled, running && held.liveInTurn)
     return settled
+  }
+
+  // Only active work can hold a switch. Late reports still need their origin.
+  private holdReport(
+    held: ActiveBackgroundedCall,
+    dialect: AcpDialect,
+    state: AcpBackgroundTaskUpdate['state'],
+    terminated: boolean
+  ) {
+    const command =
+      held.state === 'running'
+        ? held.command
+        : held.liveInTurn || held.update.fallbackKind === 'command'
+    if (command) {
+      this.awaitingCommandReport ||= !terminated
+    } else if (state === 'done' && holdsSchedule(held, dialect.canOutliveFailedTurn)) {
+      this.awaitingScheduleReport = true
+    }
+  }
+
+  private noteReport(
+    held: ActiveBackgroundedCall | SettledBackgroundedCall | undefined,
+    dialect: AcpDialect,
+    id: string,
+    state: AcpBackgroundTaskUpdate['state'],
+    terminated = false
+  ) {
+    if (!held || !dialect.inTurnBackgroundExecute) {
+      return
+    }
+    const command =
+      held.liveInTurn ||
+      (held.state === 'running' ? held.command : held.update.fallbackKind === 'command')
+    const name = held.state === 'running' ? held.name : held.update.fallbackLabel
+    if (
+      command
+        ? state !== 'working' && !terminated
+        : (state === 'done' || state === 'working') &&
+          name &&
+          dialect.canOutliveFailedTurn?.({ name })
+    ) {
+      this.reports.add(id)
+    }
   }
 
   /** Settle in-turn background tasks that did not report before an abnormal or cancelled turn end. */
@@ -301,6 +394,7 @@ export class AcpToolBackgroundHandoff {
       }
       this.active.set(taskId, {
         state: 'running',
+        command: true,
         liveInTurn: false,
         holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
@@ -313,6 +407,11 @@ export class AcpToolBackgroundHandoff {
     this.active.clear()
     this.settled.clear()
     this.aliases.clear()
-    this.agentKills.reset()
+    this.endTurn()
   }
+}
+
+function holdsSchedule(entry: ActiveBackgroundedCall, hold: AcpDialect['canOutliveFailedTurn']) {
+  const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
+  return name && hold?.({ name })
 }

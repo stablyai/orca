@@ -94,6 +94,34 @@ export const noChat = noticeWith([])
 export const oneChat = noticeWith(chats.slice(0, 1))
 export const severalChats = noticeWith(chats)
 
+const noticeOf = (shown: Partial<WslMoveOrchestratorRecord>) =>
+  defineFixture({
+    width: 440,
+    render: () => <Stage />,
+    interact: async (frame) => {
+      await showNotice(frame, () => showWslAutoMoveNotices([{ ...record, ...shown }]))
+    }
+  })
+
+export const movedInParts = noticeOf({
+  state: { kind: 'done', migrationId: 'm1', nextCheckAt: 1 },
+  notice: { kind: 'moved', migrationId: 'm1', later: 3 }
+})
+
+export const movedInPartsByUser = noticeOf({
+  state: { kind: 'done', migrationId: 'm1', nextCheckAt: 1 },
+  notice: { kind: 'moved', migrationId: 'm1', later: 3, byUser: true }
+})
+
+/** After Orca's own move, and after the user's own, which has no other notice. */
+export const unlistedWorkspaces = noticeOf({
+  unlistedWorkspaces: { names: ['checkout-fix', 'search-index', 'refunds', 'dark-mode'] }
+})
+export const unlistedWorkspaceOnly = noticeOf({
+  notice: undefined,
+  unlistedWorkspaces: { names: ['checkout-fix'] }
+})
+
 /** The window's order after the move's reload: the notice first, the chats after it. */
 export const chatsLoadedAfterNotice = defineFixture({
   width: 440,

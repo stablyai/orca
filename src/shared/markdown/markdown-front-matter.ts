@@ -21,6 +21,14 @@ export function extractFrontMatter(content: string): FrontMatter | null {
   return { raw, body }
 }
 
+/** Two body delimiters around ordinary text must not reopen as read-only metadata. */
+export function keepDelimitersInBody(body: string): string {
+  if (!extractFrontMatter(body)) {
+    return body
+  }
+  return body.startsWith('---') ? `***${body.slice(3)}` : `&#43;${body.slice(1)}`
+}
+
 export function prependFrontMatter(raw: string, body: string): string {
   // Preserve raw block spacing; separate a body only when the delimiter lacks a newline, so saves never add one at EOF.
   const normalizedRaw =
