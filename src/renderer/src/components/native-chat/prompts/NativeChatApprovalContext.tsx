@@ -31,6 +31,7 @@ export function NativeChatApprovalContext({
   approval,
   change,
   countdown,
+  reasonText,
   neededPath,
   newerSubject,
   quiet,
@@ -45,6 +46,7 @@ export function NativeChatApprovalContext({
   /** The change its request previews. */
   change: Change | null
   countdown: string | undefined
+  reasonText?: string | null
   neededPath: string | null
   /** The subject comes from a newer Orca, so only the card's cancel answers it. */
   newerSubject: boolean
@@ -103,12 +105,12 @@ export function NativeChatApprovalContext({
         </p>
       ) : null}
       {children}
-      {approval.decisionReason ? (
+      {reasonText || approval.decisionReason ? (
         <p className={cn('whitespace-pre-wrap break-words', roomy && 'text-xs')}>
           <span className={cn('font-medium', quiet ? 'text-chat-foreground' : 'text-foreground')}>
             {t('components.native-chat.approval.reason', 'Reason')}:{' '}
           </span>
-          {approval.decisionReason}
+          {reasonText ?? approval.decisionReason}
         </p>
       ) : null}
       {newerSubject ? (
