@@ -1,5 +1,5 @@
-import type { AgentSessionQueuedMessage } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { queuedMessageIsWaitingAgentMail } from '#shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 
 /** The drain's look at a queue: 'withheld' once a publication left mail out, 'missed' once it must be shown. */
 const looks = new WeakMap<object, 'pending' | 'withheld' | 'missed'>()
