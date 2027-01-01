@@ -9,6 +9,7 @@ import { notePaneStartedOnServer } from '../creation/pane-started-on-server'
 import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   forgetWebSessionTerminalPlacement,
+  hasWebSessionTerminalUserMovedSince,
   webTerminalPlacementParentTabId
 } from './web-session-terminal-placement'
 import {
@@ -187,13 +188,24 @@ export async function settleWebRuntimeTerminalPlacement(
     afterTabId?: string
     activate: boolean
     selection?: TerminalCreateSelection
+    createMoveSeq?: number
   }
 ): Promise<void> {
   const unifiedTabId = toWebTerminalSurfaceTabId(hostTabId)
   resolveTerminalCreateBatchToken(placement.selection, unifiedTabId)
+  const userMoved = (): boolean =>
+    placement.createMoveSeq !== undefined &&
+    hasWebSessionTerminalUserMovedSince({
+      worktreeId,
+      hostTabId,
+      sinceSeq: placement.createMoveSeq
+    })
   try {
+    if (userMoved()) {
+      return
+    }
     const tab = await waitForMirroredTerminalTab(worktreeId, unifiedTabId)
-    if (!tab) {
+    if (!tab || userMoved()) {
       return
     }
     const frameDrawn = isServerFrameDrawnWorkspace(environmentId, worktreeId)
