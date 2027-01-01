@@ -2937,6 +2937,7 @@
     "settings.mcpServers.fileAgent.line",
     "settings.mcpServers.fileAgent.terminalsWait",
     "settings.mcpServers.fileAgent.title",
+    "settings.mcpServers.retry",
     "settings.mcpServers.signInAgain",
     "settings.mcpServers.status.commandFailed",
     "settings.mcpServers.status.needsSignIn",
