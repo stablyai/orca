@@ -19,6 +19,7 @@ import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard
 import '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { tabAccessibleName, useActiveTabPrefix } from '../strip/active-tab-accessibility'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
@@ -136,12 +137,24 @@ export default function BrowserTab({
     setMenuOpen,
     retirePendingActivation
   )
+  const prefix = useActiveTabPrefix(isActive, 'browser')
   const slotProps = useTabStripSlotProps(tab.id, isActive)
 
   const tabRoot = (
     <div
       ref={setNodeRef}
       data-tab-id={tab.id}
+      aria-current={prefix ? true : undefined}
+      aria-label={
+        prefix
+          ? tabAccessibleName(
+              prefix,
+              tabLabel,
+              agentDriving && agentDrivingLabel,
+              hasPendingPrompt && pendingPromptLabel
+            )
+          : undefined
+      }
       data-active={isActive ? 'true' : 'false'}
       data-closes-on-middle-click={!isPinned}
       data-pinned={isPinned ? 'true' : 'false'}

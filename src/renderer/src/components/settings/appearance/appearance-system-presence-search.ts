@@ -27,7 +27,7 @@ const getSystemTrayEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry
   }
 ])
 
-const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+const getMacInterfaceCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('settings.appearance.menuBarIcon.026624e2ec', 'Show menu bar icon'),
     description: translate(
@@ -42,11 +42,23 @@ const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntr
       ['settings.appearance.menuBarIcon.keyword.activity', 'activity', { englishOnly: true }],
       ['auto.components.settings.appearance.search.tray.background', 'background']
     ])
+  },
+  {
+    title: translate('settings.appearance.tabContext.title', 'Enhanced tab accessibility'),
+    description: translate(
+      'settings.appearance.tabContext.description',
+      'Include the project, workspace, branch and agent in the active tab’s name for screen readers and other accessibility tools.'
+    ),
+    settingsSearchTargetId: 'mac-tab-accessibility-context',
+    keywords: searchKeywords([
+      ['settings.appearance.tabContext.voiceOver', 'VoiceOver', { englishOnly: true }],
+      ['settings.appearance.tabContext.dictation', 'dictation']
+    ])
   }
 ])
 
 type SystemPresenceSearchOptions = {
-  showMenuBarIcon?: boolean
+  showMacInterface?: boolean
   showSystemTray?: boolean
 }
 
@@ -60,10 +72,10 @@ export function getSystemTrayEntries(
   return show ? getSystemTrayEntryCatalog() : []
 }
 
-export function getMenuBarIconEntries(
+export function getMacInterfaceEntries(
   options: SystemPresenceSearchOptions = {}
 ): SettingsSearchEntry[] {
   const show =
-    options.showMenuBarIcon ?? (getRendererAppPlatform() === 'darwin' && !isWebClientLocation())
-  return show ? getMenuBarIconEntryCatalog() : []
+    options.showMacInterface ?? (getRendererAppPlatform() === 'darwin' && !isWebClientLocation())
+  return show ? getMacInterfaceCatalog() : []
 }

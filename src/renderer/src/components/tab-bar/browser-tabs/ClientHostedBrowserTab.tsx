@@ -10,6 +10,7 @@ import {
 } from './client-hosted-browser-row-label'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { useActiveTabPrefix } from '../strip/active-tab-accessibility'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 
 /** Paired-client pages have no unified tab: expose presence and close without persisted ordering, pinning or drag actions. */
@@ -25,6 +26,7 @@ export default function ClientHostedBrowserTab({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const prefix = useActiveTabPrefix(isActive, 'browser')
   const slotProps = useTabStripSlotProps(row.browserPageId, isActive)
   const loading = row.loading && !row.hostAbsent
   const PageIcon = loading ? Loader2 : Laptop
@@ -43,6 +45,7 @@ export default function ClientHostedBrowserTab({
       >
         <div
           data-closes-on-middle-click
+          aria-current={prefix ? true : undefined}
           data-client-hosted-browser-row-id={row.browserPageId}
           className={`w-full group relative flex h-pill cursor-pointer select-none items-center px-2 text-xs ${getTabRootStateClasses(isActive)}`}
           onPointerDown={(event) => {
@@ -64,6 +67,7 @@ export default function ClientHostedBrowserTab({
             }
           }}
         >
+          {prefix && <span className="sr-only">{prefix}, </span>}
           <PageIcon
             className={`mr-1 size-3 shrink-0 ${loading ? 'motion-safe:animate-spin' : ''} ${row.hostAbsent ? 'text-muted-foreground' : 'text-blue-500'}`}
             aria-hidden

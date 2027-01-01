@@ -7,6 +7,7 @@ import type { TabBarItem } from './model/tab-bar-item-model'
 import { useTabBarRuntimeModel } from './model/use-tab-bar-runtime-model'
 import { useTabBarCreateMenuShell } from './create-menu/use-tab-bar-create-menu-shell'
 import { useTabBarItemProjection } from './model/use-tab-bar-item-projection'
+import { ActiveTabWorkspace, useActiveTabWorkspace } from './strip/active-tab-accessibility'
 import { TabStripTooltipProvider } from './strip/TabStripTooltipProvider'
 import { renderTabBarSurface } from './strip/tab-bar-surface'
 import { useTabBarItemActions } from './model/use-tab-bar-item-actions'
@@ -204,7 +205,12 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     },
     t
   )
-  return <TabStripTooltipProvider>{surface}</TabStripTooltipProvider>
+  const workspace = useActiveTabWorkspace(worktreeId, runtime.resolvedGroupId)
+  return (
+    <ActiveTabWorkspace value={workspace}>
+      <TabStripTooltipProvider>{surface}</TabStripTooltipProvider>
+    </ActiveTabWorkspace>
+  )
 }
 
 export default React.memo(TabBarInner)

@@ -8,7 +8,7 @@ import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosu
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getTitlebarEntries } from './appearance-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
+import { getMacInterfaceEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 
 export function AppearanceInterfaceAdvancedSettings({
   settings,
@@ -26,12 +26,13 @@ export function AppearanceInterfaceAdvancedSettings({
   const titlebarEntry = getTitlebarEntries()[0]
   const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
   const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
-  const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
+  const macEntries = getMacInterfaceEntries({ showMacInterface: isDesktopMac })
+  const [menuBarIconEntry, tabContext] = macEntries
   const advancedEntries = [
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...macEntries
   ]
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   if (isSearching && !matchesSettingsSearch(searchQuery, advancedEntries)) {
@@ -39,7 +40,9 @@ export function AppearanceInterfaceAdvancedSettings({
   }
 
   return (
-    <SettingsGroupDisclosure>
+    <SettingsGroupDisclosure
+      forceOpen={isSearching && !!tabContext && matchesSettingsSearch(searchQuery, tabContext)}
+    >
       <SearchableSetting
         title={t('auto.components.settings.AppearancePane.8063dd3b6b', 'App name in title bar')}
         description={titlebarEntry?.description}
@@ -100,6 +103,18 @@ export function AppearanceInterfaceAdvancedSettings({
             )}
             checked={settings.showMenuBarIcon !== false}
             onChange={() => updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })}
+          />
+        </SearchableSetting>
+      ) : null}
+      {tabContext ? (
+        <SearchableSetting {...tabContext} id={tabContext.settingsSearchTargetId}>
+          <SettingsSwitchRow
+            label={tabContext.title}
+            description={tabContext.description}
+            checked={settings.macTabAccessibilityContext === true}
+            onChange={() =>
+              updateSettings({ macTabAccessibilityContext: !settings.macTabAccessibilityContext })
+            }
           />
         </SearchableSetting>
       ) : null}

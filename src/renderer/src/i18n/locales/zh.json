@@ -432,6 +432,13 @@
         "copilotToggleDescription": "Copilot CLI 账户剩余的 AI 额度。",
         "mistralVibeToggleDescription": "来自 Vibe CLI 的每月预算。"
       },
+      "tabContext": {
+        "title": "标签页无障碍增强",
+        "description": "在当前标签页的无障碍名称中加入项目、工作区、分支和智能体，方便屏幕阅读器和其他辅助工具识别。",
+        "dictation": "听写",
+        "active": "当前标签页",
+        "voiceOver": "VoiceOver"
+      },
       "menuBarIcon": {
         "description": "从 macOS 菜单栏访问 Orca 并查看活动。",
         "keyword": {
