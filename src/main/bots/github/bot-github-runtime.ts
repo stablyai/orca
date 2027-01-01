@@ -244,7 +244,17 @@ class BotGitHub {
 
   /** No I/O: whether any bot's account changed since the chat's agent started. */
   mayHaveOtherAccount(sessionId: string): boolean {
-    return this.mayUseConnected() && startedAccount(sessionId)?.revision !== this.accounts.revision
+    const { account = null, revision } = startedAccount(sessionId) ?? {}
+    return account !== null && this.mayUseConnected() && revision !== this.accounts.revision
+  }
+
+  /** For a start without an account; while this is clearly off, any account counts later as a change. */
+  noteStartWithoutAccount(sessionId: string): void {
+    noteStartedAccount(
+      sessionId,
+      NO_ACCOUNT,
+      this.mayUseConnected() ? this.accounts.revision : undefined
+    )
   }
 
   /** Whether the chat's next start would name another account than its agent was started with. */
@@ -252,16 +262,14 @@ class BotGitHub {
     sessionId: string,
     botOfChat: () => Promise<Pick<Bot, 'id'> | null>
   ): Promise<boolean> {
-    if (!this.mayHaveOtherAccount(sessionId)) {
+    const account = startedAccount(sessionId)?.account
+    if (!account || !this.mayHaveOtherAccount(sessionId)) {
       return false
     }
     const { revision } = this.accounts
-    const { account } = startedAccount(sessionId) ?? { account: NO_ACCOUNT }
-    if (account !== null) {
-      const bot = await botOfChat()
-      if (accountNamed(bot ? await this.connectedTo(bot) : undefined) !== account) {
-        return true
-      }
+    const bot = await botOfChat()
+    if (accountNamed(bot ? await this.connectedTo(bot) : undefined) !== account) {
+      return true
     }
     noteStartedAccount(sessionId, account, revision)
     return false

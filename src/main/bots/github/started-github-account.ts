@@ -1,5 +1,6 @@
 // Which GitHub account each chat's agent was started with. Its environment says so, and the daemon
 // that keeps it from one run of Orca to the next hands the same back.
+import { MAX_KEEP_NAME_CHARS } from '../../daemon/provider-relay/provider-relay-keep-spec'
 import { BoundedMap } from '#shared/collections/bounded-map'
 
 /** The GitHub id of the account; only where the chat's bot has one. */
@@ -30,7 +31,9 @@ export function withAccountNote<K extends { note?: string }>(
   env: Readonly<Record<string, string | undefined>>
 ): K | undefined {
   const account = env[BOT_GITHUB_ACCOUNT_ENV]
-  return keep && account ? { ...keep, note: `gh=${account} ${keep.note ?? ''}` } : keep
+  const note = `gh=${account} ${keep?.note ?? ''}`
+  // The daemon drops a longer one whole.
+  return keep && account && note.length <= MAX_KEEP_NAME_CHARS ? { ...keep, note } : keep
 }
 
 /** A kept agent runs on with what it was started with, whatever this launch of its chat would give it.

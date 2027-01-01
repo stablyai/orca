@@ -4,11 +4,7 @@ import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structu
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
 import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
-import {
-  NO_ACCOUNT,
-  noteChatStart,
-  noteStartedAccount
-} from '../../../bots/github/started-github-account'
+import { noteChatStart, noteStartedAccount } from '../../../bots/github/started-github-account'
 import { gitHubIsHandledOutside } from '../../../bots/github/bot-github-sign-in'
 import { sharesToolProcess } from '../../../agent-acp/acp-launch-registry'
 import { chatStartsWithoutGitHub } from '../../orchestration/workers/launch/worker-without-github-mark'
@@ -85,8 +81,9 @@ export function botChatHostDeps(
         return {}
       }
       if (!(await gitHub.mayChangeChats())) {
-        const isApart = !sharesToolProcess(record.provider) && !gitHubIsHandledOutside(env)
-        noteStartedAccount(record.sessionId, isApart ? NO_ACCOUNT : null)
+        if (!sharesToolProcess(record.provider) && !gitHubIsHandledOutside(env)) {
+          gitHub.noteStartWithoutAccount(record.sessionId)
+        }
         return {}
       }
       const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')

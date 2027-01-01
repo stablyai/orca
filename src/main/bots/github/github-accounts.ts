@@ -89,7 +89,9 @@ export class GitHubAccounts {
   }
 
   private note(botId: string, account: Account | undefined): void {
-    if (this.known.get(botId)?.userId !== account?.userId) {
+    const before = this.known.get(botId)
+    // Null is one that couldn't be read, which isn't none.
+    if (before === null || before?.userId !== account?.userId) {
       this.revision++
     }
     if (account) {
