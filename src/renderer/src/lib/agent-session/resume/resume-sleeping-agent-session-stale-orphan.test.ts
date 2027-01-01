@@ -317,6 +317,32 @@ describe('restoring a workspace with a deleted copy', () => {
       launchConfig
     })
   })
+  it.each(['codex', 'antigravity'] as const)(
+    'refuses a deleted %s copy before the first conversation on account restart',
+    (agent) => {
+      seed()
+      const tabId = 'deleted-fresh-tab'
+      const worktreeId = 'wt-1'
+      const agentCopy = `${agent}.gone`
+      useAppStore.setState({
+        tabsByWorktree: {
+          [worktreeId]: [
+            { ...terminalTab(tabId, worktreeId), launchAgent: agent, launchAgentCopy: agentCopy }
+          ]
+        }
+      })
+      useAppStore
+        .getState()
+        .registerAgentLaunchConfig(
+          makePaneKey(tabId, LEAF_ID),
+          { agentCopy, agentCommand: 'old-cli', agentArgs: '', agentEnv: {} },
+          { agentType: agent, tabId, leafId: LEAF_ID }
+        )
+      expect(
+        buildPaneAccountRestartStartup(agent, { worktreeId, tabId, leafId: LEAF_ID })
+      ).toBeNull()
+    }
+  )
   it('excludes only the deleted copy from an account switch', () => {
     seed()
     const restart = (tabId: string) =>

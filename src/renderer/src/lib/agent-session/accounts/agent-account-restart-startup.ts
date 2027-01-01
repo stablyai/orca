@@ -1,3 +1,4 @@
+import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { withoutBlockedFullAccess } from '../../../../../shared/agent-launch/permissions/agent-full-access-args'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
@@ -247,6 +248,14 @@ export function buildPaneAccountRestartStartup(
     )
   )
   if (recorded) {
+    const copy = recorded.launchConfig?.agentCopy
+    if (
+      copy &&
+      clientRunsWorkspace(state, args.worktreeId) &&
+      findAgentCopy(state.settings, copy)?.agent !== agent
+    ) {
+      return null
+    }
     return recorded
   }
   return buildFreshAccountRestartStartup(agent, args)
