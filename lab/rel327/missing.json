@@ -1,46 +1,46 @@
 {
  "atOnce": 4,
- "rule": "rule-card-recovered.txt and rule-node-repair.txt, void cases again",
+ "rule": "rule-node-repair.txt: the marker",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
    "part": "K",
-   "cases": "30",
-   "build": 53093920841,
-   "version": "1.4.329-hourly.202701010600",
-   "n": "-card"
+   "cases": "15 31",
+   "build": 53135209933,
+   "version": "1.4.329-hourly.202701010800",
+   "n": "-marker"
   },
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
    "part": "K",
-   "cases": "30",
-   "build": 53086935120,
-   "version": "1.4.329-hourly.202701010400",
-   "n": "-control"
+   "cases": "16 19 23",
+   "build": 53135209933,
+   "version": "1.4.329-hourly.202701010800",
+   "n": "-again"
   },
   {
-   "arch": "x64",
+   "arch": "arm64",
    "mode": "node-faults",
    "from": "fresh",
    "part": "K",
-   "cases": "29",
-   "build": 53093978035,
-   "version": "1.4.329-hourly.202701010700",
-   "n": "-fix"
+   "cases": "15 31",
+   "build": 53135209933,
+   "version": "1.4.329-hourly.202701010800",
+   "n": "-marker"
   },
   {
-   "arch": "x64",
+   "arch": "arm64",
    "mode": "node-faults",
    "from": "fresh",
    "part": "K",
-   "cases": "29",
-   "build": 53093920841,
-   "version": "1.4.329-hourly.202701010600",
-   "n": "-base"
+   "cases": "16 19 23",
+   "build": 53135209933,
+   "version": "1.4.329-hourly.202701010800",
+   "n": "-again"
   }
  ]
 }
