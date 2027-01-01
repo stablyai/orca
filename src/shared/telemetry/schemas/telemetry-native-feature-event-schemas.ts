@@ -87,13 +87,24 @@ const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
 const claudeAddedModelRefusedSchema = lazyZodSchema(() =>
   z.object({ sample_rate: z.literal(0.05) }).strict()
 )
-/** How a silent update of Orca's own Claude or Codex ended; each combination at most once a UTC day on a fixed 5% of installs. */
+/** How an automatic update or first install of Orca's managed CLI ended; each combination at most once a UTC day on a fixed 5% of installs. */
 const managedAgentUpdateSchema = lazyZodSchema(() =>
   z
     .object({
-      agent: z.enum(['claude', 'codex']),
-      trigger: z.enum(['model_needed', 'ordinary']),
-      result: z.enum(['updated', 'cancelled', 'download_failed', 'checksum', 'disk', 'other']),
+      agent: z.enum(['claude', 'codex', 'antigravity']),
+      trigger: z.enum(['model_needed', 'ordinary', 'first_install']),
+      result: z.enum([
+        'updated',
+        'cancelled',
+        'lookup_failed',
+        'download_failed',
+        'checksum',
+        'disk',
+        'did_not_start',
+        'wrong_version',
+        'timed_out',
+        'other'
+      ]),
       sample_rate: z.literal(0.05)
     })
     .strict()

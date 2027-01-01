@@ -188,7 +188,7 @@ export async function fetchInactiveAntigravityAccountUsage(
     return { kind: 'skipped' }
   }
   const runtimeKey = localAccountRuntimeTargetKey({ runtime: 'host', wslDistro: null })
-  if (isAntigravityUsageRuntimeUnsupported(runtimeKey)) {
+  if (isAntigravityUsageRuntimeUnsupported(runtimeKey, runner.program, runner.verifiedVersion)) {
     return { kind: 'unsupported-runtime' }
   }
   if (
@@ -270,7 +270,7 @@ export async function fetchInactiveAntigravityAccountUsage(
       const reading = parseAntigravityUsageStdout(result.stdout)
       // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
       if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
-        markAntigravityUsageRuntimeUnsupported(runtimeKey)
+        markAntigravityUsageRuntimeUnsupported(runtimeKey, runner.program, runner.verifiedVersion)
         return { kind: 'unsupported-runtime' }
       }
       if (options.signal?.aborted) {

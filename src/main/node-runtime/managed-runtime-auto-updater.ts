@@ -1,6 +1,9 @@
 // Decides when an installed copy is brought up to date without a click: a runtime that follows its
 // latest release retries hourly in memory; one kept at its pin keeps a record on disk.
 
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation
@@ -12,11 +15,12 @@ import {
   type InstallOutcome
 } from './managed-runtime-auto-update'
 import {
+  RUNTIME_RELEASE_RECEIPT,
   runtimeReleaseId,
   type ManagedRuntime,
   type ManagedRuntimePin
 } from './managed-runtime-release'
-import { isFinalInstallFailure } from './managed-runtime-release-install'
+import { isFinalInstallFailure, ReleaseLookupError } from './managed-runtime-release-install'
 
 const LATEST_RETRY_MS = 60 * 60_000
 // An install nobody asked for keeps this much more free than one the user started: the old release
@@ -39,7 +43,7 @@ export type AutomaticRunFlags = {
 }
 
 export type AutomaticInstall = {
-  automatic: true
+  automatic?: true
   /** Told how the run ended once it is over; nothing waits for it. */
   onSettled?: (run: AutomaticRunFlags & { committed: boolean; controller: AbortController }) => void
 }
@@ -70,7 +74,7 @@ export class ManagedRuntimeAutoUpdater {
 
   constructor(
     private readonly runtime: ManagedRuntime,
-    root: string,
+    private readonly root: string,
     private readonly host: AutoUpdateHost
   ) {
     this.pinned = runtime.updatesToPin
@@ -78,13 +82,15 @@ export class ManagedRuntimeAutoUpdater {
       : null
   }
 
-  /** Bring Orca's own copy to the latest or pinned release; never installs one nobody asked for,
-   *  touches a user's own, or updates a copy new chats don't run. */
+  /** Bring Orca's own copy to the latest or pinned release; installs when missing only if asked,
+   *  never touches a user's own, and leaves unused copies alone. */
   async updateIfBehind(
     publishedRelease: () => Promise<boolean>,
-    onSettled?: AutomaticInstall['onSettled']
+    onSettled?: AutomaticInstall['onSettled'],
+    options?: { installIfMissing?: boolean }
   ): Promise<void> {
     const { runtime, host, pinned, reportedPending } = this
+    const installIfMissing = options?.installIfMissing === true
     if (this.checking) {
       return
     }
@@ -97,17 +103,40 @@ export class ManagedRuntimeAutoUpdater {
       if ((!runtime.refreshPin && !pinned) || host.busy() || !host.enabled()) {
         return
       }
-      // Nothing installed has nothing to update, so the latest release isn't looked up.
-      if (!(await publishedRelease()) || host.busy() || !host.enabled()) {
+      if (!installIfMissing && (!(await publishedRelease()) || host.busy() || !host.enabled())) {
         return
       }
       if (runtime.refreshPin) {
+        if (
+          installIfMissing &&
+          this.lastLatest?.version === '' &&
+          Date.now() - this.lastLatest.at < LATEST_RETRY_MS
+        ) {
+          return
+        }
         before = { pin: runtime.pin(), hostHasBuild: host.hostHasBuild?.() }
-        if (!(await this.refreshLatest()) || host.busy() || !host.enabled()) {
+        const refreshed = await this.refreshLatest()
+        if (refreshed.aborted || host.busy() || !host.enabled()) {
+          return
+        }
+        if (refreshed.error !== undefined) {
+          if (installIfMissing) {
+            this.lastLatest = { version: '', at: Date.now() }
+          }
+          if (onSettled && runtime.pin() === null) {
+            const failure = new ReleaseLookupError(String(refreshed.error), {
+              cause: refreshed.error
+            })
+            try {
+              onSettled({ committed: false, controller: new AbortController(), failure })
+            } catch (error) {
+              console.warn('[managed-runtime] result not reported:', error)
+            }
+          }
           return
         }
       }
-      started = await this.installIfBehind(onSettled)
+      started = await this.installIfBehind(onSettled, installIfMissing)
     } finally {
       this.checking = false
       // A check that installs publishes its operation and the newly known release together.
@@ -126,19 +155,30 @@ export class ManagedRuntimeAutoUpdater {
   }
 
   /** Whether it started an install. */
-  private async installIfBehind(onSettled: AutomaticInstall['onSettled']): Promise<boolean> {
+  private async installIfBehind(
+    onSettled: AutomaticInstall['onSettled'],
+    installIfMissing: boolean
+  ): Promise<boolean> {
     const { runtime, host, pinned } = this
     const state = await host.status()
-    if (
-      state.source !== 'managed' ||
-      state.installedVersion === null ||
-      !state.available ||
-      state.version === null ||
-      state.installedCurrent ||
-      host.busy() ||
-      !host.enabled()
-    ) {
+    if (!state.available || state.version === null || host.busy() || !host.enabled()) {
       return false
+    }
+    const firstInstall = installIfMissing && state.installedVersion === null
+    if (!firstInstall) {
+      if (state.source !== 'managed' || state.installedVersion === null || state.installedCurrent) {
+        return false
+      }
+      const cooldown = runtime.autoUpdateCooldown
+      if (cooldown && hasReachedAppVersion(state.installedVersion, cooldown.minimumVersion())) {
+        const receipt = await stat(
+          join(this.root, state.installedVersion, RUNTIME_RELEASE_RECEIPT)
+        ).catch(() => null)
+        const age = receipt ? Date.now() - receipt.mtimeMs : Number.POSITIVE_INFINITY
+        if (age >= 0 && age < cooldown.intervalMs) {
+          return false
+        }
+      }
     }
     if (pinned) {
       const pin = runtime.pin()
@@ -157,19 +197,21 @@ export class ManagedRuntimeAutoUpdater {
     return true
   }
 
-  private async refreshLatest(): Promise<boolean> {
+  private async refreshLatest(): Promise<{ aborted: boolean; error?: unknown }> {
     const controller = new AbortController()
     const unwatch = this.host.watchEnabled?.(() => controller.abort())
+    let error: unknown
     try {
       await this.runtime.refreshPin?.(controller.signal)
-    } catch (error) {
+    } catch (caught) {
       if (!controller.signal.aborted) {
-        console.warn(`[managed-runtime] ${this.runtime.label} latest release unknown:`, error)
+        error = caught
+        console.warn(`[managed-runtime] ${this.runtime.label} latest release unknown:`, caught)
       }
     } finally {
       unwatch?.()
     }
-    return !controller.signal.aborted
+    return { aborted: controller.signal.aborted, ...(error !== undefined ? { error } : {}) }
   }
 
   /** Whether clients may leave Update out: this process's check is still to run and will fetch the pin. */
@@ -187,7 +229,7 @@ export class ManagedRuntimeAutoUpdater {
   }
 
   /** Marks a run the check started, and watches the kill switch while it runs. */
-  adopt(run: AutomaticRunFlags, options: { automatic: true } | undefined, stop: () => void): void {
+  adopt(run: AutomaticRunFlags, options: { automatic?: true } | undefined, stop: () => void): void {
     if (options?.automatic) {
       run.automatic = true
       run.counted = true
@@ -206,7 +248,7 @@ export class ManagedRuntimeAutoUpdater {
   }
 
   /** The user's Update joined this run: it is theirs now, so the kill switch leaves it alone. */
-  joined(run: AutomaticRunFlags, options: { automatic: true } | undefined): void {
+  joined(run: AutomaticRunFlags, options: { automatic?: true } | undefined): void {
     if (!options?.automatic && run.automatic) {
       run.automatic = undefined
       run.unwatch?.()
@@ -216,9 +258,7 @@ export class ManagedRuntimeAutoUpdater {
 
   /** What an automatic install passes the installer. */
   installOptions(run: AutomaticRunFlags): { automaticFreeSpaceMarginBytes?: number } {
-    return this.pinned && run.counted
-      ? { automaticFreeSpaceMarginBytes: AUTOMATIC_FREE_SPACE_MARGIN_BYTES }
-      : {}
+    return run.counted ? { automaticFreeSpaceMarginBytes: AUTOMATIC_FREE_SPACE_MARGIN_BYTES } : {}
   }
 
   failed(run: AutomaticRunFlags, error: unknown): void {

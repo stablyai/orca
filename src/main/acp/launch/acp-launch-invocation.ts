@@ -134,6 +134,8 @@ export type AcpLaunchInvocationDeps = {
 export type AcpLaunchInvocation = StructuredAgentCommand & {
   /** The managed release's version, when the launch runs one. */
   version?: string
+  /** False when Orca's copy runs beside an older own CLI or without a captured login shell. */
+  mayMarkPrivateLoginReady?: boolean
   kept?: AcpKeptLaunch
   env: Record<string, string>
   envToDelete: string[]

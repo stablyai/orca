@@ -3,6 +3,7 @@ import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { pathEnvRelativeTo } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { isCodexAppFallback } from '#shared/shell/command-resolution/codex-app-launcher'
 import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
+import { chooseAntigravityHostProgram } from '../../acp/launch/acp-launch-command'
 import {
   installedManagedAgentCommand,
   isManagedAgentCli,
@@ -46,6 +47,16 @@ export async function managedGenerationBinary(
     homePath: process.platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME,
     ...(signal ? { signal } : {})
   })
+  if (agentId === 'antigravity') {
+    return (
+      await chooseAntigravityHostProgram({
+        ownCommand: own !== null && isAbsolute(own) ? own : null,
+        env,
+        countUse: true,
+        signal
+      })
+    ).command
+  }
   // Keep the resolved executable so launch cannot look it up in a different home.
   if (own !== null && isAbsolute(own)) {
     return agentId === 'codex' && isCodexAppFallback(own, pathEnv)

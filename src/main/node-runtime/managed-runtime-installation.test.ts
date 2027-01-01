@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,13 +19,21 @@ import {
   type ManagedRuntimeInstallationDeps
 } from './managed-runtime-installation'
 import {
+  ManagedRuntimeStartError,
+  RUNTIME_RELEASE_RECEIPT,
   resolveInstalledRuntimeRelease,
   runtimeReleaseId,
   writeRuntimeReleaseReceipt,
   type ManagedRuntime,
   type ManagedRuntimePin
 } from './managed-runtime-release'
-import { installFailureKind } from './managed-runtime-release-install'
+import {
+  installFailureKind,
+  InstallTimeoutError,
+  ReleaseLookupError
+} from './managed-runtime-release-install'
+import { removeRetiredAgyCopies } from '../runtime/rpc/methods/host-management/managed-runtime-install'
+import { agyManifestPlatform } from '../antigravity/agy-managed-runtime'
 
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 
@@ -333,5 +351,98 @@ describe('limits on automatic attempts', () => {
     subject.remove()
     expect((await settled(subject)).operation?.phase).toBe('succeeded')
     expect(existsSync(recordFile())).toBe(false)
+  })
+})
+
+describe('Antigravity managed copy lifecycle', () => {
+  it('removes retired agy and antigravity folders while keeping antigravity-cli intact', async () => {
+    const runtimes = join(data, 'agent-runtimes')
+    for (const name of ['agy', 'antigravity', 'antigravity-cli']) {
+      await mkdir(join(runtimes, name, '1.6.7'), { recursive: true })
+      await writeFile(join(runtimes, name, '1.6.7', 'marker'), name)
+    }
+    await removeRetiredAgyCopies(data)
+    expect(existsSync(join(runtimes, 'agy'))).toBe(false)
+    expect(existsSync(join(runtimes, 'antigravity'))).toBe(false)
+    expect(await readFile(join(runtimes, 'antigravity-cli', '1.6.7', 'marker'), 'utf8')).toBe(
+      'antigravity-cli'
+    )
+    expect(agyManifestPlatform('linux', 'x64', true)).toBeNull()
+    expect(agyManifestPlatform('linux', 'x64', false)).toBe('linux_amd64')
+  })
+
+  it('waits 7 days before auto-updating a copy meeting minimumVersion, updates below minimum at once, and supports installIfMissing', async () => {
+    const next = serverPin('1.6.8')
+    const current = serverPin('1.6.7')
+    let livePin: ManagedRuntimePin | null = next.pin
+    let minimum = '1.6.5'
+    const fetcher = serve(next.bytes)
+    const latestRuntime = runtime({
+      updatesToPin: undefined,
+      pin: () => livePin,
+      refreshPin: async () => {},
+      autoUpdateCooldown: { intervalMs: 7 * 24 * 60 * 60_000, minimumVersion: () => minimum }
+    })
+
+    // First install when missing while an older own copy is external.
+    const first = installation(fetcher, { runtime: latestRuntime, external: true })
+    await first.updateIfBehind(undefined, { installIfMissing: true })
+    expect((await settled(first)).installedVersion).toBe('1.6.8')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    // Replace with 1.6.7 (fresh receipt < 7 days old, >= minimum 1.6.5): skips auto-update.
+    await rm(root, { recursive: true, force: true })
+    await seedRelease(current)
+    const cool = installation(fetcher, { runtime: latestRuntime })
+    await cool.updateIfBehind()
+    expect((await cool.status(false)).operation).toBeNull()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    // Receipt older than 7 days: auto-updates.
+    const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60_000)
+    await utimes(join(root, '1.6.7', RUNTIME_RELEASE_RECEIPT), eightDaysAgo, eightDaysAgo)
+    await cool.updateIfBehind()
+    expect((await settled(cool)).installedVersion).toBe('1.6.8')
+    expect(fetcher).toHaveBeenCalledTimes(2)
+
+    // Fresh receipt below raised minimum (1.6.8): updates at once.
+    await rm(root, { recursive: true, force: true })
+    await seedRelease(current)
+    minimum = '1.6.8'
+    const urgent = installation(fetcher, { runtime: latestRuntime })
+    await urgent.updateIfBehind()
+    expect((await settled(urgent)).installedVersion).toBe('1.6.8')
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it('classifies lookup_failed, did_not_start, wrong_version and timed_out failures', async () => {
+    expect(installFailureKind(new ReleaseLookupError('500'))).toBe('lookup_failed')
+    expect(installFailureKind(new InstallTimeoutError('slow'))).toBe('timed_out')
+
+    const kinds: string[] = []
+    const record: Parameters<ManagedRuntimeInstallation['updateIfBehind']>[0] = (run) => {
+      kinds.push(run.committed ? 'updated' : installFailureKind(run.failure))
+    }
+    const failing = (failure: ConstructorParameters<typeof ManagedRuntimeStartError>[1]) =>
+      installation(serve(), {
+        runtime: runtime({
+          updatesToPin: undefined,
+          refreshPin: async () => {},
+          validate: async () => {
+            throw new ManagedRuntimeStartError('bad', failure)
+          }
+        })
+      })
+
+    for (const failure of [
+      { kind: 'exit' as const, exit: { code: 1, signal: null, processless: false }, stderr: '' },
+      { kind: 'version' as const, answered: '1.0.0', expected: '1.5.2' },
+      { kind: 'timeout' as const, timeoutMs: 60_000 }
+    ]) {
+      const subject = failing(failure)
+      await subject.updateIfBehind(record, { installIfMissing: true })
+      expect((await settled(subject)).operation?.phase).toBe('failed')
+    }
+    expect(kinds).toEqual(['did_not_start', 'wrong_version', 'timed_out'])
   })
 })

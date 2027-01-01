@@ -47,7 +47,9 @@ export function createAgySignInHost(
         ANTIGRAVITY_LAUNCH_SPEC,
         shell,
         getProfileUserDataPath(),
-        settings
+        settings,
+        // While an older own agy (>= 1.5.5) is installed, it owns shared sign-in so terminals can read it.
+        { preferOlderOwn: !profile }
       )
       if (input?.commandResolutionError) {
         throw input.commandResolutionError

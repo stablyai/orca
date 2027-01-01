@@ -13,6 +13,7 @@ import {
   codexManagedTarget
 } from '../codex/managed-runtime/codex-managed-runtime'
 import { acpRegistryManagedRuntime } from '../acp/registry/acp-registry-managed-runtime'
+import { AGY_MANAGED_CLI } from '../antigravity/agy-managed-runtime'
 import { COPILOT_MANAGED_CLI } from '../copilot/copilot-managed-runtime'
 import { GROK_MANAGED_CLI } from '../grok/grok-managed-runtime'
 import { KIMI_MANAGED_CLI } from '../kimi/kimi-managed-runtime'
@@ -29,11 +30,11 @@ import {
   peekCachedCodexAppBinDirectory
 } from '#shared/shell/command-resolution/codex-app-launcher'
 
-// Hermes ships only as a git checkout its installer builds with uv, and Google's installer keeps
-// agy current itself, so both stay the user's own install.
+// Hermes ships only as a git checkout its installer builds with uv, so it stays the user's own install.
 export const MANAGED_AGENT_CLI_IDS = [
   'claude',
   'codex',
+  'antigravity',
   'opencode',
   'opencode2',
   'cursor',
@@ -58,6 +59,7 @@ const MANAGED_AGENT_CLIS: Record<ManagedAgentCliId, ManagedAgentCli> = {
     available: () => codexManagedTarget() !== null,
     executable: codexManagedExecutable
   },
+  antigravity: AGY_MANAGED_CLI,
   opencode: acpRegistryManagedRuntime({
     label: 'OpenCode',
     agent: 'opencode',
@@ -148,11 +150,21 @@ export function managedAgentCommand(agent: ManagedAgentCliId): string | null {
   return MANAGED_AGENT_CLIS[agent].executable(folder)
 }
 
-let managedUseListener: ((agent: ManagedAgentCliId) => void) | null = null
+type ManagedAgentUseListener = (
+  agent: ManagedAgentCliId,
+  options?: { installIfMissing?: boolean }
+) => void
 
-/** Told each time a launch resolves to Orca's copy, so updates follow real use instead of a timer. */
-export function onManagedAgentUse(listener: (agent: ManagedAgentCliId) => void): void {
+let managedUseListener: ManagedAgentUseListener | null = null
+
+/** Told each time a launch resolves to Orca's copy (or wants one fetched when own is too old). */
+export function onManagedAgentUse(listener: ManagedAgentUseListener): void {
   managedUseListener = listener
+}
+
+/** A chat start on an eligible older own install asks the updater to fetch Orca's copy in the background. */
+export function requestManagedAgentCopy(agent: ManagedAgentCliId): void {
+  managedUseListener?.(agent, { installIfMissing: true })
 }
 
 type AppendAgentFallbackDirsOptions = {

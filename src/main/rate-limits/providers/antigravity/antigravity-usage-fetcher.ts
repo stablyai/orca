@@ -61,15 +61,31 @@ import {
 } from './antigravity-usage-error'
 import type { AntigravityUsageProxySettings } from './antigravity-usage-proxy-env'
 
-// Unsupported /usage spends quota; latch each runtime for the process lifetime.
+// Unsupported /usage spends quota; latch per runtime, program and version so a newer copy is not blocked.
 const unsupportedUsageRuntimes = new Set<string>()
 
-export function isAntigravityUsageRuntimeUnsupported(runtimeKey: string): boolean {
-  return unsupportedUsageRuntimes.has(runtimeKey)
+function unsupportedUsageKey(
+  runtimeKey: string,
+  program?: string,
+  version?: string | null
+): string {
+  return program || version ? `${runtimeKey}\0${program ?? ''}\0${version ?? ''}` : runtimeKey
 }
 
-export function markAntigravityUsageRuntimeUnsupported(runtimeKey: string): void {
-  unsupportedUsageRuntimes.add(runtimeKey)
+export function isAntigravityUsageRuntimeUnsupported(
+  runtimeKey: string,
+  program?: string,
+  version?: string | null
+): boolean {
+  return unsupportedUsageRuntimes.has(unsupportedUsageKey(runtimeKey, program, version))
+}
+
+export function markAntigravityUsageRuntimeUnsupported(
+  runtimeKey: string,
+  program?: string,
+  version?: string | null
+): void {
+  unsupportedUsageRuntimes.add(unsupportedUsageKey(runtimeKey, program, version))
 }
 
 export type AntigravityUsageDependencies = {
@@ -138,9 +154,6 @@ async function readAntigravityUsage(
   const wsl = target.runtime === 'wsl' ? target : null
   const runtimeKey = localAccountRuntimeTargetKey(target)
   const now = options.now ?? Date.now
-  if (unsupportedUsageRuntimes.has(runtimeKey)) {
-    return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
-  }
   if (options.signal?.aborted) {
     return cancelled(now())
   }
@@ -157,6 +170,7 @@ async function readAntigravityUsage(
   let run: AgyRun
   let runWslVersion: AgyRun | null = null
   let verifyVersion: HostAntigravityRunner['verifyVersion'] | null = null
+  let hostProgram: string | undefined
   let activeSlot: AntigravityCredentialSlot = 'legacy'
   let hostSlotLocation: HostAntigravitySlotLocation | null = null
   const wslDistro = wsl?.wslDistro
@@ -231,6 +245,7 @@ async function readAntigravityUsage(
     }
     run = hostRunner.run
     verifyVersion = hostRunner.verifyVersion
+    hostProgram = hostRunner.program
   }
   if (options.signal?.aborted) {
     return cancelled(now())
@@ -267,6 +282,9 @@ async function readAntigravityUsage(
   if (!versionGate.ok) {
     return versionGate.limits
   }
+  if (isAntigravityUsageRuntimeUnsupported(runtimeKey, hostProgram, versionGate.version)) {
+    return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+  }
 
   const beforeBlocked = await checkAntigravityBeforeUsageGate({
     beforeResult: options.beforeUsage ? await options.beforeUsage(target) : undefined,
@@ -287,7 +305,7 @@ async function readAntigravityUsage(
   const reading = parseAntigravityUsageStdout(result.stdout)
   // Check valid reading before model-turn evidence (even on timeout/abort) so a billed turn latches unsupported immediately.
   if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
-    unsupportedUsageRuntimes.add(runtimeKey)
+    markAntigravityUsageRuntimeUnsupported(runtimeKey, hostProgram, versionGate.version)
     return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
   }
   if (options.signal?.aborted) {

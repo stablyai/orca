@@ -16,7 +16,12 @@ import {
   runtimeReleaseMayBePublished,
   type ManagedRuntime
 } from './managed-runtime-release'
-import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
+import {
+  installFailureText,
+  installRuntimeRelease,
+  InstallTimeoutError,
+  ReleaseLookupError
+} from './managed-runtime-release-install'
 import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import {
   ManagedRuntimeAutoUpdater,
@@ -153,8 +158,15 @@ export class ManagedRuntimeInstallation {
     }
   }
 
-  updateIfBehind(onSettled?: AutomaticInstall['onSettled']): Promise<void> {
-    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root), onSettled)
+  updateIfBehind(
+    onSettled?: AutomaticInstall['onSettled'],
+    options?: { installIfMissing?: boolean }
+  ): Promise<void> {
+    return this.autoUpdater.updateIfBehind(
+      () => runtimeReleaseMayBePublished(this.root),
+      onSettled,
+      options
+    )
   }
 
   /** Turned off mid-download: stop the automatic install before it publishes, without declining it. */
@@ -273,7 +285,12 @@ export class ManagedRuntimeInstallation {
       this.publish(run, patch)
     }
     try {
-      await this.runtime.refreshPin?.(signal)
+      await this.runtime.refreshPin?.(signal).catch((error: unknown) => {
+        if (signal.aborted) {
+          throw error
+        }
+        throw new ReleaseLookupError(errorMessage(error), { cause: error })
+      })
       const pin = this.runtime.pin()
       if (!pin) {
         throw new Error(unavailableText(this.runtime.label))
@@ -303,8 +320,11 @@ export class ManagedRuntimeInstallation {
       } else if (run.controller.signal.aborted) {
         finish({ phase: 'cancelled' })
       } else {
-        this.autoUpdater.failed(run, error)
         const text = installFailureText(this.runtime.label, error, deadline)
+        this.autoUpdater.failed(
+          run,
+          deadline.aborted ? new InstallTimeoutError(text, { cause: error }) : error
+        )
         finish({ phase: 'failed', error: this.autoUpdater.failureText(text, before) })
       }
     } finally {

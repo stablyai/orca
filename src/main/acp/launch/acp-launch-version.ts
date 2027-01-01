@@ -30,6 +30,7 @@ export async function checkAcpLaunchVersion(
     operation?: StructuredAgentResolutionOperation
     /** The chat launching; one whose agent the terminal host kept starts no program to check. */
     chat?: string
+    mayMarkPrivateLoginReady?: boolean
   },
   wantVersion: boolean,
   read?: AgentCliVersionReader
@@ -62,7 +63,7 @@ export async function checkAcpLaunchVersion(
     read
   )
   noteAcpForkVersion(spec.agent, result.version)
-  if (spec.agent === 'antigravity') {
+  if (spec.agent === 'antigravity' && launch.mayMarkPrivateLoginReady !== false) {
     noteAgyVersion(result.version)
   }
   return result
@@ -73,7 +74,7 @@ export async function resolveAcpVersionedSpec(
   invocation: Pick<
     AcpStructuredLaunch,
     'spec' | 'command' | 'prefixArgs' | 'env' | 'version' | 'kept'
-  >,
+  > & { mayMarkPrivateLoginReady?: boolean },
   basis: {
     permissionMode?: AgentChatPermissionChoice
     readOnly: unknown
@@ -97,7 +98,8 @@ export async function resolveAcpVersionedSpec(
             prefixArgs: invocation.prefixArgs,
             cwd: context.cwd,
             env: invocation.env,
-            chat: context.chat
+            chat: context.chat,
+            mayMarkPrivateLoginReady: invocation.mayMarkPrivateLoginReady
           },
           context.wantVersion || spec.permissionModeConfig?.minimumVersion !== undefined,
           read

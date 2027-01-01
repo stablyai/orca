@@ -3,6 +3,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { noteStockAgyVersion } from '../../../antigravity/accounts/agy-account-selection'
+import { savedAgyMinimum } from '../../../antigravity/antigravity-cli-version'
+import { chooseManagedAgentCli } from '../../../managed-agent-cli/managed-agent-cli-choice'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
@@ -25,6 +27,7 @@ import {
 } from '../../../pty/environment/windows-app-path'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
+  ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
   ANTIGRAVITY_MIN_USAGE_VERSION,
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
@@ -51,6 +54,9 @@ const MIN_PROXY_FAILOVER_REMAINING_MS = 3_000
 
 // Keyed by runner so production `runProcess` shares one bounded cache while test mocks stay isolated.
 const verifiedHostVersionsByRunner = new WeakMap<typeof runProcess, Map<string, string>>()
+
+const versionCacheKey = (runCommand: typeof runProcess): typeof runProcess =>
+  runCommand === runWindowsAntigravityProbe ? runProcess : runCommand
 
 const readEnvCaseInsensitive = (env: NodeJS.ProcessEnv, key: string): string | undefined =>
   env[key] ?? Object.entries(env).find(([k]) => k.toUpperCase() === key.toUpperCase())?.[1]
@@ -131,19 +137,62 @@ export function buildAntigravityHostProbeEnv(
   return env
 }
 
-/** Resolve host `agy` on PATH first, then in `~/.gemini/bin` and the other installer folders. */
-export async function resolveAntigravityHostProgram(
+/** Choose between the host's own agy and Orca's managed copy using the shared version cache. */
+export function chooseHostAntigravityProgram(input: {
+  ownCommand: string | null
+  env: NodeJS.ProcessEnv
+  dataDirectory?: string | null
+  platform?: NodeJS.Platform
+  runCommand?: typeof runProcess
+  countUse?: boolean
+  wantManagedCopy?: boolean
+  loginShellCaptured?: boolean
+  signal?: AbortSignal
+}) {
+  const platform = input.platform ?? process.platform
+  const runCommand = input.runCommand ?? runProcess
+  return chooseManagedAgentCli({
+    agent: 'antigravity',
+    ownCommand: input.ownCommand,
+    minimumVersion: savedAgyMinimum(platform),
+    stayOwnBelowVersion: ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
+    readVersion: (program) =>
+      readHostAntigravityVersion(program, input.env, {
+        platform,
+        runCommand,
+        signal: input.signal
+      }),
+    dataDirectory: input.dataDirectory,
+    countUse: input.countUse,
+    wantManagedCopy: input.wantManagedCopy,
+    loginShellCaptured: input.loginShellCaptured
+  })
+}
+
+async function resolveAntigravityHostProgramChoice(
   command: string,
   options: {
     platform: NodeJS.Platform
     env: NodeJS.ProcessEnv
     resolveCommand?: typeof resolveCommandOnLocalPath
+    runCommand?: typeof runProcess
+    signal?: AbortSignal
   }
-): Promise<string | null> {
-  return (options.resolveCommand ?? resolveCommandOnLocalPath)(command, {
-    platform: options.platform,
-    env: envWithInstallDirectoriesOnPath(options.env, options.platform)
+) {
+  const { platform, env, runCommand, signal } = options
+  const ownCommand = await (options.resolveCommand ?? resolveCommandOnLocalPath)(command, {
+    platform,
+    env: envWithInstallDirectoriesOnPath(env, platform)
   })
+  return chooseHostAntigravityProgram({ ownCommand, env, platform, runCommand, signal })
+}
+
+/** Resolve host `agy` on PATH / installer folders, or Orca's managed copy per the shared choice rule. */
+export async function resolveAntigravityHostProgram(
+  command: string,
+  options: Parameters<typeof resolveAntigravityHostProgramChoice>[1]
+): Promise<string | null> {
+  return (await resolveAntigravityHostProgramChoice(command, options)).command
 }
 
 async function hostBinaryFingerprint(program: string): Promise<string | null> {
@@ -177,25 +226,27 @@ export type AntigravityVersionCheck =
   | { supported: true; version: string }
   | { supported: false; version: string | null }
 
-/** Skip repeat `agy --version` spawns while the host binary stat fingerprint is unchanged. */
-export async function verifyHostAntigravityVersion(
+/** Skip repeat `agy --version` spawns while the host binary stat fingerprint is unchanged,
+ *  remembering both new-enough and too-old versions in the one shared cache. */
+export async function readCachedHostAntigravityVersion(
   program: string,
   runCommand: typeof runProcess,
   probeVersion: () => Promise<AntigravityVersionProbeResult>
-): Promise<AntigravityVersionCheck> {
+): Promise<string | null> {
+  const key = versionCacheKey(runCommand)
   const fingerprint = await hostBinaryFingerprint(program)
-  const cache = verifiedHostVersionsByRunner.get(runCommand)
+  const cache = verifiedHostVersionsByRunner.get(key)
   const cachedVersion = fingerprint !== null ? cache?.get(fingerprint) : undefined
   if (cachedVersion) {
-    return { supported: true, version: cachedVersion }
+    return cachedVersion
   }
   const version = parseAntigravityVersionOutput(await probeVersion())
-  if (!version || !hasReachedAppVersion(version, ANTIGRAVITY_MIN_USAGE_VERSION)) {
-    return { supported: false, version }
+  if (!version) {
+    return null
   }
   if (fingerprint !== null) {
     const runnerCache = cache ?? new Map<string, string>()
-    verifiedHostVersionsByRunner.set(runCommand, runnerCache)
+    verifiedHostVersionsByRunner.set(key, runnerCache)
     const oldest =
       runnerCache.size >= MAX_CACHED_HOST_VERSIONS ? runnerCache.keys().next().value : undefined
     if (oldest !== undefined) {
@@ -203,12 +254,48 @@ export async function verifyHostAntigravityVersion(
     }
     runnerCache.set(fingerprint, version)
   }
-  return { supported: true, version }
+  return version
+}
+
+/** Read a host `agy` binary's version through the shared stat-fingerprinted cache. */
+export function readHostAntigravityVersion(
+  program: string,
+  env: NodeJS.ProcessEnv,
+  {
+    platform = process.platform,
+    runCommand = runProcess,
+    signal
+  }: { platform?: NodeJS.Platform; runCommand?: typeof runProcess; signal?: AbortSignal } = {}
+): Promise<string | null> {
+  return readCachedHostAntigravityVersion(program, runCommand, () =>
+    runCommand({
+      program,
+      args: ANTIGRAVITY_VERSION_ARGS,
+      env: buildAntigravityHostProbeEnv(env, platform),
+      timeoutMs: ANTIGRAVITY_VERSION_TIMEOUT_MS,
+      maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
+      terminationBarrier: true,
+      signal
+    }).catch(() => emptyProbeResult())
+  )
+}
+
+/** Skip repeat `agy --version` spawns while the host binary stat fingerprint is unchanged. */
+export async function verifyHostAntigravityVersion(
+  program: string,
+  runCommand: typeof runProcess,
+  probeVersion: () => Promise<AntigravityVersionProbeResult>
+): Promise<AntigravityVersionCheck> {
+  const version = await readCachedHostAntigravityVersion(program, runCommand, probeVersion)
+  return version && hasReachedAppVersion(version, ANTIGRAVITY_MIN_USAGE_VERSION)
+    ? { supported: true, version }
+    : { supported: false, version }
 }
 
 export type HostAntigravityRunOptions = { env?: NodeJS.ProcessEnv; cwd?: string }
 
 export type HostAntigravityRunner = {
+  program?: string
   homePath: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
@@ -243,16 +330,19 @@ export async function prepareHostAntigravityRunner(
   )
   inheritWindowsDiscoveryPath(shellEnv, baseEnv, platform)
   const env = buildAntigravityHostProbeEnv(baseEnv, platform)
-  const program = await resolveAntigravityHostProgram(command, {
+  const runCommand =
+    options.runCommand ?? (platform === 'win32' ? runWindowsAntigravityProbe : runProcess)
+  const choice = await resolveAntigravityHostProgramChoice(command, {
     platform,
     env,
-    resolveCommand: options.resolveCommand
+    resolveCommand: options.resolveCommand,
+    runCommand,
+    signal: options.signal
   })
+  const program = choice.command
   if (!program) {
     return null
   }
-  const runCommand =
-    options.runCommand ?? (platform === 'win32' ? runWindowsAntigravityProbe : runProcess)
   // Keep agy out of Electron's install/working directory on Windows while bounding setup waits (#41089).
   const initialCwd = await waitForPromiseWithSignal(
     resolveHiddenProbeCwdAsync(),
@@ -326,8 +416,17 @@ export async function prepareHostAntigravityRunner(
     const check = await verifyHostAntigravityVersion(program, runCommand, () =>
       runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, env)
     )
-    noteStockAgyVersion(check.version)
+    if (choice.mayMarkPrivateLoginReady) {
+      noteStockAgyVersion(check.version)
+    }
     return check
   }
-  return { homePath: resolveAntigravityHostHome(env, platform), env, platform, run, verifyVersion }
+  return {
+    program,
+    homePath: resolveAntigravityHostHome(env, platform),
+    env,
+    platform,
+    run,
+    verifyVersion
+  }
 }

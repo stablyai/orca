@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { stampAttributedAntigravityReading } from '../../service/antigravity-reading-fetch'
 import { applyStalePolicy } from '../../service/service-result-policy'
-import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
+import {
+  fetchAntigravityRateLimits,
+  isAntigravityUsageRuntimeUnsupported,
+  markAntigravityUsageRuntimeUnsupported
+} from './antigravity-usage-fetcher'
 
 const VERSION_STDOUT = '1.5.26\n'
 const USAGE_STDOUT =
@@ -80,6 +84,18 @@ describe('Antigravity usage proxy env', () => {
     )
     expect(layeredEnv.HTTP_PROXY).toBe('http://127.0.0.1:8788')
     expect(layeredEnv.HTTPS_PROXY).toBe('http://127.0.0.1:8080')
+  })
+
+  it('scopes unsupported /usage verdicts to program and version so a newer copy is not blocked', () => {
+    markAntigravityUsageRuntimeUnsupported('host', '/opt/old/agy', '1.5.10')
+    expect(isAntigravityUsageRuntimeUnsupported('host', '/opt/old/agy', '1.5.10')).toBe(true)
+    expect(
+      isAntigravityUsageRuntimeUnsupported(
+        'host',
+        '/data/agent-runtimes/antigravity-cli/1.6.7/agy',
+        '1.6.7'
+      )
+    ).toBe(false)
   })
 })
 
