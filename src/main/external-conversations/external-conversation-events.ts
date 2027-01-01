@@ -70,7 +70,7 @@ export class ConversationEvents {
       turnNews: (end, link) => {
         const open = this.deps.openAsyncQuestionId(link.sessionId)
         const shown = !open || open === this.confirmedAsync.get(link.paneKey)
-        return expectCard(end, link, shown ? null : open)
+        return shown ? end.news : expectCard(end, link, open)
       },
       shownAsyncPromptIds: (paneKey) => {
         const id = this.confirmedAsync.get(paneKey)

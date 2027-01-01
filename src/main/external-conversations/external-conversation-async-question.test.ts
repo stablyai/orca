@@ -48,7 +48,7 @@ const SCOPE: AgentSessionExecutionLocation = {
 // Late cards outlive a rig, and every rig's turn has the same number.
 const ownThread = (name: string) => ({ ...THREAD, externalId: `T0DEMO:C0DEMO:${name}:U0DEMO` })
 
-function endsLate(externalId: string, promptId: string | null, turnId: number, turn: object) {
+function endsLate(externalId: string, promptId: string, turnId: number, turn: object) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expectCard reads only readTurn and turnId.
   const end = { news: { readTurn: async () => turn }, ended: { turnId } } as unknown as Parameters<
     typeof expectCard
@@ -590,21 +590,21 @@ describe('non-blocking async question state rule', () => {
   })
 
   // The cloud refuses a reply for good when it is quiet and still has words, even empty ones.
-  it('sends an answer that was only its question as quiet, and the one that goes on after it whole', async () => {
-    const turn = (words: string) => ({
-      stamps: [{ account: 'ada', deliveryId: 'd1', conversation: THREAD }],
-      withoutAsyncQuestions: () => ({ turnProse: words, turnBotProse: words })
+  it('sends an answer that was only its question as quiet, and any other turn’s answer whole', async () => {
+    await endsLate(THREAD.externalId, 'ask-1', 1, {
+      withoutAsyncQuestions: () => ({ turnProse: '', turnBotProse: '' })
     })
-    await endsLate(THREAD.externalId, 'ask-1', 1, turn(''))
     cardShown('ask-1')
     const ids = { deliveryIds: ['d1'], answerDeliveryId: 'd1' }
-    const reply = { kind: 'reply' as const, conversation: THREAD, ...ids }
-    const sent = withoutShownCard({ ...reply, outcome: 'answered', prose: QUESTION })
-    expect(JSON.parse(JSON.stringify(sent))).toEqual({ ...reply, outcome: 'quiet' })
-    // After a usage limit, for the same message; this turn's question had its card in time.
-    await endsLate(THREAD.externalId, null, 2, turn('The build passed'))
-    const whole = { ...reply, outcome: 'answered' as const, prose: 'The build passed' }
-    expect(withoutShownCard(whole)).toEqual(whole)
+    const reply = { kind: 'reply' as const, conversation: THREAD, ...ids, prose: 'Words' }
+    const sent = withoutShownCard({ ...reply, outcome: 'answered', turnId: 1 })
+    const { prose: _, ...quiet } = { ...reply, outcome: 'quiet', turnId: 1 }
+    expect(JSON.parse(JSON.stringify(sent))).toEqual(quiet)
+    // After a usage limit a later turn answers the same message; filled in by recovery, it names none.
+    for (const turn of [{}, { turnId: 2 }]) {
+      const whole = { ...reply, outcome: 'answered' as const, ...turn }
+      expect(withoutShownCard(whole)).toEqual(whole)
+    }
   })
 
   const TWO_LINES = 'Do not deploy\nunless checks pass. Run them?'
