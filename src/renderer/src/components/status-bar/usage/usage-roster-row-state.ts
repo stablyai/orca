@@ -57,6 +57,14 @@ export function isConfirmedSignedOut(provider: ProviderRateLimits): boolean {
   return Boolean(error && CONFIRMED_SIGN_OUT_PATTERNS.some((pattern) => pattern.test(error)))
 }
 
+/** Cursor on a Mac: a click reads the usage, and macOS may ask first. */
+export function needsKeychainPermission(provider: ProviderRateLimits): boolean {
+  return (
+    provider.status === 'error' &&
+    provider.usageMetadata?.failureKind === 'keychain-permission-needed'
+  )
+}
+
 /** Compact shows the chip's "~$4.20 today"; Detailed labels it an API-key estimate with today's figures below. */
 function getApiSpendRowState(
   spend: NonNullable<ProviderRateLimits['apiSpend']>,
@@ -120,6 +128,19 @@ export function getUsageRosterRowState(
     return {
       kind: 'sign-in',
       statusLabel: t('auto.components.status.bar.UsageRosterPanel.notSignedIn', 'not signed in')
+    }
+  }
+  if (needsKeychainPermission(provider)) {
+    return {
+      kind: 'unavailable',
+      statusLabel: t(
+        'auto.components.status.bar.UsageRosterPanel.clickToRead',
+        'Click to read usage'
+      ),
+      note: t(
+        'auto.components.settings.CursorAccountsSection.permissionNeededHelp',
+        "macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
+      )
     }
   }
   if (provider.status === 'error') {

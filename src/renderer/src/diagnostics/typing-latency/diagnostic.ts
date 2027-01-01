@@ -203,7 +203,7 @@ function reportProbe(): TypingLatencyReport {
   return report
 }
 
-export type TypingDiagnosticBridge = {
+type TypingDiagnosticBridge = {
   start: () => string
   stop: () => string
   report: () => TypingLatencyReport

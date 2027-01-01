@@ -214,17 +214,21 @@ function startDetector(
       return
     }
     muted = true
+    let filled: HTMLInputElement | null = null
     try {
       const result = applyBrowserPasswordFill(payload, {
         scanner,
         resolveField: fieldTokens.resolve,
-        recordFilledValue: (input, value) => trackedValues.set(input, value)
+        recordFilledValue: (input, value) => {
+          trackedValues.set(input, value)
+          filled = input
+        }
       })
       port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.fillResult, result)
     } finally {
       muted = false
     }
-    focus.clear()
+    focus.onFilled(filled)
   }
 
   const agentFill = (payload: unknown): void => {
@@ -264,6 +268,7 @@ function startDetector(
   document.addEventListener('submit', submits.onSubmit, true)
   document.addEventListener('keydown', submits.onKeyDown, true)
   document.addEventListener('click', submits.onClick, true)
+  document.addEventListener('click', focus.onClick, true)
   document.addEventListener('focusin', onFocusIn, true)
   document.addEventListener('focusout', focus.onFocusOut, true)
   window.addEventListener(

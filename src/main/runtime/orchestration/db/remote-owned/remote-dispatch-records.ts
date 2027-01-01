@@ -322,7 +322,7 @@ export type RemoteOwnedQuestionRow = {
 }
 
 /** A question a remote worker asked here, which its server answers. `held`: 1 while its worker still
- *  runs and who held it still coordinates the Run, as COORDINATOR_HOLDS reads a local worker's. */
+ *  runs and who held it still coordinates the Run, as QUESTION_HOLDS reads a local worker's. */
 export function getRemoteOwnedQuestion(
   db: OrchestrationDb,
   messageId: string

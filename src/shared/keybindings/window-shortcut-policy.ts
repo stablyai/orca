@@ -56,6 +56,8 @@ export type WindowShortcutAction =
   | { type: 'dictationKeyDown' }
 
 const TAB_CYCLE_AND_MOVE_ACTION_IDS = [
+  'tab.focusNextPane',
+  'tab.focusPreviousPane',
   'tab.nextSameType',
   'tab.previousSameType',
   'tab.nextAllTypes',

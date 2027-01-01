@@ -1,3 +1,8 @@
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import {
+  SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY,
+  SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY
+} from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { SESSION_TAB_CLOSE_PINNED_ERROR } from '../../../../src/shared/workspace-layout/client-views/session-tab-close'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import type { MobileSessionCloseActionsScope } from './mobile-session-close-actions-scope'
@@ -15,6 +20,9 @@ import { asksAboutUnsavedNote } from './unsaved-note-question'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
 import { giveUpSavedMobileNativeChatDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import { readMobileNativeChatDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-table'
+import { readMobileNativeChatDraftInputs } from '../native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import { readMobileNativeChatOfflineSends } from '../native-chat/composer/delivery/mobile-native-chat-offline-sends'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { translate } from '../../i18n/mobile-i18n'
@@ -23,6 +31,7 @@ import {
   chatRename,
   terminalRename
 } from './mobile-session-rename-mutations'
+import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
@@ -62,6 +71,118 @@ function mobileSessionCloseLanding(
   return tabs.slice(index + 1).find(staying) ?? tabs.slice(0, index).toReversed().find(staying)
 }
 
+// A close may finish after the user reopens a workspace and edits this tab's draft.
+function captureDraftClose(scope: string | null) {
+  if (!scope) {
+    return
+  }
+  const message = readMobileNativeChatDraft(scope, null)
+  const box = readMobileNativeChatDraft(scope)
+  const inputs = readMobileNativeChatDraftInputs(scope)
+  const queued = readMobileNativeChatOfflineSends(scope)
+  return (retired?: boolean) => {
+    if (
+      message !== readMobileNativeChatDraft(scope, null) ||
+      box !== readMobileNativeChatDraft(scope) ||
+      inputs !== readMobileNativeChatDraftInputs(scope) ||
+      queued !== readMobileNativeChatOfflineSends(scope)
+    ) {
+      return
+    }
+    if (retired || giveUpSavedMobileNativeChatDraft(scope, true)) {
+      closeMobileNativeChatTabDraft(scope)
+    }
+  }
+}
+
+type CloseTabOptions = {
+  expectedTerminal?: string
+  ignoreMissing?: boolean
+  noteSettled?: boolean
+}
+type CloseTab = (
+  tab: MobileSessionTab,
+  closingTogether?: readonly string[],
+  options?: CloseTabOptions
+) => Promise<boolean>
+
+function useRoutedTabClose(scope: MobileSessionCloseActionsScope, close: CloseTab) {
+  const { hostId, worktreeId } = scope.route
+  const { client, hostCapabilities } = scope.connection
+  const { sessionTabsRef } = scope.tabState
+  // The relay only needs to carry the existing Continue in Chat field.
+  const forwardsTerminal = useRouteRelaysCapability(
+    SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY
+  )
+  const supportsExpectedTerminal =
+    forwardsTerminal &&
+    hostCapabilities?.includes(SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY)
+  // A confirmation can outlive its workspace. Use fresh handlers only within the route that asked.
+  const generation = client?.getGeneration?.()
+  const connectedAt = client?.getLastConnectedAt()
+  const route = useMemo(() => ({ client, hostId, worktreeId }), [client, hostId, worktreeId])
+  function showCloseFailed(error?: RpcFailure['error']) {
+    failToast(scope.feedback.showToast, closeFailureMessage(error), 2400)
+  }
+  const handlers = { route, close, showCloseFailed }
+  const currentClose = useRef<typeof handlers | null>(null)
+  const sameRoute = () => currentClose.current?.route === route
+  useLayoutEffect(() => {
+    currentClose.current = handlers
+    return () => {
+      currentClose.current = null
+    }
+  })
+  const closeSessionTab = useCallback<CloseTab>(
+    async (...args) => {
+      const active = currentClose.current
+      if (active?.route !== route) {
+        return false
+      }
+      // A prompt cannot cross a redial or migration. A correlated reply to an earlier send still counts.
+      if (
+        route.client?.getGeneration?.() !== generation ||
+        route.client?.getLastConnectedAt() !== connectedAt
+      ) {
+        active.showCloseFailed()
+        return false
+      }
+      return active.close(...args)
+    },
+    [route, generation, connectedAt]
+  )
+  function targetOf(tab: MobileSessionTab, { expectedTerminal, ignoreMissing }: CloseTabOptions) {
+    // A new process can occupy the same pane during the prompt or the close round trip.
+    const currentRow = () => {
+      const owner = currentClose.current?.route
+      if (!owner || owner.hostId !== hostId || owner.worktreeId !== worktreeId) {
+        return undefined
+      }
+      return sessionTabsRef.current.find((candidate) => candidate.id === tab.id)
+    }
+    const stillTarget = (allowGone = false) => {
+      const row = currentRow()
+      if (!row) {
+        return allowGone
+      }
+      return tab.type === 'terminal'
+        ? row.type === 'terminal' && row.terminal === tab.terminal
+        : row.type === tab.type
+    }
+    if (!stillTarget()) {
+      if (!ignoreMissing || currentRow()) {
+        showCloseFailed()
+      }
+      return null
+    }
+    const terminal =
+      expectedTerminal ??
+      (tab.type === 'terminal' && supportsExpectedTerminal ? tab.terminal : null)
+    return { terminal, stillTarget, currentRow }
+  }
+  return { closeSessionTab, targetOf, sameRoute, showCloseFailed }
+}
+
 export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsScope) {
   const { hostId, worktreeId } = scope.route
   const { client } = scope.connection
@@ -87,7 +208,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     pendingBrowserFocusPageIdRef,
     switchSessionTabRef
   } = scope.selection
-  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { scheduleDelayedAction } = scope.feedback
   const { unsubscribeTerminal } = scope.subscriptions
   const { subscribeToTerminal } = scope.terminalSubscriber
   const { fetchTerminals } = scope.terminalList
@@ -96,9 +217,10 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
   const supportsExpectedChatRename = useOptionalRouteCapability(
     AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
   )
-  function showCloseFailed(error?: RpcFailure['error']) {
-    failToast(showToast, closeFailureMessage(error), 2400)
-  }
+  const { closeSessionTab, targetOf, sameRoute, showCloseFailed } = useRoutedTabClose(
+    scope,
+    handleCloseSessionTab
+  )
   // Throws on refusal so the sheet keeps the typed name and offers Retry.
   async function handleRename(
     value: string,
@@ -197,20 +319,15 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     asksAboutUnsavedNote(
       scope,
       tab,
-      () => void handleCloseSessionTab(tab, undefined, { ignoreMissing: true, noteSettled: true })
+      () => void closeSessionTab(tab, undefined, { ignoreMissing: true, noteSettled: true })
     )
 
   /** True once the host closed the tab. `closingTogether` names every tab going with this one (a
-   *  split's panes), so the landing is outside them. `expectedTerminal` refuses a pane now running
-   *  another terminal; send it only to hosts advertising continue-terminal-in-chat. */
+   *  split's panes), so the landing is outside them. */
   async function handleCloseSessionTab(
     tab: MobileSessionTab,
     closingTogether: readonly string[] = [tab.id],
-    options: {
-      expectedTerminal?: string
-      ignoreMissing?: boolean
-      noteSettled?: boolean
-    } = {}
+    options: CloseTabOptions = {}
   ): Promise<boolean> {
     if (!options.noteSettled && askAboutUnsavedNote(tab)) {
       return false
@@ -218,6 +335,12 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     if (!client) {
       return false
     }
+    const target = targetOf(tab, options)
+    if (!target) {
+      return false
+    }
+    const { terminal, stillTarget, currentRow } = target
+    const closeDraft = captureDraftClose(mobileNativeChatScopeKey(hostId, worktreeId, tab.id))
     let closed = false
     const closingTerminal =
       tab.type === 'terminal' ? createClosingTerminalTab(tab, terminalRowHandlesRef.current) : null
@@ -236,33 +359,43 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     const keepTab = (error?: RpcFailure['error']) => {
       showCloseFailed(error)
       // The latest switch: the one this close captured still thinks the closed tab is open.
-      if (landing && activeSessionTabIdRef.current === landing.id) {
-        switchSessionTabRef.current?.(tab, { landing: true })
+      const row = currentRow()
+      if (row && landing && activeSessionTabIdRef.current === landing.id) {
+        switchSessionTabRef.current?.(row, { landing: true })
       }
     }
     try {
-      const reply = await sessionTabClose.request(client, {
-        worktree: `id:${worktreeId}`,
-        tabId: tab.id,
-        // Why: a tapped tab close is explicit user intent; older hosts strip
-        // the unknown field and keep their legacy behavior.
-        reason: 'user',
-        ...(options.expectedTerminal ? { terminal: options.expectedTerminal } : {})
-      })
-      if (options.ignoreMissing && !reply.ok && reply.error.message === 'tab_not_found') {
-        await fetchSessionTabs()
-        if (!sessionTabsRef.current.some((candidate) => candidate.id === tab.id)) {
-          return false
-        }
-      }
+      const reply = await sessionTabClose.request(
+        client,
+        {
+          worktree: `id:${worktreeId}`,
+          tabId: tab.id,
+          // Why: a tapped tab close is explicit user intent; older hosts strip
+          // the unknown field and keep their legacy behavior.
+          reason: 'user',
+          ...(terminal ? { terminal } : {})
+        },
+        { failWhenDisconnected: tab.type === 'terminal' }
+      )
       const response = sessionTabClose.interpret(reply)
       if (!response.accepted || response.value.refused) {
+        if (!sameRoute()) {
+          return false
+        }
+        if (options.ignoreMissing && !reply.ok && reply.error.message === 'tab_not_found') {
+          await fetchSessionTabs()
+          if (!sameRoute() || !currentRow()) {
+            return false
+          }
+        }
         keepTab(reply.ok ? undefined : reply.error)
+      } else if (!stillTarget(true)) {
+        // Continue in Chat needs the host's success, but a replacement owns this row now.
+        return true
       } else {
-        const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
-        const { retirementConfirmed: gone } = response.value
-        if (chatScope && (gone || giveUpSavedMobileNativeChatDraft(chatScope, true))) {
-          closeMobileNativeChatTabDraft(chatScope)
+        closeDraft?.(response.value.retirementConfirmed)
+        if (!sameRoute()) {
+          return true
         }
         if (tab.type === 'markdown') {
           setMarkdownDocs((prev) => {
@@ -328,7 +461,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         closed = true
       }
     } catch {
-      keepTab()
+      if (sameRoute()) {
+        keepTab()
+      }
     } finally {
       if (closingTerminal) {
         closingTerminalTabsRef.current.delete(closingTerminal)
@@ -342,6 +477,6 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     chatRenameWrite,
     handleCloseTerminal,
     askAboutUnsavedNote,
-    handleCloseSessionTab
+    handleCloseSessionTab: closeSessionTab
   }
 }
