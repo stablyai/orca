@@ -31,7 +31,7 @@ export type TerminalModelWait = {
   onCleared?: (clear: () => void) => void
 }
 
-export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
+const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
 
 type PaneModelWait = {
   paneKey: string

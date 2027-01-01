@@ -21,7 +21,7 @@ export async function recordedInTurn(
       return result
     }
     // No turn read their instructions: none ran, and the cloud is told so by "taken".
-    if ('answered' in result) {
+    if ('command' in result || 'answered' in result) {
       return { ...result, inTurn: true }
     }
     await inTurn.record(seam.linkedChat(key))

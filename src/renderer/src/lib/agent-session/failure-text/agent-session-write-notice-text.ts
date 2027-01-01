@@ -156,6 +156,7 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
   compactAfterSending: () =>
     translate('components.native-chat.writeNotice.compactAfterSending', COPY.compactAfterSending),
   pendingWork: () => translate('components.native-chat.writeNotice.pendingWork', COPY.pendingWork),
+  botPaused: () => translate('components.native-chat.writeNotice.botPaused', COPY.botPaused),
   queueTooLarge: () =>
     translate('components.native-chat.writeNotice.queueTooLarge', COPY.queueTooLarge),
   shrinkQueue: () => translate('components.native-chat.writeNotice.shrinkQueue', COPY.shrinkQueue),

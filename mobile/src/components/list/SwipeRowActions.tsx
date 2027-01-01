@@ -1,6 +1,5 @@
-import type { LucideIcon } from 'lucide-react-native'
-import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Dimensions, I18nManager, Pressable, Text } from 'react-native'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Dimensions, I18nManager, StyleSheet } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   ReduceMotion,
@@ -10,14 +9,10 @@ import Animated, {
   withSpring,
   withTiming
 } from 'react-native-reanimated'
-import { feedback, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 import { COMMIT_VELOCITY, projectedRelease } from '../motion/gesture-release-motion'
-import { InsideListGroupContext } from './ListGroup'
 import {
-  ACTION_WIDTH,
   COMMIT_EXIT_MS,
   COMMIT_RESTORE_MS,
   DRAG_CLICK_WINDOW_MS,
@@ -28,20 +23,19 @@ import {
   takeLastSwiped,
   uncoveredStyle
 } from './swiped-row'
+import {
+  actionsWidth,
+  SwipeActionButton,
+  useSwipedCard,
+  type SwipeRowAction
+} from './SwipeActionButton'
 
 // How far left a committing row is dragged before letting go runs its action.
 const COMMIT_DISTANCE = 110
 
 export { closeSwipedRow } from './swiped-row'
 
-export type SwipeRowAction = {
-  label: string
-  accessibilityLabel: string
-  icon: LucideIcon
-  background: string
-  foreground: string
-  onPress: () => void
-}
+export type { SwipeRowAction } from './SwipeActionButton'
 
 /**
  * A row that slides to uncover an action: `leading` behind a right swipe, `trailing` (one, or a few
@@ -119,8 +113,6 @@ function SwipeRowActionsInner({
     guardDragRelease: (onPress: () => void) => () => void
   ) => ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const inGroup = useContext(InsideListGroupContext)
   const reducedMotion = useReduceMotion()
   const offset = useSharedValue(0)
   const start = useSharedValue(0)
@@ -135,8 +127,8 @@ function SwipeRowActionsInner({
   useEffect(() => {
     reduced.value = reducedMotion
   }, [reduced, reducedMotion])
-  const maxRight = leading ? ACTION_WIDTH : 0
-  const maxLeft = -ACTION_WIDTH * trailingActions.length
+  const maxRight = actionsWidth(leading ? 1 : 0)
+  const maxLeft = -actionsWidth(trailingActions.length)
   // From wherever the row is, at the release's speed, so a catch or a reversal never jumps.
   const settle = useCallback(
     (to: number, velocity = 0, flicked = false) => {
@@ -291,9 +283,8 @@ function SwipeRowActionsInner({
     ]
   )
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
-  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }), [offset])
   // Each side stays hidden unless the row slides to uncover it, so the opposite action never shows
-  // through rounded corners or a translucent frame while swiping the other way.
+  // through a see-through row.
   const leadingStyle = useAnimatedStyle(
     () => uncoveredStyle(offset.value > 0, inMenu),
     [offset, inMenu]
@@ -302,15 +293,7 @@ function SwipeRowActionsInner({
     () => uncoveredStyle(offset.value < 0, inMenu),
     [offset, inMenu]
   )
-  // Past the actions the outermost one's colour stretches with the row, so no gap opens behind it.
-  const leadingStretch = useAnimatedStyle(
-    () => ({ width: Math.max(0, offset.value - maxRight) }),
-    [offset, maxRight]
-  )
-  const trailingStretch = useAnimatedStyle(
-    () => ({ width: Math.max(0, maxLeft - offset.value) }),
-    [offset, maxLeft]
-  )
+  const { rowStyle, cardStyle } = useSwipedCard(offset)
   // The click a drag release produces belongs to the drag, not to the row.
   const guardDragRelease = useCallback(
     (onPress: () => void) => () => {
@@ -337,38 +320,34 @@ function SwipeRowActionsInner({
   const mirror = commits && I18nManager.isRTL && I18nManager.doLeftAndRightSwapInRTL
   const left = mirror ? 'right' : 'left'
   const right = mirror ? 'left' : 'right'
-  // `fromRight` counts trailing actions in from the row's right edge.
-  const renderAction = (action: SwipeRowAction, fromRight: number | null) => {
-    const Icon = action.icon
-    return (
-      <Pressable
-        key={action.label}
-        style={({ pressed }) => [
-          styles.action,
-          fromRight === null ? { [left]: 0 } : { [right]: fromRight * ACTION_WIDTH },
-          { backgroundColor: action.background },
-          pressed && styles.actionPressed
-        ]}
-        disabled={!enabled}
-        onPress={() => {
-          if (exiting.value) {
-            return
-          }
-          if (removes && fromRight !== null) {
-            runAfterExit(action.onPress, exit())
-            return
-          }
-          row.shut()
-          action.onPress()
-        }}
-        accessibilityRole="button"
-        accessibilityLabel={action.accessibilityLabel}
-      >
-        <Icon size={17} color={action.foreground} strokeWidth={2.2} />
-        <Text style={[styles.actionText, { color: action.foreground }]}>{action.label}</Text>
-      </Pressable>
-    )
-  }
+  const renderAction = (
+    action: SwipeRowAction,
+    side: 'leading' | 'trailing',
+    place: number,
+    count: number
+  ) => (
+    <SwipeActionButton
+      key={action.label}
+      action={action}
+      offset={offset}
+      side={side}
+      edge={side === 'leading' ? left : right}
+      place={place}
+      count={count}
+      disabled={!enabled}
+      onPress={() => {
+        if (exiting.value) {
+          return
+        }
+        if (removes && side === 'trailing') {
+          runAfterExit(action.onPress, exit())
+          return
+        }
+        row.shut()
+        action.onPress()
+      }}
+    />
+  )
   const collapseStyle = useAnimatedStyle(
     () =>
       collapsed.value < 0
@@ -391,53 +370,32 @@ function SwipeRowActionsInner({
     >
       {leading ? (
         <Animated.View pointerEvents="box-none" style={[styles.actions, leadingStyle]}>
-          <Animated.View
-            style={[
-              styles.stretch,
-              { [left]: ACTION_WIDTH, backgroundColor: leading.background },
-              leadingStretch
-            ]}
-          />
-          {renderAction(leading, null)}
+          {renderAction(leading, 'leading', 0, 1)}
         </Animated.View>
       ) : null}
       {trailingActions.length > 0 ? (
         <Animated.View pointerEvents="box-none" style={[styles.actions, trailingStyle]}>
-          <Animated.View
-            style={[
-              styles.stretch,
-              { [right]: -maxLeft, backgroundColor: trailingActions[0].background },
-              trailingStretch
-            ]}
-          />
           {trailingActions.map((action, index) =>
-            renderAction(action, trailingActions.length - 1 - index)
+            renderAction(
+              action,
+              'trailing',
+              trailingActions.length - 1 - index,
+              trailingActions.length
+            )
           )}
         </Animated.View>
       ) : null}
       {/* pan-y keeps the page scrolling vertically over the row on the web. */}
       <GestureDetector gesture={pan} touchAction="pan-y">
-        <Animated.View style={[inGroup && styles.surface, rowStyle]}>
+        <Animated.View style={rowStyle}>
           {children(guardPress, guardDragRelease)}
+          <Animated.View pointerEvents="none" style={cardStyle} />
         </Animated.View>
       </GestureDetector>
     </Animated.View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  surface: { backgroundColor: colors.sheetGroup },
-  action: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: ACTION_WIDTH,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2
-  },
-  actions: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  stretch: { position: 'absolute', top: 0, bottom: 0 },
-  actionPressed: { opacity: feedback.pressedOpacity },
-  actionText: { fontSize: typography.metaSize, fontWeight: '600' }
-}))
+const styles = StyleSheet.create({
+  actions: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }
+})

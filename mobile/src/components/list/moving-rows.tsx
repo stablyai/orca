@@ -14,7 +14,9 @@ import {
   type ReactNode
 } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { useKeyboardCap } from '../motion/keyboard-follow'
 import { FOLD_ANIMATED_ROWS, foldHoldMs, FoldRow, type FoldPhase } from './section-fold'
 
 // As long as a second tap takes, as on sheets.
@@ -302,34 +304,38 @@ export function KeptFold({
   )
 }
 
-/** `share` of the height inside the padding of the view it draws `probe` in, less `below`: the room of a
- *  card docked there. */
-export function useDockRoom(share: number, below = 0): { room: number; probe: ReactElement } {
-  const [height, setHeight] = useState(0)
+/** The most a card docked in a column over the keyboard may take: 60% of what `pad` leaves of the column
+ *  it draws `probe` in, or all of it to type an answer or on a phone held sideways. `cap` goes on the
+ *  dock and moves with the keys; `room` is the card's own part, less what the dock keeps `below` it. */
+export function useDockRoom({
+  typing,
+  pad,
+  below = 0
+}: {
+  typing: boolean
+  pad: number
+  below?: number
+}): { room: number; cap: ViewStyle | null; probe: ReactElement } {
+  const [column, setColumn] = useState(0)
+  const { isLandscapePhone } = useResponsiveLayout()
+  // From where the keys will be, not where they are: the card then rides them at its final height.
+  const most = Math.max(0, column - pad) * (typing || isLandscapePhone ? 1 : 0.6)
+  const cap = useKeyboardCap(most, pad)
   return {
-    room: height && height * share - below,
+    room: column && most - below,
+    cap: column ? cap : null,
     probe: (
-      <View style={styles.probe} pointerEvents="none">
-        <View
-          style={styles.probed}
-          onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
-        />
-      </View>
+      <View
+        style={styles.probe}
+        pointerEvents="none"
+        onLayout={({ nativeEvent }) => setColumn(nativeEvent.layout.height)}
+      />
     )
   }
 }
 
 const styles = StyleSheet.create({
-  probe: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 0,
-    // Its parent's, which a keyboard ride writes on the element alone.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes CSS keywords through.
-    paddingBottom: 'inherit' as unknown as number
-  },
-  probed: { flex: 1 },
+  probe: { position: 'absolute', top: 0, bottom: 0, width: 0 },
   list: { flexGrow: 1 },
   gone: { display: 'none' },
   kept: { flexShrink: 1, minHeight: 0 }

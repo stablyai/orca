@@ -1,5 +1,9 @@
 import { normalizePosixUnderRoot } from './import-candidate-paths'
-import { normalizePythonImportText } from './import-path-resolver'
+import {
+  normalizePythonImportText,
+  PYTHON_DOTTED_NAME_PATTERN,
+  PYTHON_IDENTIFIER_PATTERN
+} from './import-path-resolver'
 import { extractJavaPackageName } from './package-sibling-resolver'
 
 type PolyglotImportMatch = {
@@ -14,9 +18,20 @@ type PolyglotImportMatch = {
 const MAX_CANDIDATES = 64
 const MAX_CPP_INCLUDES = 16
 
-const PY_ABS_FROM_IMPORT =
-  /^[^\S\r\n]*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
+const PY_ABS_FROM_IMPORT = new RegExp(
+  String.raw`^[^\S\r\n]*from\s+(${PYTHON_DOTTED_NAME_PATTERN})\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))`,
+  'gmu'
+)
 const PY_ABS_IMPORT = /^[^\S\r\n]*import\s+([^\n#]{1,512})/gm
+const PY_ALIAS_PATTERN = new RegExp(
+  `^(${PYTHON_IDENTIFIER_PATTERN})\\s+as\\s+(${PYTHON_IDENTIFIER_PATTERN})$`,
+  'u'
+)
+const PY_DOTTED_ALIAS_PATTERN = new RegExp(
+  `^(${PYTHON_DOTTED_NAME_PATTERN})\\s+as\\s+(${PYTHON_IDENTIFIER_PATTERN})$`,
+  'u'
+)
+const PY_DOTTED_NAME = new RegExp(`^${PYTHON_DOTTED_NAME_PATTERN}$`, 'u')
 const JAVA_IMPORT =
   /^[^\S\r\n]*import\s+(static\s+)?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\.\*)?)\s*;/gm
 const CPP_LOCAL_INCLUDE = /^[^\S\r\n]*#\s*include\s*"([^"\n]{1,512})"/gm
@@ -57,7 +72,8 @@ export function stripPythonTripleQuotedStrings(sourceText: string): string {
  * `importText` must already exclude docstrings (see `stripPythonTripleQuotedStrings`). */
 export function findPythonAbsoluteSymbolImport(
   importText: string,
-  symbolName: string
+  symbolName: string,
+  passive = false
 ): PolyglotImportMatch | null {
   if (!symbolName || !importText.includes(symbolName)) {
     return null
@@ -65,10 +81,13 @@ export function findPythonAbsoluteSymbolImport(
   const addModulePaths = (out: string[], dotted: string): void => {
     const seen = new Set<string>()
     const slashPath = dotted.replace(/\./g, '/')
-    pushUniqueCandidate(out, seen, `${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `${slashPath}.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
+    // Prefer implementations across both roots. Plain hover keeps its four source probes.
+    for (const ext of passive ? ['py'] : ['py', 'pyi']) {
+      for (const base of [slashPath, `src/${slashPath}`]) {
+        pushUniqueCandidate(out, seen, `${base}/__init__.${ext}`)
+        pushUniqueCandidate(out, seen, `${base}.${ext}`)
+      }
+    }
   }
 
   const code = normalizePythonImportText(importText)
@@ -81,7 +100,7 @@ export function findPythonAbsoluteSymbolImport(
       if (!item || item === '*') {
         continue
       }
-      const alias = /^([A-Za-z_]\w*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
+      const alias = PY_ALIAS_PATTERN.exec(item)
       const importedName = alias ? alias[1] : item
       const localName = alias ? alias[2] : item
       if (localName !== symbolName) {
@@ -98,9 +117,9 @@ export function findPythonAbsoluteSymbolImport(
   for (const match of code.matchAll(PY_ABS_IMPORT)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim()
-      const alias = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
+      const alias = PY_DOTTED_ALIAS_PATTERN.exec(item)
       const dotted = alias ? alias[1] : item
-      if (!/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(dotted)) {
+      if (!PY_DOTTED_NAME.test(dotted)) {
         continue
       }
       // Unaliased `import a.b` binds `a` (the top-level package), whereas `import a.b as x` binds `x` to `a.b`.

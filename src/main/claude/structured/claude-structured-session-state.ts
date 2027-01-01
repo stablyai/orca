@@ -5,6 +5,7 @@ import type {
   ClaudeCliFlagCheck,
   ClaudeCliFlagFact
 } from '../cli-capabilities/claude-cli-flag-support'
+import type { NewerClaudeCheck } from '../cli-capabilities/claude-newer-cli'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type {
@@ -33,6 +34,7 @@ import type { ClaudeAccountOverrideNotice } from './startup/claude-account-overr
 import type { ClaudeInitializeFacts } from './startup/claude-structured-session-startup'
 
 import type { ClaudeStructuredSessionEvent } from './lifecycle/claude-structured-session-event'
+import type { ClaudeModelCommand } from './turns/claude-model-command'
 import type { ClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import type { ClaudeMcpSkills } from './mcp-skills/claude-mcp-skills'
 
@@ -57,6 +59,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
+  newerCli?: NewerClaudeCheck
   resolveLaunchEnv?: () => Promise<Record<string, string>> | Record<string, string>
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
   bindAccountRateLimits?: (
@@ -127,6 +130,13 @@ export type ClaudeSession = ClaudeHeldSendState & {
   reportedModelMutation: number
   /** A session-scope refusal fallback this process runs until an accepted model write; a pick awaits its turn. */
   modelFallback?: { model: string; replaced: string; picked?: true }
+  /** The latest `/model` message, until Claude's settings answer after it ends. */
+  modelCommand?: ClaudeModelCommand
+  /** Model picks so far; a `/model` message prepared across one does not outrank it. */
+  modelPicks?: number
+  /** A `/model` that worked; until a pick, messages queued with a choice it or an earlier one
+   *  replaced do not undo it. */
+  commandedModel?: { model: string; replaced: (string | undefined)[] }
   /** Options whose recorded value the provider reported, not merely accepted. */
   confirmedOptions: Set<string>
   /** Inputs carried by launch or accepted controls, independent of provider reports. */
@@ -239,7 +249,10 @@ export type ClaudeSession = ClaudeHeldSendState & {
     /** The account home the child writes its transcript in, pinned at launch. */
     claudeConfigDir: string
     cwd: string
+    /** The child's environment, which decides the config files Claude reads. */
+    env: Record<string, string>
     mcpServers?: ClaudeStructuredLaunch['options']['mcpServers']
+    plugins?: readonly unknown[]
     history: { leafUuid: string | null; covered: boolean; contextActivity: number }
     onLateRefusal: (error: Error) => void
     startup: ClaudeStartupOutcome
@@ -380,6 +393,8 @@ export type ClaudeAcquireCallbacks = {
     events: StructuredAgentSessionEventSink | undefined,
     event: ClaudeStructuredSessionEvent
   ) => void
+  /** Records why this child ended, before its last output has drained. */
+  recordExitEnding: (sessionId: string, attempt: ClaudeAcquisitionAttempt, error: Error) => void
   handleExit: (sessionId: string, attempt: ClaudeAcquisitionAttempt, error: Error) => void
   /** The root exited during a close Orca began: finishes that close for this exact child. */
   finishClose: (sessionId: string, attempt: ClaudeAcquisitionAttempt) => void

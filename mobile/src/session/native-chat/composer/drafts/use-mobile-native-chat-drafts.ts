@@ -9,7 +9,6 @@ import {
   type SetStateAction
 } from 'react'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { appendReturnedDraftText } from '#shared/native-chat/input/drafts/returned-draft-text'
 import {
   findLandedImagePreviewEchoes,
   mergeSentImagePreviews,
@@ -37,7 +36,9 @@ import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
   readMobileNativeChatDraftEditGeneration,
-  setMobileNativeChatDraftText
+  returnMobileNativeChatDraftText,
+  setMobileNativeChatDraftText,
+  type MobileNativeChatReturnedSend
 } from './mobile-native-chat-draft-store'
 import {
   readMobileNativeChatBoxQuestion,
@@ -80,7 +81,7 @@ export function useMobileNativeChatDrafts(args: {
   restoreRejectedDraft: (
     origin: MobileNativeChatSendOrigin,
     text: string,
-    options?: { preserveConversationCommands?: boolean }
+    returned: MobileNativeChatReturnedSend
   ) => void
   /** Draws the message as it is sent, under the id it keeps. */
   showSend: (
@@ -206,15 +207,11 @@ export function useMobileNativeChatDrafts(args: {
   }, [])
 
   const restoreRejectedDraft = useCallback(
-    (
-      origin: MobileNativeChatSendOrigin,
-      text: string,
-      options?: { preserveConversationCommands?: boolean }
-    ) => {
-      setMobileNativeChatDraftText(
+    (origin: MobileNativeChatSendOrigin, text: string, returned: MobileNativeChatReturnedSend) => {
+      returnMobileNativeChatDraftText(
         origin.draftDestination,
-        (current) => appendReturnedDraftText(current, text, options),
-        'set',
+        text,
+        returned,
         shownMobileNativeChatDraft(origin.draftKey, origin.draftQuestion)
       )
     },
@@ -227,6 +224,8 @@ export function useMobileNativeChatDrafts(args: {
     messages,
     connected,
     transcriptReady: chatActive && transcriptSettled,
+    showSend,
+    withdrawSend,
     onSendError
   })
 

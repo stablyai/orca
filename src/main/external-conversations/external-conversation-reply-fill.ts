@@ -72,7 +72,7 @@ export type EndedTurnReplies = {
 export type FilledTurn = {
   covered: ReadonlySet<string>
   paused: boolean
-  resumesAt?: number
+  resumesAt?: () => Promise<number | undefined>
 }
 
 /** Whether the bot's owner sent the message that admitted a row (its journal body's asker): the
@@ -99,7 +99,7 @@ export type ConversationReplyFill = (turn: EndedTurnReplies) => Promise<FilledTu
 export type UsageLimitPause = (
   turn: EndedTurnReplies,
   rows: readonly JournalConnectorReplyRow[]
-) => Promise<false | { resumesAt?: number }>
+) => Promise<false | { resumesAt?: () => Promise<number | undefined> }>
 
 const keyOf = (account: string, deliveryId: string): string => `${account}\0${deliveryId}`
 const groupOf = (row: Pick<JournalConnectorReplyRow, 'account' | 'conversation'>) =>
@@ -131,10 +131,7 @@ export function conversationReplyFill(
 ): ConversationReplyFill {
   return async (turn) => {
     if (turn.stamps.length === 0) {
-      const cut =
-        turn.reportUsageLimit &&
-        turn.outcome === 'failure' &&
-        turn.failure?.category === 'usage_limit'
+      const cut = turn.reportUsageLimit && turn.outcome === 'failure'
       const paused = cut && (await pause?.(turn, []))
       return { covered: new Set(), paused: Boolean(paused), ...(paused || undefined) }
     }
@@ -187,15 +184,17 @@ export function conversationReplyFill(
     if (own.some((row) => retry?.sending(row))) {
       return { covered, paused: false }
     }
+    const limited = turn.failure?.category === 'usage_limit'
+    const continuation = own.some((row) => row.cut?.kind === 'usage_limit')
     const paused =
-      turn.outcome === 'failure' && turn.failure?.category === 'usage_limit'
+      turn.outcome === 'failure' && (limited || continuation)
         ? own.length > 0
           ? await pause?.(turn, own)
           : // Recovery recorded this turn's pause first.
             rows.some((row) => cutHere(row) && row.claimMessageId === undefined) && {}
         : false
     if (paused) {
-      return { covered, paused: true, ...paused }
+      return { covered, paused: true, ...(limited ? paused : {}) }
     }
     const directed = new Map<string, boolean>()
     if (turn.bot && turn.outcome === 'success') {

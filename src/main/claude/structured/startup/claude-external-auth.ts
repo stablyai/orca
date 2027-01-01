@@ -2,13 +2,13 @@ import { hasClaudeSecureStorageOverride } from '../../../claude-accounts/runtime
 import type { ClaudeOverridingCredential } from '../../../claude-accounts/runtime-auth/claude-account-override'
 import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import {
-  claudeCustomHeadersCarryCredential,
   claudeInitializationAuthError,
   claudeNoLoginStartFailure,
   claudeSendsCustomAuthHeader,
   readClaudeFrameString,
   type ClaudeInitObservation
 } from './claude-structured-init-proof'
+import { claudeCustomHeadersCarryCredential } from '#shared/agent-accounts/claude/claude-custom-headers'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { isNonBlankString } from '#shared/validation/non-empty-string'
 

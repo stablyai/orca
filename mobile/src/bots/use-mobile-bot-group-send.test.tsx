@@ -95,7 +95,7 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
   function Room() {
     draft = useMobileBotGroupDraft('host', group.id, roomId)
     images = useMobileNativeChatDraftInputs(draft.key, 'images')
-    roomError = useMobileBotGroupRoomError()
+    roomError = useMobileBotGroupRoomError(roomId)
     posting = useMobileBotGroupSend({
       client,
       group,

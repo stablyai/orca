@@ -19,7 +19,6 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import {
   diffGutterWidth,
   TOOL_GLYPH_SIZE,
@@ -155,9 +154,6 @@ function DiffCardRows({
 }) {
   const styles = useThemedStyles(toolStylesSheet)
   const frame = useThemedStyles(frameStylesSheet)
-  // An inline diff grows the run around it; one in a sheet floats over it and reports nothing.
-  const reportLayout = useMobileNativeChatOpenedDetail()
-  const onLayout = variant === 'sheet' ? undefined : reportLayout
   const type = toolType(fontScale).code
   const gutterChars = nativeChatEditGutterChars(file)
   const rowSegments = useMemo(() => diffRowSegments(file), [file])
@@ -173,7 +169,6 @@ function DiffCardRows({
       ]}
       nestedScrollEnabled
       keyboardShouldPersistTaps="handled"
-      onLayout={onLayout}
     >
       {file.lines.map((line, index) => {
         const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`

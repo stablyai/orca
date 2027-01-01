@@ -17,6 +17,9 @@ import {
 } from './queued-message-pause-marks'
 import { queuedByPersonInOrca } from './queued-message-table'
 
+/** Marks the Stop that pausing a bot makes. */
+export const BOT_PAUSE_CALLER = 'bot-pause'
+
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
 
 export type DerivedQueuePause = {
@@ -129,7 +132,8 @@ export function createQueuePauseContext(
     marks,
     input.latestPersonAcceptedTurnSequence ?? latestAcceptedTurnSequence
   )
-  if (stop) {
+  // A paused bot's seat waits while the bot is paused, and no room shows a Resume for its queue.
+  if (stop && !(input.roomSeat && stop.event.caller === BOT_PAUSE_CALLER)) {
     pauses.push({ reason: 'stopped', since: { epoch, sequence: stop.sequence } })
   }
   const failed = failedQueueTurnSequence(input.failedAt ?? 0, marks.resumedSequence)

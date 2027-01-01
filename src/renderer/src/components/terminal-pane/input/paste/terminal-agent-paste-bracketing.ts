@@ -59,8 +59,12 @@ export function resolveProtectedMultilinePasteOptionsForAgentEvidence({
     : undefined
   if (hostPlatform === 'win32' && windowsInputRecordPasteNewline) {
     return {
-      windowsInputRecordNewline: windowsInputRecordPasteNewline
+      windowsInputRecordNewline: windowsInputRecordPasteNewline,
+      agentInForeground: true
     }
   }
-  return isWindowsClient || agent ? { forceBracketedPasteForMultiline: true } : undefined
+  if (agent) {
+    return { forceBracketedPasteForMultiline: true, agentInForeground: true }
+  }
+  return isWindowsClient ? { forceBracketedPasteForMultiline: true } : undefined
 }

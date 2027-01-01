@@ -17,12 +17,14 @@ function isKimiUserInputTool(toolName: string | undefined): boolean {
   return toolName?.replaceAll(/[^a-z0-9]/gi, '').toLowerCase() === 'askuserquestion'
 }
 
-/** A subagent's Stop names its own journal under `agents/<id>/`; the lead's is `agents/main/`. */
-function isKimiSubagentStop(hookPayload: Record<string, unknown>): boolean {
-  const agentDir = /[\\/]agents[\\/]([^\\/]+)[\\/][^\\/]+$/.exec(
-    readString(hookPayload, 'transcript_path') ?? ''
-  )?.[1]
-  return agentDir !== undefined && agentDir !== 'main'
+/** Kimi's `agent_id` is `main` for the lead; the journal path, sent only on Stop, covers builds without it. */
+function isKimiSubagentTurnEnd(hookPayload: Record<string, unknown>): boolean {
+  const agentId =
+    readString(hookPayload, 'agent_id') ??
+    /[\\/]agents[\\/]([^\\/]+)[\\/][^\\/]+$/.exec(
+      readString(hookPayload, 'transcript_path') ?? ''
+    )?.[1]
+  return agentId !== undefined && agentId !== 'main'
 }
 
 // Normalize Claude-shaped events while retaining Kimi attribution.
@@ -49,7 +51,10 @@ export function normalizeKimiEvent(
       : null
   }
 
-  if (eventName === 'Stop' && isKimiSubagentStop(hookPayload)) {
+  if (
+    (eventName === 'Stop' || eventName === 'StopFailure' || eventName === 'Interrupt') &&
+    isKimiSubagentTurnEnd(hookPayload)
+  ) {
     return null
   }
 

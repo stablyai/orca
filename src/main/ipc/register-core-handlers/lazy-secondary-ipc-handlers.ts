@@ -96,6 +96,14 @@ const SLACK_HAND_OFF_IPC_CHANNELS = ['slackHandOff:redeem'] as const
 
 export { AVATAR_GENERATION_IPC_CHANNELS }
 
+export function registerLazyServerDownloadCopyHandlers(): void {
+  registerLazyIpcHandleGroup(BROWSER_SERVER_DOWNLOAD_COPY_IPC_CHANNELS, async (ipc) => {
+    const { registerBrowserServerDownloadCopyHandlers } =
+      await import('../browser/browser-server-download-copy-ipc')
+    registerBrowserServerDownloadCopyHandlers(ipc)
+  })
+}
+
 export function registerLazySecondaryIpcHandlers(
   store: Store,
   stats: StatsCollector,
@@ -144,11 +152,7 @@ export function registerLazySecondaryIpcHandlers(
     })
   })
   registerLazyTerminalRenderDesyncEvidenceHandlers()
-  registerLazyIpcHandleGroup(BROWSER_SERVER_DOWNLOAD_COPY_IPC_CHANNELS, async (ipc) => {
-    const { registerBrowserServerDownloadCopyHandlers } =
-      await import('../browser/browser-server-download-copy-ipc')
-    registerBrowserServerDownloadCopyHandlers(ipc)
-  })
+  registerLazyServerDownloadCopyHandlers()
   registerLazyIpcHandleGroup(MEMORY_IPC_CHANNELS, async (ipc) => {
     const { registerMemoryHandlers } = await import('../memory')
     registerMemoryHandlers(store, ipc)

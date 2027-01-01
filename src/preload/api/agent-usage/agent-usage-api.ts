@@ -20,15 +20,16 @@ import type {
   MuseUsageBreakdownKind,
   MuseUsageSnapshot
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
+import type { ShownCodexResetOffer } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   AntigravityTargetUsageRead,
-  CodexRateLimitResetResult,
   HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
   TargetUsageReadProvider,
-  RuntimeTargetUsageRead
+  RuntimeTargetUsageRead,
+  ShownCodexResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 type UsageProviderSnapshot = {
@@ -77,7 +78,7 @@ export type RateLimitsApi = {
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<RateLimitState>
   refreshOnOwnerReturn: () => Promise<void>
   refreshCodexForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
-  consumeCodexResetCredit: () => Promise<CodexRateLimitResetResult>
+  consumeCodexResetCredit: (shown: ShownCodexResetOffer | null) => Promise<ShownCodexResetResult>
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
   /** True on web where refreshClaudeForTarget already runs active and inactive Claude on the server. */
   claudeTargetRefreshIncludesInactive?: boolean

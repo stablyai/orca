@@ -3,6 +3,7 @@ import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import type { WebSessionTabsSyncState } from '../state'
+import { applyWebSessionTabsSnapshotWithContext } from '../snapshots/apply-snapshot'
 import { adoptFrameDrawnClientHostedBrowserHandles } from './frame-drawn-desktop-browser-handles'
 
 const mocks: { ownHostId: string | null; reclaimed: string[] } = vi.hoisted(() => ({
@@ -169,5 +170,28 @@ describe('adoptFrameDrawnClientHostedBrowserHandles', () => {
     )
     expect(patch).toEqual({})
     expect(mocks.reclaimed).toEqual([])
+  })
+
+  it('sets placedHere only for own host and clears it on explicit foreign host', () => {
+    const empty = createTestStore().getState()
+    const own = applyWebSessionTabsSnapshotWithContext(
+      empty,
+      makeSnapshot('desktop-own', 1, 1),
+      ENV,
+      10
+    )
+    const ownH = own.remoteBrowserPageHandlesByPageId?.['page-dev']
+    const got = [ownH?.environmentId, ownH?.remotePageId, ownH?.placedHere, mocks.reclaimed]
+    expect(got).toEqual([ENV, 'page-dev', true, [ENV]])
+    mocks.reclaimed.length = 0
+    const foreign = makeSnapshot('desktop-other', 2, 2)
+    const p1 = applyWebSessionTabsSnapshotWithContext({ ...empty, ...own }, foreign, ENV, 20)
+    const p2 = adoptFrameDrawnClientHostedBrowserHandles(makeState(ownH), foreign, ENV, WT)
+    const res = [
+      p1.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere,
+      p2.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere,
+      mocks.reclaimed
+    ]
+    expect(res).toEqual([undefined, undefined, []])
   })
 })

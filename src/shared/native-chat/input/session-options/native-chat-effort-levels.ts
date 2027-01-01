@@ -14,7 +14,7 @@ export const ULTRACODE_EFFORT_LEVEL = 'xhigh'
 const ARGUMENTS_EFFORT = 'arguments'
 
 /** The agent's own default level: no effort chosen means this stop. */
-const isDefaultEffortLevel = (choice: SessionOptionSelectChoice): boolean =>
+export const isDefaultEffortLevel = (choice: SessionOptionSelectChoice): boolean =>
   choice.value === TEXT_ACTION_DEFAULT_MODEL || choice.value.toLowerCase() === 'default'
 
 /** The slider's stops weakest first, with the agent's own default leading, and the Ultracode mode apart. */
