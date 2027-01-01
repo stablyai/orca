@@ -33,8 +33,7 @@ import {
   findRepoOfTwinSafeWorktree,
   repoMatchesHostIdentity
 } from '@/store/repos/repo-host-identity'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 
 /** The workspace a Source Control agent picker lists rows for, and the host whose agents it reads. */
 export type SourceControlAgentRows = {
@@ -104,6 +103,42 @@ export function sourceControlAgentPickerSelection(
   }
 }
 
+function resolvePickerRepoForWorkspace(
+  state: AppState,
+  repoId: string,
+  workspace: ProspectiveWorkspace
+): Repo | null {
+  const explicitHostId = workspace.executionHostId
+    ? parseExecutionHostId(workspace.executionHostId)?.id
+    : undefined
+  if (workspace.executionHostId && !explicitHostId) {
+    return null
+  }
+  if (workspace.worktreeId) {
+    const hostId = workspace.executionHostId
+      ? explicitHostId
+      : (getResolvedExecutionHostIdForWorktree(state, workspace.worktreeId) ?? null)
+    if (!hostId) {
+      return null
+    }
+    const worktree = state.getKnownWorktreeById(workspace.worktreeId, hostId)
+    if (worktree) {
+      return findRepoOfTwinSafeWorktree(state.repos, worktree) ?? null
+    }
+    return state.repos.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId)) ?? null
+  }
+  const hostId =
+    explicitHostId ??
+    (workspace.runtimeEnvironmentId
+      ? toRuntimeExecutionHostId(workspace.runtimeEnvironmentId)
+      : undefined)
+  if (hostId) {
+    return state.repos.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId)) ?? null
+  }
+  const matches = state.repos.filter((entry) => entry.id === repoId)
+  return matches.length === 1 ? matches[0] : null
+}
+
 /** Button gates and execution use the same recipe and preserve strict saved Checks choices. */
 export function resolveChecksActionAgent(
   state: AppState,
@@ -115,32 +150,7 @@ export function resolveChecksActionAgent(
   capturedRecipe?: SourceControlActionRecipe
 ): TuiAgent | null {
   const policy = preferences ?? state.settings
-  const repo = repoId
-    ? (() => {
-        const worktree = workspace.worktreeId
-          ? workspace.executionHostId
-            ? state.getKnownWorktreeById?.(
-                workspace.worktreeId,
-                parseExecutionHostId(workspace.executionHostId)?.id
-              )
-            : findFirstIndexedWorktree(selectWorktreesByRepo(state), workspace.worktreeId)
-          : undefined
-        if (worktree) {
-          return findRepoOfTwinSafeWorktree(state.repos, worktree)
-        }
-        const hostId =
-          workspace.executionHostId ??
-          (workspace.runtimeEnvironmentId
-            ? toRuntimeExecutionHostId(workspace.runtimeEnvironmentId)
-            : undefined)
-        const matches = state.repos.filter((entry) => entry.id === repoId)
-        return hostId
-          ? matches.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId))
-          : matches.length === 1
-            ? matches[0]
-            : undefined
-      })()
-    : undefined
+  const repo = repoId ? resolvePickerRepoForWorkspace(state, repoId, workspace) : null
   const recipe =
     capturedRecipe ?? resolveSourceControlActionRecipe({ settings: state.settings, repo, actionId })
   const savedAgent = readSourceControlLaunchRecipeAgentId(recipe)

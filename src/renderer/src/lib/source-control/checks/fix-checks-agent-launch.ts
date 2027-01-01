@@ -297,6 +297,10 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
     )
     return false
   }
+  if (!repo) {
+    args.openModalFallback()
+    return false
+  }
 
   const { target } = sourceControlRepoAgentRows(repo)
   const workspace = typeof target === 'string' ? worktreeLaunchWorkspace(target) : target.workspace
