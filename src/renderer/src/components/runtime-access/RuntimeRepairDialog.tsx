@@ -50,6 +50,7 @@ export function RuntimeRepairDialog({
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent
         className="sm:max-w-md"
+        data-unsaved-draft={unsaved || undefined}
         onCloseAutoFocus={onCloseAutoFocus}
         onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
       >
