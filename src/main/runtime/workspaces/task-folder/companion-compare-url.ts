@@ -46,6 +46,25 @@ function parseRemote(remoteUrl: string): WebRemote | null {
   return { protocol, host, repoPath }
 }
 
+function gitLabProjectUrl(
+  remoteUrl: string,
+  { protocol, host, repoPath }: WebRemote,
+  gitOptions: LocalGitExecOptions
+): string | null {
+  // SSH clone paths start at the namespace. HTTP remotes already name the web origin and installation root.
+  const { origin = `${protocol}//${host}`, subfolder: mount } =
+    (/^https?:/i.test(remoteUrl)
+      ? undefined
+      : getGlabHostWebLocation(host, undefined, gitOptions)) ?? {}
+  if (
+    mount &&
+    mount.split('/').some((part) => !/^[a-z0-9._~-]+$/i.test(part) || part === '.' || part === '..')
+  ) {
+    return null
+  }
+  return mount ? `${origin}/${mount}/${repoPath}` : `${origin}/${repoPath}`
+}
+
 export function buildComparePrUrl(
   remoteUrl: string,
   branch: string,
@@ -66,21 +85,11 @@ export function buildComparePrUrl(
     host.includes('gitlab') ||
     (!getPublicForgeProviderForHost(host) && isCachedGlabHost(host, gitOptions))
   ) {
-    // SSH clone paths start at the namespace. HTTP remotes already name the web origin and installation root.
-    const { origin = `${protocol}//${host}`, subfolder: mount } =
-      (/^https?:/i.test(trimmed)
-        ? undefined
-        : getGlabHostWebLocation(host, undefined, gitOptions)) ?? {}
-    if (
-      mount &&
-      mount
-        .split('/')
-        .some((part) => !/^[a-z0-9._~-]+$/i.test(part) || part === '.' || part === '..')
-    ) {
+    const projectUrl = gitLabProjectUrl(trimmed, remote, gitOptions)
+    if (!projectUrl) {
       return null
     }
-    const projectPath = mount ? `${mount}/${repoPath}` : repoPath
-    candidate = `${origin}/${projectPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
+    candidate = `${projectUrl}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
   } else if (host.includes('bitbucket')) {
     candidate = `${protocol}//${host}/${repoPath}/pull-requests/new?source=${encodedBranch}`
   } else {
