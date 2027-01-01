@@ -1,3 +1,4 @@
+import { isWindowBlur } from '@/lib/text-input/focus/is-window-blur'
 import React, { useCallback, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { LoaderCircle } from 'lucide-react'
@@ -208,7 +209,11 @@ export function WorktreeTitleInlineRenameEditor({
             emojiInput.handleValueChange(event.target.value, event.target.selectionStart)
           }
           onSelect={(event) => emojiInput.syncCursor(event.currentTarget)}
-          onBlur={() => void commitRename()}
+          onBlur={(event) => {
+            if (!isWindowBlur(event.currentTarget)) {
+              void commitRename()
+            }
+          }}
           onClick={stopCardEvent}
           onDoubleClick={stopCardEvent}
           onPointerDown={stopCardEvent}

@@ -1,3 +1,4 @@
+import { isWindowBlur } from '@/lib/text-input/focus/is-window-blur'
 import type { GitExecutableBitChange } from '#shared/git/status/git-status-types'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useEffect, useRef, useState } from 'react'
@@ -109,7 +110,11 @@ export function EditorPanelHeaderPath({
                 cancelRename()
               }
             }}
-            onBlur={commitRename}
+            onBlur={(event) => {
+              if (!isWindowBlur(event.currentTarget)) {
+                commitRename()
+              }
+            }}
           />
         ) : (
           <button

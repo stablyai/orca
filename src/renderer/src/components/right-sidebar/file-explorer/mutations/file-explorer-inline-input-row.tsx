@@ -1,3 +1,4 @@
+import { isWindowBlur } from '@/lib/text-input/focus/is-window-blur'
 import React, { useCallback, useRef } from 'react'
 import { File } from 'lucide-react'
 import { FolderIcon } from '@/components/icons/FileTypeIcon'
@@ -186,6 +187,9 @@ export function InlineInputRow({
         onFocus={clearBlurTimeout}
         onBlur={(e) => {
           imeEnter.reset()
+          if (isWindowBlur(e.currentTarget)) {
+            return
+          }
           // Refocus only during menu-close grace; afterward commit on blur, since relatedTarget cannot distinguish Radix cleanup from row clicks.
           if (!focusSettled.current) {
             scheduleInputRefocus()
