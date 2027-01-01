@@ -76,7 +76,7 @@ export function useSetupScriptProject(
         'Unsaved script for {{project}}, which is no longer available on {{host}}.',
         names
       )
-    : isHeld
+    : isHeld && typedText !== null
       ? t(
           'setupGuide.setupScript.unsavedFor',
           'Unsaved script for {{project}} on {{host}}. {{other}} shows after you save or discard it.',
