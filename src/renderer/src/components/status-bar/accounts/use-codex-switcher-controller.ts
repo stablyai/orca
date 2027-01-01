@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -11,6 +12,8 @@ import {
 } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { useProviderAccountList } from './use-provider-account-list'
 import { useTranslate } from '@/i18n/use-translate'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
+import { getCodexAccountErrorDescription } from '@/lib/provider-accounts/provider-account-action-errors'
 import {
   markLiveCodexSessionsForRestart,
   resolveCodexRestartPromptAccountLabel
@@ -134,13 +137,23 @@ export function useCodexSwitcherController(
         accountId,
         runtime: target.runtime,
         wslDistro: target.wslDistro
-      }).catch((error: unknown) =>
-        readCodexAccountsIfSwitched(
-          runtimeTarget,
-          error,
-          (accounts) => getCodexStatusSelection(accounts, target) !== previousSelection
+      })
+        .catch((error: unknown) =>
+          readCodexAccountsIfSwitched(
+            runtimeTarget,
+            error,
+            (accounts) => getCodexStatusSelection(accounts, target) !== previousSelection
+          )
         )
-      )
+        .catch((error: unknown) => {
+          toast.error(
+            ...uncodedFailureToastText(
+              t('auto.components.settings.AccountsPane.5bf8764953', 'Codex account update failed.'),
+              getCodexAccountErrorDescription(error)
+            )
+          )
+          throw error
+        })
       recordFeatureInteraction('codex-account-switching')
       setAccounts(next)
       // Why: remote selections live on the server; local GlobalSettings are untouched, so refetching is pure churn.
