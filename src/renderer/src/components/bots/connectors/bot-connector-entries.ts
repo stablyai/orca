@@ -3,25 +3,29 @@
 import { useMemo } from 'react'
 import { readIMessageSupported, useIMessageSupported } from './bot-connectors'
 import type { IMessageCard } from '../../../../../shared/connector-imessage-contract'
-import { imessageState } from '@/lib/bot-imessage-state'
+import { imessageState } from '@/lib/bots/connectors/bot-imessage-state'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { readBotDiscord, useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
-import { readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
+import {
+  readBotDiscord,
+  useBotDiscord,
+  type BotDiscordView
+} from '@/lib/bots/connectors/bot-discord-state'
+import { readBotGitHub, useBotGitHub } from '@/lib/bots/connectors/bot-github-state'
 import { readBotLark, useBotLark, type BotLarkView } from '@/lib/bot-lark-state'
-import { readBotLinear, useBotLinear } from '@/lib/bot-linear-state'
-import { readBotSlack, useBotSlack } from '@/lib/bot-slack-state'
-import { readBotTeams, useBotTeams, type BotTeamsView } from '@/lib/bot-teams-state'
+import { readBotLinear, useBotLinear } from '@/lib/bots/connectors/bot-linear-state'
+import { readBotSlack, useBotSlack } from '@/lib/bots/connectors/bot-slack-state'
+import { readBotTeams, useBotTeams, type BotTeamsView } from '@/lib/bots/connectors/bot-teams-state'
 import { readBotTelegram, useBotTelegram, type BotTelegramView } from '@/lib/bot-telegram-state'
 import { botTeamsCompanies, type Bot } from '../../../../../shared/bot-types'
 import {
   botConnectorEntries as sharedBotConnectorEntries,
   type BotConnectorEntry
 } from '../../../../../shared/bots/connectors/bot-connector-entries'
-import type { BotGitHubView } from '@/lib/bot-github-state'
-import type { BotLinearView } from '@/lib/bot-linear-state'
-import type { BotSlackView } from '@/lib/bot-slack-state'
+import type { BotGitHubView } from '@/lib/bots/connectors/bot-github-state'
+import type { BotLinearView } from '@/lib/bots/connectors/bot-linear-state'
+import type { BotSlackView } from '@/lib/bots/connectors/bot-slack-state'
 import type { GoogleHostView } from '../google/google-connect-client'
 import type { ComposioBotView } from '../composio/composio-client'
 import { readComposioBot, useComposioBot } from '../composio/composio-client'

@@ -84,7 +84,7 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
         default: false,
         custom: true,
         acp: true,
-        capabilities: { chat: true, bot: true, modelSelection: true, modelListing: false }
+        capabilities: { chat: true, bot: true, modelSelection: true, modelListing: true }
       }))
     const agents = [...terminalAgents, ...customAcpAgents].filter(
       (agent) => !supports || agent.capabilities?.[supports]

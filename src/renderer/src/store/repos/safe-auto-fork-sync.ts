@@ -4,12 +4,9 @@ import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getRepoMainWorktreeId } from '#shared/worktree/id'
 import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-client-target'
 
-export const SAFE_AUTO_FORK_SYNC_COOLDOWN_MS = 10 * 60 * 1000
+const SAFE_AUTO_FORK_SYNC_COOLDOWN_MS = 10 * 60 * 1000
 
-export const safeAutoForkSyncAttempts = new Map<
-  string,
-  { attemptedAt: number; promise?: Promise<void> }
->()
+const safeAutoForkSyncAttempts = new Map<string, { attemptedAt: number; promise?: Promise<void> }>()
 const MAX_SAFE_AUTO_FORK_SYNC_ATTEMPTS = 512
 
 function pruneSafeAutoForkSyncAttempts(now: number): void {
@@ -27,7 +24,7 @@ function pruneSafeAutoForkSyncAttempts(now: number): void {
   }
 }
 
-export function getSafeAutoForkSyncKey(repo: Repo): string {
+function getSafeAutoForkSyncKey(repo: Repo): string {
   return `${getRepoExecutionHostId(repo)}:${repo.id}:${repo.path}`
 }
 

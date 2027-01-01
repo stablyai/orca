@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { areSelectionsEqual, pruneSelection } from '@/lib/list-interaction/list-multi-selection'
+import { pruneSelection } from '@/lib/list-interaction/list-multi-selection'
+import { setsEqual } from '#shared/collections/sets-equal'
 
 const NO_SLUGS: ReadonlySet<string> = new Set()
 
@@ -61,7 +62,7 @@ export function useArtifactListSelection(visibleSlugs: readonly string[]): Artif
 
   // Why: filters, search and deletes hide rows; acting on rows the user cannot see would surprise them.
   const pruned = pruneSelection(checkedSlugs, anchorSlug, visibleSet)
-  if (!areSelectionsEqual(checkedSlugs, pruned.selectedIds)) {
+  if (!setsEqual(checkedSlugs, pruned.selectedIds)) {
     setCheckedSlugs(pruned.selectedIds.size === 0 ? NO_SLUGS : pruned.selectedIds)
     if (pruned.selectedIds.size === 0 && announcement.count !== 0) {
       // Emptying the live region is silent; it keeps a stale count from swallowing the next check.
