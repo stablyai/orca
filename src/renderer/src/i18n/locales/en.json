@@ -33241,6 +33241,7 @@
       "reconnecting": "Reconnecting…",
       "credentialsUnreadable": "Couldn’t read credentials",
       "credentialsUnreadableOwner": "Couldn’t read the saved credentials on {{host}}. The owner has to set it up again on that computer.",
+      "ownerConnects": "Only the owner of this bot can connect this app.",
       "failedToStart": "Failed to start"
     },
     "webhooks": {
@@ -35840,6 +35841,10 @@
       },
       "teammate": "Teammate",
       "everyone": {
+        "offTitle": "Turn off access for everyone at {{team}}?",
+        "offTitleUnnamed": "Turn off access for everyone on your team?",
+        "offBody": "They lose access to {{agent}}. Their workspaces on your computer close, and automations made for them are paused. Their chats stay. People you added by hand keep their access.",
+        "offConfirm": "Turn off",
         "title": "Everyone on the team",
         "tooMany": "{{team}} has too many people. A bot can be shared with up to {{max}}.",
         "paused": "Paused, because Orca can’t check who is on {{team}} right now.",

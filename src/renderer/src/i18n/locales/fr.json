@@ -4594,6 +4594,7 @@
           "registerForWindowsShell": "Enregistrez {{path}} pour utiliser Orca depuis l’invite de commandes ou PowerShell.",
           "devLauncherOnly": "Le mode développement utilise un lanceur généré uniquement pour la validation.",
           "differentLauncher": "{{path}} pointe vers un autre lanceur.",
+          "failedUpdateCopy": "Orca s’exécute depuis un dossier temporaire laissé par une mise à jour qui a échoué. Réinstallez Orca pour utiliser la CLI dans d’autres terminaux.",
           "launcherMissing": "Le lanceur CLI fourni est absent de cette version d’Orca.",
           "noWslDistro": "Aucune distribution WSL n’est disponible.",
           "notOrcaLauncherScript": "{{path}} existe, mais ce n’est pas un script de lancement Orca.",
@@ -34737,6 +34738,7 @@
       "reconnecting": "Reconnexion…",
       "credentialsUnreadable": "Impossible de lire les identifiants",
       "credentialsUnreadableOwner": "Impossible de lire les identifiants enregistrés sur {{host}}. Le propriétaire doit refaire la configuration sur cet ordinateur.",
+      "ownerConnects": "Seul le propriétaire de ce bot peut connecter cette application.",
       "failedToStart": "Échec du démarrage"
     },
     "webhooks": {
@@ -36512,6 +36514,10 @@
       },
       "teammate": "Coéquipier",
       "everyone": {
+        "offTitle": "Désactiver l’accès pour toute l’équipe {{team}} ?",
+        "offTitleUnnamed": "Désactiver l’accès pour toute votre équipe ?",
+        "offBody": "Ces personnes perdent l’accès à {{agent}}. Leurs espaces de travail sur votre ordinateur se ferment et les automatisations créées pour elles sont mises en pause. Leurs chats sont conservés. Les personnes que vous avez ajoutées à la main gardent leur accès.",
+        "offConfirm": "Désactiver",
         "title": "Toute l’équipe",
         "tooMany": "{{team}} compte trop de personnes. Un bot peut être partagé avec {{max}} personnes au maximum.",
         "paused": "En pause, car Orca ne peut pas vérifier qui fait partie de {{team}} pour le moment.",
@@ -36664,7 +36670,11 @@
       "viewing": "Affichage de l’espace de travail de {{name}}",
       "back": "Retour",
       "backTip": "Retour (Échap)",
-      "title": "Personnes"
+      "title": "Personnes",
+      "workspaceFailed": "Impossible de charger l’espace de travail de {{name}}. Revenez en arrière et ouvrez-le à nouveau.",
+      "workspaceLoading": "Chargement de l’espace de travail de {{name}}…",
+      "workspaceNoHome": "{{name}} n’a pas encore de Home Chat. Il démarre quand cette personne ouvre {{bot}}.",
+      "workspaceNoTabs": "{{name}} n’a aucun onglet ouvert."
     },
     "offline": "Hors ligne",
     "telegram": {
