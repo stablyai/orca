@@ -26,6 +26,12 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--pairing-code <code>  Run against a remote Orca server using an orca://pair?... code',
   'element-index': '--element-index <n>   Element index from get-app-state',
   title: '--title <text>         Custom title for the terminal tab (omit to reset)',
+  'waiting-on-type':
+    '--waiting-on-type self|worker|bot|owner|external  Structured wait: what the item waits on',
+  'waiting-on-ref':
+    '--waiting-on-ref <ref>  Structured wait: worker, bot or item reference (up to 80 characters)',
+  'waiting-role':
+    '--waiting-role <role>  Structured wait: role doing the work (up to 40 characters)',
   enter: '--enter                Append Enter after sending text',
   'wait-submit':
     '--wait-submit <seconds> Wait up to this long to see the prompt start a turn; never resends',

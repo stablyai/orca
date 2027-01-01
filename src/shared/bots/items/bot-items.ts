@@ -16,6 +16,47 @@ export const BOT_ITEM_STATUSES = [
 ] as const
 export type BotItemStatus = (typeof BOT_ITEM_STATUSES)[number]
 
+/** What a Waiting item waits on, structured so a panel can say 执行 / 等待 / 需要你: `self` (the same
+ *  role still running), `worker`, another `bot`, the `owner`, or something `external`. */
+export const BOT_ITEM_WAIT_ON_TYPES = ['self', 'worker', 'bot', 'owner', 'external'] as const
+export type BotItemWaitOnType = (typeof BOT_ITEM_WAIT_ON_TYPES)[number]
+export type BotItemWaitOn = { type: BotItemWaitOnType; ref?: string }
+
+/** A status event's structured wait, when it was written by a host that has it. */
+export function botItemWaitOnOf(value: unknown): BotItemWaitOn | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  const { type, ref } = value as { type?: unknown; ref?: unknown }
+  if (typeof type !== 'string' || !BOT_ITEM_WAIT_ON_TYPES.includes(type as never)) {
+    return undefined
+  }
+  return {
+    type: type as BotItemWaitOn['type'],
+    ...(typeof ref === 'string' && ref ? { ref } : {})
+  }
+}
+
+/** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
+export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
+
+/** Orca's own wake sources for a Waiting item, derived from active PR watches, enabled linked
+ *  automations, the usage-limit wait, and the one-time check-back history — never from the note
+ *  or a selected waiting role. */
+export type BotItemWaitWake = {
+  /** Active PR watch subjects (`owner/repo#n`) on this item. */
+  watches: string[]
+  /** Ids of enabled automations linked to this item. */
+  automations: string[]
+  /** Orca's one-time check-back on a note-only wait: when it is due (and whether the owning bot is
+   *  paused), or when it already fired. A paused bot's check-back cannot run until it resumes. */
+  checkBack?: { dueAt: number; botPaused?: true } | { firedAt: number }
+  /** Orca resumes this wait when the agent's usage limit resets. */
+  usageLimit?: true
+  /** No active watch/automation will wake the bot; Planned may fit better and Waiting stays manual. */
+  considerPlanned?: true
+}
+
 export const BOT_ITEM_OPEN_STATUSES: readonly BotItemStatus[] = [
   'planned',
   'working',
@@ -317,8 +358,15 @@ export type BotItem = BotItemDescriptionFields & {
   /** Only in the item's own view, while its newest comment is unanswered. Older hosts omit it. */
   commentMail?: BotItemCommentMail
   closeNote: string | null
-  /** Waiting: what it waits on, and when that was set. Absent from hosts before v1.4.272. */
-  wait?: { text: string; at: number } | null
+  /** Waiting: what it waits on, and when that was set. `on`/`role` are optional structured fields;
+   *  `wake` is derived from what Orca is actually watching, not from the note or role. */
+  wait?: {
+    text: string
+    at: number
+    on?: BotItemWaitOn
+    role?: string
+    wake?: BotItemWaitWake
+  } | null
   links: BotItemLinkView[]
   version: number
   lastEventId: string

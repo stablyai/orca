@@ -10,6 +10,12 @@ import {
   type BotItemDecision,
   type BotItemQuickReply
 } from '../../../../../../shared/bots/items/bot-item-ask'
+import {
+  botItemWaitActiveWakeTexts,
+  botItemWaitConsiderPlanned,
+  botItemWaitStructuredLine,
+  botItemWaitWakeLine
+} from '#shared/bots/items/bot-item-wait-wake'
 import { orderedReplies } from '../questions/BotItemQuickReplyRows'
 import { useBotItemHoverQuestion } from '../questions/use-bot-item-hover-question'
 import type { BotItemWaitingCard } from './bot-item-waiting-card'
@@ -46,12 +52,19 @@ export function BotItemHoverCard({
   onOpen: () => void
   onClose: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   if (question) {
     return (
       <QuestionCard bot={bot} item={item} question={question} onOpen={onOpen} onClose={onClose} />
     )
   }
+  const structured = botItemWaitStructuredLine(wait, t)
+  const planned = botItemWaitConsiderPlanned(item, t)
   if (waitingCard) {
+    const wake =
+      botItemWaitActiveWakeTexts(item, t, {
+        excludeAutomation: waitingCard.automationRef
+      }).join(' · ') || null
     return (
       <>
         <p className={TITLE_CLASS}>{item.title}</p>
@@ -59,6 +72,7 @@ export function BotItemHoverCard({
           {waitingCard.heading}
         </p>
         {waitingCard.note ? <p className={DESC_CLASS}>{waitingCard.note}</p> : null}
+        <WaitMeta structured={structured} wake={wake} planned={planned} />
       </>
     )
   }
@@ -67,6 +81,7 @@ export function BotItemHoverCard({
       <>
         <p className={TITLE_CLASS}>{item.title}</p>
         <p className={DESC_CLASS}>{wait.text}</p>
+        <WaitMeta structured={structured} wake={botItemWaitWakeLine(item, t)} planned={planned} />
       </>
     )
   }
@@ -74,6 +89,48 @@ export function BotItemHoverCard({
     <>
       <p className={TITLE_CLASS}>{item.title}</p>
       {item.descriptionSnippet ? <p className={DESC_CLASS}>{item.descriptionSnippet}</p> : null}
+    </>
+  )
+}
+
+function WaitMeta({
+  structured,
+  wake,
+  planned
+}: {
+  structured: string | null
+  wake: string | null
+  planned: string | null
+}): React.JSX.Element | null {
+  if (!structured && !wake && !planned) {
+    return null
+  }
+  return (
+    <>
+      {structured ? (
+        <p
+          className="mt-1 text-[11px] leading-[15px] text-muted-foreground/90"
+          data-bot-item-wait-structured=""
+        >
+          {structured}
+        </p>
+      ) : null}
+      {wake ? (
+        <p
+          className="mt-0.5 text-[11px] leading-[15px] text-muted-foreground"
+          data-bot-item-wait-wake=""
+        >
+          {wake}
+        </p>
+      ) : null}
+      {planned ? (
+        <p
+          className="mt-0.5 text-[11px] leading-[15px] text-muted-foreground/80"
+          data-bot-item-consider-planned=""
+        >
+          {planned}
+        </p>
+      ) : null}
     </>
   )
 }

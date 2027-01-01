@@ -78,6 +78,7 @@ const SET = defineMethod({
     const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
+    const { waitingOn, waitingRole } = params
     let { comment, ask } = params
     if (params.files?.length && !comment?.trim() && !ask) {
       throw new BotItemError('invalid_argument', '--file goes with --comment. Nothing was posted.')
@@ -131,6 +132,8 @@ const SET = defineMethod({
       doneMeans,
       status,
       note,
+      waitingOn,
+      waitingRole,
       reason,
       force,
       ...closeGuard,

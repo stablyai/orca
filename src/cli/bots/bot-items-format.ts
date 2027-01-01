@@ -3,6 +3,11 @@ import { botItemReference } from '../../shared/bots/items/bot-item-references'
 import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
 import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
 import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
+import {
+  botItemWaitConsiderPlanned,
+  botItemWaitStructuredLine,
+  botItemWaitWakeLine
+} from '#shared/bots/items/bot-item-wait-wake'
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
@@ -64,6 +69,21 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
       ...(view.unchanged ? ['nothing changed'] : [])
     ].join(' · ')
   ]
+  const wait = item.wait
+  if (item.status === 'waiting' && wait) {
+    const structured = botItemWaitStructuredLine(wait, englishTranslate)
+    if (structured) {
+      lines.push(structured)
+    }
+    const wake = botItemWaitWakeLine(item, englishTranslate)
+    if (wake) {
+      lines.push(wake)
+    }
+    const planned = botItemWaitConsiderPlanned(item, englishTranslate)
+    if (planned) {
+      lines.push(planned)
+    }
+  }
   if (view.advice) {
     lines.push(view.advice.tip)
   }
@@ -254,6 +274,13 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now(), isHer
     ),
     ...(item.question ? [`Asks your owner: ${item.question.text}`] : []),
     ...(item.wait ? [`Waits on: ${item.wait.text}`] : []),
+    ...(item.wait
+      ? [
+          botItemWaitStructuredLine(item.wait, englishTranslate),
+          botItemWaitWakeLine(item, englishTranslate),
+          botItemWaitConsiderPlanned(item, englishTranslate)
+        ].filter((line): line is string => line !== null)
+      : []),
     ...(item.closeNote ? [`Closed: ${item.closeNote}`] : []),
     ...shownLinkLines(item.links),
     '',

@@ -2,19 +2,24 @@
 import type { Bot } from '../../../shared/bot-types'
 import {
   botItemEventId,
+  botItemWaitOnOf,
+  BOT_ITEM_USAGE_LIMIT_WAIT,
   type BotItem,
   type BotItemCommentMail,
-  type BotItemEvent
+  type BotItemEvent,
+  type BotItemLinkView,
+  type BotItemWaitWake
 } from '../../../shared/bots/items/bot-items'
 import { botItemQuestionView } from '../../../shared/bots/items/bot-item-question-view'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrchestrationReaderClient } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readBotItemCommentMail } from './bot-item-comment-mail'
+import { BOT_ITEM_WAITING_CHECK_BACK_MS } from './bot-item-waiting-check-back'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemOwnerShowQuery } from './bot-items-reads'
 import { eventViewOf } from './bot-items-rows'
-import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
 export type BotItemViewDeps = {
   join: BotItemLinkJoin
@@ -45,6 +50,7 @@ export async function botItemViewsFromRows(
   const automationsById = deps.join.automationsById(links)
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
+  const pausedBotIds = new Set(bots.filter((bot) => bot.paused).map((bot) => bot.id))
   const names = new Map<string, string | null>()
   const nameOf = (id: string) =>
     names.has(id)
@@ -55,6 +61,22 @@ export async function botItemViewsFromRows(
     const question = rows.questions[item.uid]
     const wait = rows.waits[item.uid]
     const waitText = typeof wait?.data.note === 'string' ? wait.data.note : null
+    const waitOn = botItemWaitOnOf(wait?.data.waitingOn)
+    const waitRole = typeof wait?.data.waitingRole === 'string' ? wait.data.waitingRole : undefined
+    const linkViews = (rows.links[item.uid] ?? []).map((link) =>
+      deps.join.linkView(link, workers.get(link.ref), automationsById)
+    )
+    const waitWake =
+      wait && waitText !== null
+        ? botItemWaitWakeOf(
+            item,
+            wait,
+            linkViews,
+            rows.prWatches[item.uid] ?? [],
+            rows.checkBacks[item.uid]?.at,
+            pausedBotIds.has(item.ownerBotId)
+          )
+        : undefined
     const { madeBy } = item
     const ownerName = nameOf(item.ownerBotId)
     const descriptionSnippet = rows.descriptionSnippets?.[item.uid]
@@ -85,10 +107,17 @@ export async function botItemViewsFromRows(
         : null,
       ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),
       closeNote: summary ? null : item.closeNote,
-      wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,
-      links: (rows.links[item.uid] ?? []).map((link) =>
-        deps.join.linkView(link, workers.get(link.ref), automationsById)
-      ),
+      wait:
+        wait && waitText !== null
+          ? {
+              text: waitText,
+              at: wait.createdAt,
+              ...(waitOn ? { on: waitOn } : {}),
+              ...(waitRole ? { role: waitRole } : {}),
+              ...(waitWake ? { wake: waitWake } : {})
+            }
+          : null,
+      links: linkViews,
       version: item.version,
       lastEventId: botItemEventId(item.lastEventId),
       othersLastEventId: botItemEventId(rows.othersLast[item.uid] ?? 0),
@@ -147,5 +176,60 @@ export async function ownerShowBotItem(
     recent: recentViews,
     ...(commentMail ? { commentMail } : {}),
     ...(workersTimedOut ? { workersTimedOut: true as const } : {})
+  }
+}
+
+/** What Orca itself will wake the bot for: active PR watches and enabled linked automations first,
+ *  otherwise the usage-limit wait or the one-time 3-day check-back on a note-only wait. The note,
+ *  structured `waitingOn` and `waitingRole` never count as subscriptions. */
+function botItemWaitWakeOf(
+  item: BotItemRecord,
+  wait: BotItemEventRecord,
+  links: readonly BotItemLinkView[],
+  watches: readonly string[],
+  checkedBackAt: number | undefined,
+  botPaused: boolean
+): BotItemWaitWake {
+  const automations = links.flatMap((link) =>
+    link.kind === 'automation' && link.active ? [link.ref] : []
+  )
+  const usageLimit = wait.actor.kind === 'orca' && wait.actor.why === BOT_ITEM_USAGE_LIMIT_WAIT
+  const active = watches.length > 0 || automations.length > 0
+  if (active) {
+    return {
+      watches: [...watches],
+      automations,
+      ...(usageLimit ? { usageLimit: true as const } : {})
+    }
+  }
+  if (usageLimit) {
+    return { watches: [], automations: [], usageLimit: true }
+  }
+  const checkBack = botItemWaitCheckBackOf(item, wait, checkedBackAt, botPaused)
+  return {
+    watches: [],
+    automations: [],
+    ...(checkBack ? { checkBack } : {}),
+    ...(item.assigneeKind === null ? { considerPlanned: true as const } : {})
+  }
+}
+
+function botItemWaitCheckBackOf(
+  item: BotItemRecord,
+  wait: BotItemEventRecord,
+  checkedBackAt: number | undefined,
+  botPaused: boolean
+): BotItemWaitWake['checkBack'] | undefined {
+  // Mirrors readNextWaitingCheckBackAt/runWaitingCheckBacks: only note-only Waiting items with no
+  // assignee qualify, one check-back per Waiting episode. Paused bots are skipped until they resume.
+  if (item.assigneeKind !== null) {
+    return undefined
+  }
+  if (checkedBackAt !== undefined) {
+    return { firedAt: checkedBackAt }
+  }
+  return {
+    dueAt: Math.max(wait.createdAt + BOT_ITEM_WAITING_CHECK_BACK_MS, item.snoozedUntil ?? 0),
+    ...(botPaused ? { botPaused: true as const } : {})
   }
 }

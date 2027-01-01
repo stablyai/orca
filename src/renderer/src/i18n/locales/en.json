@@ -35487,7 +35487,16 @@
         "placeholder": "Waiting on",
         "keep": "Cancel",
         "confirm": "Set Waiting",
-        "title": "What is this item waiting on?"
+        "title": "What is this item waiting on?",
+        "structured": "Doing: {{role}} · Waiting on: {{on}} · Needs you: no",
+        "watchingPrs": "Watching PRs {{refs}}",
+        "watching": "Watching {{refs}}",
+        "usageLimit": "Auto-continues when the usage limit resets",
+        "checkedBack": "Checked back once · No active watch",
+        "noteOnly": "Note only · One check-back after 3 days",
+        "noteOnlyPaused": "Note only · One check-back after 3 days once the bot resumes",
+        "noActiveWatch": "No active watch",
+        "considerPlanned": "Consider Planned"
       },
       "chatDeletedFallback": "Original chat was deleted. Opens Home Chat.",
       "assignee": {

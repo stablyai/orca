@@ -6,7 +6,8 @@ import {
   type BotItemActor,
   type BotItemCommentImage,
   type BotItemLinkKind,
-  type BotItemStatus
+  type BotItemStatus,
+  type BotItemWaitOn
 } from '../../../shared/bots/items/bot-items'
 import {
   BotItemAskSchema,
@@ -148,6 +149,10 @@ export type BotItemSetInput = {
   doneMeans?: string
   status?: BotItemStatus
   note?: string
+  /** With Waiting: what the wait is on and which role does the work, so the panel can show
+   *  执行 / 等待 / 需要你 without parsing `note`. These never imply Orca watches that dependency. */
+  waitingOn?: BotItemWaitOn
+  waitingRole?: string
   /** With Canceled, or Done with `--force`: the reason. */
   reason?: string
   force?: boolean

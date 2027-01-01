@@ -89,15 +89,20 @@ export class BotItemsTables {
     return row !== undefined && eventRecordOf(row).actor.kind === 'owner'
   }
 
-  /** What a Waiting item waits on, as its status event says; null for any other item. */
-  waitText(item: BotItemRecord): string | null {
+  /** The status event holding a Waiting item's current wait, when there is one. */
+  waitEventOf(item: BotItemRecord): BotItemEventRecord | null {
     if (item.status !== 'waiting' || item.waitEvent === null) {
       return null
     }
     const row = this.db
       .prepare(`SELECT ${this.columns.event} FROM item_events WHERE id = ?`)
       .get(item.waitEvent)
-    const note = row === undefined ? null : eventRecordOf(row).data.note
+    return row === undefined ? null : eventRecordOf(row)
+  }
+
+  /** What a Waiting item waits on, as its status event says; null for any other item. */
+  waitText(item: BotItemRecord): string | null {
+    const note = this.waitEventOf(item)?.data.note
     return typeof note === 'string' ? note : null
   }
 }

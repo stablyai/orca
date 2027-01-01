@@ -39,6 +39,10 @@ export type BotItemViewRows = {
   partiallyAnsweredQuestions?: Record<string, boolean>
   /** Waiting items' status events, whose note says what each waits on. */
   waits: Record<string, BotItemEventRecord>
+  /** Active PR watches (`bot_pr_watches` not paused) per item: what will wake the bot. */
+  prWatches: Record<string, string[]>
+  /** When Orca's check-back comment fired after each Waiting item's current wait event. */
+  checkBacks: Record<string, { id: number; at: number }>
   othersLast: Record<string, number>
   waitingAsks: Record<string, string>
   /** Made here because Markdown in many long descriptions would stall the main thread. */
@@ -153,6 +157,45 @@ export function readBotItemViewRows(
       }
     }
   }
+  const prWatches: Record<string, string[]> = {}
+  const hasPrWatchesTable = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_pr_watches'").get()
+  )
+  if (hasPrWatchesTable) {
+    for (const row of db
+      .prepare(
+        `SELECT item_uid AS uid, pr_subject AS pr FROM bot_pr_watches
+          WHERE item_uid IN (SELECT value FROM json_each(?)) AND paused_reason IS NULL
+          ORDER BY updated_at DESC, pr_subject`
+      )
+      .all(ids)) {
+      const uid = text(row, 'uid')
+      ;(prWatches[uid] ??= []).push(text(row, 'pr'))
+    }
+  }
+  const checkBacks: Record<string, { id: number; at: number }> = {}
+  const waitingUids = items
+    .filter((item) => item.status === 'waiting' && item.waitEvent !== null)
+    .map((item) => item.uid)
+  if (waitingUids.length > 0) {
+    for (const row of db
+      .prepare(
+        `SELECT e.item_uid AS uid, e.id AS event_id, e.created_at AS created_at
+           FROM item_events e JOIN items i ON i.uid = e.item_uid
+          WHERE e.item_uid IN (SELECT value FROM json_each(?))
+            AND i.wait_event IS NOT NULL AND e.id > i.wait_event
+            AND e.kind = 'commented'
+            AND json_extract(e.actor, '$.kind') = 'orca'
+            AND json_extract(e.actor, '$.why') = 'check_back'
+          ORDER BY e.id`
+      )
+      .all(JSON.stringify(waitingUids))) {
+      checkBacks[text(row, 'uid')] = {
+        id: integer(row, 'event_id'),
+        at: integer(row, 'created_at')
+      }
+    }
+  }
   const waitingAsks: Record<string, string> = {}
   for (const item of withWaitingAsks ? items : []) {
     const ask = isOpenBotItemStatus(item.status) ? waitingAskOf(item) : null
@@ -166,6 +209,8 @@ export function readBotItemViewRows(
     questions,
     partiallyAnsweredQuestions,
     waits,
+    prWatches,
+    checkBacks,
     othersLast,
     waitingAsks
   }
