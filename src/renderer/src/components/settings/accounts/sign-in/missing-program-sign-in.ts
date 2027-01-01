@@ -31,7 +31,7 @@ export type MissingProgramRun = {
   installerEnded: () => void
 }
 
-// A sign-in without a link (Windows) never says it found the program; a miss says so well within this.
+// A sign-in without a link (Windows) never says it found the program; a miss says so within this.
 const FOUND_AFTER_MS = 3_000
 
 const SETTLED = new Set(['succeeded', 'failed', 'cancelled'])
@@ -96,7 +96,9 @@ export async function signInGettingProgram<T>(input: {
   }
   for (let attempt = 1; ; attempt += 1) {
     const found =
-      attempt > 1 && !input.opensAsChat ? setTimeout(() => show(null), FOUND_AFTER_MS) : undefined
+      attempt > 1 && !input.opensAsChat && input.way === 'browser'
+        ? setTimeout(() => show(null), FOUND_AFTER_MS)
+        : undefined
     try {
       const signedIn = await input.signIn()
       countInstaller(attempt, 'ok')

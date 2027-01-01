@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { OnboardingInlineCommandTerminal } from '../../../onboarding/OnboardingInlineCommandTerminal'
 import { readAgentInstallerProgress } from '@/components/native-chat/host-access/native-chat-host-command-terminal'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
@@ -26,6 +26,8 @@ export default function InstallerTerminal({
   running: boolean
   onEnded: () => void
 }): React.JSX.Element | null {
+  // Mounting runs the command, so a terminal first shown after its run stays away.
+  const [ran] = useState(running)
   const command = agentSessionInstallCommand(agent, isWindowsUserAgent() ? 'win32' : 'linux')
   const worktreeId = brandEphemeralSetupTerminalWorktreeId(`account-${agent}-${attempt}`, null)
   // Some shells don't report a finished command, so look at the terminal as well.
@@ -46,7 +48,7 @@ export default function InstallerTerminal({
       intervalMs: LOOK_AGAIN_MS
     })
   }, [running, worktreeId, agent, onEnded])
-  if (!command) {
+  if (!command || !ran) {
     return null
   }
   return (
