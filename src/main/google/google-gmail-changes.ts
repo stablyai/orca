@@ -4,6 +4,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { parseGoogleJson, type GoogleApi } from './google-api-client'
 import { header, MessageSchema, sentAt, type Message } from './google-gmail-message'
 import { gmailSenderCheck } from './google-gmail-sender-check'
@@ -11,7 +12,7 @@ import { htmlToText } from './google-html-text'
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 // A check reads at most this many new messages; a flood past it is skipped, never queued.
-export const MAX_NEW_MAIL_PER_CHECK = 50
+const MAX_NEW_MAIL_PER_CHECK = 50
 const MAX_HISTORY_PAGES = 5
 const MESSAGE_READS_AT_ONCE = 10
 // Mail no rule should ever start on: the owner's own, unsent, junk or deleted.
@@ -61,7 +62,7 @@ export type NewMail = {
   senderVerified: boolean
 }
 
-export type GmailChanges =
+type GmailChanges =
   | { kind: 'seeded'; historyId: string }
   | { kind: 'changes'; historyId: string; mail: NewMail[]; skipped: number }
 
@@ -123,10 +124,13 @@ export async function gmailChangesSince(api: GoogleApi, historyId: string): Prom
   }
 }
 
-/** Label names (lowercased) to ids, for rules that name a label. */
+/** Label names to ids, exact and folded; an exact name wins over another label folded to it. */
 export async function gmailLabelIds(api: GoogleApi): Promise<Map<string, string>> {
   const { labels } = await api.get('gmail', `${GMAIL}/labels`, parseGoogleJson(LabelsSchema))
-  return new Map(labels.map((label) => [label.name.toLowerCase(), label.id]))
+  return new Map([
+    ...labels.map((label): [string, string] => [foldSearchText(label.name), label.id]),
+    ...labels.map((label): [string, string] => [label.name.toLowerCase(), label.id])
+  ])
 }
 
 function newMailOf(message: Message): NewMail {

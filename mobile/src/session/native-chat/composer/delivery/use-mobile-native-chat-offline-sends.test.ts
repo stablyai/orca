@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { closeMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-store'

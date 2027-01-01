@@ -16,27 +16,27 @@ import {
   isAgentForegroundWrapperProcess,
   recognizeAgentProcess,
   type RecognizedAgentProcess
-} from '../../../shared/agent-status/process/agent-process-recognition'
-import { shouldInspectOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+} from '#shared/agent-status/process/agent-process-recognition'
+import { shouldInspectOuterWrapperForegroundProcess } from '#shared/agent-status/process/foreground-wrapper-agent'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   resolveFallbackForegroundProcess,
   shouldInspectForegroundFallback
 } from './foreground-fallback-process'
-import { parsePtySessionId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   ptyProcessNameIsSpawnFile,
   createPtyForegroundResolver,
   shouldCachePtyForeground
 } from './spawn-file-foreground-process'
 import {
+  FOREGROUND_AGENT_CACHE_TTL_MS,
   toCachedAgentForeground,
   type AgentForegroundAnchor,
   type CachedAgentForeground,
   type PtyForegroundProcessTracker
 } from './pty-foreground-tracker-types'
 
-const FOREGROUND_AGENT_CACHE_TTL_MS = 1000
 const SHELL_FOREGROUND_REFRESH_RETRY_MS = 5_000
 const WINDOWS_IDLE_SHELL_FOREGROUND_REFRESH_RETRY_MS = 15_000
 const SHELL_FOREGROUND_OUTPUT_HOT_WINDOW_MS = 10_000

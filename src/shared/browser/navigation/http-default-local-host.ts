@@ -4,7 +4,7 @@ export const IPV4_PATTERN =
   /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
 
 // Prefer HTTP for private development addresses; public IPs need HTTPS because HSTS cannot protect them.
-function isPrivateIpv4(host: string): boolean {
+export function isPrivateIpv4(host: string): boolean {
   if (!IPV4_PATTERN.test(host)) {
     return false
   }

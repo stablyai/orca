@@ -199,7 +199,7 @@ function mergeSplitWorkspace(
  * The record a sender may write for the split workspaces it sent: each one it draws part of is kept,
  * merged with main's entries for the other windows' groups. Other workspaces keep the workspace fence.
  */
-export function fenceSplitWorkspaceViews(
+function fenceSplitWorkspaceViews(
   stored: WorkspaceSessionState,
   record: WindowViewRecord | undefined,
   fenced: WindowViewRecord | undefined,

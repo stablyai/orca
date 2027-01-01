@@ -32,7 +32,7 @@ const BotTransportFileSchema = lazyZodSchema(() =>
 
 // The bot's name and purpose appear on the public landing page: short, one line, nothing unsafe.
 export const BOT_DISPLAY_NAME_MAX = 80
-export const BOT_DESCRIPTION_MAX = 200
+const BOT_DESCRIPTION_MAX = 200
 
 /** Text as one landing line: unsafe characters become spaces, whitespace collapses, cut to `maximum`. */
 export function landingLine(text: string, maximum: number): string {

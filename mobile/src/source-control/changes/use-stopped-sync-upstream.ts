@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../src/shared/git/remotes/git-upstream-status'
+import { shouldForcePushWithLeaseForUpstream } from '#shared/git/remotes/git-upstream-status'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

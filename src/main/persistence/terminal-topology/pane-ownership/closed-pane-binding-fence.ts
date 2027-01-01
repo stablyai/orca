@@ -16,7 +16,7 @@ import {
 } from '../layout-cache-oracle-gate'
 
 // Five minutes covers credential/connect/relay waits; unique pane IDs make longer fences harmless apart from memory.
-export const CLOSED_PANE_BINDING_FENCE_MS = 5 * 60_000
+const CLOSED_PANE_BINDING_FENCE_MS = 5 * 60_000
 
 const closedAtByPaneKey = new Map<string, number>()
 

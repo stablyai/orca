@@ -17,12 +17,12 @@ import type { WindowMoveDestination } from '#shared/window-ownership/window-owne
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
-export type BotBatchReadTarget = {
+type BotBatchReadTarget = {
   readonly workspaceId: string
   readonly hostId: ExecutionHostId
 }
 
-export type BotBatchMenuPlan = {
+type BotBatchMenuPlan = {
   readonly eligibleBotClaims: readonly BotWindowClaim[]
   readonly eligibleGroupCount: number
   readonly poppedDirectClaims: readonly BotWindowClaim[]

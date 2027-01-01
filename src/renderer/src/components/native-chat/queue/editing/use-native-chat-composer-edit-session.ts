@@ -45,7 +45,8 @@ export function useNativeChatComposerEditSession({
   sendHeld,
   submission,
   peekSendClassification,
-  completeItem
+  completeItem,
+  steerHead
 }: {
   editSession: NativeChatComposerProps['editSession']
   root: RefObject<HTMLDivElement | null>
@@ -71,6 +72,7 @@ export function useNativeChatComposerEditSession({
   }
   peekSendClassification: (draft: string) => NativeChatSendClassification
   completeItem: (item: NativeChatPickerItem) => void
+  steerHead: NativeChatComposerProps['steerHead']
 }) {
   const sessionCommands = structuredTransport?.sessionCommands
   const hostSetsGoals = structuredTransport?.threadGoal !== undefined
@@ -159,6 +161,7 @@ export function useNativeChatComposerEditSession({
     [disabled, editSession, sendHeld, sendOrQueue]
   )
   const submit = useLatestHandler(() => send())
+  const steersQueuedHead = useLatestHandler(() => !isEditing && steerHead !== undefined)
   // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.
   const notesBlocked = useLatestHandler(
     (): 'unavailable' | 'images' | 'editing' | 'goal' | 'command' | null => {
@@ -183,7 +186,9 @@ export function useNativeChatComposerEditSession({
     }
   )
   // The pane's own handle object, so its identity changes only when that handle does.
-  useImperativeHandle(ref, () => Object.assign(handle.current!, { submit, notesBlocked }))
+  useImperativeHandle(ref, () =>
+    Object.assign(handle.current!, { submit, notesBlocked, steersQueuedHead })
+  )
   const chooseEditItem = useCallback(
     (item: Parameters<typeof completeItem>[0]) => {
       if (item.kind === 'command' && refuseEditCommand(`/${item.name}`)) {

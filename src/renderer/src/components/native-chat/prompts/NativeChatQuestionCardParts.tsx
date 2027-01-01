@@ -7,10 +7,10 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
 import { focusPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
-import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AgentJournalFreeTextInput } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AskAnswerSelection } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import type { NativeChatQuestionAnswerDraftKey } from './native-chat-question-answer-draft'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 
 /** Past this a question is a paragraph, too heavy to set in semibold. */
@@ -176,7 +176,7 @@ export function nativeChatQuestionSurfaceClassName(
   look?: NativeChatQuestionCardLook
 ): string {
   return cn(
-    'native-chat-question-card-surface native-chat-needs-you-tone native-chat-needs-you-edge relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-question-card-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
+    'native-chat-question-card-surface native-chat-needs-you-glow relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-question-card-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
     joined ? 'rounded-t-none' : 'shadow-sm',
     look?.surfaceClassName
   )

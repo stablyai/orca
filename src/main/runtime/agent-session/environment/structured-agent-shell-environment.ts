@@ -1,3 +1,4 @@
+import { SHELL_BOOKKEEPING_VARIABLES } from '../../../shell-environment/shell-bookkeeping-variables'
 import { resolveProfileLoadingShell } from '../../../shell-environment/hydrate-shell-path'
 import {
   PendingCatalogEnvironment,
@@ -25,13 +26,16 @@ import {
   mergeWindowsPathSegments,
   resolvePathEnvKey
 } from '../../../pty/environment/windows-path-segment-merge'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
-import { stripInheritedAgentSessionEnv } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import {
+  removeOrcaVirtualDisplayEnv,
+  stripInheritedAgentSessionEnv
+} from '#shared/agent-launch/startup/parent-agent-session-env'
 import {
   nativeChatShellEnvironmentPolicy,
   type NativeChatShellEnvironmentPolicy
-} from '../../../../shared/native-chat/settings/native-chat-shell-environment'
+} from '#shared/native-chat/settings/native-chat-shell-environment'
 
 // Even with shell inheritance off, preserve CLI lookup, locale and agent socket.
 const BASELINE_SHELL_VARIABLES = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'SSH_AUTH_SOCK']
@@ -74,13 +78,18 @@ export function structuredAgentBaseEnvironment(input: {
   platform?: NodeJS.Platform
 }): Record<string, string> {
   const platform = input.platform ?? process.platform
-  const base = input.policy.inheritAll
-    ? definedEnv(input.shellEnv)
-    : overlayEnvironmentVariables(
-        definedEnv(input.processEnv ?? process.env),
-        pickShellVariables(input.shellEnv, input.policy.names, platform),
-        platform
-      )
+  let base: Record<string, string>
+  if (input.policy.inheritAll) {
+    base = definedEnv(input.shellEnv)
+  } else {
+    const inherited = definedEnv(input.processEnv ?? process.env)
+    removeOrcaVirtualDisplayEnv(inherited)
+    base = overlayEnvironmentVariables(
+      inherited,
+      pickShellVariables(input.shellEnv, input.policy.names, platform),
+      platform
+    )
+  }
   // Windows keeps PATH's saved spelling (e.g. `path`), but launch lookups read only PATH or Path.
   const pathKey = resolvePathEnvKey(base, platform, {})
   if (pathKey !== 'PATH' && pathKey !== 'Path') {
@@ -102,21 +111,8 @@ export function structuredAgentBaseEnvironment(input: {
 // Share one capture across launch bursts while discovering newly installed CLIs without restart.
 const SHELL_ENVIRONMENT_TTL_MS = 10_000
 
-// PATH is tracked through command resolution. Shell and prompt bookkeeping can vary per capture.
-const IGNORED_CATALOG_SHELL_VARIABLES = new Set([
-  'PATH',
-  '_',
-  'SHLVL',
-  'TERM_SESSION_ID',
-  'SHELL_SESSION_ID',
-  'ATUIN_HISTORY_ID',
-  'ATUIN_SESSION',
-  'FNM_MULTISHELL_PATH',
-  'MCFLY_HISTORY',
-  'MCFLY_SESSION_ID',
-  'POSH_SESSION_ID',
-  'STARSHIP_SESSION_KEY'
-])
+// Catalog command resolution tracks PATH separately.
+const IGNORED_CATALOG_SHELL_VARIABLES = new Set(['PATH', ...SHELL_BOOKKEEPING_VARIABLES])
 
 // Catalog snapshots can only compare a settled environment with previous launches.
 type ShellEnvironmentRead = boolean | CatalogEnvironmentStatus
@@ -158,7 +154,7 @@ export async function hostShellEnvironment(
   return withSavedPath
 }
 
-/** Moves whenever the capture `hostShellEnvironment` serves is replaced; synchronous, starts nothing. */
+/** Tracks changes to the cached shell environment; synchronous, starts nothing. */
 export function hostShellEnvironmentRevision(): number {
   return loginShellEnvironmentRevision()
 }

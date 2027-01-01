@@ -17,7 +17,7 @@ export type NativeChatTabDirectoryState = WorkspaceDirectoryState & {
   structuredSessionLaunchDirectoryByTabId?: Record<string, StructuredSessionLaunchDirectory>
 }
 
-export type NativeChatTabDirectoryResolution =
+type NativeChatTabDirectoryResolution =
   | { status: 'resolved'; directory: string; taskFolderRoot: string | null }
   /** A floating structured chat whose pinned folder the status feed has not delivered yet. */
   | { status: 'awaiting-pin' }

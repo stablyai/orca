@@ -1,14 +1,15 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { BINARY_PROBE_BYTES } from '../../../../../shared/file-preview/binary-buffer'
+import { BINARY_PROBE_BYTES } from '#shared/file-preview/binary-buffer'
 import {
   IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
   filePreviewExtension
-} from '../../../../../shared/file-preview/file-preview-kind'
+} from '#shared/file-preview/file-preview-kind'
 import type {
   RuntimeFilePreviewResult,
   RuntimeFileReadChunkResult
-} from '../../../../../shared/file-content/runtime-file-read'
+} from '#shared/file-content/runtime-file-read'
 import {
   rangeReadTarget,
   readRemoteRuntimeFileChunk,
@@ -20,12 +21,9 @@ import {
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
-import { MAX_FILE_RANGE_READ_BYTES } from '../../../../../shared/file-content/file-range-read'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 import type { RuntimeFileReadArgs } from '../runtime-file-client-types'
-import {
-  remoteFilePath,
-  remoteFileRequest
-} from '../../../../../shared/file-access/remote-file-locator'
+import { remoteFilePath, remoteFileRequest } from '#shared/file-access/remote-file-locator'
 import {
   isRenewableGrantError,
   renewTerminalArtifactGrant
@@ -47,7 +45,7 @@ export type RendererRuntimeFilePreviewResult = RuntimeFilePreviewResult & {
   binaryBytes?: Uint8Array<ArrayBuffer>
 }
 
-export type PagedRemoteFileRead =
+type PagedRemoteFileRead =
   | { kind: 'ok'; bytes: Uint8Array<ArrayBuffer> }
   // An older host without files.stat/files.readChunk: the caller keeps its one-reply error.
   | { kind: 'unsupported' }
@@ -100,7 +98,7 @@ export function assertStillWanted(isWanted: (() => boolean) | undefined): void {
 }
 
 /** Host calls for one file; a paired web client binds them to its own session. */
-export type ChunkedFileReader = {
+type ChunkedFileReader = {
   stat: () => Promise<RuntimeFileSnapshot>
   readChunk: (offset: number, length: number) => Promise<RuntimeFileReadChunkResult>
 }
@@ -327,11 +325,7 @@ function decodeChunk(contentBase64: unknown, bytesRead: unknown): Uint8Array {
   ) {
     throw new Error('Remote file read returned an invalid chunk')
   }
-  const binary = atob(contentBase64)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
+  const bytes = decodeBase64Bytes(contentBase64)
   if (bytes.length !== bytesRead) {
     throw new Error('Remote file read returned an invalid chunk')
   }

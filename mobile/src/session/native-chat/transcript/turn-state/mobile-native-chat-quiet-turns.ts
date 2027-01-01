@@ -1,8 +1,8 @@
 import { useContext, useMemo } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import { nativeChatQuietTurns } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
-import { nativeChatEventPlan } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-event-plan'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import { nativeChatQuietTurns } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import { nativeChatEventPlan } from '#shared/native-chat/transcript/events/native-chat-event-plan'
 import { MobileNativeChatInBotChatContext } from '../../mobile-native-chat-bot-identity'
 
 /** What the phone leaves out, as on desktop: the rows and the bar of a quiet turn (one with a diff,

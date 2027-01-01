@@ -4,30 +4,35 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import nacl from 'tweetnacl'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { describe, expect, it, vi } from 'vitest'
 import {
-  isBotTeamPausedRefusal,
   readBotMemberRefusal,
+  readBotTeamPausedRefusal,
   type BotTeam,
   type TeamRole
 } from '#shared/bots/sharing/bot-share-role'
-import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
-import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
 import { OWNER_VIEW_ACCOUNT } from '#shared/workspace/identity/person-workspace-key'
 import type * as SecureFileWrite from '#shared/secure-storage/secure-file-async-write'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { LarkRestClient } from '../../lark/lark-rest-client'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
-import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { BotShareRoles } from './bot-share-roles'
+import { botShareScopedView } from './bot-share-scoped-view'
+import {
+  cleanups,
+  matesComputer,
+  NOW,
+  refusedAsMember,
+  rig,
+  type Rig,
+  rolesOf,
+  saveTeam,
+  team
+} from './team-member-rig.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
-import { B, C, O, OTHER, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { B, C, O, OTHER, rig as rigByHand, TEAMMATE } from './teammate-tabs.test-support'
 
 const disk = vi.hoisted(() => ({ syncFails: false }))
 vi.mock('#shared/secure-storage/secure-file-async-write', async (original) => {
@@ -45,118 +50,23 @@ vi.mock('#shared/secure-storage/secure-file-async-write', async (original) => {
   }
 })
 
+vi.mock('#shared/bots/sharing/bot-chat-sharing-release', () => ({
+  isBotChatSharingReleased: () => true
+}))
 withTeamSharingOn()
-const cleanups: (() => Promise<void> | void)[] = []
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).toReversed()) {
-    await cleanup()
-  }
-  await settleTeammateRig()
-})
 
 const HOUR = 60 * 60 * 1000
-// ast-grep-ignore: test-no-wall-clock -- the host under test reads the real clock, and a list read now counts for an hour either way.
-const NOW = Date.now()
 
-/** The bot's team, with Mate on it in this role; null: Mate isn't on it. */
-const team = (role: TeamRole | null, readAt = NOW): BotTeam => ({
-  key: 'key-1',
-  orgId: 'org-1',
-  teamName: 'Acme',
-  ownerId: 'usr_owner',
-  readAt,
-  people: role ? [{ accountId: TEAMMATE.accountId, email: 'mate@example.com', role }] : []
-})
-const saveTeam = (r: Rig, saved: BotTeam | null) =>
-  rolesOf(r).saveTeams(new Map([[TEAMMATE.botId, saved]]))
-
-/** Mate has the bot through the team alone. */
-const throughTheTeam = (r: Rig) =>
+const loseShare = (r: Rig) =>
   r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
-    shares: shares.map((share) =>
-      share.shareId === `share-${TEAMMATE.accountId}`
-        ? { ...share, shareId: 'team-key-1-mate' }
-        : share
-    )
+    shares: shares.filter((one) => one.kind !== 'account' || one.accountId !== TEAMMATE.accountId)
   }))
 
-type Rig = Awaited<ReturnType<typeof rig>>
-
-/** Mate's own computer, connected to the host over a real socket with its share key. */
-async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'team-member-role-'))
-  const server = new OrcaRuntimeRpcServer({
-    runtime: r.runtime,
-    userDataPath,
-    enableWebSocket: true,
-    wsPort: 0
-  })
-  await server.start()
-  cleanups.push(async () => {
-    await server.stop()
-    rmSync(userDataPath, { recursive: true, force: true })
-  })
-  const key = nacl.sign.keyPair()
-  const { deviceId } = await server.getBotShareDevices()!.add({
-    ...TEAMMATE,
-    scope: 'runtime',
-    devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64')
-  })
-  const connection: PairedRuntimeConnection = {
-    endpoint: server.getWebSocketEndpoint()!,
-    hostPublicKeyB64: Buffer.from(server.getE2EEKeypair()!.publicKey).toString('base64'),
-    pairedDeviceId: deviceId,
-    credential: {
-      kind: 'device-key',
-      deviceId,
-      sign: async (message) => nacl.sign.detached(message, key.secretKey)
-    }
-  }
-  const clientCapabilities = remoteRuntimeClientCapabilities([
-    ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
-    ...(worksInWorkspaces ? [BOTS_SHARE_WORKSPACES_CAPABILITY] : [])
-  ])
-  const call = (method: string, params: unknown = {}, teammateView?: { accountId: string }) =>
-    sendRemoteRuntimeRequestOnSocket(
-      { ...connection, credential: { ...connection.credential, teammateView } },
-      method,
-      params,
-      10_000,
-      undefined,
-      undefined,
-      undefined,
-      clientCapabilities
-    )
-  const open = async (method: string, params: unknown) => {
-    const seen: { answers: unknown[]; closed: boolean } = { answers: [], closed: false }
-    const subscription = await subscribeRemoteRuntimeTransport(
-      connection,
-      method,
-      params,
-      10_000,
-      {
-        onResponse: (response) => seen.answers.push(response),
-        onError: () => {},
-        onClose: () => {
-          seen.closed = true
-        }
-      },
-      { clientCapabilities }
-    )
-    cleanups.push(() => subscription.close())
-    await vi.waitFor(() => expect(seen.answers.length).toBeGreaterThan(0), { timeout: 10_000 })
-    return seen
-  }
-  // A first call settles how this computer talks to the host, as every connection's does.
-  expect(await call('status.get')).toMatchObject({ ok: true })
-  return { call, open, server }
-}
-
-const rolesOf = (r: Rig) => r.runtime.parts.bots.records.shareRoles
-const refusedAsMember = {
-  ok: false,
-  error: { code: 'forbidden', data: { reason: 'bot_member_refused' } }
-}
+// How somebody who has the bot by hand stops being the one who connects its chat apps.
+const connectsNoMore = [
+  ['somebody who loses the bot', loseShare],
+  ['somebody other than the owner once the bot is on a team', (r: Rig) => saveTeam(r, team(null))]
+] as const
 
 describe('a team Member', () => {
   it('loses a terminal and a file watch that are open the moment they are made one', async () => {
@@ -278,48 +188,52 @@ describe('a team Member', () => {
     ])
   })
 
-  it('looks at somebody else’s workspace without starting over or closing anything there', async () => {
-    const r = await rig()
-    await saveTeam(r, team('member'))
-    const mate = await matesComputer(r)
-    const inOwnersView = (method: string, params: object) =>
-      mate.call(method, params, { accountId: OWNER_VIEW_ACCOUNT })
-    const worktree = `id:${r.home}`
-    const ownersHome = () => r.runtime.parts.bots.records.list()[0]?.chatSessionId
-    const before = ownersHome()
-    expect(await inOwnersView('bots.chat.reset', { botId: TEAMMATE.botId })).toMatchObject(
-      refusedAsMember
-    )
-    expect(
-      await mate.call('bots.chat.reset', { botId: TEAMMATE.botId }, { accountId: OTHER.accountId })
-    ).toMatchObject(refusedAsMember)
-    expect(ownersHome()).toBe(before)
-    expect(
-      await inOwnersView('session.tabs.close', { worktree, tabId: `agent-session:${O}` })
-    ).toMatchObject(refusedAsMember)
-    for (const method of ['bots.session.start', 'bots.chat.open']) {
-      const answer = await inOwnersView(method, { botId: TEAMMATE.botId })
-      expect(answer, method).toMatchObject(refusedAsMember)
+  it.each(['desktop', 'older app'])(
+    'sees only their own chats, wherever chats are listed, watched or opened: %s',
+    async (app) => {
+      const r = await rig()
+      const { botId } = TEAMMATE
+      const reads: [string, unknown][] = [
+        ['bots.chats', { botId, all: true }],
+        ['bots.chatTree', { botId }],
+        ['bots.chats.search', { botId, query: 'e' }]
+      ]
+      const seen = async () => {
+        const mate = await matesComputer(r, { worksInWorkspaces: app === 'desktop' })
+        const answers: unknown[] = []
+        for (const [method, params] of reads) {
+          answers.push(await mate.call(method, params))
+        }
+        answers.push((await mate.open('agentSession.subscribeStatus', null)).answers)
+        const opened = await mate.call('agentSession.history', { sessionId: O, direction: 'tail' })
+        const has = (chat: string) => answers.map((answer) => JSON.stringify(answer).includes(chat))
+        return { own: has(B), owners: has(O), opensOwners: opened.ok }
+      }
+      const everywhere = [true, true, true, true]
+      await saveTeam(r, team('admin'))
+      expect(await seen()).toEqual({ own: everywhere, owners: everywhere, opensOwners: true })
+      await saveTeam(r, team('member'))
+      const nowhere = [false, false, false, false]
+      expect(await seen()).toEqual({ own: everywhere, owners: nowhere, opensOwners: false })
     }
-    expect(
-      await inOwnersView('agentSession.reveal', { sessionId: B, navigation: 'caller' })
-    ).toMatchObject(refusedAsMember)
-    expect(await inOwnersView('bots.list', {})).toMatchObject({
-      result: { bots: [{ shareViewer: { role: 'member' } }] }
-    })
-  })
+  )
 
-  it('closes no tab of somebody else by naming them', async () => {
+  it('opens nobody else’s workspace and watches nobody else’s tabs', async () => {
     const r = await rig()
-    startTerminalsOnTheHost(r)
-    await saveTeam(r, team('member'))
-    const mate = await matesComputer(r)
-    const owners = await openTerminal(r, 'owner-desk', r.home)
     const worktree = `id:${r.home}`
-    const close = { worktree, tabId: owners.id, person: 'owner', reason: 'user', force: true }
-    expect(await mate.call('session.tabs.close', close)).toMatchObject(refusedAsMember)
-    const { tabs } = await r.list('owner-desk', worktree)
-    expect(tabs.map((tab) => tab.id)).toContain(owners.id)
+    const others = [{ accountId: OWNER_VIEW_ACCOUNT }, { accountId: OTHER.accountId }]
+    const opened = async () => {
+      const mate = await matesComputer(r)
+      const views = others.map((view) => mate.call('session.tabs.list', { worktree }, view))
+      const watched = ['owner', { accountId: OTHER.accountId }].map((person) =>
+        mate.call('session.tabs.list', { worktree, person })
+      )
+      return (await Promise.all([...views, ...watched])).map((answer) => answer.ok)
+    }
+    await saveTeam(r, team('admin'))
+    expect(await opened()).toEqual([true, true, true, true])
+    await saveTeam(r, team('member'))
+    expect(await opened()).toEqual([false, false, false, false])
   })
 
   it.each(['desktop', 'older app'])(
@@ -346,10 +260,19 @@ describe('a team Member', () => {
         expect(await call('setTargetSelection', chat, fullAccess)).toMatchObject(refusedAsMember)
         expect(await call('send', chat, { body, ...fullAccess })).toMatchObject(refusedAsMember)
       }
+      // Shared with them, the chat still isn't theirs.
+      await r.call('owner-desk', 'bots.chats.share', {
+        botId: TEAMMATE.botId,
+        chatId: O,
+        everyone: false,
+        accountIds: [TEAMMATE.accountId]
+      })
       const own: [string, object][] = [
         ['setOption', { key: 'model', value: 'opus' }],
         ['setTargetSelection', { targetSelection: { agent: 'codex' } }],
-        ['queuedMessageDelete', { messageId: 'm-1' }]
+        ['queuedMessageDelete', { messageId: 'm-1' }],
+        ['queuedMessageSend', { messageId: 'm-1' }],
+        ['queuedMessagesSendAll', { batch: { revision: 'r-1', messageIds: ['m-1', 'm-2'] } }]
       ]
       for (const [method, params] of own) {
         expect(await call(method, O, params), method).toMatchObject(refusedAsMember)
@@ -378,37 +301,39 @@ describe('a team Member', () => {
     expect(call).toHaveBeenCalledTimes(2)
   })
 
-  it('saves no Lark app once made one while its key is being checked', async () => {
-    const r = await rig()
-    await saveTeam(r, team('admin'))
-    const mate = await matesComputer(r)
-    const saveApp = vi.fn()
-    Reflect.set(r.runtime.parts.bots, 'larkHost', {
-      credentialStore: { getApp: async () => null, saveApp }
-    })
-    const checked = Promise.withResolvers<Awaited<ReturnType<LarkRestClient['probeAccess']>>>()
-    const probe = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
-    probe.mockReturnValue(checked.promise)
-    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
-    cleanups.push(() => void vi.restoreAllMocks())
-    const connecting = mate
-      .call('bots.lark.connectManual', {
-        botId: TEAMMATE.botId,
-        region: 'lark',
-        appId: 'cli_a1b2c3d4e5f60001',
-        appSecret: 'secret'
+  it.each(connectsNoMore)(
+    'saves no Lark app for %s while its key is checked',
+    async (_who, end) => {
+      const r = await rigByHand()
+      const mate = await matesComputer(r)
+      const saveApp = vi.fn()
+      Reflect.set(r.runtime.parts.bots, 'larkHost', {
+        credentialStore: { getApp: async () => null, saveApp }
       })
-      .catch(() => null)
-    await vi.waitFor(() => expect(probe).toHaveBeenCalled())
-    await saveTeam(r, team('member'))
-    checked.resolve({ status: 'connected', groupMsgStatus: 'unknown' })
-    await connecting
-    await new Promise((settled) => setImmediate(settled))
-    expect(saveApp).not.toHaveBeenCalled()
-  })
+      const checked = Promise.withResolvers<Awaited<ReturnType<LarkRestClient['probeAccess']>>>()
+      const probe = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
+      probe.mockReturnValue(checked.promise)
+      vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
+      cleanups.push(() => void vi.restoreAllMocks())
+      const connecting = mate
+        .call('bots.lark.connectManual', {
+          botId: TEAMMATE.botId,
+          region: 'lark',
+          appId: 'cli_a1b2c3d4e5f60001',
+          appSecret: 'secret'
+        })
+        .catch(() => null)
+      await vi.waitFor(() => expect(probe).toHaveBeenCalled(), { timeout: 10_000 })
+      await end(r)
+      checked.resolve({ status: 'connected', groupMsgStatus: 'unknown' })
+      await connecting
+      await new Promise((settled) => setImmediate(settled))
+      expect(saveApp).not.toHaveBeenCalled()
+    }
+  )
 
-  it('saves no login of a plugin’s chat app once made one while signing in or connecting', async () => {
-    const r = await rig()
+  it.each(connectsNoMore)('saves no login of a plugin’s chat app for %s', async (_who, end) => {
+    const r = await rigByHand()
     const mate = await matesComputer(r)
     const { botId } = TEAMMATE
     const login = { botId, pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
@@ -426,26 +351,79 @@ describe('a team Member', () => {
           }
         }
       }),
-      signIns: { begin: () => started, stop }
+      signIns: { begin: () => started, isOpen: () => true, stop }
     })
     cleanups.push(() => void Reflect.set(r.runtime.parts.bots, 'chatAppHostLifecycle', null))
 
-    await saveTeam(r, team('admin'))
     const connecting = mate.call('bots.plugin.connect', login).catch(() => null)
-    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    await vi.waitFor(() => expect(signals).toHaveLength(1), { timeout: 10_000 })
     started = { status: 'signing-in', signIn: 's-1' }
     await mate.call('bots.plugin.connect', login)
     expect([signals[0]?.aborted, stop.mock.calls]).toEqual([false, []])
 
-    await saveTeam(r, team('member'))
+    await end(r)
     expect(signals[0]?.aborted).toBe(true)
     expect(stop.mock.calls).toEqual([[{ botId, signIn: 's-1', by: TEAMMATE.accountId }]])
     gone.resolve({ status: 'refused', reason: 'gone' })
     await connecting
   })
 
+  it.each([
+    ['nobody but the owner', true],
+    ['whoever has it by hand, on no team,', false]
+  ])('lets %s connect Telegram, Lark or a plugin’s app', async (_who, onTeam) => {
+    const r = onTeam ? await rig() : await rigByHand()
+    const { botId } = TEAMMATE
+    const calls: [string, object][] = [
+      ['bots.telegram.startPairing', { botId }],
+      ['bots.telegram.pollPairing', { pairingId: 'p-1' }],
+      ['bots.telegram.clearWebhookAndConnect', { pairingId: 'p-1' }],
+      ['bots.telegram.connectToken', { botId, token: '7001:token' }],
+      ['bots.telegram.claimState', { telegramBotId: '7001' }],
+      ['bots.lark.startQr', { botId, region: 'lark' }],
+      ['bots.lark.pollQr', { sessionId: 's-1' }],
+      [
+        'bots.lark.connectManual',
+        { botId, region: 'lark', appId: 'cli_a1b2c3d4e5f60001', appSecret: 'secret' }
+      ],
+      ['bots.lark.completePairing', { appId: 'cli_a1b2c3d4e5f60001' }],
+      ['bots.plugin.connect', { botId, pluginKey: 'acme.my-app', app: 'my-app', login: {} }],
+      ['bots.plugin.signIn', { botId, signIn: 's-1' }],
+      ['bots.plugin.claimState', { botId, accountId: 'a-1' }]
+    ]
+    const refused = async (mate: Awaited<ReturnType<typeof matesComputer>>) => {
+      const answers = await Promise.all(calls.map(([method, params]) => mate.call(method, params)))
+      return calls.flatMap(([method], at) => {
+        const answer = answers[at]!
+        return !answer.ok && answer.error.message.includes('Only the bot’s owner') ? [method] : []
+      })
+    }
+    await (onTeam && saveTeam(r, team('admin')))
+    const mate = await matesComputer(r)
+    expect(await refused(mate)).toEqual(onTeam ? calls.map(([method]) => method) : [])
+    const { shareViewer } = Reflect.get(await mate.call('bots.list'), 'result').bots[0]
+    expect([shareViewer.role, shareViewer.ownerConnects]).toEqual(
+      onTeam ? ['admin', true] : [undefined, undefined]
+    )
+    // In a teammate's workspace too, the owner keeps the setup and an Admin leaves it to them.
+    const listedTo = (viewedBy: BotShareCallerScope['viewedBy']) =>
+      botShareScopedView({
+        runtime: r.runtime,
+        callerScope: { kind: 'bot-share', ...OTHER, workspaceTier: true, viewedBy }
+      })?.['bots.list'](r.runtime.parts.bots.records.list())[0]?.shareViewer?.ownerConnects
+    expect([listedTo('owner'), listedTo({ accountId: TEAMMATE.accountId })]).toEqual([
+      undefined,
+      onTeam || undefined
+    ])
+    // Disconnecting stays an Admin's.
+    expect(await mate.call('bots.telegram.disconnect', { botId })).not.toMatchObject({
+      error: { code: 'forbidden' }
+    })
+  })
+
   it('reads no image a chat names by a path on the computer', async () => {
     const r = await rig()
+    await saveTeam(r, team('admin'))
     const outside = mkdtempSync(join(tmpdir(), 'team-member-image-'))
     cleanups.push(() => rmSync(outside, { recursive: true, force: true }))
     const src = join(outside, 'private.png')
@@ -515,7 +493,6 @@ describe('a team Member', () => {
 
   it('through the team has nothing while it cannot be read, without it, or off it', async () => {
     const r = await rig()
-    await throughTheTeam(r)
     await saveTeam(r, team('admin'))
     const mate = await matesComputer(r)
     const watch = await mate.open('files.watch', { worktree: `id:${r.home}` })
@@ -525,7 +502,7 @@ describe('a team Member', () => {
     const paused = { ok: false, error: { code: 'forbidden', data: { reason: 'bot_team_paused' } } }
     const refusal = await mate.call('bots.list')
     expect(refusal).toMatchObject(paused)
-    expect(isBotTeamPausedRefusal(!refusal.ok && refusal.error.data)).toBe(true)
+    expect(readBotTeamPausedRefusal(!refusal.ok && refusal.error.data)).not.toBeNull()
     // An upload the pause cut off is still given up, so nothing of it stays behind.
     expect(
       await mate.call('agentSessionAttachment.uploadAbort', { uploadId: 'upload-1' })
@@ -558,7 +535,7 @@ it('is told the share is gone when it ends while their call waits', async () => 
 })
 
 it('answers an app that only chats as before, by hand, about the folder’s files', async () => {
-  const r = await rig()
+  const r = await rigByHand()
   const old = await matesComputer(r, { worksInWorkspaces: false })
   const params = { worktree: `id:${r.home}`, query: 'a', relativePaths: ['a'] }
   for (const name of ['listAll', 'listMarkdownDocuments', 'pathsExist', 'search']) {
@@ -579,19 +556,21 @@ describe('where a share’s role is kept', () => {
       changed: () => {}
     })
 
-  it('leaves a share by hand as it was, but for the role of a person on the team', async () => {
-    const r = await rig()
+  it('leaves a share by hand with full access, whatever the team says of them', async () => {
+    const r = await rigByHand()
     const mate = await matesComputer(r)
+    const watch = await mate.open('files.watch', { worktree: `id:${r.home}` })
+    for (const saved of [team('member'), team('member', NOW - 2 * HOUR), team(null), null]) {
+      await saveTeam(r, saved)
+      expect([rolesOf(r), again(r)].map((kept) => kept.accessOf(TEAMMATE))).toEqual([
+        'full',
+        'full'
+      ])
+      expect(rolesOf(r).roleOf(TEAMMATE)).toBeUndefined()
+    }
+    // Nothing they have open was cut off on the way.
+    expect(watch.closed).toBe(false)
     expect(await mate.call('terminal.list')).toMatchObject({ ok: true })
-
-    await saveTeam(r, team('member'))
-    expect(again(r).accessOf(TEAMMATE)).toBe('member')
-    // A list that can't be read never gives them more than they had, or takes away what is theirs.
-    expect(again(r, NOW + 2 * HOUR).accessOf(TEAMMATE)).toBe('member')
-    await saveTeam(r, team(null))
-    expect(again(r).accessOf(TEAMMATE)).toBe('full')
-    await saveTeam(r, null)
-    expect(again(r).accessOf(TEAMMATE)).toBe('full')
   })
 
   it('keeps the last of overlapping saves, after one that failed too', async () => {
@@ -663,7 +642,6 @@ describe('where a share’s role is kept', () => {
 
   it('closes what is open once time alone has paused the team', async () => {
     const r = await rig()
-    await throughTheTeam(r)
     await saveTeam(r, team('admin'))
     const [now, later] = [again(r), again(r, NOW + HOUR + 1)]
     const [told, toldLater] = [vi.fn(), vi.fn()]
@@ -688,7 +666,7 @@ describe('where a share’s role is kept', () => {
     expect(roles.accessOf(TEAMMATE)).toBe('member')
   })
 
-  it('gives nobody more than a Member’s access from a file it cannot read, and keeps that file', async () => {
+  it('gives nothing through a team it cannot read, takes nothing given by hand, and keeps that file', async () => {
     const r = await rig()
     await saveTeam(r, team('admin'))
     writeFileSync(file(), '{"v":1,"tea')
@@ -701,12 +679,11 @@ describe('where a share’s role is kept', () => {
       changed
     })
     expect(damaged.roleOf({ ...TEAMMATE, accountId: 'usr_stranger' })).toBeUndefined()
-    expect(damaged.accessOf(TEAMMATE)).toBe('member')
+    expect([TEAMMATE, OTHER].map((person) => damaged.accessOf(person))).toEqual(['paused', 'full'])
+    expect(damaged.onlyOwnerConnects(TEAMMATE.botId)).toBe(true)
     await expect(damaged.saveTeams(new Map([[TEAMMATE.botId, null]]))).rejects.toThrow(
       'refusing to overwrite'
     )
-    await throughTheTeam(r)
-    expect(damaged.accessOf(TEAMMATE)).toBe('paused')
     // One that was only locked or is put right counts again without a restart.
     const repaired = { v: 1, teams: { [TEAMMATE.botId]: team('admin') } }
     writeFileSync(file(), JSON.stringify(repaired))
@@ -714,17 +691,35 @@ describe('where a share’s role is kept', () => {
     const told = vi.fn()
     damaged.onAccessChanged(told)
     expect(damaged.accessOf(TEAMMATE)).toBe('full')
-    expect(told).toHaveBeenCalledExactlyOnceWith([TEAMMATE, OTHER])
+    expect(told).toHaveBeenCalledExactlyOnceWith([TEAMMATE])
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells the app once the file of a bot without a team can be read again', async () => {
+    const r = await rigByHand()
+    writeFileSync(file(), '{"v":1,"tea')
+    let now = NOW
+    const changed = vi.fn()
+    const bots = () => r.runtime.parts.bots.records.list()
+    const damaged = new BotShareRoles({ file, bots, now: () => now, changed })
+    expect(damaged.onlyOwnerConnects(TEAMMATE.botId)).toBe(true)
+    writeFileSync(file(), '{"v":1,"teams":{}}')
+    now += 60_000
+    expect(damaged.onlyOwnerConnects(TEAMMATE.botId)).toBe(false)
     expect(changed).toHaveBeenCalledTimes(1)
   })
 
   it('ends a sign-in whose person is made a Member while it is still starting', async () => {
     const r = await rig()
+    await saveTeam(r, team('admin'))
     const ended = vi.fn()
-    rolesOf(r).endWithAccess(TEAMMATE, ended)
+    const signIn = { id: 'flow-1', isOpen: () => true, end: ended }
+    rolesOf(r).endWithAccess(TEAMMATE, signIn)
+    // The same attempt, started again.
+    rolesOf(r).endWithAccess(TEAMMATE, signIn)
     await saveTeam(r, team('member'))
     await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(1))
-    rolesOf(r).endWithAccess(TEAMMATE, ended)
+    rolesOf(r).endWithAccess(TEAMMATE, signIn)
     await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(2))
   })
 })

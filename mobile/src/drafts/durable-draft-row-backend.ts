@@ -7,7 +7,7 @@ import {
   decodeDeviceStoreValue,
   encodeDeviceStoreValue
 } from '../device-store/device-store-value-codec'
-import type { DurableDraftRowBackend } from './durable-draft-rows'
+import { splitDraftRowKey, type DurableDraftRowBackend } from './durable-draft-rows'
 
 type DeviceStoreDraftOptions = { shrinkOverCap?: (value: unknown) => unknown }
 
@@ -56,6 +56,7 @@ export function pageDraftRowBackend(
   key: string,
   options: DeviceStoreDraftOptions = {}
 ): DurableDraftRowBackend {
-  const store = readPageDeviceStore()
-  return store?.available() ? deviceStoreDraftBackend(store, key, options) : MEMORY_BACKEND
+  const { hostId, storeKey } = splitDraftRowKey(key)
+  const store = readPageDeviceStore(hostId)
+  return store?.available() ? deviceStoreDraftBackend(store, storeKey, options) : MEMORY_BACKEND
 }

@@ -12,7 +12,7 @@ export type ReviewerPickerListCopy = {
   openDetails: string
 }
 
-export type ReviewerPickerRowState = {
+type ReviewerPickerRowState = {
   suggested: boolean
   selected: boolean
   active: boolean

@@ -1,11 +1,10 @@
 import type { AppState } from '@/store/types'
 import { getTabIdToWorktreeId } from '@/lib/workspace/tabs/tab-worktree-index'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { createWorktreeRecordSelector } from '@/lib/workspace/activity/worktree-terminal-record-selector'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 
-export const EMPTY_TERMINAL_LAYOUTS: Record<string, TerminalLayoutSnapshot | undefined> =
-  Object.freeze({})
+const EMPTY_TERMINAL_LAYOUTS: Record<string, TerminalLayoutSnapshot | undefined> = Object.freeze({})
 // Partial test stores need missing maps to behave as stable empty slices.
 const EMPTY_RECORD = {}
 
@@ -61,28 +60,12 @@ export function getLiveTabIdToWorktreeId(
   return tabIdToWorktreeId
 }
 
-const liveOutputs = new WeakMap<
-  WorktreeAgentRowsState['agentStatusByPaneKey']['projection'],
-  Map<string, { revision: number; entries: AgentStatusEntry[] }>
->()
-
 export function selectLiveAgentStatusEntriesForWorktree(
   state: WorktreeAgentRowsState,
   worktreeId: string
 ): AgentStatusEntry[] {
-  const projection = state.agentStatusByPaneKey.projection
-  let outputs = liveOutputs.get(projection)
-  if (!outputs) {
-    liveOutputs.set(projection, (outputs = new Map()))
-  }
-  const revision = projection.revision(worktreeId),
-    previous = outputs.get(worktreeId)
-  if (previous?.revision === revision) {
-    return previous.entries
-  }
-  const entries = projection.entries(worktreeId, state.agentStatusByPaneKey)
-  outputs.set(worktreeId, { revision, entries })
-  return entries
+  const statuses = state.agentStatusByPaneKey
+  return statuses.projection.entries(worktreeId, statuses)
 }
 
 export const selectTerminalLayoutsForWorktree = createWorktreeRecordSelector<

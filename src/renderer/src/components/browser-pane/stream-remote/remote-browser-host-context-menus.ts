@@ -6,7 +6,7 @@ const RIGHT_PRESS_MENU_WAIT_MS = 3_000
 // `sentAt` stays null while the press waits behind earlier input in the queue.
 export type RemoteBrowserHostMenuPress = { clientX: number; clientY: number; sentAt: number | null }
 
-export type RemoteBrowserHostContextMenuListener = (
+type RemoteBrowserHostContextMenuListener = (
   menu: BrowserContextMenuTarget,
   press: { clientX: number; clientY: number }
 ) => void

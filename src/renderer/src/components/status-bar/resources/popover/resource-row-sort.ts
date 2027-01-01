@@ -1,4 +1,4 @@
-import type { ChatAgentMemory } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { ChatAgentMemory } from '#shared/diagnostics/process-stats-types'
 import type {
   Metric,
   UnifiedProjectGroup,
@@ -9,6 +9,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { resourceChatName } from './resource-chat-name'
 import { resourceProjectGroupLabel } from './resource-project-group-label'
 import { compareCodeUnits } from '#shared/text/compare-code-units'
+import { compareNumericLocaleText } from '#shared/i18n/locale-text-collators'
 
 export type SortOption = 'memory' | 'cpu' | 'name'
 
@@ -40,7 +41,7 @@ function sortRows<T extends { cpu: Metric; memory: Metric }>(
   // Read each name once: a chat's agent label is a scan of the agent catalog.
   return list
     .map((item) => ({ item, name: name(item) }))
-    .sort((a, b) => a.name.localeCompare(b.name) || byId(a.item, b.item))
+    .sort((a, b) => compareNumericLocaleText(a.name, b.name) || byId(a.item, b.item))
     .map(({ item }) => item)
 }
 

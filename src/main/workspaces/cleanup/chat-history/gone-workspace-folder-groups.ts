@@ -1,5 +1,5 @@
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import type { WorkspaceCleanupCodexReconciliationSummary } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import type { WorkspaceCleanupCodexReconciliationSummary } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import type { ChatHistoryCleanupAgentTotals } from '../../../telemetry/deleted-chats-telemetry'
 import { mergeCodexReconciliationSummaries } from '../../../codex/history/cleanup/codex-rollout-state-reconciliation'
 import {
@@ -37,7 +37,7 @@ export type GoneFolderGroupKeptCounts = {
   stillAllowedFalse: number
 }
 
-export type GoneFolderSweepScope<T = unknown> = {
+type GoneFolderSweepScope<T = unknown> = {
   store: RuntimeStore
   signal?: AbortSignal
   /** Read before each deletion: the user may turn the setting off while a long scan runs. */

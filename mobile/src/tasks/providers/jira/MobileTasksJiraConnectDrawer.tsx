@@ -12,6 +12,8 @@ import { groupFieldStylesSheet } from '../../../components/composer-input/compos
 import { TextField } from '../../../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { loadErrorLine } from '../../../components/feedback/load-error-description'
+import { RouteOfflineBanner } from '../../../components/host-connection/RouteOfflineBanner'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -27,8 +29,8 @@ type JiraConnectDrawerModel = Pick<
   | 'refreshJiraConnection'
   | 'hostId'
   | 'jiraAccountBindingRef'
-  | 'jiraConnectSupported'
   | 'setError'
+  | 'setShowFilterSheet'
   | 'setShowJiraConnect'
   | 'showJiraConnect'
   | 'taskUiReady'
@@ -46,8 +48,8 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     refreshJiraConnection,
     hostId,
     jiraAccountBindingRef,
-    jiraConnectSupported,
     setError: setScreenError,
+    setShowFilterSheet,
     setShowJiraConnect,
     showJiraConnect,
     taskUiReady
@@ -61,17 +63,19 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState('')
   const [savedTarget, setSavedTarget] = useState<RpcClient | null>(null)
-  const available = taskUiReady && jiraConnectSupported
-  const visible = available && showJiraConnect
-  // Discard typed credentials whenever the sheet hides, reopens, or switches paired-host context.
-  const [drawerContext, setDrawerContext] = useState(() => ({ visible, available, hostId, client }))
-  const hostChanged = drawerContext.hostId !== hostId || drawerContext.client !== client
-  if (drawerContext.visible !== visible || drawerContext.available !== available || hostChanged) {
-    if (!available || visible || hostChanged) {
+  const visible = showJiraConnect
+  // Discard typed credentials whenever the sheet hides, reopens, or switches paired host. A reconnect keeps them.
+  const [drawerContext, setDrawerContext] = useState(() => ({ visible, hostId, client }))
+  const hostChanged = drawerContext.hostId !== hostId
+  const clientChanged = drawerContext.client !== client
+  if (drawerContext.visible !== visible || hostChanged || clientChanged) {
+    if (visible || hostChanged || clientChanged) {
       setSavedTarget(null)
     }
-    setDrawerContext({ visible, available, hostId, client })
-    setDraft(EMPTY_DRAFT)
+    setDrawerContext({ visible, hostId, client })
+    if (drawerContext.visible !== visible || hostChanged) {
+      setDraft(EMPTY_DRAFT)
+    }
     setError('')
     setConnecting(false)
   }
@@ -79,8 +83,11 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     return () => {
       attemptRef.current += 1
     }
-  }, [visible, available, hostId, client])
-  const ready = Boolean(draft.siteUrl.trim() && draft.email.trim() && draft.apiToken.trim())
+  }, [visible, hostId, client])
+  const ready =
+    taskUiReady && Boolean(draft.siteUrl.trim() && draft.email.trim() && draft.apiToken.trim())
+  const dirty =
+    draft.siteUrl.trim() !== '' || draft.email.trim() !== '' || draft.apiToken.trim() !== ''
   const close = () => {
     if (!connecting) {
       jiraAccountBindingRef.current = null
@@ -124,6 +131,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
         setDraft(EMPTY_DRAFT)
         setError('')
         setShowJiraConnect(false)
+        setShowFilterSheet(false)
         setScreenError(err.message)
         return
       }
@@ -134,7 +142,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
               'This server needs an Orca update first. Connect Jira in Orca desktop instead.'
             )
           : err instanceof Error && err.message
-            ? err.message
+            ? loadErrorLine(err, t)
             : t('tasks.jiraConnect.failed', 'Connection failed')
       )
     } finally {
@@ -152,10 +160,15 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     )
   }
   return (
-    <BottomDrawer visible={visible} dismissible={!connecting} onClose={close}>
+    <BottomDrawer visible={visible} dismissible={!connecting && !dirty} onClose={close}>
       <SheetHeader
         title={t('tasks.jiraConnect.title', 'Connect Jira')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: close, disabled: connecting }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: close,
+          disabled: connecting
+        }}
         trailing={{
           label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
           onPress: () => void connect(),
@@ -163,6 +176,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
           busy: connecting
         }}
       />
+      <RouteOfflineBanner />
       <ListGroup style={groupFieldStyles.underHeader}>
         <TextField
           key="site"

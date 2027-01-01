@@ -1,13 +1,13 @@
-import type { SpawnAdmissionState } from '../../../shared/terminal/pty/admission/host-spawn-admission'
+import type { SpawnAdmissionState } from '#shared/terminal/pty/admission/host-spawn-admission'
 import type {
   SpawnCharge,
   SpawnRequestFacts
-} from '../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { recentAutomaticAdmits } from '../../../shared/terminal/pty/admission/host-automatic-work-budget'
-import { TerminalHostCapError } from '../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { recentAutomaticAdmits } from '#shared/terminal/pty/admission/host-automatic-work-budget'
+import { TerminalHostCapError } from '#shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import type { HostTerminalLedger, OtherDaemonsShare } from './host-terminal-ledger'
 import type { HostTerminalShare } from './host-terminal-ledger-entry'
-import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { HostTerminalUsage } from '#shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalSpawnDeferredError } from './terminal-spawn-deferred-error'
 
 export class TerminalSpawnHostShare {

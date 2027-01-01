@@ -7,7 +7,7 @@ const RETRY_MS = 300
 const MAX_RETRIES = 10
 
 /** The palette and hint's footprint relative to the page frame, in this window's pixels; null if unmeasurable. */
-export function measureGrabLabelAvoidArea(
+function measureGrabLabelAvoidArea(
   frame: OverlayRectSource,
   covers: readonly (HTMLElement | null)[]
 ): BrowserGrabLabelAvoidArea | null {

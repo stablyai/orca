@@ -8,7 +8,7 @@ import {
 } from '@/lib/browser/guest/webview-drag-passthrough'
 
 /** A workspace's panel box: React draws the header into `chrome`, guests live in `guests`. */
-export type BrowserExtensionSidePanelHost = {
+type BrowserExtensionSidePanelHost = {
   root: HTMLDivElement
   chrome: HTMLDivElement
   guests: HTMLDivElement

@@ -15,7 +15,7 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Validates every patch's domain and shape; an empty one only marks its domain present, so only
  *  changed ones apply, and their operations are parsed once, by the transaction. */
-export function changedSessionPatches(
+function changedSessionPatches(
   patches: readonly ProfileStateDomainPatch[]
 ): ProfileStateDomainPatch[] {
   prepareProfileStateDomainPatches(
@@ -48,7 +48,7 @@ export function splitProfileStatePayload(payload: Buffer): ProfileStateDomainRep
     return { domain, payload: domainPayload }
   })
 }
-export function buildCompleteDocumentReplacements(
+function buildCompleteDocumentReplacements(
   db: ReturnType<typeof openProfileStateDatabase>['db'],
   replacements: readonly ProfileStateDomainReplacement[],
   /** Present domains sent as patches rather than whole payloads. */

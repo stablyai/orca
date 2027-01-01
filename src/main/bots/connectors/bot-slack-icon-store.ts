@@ -116,7 +116,7 @@ function preferredIconLook(bot: LookedBot, requested: string): string | null {
 
 /** Whether a window should draw `look`, and whether it is the bot's look at all (a window's newer edit
  *  may not be saved yet, so it asks again once it is). */
-export type BotSlackIconWant = { wanted: boolean; current: boolean }
+type BotSlackIconWant = { wanted: boolean; current: boolean }
 
 export async function writeBotSlackIcon(
   filesystem: BotHomeFilesystem,

@@ -51,7 +51,7 @@ export async function isOrphanPathMissing(
   }
 }
 
-export function matchesCheckoutIdentity(
+function matchesCheckoutIdentity(
   stat: {
     isDirectory(): boolean
     isSymbolicLink(): boolean
@@ -83,7 +83,7 @@ type GitPointerCheck = {
   signal: AbortSignal
 }
 
-export async function hasLiveGitPointer({
+async function hasLiveGitPointer({
   entryWorktreePath,
   hostEntryPath,
   canonicalCommonDir,
@@ -137,7 +137,7 @@ export async function hasLiveGitPointer({
   return (await canonicalPreparationHostKey(commonParent, signal)) !== canonicalCommonDir
 }
 
-export async function hasRegisteredMatchOrDescendant(
+async function hasRegisteredMatchOrDescendant(
   repoPath: string,
   targetPaths: readonly string[],
   options: AddWorktreeOptions,

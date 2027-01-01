@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
-import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
-import { resolveComposerManualBranchNameChange } from '../../../../src/shared/new-workspace/composer-branch-selection'
-import { resolveGitHubWorkItemIdentity } from '../../../../src/shared/new-workspace/github-work-item-identity'
-import { getForkPushWarning } from '../../../../src/shared/new-workspace/fork-push-warning'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import { resolveComposerManualBranchNameChange } from '#shared/new-workspace/composer-branch-selection'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
+import { getForkPushWarning } from '#shared/new-workspace/fork-push-warning'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import {
   buildGitHubLinkedWorkItem,
   buildGitLabLinkedWorkItem,
@@ -31,12 +31,12 @@ import type {
 import {
   getWorkspaceSourceName,
   type WorkspaceSourceLinkedItem as MobileLinkedWorkItem
-} from '../../../../src/shared/new-workspace/workspace-source'
-import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+} from '#shared/new-workspace/workspace-source'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
 import { getBaseResolveError } from './composer-source-copy'
 import { useComposerSourceState, type ComposerSourceState } from './use-composer-source-state'
 
-export type UseMobileComposerSourceArgs = {
+type UseMobileComposerSourceArgs = {
   initial?: ComposerSourceState | null
   client: RpcClient | null
   selectedRepoId: string | null
@@ -79,6 +79,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
     isNameAutoManaged,
     clearBaseAndBranch,
     movable,
+    isEmpty,
     snapshot,
     restore
   } = useComposerSourceState(initial)
@@ -319,6 +320,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
     name,
     setName,
     movable,
+    isEmpty,
     snapshot,
     restore,
     linkedWorkItem,

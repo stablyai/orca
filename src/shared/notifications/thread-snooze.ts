@@ -32,6 +32,8 @@ export type ThreadNotificationSnooze = {
   returnedAt?: number
   /** The person has seen the thread since, or brought it back themselves. */
   seen?: true
+  /** The person took back the snooze that this replaced. */
+  undone?: true
 } & (ThreadNotificationIdentity | { cleared: true; agent?: string; provider?: string })
 
 export type ThreadNotification = Partial<ThreadNotificationIdentity> & {

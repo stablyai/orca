@@ -2,7 +2,7 @@ import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import {
   queueKagiPrivateInitialNavigation,
   discardKagiPrivateInitialNavigation
-} from '@/lib/kagi-private-initial-navigation'
+} from '@/lib/browser/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
 import {
@@ -12,7 +12,7 @@ import {
   findWorkspace,
   mirrorWorkspaceFromActivePage
 } from './browser-page-records'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { admitBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'

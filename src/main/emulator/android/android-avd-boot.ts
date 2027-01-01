@@ -1,14 +1,14 @@
 import { spawn } from 'node:child_process'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { EmulatorError } from '../emulator-errors'
-import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { processExitDetail } from './process-exit-detail'
 import { adbConnectionKey, bootCompletedArgs, isBootCompleted } from './adb-devices'
 import { bootAvdArgs } from './avd-manager'
 import { androidGpuLaunches } from './android-gpu-launch'
-import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
+import type { AndroidGpuMode } from '#shared/emulator/emulator-boot-settings'
 import {
   findRunningAvdSerial,
   listAvdNames,
@@ -23,7 +23,7 @@ import type {
 } from './android-boot-ownership'
 import { emulatorProbeError } from '../emulator-probe'
 
-export type AndroidBootOptions = {
+type AndroidBootOptions = {
   gpu?: AndroidGpuMode
   bootTimeoutMs: number
   pollIntervalMs: number

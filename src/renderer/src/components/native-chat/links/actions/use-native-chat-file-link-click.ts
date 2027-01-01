@@ -42,7 +42,7 @@ export type NativeChatFileOpener = {
   open: (href: string, options: { destination: ExplicitFileOpenDestination }) => void
 }
 
-export function nativeChatExplicitFileDestination(
+function nativeChatExplicitFileDestination(
   state: AppState,
   worktreeId: string,
   absolutePath: string
