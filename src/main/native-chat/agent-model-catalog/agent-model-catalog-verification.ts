@@ -11,9 +11,16 @@ import {
 import { withAgentModelCatalogVerification } from './agent-model-catalog-hydration'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 
+/** These recheck on the host without adding a manual relist to the picker. */
+function expiresOnHostOnly(agent: string): boolean {
+  return agent === 'hermes' || agent === 'kilo' || agent === 'mimo-code'
+}
+
 export function agentModelListingExpired(entry: AgentModelCatalogEntry, now: number): boolean {
-  // Hermes rechecks on the host without adding a manual relist to the picker.
-  if (!entry.discovered || (entry.agent !== 'hermes' && !expiresAgentModelListing(entry.agent))) {
+  if (
+    !entry.discovered ||
+    !(expiresOnHostOnly(entry.agent) || expiresAgentModelListing(entry.agent))
+  ) {
     return false
   }
   const age = now - (entry.verifiedAt ?? entry.discovered.at)
