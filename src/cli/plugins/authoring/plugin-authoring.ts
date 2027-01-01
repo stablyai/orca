@@ -1,3 +1,4 @@
+import { getPresentNonBlankStringFlag } from '../../arguments/flags'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { createPluginFromTemplate, PluginCreateError } from './plugin-create'
 import {
@@ -22,11 +23,6 @@ import { PLUGIN_INVALID_CODE } from '#shared/plugins/approval/plugin-cli-approva
 import { errorMessage } from '#shared/errors/error-message'
 import { formatPluginGrantLines } from '../plugin-grant-lines'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
-
-function optionalString(flags: Map<string, string | boolean>, name: string): string | undefined {
-  const value = flags.get(name)
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function formatGrants(report: PluginValidationReport): string[] {
   const plugin = report.plugin
@@ -80,7 +76,7 @@ function formatInspection(report: PluginInspection): string {
 export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
   'plugin create': async (ctx) => {
     const dir = resolveLocalPluginPath(ctx, requirePluginPathArg(ctx, 'dir'), 'create')
-    const template = optionalString(ctx.flags, 'template')
+    const template = getPresentNonBlankStringFlag(ctx.flags, 'template')
     if (!template || !isPluginTemplateName(template)) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -93,9 +89,9 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
       created = await createPluginFromTemplate({
         dir,
         template,
-        publisher: optionalString(ctx.flags, 'publisher'),
-        id: optionalString(ctx.flags, 'id'),
-        name: optionalString(ctx.flags, 'name')
+        publisher: getPresentNonBlankStringFlag(ctx.flags, 'publisher'),
+        id: getPresentNonBlankStringFlag(ctx.flags, 'id'),
+        name: getPresentNonBlankStringFlag(ctx.flags, 'name')
       })
     } catch (error) {
       if (error instanceof PluginCreateError) {
@@ -140,7 +136,11 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'plugin test': async (ctx) => {
-    const dir = resolveLocalPluginPath(ctx, optionalString(ctx.flags, 'dir') ?? '.', 'test')
+    const dir = resolveLocalPluginPath(
+      ctx,
+      getPresentNonBlankStringFlag(ctx.flags, 'dir') ?? '.',
+      'test'
+    )
     const files = await findPluginTestFiles(dir).catch((error: unknown) => {
       throw new RuntimeClientError('invalid_argument', `cannot read ${dir}: ${errorMessage(error)}`)
     })
@@ -169,7 +169,11 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'plugin check': async (ctx) => {
-    const dir = resolveLocalPluginPath(ctx, optionalString(ctx.flags, 'dir') ?? '.', 'check')
+    const dir = resolveLocalPluginPath(
+      ctx,
+      getPresentNonBlankStringFlag(ctx.flags, 'dir') ?? '.',
+      'check'
+    )
     const report = await readTarget(validatePluginTarget, dir)
     if (report.kind !== 'plugin') {
       throw new RuntimeClientError(

@@ -22,6 +22,7 @@ import {
   callPlugins,
   refreshDevTypes,
   resolveHostPluginPath,
+  stringFlag,
   translatePluginRpcError,
   type PluginMethod
 } from '../plugin-runtime'
@@ -75,11 +76,10 @@ async function pollHost<Method extends PluginMethod>(
 function bindShotHost(
   ctx: HandlerContext,
   shotDir: string,
-  shotPanel: string | boolean | undefined
+  shotPanel: string | undefined
 ): PluginDevWatchShotHost {
   return {
-    panelOf: (entry) =>
-      pluginDevWatchShotPanel(entry, typeof shotPanel === 'string' ? shotPanel : undefined),
+    panelOf: (entry) => pluginDevWatchShotPanel(entry, shotPanel),
     open: async (pluginKey, panelId) => {
       await callPlugins(ctx, 'plugins.open', { pluginKey, panelId })
     },
@@ -107,7 +107,7 @@ function bindShotHost(
 }
 
 export function bindPluginDevWatchHost(ctx: HandlerContext, path: string): PluginDevWatchHost {
-  const approve = ctx.flags.get('approve')
+  const approve = stringFlag(ctx, 'approve')
   const check = ctx.flags.get('check') === true
   // Why local only: the check renders the folder's code on this machine, not on the Orca host.
   if (check && ctx.client.isRemote) {
@@ -116,9 +116,10 @@ export function bindPluginDevWatchHost(ctx: HandlerContext, path: string): Plugi
       '--check renders the plugin on this machine, so it needs a local folder; drop --environment or --check.'
     )
   }
-  const shotFlag = ctx.flags.get('shot')
-  const shotDir = typeof shotFlag === 'string' ? resolveLocalShotPath(ctx, shotFlag) : null
-  const shotPanel = ctx.flags.get('shot-panel')
+  const shotDir = ctx.flags.has('shot')
+    ? resolveLocalShotPath(ctx, requirePluginPathArg(ctx, 'shot'))
+    : null
+  const shotPanel = stringFlag(ctx, 'shot-panel')
   if (shotPanel !== undefined && shotDir === null) {
     throw new RuntimeClientError('invalid_argument', '--shot-panel needs --shot <out-dir>.')
   }
@@ -129,8 +130,7 @@ export function bindPluginDevWatchHost(ctx: HandlerContext, path: string): Plugi
     devLoad: (approvalFingerprint) =>
       callPlugins(ctx, 'plugins.devLoad', {
         path,
-        approvalFingerprint:
-          approvalFingerprint ?? (typeof approve === 'string' ? approve : undefined)
+        approvalFingerprint: approvalFingerprint ?? approve
       }),
     list: () => pollHost(ctx, 'plugins.list'),
     logs: (pluginKey, after) =>
