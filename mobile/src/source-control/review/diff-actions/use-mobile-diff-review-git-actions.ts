@@ -3,6 +3,8 @@ import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-writ
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { hostCopyDataCode } from '#shared/host-copy/host-copy-error'
+import { RpcRefusedError } from '../../../transport/rpc/rpc-refused-error'
 import { discardParams } from '../../git/use-mobile-git-requests'
 import {
   hostRpcErrorText,
@@ -58,11 +60,13 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
         await loadReviewData()
       } catch (err) {
         triggerError()
-        await loadReviewData()
-        setActionError(
-          lostWriteText(err) ??
-            (err instanceof Error ? hostRpcErrorText(err, translate) : failureMessage)
-        )
+        const code = err instanceof RpcRefusedError ? hostCopyDataCode(err.data) : null
+        if (!shownHead || code === 'branchChanged') {
+          await loadReviewData()
+          setActionError(hostRpcErrorText(err, translate))
+          return
+        }
+        setActionError(lostWriteText(err) ?? (err instanceof Error ? err.message : failureMessage))
       } finally {
         setBusyAction(null)
       }

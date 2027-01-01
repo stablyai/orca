@@ -25,7 +25,7 @@ export function useMobileDiffReviewOverflowActions(
   const { showPullRequest, isGitLab = false } = options
   return useMemo<ActionSheetAction[]>(() => {
     const item = controller.currentItem
-    const status = controller.screenState.kind === 'ready' ? controller.screenState.status : null
+    const shownHead = shownDiscardHead(controller.reviewStatus ?? null)
     const busy = controller.busyAction !== null
     return [
       ...(item?.canUnstage
@@ -112,12 +112,7 @@ export function useMobileDiffReviewOverflowActions(
               disabled: busy,
               // The confirm is a sheet; iOS can't present it over the menu.
               closeBeforePress: true,
-              onPress: () =>
-                controller.openSheet({
-                  kind: 'discard',
-                  target: item,
-                  shownHead: shownDiscardHead(status)
-                })
+              onPress: () => controller.openSheet({ kind: 'discard', target: item, shownHead })
             }
           ]
         : [])

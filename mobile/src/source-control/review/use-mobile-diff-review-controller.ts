@@ -322,6 +322,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     filteredQueue,
     queue,
     reviewedCount,
+    reviewStatus: review?.status,
     screenState,
     setComposerBody,
     sheet: sheets.requested,
