@@ -7,9 +7,7 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '#shared/agent-accounts/managed-account-types'
-import { accountDistroKey } from '#shared/agent-accounts/runtime-selection'
-import { getSelectedClaudeAccountIdForTarget } from '../../main/claude-accounts/selection/runtime-selection'
-import { getSelectedCodexAccountIdForTarget } from '../../main/codex-accounts/account-management/runtime-selection'
+import { accountDistroKey, resolveRuntimeSelection } from '#shared/agent-accounts/runtime-selection'
 import type { UsageProviderKey } from './usage-report'
 import {
   activeAccountId,
@@ -50,17 +48,13 @@ function readTarget(key: ManagedProvider, state: RateLimitState) {
 function selectedAccountId(key: ManagedProvider, state: RateLimitState, saved: SavedAccounts) {
   const byRuntime = saved[key]?.activeAccountIdsByRuntime
   // As in settings, the legacy single id stands in only when no per-runtime map exists.
-  const id = byRuntime ? null : (saved[key]?.activeAccountId ?? null)
+  const host = byRuntime ? byRuntime.host : (saved[key]?.activeAccountId ?? null)
   const target = readTarget(key, state)
-  return key === 'claude'
-    ? getSelectedClaudeAccountIdForTarget(
-        { activeClaudeManagedAccountId: id, activeClaudeManagedAccountIdsByRuntime: byRuntime },
-        target
-      )
-    : getSelectedCodexAccountIdForTarget(
-        { activeCodexManagedAccountId: id, activeCodexManagedAccountIdsByRuntime: byRuntime },
-        target
-      )
+  const selection = resolveRuntimeSelection(
+    { host: host ?? null, wsl: byRuntime?.wsl ?? {} },
+    { runtime: target?.runtime ?? 'host', wslDistro: target?.wslDistro ?? null }
+  )
+  return selection.kind === 'selected' ? selection.accountId : null
 }
 
 /** Whether a saved WSL selection key names the distro the reading covers; null means `__default__`. */
