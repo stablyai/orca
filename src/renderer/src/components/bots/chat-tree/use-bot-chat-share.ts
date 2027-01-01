@@ -1,7 +1,7 @@
 // Whom a chat is shared with, as its own person ticks it in "Share chat".
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { BOTS_CHAT_SHARE_CAPABILITY } from '#shared/bot-runtime-capabilities'
@@ -68,6 +68,7 @@ export function useBotChatShare(
   chat: BotChatTreeChat,
   people: readonly BotChatSharePerson[]
 ): { share: ChatShare; toggleEveryone: () => void; toggle: (accountId: string) => void } {
+  const t = useTranslate()
   const key = `${botRefKey(bot)}:${chat.chatId}`
   const [picked, setPicked] = useState<ChatShare | null>(() => sent.get(key) ?? null)
   const sending = useRef<Promise<void>>(Promise.resolve())
@@ -97,9 +98,7 @@ export function useBotChatShare(
         console.error('[bots] could not share a chat:', error)
         forget()
         setPicked((current) => (current === next ? null : current))
-        toast.error(
-          translate('bots.chatShare.failed', "Couldn't change who this chat is shared with")
-        )
+        toast.error(t('bots.chatShare.failed', "Couldn't change who this chat is shared with"))
       }
     })
   }

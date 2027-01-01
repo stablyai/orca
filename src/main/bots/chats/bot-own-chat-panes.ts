@@ -26,7 +26,8 @@ import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/work
 import { isWorkOf, readWorkPeople, type WorkPerson } from '../team-share/work-person'
 import { chatsSharedWith } from '../team-share/bot-chat-shares'
 
-/** Who reads, and what tells whose each piece of work is; a chat shared with the reader is theirs too. Without it every chat is the reader's. */
+/** Who reads, and what tells whose each piece of work is; a chat shared with the reader is theirs too.
+ *  Without it every chat is the reader's. */
 type BotOwnWorkReader = {
   reader: BotHomeOf
   sources: BotConversationActsForSources & {
@@ -221,11 +222,20 @@ function readOthersWork(
       workspaces: [],
       automationIds: []
     }
+    const shared: string[] = []
     for (const chat of entry?.build.chats.values() ?? []) {
-      if (!chat.closed && !ownsChat(chat)) {
+      if (chat.closed) {
+        continue
+      }
+      if (!ownsChat(chat)) {
         others.chatIds.push(chat.chatId)
         others.paneKeys.push(chat.paneKey)
+      } else if (theirs(people.chats.get(chat.chatId))) {
+        shared.push(chat.chatId)
       }
+    }
+    if (shared.length > 0) {
+      others.sharedChatIds = shared
     }
     // A workspace a live Dispatch of the reader's works in is theirs, whoever else works there too.
     const ownLive = new Set<string>()
