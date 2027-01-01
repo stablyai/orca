@@ -1,4 +1,7 @@
 // A bot chat's paging, the same in the sidebar and the Activity panel, and the panel row's end.
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { sharedBotOwnerLeavingText } from '@/runtime/rpc/calls/bot-member-refusal'
 import { Fragment } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -141,16 +144,21 @@ function sidebarRetryRef(button: HTMLButtonElement | null): (() => void) | undef
 
 /** Why this bot's chats couldn't be listed. */
 export function ChatsReadNote({
+  hostId,
   retry,
   sidebar
 }: {
+  hostId: ExecutionHostId
   retry: () => void
   sidebar?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const ownerLeaving = useSharedBotHostOf(hostId)?.ownerLeaving
   return (
     <p className={cn(CHAT_NOTE, sidebar && 'pl-1')} role="status">
-      {t('bots.chats.readFailed', "Couldn't read this bot's chats.")}{' '}
+      {ownerLeaving
+        ? sharedBotOwnerLeavingText(t, ownerLeaving)
+        : t('bots.chats.readFailed', "Couldn't read this bot's chats.")}{' '}
       <Button
         ref={sidebar ? sidebarRetryRef : undefined}
         variant="link"

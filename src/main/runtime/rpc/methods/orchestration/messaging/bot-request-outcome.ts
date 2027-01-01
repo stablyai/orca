@@ -41,6 +41,7 @@ import {
   atLatestTurnEnd,
   botChatWorking,
   finishBotHandoffs,
+  passedOnForEnded,
   type HandoffRecovery
 } from './bot-handoff-end'
 
@@ -303,9 +304,9 @@ async function settleBotRequests(
       why === 'ended'
         ? open.filter((id) => {
             const record = botRequestRecord(db, id)
-            // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
+            // While its parent is open, a chain child stays open so its sender waits instead of redoing it.
             if (record?.answersRequest !== undefined && !record.group) {
-              return false
+              return recovery !== undefined && passedOnForEnded(db, id)
             }
             // A parent yields while a linked child request is still open; child settlement wakes it.
             return (

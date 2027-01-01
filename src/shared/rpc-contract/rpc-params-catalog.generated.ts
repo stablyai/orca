@@ -229,6 +229,7 @@ import {
   BotDiscordPeople,
   BotDiscordUnlink,
   BotGitHubDefaultBot,
+  BotGitHubSignInParams,
   BotGitHubUnlink,
   BotGitHubUsers,
   BotIMessageSetup,
@@ -366,6 +367,13 @@ import {
   BotToolsList,
   BotToolsSetHostMcpServers
 } from './bots-tools-params'
+import {
+  BotWishesAsk,
+  BotWishesDecide,
+  BotWishesList,
+  BotWishesSay,
+  BotWishesShow
+} from './bots-wishes-params'
 import { BotWorkForget, BotWorkList } from './bots-work-params'
 import {
   AudioMuted,
@@ -1634,6 +1642,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.discord.state': null,
   'bots.discord.unlink': BotDiscordUnlink,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
+  'bots.github.signIn': BotGitHubSignInParams,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,
   'bots.github.users': BotGitHubUsers,
@@ -1792,6 +1801,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.upNext.seen': BotUpNextSeen,
   'bots.upNext.unseen': null,
   'bots.update': BotUpdate,
+  'bots.wishes.ask': BotWishesAsk,
+  'bots.wishes.decide': BotWishesDecide,
+  'bots.wishes.list': BotWishesList,
+  'bots.wishes.say': BotWishesSay,
+  'bots.wishes.show': BotWishesShow,
+  'bots.wishes.soulHistory': BotWishesList,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
   'browser.addWordToDictionary': PageMenuWord,

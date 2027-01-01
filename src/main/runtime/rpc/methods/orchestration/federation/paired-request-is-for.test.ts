@@ -141,6 +141,24 @@ describe('a request to a bot on another of the owner’s computers', () => {
     expect(isFor(rig.server, sent.message.id)).toMatchObject({ userId: 'U_DANA' })
   })
 
+  it('keeps the linked account of who asked, only for what a team lets them change', async () => {
+    const { asker } = DANA_OPENER
+    journals[RANGER_THREAD] = runningTurnItems({
+      ...DANA_OPENER,
+      asker: { ...asker, viaAccount: 'acct-dana' }
+    })
+    await rig.allowed()
+    const { message } = await rig.ask()
+    await vi.waitFor(() =>
+      expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(1)
+    )
+    const record = JSON.parse(rig.computer.db.botRequests.getBotRequest(message.id)!.record)
+    for (const people of [record.askers, record.isFor]) {
+      expect(people).toContainEqual(expect.objectContaining({ sharedAccount: 'acct-dana' }))
+      expect(JSON.stringify(people)).not.toContain('viaAccount')
+    }
+  })
+
   it('counts whom it is for though the other computer’s message names no askers', () => {
     const turn = { askers: [OWNER], askedBy: [OWNER] }
     expect(
@@ -155,7 +173,18 @@ describe('a request to a bot on another of the owner’s computers', () => {
 
 it('keeps that another assistant passed a request on, also when it can’t read how', () => {
   const passedOn = { ...DANA, relayed: true }
-  expect(readPeerMailAskers([passedOn, OWNER])).toEqual([expect.objectContaining(passedOn), OWNER])
-  expect(readPeerMailAskers([{ ...DANA, relayed: 'twice' }])).toMatchObject([passedOn])
-  expect(readPeerMailAskers([DANA])[0]).not.toHaveProperty('relayed')
+  expect(readPeerMailAskers([passedOn, OWNER], true)).toEqual([
+    expect.objectContaining(passedOn),
+    OWNER
+  ])
+  expect(readPeerMailAskers([{ ...DANA, relayed: 'twice' }], true)).toMatchObject([passedOn])
+  expect(readPeerMailAskers([DANA], true)[0]).not.toHaveProperty('relayed')
+})
+
+it('takes no linked account from a teammate’s computer', () => {
+  for (const mark of ['viaAccount', 'sharedAccount']) {
+    const linked = { ...DANA, [mark]: 'acct-dana' }
+    expect(readPeerMailAskers([linked], false)).toEqual([DANA])
+    expect(readPeerMailAskers([linked], true)).toEqual([{ ...DANA, sharedAccount: 'acct-dana' }])
+  }
 })

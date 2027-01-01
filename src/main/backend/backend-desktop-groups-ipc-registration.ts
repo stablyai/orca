@@ -12,6 +12,7 @@ import { daemonJitInstallPath } from '../bun-runtime/daemon-jit-download'
 import { findReadyDaemonJitRuntime } from '../bun-runtime/daemon-jit-store'
 import {
   bunAotGlobals,
+  bunAotRuntimeProvenReady,
   getInstalledBunAotRuntimePath
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
@@ -142,7 +143,9 @@ async function hasDaemonRuntimeCandidate(): Promise<boolean> {
   )
 }
 
-export function createBackendBunRuntime(publish: (path: string | null, held: boolean) => void) {
+type PublishBunRuntime = (path: string | null, held: boolean, proven: boolean) => void
+
+export function createBackendBunRuntime(publish: PublishBunRuntime) {
   const ready = Promise.withResolvers<void>()
   void ready.promise.catch(() => {})
   let gate: Promise<void> | undefined
@@ -160,11 +163,13 @@ export function createBackendBunRuntime(publish: (path: string | null, held: boo
   }
 }
 
-function observeInstalledBunAotRuntime(
-  publish: (path: string | null, held: boolean) => void
-): () => void {
+function observeInstalledBunAotRuntime(publish: PublishBunRuntime): () => void {
   const changed = (): void =>
-    publish(getInstalledBunAotRuntimePath(), bunAotGlobals.__orcaBunAotHelpersHeld === true)
+    publish(
+      getInstalledBunAotRuntimePath(),
+      bunAotGlobals.__orcaBunAotHelpersHeld === true,
+      bunAotRuntimeProvenReady()
+    )
   bunAotGlobals.__orcaBunAotRuntimeChanged = changed
   changed()
   return () => {
@@ -172,10 +177,7 @@ function observeInstalledBunAotRuntime(
   }
 }
 
-async function prepareBackendBunRuntime(
-  store: Store,
-  publish: (path: string | null, held: boolean) => void
-): Promise<void> {
+async function prepareBackendBunRuntime(store: Store, publish: PublishBunRuntime): Promise<void> {
   const app = getAppEnvironment()
   scheduleBunAotPolicyLiveUpdates({
     store,

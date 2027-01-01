@@ -1,7 +1,7 @@
 // Share/cache this host's agent health independently of readers. Probe each registration in server home; launches recheck in their workspace.
 
 import { homedir } from 'node:os'
-import { posix, win32 } from 'node:path'
+import { posix, resolve, win32 } from 'node:path'
 import type { AgentSessionAgentAvailability } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
 import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -28,7 +28,11 @@ import { structuredChatUnavailableOnPlatform } from '#shared/agent-session/capab
 import { chatProgramInstalled } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
-import { withCliCommandLookupPass } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
+  resolveExecutableCommandAsync,
+  withCliCommandLookupPass
+} from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { bareCommandAbsentFromSpawnPath } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 
 export type StructuredAgentAvailabilityReader = (
   agents: readonly AgentSessionAgentAvailability[],
@@ -91,7 +95,8 @@ async function observeHostAgent(
 async function observeChatProgram(
   { definition: { agent }, chatProgram, supportsLocation }: StructuredAgentRuntimeMetadata,
   host: HealthHost,
-  cachedOnly = false
+  cachedOnly = false,
+  cwd?: string
 ): Promise<NonNullable<AgentSessionAgentAvailability['chatProgram']>> {
   if (!chatProgram) {
     return 'unknown'
@@ -110,6 +115,19 @@ async function observeChatProgram(
         throw error
       }
     )
+    if (cwd) {
+      if (!command) {
+        return 'missing'
+      }
+      const found = /[\\/]/.test(command)
+        ? await resolveExecutableCommandAsync(resolve(cwd, command))
+        : !(await bareCommandAbsentFromSpawnPath(
+            command,
+            readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
+            cwd
+          ))
+      return found ? 'available' : 'missing'
+    }
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
       return 'available'
@@ -152,7 +170,8 @@ export async function structuredAgentChatProgramNeedsInstall(
 
 async function isChatProgramAvailableOnHost(
   metadata: StructuredAgentRuntimeMetadata,
-  host: HealthHost
+  host: HealthHost,
+  cwd?: string
 ): Promise<boolean> {
   if (!metadata.supportsLocation(HOST_LOCATION)) {
     return false
@@ -171,17 +190,18 @@ async function isChatProgramAvailableOnHost(
     }
   }
   return chatProgramInstalled(
-    await observeChatProgram(metadata, host, true).catch(() => 'unknown' as const)
+    await observeChatProgram(metadata, host, true, cwd).catch(() => 'unknown' as const)
   )
 }
 
 /** One-shot single-agent check without starting the shared availability monitor; spawns only where resolution asks a file what it is. */
 export async function structuredAgentChatProgramInstalled(
   agent: string,
-  host: HealthHost
+  host: HealthHost,
+  cwd?: string
 ): Promise<boolean> {
   const metadata = structuredAgentRuntimeMetadata(agent)
-  return metadata ? isChatProgramAvailableOnHost(metadata, host) : false
+  return metadata ? isChatProgramAvailableOnHost(metadata, host, cwd) : false
 }
 
 /** `agents`' chat programs as this host has them now, from the shell facts the snapshot last captured. */

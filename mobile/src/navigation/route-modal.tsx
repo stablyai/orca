@@ -8,6 +8,43 @@ export type RouteModalProps = ModalProps & {
 
 const FILL = { flex: 1 } as const
 
+// Matches Info.plist; RN's iOS Modal otherwise defaults to portrait-only on iPhone (including iPhone Duo).
+const IOS_MODAL_SUPPORTED_ORIENTATIONS = ['portrait', 'portrait-upside-down', 'landscape'] as const
+
+type IosRouteModalFrame = {
+  flex: 0
+  width: number
+  height: number
+}
+
+/** Resolve iOS Modal props so full-window modals start at live window bounds on Frame 0 instead of cached RCTScreenSize(). */
+export function resolveIosRouteModalProps(args: {
+  width: number
+  height: number
+  transparent?: ModalProps['transparent']
+  presentationStyle?: ModalProps['presentationStyle']
+  supportedOrientations?: ModalProps['supportedOrientations']
+  style?: ModalProps['style']
+}): {
+  supportedOrientations: NonNullable<ModalProps['supportedOrientations']>
+  style: ModalProps['style']
+} {
+  const { width, height, transparent, presentationStyle, supportedOrientations, style } = args
+  const fillsWindow =
+    transparent === true ||
+    presentationStyle === undefined ||
+    presentationStyle === 'fullScreen' ||
+    presentationStyle === 'overFullScreen'
+  const frame: IosRouteModalFrame | undefined =
+    fillsWindow && Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
+      ? { flex: 0, width, height }
+      : undefined
+  return {
+    supportedOrientations: supportedOrientations ?? IOS_MODAL_SUPPORTED_ORIENTATIONS,
+    style: frame ? (style ? [style, frame] : frame) : style
+  }
+}
+
 /** Android first lays a Modal out without the system bars' height, and only once its window is up over the
  *  whole screen; what stands at its bottom would show that much too high until then. */
 function WholeScreenFromTheStart({ children }: Pick<ModalProps, 'children'>) {
@@ -27,7 +64,29 @@ function WholeScreenFromTheStart({ children }: Pick<ModalProps, 'children'>) {
   )
 }
 
+/** iOS Fabric seeds a Modal's Frame-0 shadow node from cached portrait RCTScreenSize() until
+ *  viewDidLayoutSubviews updates it on the next frame, and defaults iPhone modals to portrait-only. */
+function IosRouteModal({ children, ...props }: ModalProps) {
+  const { width, height } = useWindowDimensions()
+  const iosProps = resolveIosRouteModalProps({
+    width,
+    height,
+    transparent: props.transparent,
+    presentationStyle: props.presentationStyle,
+    supportedOrientations: props.supportedOrientations,
+    style: props.style
+  })
+  return (
+    <Modal {...props} {...iosProps}>
+      {children}
+    </Modal>
+  )
+}
+
 export function RouteModal({ children, trapsFocus: _trapsFocus, ...props }: RouteModalProps) {
+  if (Platform.OS === 'ios') {
+    return <IosRouteModal {...props}>{children}</IosRouteModal>
+  }
   return (
     <Modal {...props}>
       {Platform.OS === 'android' ? (

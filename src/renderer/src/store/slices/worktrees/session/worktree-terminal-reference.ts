@@ -8,6 +8,7 @@ import {
   getWorkspaceAttachmentObservedOrigin,
   resolveWorkspaceReferenceObservationOwner
 } from '@/lib/workspace/attachments/workspace-attachment-observed-origin'
+import { matchesWorkspaceReferenceUrl } from '@/lib/workspace/references/workspace-reference-details'
 import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
 import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
@@ -103,7 +104,7 @@ export function createObserveTerminalGitHubPullRequestLink(
         item.provider === 'github' &&
         item.type === 'pr' &&
         item.number === link.number &&
-        (!item.url || item.url === link.url)
+        matchesWorkspaceReferenceUrl(item, link.url)
     )
     const wasLinked = Boolean(linked)
     const requestKey = JSON.stringify([
@@ -150,7 +151,7 @@ export function createObserveTerminalGitHubPullRequestLink(
           item.provider === 'github' &&
           item.type === 'pr' &&
           item.number === link.number &&
-          (!item.url || item.url === link.url)
+          matchesWorkspaceReferenceUrl(item, link.url)
       )
       if (wasLinked && !prior) {
         return
@@ -161,7 +162,10 @@ export function createObserveTerminalGitHubPullRequestLink(
       const attachment: WorkspaceAttachment = {
         ...(prior ?? { provider: 'github', type: 'pr', number: link.number }),
         ...(origin
-          ? { url: link.url, origins: mergeWorkspaceAttachmentOrigins(prior?.origins, [origin]) }
+          ? {
+              url: prior?.url ?? link.url,
+              origins: mergeWorkspaceAttachmentOrigins(prior?.origins, [origin])
+            }
           : {})
       }
       if (prior && JSON.stringify(prior) === JSON.stringify(attachment)) {
@@ -178,7 +182,7 @@ export function createObserveTerminalGitHubPullRequestLink(
         { executionHostId: hostId, shouldApply: stillEligible }
       )
     }
-    if (linked?.url === link.url && origin) {
+    if (linked?.url && origin) {
       pending.add(requestKey)
       void persist()
         .catch((error) => console.warn('Could not record reference terminal', error))

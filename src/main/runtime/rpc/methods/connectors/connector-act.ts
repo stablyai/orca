@@ -11,8 +11,10 @@ import {
 import { ConnectorAct } from '#shared/rpc-contract/connectors/connector-params'
 import {
   noteSentFiles,
+  sendingFile,
   stageSentFile,
-  takeStagedFiles
+  takeStagedFiles,
+  type SendingFile
 } from '../../../../bots/connectors/bot-note-sent-files'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import {
@@ -20,6 +22,7 @@ import {
   lookAroundConnectorVerbAllowed,
   REPLY_ONLY_REFUSAL
 } from '../../../../bots/bot-look-around-policy'
+import { keepOffer } from '../../../../bots/connectors/bot-offered-files'
 import { postConnectorAction } from '../../../../connector-cloud/connector-actions'
 import {
   actionGoesToSlack,
@@ -141,6 +144,30 @@ async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued
   }
 }
 
+/** The file a slot is asked for, as it is before anybody hears of it. */
+const uploadedFile = async ({ args, localPath }: ActRequest): Promise<SendingFile | null> =>
+  args.upload && localPath ? await sendingFile(localPath) : null
+
+/** Keeps a file that waits for somebody's yes in Teams; any other is shown in the chat that sent it. */
+async function settleReplyFiles(
+  request: ActRequest,
+  botId: string,
+  { offered, queued }: { offered?: unknown; queued?: unknown },
+  file: SendingFile | null,
+  isVerified: boolean
+): Promise<void> {
+  const { sessionId, args } = request
+  if (typeof offered === 'string' && file && args.upload) {
+    const offer = { offerId: offered, botId, sessionId }
+    const refusal = await keepOffer(offer, file, args.upload.size)
+    if (refusal) {
+      throw new ConnectorActError('connector_refused', refusal)
+    }
+  } else if (isVerified) {
+    await noteReplyFiles(request, queued)
+  }
+}
+
 /** `orca bot reply --choice` in the Telegram chat the bot answers; null for any other reply there. */
 async function offerTelegramChoices(
   { sessionId, source, ref, args }: ActRequest,
@@ -239,6 +266,7 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
     : () => {}
   const refusedAcknowledgement = signal.aborted ? undefined : await acknowledge?.()
   const observed = refusedAcknowledgement ? observeSlackAction(cloud, signal) : undefined
+  const file = await uploadedFile(request)
   const answer = await postConnectorAction(
     observed?.transport ?? cloud,
     {
@@ -286,8 +314,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       console.warn('[bots] could not note a post for a bot request', error)
     )
   }
-  if (verb === 'reply' && scoped.ok && verifiedSessionId === sessionId) {
-    await noteReplyFiles(request, scoped.result.queued)
+  if (verb === 'reply' && scoped.ok) {
+    await settleReplyFiles(request, bot.id, scoped.result, file, verifiedSessionId === sessionId)
   }
   // A reply lands in the conversation that woke the run, which the bot names as Orca does.
   return verb === 'reply' && scoped.ok && target

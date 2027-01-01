@@ -1,4 +1,3 @@
-import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
@@ -141,7 +140,7 @@ export function createLocalWorkerStartDispatch(
     mode: WorkerStartModeReceipt
     resolvedWorktreeId: string | undefined
     repoSelector: string | undefined
-    agent: TuiAgent | undefined
+    agent: string | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {

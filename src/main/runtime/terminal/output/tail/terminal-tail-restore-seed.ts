@@ -19,6 +19,7 @@ export type RestoredTerminalTailSeed = {
   pendingAnsi: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
+  cutLineNumbers: readonly number[]
   linesTotal: number
   preview: string | null
 }
@@ -33,6 +34,7 @@ type RestorableTerminalTailRecord = {
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean
   tailLinesTotal: number
+  tailCutLineNumbers: readonly number[]
   tailPreview: string | null
 }
 
@@ -64,6 +66,8 @@ function applyRestoredTerminalTailSeed(
   record.tailPendingAnsi = seed.pendingAnsi
   record.tailRedrawCursor = seed.redrawCursor
   record.tailTruncated = seed.truncated
+  const lineOffset = Math.max(0, record.tailLinesTotal - seed.linesTotal)
+  record.tailCutLineNumbers = seed.cutLineNumbers.map((lineNumber) => lineNumber + lineOffset)
   // A terminal continuing a dormant pane's line cursors already counted these lines.
   record.tailLinesTotal = Math.max(record.tailLinesTotal, seed.linesTotal)
   record.tailPreview = seed.preview
@@ -104,6 +108,7 @@ export function restartTerminalTail(record: RestorableTerminalTailRecord): void 
   record.tailRedrawCursor = null
   record.tailPreview = null
   record.tailLinesTotal += MAX_TAIL_LINES
+  record.tailCutLineNumbers = []
 }
 
 /** Without what a saved screen adds to restore its cursor and stored lines cannot follow: a repaint
@@ -118,12 +123,15 @@ export function savedScreenText(ansi: string): string {
 export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTailSeed | null {
   let bounded = text
   let sliced = false
+  let cutPartialStart = false
   if (bounded.length > MAX_RESTORE_TAIL_SEED_CHARS) {
     bounded = sliceTailAtCodeUnitLimit(bounded, MAX_RESTORE_TAIL_SEED_CHARS)
     // A sliced suffix may start mid-escape; restart after a whole line ending (CRs then LF) to avoid a phantom blank row.
     const anchor = /\r+\n?|\n/.exec(bounded)
     if (anchor) {
       bounded = bounded.slice(anchor.index + anchor[0].length)
+    } else {
+      cutPartialStart = true
     }
     sliced = true
   }
@@ -154,6 +162,12 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
     pendingAnsi: normalized.pendingAnsi,
     redrawCursor: tail.redrawCursor,
     truncated: sliced || tail.truncated || transcript.truncated,
+    cutLineNumbers: [
+      ...tail.newlyCompletedCutLineOffsets,
+      ...(tail.partialLineCut || (cutPartialStart && tail.partialLine.length > 0)
+        ? [tail.newCompleteLines]
+        : [])
+    ],
     linesTotal: tail.newCompleteLines,
     preview: null
   }

@@ -270,7 +270,7 @@ export function createStructuredAttentionMobileDelivery(
         ...(summary ? { agentType: summary.agent } : {}),
         ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
         ...(!questionId && news.agentState === 'blocked'
-          ? agentSessionPendingQuestionFields(summary)
+          ? agentSessionPendingQuestionFields(summary, edge)
           : {}),
         ...(lastAssistantMessage ? { agentLastAssistantMessage: lastAssistantMessage } : {}),
         ...(isBotSession ? { agentBotSession: true as const } : {})
