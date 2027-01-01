@@ -46,9 +46,8 @@ function setup(hasRow: boolean) {
   return { actions: createAgentStatusCleanupActions(runtime), getState: () => state }
 }
 
-it.each([false, true])(
-  'keeps terminal pane marks through transient status removal, status row present: %s',
-  (hasRow) => {
+it('keeps terminal read marks when a done row clears, with or without a live row', () => {
+  for (const hasRow of [true, false]) {
     const { actions, getState } = setup(hasRow)
     actions.removeAgentStatus(paneKey)
 
@@ -57,9 +56,9 @@ it.each([false, true])(
     expect(getState().activityClearedAtByPaneKey).toEqual({ [paneKey]: marks.clearedAt })
     expect(getState().manuallyUnreadTurnsByPaneKey).toEqual({ [paneKey]: marks.manualUnread })
   }
-)
+})
 
-it('keeps an unchanged completion read and makes a later completion unread', () => {
+it('keeps the cleared completion read and reports a later completion unread', () => {
   const { actions, getState } = setup(true)
   actions.removeAgentStatus(paneKey)
   const state = getState()
@@ -69,7 +68,7 @@ it('keeps an unchanged completion read and makes a later completion unread', () 
   expect(isWindowlessAgentUnread(entry('working', 400), state, paneKey)).toBe(false)
 })
 
-it('drops terminal marks on explicit tab cleanup', () => {
+it('still drops terminal marks when the tab itself is swept', () => {
   const { actions, getState } = setup(true)
   actions.removeAgentStatusByTabPrefix('tab-a')
 
