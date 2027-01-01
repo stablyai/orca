@@ -1,6 +1,7 @@
 import { selectedSavedAccount } from '../../providers/accounts/selected-saved-account'
 import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
+import { readStructuredJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import type { LookUsageLimit } from './bot-background-run-history'
 
@@ -13,7 +14,7 @@ export function botBackgroundUsageLimit(
   return {
     usageLimitOf: async (sessionId) => {
       const host = await requireStructuredHost(runtime)
-      const cut = await (await host.journalReads(sessionId)).usageLimitCut()
+      const cut = await readStructuredJournal(host, sessionId, (reads) => reads.usageLimitCut())
       if (!cut) {
         return null
       }

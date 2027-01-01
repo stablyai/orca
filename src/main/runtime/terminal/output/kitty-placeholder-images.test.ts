@@ -101,6 +101,37 @@ describe('KittyPlaceholderImages', () => {
     expect(restoredIds(images)).toEqual(['9'])
   })
 
+  it('puts an image drawn at the cursor back on the row it moved to, and only while it shows', async () => {
+    const { images, print, write } = createTerminal()
+    const cells = (screen: TerminalBufferKind, paintedSeq?: number) =>
+      images
+        .replayCommands(new Set(), screen, paintedSeq)
+        .flatMap((command) => /Ga=p,C=1,(R=\d+,L=\d+),q=2,i=7/.exec(command)?.[1] ?? [])
+    const draw = 'a=T,i=7,f=100,c=10,r=4,C=1;AAAA'
+    await write('\x1b[?1049h\x1b[5;3H')
+    await print(draw)
+    expect(cells('alternate')).toEqual(['R=5,L=3'])
+    expect(cells('normal')).toEqual([])
+    images.markSnapshot(100)
+    await write('\x1b[24;1H\n\n')
+    expect(cells('alternate')).toEqual(['R=3,L=3'])
+    // A view painted at the mark still gets the scroll itself.
+    expect(cells('alternate', 100)).toEqual(['R=5,L=3'])
+    // The full screen reuses the image's line at the bottom once it scrolls off.
+    await write('\n\n\n')
+    expect(cells('alternate')).toEqual([])
+    await write('\x1b[5;3H')
+    await print('a=p,i=7,c=10,r=4,C=1')
+    expect(cells('alternate')).toEqual(['R=5,L=3'])
+    await write('\x1b[10;1H\x1b[J')
+    expect(cells('alternate')).toEqual(['R=5,L=3'])
+    await write('\x1b[2J')
+    expect(cells('alternate')).toEqual([])
+    await print(draw)
+    await write('\x1b[?1049l\x1b[?1049h')
+    expect(cells('alternate')).toEqual([])
+  })
+
   it('keeps the file bytes the pane was shown, never the path', async () => {
     const { images, print } = createTerminal()
     const path = '/tmp/shot.png'

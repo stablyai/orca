@@ -256,9 +256,12 @@ export function useMarkdownPreviewViewport({
         return
       }
 
+      // Review note editors own Escape to cancel; a held Escape closing a note or menu must not also close Find.
       if (
         event.key === 'Escape' &&
+        !event.repeat &&
         !isImeOwnedKeyboardEvent(event) &&
+        !(target instanceof HTMLTextAreaElement) &&
         (targetInsidePreviewSurface || target === inputRef.current)
       ) {
         event.preventDefault()

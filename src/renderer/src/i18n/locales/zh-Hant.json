@@ -155,6 +155,7 @@
     },
     "loadingActivity": "正在載入活動…",
     "loadingBots": "正在載入 bots…",
+    "loadingThreads": "正在載入討論串…",
     "createProject": {
       "errors": {
         "nameEmpty": "名稱不可為空白",
@@ -16890,6 +16891,8 @@
         "PluginContributionActionPanel": {
           "open": "開啟面板",
           "openName": "開啟面板：{{value0}}",
+          "openPage": "開啟頁面",
+          "openPageName": "開啟頁面：{{value0}}",
           "needsWorkspace": "需要開啟的工作區"
         },
         "PluginContributionActionSyntax": {
@@ -16939,7 +16942,7 @@
           "typeIconTheme": "檔案圖示主題",
           "typeSyntax": "語法醒目提示",
           "typeInstructions": "代理程式指示",
-          "typePanel": "側邊欄面板",
+          "typePanel": "面板",
           "typeWorker": "背景程式碼",
           "adds": "為 Orca 新增",
           "replaces": "取代你的「{{value0}}」快速鍵",
@@ -16951,6 +16954,7 @@
           "retry": "重試",
           "customEditor": "編輯器",
           "panel": "側邊欄面板",
+          "page": "整頁",
           "recipe": "虛擬機器環境範本",
           "mcpServer": "MCP 伺服器",
           "chatApp": "聊天應用程式",
@@ -23770,6 +23774,7 @@
         "startNoAnswerStep": "請檢查它是否負載過高，然後重新傳送你的訊息。",
         "startNoAnswerHint": "如果是 Linux，可能是其使用者服務 (systemd) 沒有回應。",
         "startServiceRestarted": "此聊天啟動時，Orca 的背景服務重新啟動了。",
+        "startModelProviderMissing": "{{agent}} 找不到此聊天的模型供應商。請將其重新加入 config.toml，或開始新的聊天。",
         "startServerLog": "更多資訊請查看該電腦上 Orca 資料目錄中的伺服器記錄 logs/orcad.trace.ndjson。",
         "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
         "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 「Codex CLI 登入」的資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
@@ -29435,8 +29440,19 @@
       "switch": "切換",
       "usageOnly": "僅用量",
       "openBrowser": "開啟瀏覽器",
-      "approveAccess": "授權後，Orca 會自動新增此帳戶。",
-      "googleCode": "輸入 Google 提供的代碼"
+      "approveAccess": "授權後，Orca 會自動新增此帳戶。"
+    },
+    "googleSignIn": {
+      "title": "登入 Antigravity",
+      "openDetail": "使用 Google 登入，然後貼上 Google 提供的授權碼。",
+      "continue": "使用 Google 帳戶繼續",
+      "opening": "正在開啟 Google…",
+      "pasteTitle": "貼上授權碼",
+      "pasteDetail": "登入後，Google 會顯示授權碼。",
+      "verifyDetail": "Antigravity 正在檢查你的授權碼。",
+      "openAgain": "重新開啟 Google",
+      "failedTitle": "登入未完成",
+      "retry": "再試一次"
     },
     "usage": {
       "otherAccount": "其他帳戶"
@@ -37193,6 +37209,12 @@
       "workerOwed": "仍有編排工作在等待此聊天",
       "home": "無法刪除受管理代理程式的主聊天"
     }
+  },
+  "pluginPages": {
+    "toolbar": "外掛頁面",
+    "more": "更多外掛頁面",
+    "moveOutOfMore": "移出「更多」",
+    "description": "{{name}} 外掛頁面"
   },
   "perfNotices": {
     "orcaChatHistory": {

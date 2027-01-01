@@ -155,6 +155,7 @@
     },
     "loadingActivity": "Загрузка активности…",
     "loadingBots": "Загрузка ботов…",
+    "loadingThreads": "Загрузка обсуждений…",
     "createProject": {
       "errors": {
         "nameEmpty": "Имя не может быть пустым",
@@ -17488,6 +17489,8 @@
         "PluginContributionActionPanel": {
           "open": "Открыть панель",
           "openName": "Открыть панель: {{value0}}",
+          "openPage": "Открыть страницу",
+          "openPageName": "Открыть страницу: {{value0}}",
           "needsWorkspace": "Нужно открытое рабочее пространство"
         },
         "PluginContributionActionSyntax": {
@@ -17537,7 +17540,7 @@
           "typeIconTheme": "Тема значков файлов",
           "typeSyntax": "Подсветка синтаксиса",
           "typeInstructions": "Инструкции для агентов",
-          "typePanel": "Боковая панель",
+          "typePanel": "Панель",
           "typeWorker": "Фоновый код",
           "adds": "Добавляет в Orca",
           "replaces": "Заменяет ваше сочетание клавиш для «{{value0}}»",
@@ -17549,6 +17552,7 @@
           "retry": "Повторить",
           "customEditor": "Редактор",
           "panel": "Панель боковой панели",
+          "page": "На всю страницу",
           "recipe": "Рецепт машины",
           "mcpServer": "MCP-сервер",
           "chatApp": "Приложение для чата",
@@ -24579,6 +24583,7 @@
         "startNoAnswerStep": "Проверьте, не перегружен ли он, и отправьте сообщение ещё раз.",
         "startNoAnswerHint": "Если это Linux, возможно, не отвечает его пользовательская служба (systemd).",
         "startServiceRestarted": "Фоновая служба Orca перезапустилась во время запуска этого чата.",
+        "startModelProviderMissing": "{{agent}} не может найти поставщика моделей этого чата. Верните его в config.toml или создайте новый чат.",
         "startServerLog": "Подробности — в журнале сервера logs/orcad.trace.ndjson в папке данных Orca на этом компьютере.",
         "mcpServerFailed": "Не удалось подключиться к MCP-серверу {{server}}. Подключите его снова или удалите.",
         "conversationOpenElsewhere": "Этот разговор открыт в другом окне, терминале или чате Codex. Закройте его там и повторите попытку.",
@@ -30508,8 +30513,19 @@
       "switch": "Переключить",
       "usageOnly": "Только использование",
       "openBrowser": "Открыть браузер",
-      "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ.",
-      "googleCode": "Введите код от Google"
+      "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ."
+    },
+    "googleSignIn": {
+      "title": "Войти в Antigravity",
+      "openDetail": "Войдите через Google, затем вставьте полученный код.",
+      "continue": "Продолжить с Google",
+      "opening": "Открывается Google…",
+      "pasteTitle": "Вставьте код",
+      "pasteDetail": "Google покажет его после входа.",
+      "verifyDetail": "Antigravity проверяет ваш код.",
+      "openAgain": "Открыть Google снова",
+      "failedTitle": "Вход не завершён",
+      "retry": "Повторить"
     },
     "mistralVibe": {
       "description": "Показывает месячный бюджет Vibe Code для той же учётной записи, что и в CLI vibe.",
@@ -38577,6 +38593,12 @@
       "workerOwed": "Оркестрация всё ещё ожидает этот чат",
       "home": "Главный чат управляемого агента нельзя удалить"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Страницы плагинов",
+    "more": "Ещё страницы плагинов",
+    "moveOutOfMore": "Вынести из «Ещё»",
+    "description": "Страница плагина {{name}}"
   },
   "activityBar": {
     "moveUp": "Переместить вверх",

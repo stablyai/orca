@@ -466,7 +466,7 @@ export function SidebarSectionSplit({
         threads && !collapsed && 'min-h-34',
         threads && projectsFirst && 'mt-auto',
         !hideDivider && (projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b'),
-        'has-[>:where([role=status]:not(:empty))]:min-h-22',
+        !threads && 'has-[>:where([role=status]:not(:empty))]:min-h-22',
         // `:where` lets the search floors below win.
         '[&:where([data-sidebar-bots-keeps-projects])]:min-h-22',
         'has-[[data-bot-sidebar-search=single-row]]:min-h-34 has-[[data-bot-sidebar-search=multiple-rows]]:min-h-47',
