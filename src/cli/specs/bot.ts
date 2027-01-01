@@ -257,7 +257,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'work', 'list'],
-    hidden: true,
+    rootHelp: { section: 'Bots', summary: 'List workers started by a bot' },
     summary: 'List the work a bot started: each worker, its state, PR link, age and source',
     usage: 'orca bot work list [--bot <name>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot'],
