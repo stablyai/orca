@@ -166,15 +166,14 @@ it('brings a task back at once when the app was closed before the computer was a
 
 it('keeps a task typed on another screen when a start that outlived its launcher is answered', async () => {
   const app = await launchApp()
-  const { releaseLeftLauncherStartId, reserveLauncherStartId } = await import('./launcher-start-id')
+  const { reserveLauncherStartId } = await import('./launcher-start-id')
   app.type('prompt', text.prompt)
   const { id } = await reserveLauncherStartId(row.key, 'workspace', text.prompt)
   const sent = app.sendLauncherDraft(row, { ...text, note: '' })
   await sent.ask()
   expect(saved()).toHaveProperty('start')
   store.set(row.key, { ...Object(saved()), prompt: 'next task' })
-  await releaseLeftLauncherStartId(row.key, row.hostId, id)
-  await sent.finish({})
+  await sent.finish({ spentStartId: id })
   expect(saved()).toEqual({ prompt: 'next task' })
 })
 

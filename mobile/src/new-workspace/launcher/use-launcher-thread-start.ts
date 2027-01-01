@@ -11,7 +11,6 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LauncherPlace } from './launcher-places'
 import {
   releaseLauncherStartId,
-  releaseLeftLauncherStartId,
   reserveLauncherStartId,
   stopAwaitingLauncherStart,
   type LauncherStartId
@@ -148,23 +147,22 @@ export function useLauncherThreadStart(args: {
       if (!result) {
         return
       }
-      if (startId && isStartIdSpent(startId, launchSent, result)) {
-        if (left.current) {
-          await releaseLeftLauncherStartId(args.draftKey, hostId, startId.id)
-        } else {
-          releaseLauncherStartId(args.draftKey, startId.id)
-        }
-      }
+      const spentStartId =
+        startId && isStartIdSpent(startId, launchSent, result) ? startId.id : undefined
       if (left.current) {
         await left.current.finish(
           result.kind === 'failed'
-            ? { failed: result.message, uncertain: result.uncertain }
+            ? { failed: result.message, uncertain: result.uncertain, spentStartId }
             : {
                 created: result.thread,
+                spentStartId,
                 restore: prompt.trim() && !result.promptSent ? 'prompt' : undefined
               }
         )
         return
+      }
+      if (spentStartId) {
+        releaseLauncherStartId(args.draftKey, spentStartId)
       }
       if (result.kind === 'failed') {
         // Uncertain is not a failure to retry: sending again could start a second one.

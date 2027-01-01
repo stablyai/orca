@@ -5,7 +5,6 @@ import {
 } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   flushDurableDraftFields,
-  loadDurableDraftFields,
   readDurableDraftFields,
   updateDurableDraftField
 } from '../../drafts/durable-draft-fields'
@@ -72,17 +71,6 @@ export function releaseLauncherStartId(key: string, id: string): void {
   }
 }
 
-/** Another screen may have used the launcher since it closed here: its text is read before the row is written. */
-export async function releaseLeftLauncherStartId(
-  key: string,
-  hostId: string | undefined,
-  id: string
-): Promise<void> {
-  if (await loadDurableDraftFields(key, hostId, 'retry')) {
-    releaseLauncherStartId(key, id)
-  }
-}
-
 /** The start ended, with an answer or without one. */
 export const stopAwaitingLauncherStart = (id: string) => void waiting.delete(id)
 
@@ -90,6 +78,14 @@ export const stopAwaitingLauncherStart = (id: string) => void waiting.delete(id)
 export function forgetClearedLauncherStart(key: string): void {
   const { prompt, sending, start } = readDurableDraftFields(key)
   if (start && !sending && !prompt?.trim()) {
+    updateDurableDraftField(key, 'start', '')
+  }
+}
+
+/** Once another task is sent, the saved one is no longer a retry; a start still waiting keeps its id. */
+export function forgetEarlierLauncherStart(key: string): void {
+  const saved = readSavedStart(readDurableDraftFields(key).start)
+  if (saved && !waiting.has(saved.id)) {
     updateDurableDraftField(key, 'start', '')
   }
 }
