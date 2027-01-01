@@ -114,9 +114,11 @@ it('requests automatic archive with the full deadline and prints one safe failur
     params: { autoArchive: true, runHooks: false, worktree: 'id:repo-1::/work/probe' },
     timeoutMs: 300000
   })
-  expect(console.error).toHaveBeenCalledWith(
-    expect.stringMatching(/^warning: .*exited 7.*db down$/)
-  )
+  const warnings = vi.mocked(console.error).mock.calls
+  for (const args of [...warnings, ...vi.mocked(console.log).mock.calls]) {
+    expect(args.join(' ')).not.toMatch(/\p{Cc}/u)
+  }
+  expect(warnings).toEqual([[expect.stringMatching(/^warning: .*exited 7.*db down$/)]])
 })
 
 it('silently skips on older hosts and preserves unrelated recovery warnings', async () => {
@@ -127,7 +129,7 @@ it('silently skips on older hosts and preserves unrelated recovery warnings', as
   })
   expect(request).toMatchObject({ params: { runHooks: false }, timeoutMs: 180000 })
   expect(request.params).not.toHaveProperty('autoArchive')
-  expect(console.error).toHaveBeenCalledWith('warning: Recover branch.')
+  expect(vi.mocked(console.error).mock.calls).toEqual([['warning: Recover branch.']])
 })
 
 it.each(['--run-hooks', '--allow-failed-archive-hook'])(

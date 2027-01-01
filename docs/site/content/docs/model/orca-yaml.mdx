@@ -109,7 +109,7 @@ For Git worktrees, `orca worktree rm` automatically runs local archive commands 
 
 Use `--no-hooks` to skip cleanup quietly. An automatic script failure warns and removal continues if safety checks pass. Use `--run-hooks` to stop on failure unless you also pass `--allow-failed-archive-hook`.
 
-After a timeout, Orca waits for the script’s own processes to stop and its output streams to close. If Orca cannot verify both, it keeps the checkout even with a waiver. A timed-out WSL script always blocks removal. Orca cannot track a process that starts a separate session and redirects its output. Orca does not wait for detached jobs after a successful script.
+After a timeout, Orca waits for the script’s own processes to stop and its output streams to close. If Orca cannot verify both, it keeps the checkout even with a waiver. A timed-out WSL script always blocks removal. Orca cannot track a process that moves into its own process group or session and redirects its output. Orca does not wait for detached jobs after a successful script.
 
 Like setup, archive scripts run with `set -e` on macOS, Linux, and WSL and stop on the first failing line on Windows. In Bash, use `|| true` or `set +e` to ignore an expected failure.
 
