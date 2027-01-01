@@ -116,59 +116,74 @@ function parseHevcCodec(
   return `${entryType}.${spaceStr}${profileIdc}.${(compatReversed >>> 0).toString(16).toUpperCase()}.${tierFlag ? 'H' : 'L'}${levelIdc}.${constraints.join('.')}`
 }
 
+function parseAvcCodec(
+  entryType: string,
+  bytes: Uint8Array,
+  start: number,
+  end: number
+): string | null {
+  return end - start < 4
+    ? null
+    : `${entryType}.${hex2(bytes[start + 1]!)}${hex2(bytes[start + 2]!)}${hex2(bytes[start + 3]!)}`
+}
+
+function parseVp9Codec(
+  entryType: string,
+  bytes: Uint8Array,
+  start: number,
+  end: number
+): string | null {
+  if (end - start < 8) {
+    return null
+  }
+  const profile = String(bytes[start + 4]!).padStart(2, '0')
+  const level = String(bytes[start + 5]!).padStart(2, '0')
+  const bitDepth = String(bytes[start + 6]! >>> 4).padStart(2, '0')
+  return `${entryType}.${profile}.${level}.${bitDepth}`
+}
+
+function parseAv1Codec(
+  entryType: string,
+  bytes: Uint8Array,
+  start: number,
+  end: number
+): string | null {
+  if (end - start < 4) {
+    return null
+  }
+  const seqProfile = (bytes[start + 1]! >>> 5) & 0x07
+  const seqLevel = String(bytes[start + 1]! & 0x1f).padStart(2, '0')
+  const tier = bytes[start + 2]! & 0x80 ? 'H' : 'M'
+  const highBitDepth = (bytes[start + 2]! >>> 6) & 1
+  const twelveBit = (bytes[start + 2]! >>> 5) & 1
+  const depth = highBitDepth ? (twelveBit ? '12' : '10') : '08'
+  return `${entryType}.${seqProfile}.${seqLevel}${tier}.${depth}`
+}
+
+type VideoCodecReader = { configBox: string; parseCodec: typeof parseAvcCodec }
+
+const AVC: VideoCodecReader = { configBox: 'avcC', parseCodec: parseAvcCodec }
+const HEVC: VideoCodecReader = { configBox: 'hvcC', parseCodec: parseHevcCodec }
+const VIDEO_CODECS = new Map<string, VideoCodecReader>([
+  ['avc1', AVC],
+  ['avc3', AVC],
+  ['hvc1', HEVC],
+  ['hev1', HEVC],
+  ['vp09', { configBox: 'vpcC', parseCodec: parseVp9Codec }],
+  ['av01', { configBox: 'av1C', parseCodec: parseAv1Codec }]
+])
+
 export function parseVideoSampleEntry(
   bytes: Uint8Array,
   entry: Mp4BoxSlice
 ): { codec: string; sampleEntry: Uint8Array } | null {
-  if (entry.end - entry.dataStart < 78) {
+  const reader = VIDEO_CODECS.get(entry.type)
+  if (!reader || entry.end - entry.dataStart < 78) {
     return null
   }
-  const childrenStart = entry.dataStart + 78
-  if (entry.type === 'avc1' || entry.type === 'avc3') {
-    const avcC = findBox(bytes, childrenStart, entry.end, 'avcC')
-    if (!avcC || avcC.end - avcC.dataStart < 4) {
-      return null
-    }
-    return {
-      codec: `${entry.type}.${hex2(bytes[avcC.dataStart + 1]!)}${hex2(bytes[avcC.dataStart + 2]!)}${hex2(bytes[avcC.dataStart + 3]!)}`,
-      sampleEntry: bytes.slice(entry.offset, entry.end)
-    }
-  }
-  if (entry.type === 'hvc1' || entry.type === 'hev1') {
-    const hvcC = findBox(bytes, childrenStart, entry.end, 'hvcC')
-    const codec = hvcC ? parseHevcCodec(entry.type, bytes, hvcC.dataStart, hvcC.end) : null
-    return codec ? { codec, sampleEntry: bytes.slice(entry.offset, entry.end) } : null
-  }
-  if (entry.type === 'vp09') {
-    const vpcC = findBox(bytes, childrenStart, entry.end, 'vpcC')
-    if (!vpcC || vpcC.end - vpcC.dataStart < 8) {
-      return null
-    }
-    const profile = String(bytes[vpcC.dataStart + 4]!).padStart(2, '0')
-    const level = String(bytes[vpcC.dataStart + 5]!).padStart(2, '0')
-    const bitDepth = String(bytes[vpcC.dataStart + 6]! >>> 4).padStart(2, '0')
-    return {
-      codec: `vp09.${profile}.${level}.${bitDepth}`,
-      sampleEntry: bytes.slice(entry.offset, entry.end)
-    }
-  }
-  if (entry.type === 'av01') {
-    const av1C = findBox(bytes, childrenStart, entry.end, 'av1C')
-    if (!av1C || av1C.end - av1C.dataStart < 4) {
-      return null
-    }
-    const seqProfile = (bytes[av1C.dataStart + 1]! >>> 5) & 0x07
-    const seqLevel = String(bytes[av1C.dataStart + 1]! & 0x1f).padStart(2, '0')
-    const tier = bytes[av1C.dataStart + 2]! & 0x80 ? 'H' : 'M'
-    const highBitDepth = (bytes[av1C.dataStart + 2]! >>> 6) & 1
-    const twelveBit = (bytes[av1C.dataStart + 2]! >>> 5) & 1
-    const depth = highBitDepth ? (twelveBit ? '12' : '10') : '08'
-    return {
-      codec: `av01.${seqProfile}.${seqLevel}${tier}.${depth}`,
-      sampleEntry: bytes.slice(entry.offset, entry.end)
-    }
-  }
-  return null
+  const config = findBox(bytes, entry.dataStart + 78, entry.end, reader.configBox)
+  const codec = config && reader.parseCodec(entry.type, bytes, config.dataStart, config.end)
+  return codec ? { codec, sampleEntry: bytes.slice(entry.offset, entry.end) } : null
 }
 
 type Mp4aFormat = {
