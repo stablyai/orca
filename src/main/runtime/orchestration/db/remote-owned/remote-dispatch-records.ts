@@ -40,7 +40,7 @@ export type RemoteDispatchRow = {
 } & RemoteCreatorColumns
 
 const SETTLED_WORKER_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']
-/** `task_settled_here` for an attempt stopped here while its server did not answer. */
+/** `task_settled_here` for an unanswered stop or a server-only attempt confirmed stopped. */
 export const STOPPED_HERE = 1
 /** `task_settled_here` for an attempt abandoned here, which a retry may follow at once. */
 export const ABANDONED_HERE = 2
@@ -74,11 +74,22 @@ export function isRemoteDispatchActive(record: Pick<RemoteDispatchRow, 'status'>
 
 export function getRemoteDispatch(
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  scope: 'any' | 'latestOnOpenLink' = 'any'
 ): RemoteDispatchRow | undefined {
+  const guard =
+    scope === 'latestOnOpenLink'
+      ? `AND EXISTS (SELECT 1 FROM remote_run_links link
+                   WHERE link.conversation_id = record.conversation_id AND link.state = 'open')
+       AND NOT EXISTS (SELECT 1 FROM remote_dispatches newer
+                       WHERE newer.task_id = record.task_id AND newer.conversation_id = record.conversation_id
+                         AND newer.rowid > record.rowid)`
+      : ''
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchRow.
   return db.db
-    .prepare(`SELECT ${REMOTE_DISPATCH_COLUMNS} FROM remote_dispatches WHERE dispatch_id = ?`)
+    .prepare(
+      `SELECT ${REMOTE_DISPATCH_COLUMNS} FROM remote_dispatches record WHERE dispatch_id = ? ${guard}`
+    )
     .get(dispatchId) as RemoteDispatchRow | undefined
 }
 

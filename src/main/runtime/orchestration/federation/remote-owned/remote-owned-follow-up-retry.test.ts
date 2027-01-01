@@ -22,7 +22,17 @@ import {
   getRemoteRunLink,
   remoteServerPin
 } from '../../db/remote-owned/remote-run-links'
-import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import {
+  ABANDONED_HERE,
+  STOPPED_HERE,
+  getRemoteDispatch
+} from '../../db/remote-owned/remote-dispatch-records'
+import {
+  adoptRemoteAttempt,
+  recordRemoteStart,
+  reserveRemotePlacement,
+  settleRemoteAttemptHere
+} from '../../db/remote-owned/remote-placements'
 import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
 import * as workerStartCard from '../../workers/launch/worker-start-card'
@@ -282,8 +292,8 @@ async function withPairedServers(test: (paired: PairedHarness) => Promise<void>)
   }
 }
 
-async function setupFailedFollowUp(paired: PairedHarness) {
-  const { home, server, homeRpc, finishOnServer, deliver } = paired
+async function setupReadyFollowUp(paired: PairedHarness) {
+  const { home, homeRpc, finishOnServer, deliver } = paired
 
   // 1. Start kept-open initial worker on paired server.
   const initialRes = await homeRpc(
@@ -317,7 +327,6 @@ async function setupFailedFollowUp(paired: PairedHarness) {
   finishOnServer(initial.dispatchId, 'succeeded', 'Initial done', 'Initial report')
   deliver(conversationId)
 
-  // 2. First follow-up succeeds.
   const followUp1Res = await homeRpc(
     'orchestration.send',
     {
@@ -332,6 +341,16 @@ async function setupFailedFollowUp(paired: PairedHarness) {
   const followUp1 = Object(followUp1Res.result)
   expect(followUp1).toMatchObject({ state: 'ready', followUpOf: initial.dispatchId })
   deliver(conversationId)
+  return {
+    conversationId,
+    initial: { taskId: initial.taskId, dispatchId: initial.dispatchId },
+    followUp1: { taskId: String(followUp1.taskId), dispatchId: String(followUp1.dispatchId) }
+  }
+}
+
+async function setupFailedFollowUp(paired: PairedHarness) {
+  const { home, server, homeRpc, finishOnServer, deliver } = paired
+  const { conversationId, initial, followUp1 } = await setupReadyFollowUp(paired)
   finishOnServer(followUp1.dispatchId, 'succeeded', 'Follow-up 1 done', 'Follow-up 1 report')
   deliver(conversationId)
 
@@ -358,11 +377,122 @@ async function setupFailedFollowUp(paired: PairedHarness) {
     conversationId,
     homeRunId: home.activeRunId,
     serverRunId,
-    initial: { taskId: initial.taskId, dispatchId: initial.dispatchId },
-    followUp1: { taskId: String(followUp1.taskId), dispatchId: String(followUp1.dispatchId) },
+    initial,
+    followUp1,
     followUp2: { taskId: String(followUp2.taskId), dispatchId: String(followUp2.dispatchId) }
   }
 }
+
+it.each(['first follow-up', 'retry'])(
+  'retries a server-only %s before the acknowledged abandon arrives by relay',
+  async (attempt) => {
+    await withPairedServers(async (paired) => {
+      const { home, server, homeRpc, finishOnServer, deliver } = paired
+      const { conversationId, followUp1 } = await setupReadyFollowUp(paired)
+      const { taskId } = followUp1
+      let dispatchId = followUp1.dispatchId
+      if (attempt === 'retry') {
+        finishOnServer(dispatchId, 'failed', 'Failed', 'Transient error')
+        deliver(conversationId)
+        const retry = await homeRpc(
+          'orchestration.workerStart',
+          { from: 'term_coord', on: 'server', task: taskId, retryOf: dispatchId, agent: 'codex' },
+          'req_retry'
+        )
+        expect(retry).toMatchObject({ ok: true, result: { state: 'ready', taskId } })
+        if (!isStartReceipt(retry.result)) {
+          throw new Error('expected retry start receipt')
+        }
+        dispatchId = retry.result.dispatchId
+        deliver(conversationId)
+        expect(getRemotePlacement(home.db, taskId)).toMatchObject({
+          state: 'accepted',
+          dispatch_id: dispatchId
+        })
+      } else {
+        expect(getRemotePlacement(home.db, taskId)).toBeUndefined()
+      }
+      expect(home.db.tasks.getTask(taskId)).toBeUndefined()
+      expect(getRemoteDispatch(home.db, dispatchId)?.worker_state).toBe('ready')
+      const link = getRemoteRunLink(home.db, conversationId)!
+      const reserve = () =>
+        reserveRemotePlacement(home.db, {
+          link,
+          taskId,
+          retryOf: dispatchId,
+          remoteOnlyRetry: true,
+          requestKey: 'next',
+          creator: { kind: 'system' }
+        })
+      expect(reserve).toThrow(expect.objectContaining({ code: 'task_not_startable' }))
+      const answer = await homeRpc(
+        'orchestration.workerAbandon',
+        { dispatch: dispatchId },
+        'req_abandon'
+      )
+      expect(answer).toMatchObject({ ok: true, result: { dispatchId, state: 'abandoned' } })
+      expect(server.db.tasks.getTask(taskId)?.status).toBe('blocked')
+      expect(reserve().placement).toMatchObject({ state: 'reserved', dispatch_id: dispatchId })
+      expect(getRemoteDispatch(home.db, dispatchId)).toMatchObject({
+        status: 'failed',
+        worker_state: 'abandoned',
+        task_settled_here: ABANDONED_HERE
+      })
+      expect(getRemoteRunLink(home.db, conversationId)?.last_imported_sequence).toBe(
+        link.last_imported_sequence
+      )
+    })
+  }
+)
+
+it('only settles the latest server-only attempt even without a placement', async () => {
+  await withPairedServers(async (paired) => {
+    const { db } = paired.home
+    const { conversationId, followUp1 } = await setupReadyFollowUp(paired)
+    const link = getRemoteRunLink(db, conversationId)!
+    const { taskId, dispatchId } = followUp1
+    adoptRemoteAttempt(db, link, { taskId, dispatchId: 'newer' })
+    expect(settleRemoteAttemptHere(db, dispatchId, { endedThere: 'abandoned' })).toBe(false)
+    expect(getRemoteDispatch(db, dispatchId)?.worker_state).toBe('ready')
+    expect(settleRemoteAttemptHere(db, 'newer', { endedThere: 'stopped' })).toBe(true)
+    expect(settleRemoteAttemptHere(db, 'newer', 'abandoned')).toBe(false)
+    expect(getRemoteDispatch(db, 'newer')).toMatchObject({
+      worker_state: 'stopped',
+      task_settled_here: STOPPED_HERE
+    })
+  })
+})
+
+it('ignores late settlement after a retry takes over or a pairing closes', async () => {
+  await withPairedServers(async (paired) => {
+    const { db } = paired.home
+    const { conversationId, followUp1, initial } = await setupReadyFollowUp(paired)
+    const { taskId, dispatchId } = followUp1
+    expect(settleRemoteAttemptHere(db, initial.dispatchId, { endedThere: 'abandoned' })).toBe(false)
+    expect(getRemoteDispatch(db, initial.dispatchId)?.worker_state).toBe('succeeded')
+    expect(settleRemoteAttemptHere(db, dispatchId, 'stopped')).toBe(true)
+    expect(getRemoteDispatch(db, dispatchId)?.task_settled_here).toBe(STOPPED_HERE)
+    expect(settleRemoteAttemptHere(db, dispatchId, 'abandoned')).toBe(true)
+    settleRemoteAttemptHere(db, dispatchId, 'stopped')
+    expect(getRemoteDispatch(db, dispatchId)?.task_settled_here).toBe(ABANDONED_HERE)
+    reserveRemotePlacement(db, {
+      link: getRemoteRunLink(db, conversationId)!,
+      taskId,
+      retryOf: dispatchId,
+      remoteOnlyRetry: true,
+      requestKey: 'next',
+      creator: { kind: 'system' }
+    })
+    expect(settleRemoteAttemptHere(db, dispatchId, { endedThere: 'stopped' })).toBe(false)
+    recordRemoteStart(db, { conversationId, taskId, requestKey: 'next', dispatchId: 'newer' })
+    expect(settleRemoteAttemptHere(db, dispatchId, { endedThere: 'abandoned' })).toBe(false)
+    expect(getRemoteDispatch(db, dispatchId)?.worker_state).toBe('ready')
+    closeRemoteRunLink(db, conversationId, 'Pairing closed')
+    const closed = getRemoteDispatch(db, 'newer')
+    expect(settleRemoteAttemptHere(db, 'newer', { endedThere: 'stopped' })).toBe(false)
+    expect(getRemoteDispatch(db, 'newer')).toEqual(closed)
+  })
+})
 
 it('retries a failed remote follow-up, preserves task/retry ancestry, and delivers subsequent follow-up results back to the coordinator', async () => {
   await withPairedServers(async (paired) => {
