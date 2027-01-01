@@ -20,7 +20,7 @@ export const USAGE_HANDLERS: Record<string, CommandHandler> = {
     // Older hosts omit the usage readings from accounts.list.
     const state = response.result.rateLimits
     const result = state
-      ? buildUsageReport(state, now, response.result)
+      ? buildUsageReport(state, now)
       : { generatedAt: new Date(now).toISOString(), providers: [] }
     printResult({ ...response, result }, json, formatUsageReport)
   }

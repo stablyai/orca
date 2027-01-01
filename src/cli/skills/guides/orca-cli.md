@@ -117,7 +117,7 @@ ORCA terminal close --terminal <handle> --json
 
 ## Usage limits
 
-`ORCA usage --json` reports the agent usage limits the Usage view shows on this host. Each `result.providers[]` entry is one provider and account (`active`, `accountId`; Antigravity adds `selected`, the saved account Orca tries to restore at launch), with `windows[]` holding `kind` (`session`, `weekly`, `monthly`, `bucket` and others), `remainingPercent`, `resetsAt`, `expectedRemainingPercent` and `pace` (`under_pace`, `on_pace` or `over_pace`; null when the reset time is unknown or `resetPassed`). A saved account with no reading yet has `status` `unread` or `fetching` and empty `windows`; an active account whose first read failed has `status` `error`, its `error` and empty `windows`. A provider that reports only a balance has `status` `ok` and empty `windows`; the report leaves the balance out. Freshness is best effort, so check `stale` and `updatedAt` before pacing work on a reading. Read it before starting costly workers when the user asked you to stay within their limits.
+`ORCA usage --json` reports the usage limits of each provider's active account on this host. Each `result.providers[]` entry has `windows[]` with `kind`, `remainingPercent`, `resetsAt`, `expectedRemainingPercent` and `pace` (`under_pace`, `on_pace` or `over_pace`; null when the reset time is unknown or has passed). An `error` beside windows means they hold the last reading, so check `updatedAt`. A provider whose first read is still running is left out. Read it before starting costly workers when the user asked you to stay within their limits.
 
 <!-- host-capability: artifact-publishing -->
 

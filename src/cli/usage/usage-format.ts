@@ -3,12 +3,6 @@ import { formatResetDuration } from '#shared/agent-usage/rate-limits/rate-limit-
 import { formatWindowLabel } from '#shared/agent-usage/rate-limits/rate-limit-window-label'
 import type { UsageReport, UsageReportEntry, UsageReportWindow } from './usage-report'
 
-const PACE_TEXT = {
-  under_pace: 'under pace',
-  on_pace: 'on pace',
-  over_pace: 'over pace'
-} as const
-
 function windowLabel(window: UsageReportWindow): string {
   if (window.kind === 'bucket') {
     return window.name ?? 'pool'
@@ -20,76 +14,53 @@ function windowLabel(window: UsageReportWindow): string {
     return 'MCP'
   }
   // The status bar's "wk" reads as a unit only next to a bar; spell the week out here.
-  return window.windowMinutes === WEEKLY_WINDOW_MINUTES
-    ? '7d'
-    : window.windowMinutes > 0
-      ? formatWindowLabel(window.windowMinutes)
-      : window.kind
+  if (window.windowMinutes === WEEKLY_WINDOW_MINUTES) {
+    return '7d'
+  }
+  return window.windowMinutes > 0 ? formatWindowLabel(window.windowMinutes) : window.kind
 }
 
 function resetText(window: UsageReportWindow, now: number): string {
-  if (window.resetPassed) {
-    return 'reset since this reading'
-  }
   if (window.resetsAt === null) {
     return ''
   }
-  return `resets in ${formatResetDuration(Date.parse(window.resetsAt) - now)}`
-}
-
-function readingAge(entry: UsageReportEntry, now: number): string {
-  if (entry.updatedAt === null) {
-    return ''
-  }
-  const ageMs = now - Date.parse(entry.updatedAt)
-  return ageMs < 60_000 ? 'updated just now' : `updated ${formatResetDuration(ageMs)} ago`
-}
-
-function entryHeading(entry: UsageReportEntry, now: number): string {
-  const account = entry.active ? 'active' : `account ${entry.accountId ?? 'unknown'}`
-  const marks = [account, entry.selected ? 'selected for launches' : ''].filter(Boolean)
-  const age = readingAge(entry, now)
-  return `${entry.name} (${marks.join(', ')})${age ? `  ${age}` : ''}`
-}
-
-function noReadingText(entry: UsageReportEntry): string {
-  if (entry.status === 'fetching') {
-    return 'Reading usage now.'
-  }
-  // Some providers report only a balance, so a good reading can have no windows.
-  if (entry.status === 'ok' && !entry.error) {
-    return 'No percentage usage windows.'
-  }
-  return `No usage reading${entry.error ? `: ${entry.error}` : '.'}`
+  const msLeft = Date.parse(window.resetsAt) - now
+  return msLeft > 0 ? `resets in ${formatResetDuration(msLeft)}` : 'reset since this reading'
 }
 
 function formatEntry(entry: UsageReportEntry, now: number): string {
-  const lines = [entryHeading(entry, now)]
-  if (entry.windows.length === 0) {
-    lines.push(`  ${noReadingText(entry)}`)
-    return lines.join('\n')
-  }
+  const ageMs = entry.updatedAt === null ? null : now - Date.parse(entry.updatedAt)
+  const age =
+    ageMs === null
+      ? ''
+      : ageMs < 60_000
+        ? '  updated just now'
+        : `  updated ${formatResetDuration(ageMs)} ago`
   const labels = entry.windows.map(windowLabel)
   const width = Math.max(...labels.map((label) => label.length))
-  entry.windows.forEach((window, index) => {
-    const parts = [
+  const lines = entry.windows.map((window, index) =>
+    [
       labels[index].padEnd(width),
       `${String(window.remainingPercent).padStart(3)}% left`,
       resetText(window, now),
-      window.pace ? PACE_TEXT[window.pace] : ''
-    ].filter(Boolean)
-    lines.push(`  ${parts.join('  ')}`)
-  })
-  if (entry.stale) {
-    lines.push(`  Last reading; the latest refresh failed${entry.error ? `: ${entry.error}` : '.'}`)
+      window.pace?.replace('_', ' ')
+    ]
+      .filter(Boolean)
+      .join('  ')
+  )
+  if (entry.error) {
+    lines.push(`${lines.length ? 'Latest refresh failed' : 'No usage reading'}: ${entry.error}`)
+  } else if (lines.length === 0) {
+    // Some providers report only a balance.
+    lines.push('No percentage usage windows.')
   }
-  return lines.join('\n')
+  return [`${entry.name}${age}`, ...lines.map((line) => `  ${line}`)].join('\n')
 }
 
 export function formatUsageReport(report: UsageReport): string {
-  if (report.providers.length === 0) {
-    return 'No usage readings on this Orca host.'
-  }
   const now = Date.parse(report.generatedAt)
-  return report.providers.map((entry) => formatEntry(entry, now)).join('\n\n')
+  return (
+    report.providers.map((entry) => formatEntry(entry, now)).join('\n\n') ||
+    'No usage readings on this Orca host.'
+  )
 }
