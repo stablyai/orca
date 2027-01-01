@@ -240,9 +240,10 @@ it.skipIf(process.platform === 'win32')(
       const expiresAt = new Date(Date.now() + 3_600_000).toISOString()
       const value = { ok: true, login: 'orca-bots[bot]', userId: '349', token: 't', expiresAt }
       const ask = vi.fn()
+      let account = 'ada'
       const signIns = new BotGitHubSignIns({
         cloudFeatures: () => new Set([CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE]),
-        account: () => 'ada',
+        account: () => account,
         onTeam: () => true,
         ask
       })
@@ -253,6 +254,29 @@ it.skipIf(process.platform === 'win32')(
       await vi.advanceTimersByTimeAsync(10_000)
       await expect(first).resolves.toMatchObject({ as: 'app', token: 't' })
       expect(ask).toHaveBeenCalledTimes(3)
+
+      // Another account signs in while it waits: not asked as that one.
+      ask.mockReset().mockResolvedValue({ ok: false, error: 'unknown_bot' })
+      const waiting = signIns.signIn({ id: 'new' }, 'acme/docs')
+      await vi.advanceTimersByTimeAsync(100)
+      account = 'grace'
+      await vi.advanceTimersByTimeAsync(10_000)
+      await expect(waiting).resolves.toMatchObject({ as: 'nobody' })
+      expect(ask).toHaveBeenCalledOnce()
+
+      // The same while it asks: the answer is neither given nor kept.
+      const late = Promise.withResolvers<unknown>()
+      ask.mockReset().mockReturnValueOnce(late.promise)
+      const asking = signIns.signIn({ id: 'new' }, 'acme/docs')
+      await vi.advanceTimersByTimeAsync(0)
+      account = 'ada'
+      late.resolve({ ok: true, value: { ...value, code: 'write' } })
+      await expect(asking).resolves.toMatchObject({ as: 'nobody' })
+      account = 'grace'
+      ask.mockResolvedValue({ ok: false, error: 'unreachable' })
+      await expect(signIns.signIn({ id: 'new' }, 'acme/docs')).resolves.toMatchObject({
+        as: 'nobody'
+      })
 
       // Never known: it ends, too.
       ask.mockReset().mockResolvedValue({ ok: false, error: 'unknown_bot' })
