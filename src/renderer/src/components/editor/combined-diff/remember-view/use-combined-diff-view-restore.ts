@@ -52,26 +52,28 @@ function moveAnchorToNextSections(
   previousSections: readonly DiffSection[],
   nextSections: readonly DiffSection[]
 ): void {
-  // Staging gives a file a new key in the same position; it is still the same file.
+  // Staging gives a file a new key; it is still the same file. A committed row never stands in for it.
   const nextKeys = new Set(nextSections.map((section) => section.key))
+  const uncommittedKeys = new Map(
+    nextSections.flatMap(({ area, path, key }) => (area === undefined ? [] : [[path, key]]))
+  )
   const newKeys = new Map<string, string>()
-  previousSections.forEach(({ key, path }, index) => {
-    const sameRow = nextSections[index]
-    if (sameRow?.path === path && !nextKeys.has(key)) {
-      newKeys.set(key, sameRow.key)
+  for (const { area, key, path } of previousSections) {
+    const newKey = uncommittedKeys.get(path)
+    if (area !== undefined && newKey !== undefined && !nextKeys.has(key)) {
+      newKeys.set(key, newKey)
     }
-  })
+  }
   const toNextKey = (key: string): string => newKeys.get(key) ?? key
 
-  const anchorIndex = previousSections.findIndex((section) => section.key === anchor.key)
-  const fallbackKeys = (anchor.fallbackKeys ?? []).map(toNextKey)
+  const previousKeys = previousSections.map((section) => section.key)
+  const anchorIndex = previousKeys.indexOf(anchor.key)
+  const { fallbackKeys = [], fallbackOffsets = [] } = anchor
   anchor.key = toNextKey(anchor.key)
   if (anchorIndex === -1) {
-    anchor.fallbackKeys = fallbackKeys
+    anchor.fallbackKeys = fallbackKeys.map(toNextKey)
     return
   }
-  const previousKeys = previousSections.map((section) => toNextKey(section.key))
-  const { fallbackOffsets = [] } = anchor
   const isSeenAbove = (_: unknown, index: number): boolean =>
     index < fallbackOffsets.length && previousKeys.indexOf(fallbackKeys[index]) < anchorIndex
   anchor.fallbackOffsets = fallbackOffsets.filter(isSeenAbove)
@@ -79,7 +81,7 @@ function moveAnchorToNextSections(
     ...fallbackKeys.filter(isSeenAbove),
     ...previousKeys.slice(anchorIndex + 1),
     ...previousKeys.slice(0, anchorIndex).toReversed()
-  ]
+  ].map(toNextKey)
 }
 
 export function useCombinedDiffViewRestore({
