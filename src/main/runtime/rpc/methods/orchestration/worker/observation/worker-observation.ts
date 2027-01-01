@@ -1,3 +1,4 @@
+import { shownReportBlock } from '../../../../../orchestration/workers/turn-stops/worker-report-block'
 import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type {
   RuntimeTerminalInteractiveWait,
@@ -203,8 +204,10 @@ export async function showContextOnlyWorker(
   const successor = await readDispatchSuccessor(db, dispatch.id)
   const observation = await inspectWorkerTerminal(runtime, db, dispatch.id)
   const statuses = await readShownWorkerStatuses(runtime, db, dispatch.id)
-  const shownDispatch = db.dispatches.getDispatchContextById(dispatch.id) ?? dispatch
+  const shownDispatch =
+    db.dispatches.getDispatchContextById(dispatch.id, { includeReportedRest: true }) ?? dispatch
   return {
+    ...shownReportBlock(db, shownDispatch),
     dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
     worker: exposeContextOnlyWorker(shownDispatch),
     projection: projectFleetWorker(runtime, db, dispatch.id, { forShow: true, statuses }),

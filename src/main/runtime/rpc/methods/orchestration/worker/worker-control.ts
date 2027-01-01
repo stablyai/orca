@@ -1,3 +1,4 @@
+import { shownReportBlock } from '../../../../orchestration/workers/turn-stops/worker-report-block'
 import { notShared } from '../../../core'
 import { cancelWorkerStartWait } from './start/readiness/worker-start-waits'
 import type { z } from 'zod'
@@ -89,10 +90,13 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
       const statuses = await readShownWorkerStatuses(runtime, db, params.dispatch)
       // Both rows after the waits, so their states match.
-      const shownDispatch = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
+      const shownDispatch =
+        db.dispatches.getDispatchContextById(params.dispatch, { includeReportedRest: true }) ??
+        dispatch
       worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
       const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
       return {
+        ...shownReportBlock(db, shownDispatch),
         dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
         worker: exposeWorker(worker),
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource, statuses),
