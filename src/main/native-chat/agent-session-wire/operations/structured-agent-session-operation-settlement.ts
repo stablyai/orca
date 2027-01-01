@@ -1,3 +1,4 @@
+import { unsavedHandover } from '../delivery/structured-agent-session-input-selection'
 import { journalStartFailureRow } from '../../agent-session-journal/writing/journal-start-failure-settlement'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
@@ -127,12 +128,13 @@ export function observedReceipt(
 export async function resolveHandover(
   ctx: AgentSessionHandoverContext,
   clientMessageId: string,
-  outcome: AgentSessionDispatchOutcome | null
+  outcome: AgentSessionDispatchOutcome | null,
+  claimed: boolean
 ): Promise<void> {
   if (!outcome || outcome.state === 'admitted') {
     return
   }
-  try {
+  const save = async () => {
     if (outcome.state === 'rejected' && outcome.rejection?.cliTooOld?.agent === 'claude') {
       const key = `claude-model-refused:${clientMessageId}`
       await ctx.journal.appendLifecycleBatch({
@@ -187,8 +189,16 @@ export async function resolveHandover(
     if (outcome.state !== 'unknown') {
       ctx.settled?.(clientMessageId)
     }
+  }
+  try {
+    await save()
   } catch (error) {
-    // Persist uncertainty if settlement fails; next-open recovery handles any remaining pending row.
+    if (!claimed && outcome.state !== 'unknown') {
+      return save().catch((failure: unknown) => {
+        unsavedHandover.set(ctx.journal, clientMessageId)
+        throw failure
+      })
+    }
     try {
       await ctx.journal.resolveDispatch({
         clientMessageId,
