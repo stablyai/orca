@@ -44,7 +44,7 @@ function medianStepCost(costs: readonly number[]): number {
 }
 /** A step this slow redraws the whole reply (footnotes, reference links, raw HTML re-parse it all),
  *  so it costs more than the update a save would make, and stepping it only lengthens each wait. */
-export const NATIVE_CHAT_WHOLE_REDRAW_STEP_MS = 100
+const NATIVE_CHAT_WHOLE_REDRAW_STEP_MS = 100
 /** A wait longer than this many frames sleeps on a timer instead of asking for every frame. */
 const PARK_FRAMES = 2
 /** Hidden windows get no animation frames, so a timer steps them a little after each step is due. */

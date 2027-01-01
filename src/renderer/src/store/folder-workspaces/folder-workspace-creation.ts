@@ -1,4 +1,5 @@
 import { THREAD_HOME_REQUEST } from '../../../../shared/folder-workspaces/thread-home'
+import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { AppStoreGet, AppStoreSet } from '../types'
@@ -12,8 +13,10 @@ import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runt
 import { formatFolderWorkspaceCreateError } from '../../lib/workspace/paths/folder-workspace-path-status'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { mergeCreatedFolderWorkspace } from './folder-workspace-catalog'
+import {
+  createLocalFolderWorkspaceHostResolver,
+  mergeCreatedFolderWorkspace
+} from './folder-workspace-catalog'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
 export function createFolderWorkspaceCreateAction(
@@ -68,7 +71,7 @@ export function createFolderWorkspaceCreateAction(
       const ownedWorkspace = adoptFromEndpoint(target, {
         kind: 'folderWorkspace',
         row: workspace,
-        resolveOwnHostId: (row) => getFolderWorkspaceHostId(row, projectGroups)
+        resolveOwnHostId: createLocalFolderWorkspaceHostResolver(projectGroups)
       })
       set((s) => ({
         folderWorkspaces: mergeCreatedFolderWorkspace(
@@ -94,7 +97,9 @@ export function createFolderWorkspaceCreateAction(
           )
         )
       }
-      throw new Error(`${title}. ${description}`)
+      throw new Error(
+        description === outcomeUnknownText() ? description : `${title}. ${description}`
+      )
     }
   }
 }

@@ -82,7 +82,7 @@ export type Pane = {
   replaced?: true
 }
 
-export function toPane(
+function toPane(
   lease: SshRemotePtyLease,
   relayPtyId: string,
   endpoint: string | null,

@@ -9,8 +9,8 @@ import {
   writeWorkspaceFileDragSourceIfResolved,
   type WorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
-import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
-import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import { fileExplorerIndent } from '../tree/file-explorer-indent'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerRowDrag } from '../mutations/useFileExplorerRowDrag'

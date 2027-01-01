@@ -11,8 +11,8 @@ import {
 import { accountPlace, accountPlaceNames, systemDefaultPlace } from '../../accounts/account-place'
 import type { AccountsSnapshot, ProviderRateLimits } from '../../accounts/accounts-snapshot'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../accounts/usage/codex-reset-credit'
-import { getCodexAccountDisplayDetail } from '../../../../src/shared/agent-accounts/codex-account-display-label'
-import { hasWindowsOrPrepaidBalance } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { getCodexAccountDisplayDetail } from '#shared/agent-accounts/codex-account-display-label'
+import { hasWindowsOrPrepaidBalance } from '#shared/agent-usage/display/usage-provider-windows'
 
 export type HomeUsageCard = {
   /** Usage provider id rendered by this card (e.g. 'claude', 'codex', 'grok', 'cursor'). */

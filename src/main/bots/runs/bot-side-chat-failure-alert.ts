@@ -4,14 +4,14 @@ import { createHash } from 'node:crypto'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { Bot } from '../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
-import { botHomeOfSession, botHomeOpenable } from '../../../shared/bots/chats/bot-home-of'
-import { inlineUntrusted } from '../../../shared/quoted-text-fence'
+} from '#shared/agent-session/identity/orca-session-address'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { Bot } from '#shared/bot-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHomeOfSession, botHomeOpenable } from '#shared/bots/chats/bot-home-of'
+import { inlineUntrusted } from '#shared/quoted-text-fence'
 import { AgentSessionJournalError } from '../../native-chat/agent-session-journal/writing/journal-write-guards'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -33,11 +33,10 @@ import {
   type ChatRequestError
 } from '../../runtime/orchestration/workers/turn-stops/chat-worker-error-words'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
-import { runtimeBotChats } from '../chats/bot-chat-session'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { botChatTakingMailNow } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 
-export type BotSideChatFailureContext = {
+type BotSideChatFailureContext = {
   error: ChatRequestError | null
   why: 'failed' | 'failed-continues'
   reason?: string
@@ -295,6 +294,7 @@ export async function alertBotSideChatFailure(
       db.messages.insertMessage({ id, from, to, type: 'status', subject, body })
       return to
     }
+    const { runtimeBotChats } = await import('../chats/bot-chat-session')
     const chats = runtimeBotChats(runtime)
     // Hold the Home lock through freshness recheck and insert so a Home reset cannot retire it mid-flight.
     const runInHome = async (target: ReturnType<typeof botHomeOfChat>): Promise<string | null> => {

@@ -10,7 +10,7 @@ import { trackHostRequest } from './host-request-stall'
 import { hostConnectionEpoch } from './host-status-query'
 
 const HOST_SETTINGS_CACHE_TTL_MS = 5_000
-export type HostSettingsClient = UnvalidatedRpcRequestPort &
+type HostSettingsClient = UnvalidatedRpcRequestPort &
   Partial<Pick<RpcClient, 'getState' | 'getGeneration' | 'getLastConnectedAt'>>
 
 type Flight = { promise: Promise<RpcResponse>; version: number; queuedRetry?: Promise<RpcResponse> }

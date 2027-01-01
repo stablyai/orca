@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
-import type { RuntimeMobileTerminalTheme } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { RuntimeMobileTerminalTheme } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 
 export type RuntimeMobileSessionSyncKey = {
   // Reference changes signal layout/structural updates without stringifying thousands of tabs.

@@ -16,7 +16,7 @@ function cursorSeq(cursor: string | undefined): number | null {
 const toLogLine = ({ ts, level, line }: StoredLogLine): PluginLogLine => ({ ts, level, line })
 
 const LOG_RING_LIMIT = 200
-export const PLUGIN_LOG_KEY_LIMIT = 256
+const PLUGIN_LOG_KEY_LIMIT = 256
 
 export class PluginLogBuffer {
   private readonly logs = new Map<string, { token: object; lines: StoredLogLine[] }>()

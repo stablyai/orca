@@ -1,5 +1,5 @@
 // Push registration selection and dead-token retirement.
-import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
+import type { MobilePushRegistration } from '#shared/notifications/mobile-push-contract'
 
 export type PushDispatcherRegistry = {
   listDevices(): readonly { deviceId: string; pushRegistration?: MobilePushRegistration }[]

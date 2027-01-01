@@ -318,7 +318,7 @@ export const LOCALE_VALUE_OVERRIDES = {
     'opened this issue': '创建了此议题',
     // Open is action 打开 or state 开放 beside 已关闭; resolve by key, never blanket value override.
     'Join Discord': '加入 Discord',
-    'Pull request merged': '拉取请求已合并',
+    'Pull request merged': 'PR 已合并',
     'Agent Skills': '智能体技能',
     'Agent skills': '智能体技能',
     'Agent skill': '智能体技能',

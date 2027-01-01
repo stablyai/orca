@@ -60,7 +60,7 @@ export const terminalRename = defineHostMutation({
   confirm: confirmTerminalRename
 })
 
-export type ChatRenameVars = {
+type ChatRenameVars = {
   sessionId: string
   worktreeId: string
   name: string

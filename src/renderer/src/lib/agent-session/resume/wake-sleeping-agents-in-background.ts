@@ -6,13 +6,13 @@ import { useAppStore } from '@/store/index'
 import {
   activationTreatsNoteAsFinished,
   isWorkspaceSleepRecord
-} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+} from '#shared/workspace/lifecycle/workspace-sleep'
 import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-session'
 import { sweepTreatsAsFinished } from './swept-sleep-record-settlement'
 import { getSleepingRecordTabId } from './sleeping-agent-wake-requests'
 import { resolveActivationPtyListScope } from '../../workspace/activation/worktree-activation-pty-inventory'
 import { gateWorktreeAgentActivation } from '../../workspace/activation/worktree-agent-activation-gate'
-import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import {
   isStrandedWorkspaceSleepRecord,
   recordPaneIsOwnedByPreservedPane

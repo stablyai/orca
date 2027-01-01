@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 
 /** The version "Roll back" would restore, read when asked; null while loading or when there is none. */
-export function usePluginRollbackVersion(pluginKey: string | null): string | null {
-  const [loaded, setLoaded] = useState<{ pluginKey: string; version: string | null } | null>(null)
+export function usePluginRollbackVersion(plugin: PluginHostListEntry | null): string | null {
+  const pluginKey = plugin?.source?.kind === 'marketplace' ? plugin.pluginKey : null
+  const revision = plugin?.source?.contentHash
+  const [loaded, setLoaded] = useState<{
+    pluginKey: string
+    revision: string | undefined
+    version: string | null
+  } | null>(null)
 
   useEffect(() => {
     if (!pluginKey) {
@@ -13,7 +20,7 @@ export function usePluginRollbackVersion(pluginKey: string | null): string | nul
       .getRollbackVersion({ pluginKey })
       .then((version) => {
         if (!stale) {
-          setLoaded({ pluginKey, version })
+          setLoaded({ pluginKey, revision, version })
         }
       })
       .catch((cause: unknown) => {
@@ -22,7 +29,7 @@ export function usePluginRollbackVersion(pluginKey: string | null): string | nul
     return () => {
       stale = true
     }
-  }, [pluginKey])
+  }, [pluginKey, revision])
 
-  return loaded && loaded.pluginKey === pluginKey ? loaded.version : null
+  return loaded?.pluginKey === pluginKey && loaded.revision === revision ? loaded.version : null
 }

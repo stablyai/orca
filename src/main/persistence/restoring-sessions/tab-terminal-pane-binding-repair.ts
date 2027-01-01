@@ -26,7 +26,7 @@ function soleUnboundLeafId(layout: TerminalLayoutSnapshot | undefined): string |
 }
 
 /** Recover unbound single-pane tabs only in live-at-shutdown workspaces; SSH rows require relay session IDs. */
-export function bindTabTerminalPanesInSession(
+function bindTabTerminalPanesInSession(
   session: WorkspaceSessionState,
   isSshWorkspace: (key: string) => boolean
 ): WorkspaceSessionState {
@@ -102,12 +102,12 @@ export function repairRestoredSessions(
 }
 
 /** Load-time binding lets main retain terminals before panes mount. */
-export function bindPersistedTabTerminalPanes(state: PersistedState): PersistedState {
+function bindPersistedTabTerminalPanes(state: PersistedState): PersistedState {
   return repairRestoredSessions(state, bindTabTerminalPanesInSession)
 }
 
 /** Sweep before main draws empty tabs the renderer's startup would discard. */
-export function sweepPersistedUnattachedTerminalRows(state: PersistedState): PersistedState {
+function sweepPersistedUnattachedTerminalRows(state: PersistedState): PersistedState {
   // Any partition can keep a workspace live in the renderer's merged reconnect plan.
   const listedAnywhere = new Set(
     [state.workspaceSession, ...Object.values(state.workspaceSessionsByHostId ?? {})].flatMap(

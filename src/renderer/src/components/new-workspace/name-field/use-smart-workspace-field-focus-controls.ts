@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
 import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
-import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 
 type FieldState = { mode: SmartNameMode; crossRepoPrompt?: unknown }
 

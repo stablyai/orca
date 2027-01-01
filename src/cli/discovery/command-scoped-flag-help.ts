@@ -256,6 +256,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'computer press-key': {
     key: '--key <key>            Single key: Return, Escape, Tab, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Left, Right, Up, Down, or one letter, digit or unshifted punctuation character'
   },
+  'tab move': {
+    focus: '--focus                Bring the destination window forward'
+  },
+  'lark post': {
+    everyone: '--everyone             Put @All in front and notify the whole group'
+  },
   ...ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP,
   ...LINEAR_COMMAND_SCOPED_FLAG_HELP,
   ...BROWSER_COMMAND_SCOPED_FLAG_HELP

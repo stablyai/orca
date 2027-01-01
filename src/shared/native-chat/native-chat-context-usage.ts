@@ -11,7 +11,7 @@ export type NativeChatContextUsage = {
 }
 
 /** Resolves a model's context window, or null when the host does not know it. */
-export type NativeChatContextWindowLookup = (message: NativeChatMessage) => number | null
+type NativeChatContextWindowLookup = (message: NativeChatMessage) => number | null
 
 /** True for the transcript row an agent writes when it compacts the conversation. */
 export function isNativeChatCompactionBoundary(message: NativeChatMessage): boolean {

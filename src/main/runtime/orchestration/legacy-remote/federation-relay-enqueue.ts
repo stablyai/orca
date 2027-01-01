@@ -20,26 +20,63 @@ import {
   SETTLEABLE_WORKER_STATES
 } from '../workers/reports/worker-report-admission'
 
+function relayFromAddress(payload: string): unknown {
+  try {
+    const parsed: unknown = JSON.parse(payload)
+    return typeof parsed === 'object' && parsed !== null && 'fromAddress' in parsed
+      ? parsed.fromAddress
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export class FederationRelayQueueStore extends OrchestrationStore {
   private findRelayItem(
     dispatchId: string,
     direction: FederationRelayDirection,
-    key: { messageId: string } | { questionId: string }
+    key: { messageId: string } | { questionId: string } | { threadId: string; from: string }
   ): FederationRelayItemRow | undefined {
     // Earlier replies used generated relay ids. Acknowledged items still identify answered questions.
-    const byQuestion = 'questionId' in key
+    const [where, ...named] =
+      'questionId' in key
+        ? [
+            "kind = 'reply' AND json_valid(payload) AND json_extract(payload, '$.questionId') = ? LIMIT 1",
+            key.questionId
+          ]
+        : 'threadId' in key
+          ? [
+              `kind = 'peer_mail' AND json_valid(payload)
+               AND json_extract(payload, '$.threadId') = ? AND json_extract(payload, '$.fromAddress') = ? LIMIT 1`,
+              key.threadId,
+              key.from
+            ]
+          : ['message_id = ?', key.messageId]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * from federation_relay_items is exactly its row type.
     return this.db
       .prepare(
-        byQuestion
-          ? `SELECT * FROM federation_relay_items
-             WHERE dispatch_id = ? AND direction = ? AND kind = 'reply' AND json_valid(payload)
-               AND json_extract(payload, '$.questionId') = ? LIMIT 1`
-          : 'SELECT * FROM federation_relay_items WHERE dispatch_id = ? AND direction = ? AND message_id = ?'
+        `SELECT * FROM federation_relay_items WHERE dispatch_id = ? AND direction = ? AND ${where}`
       )
-      .get(dispatchId, direction, byQuestion ? key.questionId : key.messageId) as
-      | FederationRelayItemRow
-      | undefined
+      .get(dispatchId, direction, ...named) as FederationRelayItemRow | undefined
+  }
+
+  /** Whether `party` here sent mail out on this conversation that a reply answers: by the message it
+   *  names, or from an older Orca by its thread. */
+  sentPeerMailAnsweredBy(
+    conversationId: string,
+    party: string,
+    { replyTo, threadId }: { replyTo?: string; threadId?: string }
+  ): boolean {
+    const messageId = replyTo ?? threadId
+    if (messageId === undefined) {
+      return false
+    }
+    const sent = this.findRelayItem(conversationId, 'to_home', { messageId })
+    return sent?.kind === 'peer_mail'
+      ? relayFromAddress(sent.payload) === party
+      : replyTo === undefined &&
+          this.findRelayItem(conversationId, 'to_home', { threadId: messageId, from: party }) !==
+            undefined
   }
 
   hasQuestionReply(question: QuestionRow): boolean {

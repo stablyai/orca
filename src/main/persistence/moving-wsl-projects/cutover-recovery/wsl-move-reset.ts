@@ -32,7 +32,7 @@ import {
 import { recordWslMoveOwedHostAbort } from './wsl-move-owed-host-aborts'
 
 /** The only phase from which the desktop may ask the destination to commit. */
-export const WSL_MOVE_COMMIT_REQUEST_PHASE: WslMoveCutoverPhase = 'blobs-transferred'
+const WSL_MOVE_COMMIT_REQUEST_PHASE: WslMoveCutoverPhase = 'blobs-transferred'
 
 /** A move driver calls this right before `commitCatalog`; recovery relies on it. */
 export function assertWslMoveCommitRequestAllowed(cutover: Pick<WslMoveCutover, 'phase'>): void {
@@ -41,7 +41,7 @@ export function assertWslMoveCommitRequestAllowed(cutover: Pick<WslMoveCutover, 
   }
 }
 
-export type WslMoveResetResult =
+type WslMoveResetResult =
   | {
       outcome: 'reset'
       evidence: 'no-record' | 'commit-never-requested' | 'catalog-absent' | 'distro-unregistered'
@@ -49,7 +49,7 @@ export type WslMoveResetResult =
   | { outcome: 'committed'; cutover: WslMoveCutover }
   | { outcome: 'unverifiable'; reason: string }
 
-export type WslMoveResetContext = {
+type WslMoveResetContext = {
   userDataPath: string
   /** The WSL host's catalog; null while it is unreachable. */
   destination: OrcadMigrationDestinationCatalog | null
@@ -192,7 +192,7 @@ function recordCommitted(context: WslMoveResetContext, cutover: WslMoveCutover):
   return committed
 }
 
-export type WslMoveStartupRecovery = {
+type WslMoveStartupRecovery = {
   reset: string[]
   /** `blobs-transferred` with no host to ask: still fenced until the host answers. */
   waitingForHost: string[]

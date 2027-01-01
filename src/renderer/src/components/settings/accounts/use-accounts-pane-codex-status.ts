@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { CodexConfigSyncStatus } from '../../../../../shared/agent-accounts/codex/codex-config-sync-types'
-import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
+import type { CodexConfigSyncStatus } from '#shared/agent-accounts/codex/codex-config-sync-types'
+import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getCodexAccountAuthWarning } from '../../../../../shared/agent-accounts/codex/codex-account-auth-warning'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { getCodexAccountAuthWarning } from '#shared/agent-accounts/codex/codex-account-auth-warning'
 import { getCodexConfigSyncWarning } from './codex/codex-config-sync-warning'
 import { getProviderAccountActiveIdForView } from '../../provider-accounts/provider-account-visibility'
 import { watchCodexConfigSyncStatus } from '../../../runtime/provider-accounts/codex-config-sync-observer'

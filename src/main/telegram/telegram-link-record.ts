@@ -6,11 +6,11 @@ import {
   type Bot,
   type BotMember,
   type BotTelegramLink
-} from '../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   type ConnectorTelegramBotStatus
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
 import type { TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
@@ -134,18 +134,20 @@ export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): Partial<B
   }
 }
 
-const commitTurns = new Map<string, Promise<unknown>>()
+const linkTurns = new Map<string, Promise<unknown>>()
 
-/** One at a time for a Telegram bot, so none takes another's unsaved credential for the earlier one. */
-export function commitTelegramLink(
-  ...args: Parameters<typeof commitInTurn>
-): ReturnType<typeof commitInTurn> {
-  const { telegramBotId } = args[2]
-  const run = () => commitInTurn(...args)
-  const turn = (commitTurns.get(telegramBotId) ?? Promise.resolve()).then(run, run)
-  commitTurns.set(telegramBotId, turn)
+/** Links and removals of a Telegram bot, one at a time: none takes another's unsaved credential for the
+ *  earlier one, or takes off a link made after it. */
+export function inTelegramLinkTurn<T>(telegramBotId: string, run: () => Promise<T>): Promise<T> {
+  const turn = (linkTurns.get(telegramBotId) ?? Promise.resolve()).then(run, run)
+  linkTurns.set(telegramBotId, turn)
   return turn
 }
+
+export const commitTelegramLink = (
+  ...args: Parameters<typeof commitInTurn>
+): ReturnType<typeof commitInTurn> =>
+  inTelegramLinkTurn(args[2].telegramBotId, () => commitInTurn(...args))
 
 /** The credential first, then the record. A record write that fails or has no room puts back
  *  the credential there was, or none, so neither is ever left without the other; then a replaced link's

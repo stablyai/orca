@@ -17,7 +17,7 @@ import { rendererCrashBreadcrumbOrigin } from '#shared/crash-reporting/crash-bre
 import { getCrashBreadcrumbSnapshot } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 
-export const recentRendererErrorReportKeys = new Map<string, number>()
+const recentRendererErrorReportKeys = new Map<string, number>()
 
 const RENDERER_ERROR_DEDUPE_MS = 10 * 60 * 1000
 const MAX_RENDERER_ERROR_KEY_AGE_MS = RENDERER_ERROR_DEDUPE_MS * 2

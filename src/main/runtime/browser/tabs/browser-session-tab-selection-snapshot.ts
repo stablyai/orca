@@ -1,9 +1,9 @@
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { selectMobileSessionTab } from '../../session-tabs/layout/mobile-session-tab-selection'
 
 type SessionTabGroup = NonNullable<RuntimeMobileSessionTabsSnapshot['tabGroups']>[number]
 
-export type BrowserSessionTabSelectionResult = {
+type BrowserSessionTabSelectionResult = {
   snapshot: RuntimeMobileSessionTabsSnapshot
   groups: SessionTabGroup[]
   placedInTargetGroup: boolean

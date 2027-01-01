@@ -1,6 +1,6 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTypes } from '../routing'
 import { checkRunMailbox } from './check-run'
 import { checkWorkerMailbox } from './check-worker'
@@ -19,7 +19,7 @@ import { withRunCheckNext } from '../receipt-next'
 import {
   ORCHESTRATION_UNBOUND_RUN_ID,
   orchestrationSkillRecoveryData
-} from '../../../../../../shared/orchestration/orchestration-rpc-contract'
+} from '#shared/orchestration/orchestration-rpc-contract'
 import {
   hasRunBindingKey,
   sessionCallerOf
@@ -96,7 +96,8 @@ export const ORCHESTRATION_CHECK_METHODS = [
           db,
           consumingCheck && !(params.ack && !params.wait)
             ? result
-            : withReplyFollowUps(runtime, db, reader, result)
+            : withReplyFollowUps(runtime, db, reader, result),
+          consumingCheck
         )
       }
       // A known worker's stale handle that exact recovery refused must not fall back to a by-handle or

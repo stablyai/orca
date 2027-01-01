@@ -1,4 +1,3 @@
-import type { ChildProcess } from 'node:child_process'
 import { pbkdf2 } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -6,10 +5,7 @@ import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import {
-  cookieEncryptionVersion,
-  decryptChromiumEncryptedValue
-} from '../../../browser/cookies/sources/browser-cookie-decryption'
+import type { decryptChromiumEncryptedValue as DecryptChromiumEncryptedValue } from '../../../browser/cookies/sources/browser-cookie-decryption'
 import type { EncryptionKeyResult } from '../../../browser/cookies/sources/chromium-encryption-key-contract'
 import { secretServiceProcessEnvironment } from '../../../linux-secret-service/session-bus-environment'
 import {
@@ -94,19 +90,10 @@ function getLinuxV10PeanutsKey(): Promise<EncryptionKeyResult> {
 }
 
 async function readMacCursorKey(): Promise<EncryptionKeyResult | null> {
-  let child: ChildProcess | undefined
-  const kill = () => child?.kill()
-  process.once('exit', kill)
   try {
     // Omit `-a` so both "Cursor" and "Cursor Key" Keychain account spellings match.
     const args = ['find-generic-password', '-s', CURSOR_KEYCHAIN_SERVICE, '-w']
-    const { stdout } = await execSecurityCommand(
-      args,
-      (started) => {
-        child = started
-      },
-      MAC_KEY_ANSWER_TIMEOUT_MS
-    )
+    const { stdout } = await execSecurityCommand(args, undefined, MAC_KEY_ANSWER_TIMEOUT_MS)
     const password = stdout.trim()
     if (!password) {
       return null
@@ -118,8 +105,6 @@ async function readMacCursorKey(): Promise<EncryptionKeyResult | null> {
       return null
     }
     throw error
-  } finally {
-    process.off('exit', kill)
   }
 }
 
@@ -210,6 +195,8 @@ export async function decodeCursorIdeToken(
   if (!stored.startsWith(SAFE_STORAGE_PREFIX)) {
     return { status: 'ok', token: stored }
   }
+  const { cookieEncryptionVersion, decryptChromiumEncryptedValue } =
+    await import('../../../browser/cookies/sources/browser-cookie-decryption')
   const encrypted = Buffer.from(stored.slice(SAFE_STORAGE_PREFIX.length), 'base64')
   const version = cookieEncryptionVersion(encrypted)
   if (!version) {
@@ -245,14 +232,25 @@ export async function decodeCursorIdeToken(
     if (version !== 'v11') {
       return { status: 'undecryptable' }
     }
-    return decryptWithCachedPlatformKey(encrypted, 'linux', retryKeyError)
+    return decryptWithCachedPlatformKey(
+      encrypted,
+      'linux',
+      retryKeyError,
+      decryptChromiumEncryptedValue
+    )
   }
 
   if (process.platform === 'darwin') {
     if (version !== 'v10') {
       return { status: 'undecryptable' }
     }
-    return decryptWithCachedPlatformKey(encrypted, 'darwin', false, prompt)
+    return decryptWithCachedPlatformKey(
+      encrypted,
+      'darwin',
+      false,
+      decryptChromiumEncryptedValue,
+      prompt
+    )
   }
 
   return { status: 'undecryptable' }
@@ -262,6 +260,7 @@ async function decryptWithCachedPlatformKey(
   encrypted: Buffer,
   platform: 'darwin' | 'linux',
   retryKeyError: boolean,
+  decryptChromiumEncryptedValue: typeof DecryptChromiumEncryptedValue,
   click?: CursorKeychainPrompt
 ): Promise<CursorIdeTokenRead> {
   const waitForKey = (key: Promise<EncryptionKeyResult | null>) =>

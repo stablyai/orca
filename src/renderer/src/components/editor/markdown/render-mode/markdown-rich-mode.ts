@@ -1,6 +1,6 @@
 import { defaultSchema } from 'rehype-sanitize'
-import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
-import { ownRetainedString } from '../../../../../../shared/text/own-retained-string'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import {
   getRichMarkdownPassthroughOutput,
   getRichMarkdownRoundTripOutput,
@@ -8,9 +8,9 @@ import {
   preservesEmbeddedHtml
 } from './markdown-round-trip'
 import { hasMarkdownReferenceDefinitionLines } from '../source-scanning/markdown-reference-link-normalization'
-import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
-import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
-import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { replaceInlineCodeSpans } from '#shared/markdown/markdown-inline-code-spans'
+import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
 import {
   canRenderMarkdownAtSize,
   exceedsMarkdownRenderOverrideSizeLimit,

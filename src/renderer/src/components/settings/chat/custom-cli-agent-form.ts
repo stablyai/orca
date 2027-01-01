@@ -13,6 +13,7 @@ import {
   type CustomCliHookPreset,
   type CustomCliPromptInjectionMode
 } from '#shared/agent-launch/custom-cli-agents'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { Translate } from '@/i18n/use-translate'
 
 export type CustomCliAgentFormState = {
@@ -30,7 +31,7 @@ export type CustomCliAgentFormState = {
   iconUrl: string
 }
 
-export type BuiltInCliProfilePreset = {
+type BuiltInCliProfilePreset = {
   key: string
   label: string
   name: string
@@ -141,6 +142,7 @@ export function parseCustomCliAgentForm(
   derivedId: string,
   otherIds: readonly string[],
   t: Translate,
+  platform: NodeJS.Platform,
   initial?: CustomCliAgentConfig | null
 ): { ok: true; data: CustomCliAgentConfig } | { ok: false; error: string } {
   const name = form.name.trim()
@@ -215,13 +217,16 @@ export function parseCustomCliAgentForm(
   const effectiveIconUrl = iconUrlInput || (preserveDataIcon ? initial?.iconUrl : undefined)
   const effectiveIconMonochrome =
     effectiveIconUrl && effectiveIconUrl === initial?.iconUrl ? initial.iconMonochrome : undefined
+  // Not in the schema: cleaned on load, a saved agent could take over the process another one is known by.
+  const detectCmd = withoutPastedWindowsPathWrapping(form.detectCmd).trim()
+  const expectedProcess = withoutPastedWindowsPathWrapping(form.expectedProcess).trim()
   const parsed = customCliAgentConfigSchema.safeParse({
     id,
     name,
     command,
-    args: parseCustomAcpArgsText(form.argsText),
-    ...(form.detectCmd.trim() ? { detectCmd: form.detectCmd.trim() } : {}),
-    ...(form.expectedProcess.trim() ? { expectedProcess: form.expectedProcess.trim() } : {}),
+    args: parseCustomAcpArgsText(form.argsText, platform),
+    ...(detectCmd ? { detectCmd } : {}),
+    ...(expectedProcess ? { expectedProcess } : {}),
     ...(Object.keys(env).length > 0 ? { env } : {}),
     ...(form.promptInjectionMode !== 'stdin-after-start'
       ? { promptInjectionMode: form.promptInjectionMode }

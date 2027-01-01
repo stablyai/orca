@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 let version = 0
 const listeners = createListenerSet()

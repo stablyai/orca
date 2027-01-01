@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { activateCyclableTab } from '../../../lib/workspace/tabs/ipc-tab-switch'
 import { getShortcutPlatform } from '../../../lib/keyboard/shortcut-platform'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   activateFloatingWorkspaceCyclableTab,
   isFloatingWorkspacePanelFocused
@@ -11,9 +12,9 @@ import {
 import {
   isRecentTabSwitcherCommitRelease,
   matchesRecentTabSwitcherChord
-} from '../../../../../shared/keybindings/window-shortcut-policy'
-import type { WindowWorkspaceRef } from '../../../../../shared/window-ownership/window-claims'
-import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/keybindings/window-shortcut-policy'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
 import {
   focusWindowByKey,
   isCurrentTabWindowWorkspace,
@@ -29,6 +30,7 @@ import {
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { blocksWorkspaceTabShortcut } from '@/lib/keyboard/workspace-tab-shortcut-focus'
+import { getKeybindingContext } from '@/components/terminal/workbench/terminal-workspace-model'
 
 const LazyRecentTabSwitcherOverlay = lazyWithRetry(
   () =>
@@ -316,7 +318,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       pendingRef.current = null
       setSwitcherState(null)
       const selected = current.items[current.selectedIndex]
-      if (selected) {
+      if (selected && (!current.targetRef || isLiveWorkspaceRef(current.targetRef))) {
         commitSwitcherItem(selected, current.targetWorktreeId, current.targetRef)
       }
     }
@@ -342,7 +344,13 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       const store = useAppStore.getState()
-      if (matchesRecentTabSwitcherChord(event, getShortcutPlatform(), store.keybindings)) {
+      if (
+        event.code === 'Tab' &&
+        matchesRecentTabSwitcherChord(event, getShortcutPlatform(), store.keybindings, {
+          context: getKeybindingContext(event.target),
+          terminalShortcutPolicy: store.settings?.terminalShortcutPolicy
+        })
+      ) {
         // Respect configured bindings for renderer-dispatched keys that bypass Electron’s native input path.
         consumeKeyboardEvent(event)
         openOrAdvance(event.shiftKey ? -1 : 1, event.target)
@@ -356,6 +364,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         cancel()
       } else if (!event.repeat) {
         settleReleasedLookup()
+        // A saved shortcut owns this chord, so releasing Ctrl must not switch again.
+        if (event.code === 'Tab' && event.ctrlKey && event.shiftKey) {
+          cancel()
+        }
       }
     }
     const onKeyUp = (event: KeyboardEvent): void => {
@@ -368,14 +380,31 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       consumeKeyboardEvent(event)
       commit()
     }
+    const onPointerDown = (): void => {
+      if (pendingRef.current?.released) {
+        settleReleasedLookup()
+      } else if (switcherRef.current || pendingRef.current) {
+        cancel()
+      }
+    }
+    const unsubscribeWorkspace = subscribeAppStoreKeys(
+      ['activeView', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+      () => {
+        const targetRef = switcherRef.current?.targetRef ?? pendingRef.current?.targetRef
+        if (targetRef && !isLiveWorkspaceRef(targetRef)) {
+          cancel()
+        }
+      }
+    )
     addAppKeyListener('keydown', onKeyDown)
     addAppKeyListener('keyup', onKeyUp)
-    window.addEventListener('pointerdown', settleReleasedLookup, { capture: true })
+    window.addEventListener('pointerdown', onPointerDown, { capture: true })
     window.addEventListener('blur', cancel)
     return () => {
+      unsubscribeWorkspace()
       removeAppKeyListener('keydown', onKeyDown)
       removeAppKeyListener('keyup', onKeyUp)
-      window.removeEventListener('pointerdown', settleReleasedLookup, { capture: true })
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true })
       window.removeEventListener('blur', cancel)
     }
   }, [cancel, commit, openOrAdvance, settleReleasedLookup])

@@ -23,7 +23,16 @@ const MULTIMODAL_ARRAY = `CASE WHEN ${MULTIMODAL_CHECK} AND json_valid(${MULTIMO
 const MAX_OVERSIZED_TOOL_CALLS = 64
 const MAX_OVERSIZED_TOOL_ID_LENGTH = 256
 const MAX_OVERSIZED_TOOL_NAME_LENGTH = 256
-const SQL_TOOL_ERROR = `CASE WHEN m.role = 'tool' AND json_valid(m.content) AND json_type(m.content) = 'object' AND (json_type(m.content, '$.success') = 'false' OR (json_type(m.content, '$.error') = 'text' AND length(json_extract(m.content, '$.error')) > 0)) THEN 1 ELSE 0 END`
+// A terminal result's exit code can follow more output than we read. Check
+// the whole JSON envelope here and decoded text blocks in looksLikeToolError.
+const SQL_TOOL_ERROR = `CASE WHEN m.role = 'tool' AND json_valid(m.content) AND json_type(m.content) = 'object' AND (
+  json_type(m.content, '$.success') = 'false'
+  OR json_type(m.content, '$.ok') = 'false'
+  OR (json_type(m.content, '$.error') = 'text' AND length(json_extract(m.content, '$.error')) > 0)
+  OR (json_type(m.content, '$.exit_code') = 'integer' AND json_extract(m.content, '$.exit_code') != 0)
+  OR (json_type(m.content, '$.exit_code') IS NULL AND json_type(m.content, '$.returncode') = 'integer'
+      AND json_extract(m.content, '$.returncode') != 0)
+) THEN 1 ELSE 0 END`
 const SQL_BOUNDED_OBJECT_ARGS = `(SELECT json_group_object(a.key, CASE WHEN a.type = 'text' THEN substr(a.value, 1, 2048) WHEN a.type = 'true' THEN json('true') WHEN a.type = 'false' THEN json('false') WHEN a.type IN ('integer', 'real', 'null') THEN a.value ELSE substr(a.value, 1, 1024) END) FROM (SELECT key, value, type FROM json_each(tc.value, '$.function.arguments') WHERE length(key) <= 128 LIMIT 16) a)`
 const SQL_BOUNDED_TOOL_CALLS = `(SELECT json_group_array(json_object('id', CASE WHEN json_type(tc.value, '$.id') = 'text' AND length(json_extract(tc.value, '$.id')) <= ${MAX_OVERSIZED_TOOL_ID_LENGTH} THEN json_extract(tc.value, '$.id') ELSE NULL END, 'function', json_object('name', CASE WHEN json_type(tc.value, '$.function.name') = 'text' THEN substr(json_extract(tc.value, '$.function.name'), 1, ${MAX_OVERSIZED_TOOL_NAME_LENGTH}) ELSE NULL END, 'arguments', CASE WHEN json_type(tc.value, '$.function.arguments') = 'text' THEN substr(json_extract(tc.value, '$.function.arguments'), 1, ${TOOL_INPUT_LIMIT}) WHEN json_type(tc.value, '$.function.arguments') = 'true' THEN json('true') WHEN json_type(tc.value, '$.function.arguments') = 'false' THEN json('false') WHEN json_type(tc.value, '$.function.arguments') IN ('integer', 'real') THEN json_extract(tc.value, '$.function.arguments') WHEN json_type(tc.value, '$.function.arguments') = 'object' THEN json(${SQL_BOUNDED_OBJECT_ARGS}) ELSE NULL END))) FROM (SELECT value FROM json_each(m.tool_calls) WHERE type = 'object' LIMIT ${MAX_OVERSIZED_TOOL_CALLS}) tc)`
 
@@ -31,6 +40,7 @@ type ChildMessageRow = {
   id: number
   session_id: string
   role: string
+  message_uid: string | null
   content: string | null
   tool_calls: string | null
   tool_call_id: string | null
@@ -161,8 +171,16 @@ function looksLikeToolError(text: string): boolean {
     return false
   }
   const parsed = parseJsonObject(trimmed)
-  return Boolean(
-    parsed && (parsed.success === false || (typeof parsed.error === 'string' && parsed.error))
+  if (!parsed) {
+    return false
+  }
+  // Hermes ACP falls back to returncode only when exit_code is absent.
+  const exitCode = 'exit_code' in parsed ? parsed.exit_code : parsed.returncode
+  return (
+    parsed.success === false ||
+    parsed.ok === false ||
+    (typeof parsed.error === 'string' && parsed.error.length > 0) ||
+    (Number.isInteger(exitCode) && exitCode !== 0)
   )
 }
 
@@ -180,6 +198,11 @@ function messageSelectSql(schema: HermesSchema): string {
     'm.id',
     'm.session_id',
     'm.role',
+    has('message_uid')
+      ? `CASE WHEN m.role = 'assistant' AND typeof(m.message_uid) = 'text'
+          AND length(CAST(m.message_uid AS BLOB)) <= ${MAX_OVERSIZED_TOOL_ID_LENGTH}
+        THEN m.message_uid END AS message_uid`
+      : 'NULL AS message_uid',
     `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_STRIPPED} ELSE substr(m.content, 1, ${MESSAGE_TEXT_LIMIT}) END AS content`,
     toolCallsCol,
     has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
@@ -310,6 +333,7 @@ export function readHermesChildMessages(
         role,
         ...(text.trim() ? { text } : {}),
         ...(reasoning ? { reasoning } : {}),
+        ...(toolCalls.length > 0 && row.message_uid ? { messageUid: row.message_uid } : {}),
         ...(toolCalls.length > 0 ? { toolCalls } : {})
       })
     }

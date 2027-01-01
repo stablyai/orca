@@ -3,8 +3,9 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { selectStoppedWslDistro } from './wsl-host-stopped-status'
 import { selectWslHostAwaitingUserConnect } from './wsl-host-awaiting-user-connect'
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 /** "<distro> is stopped", the same words the chat and terminal Start offers use. */
 export function stoppedWslHostMessage(environmentId: string | null | undefined): string {
@@ -16,10 +17,16 @@ export function stoppedWslHostMessage(environmentId: string | null | undefined):
 /** Main's own words can be a probe's command line, so this names the distro and where its reason
  *  shows instead. */
 export function wslHostStartFailedMessage(environmentId: string): string {
+  const { wslHostStatuses, runtimeEnvironments } = useAppStore.getState()
+  // A host not dialed yet has no status; its registration still names the distro.
+  const host = runtimeEnvironments.find((entry) => entry.id === environmentId)
+  const distro =
+    wslHostStatuses[environmentId]?.distro ??
+    (host && isWslHostRuntimeEnvironment(host) ? host.orcadDeployment.distro : environmentId)
   return translate(
     'components.native-chat.hostOutage.startFailed',
     'Couldn’t start {{distro}}. Check it in Settings → Remote Orca Servers.',
-    { distro: useAppStore.getState().wslHostStatuses[environmentId]?.distro ?? environmentId }
+    { distro }
   )
 }
 

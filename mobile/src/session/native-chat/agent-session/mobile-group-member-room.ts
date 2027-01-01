@@ -1,14 +1,11 @@
 // A group member's chat runs in its bot's home but is answered in its room, so the phone opens the room
 // instead, as the desktop does (#56067). Revealing the member chat would add it to the bot's tabs.
-import {
-  findBotGroupRoomOfSession,
-  isBotGroupMemberSession
-} from '../../../../../src/shared/bots/groups/bot-group'
+import { findBotGroupRoomOfSession, isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure,
   type StructuredSessionOpenSource
-} from '../../../../../src/shared/agent-session/view/open-structured-agent-session'
+} from '#shared/agent-session/view/open-structured-agent-session'
 import { groupList } from '../../../bots/bot-group-operations'
 
 export type MobileGroupRoomTarget = {

@@ -1,20 +1,20 @@
 // Project main-owned panes from layout, including older builds' spilled local tabs; paired-server workspaces remain window-mirrored (#18202).
 
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { LayoutTab } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { ReportedWorkspaceView } from '../../../../shared/workspace-layout/workspace-layout-reported-view'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { LayoutTab } from '#shared/workspace-layout/workspace-layout-model'
+import type { ReportedWorkspaceView } from '#shared/workspace-layout/workspace-layout-reported-view'
 import {
   projectSessionTabs,
   type ProjectedSessionTabs
-} from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
-import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/old-client/old-client-session-tabs-projection'
+import { resolveSessionTabRow } from '#shared/workspace-layout/old-client/old-client-session-tab-rows'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
 import {
   projectedWorkspacesByWorktree,

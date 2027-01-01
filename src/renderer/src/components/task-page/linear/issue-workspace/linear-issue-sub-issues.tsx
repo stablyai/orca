@@ -18,11 +18,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { linearCreateSubIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type {
-  LinearIssue,
-  LinearIssueChildSummary
-} from '../../../../../../shared/linear/issue-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { LinearIssue, LinearIssueChildSummary } from '#shared/linear/issue-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { appStoreActions } from '@/store/actions'
 

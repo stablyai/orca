@@ -1,5 +1,5 @@
-import { configuredChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { configuredChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStoreTransactions } from '../records/agent-session-store-transactions'
 
 /** Backfill once as the chat host installs; legacy chats used their agent's Arguments. */

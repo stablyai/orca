@@ -5,7 +5,7 @@
 // a process that has seen no wake yet.
 import { runProcess } from '@orca/process-host'
 
-export type PmsetRun = (args: string[]) => Promise<string>
+type PmsetRun = (args: string[]) => Promise<string>
 
 const PMSET = '/usr/bin/pmset'
 const PMSET_TIMEOUT_MS = 2_000
@@ -24,7 +24,7 @@ const runPmset: PmsetRun = async (args) => {
 }
 
 /** The capabilities `pmset -g systemstate` lists; null when its output has none. */
-export function parseSystemCapabilities(output: string): string[] | null {
+function parseSystemCapabilities(output: string): string[] | null {
   const line = /Current System Capabilities are:(.*)/.exec(output)
   return line ? line[1].trim().split(/\s+/).filter(Boolean) : null
 }

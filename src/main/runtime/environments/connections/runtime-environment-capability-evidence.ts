@@ -1,9 +1,9 @@
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { pairedRuntimeConnectionIdentity } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 
-export type RuntimeEnvironmentCapabilityVerdict = 'capable' | 'absent'
+type RuntimeEnvironmentCapabilityVerdict = 'capable' | 'absent'
 
-export type RuntimeEnvironmentCapabilityEvidence = {
+type RuntimeEnvironmentCapabilityEvidence = {
   environmentId: string
   pairingKey: string
   epoch: number
@@ -89,7 +89,7 @@ export function applyRuntimeEnvironmentCapabilityVerdict(args: {
   return true
 }
 
-export function runtimeEnvironmentCapabilityOutcome(
+function runtimeEnvironmentCapabilityOutcome(
   evidence: RuntimeEnvironmentCapabilityEvidence,
   verdict: RuntimeEnvironmentCapabilityVerdict,
   runtimeId: string

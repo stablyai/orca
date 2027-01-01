@@ -11,18 +11,24 @@ import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { startConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  startConnectorConnect,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { awaitGitHubChange, refreshBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
-import { GITHUB_INSTALL_FOLLOW } from '@/lib/bot-github-install-record'
+import { GITHUB_INSTALL_FOLLOW } from '@/lib/bots/connectors/bot-github-install-record'
 import { useBotHostPagesOpen } from '@/lib/bot-host-page'
-import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { openConnectorPageByDefault } from '@/lib/bots/connectors/connector-page-browser-open'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import {
   type ConnectorGitHubLinkedAccount,
   gitHubLinkedAccounts
-} from '../../../../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
+import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botGitHubErrorMessage } from './bot-github-copy'
@@ -171,6 +177,7 @@ export function GitHubAccountSettings({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const view = useBotGitHub(hostId)
+  const signedOut = useOrcaCloudSignedOut(hostId)
   const connect = useConnectorConnect(hostId, 'github')
 
   // Until the cloud has GitHub, the Connectors list says "Coming soon".
@@ -207,6 +214,14 @@ export function GitHubAccountSettings({
       }
     />
   )
+  if (signedOut && view.status === 'failed' && view.error === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
+    return (
+      <section className={SETTINGS_GROUP_BLOCK_CLASS}>
+        {header}
+        <OrcaCloudSignInLine text={botGitHubErrorMessage(view.error, hostName)} />
+      </section>
+    )
+  }
   if (view.status === 'failed') {
     return (
       <section className={SETTINGS_GROUP_BLOCK_CLASS}>

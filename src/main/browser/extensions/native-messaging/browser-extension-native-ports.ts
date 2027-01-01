@@ -41,7 +41,7 @@ type NativePort = {
   onEvent: (event: NativePortEvent) => void
 }
 
-export type NativePortHandle = { post: (json: string) => void; close: () => void }
+type NativePortHandle = { post: (json: string) => void; close: () => void }
 
 const FRAME_SWEEP_MS = 5_000
 
@@ -111,7 +111,7 @@ function finish(port: NativePort): void {
 }
 
 /** Ends matching ports without telling their (gone) contexts; their hosts are killed. */
-export function closeNativePortsWhere(matches: (port: NativePort) => boolean): void {
+function closeNativePortsWhere(matches: (port: NativePort) => boolean): void {
   for (const port of ports.values()) {
     if (matches(port)) {
       finish(port)

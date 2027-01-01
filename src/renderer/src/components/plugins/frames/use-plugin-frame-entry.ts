@@ -1,3 +1,4 @@
+import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PluginFrameGuest } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { currentPluginFrameTheme } from './plugin-panel-design-token-css'
@@ -94,7 +95,14 @@ export function usePluginFrameEntry(
             previous.status === 'unresponsive' && !changed ? previous : ready
           )
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (
+            currentHtml !== null &&
+            pluginsApi.backendOwned &&
+            isBackendUnavailableError(error, true)
+          ) {
+            return
+          }
           if (!cancelled && readId === latestRead) {
             fail()
           }

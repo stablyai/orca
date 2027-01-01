@@ -4,7 +4,7 @@ import type { SettingsNavInstallStatus, SettingsNavSection } from './settings-na
 import { isBotsSettingsSection } from '../bots/bot-settings-section-ids'
 
 // Sidebar pages group the existing sections; each section keeps its own id, visibility and deep links.
-export type SettingsPageGroupId = 'top' | 'agents' | 'connections' | 'workspace' | 'app' | 'pinned'
+type SettingsPageGroupId = 'top' | 'agents' | 'connections' | 'workspace' | 'app' | 'pinned'
 
 type SettingsPageDefinition = {
   id: string
@@ -17,7 +17,7 @@ type SettingsPageDefinition = {
   nested?: readonly string[]
 }
 
-export const SETTINGS_PAGE_GROUPS: readonly {
+const SETTINGS_PAGE_GROUPS: readonly {
   id: SettingsPageGroupId
   titleKey: string | null
   titleDefault: string
@@ -29,7 +29,7 @@ export const SETTINGS_PAGE_GROUPS: readonly {
   { id: 'app', titleKey: 'settings.pages.groups.app', titleDefault: 'App' }
 ]
 
-export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
+const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
   {
     id: 'general',
     group: 'top',
@@ -226,7 +226,7 @@ export type SettingsPageRow = {
   children: readonly SettingsNavSection[]
 }
 
-export type SettingsPageNavGroup = {
+type SettingsPageNavGroup = {
   id: SettingsPageGroupId
   title: string | null
   pages: SettingsPageRow[]

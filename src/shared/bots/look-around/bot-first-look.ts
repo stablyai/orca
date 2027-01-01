@@ -6,11 +6,12 @@ import type {
   NativeChatMessage,
   NativeChatToolResultBlock
 } from '../../native-chat/native-chat-types'
+import { NATIVE_CHAT_CUT_OUTPUT } from '../../native-chat/tools/native-chat-tool-output'
 import { pairToolBlocks } from '../../native-chat/tools/native-chat-tool-pairs'
 import { nativeChatFullCommand } from '../../native-chat/tools/native-chat-tool-input-text'
 
-export const FIRST_LOOK_AREAS = ['projects', 'github', 'linear', 'workspaces', 'tools'] as const
-export type FirstLookArea = (typeof FIRST_LOOK_AREAS)[number]
+const FIRST_LOOK_AREAS = ['projects', 'github', 'linear', 'workspaces', 'tools'] as const
+type FirstLookArea = (typeof FIRST_LOOK_AREAS)[number]
 
 /** `stopped`: the turn ended while the area's read was still running. A read that failed has no row. */
 export type FirstLookRow = {
@@ -107,8 +108,6 @@ const McpServers = lazyZodSchema(() =>
   z.union([ServerList, z.object({ servers: ServerList }).transform((value) => value.servers)])
 )
 const PR_LIST_COMMAND = /\bgh\s+(search\s+prs|pr\s+list)\b/
-// What `structured-agent-session-projection` appends to a head it cut.
-const CUT_OUTPUT = /\n… \(\d+ bytes\)$/
 const LIST_TRUNCATED = /^truncated: showing \d+/
 
 function lines(output: string): string[] {
@@ -177,7 +176,7 @@ function findings(
   result: NativeChatToolResultBlock
 ): Partial<FirstLookRow> {
   // The display copy keeps only a head of a long output, so it can't be counted.
-  if (result.fullOutputItemId || CUT_OUTPUT.test(result.output)) {
+  if (result.fullOutputItemId || NATIVE_CHAT_CUT_OUTPUT.test(result.output)) {
     return {}
   }
   const output = result.output.trim()

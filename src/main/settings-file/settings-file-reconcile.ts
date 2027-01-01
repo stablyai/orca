@@ -12,7 +12,7 @@ import type {
 } from '#shared/settings/settings-file/settings-file-types'
 import type { SettingsFileValues } from './settings-file-names'
 
-export type SettingsFileReconciliation = {
+type SettingsFileReconciliation = {
   /** Values to apply in memory and to the last known copy. */
   updates: Partial<GlobalSettings>
   state: SettingsFileState

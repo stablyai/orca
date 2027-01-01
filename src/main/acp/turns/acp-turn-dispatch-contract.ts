@@ -1,6 +1,6 @@
-import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentJournalDispatchRejection } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpSessionSteering } from '../acp-dialects/acp-steering-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
@@ -9,7 +9,7 @@ import type { AcpStructuredLane } from '../journal/acp-structured-lane'
 import type {
   AgentJournalAnsweredTurnIdentity,
   AgentJournalNotAnswered
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionOptionsReportedEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ContentBlock, SessionConfigOption } from '../generated/acp-protocol.generated'
 
@@ -30,6 +30,9 @@ export type AcpTurnSend = {
   prompt: ContentBlock[]
   requestedAt: number
   adopted?: true
+  /** The applied OMP selection, as sent and as resolved by the agent. */
+  promptSelection?: () => AcpTurnSend['answeringFor']
+  answeringFor?: { input: string; original: string }
   commandSelection?: (
     options: SessionConfigOption[]
   ) => StructuredAgentSessionOptionsReportedEvent['commandSelection']

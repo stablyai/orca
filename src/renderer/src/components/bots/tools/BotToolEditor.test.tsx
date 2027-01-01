@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { parseMcpServersPaste } from '../../../../../shared/bot-tool-paste'
+import { parseMcpServersPaste } from '#shared/bot-tool-paste'
 import { BotToolEditor } from './BotToolEditor'
 
 afterEach(cleanup)
