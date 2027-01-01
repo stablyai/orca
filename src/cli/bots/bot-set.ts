@@ -20,10 +20,7 @@ function invalid(message: string): never {
   throw new RuntimeClientError('invalid_argument', message)
 }
 
-export function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdit {
-  if (flags.has('all-bots')) {
-    invalid('--all-bots only goes with --code-work or --questions.')
-  }
+function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdit {
   const rawAgent = getPresentNonBlankStringFlag(flags, 'agent')
   const rawModel = getPresentNonBlankStringFlag(flags, 'model')
   const rawEffort = getPresentNonBlankStringFlag(flags, 'effort')
@@ -141,6 +138,9 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     if (choices) {
       await onNewEnoughHost(setWorkChoices(ctx, choices))
       return
+    }
+    if (flags.has('all-bots')) {
+      invalid('--all-bots takes no --bot, and self|workers or chat|needs-you, not default.')
     }
     const setupEdit = parseBotSetSetupEdit(flags)
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
