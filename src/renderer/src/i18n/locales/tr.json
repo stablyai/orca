@@ -38215,6 +38215,16 @@
     "statusRefreshFailed": "Durum yenilenemedi",
     "writePermissionDenied": "Bu {{review}} üzerinde değişiklik yapma izniniz yok.",
     "writeUnreachable": "{{host}} ile bağlantı kurulamıyor.",
-    "writeFailureDetails": "Ayrıntılar"
+    "writeFailureDetails": "Ayrıntılar",
+    "branchNotCheckedOut": "Bu branch burada checkout edilmemiş.",
+    "convertToDraft": "Taslağa dönüştür",
+    "fixChecks": "Kontrolleri düzelt",
+    "inMergeQueue": "Merge kuyruğunda",
+    "leaveQueue": "Kuyruktan çıkar",
+    "moreConflictingFiles": "+{{count}} tane daha",
+    "queued": "Kuyrukta",
+    "readyForReview": "İncelemeye hazır olarak işaretle",
+    "resolveComments": "Yorumları çöz",
+    "resolveConflicts": "Çakışmaları çöz"
   }
 }

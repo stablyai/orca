@@ -9,6 +9,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { SetupGitBashProbe } from '../../../pty/shell-startup/git-bash'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
+  observeSetupForCallersAgent,
   startRuntimeLocalWorktreeTerminals,
   type RuntimeLocalWorktreeTerminalPorts
 } from '../startup/runtime-local-worktree-terminal-startup'
@@ -99,7 +100,8 @@ export async function startRuntimeFolderWorktreeSetupTerminals(args: {
   draftPaste?: WorktreeStartupDraftPaste
   terminals: RuntimeLocalWorktreeTerminalPorts
 }): Promise<Pick<CreateWorktreeResult, 'setup' | 'setupReceipt' | 'startupTerminal' | 'warning'>> {
-  const { request, prepared } = args
+  const { prepared } = args
+  const request = observeSetupForCallersAgent(args.request, { ...args, setup: prepared.setup })
   const started = await startRuntimeLocalWorktreeTerminals({
     request,
     repo: args.repo,
