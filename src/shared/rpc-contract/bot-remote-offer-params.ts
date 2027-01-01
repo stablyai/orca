@@ -66,9 +66,14 @@ export type BotOfferDestinationState = {
   | { state: 'created'; botId: string; kickoffPending?: true }
 )
 
+type BotOfferOptionState = {
+  noGreeting?: true
+}
+
 export type BotOfferRows = {
   botOfferSource: BotOfferSourceState
   botOfferDestination: BotOfferDestinationState
+  botOfferOptions: BotOfferOptionState
 }
 
 export function botOfferSourceKey({ botId, offerId }: BotOfferKey): string {

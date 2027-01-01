@@ -260,7 +260,22 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return outdated === true
       },
       ...(deps.launchStartupConfig
-        ? { launchStartupConfigChanged: () => deps.launchStartupConfig!.changed(sessionId) }
+        ? {
+            launchStartupConfigChanged: async () => {
+              const child = session?.child
+              if (!child) {
+                return false
+              }
+              const changed = await deps.launchStartupConfig!.changed(sessionId, child)
+              if (!changed) {
+                return false
+              }
+              const kept = await deps.adapter.keptLaunchOutgrown?.(sessionId, true, () =>
+                structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+              )
+              return kept !== 'pending'
+            }
+          }
         : {}),
       ...(input.reloadRequested
         ? { reloadRequested: () => input.reloadRequested!(sessionId) }

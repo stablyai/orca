@@ -2,10 +2,15 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { createPendingSessionReloads } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-reload'
+import type {
+  StructuredAgentSessionHostSession,
+  StructuredAgentSessionProviderChild
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_NOW as NOW,
@@ -36,6 +41,7 @@ import {
 const MANAGER_HOME = testChatId(60)
 const OTHER_HOME = testChatId(61)
 const AT_REST_HOME = testChatId(62)
+const SIDE_CHAT = testChatId(63)
 
 describe('bots.reload RPC', () => {
   let rig: QueuedMessageTestRig | undefined
@@ -66,8 +72,7 @@ describe('bots.reload RPC', () => {
     const targetBot: Bot = {
       ...makeBot(HOME),
       id: 'bot-target',
-      name: 'Target Bot',
-      folderWorkspaceId: 'fw-bot'
+      name: 'Target Bot'
     }
     const managerBot: Bot = {
       ...makeBot(MANAGER_HOME),
@@ -366,5 +371,119 @@ describe('bots.reload RPC', () => {
     )
     expect(result.status).toBe('reloaded')
     expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBeNull()
+  })
+
+  it('reloads only the requested chat when a bot has two warm chats', async () => {
+    const { r, targetBot, callReload } = await setup()
+    expect(await attachChat(r.host, SIDE_CHAT, 'thread-side', botLoc())).toMatchObject({
+      ok: true
+    })
+    await eventually(() =>
+      expect(r.host.collaboratorsForTests().sessions.get(SIDE_CHAT)?.child?.phase).toBe('ready')
+    )
+    const homeChild = r.host.collaboratorsForTests().sessions.get(HOME)?.child
+    const sideChild = r.host.collaboratorsForTests().sessions.get(SIDE_CHAT)?.child
+    expect(homeChild).toBeTruthy()
+    expect(sideChild).toBeTruthy()
+
+    const result = await callReload(
+      { bot: targetBot.name, chatId: `chat:${SIDE_CHAT}` },
+      { caller: DESKTOP_RPC_CALLER }
+    )
+    expect(result).toEqual({
+      botId: targetBot.id,
+      bot: targetBot.name,
+      status: 'reloaded',
+      chats: [{ chatId: SIDE_CHAT, home: false, status: 'reloaded' }]
+    })
+    expect(r.host.collaboratorsForTests().sessions.get(SIDE_CHAT)?.child).toBeNull()
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(homeChild)
+  })
+
+  it('does not treat an unproven child.close as completed retirement and retries stop without onlyIf', async () => {
+    const child = asStub<StructuredAgentSessionProviderChild>({
+      generation: 'gen-1',
+      fence: 1,
+      phase: 'ready'
+    })
+    const cursor = { epoch: 'epoch-1', sequence: 0 }
+    const session = asStub<StructuredAgentSessionHostSession>({
+      child,
+      journal: {
+        cursor: () => cursor,
+        physicalCursor: () => cursor,
+        reads: {
+          input: async () => ({ submission: null })
+        }
+      }
+    })
+    const sessions = new Map<string, StructuredAgentSessionHostSession>([[HOME, session]])
+    let allowExit = false
+    const stopCalls: { hasOnlyIf: boolean }[] = []
+    const stopReloadAgent = vi.fn(async (_sessionId: string, onlyIf?: () => boolean) => {
+      stopCalls.push({ hasOnlyIf: onlyIf !== undefined })
+      if (onlyIf && child.close) {
+        return
+      }
+      child.close ??= {
+        cause: 'evict',
+        evictedBy: 'bot-reload',
+        resting: true,
+        reason: null,
+        recorded: Promise.resolve(null),
+        requestedAt: cursor
+      }
+      if (!allowExit) {
+        throw new Error('provider child exit was not proven')
+      }
+      session.child = null
+    })
+
+    const reloads = createPendingSessionReloads({
+      sessions,
+      serialize: (_id, task) => task(),
+      delivering: () => false,
+      startingFlight: () => false,
+      readStopping: async () => false,
+      retainedWork: () => ({
+        currentWork: async () => ({
+          kind: 'child-work' as const,
+          working: false,
+          activeTurn: false,
+          actionablePrompt: false,
+          newestTurnCompletedAt: undefined
+        }),
+        childWorkOpen: () => false,
+        providerHoldsDispatch: () => false,
+        childWork: () => []
+      }),
+      stopReloadAgent,
+      isDisposed: () => false,
+      logger: { warn: () => {}, error: () => {} }
+    })
+
+    // First reload fails exit proof with child.close set -> deferred, pending stays armed.
+    expect(await reloads.reloadSession(HOME)).toBe('deferred')
+    expect(session.child).toBe(child)
+    expect(child.close).toBeDefined()
+    expect(reloads.isPendingForChild(HOME, child)).toBe(true)
+
+    // Second reload must NOT claim reloaded while child is still attached; it retries stop without onlyIf.
+    expect(await reloads.reloadSession(HOME)).toBe('deferred')
+    expect(session.child).toBe(child)
+    expect(stopCalls[1]).toEqual({ hasOnlyIf: false })
+    expect(reloads.isPendingForChild(HOME, child)).toBe(true)
+
+    // Deferred retry also retries stop without onlyIf and keeps pending if still unproven.
+    reloads.retryIfPending(HOME)
+    await eventually(() => expect(stopCalls.length).toBe(3))
+    expect(stopCalls[2]).toEqual({ hasOnlyIf: false })
+    expect(reloads.isPendingForChild(HOME, child)).toBe(true)
+
+    // Once process exit is proven and child detaches, retry clears pending and reports reloaded.
+    allowExit = true
+    expect(await reloads.reloadSession(HOME)).toBe('reloaded')
+    expect(session.child).toBeNull()
+    expect(reloads.isPendingForChild(HOME, child)).toBe(false)
   })
 })

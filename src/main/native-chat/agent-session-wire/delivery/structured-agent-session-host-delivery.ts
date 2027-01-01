@@ -247,10 +247,25 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       if (!child || child.phase !== 'ready' || child.close) {
         return 'not-due'
       }
-      const changed =
-        pendingReload.isPendingForChild(id, child) ||
-        (await deps.launchStartupConfig?.changed(id).catch(() => false)) === true
-      return changed && !(await owesWork(id, continuingId)) ? 'due' : 'not-due'
+      const reloadPending = pendingReload.isPendingForChild(id, child)
+      const configChanged =
+        !reloadPending &&
+        (await deps.launchStartupConfig?.changed(id, child).catch(() => false)) === true
+      if (!reloadPending && !configChanged) {
+        return 'not-due'
+      }
+      if (await owesWork(id, continuingId)) {
+        return 'not-due'
+      }
+      if (configChanged) {
+        const kept = await deps.adapter.keptLaunchOutgrown?.(id, true, () =>
+          owesWork(id, continuingId)
+        )
+        if (kept === 'pending') {
+          return 'pending'
+        }
+      }
+      return 'due'
     },
     readiness: input.readiness,
     startFlights,

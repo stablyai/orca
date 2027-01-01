@@ -63,7 +63,21 @@ export function createPendingSessionReloads(input: {
     session: StructuredAgentSessionHostSession,
     child: StructuredAgentSessionProviderChild
   ): Promise<'reloaded' | 'busy'> => {
-    if (input.delivering(sessionId) || (await input.readStopping(sessionId))) {
+    if (await input.readStopping(sessionId)) {
+      return 'busy'
+    }
+    if (child.close) {
+      // Omit `onlyIf`: stopStructuredAgentSessionAgentUnderSerialize skips when `onlyIf && child.close`.
+      await input.stopReloadAgent(sessionId).catch((error: unknown) =>
+        input.logger.warn('retrying bot child close failed', {
+          scope: 'bot-reload',
+          sessionId,
+          error
+        })
+      )
+      return input.sessions.get(sessionId)?.child !== child ? 'reloaded' : 'busy'
+    }
+    if (input.delivering(sessionId)) {
       return 'busy'
     }
     const { submission } = await session.journal.reads.input({ kind: 'first-queued' })
@@ -124,11 +138,7 @@ export function createPendingSessionReloads(input: {
         pending.delete(sessionId)
         return 'notRunning'
       }
-      if (child?.close) {
-        pending.delete(sessionId)
-        return 'reloaded'
-      }
-      if (!session || !child || child.phase === 'starting' || starting) {
+      if (!session || !child || starting || (!child.close && child.phase === 'starting')) {
         markDeferred(sessionId, child)
         return 'deferred'
       }
@@ -161,10 +171,10 @@ export function createPendingSessionReloads(input: {
         if (!session || !child) {
           return input.startingFlight(sessionId)
         }
-        if (child.close || !isPendingForChild(sessionId, child)) {
+        if (!isPendingForChild(sessionId, child)) {
           return false
         }
-        if (child.phase === 'starting' || input.startingFlight(sessionId)) {
+        if (input.startingFlight(sessionId) || (!child.close && child.phase === 'starting')) {
           return true
         }
         return (await retireIdleNow(sessionId, session, child)) === 'busy'

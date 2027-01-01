@@ -33,6 +33,7 @@ type BoundAttach = {
   /** The selection it was prepared for, when a failed restore leaves `accountKey` elsewhere. */
   accountTarget?: string
   owner: AttachedOwner
+  reattached: boolean
   fence: number
   journal: AgentSessionJournal
   current: StructuredAgentSessionProviderChild | null
@@ -135,6 +136,13 @@ export async function publishAttachedChild(
   attempt.committed = candidate.sink === input.attemptSink
   if (context.runtimeState.startFlights.takeLost(sessionId, candidate.child)) {
     candidate.child.outcomeLost = true
+  }
+  if (owner === 'acquired') {
+    await context.deps.launchStartupConfig?.bindChildLaunch?.(
+      sessionId,
+      candidate.child,
+      bound.reattached
+    )
   }
   indexProviderChild(conversation, candidate.child)
   context.runtimeState.startFlights.published(sessionId, candidate.child)

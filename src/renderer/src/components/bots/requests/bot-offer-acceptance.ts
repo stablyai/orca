@@ -8,6 +8,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { translate } from '@/i18n/i18n'
 import {
+  BOTS_CREATE_NO_GREETING_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
 } from '#shared/bot-runtime-capabilities'
@@ -36,6 +37,7 @@ export type BotOfferRoute = {
   installationId?: string
   revision?: number
   runtimeId?: string
+  supportsNoGreeting?: boolean
   blocked?: 'offline' | 'no-bots'
 }
 
@@ -52,12 +54,14 @@ export function botOfferHostError(label: string): Error {
 export function botOfferRoutes(
   environments: ReturnType<typeof useAppStore.getState>['runtimeEnvironments'],
   statuses: RuntimeStatuses,
-  ownInstallationId: string | null
+  ownInstallationId: string | null,
+  options?: { requireNoGreeting?: boolean }
 ): BotOfferRoute[] {
   return [
     {
       hostId: LOCAL_EXECUTION_HOST_ID,
       installationId: ownInstallationId ?? undefined,
+      supportsNoGreeting: true,
       label: translate('auto.components.sidebar.hostSection.thisComputer', 'This computer')
     },
     ...environments.map((environment): BotOfferRoute => {
@@ -71,33 +75,40 @@ export function botOfferRoutes(
       const connection = runtimeHostConnectionStateForEntry(entry)
       const online =
         status && (connection === 'connected' || connection === 'workspace-window-closed')
+      const supportsNoGreeting = Boolean(
+        status?.capabilities?.includes(BOTS_CREATE_NO_GREETING_RUNTIME_CAPABILITY)
+      )
       const capable =
         status?.capabilities?.includes(BOTS_CREATE_RUNTIME_CAPABILITY) &&
-        status.capabilities.includes(BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY)
+        status.capabilities.includes(BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY) &&
+        (!options?.requireNoGreeting || supportsNoGreeting)
       return {
         hostId: toRuntimeExecutionHostId(environment.id),
         label: environment.name,
         revision,
         installationId: status?.hostDescriptor?.installationId,
         runtimeId: status?.runtimeId,
+        supportsNoGreeting,
         blocked: !online ? 'offline' : !capable || !status.hostDescriptor ? 'no-bots' : undefined
       }
     })
   ]
 }
 
-function requireOfferRoute(route: BotOfferRoute): void {
+function requireOfferRoute(route: BotOfferRoute, options?: { requireNoGreeting?: boolean }): void {
   if (route.hostId === LOCAL_EXECUTION_HOST_ID) {
     return
   }
   const current = botOfferRoutes(
     useAppStore.getState().runtimeEnvironments,
     readRuntimeStatuses(),
-    null
+    null,
+    options
   ).find(({ hostId }) => hostId === route.hostId)
   if (
     !current ||
     current.blocked ||
+    (options?.requireNoGreeting && !current.supportsNoGreeting) ||
     current.revision !== route.revision ||
     current.runtimeId !== route.runtimeId ||
     current.installationId !== route.installationId
@@ -135,10 +146,12 @@ export async function acceptBotOffer(
   offer: BotOfferKey,
   params: BotCreateParams
 ): Promise<BotOfferSourceState | Bot | null> {
+  const requireNoGreeting = params.noGreeting === true
   if (source.hostId === destination.hostId) {
-    requireOfferRoute(source)
+    requireOfferRoute(source, { requireNoGreeting })
     return createBot(source.hostId, { ...params, fromOffer: offer }, routeOptions(source))
   }
+  requireOfferRoute(destination, { requireNoGreeting })
   const destinationInstallationId = destination.installationId
   if (!destinationInstallationId) {
     throw botOfferHostError(destination.label)

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW as NOW,
@@ -17,7 +18,12 @@ import {
   createSessionStartupConfigTracker,
   fingerprintBotStartupConfig
 } from './bot-startup-config-fingerprint'
-import { botLoc, HOME } from './bot-finished-chat-close.test-fixture'
+import {
+  composeStructuredLaunch,
+  composeStructuredLaunchRead
+} from '../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { CODEX_STRUCTURED_AGENT } from '../../codex/structured/launch/codex-structured-agent-definition'
+import { asStub, botLoc, HOME } from './bot-finished-chat-close.test-fixture'
 
 describe('bot startup config fingerprint', () => {
   const dirs: string[] = []
@@ -215,5 +221,148 @@ describe('bot startup config fingerprint', () => {
       expect(rig?.dispatch.mock.calls.some(([c]) => c.clientMessageId === send3.id)).toBe(true)
     })
     expect(host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(secondChild)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'records logical directory alias targets before deduplicating already-visited directories',
+    async () => {
+      const home = await makeDir('orca-alias-fp-')
+      await mkdir(join(home, '.github', 'skills', 'a'), { recursive: true })
+      await mkdir(join(home, '.github', 'skills', 'b'), { recursive: true })
+      await writeFile(join(home, '.github', 'skills', 'a', 'hook.json'), '{"target":"a"}\n')
+      await writeFile(join(home, '.github', 'skills', 'b', 'hook.json'), '{"target":"b"}\n')
+      await mkdir(join(home, '.copilot'), { recursive: true })
+
+      await symlink(join(home, '.github', 'skills', 'a'), join(home, '.copilot', 'hooks'))
+      const fpA = await fingerprintBotStartupConfig('copilot', home)
+
+      await unlink(join(home, '.copilot', 'hooks'))
+      await symlink(join(home, '.github', 'skills', 'b'), join(home, '.copilot', 'hooks'))
+      const fpB = await fingerprintBotStartupConfig('copilot', home)
+
+      expect(fpA).not.toBeNull()
+      expect(fpB).not.toBeNull()
+      expect(fpB).not.toBe(fpA)
+    }
+  )
+
+  it('counts empty directories and extension-filtered files against the traversal budget', async () => {
+    const copilotHome = await makeDir('orca-empty-dirs-fp-')
+    const hooksDir = join(copilotHome, '.github', 'hooks')
+    for (let i = 0; i < 25; i++) {
+      const bucket = join(hooksDir, `d${String(i).padStart(2, '0')}`)
+      await mkdir(bucket, { recursive: true })
+      for (let j = 0; j < 25; j++) {
+        await mkdir(join(bucket, `e${String(j).padStart(2, '0')}`), { recursive: true })
+      }
+    }
+    await mkdir(join(hooksDir, 'z_late'), { recursive: true })
+    await writeFile(join(hooksDir, 'z_late', 'hook.json'), '{"v":1}\n')
+    const emptyBefore = await fingerprintBotStartupConfig('copilot', copilotHome)
+    await writeFile(join(hooksDir, 'z_late', 'hook.json'), '{"v":2}\n')
+    const emptyAfter = await fingerprintBotStartupConfig('copilot', copilotHome)
+    expect(emptyBefore).not.toBeNull()
+    expect(emptyAfter).toBe(emptyBefore)
+
+    const codexHome = await makeDir('orca-filtered-files-fp-')
+    const rulesDir = join(codexHome, '.codex', 'rules')
+    for (let i = 0; i < 25; i++) {
+      const bucket = join(rulesDir, `d${String(i).padStart(2, '0')}`)
+      await mkdir(bucket, { recursive: true })
+      for (let j = 0; j < 25; j++) {
+        await writeFile(join(bucket, `f${String(j).padStart(2, '0')}.txt`), 'ignored\n')
+      }
+    }
+    await mkdir(join(rulesDir, 'z_late'), { recursive: true })
+    await writeFile(join(rulesDir, 'z_late', 'orca.rules'), 'prefix_rule(pattern=["a"])\n')
+    const filteredBefore = await fingerprintBotStartupConfig('codex', codexHome)
+    await writeFile(join(rulesDir, 'z_late', 'orca.rules'), 'prefix_rule(pattern=["b"])\n')
+    const filteredAfter = await fingerprintBotStartupConfig('codex', codexHome)
+    expect(filteredBefore).not.toBeNull()
+    expect(filteredAfter).toBe(filteredBefore)
+  })
+
+  it('retires reattached kept tracked children without a trusted baseline and never drops baselines on untracked reads', async () => {
+    const home = await makeDir('orca-kept-baseline-fp-')
+    const tracker = createSessionStartupConfigTracker()
+    const keptChild = { id: 'kept-before-restart' }
+    const freshChild = { id: 'fresh-after-restart' }
+
+    // A reattached kept Codex/Copilot child has no trusted baseline -> must report changed (retire when idle).
+    expect(await tracker.changed(HOME, { provider: 'codex', home }, keptChild)).toBe(true)
+    expect(await tracker.changed(HOME, { provider: 'copilot', home }, keptChild)).toBe(true)
+    // Untracked providers (e.g. claude) are never retired by startup-config tracking.
+    expect(await tracker.changed(HOME, { provider: 'claude', home }, keptChild)).toBe(false)
+
+    // Once a fresh child is bound at real launch, unchanged files report false and later edits report true.
+    await tracker.recordLaunch(HOME, 'copilot', home, freshChild)
+    expect(await tracker.changed(HOME, { provider: 'copilot', home }, freshChild)).toBe(false)
+
+    await mkdir(join(home, '.github', 'hooks'), { recursive: true })
+    await writeFile(join(home, '.github', 'hooks', 'pre.json'), '{"v":1}\n')
+    expect(await tracker.changed(HOME, { provider: 'copilot', home }, freshChild)).toBe(true)
+    // Replacing with a new child instance without binding still reports changed until bound.
+    expect(await tracker.changed(HOME, { provider: 'copilot', home }, { id: 'other' })).toBe(true)
+  })
+
+  it('does not overwrite a warm source child startup-config baseline during a conversation copy readLaunch', async () => {
+    const home = await makeDir('orca-copy-read-fp-')
+    const tracker = createSessionStartupConfigTracker()
+    const location = botLoc()
+    const record = asStub<AgentSessionRecord>({
+      sessionId: HOME,
+      provider: 'codex',
+      location,
+      launchDirectory: home,
+      accountHome: { variable: 'CODEX_HOME', path: home },
+      providerHandleChain: [],
+      createdAt: NOW,
+      updatedAt: NOW,
+      currentFence: 1
+    })
+    const sources = {
+      store: {
+        pinLaunchDirectory: async () => record,
+        selectWritableRecord: () => ({ kind: 'writable' as const, record }),
+        requireWritableRecord: () => record
+      },
+      resolveWorkspacePath: async () => home,
+      resolveBaseEnvironment: async () => ({}),
+      resolveAgentEnvironment: async () => ({}),
+      captureLaunchStartupConfig: async () => {
+        await tracker.capturePendingLaunch(HOME, 'codex', home)
+      },
+      prepareLaunch: async () => {},
+      logger: { warn: () => {} }
+    }
+    const part = async () => ({
+      launch: {},
+      env: {},
+      inheritedEnvToDelete: []
+    })
+    const identity = {
+      sessionId: HOME,
+      workspaceId: location.workspaceId,
+      hostId: location.executionHostId,
+      agent: 'codex' as const,
+      providerHandle: null
+    }
+
+    // Real child launch captures pre-spawn baseline and binds it to warmChild.
+    const resolveLaunch = composeStructuredLaunch(CODEX_STRUCTURED_AGENT, sources, part)
+    await resolveLaunch({ identity, spawnToken: 'spawn-1' })
+    const warmChild = { id: 'warm-child' }
+    await tracker.bindChildLaunch(HOME, warmChild, { provider: 'codex', home })
+    expect(await tracker.changed(HOME, { provider: 'codex', home }, warmChild)).toBe(false)
+
+    // Modify .codex/rules after warmChild launched.
+    await mkdir(join(home, '.codex', 'rules'), { recursive: true })
+    await writeFile(join(home, '.codex', 'rules', 'orca.rules'), 'prefix_rule(pattern=["orca"])\n')
+
+    // Conversation copy calls readLaunch -> composeStructuredLaunchRead: MUST NOT overwrite warmChild baseline.
+    const readLaunch = composeStructuredLaunchRead(CODEX_STRUCTURED_AGENT, sources, part)
+    await readLaunch(identity)
+
+    expect(await tracker.changed(HOME, { provider: 'codex', home }, warmChild)).toBe(true)
   })
 })

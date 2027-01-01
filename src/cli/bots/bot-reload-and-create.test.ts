@@ -178,25 +178,52 @@ describe('orca bot create --no-greeting & orca bot reload CLI', () => {
 
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     const makeClient = (capabilities: string[], status: 'reloaded' | 'deferred' | 'notRunning') =>
-      createStubClient(capabilities, () => ({
-        botId: 'bot-1',
-        bot: 'Reviewer',
-        status,
-        chats: [{ chatId: 'chat-1', home: true, status }]
-      })).client
+      createStubClient(capabilities, (_method, params) => {
+        const requestedChat =
+          typeof params === 'object' &&
+          params !== null &&
+          'chatId' in params &&
+          typeof params.chatId === 'string'
+            ? params.chatId
+            : 'chat-home'
+        return {
+          botId: 'bot-1',
+          bot: 'Reviewer',
+          status,
+          chats: [{ chatId: requestedChat, home: requestedChat === 'chat-home', status }]
+        }
+      })
 
     await expect(
       BOT_RELOAD_HANDLERS['bot reload']({
         flags: byPositional.flags,
-        client: makeClient([], 'reloaded'),
+        client: makeClient([], 'reloaded').client,
         cwd: '/tmp',
         json: false
       })
     ).rejects.toThrow(/reload/i)
 
+    const scoped = makeClient([BOTS_RELOAD_RUNTIME_CAPABILITY], 'reloaded')
+    await BOT_RELOAD_HANDLERS['bot reload']({
+      flags: byFlag.flags,
+      client: scoped.client,
+      cwd: '/tmp',
+      json: true
+    })
+    expect(scoped.calls).toEqual([
+      { method: 'bots.reload', params: { bot: 'reviewer', chatId: 'chat:abc' } }
+    ])
+    expect(JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))).toMatchObject({
+      ok: true,
+      result: {
+        status: 'reloaded',
+        chats: [{ chatId: 'chat:abc', home: false, status: 'reloaded' }]
+      }
+    })
+
     await BOT_RELOAD_HANDLERS['bot reload']({
       flags: byPositional.flags,
-      client: makeClient([BOTS_RELOAD_RUNTIME_CAPABILITY], 'reloaded'),
+      client: makeClient([BOTS_RELOAD_RUNTIME_CAPABILITY], 'reloaded').client,
       cwd: '/tmp',
       json: false
     })
@@ -204,7 +231,7 @@ describe('orca bot create --no-greeting & orca bot reload CLI', () => {
 
     await BOT_RELOAD_HANDLERS['bot reload']({
       flags: byPositional.flags,
-      client: makeClient([BOTS_RELOAD_RUNTIME_CAPABILITY], 'deferred'),
+      client: makeClient([BOTS_RELOAD_RUNTIME_CAPABILITY], 'deferred').client,
       cwd: '/tmp',
       json: false
     })
@@ -212,7 +239,7 @@ describe('orca bot create --no-greeting & orca bot reload CLI', () => {
 
     await BOT_RELOAD_HANDLERS['bot reload']({
       flags: byPositional.flags,
-      client: makeClient([BOTS_RELOAD_RUNTIME_CAPABILITY], 'notRunning'),
+      client: makeClient([BOTS_RELOAD_RUNTIME_CAPABILITY], 'notRunning').client,
       cwd: '/tmp',
       json: false
     })

@@ -15,12 +15,14 @@ import type { BotAgent } from '../../../../../../shared/bot-types'
 import { unknownBotAgentRefusal } from '#shared/bots/core/bot-agents'
 import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+  BOT_CREATE_OFFER_DESTINATION_NO_GREETING_FRAME_KIND,
   botCreateOfferBody,
   botCreateOfferRunText,
   botCreateOfferText,
   type BotCreateOfferRecord,
   type BotOfferDestination
 } from '../../../../../../shared/bots/create/bot-proposal'
+import { botOfferSourceKey } from '#shared/rpc-contract/bot-remote-offer-params'
 import { RuntimeHostDescriptorSchema } from '../../../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
 import { RuntimeEnvironmentStoreError } from '../../../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { RemoteRuntimeClientError } from '../../../../../../shared/remote-runtime/remote-runtime-client-error'
@@ -212,7 +214,13 @@ function remoteBotOfferBody(
     kind: 'status',
     text: botCreateOfferText(offer, botName),
     presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
-    providerFrame: { provider: 'orca', kind: BOT_CREATE_OFFER_DESTINATION_FRAME_KIND, payload }
+    providerFrame: {
+      provider: 'orca',
+      kind: offer.proposal.noGreeting
+        ? BOT_CREATE_OFFER_DESTINATION_NO_GREETING_FRAME_KIND
+        : BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+      payload
+    }
   }
 }
 
@@ -299,6 +307,15 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       },
       offeredAt
     )
+    if (!remote && appended && proposal.noGreeting) {
+      runtime.parts.host
+        .requireStore()
+        .parts.bots.saveBotOfferRow(
+          'botOfferOptions',
+          botOfferSourceKey({ botId: bot.id, offerId }),
+          { noGreeting: true }
+        )
+    }
     if (remote) {
       if (!appended) {
         throw new InvalidArgumentError('Your asking chat changed before the offer could be shown.')

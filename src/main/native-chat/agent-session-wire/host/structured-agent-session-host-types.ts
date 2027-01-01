@@ -357,9 +357,15 @@ export type StructuredAgentSessionHostDeps = {
     hostChanges?: (sessionId: string) => Promise<ReadonlyMap<string, 'removed' | 'changed'>>
   }
   /** Startup-only bot folder config (e.g. `.codex/rules/*.rules`, `AGENTS.override.md`, Copilot
-   *  hooks/skills) recorded when a child launches; changes retire an idle child before the next turn. */
+   *  hooks/skills) recorded on real child launches; changes or untrusted reattached baselines retire an idle child before the next turn. */
   launchStartupConfig?: {
-    changed: (sessionId: string) => Promise<boolean>
+    capturePendingLaunch?: (record: AgentSessionRecord, spawnToken?: string) => Promise<void>
+    bindChildLaunch?: (
+      sessionId: string,
+      child: StructuredAgentSessionProviderChild,
+      reattached: boolean
+    ) => Promise<void> | void
+    changed: (sessionId: string, child?: StructuredAgentSessionProviderChild) => Promise<boolean>
     forget?: (sessionId: string) => void
   }
   conversationNaming?: StructuredAgentSessionConversationNaming

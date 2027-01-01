@@ -307,6 +307,7 @@ export const storedBotStatusNotes = {
   handoffOffer: lazyZodSchema(() => legacyHandoffOffer.optional()),
   botCreateOffer: lazyZodSchema(() => storedBotCreateOffer.optional()),
   botCreateOfferWithAgent: lazyZodSchema(() => storedBotCreateOffer.optional()),
+  botCreateOfferWithNoGreeting: lazyZodSchema(() => storedBotCreateOffer.optional()),
   botImportPlan: lazyZodSchema(() => storedBotImportPlan.optional()),
   botImportDone: lazyZodSchema(() => storedBotImportDone.optional()),
   botRequest: lazyZodSchema(() => storedBotRequestCard.optional()),

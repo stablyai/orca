@@ -288,13 +288,6 @@ export function botStructuredSessionWiring(
     // Every launch of a bot's chat, Look around too: a copy left in its config would be readable by it.
     prepareSessionLaunch: async (record) => {
       await ownSkills.prepareSessionLaunch(record)
-      if (readOnlySession(record.sessionId) !== null) {
-        return
-      }
-      const bot = botOfRecord(record)
-      if (bot) {
-        await startupConfig.recordLaunch(record.sessionId, record.provider, botHomeFolder(bot))
-      }
     },
     ...createBotProviderSwitchWiring({
       ...deps,
@@ -335,7 +328,33 @@ export function botStructuredSessionWiring(
       }
     },
     launchStartupConfig: {
-      changed: (id) => {
+      capturePendingLaunch: async (record) => {
+        if (readOnlySession(record.sessionId) !== null) {
+          return
+        }
+        const bot = botOfRecord(record)
+        if (bot) {
+          await startupConfig.capturePendingLaunch(
+            record.sessionId,
+            record.provider,
+            botHomeFolder(bot)
+          )
+        }
+      },
+      bindChildLaunch: async (id, child, reattached) => {
+        if (reattached || readOnlySession(id) !== null) {
+          startupConfig.discardPendingLaunch(id)
+          return
+        }
+        const record = readAgentSessionRecordStore()?.getRecord(id)
+        const bot = record ? botOfRecord(record) : null
+        await startupConfig.bindChildLaunch(
+          id,
+          child,
+          bot && record ? { provider: record.provider, home: botHomeFolder(bot) } : undefined
+        )
+      },
+      changed: (id, child) => {
         if (readOnlySession(id) !== null) {
           return Promise.resolve(false)
         }
@@ -343,7 +362,8 @@ export function botStructuredSessionWiring(
         const bot = record ? botOfRecord(record) : null
         return startupConfig.changed(
           id,
-          bot && record ? { provider: record.provider, home: botHomeFolder(bot) } : undefined
+          bot && record ? { provider: record.provider, home: botHomeFolder(bot) } : undefined,
+          child
         )
       },
       forget: (id) => startupConfig.forget(id)
