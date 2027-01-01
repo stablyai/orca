@@ -11,12 +11,18 @@ export const createCommentCachePatchAction = (
   get: AppStoreGet
 ): Pick<GitHubSlice, 'patchCachedPRComments'> => ({
   patchCachedPRComments: (repoPath, prNumber, updater, options) => {
-    const repo = findRepoForGitHubOwner(
-      get(),
-      options?.repoId,
-      repoPath,
-      options?.repoOwnerExecutionHostId
-    )
+    let repo
+    try {
+      repo = findRepoForGitHubOwner(
+        get(),
+        options?.repoId,
+        repoPath,
+        options?.repoOwnerExecutionHostId
+      )
+    } catch {
+      // A saved edit still succeeded if its owning repository disappeared during the write.
+      return
+    }
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
     const cacheKey = sourceScopedRepoCacheKey({

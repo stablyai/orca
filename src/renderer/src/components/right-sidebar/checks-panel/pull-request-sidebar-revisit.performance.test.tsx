@@ -538,6 +538,19 @@ describe('pull request sidebar revisit panel policy', () => {
     expect([commentIds(obs), counts.prComments]).toEqual([[101], 2])
   })
 
+  it('accepts a saved edit after its repository is removed', async () => {
+    const { ghApi } = setupIpcHarness()
+    const obs = await mountWarm(seedOne('wt-removed'))
+    const pending = Promise.withResolvers<{ ok: true }>()
+    ghApi.updateIssueCommentBySlug.mockImplementationOnce(() => pending.promise)
+    const edit = startAct(() => editC(obs, 'saved'))
+    await tick()
+    renderProbe(null, obs)
+    useAppStore.setState({ repos: [] })
+    pending.resolve({ ok: true })
+    await expect(edit).resolves.toBe(true)
+  })
+
   it('orders edits to the same comment from two worktrees', async () => {
     const { ghApi } = setupIpcHarness()
     const [a, b] = seedPRs([
