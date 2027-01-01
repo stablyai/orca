@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { HERMES_CHILD_UPDATE_METHOD } from '../acp/acp-dialects/hermes-child-sessions'
 import { HERMES_ACP_DIALECT } from '../acp/acp-dialects/hermes-dialect'
 import { AcpHistoryJournalOverlay } from '../acp/history/acp-history-journal-overlay'
@@ -11,6 +11,7 @@ import { readHermesSubagents } from '../foreign-sqlite-readers/readers/hermes-su
 import { createProviderTimelineAssembler } from '../native-chat/agent-session-timeline/provider-timeline-assembler'
 import SyncDatabase from '../sqlite/sync-database'
 import { HermesChildRoster } from './hermes-child-roster'
+import { createHermesChildSessionObserver } from './hermes-child-session-observer'
 
 it('keeps a reused child tool ID after compaction without duplicating the copied call', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hermes-calls-'))
@@ -82,6 +83,112 @@ it('keeps a reused child tool ID after compaction without duplicating the copied
     ])
   } finally {
     timeline.dispose()
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('keeps one id per child when Hermes stores its _subagent_id after the first read', async () => {
+  vi.useFakeTimers()
+  const dir = mkdtempSync(join(tmpdir(), 'hermes-late-id-'))
+  const dbPath = join(dir, 'state.db')
+  const db = new SyncDatabase(dbPath)
+  const observers: ReturnType<typeof createHermesChildSessionObserver>[] = []
+  const attach = (reopening: boolean) => {
+    const translator = new AcpTimelineTranslator({ sessionId: 'root', dialect: HERMES_ACP_DIALECT })
+    translator.openPrompt('msg-1', 1000)
+    const observer = createHermesChildSessionObserver(
+      {
+        launch: { args: ['acp'], env: {} },
+        providerSessionId: 'root',
+        reopening,
+        isParentTurnOpen: () => true,
+        emit: (method, params) => {
+          translator.notification(method, params, 1001)
+        },
+        now: () => Date.now()
+      },
+      {
+        dbPath,
+        readSubagents: async (query) => parseHermesSubagentsReadResult(readHermesSubagents(query))!
+      }
+    )
+    observers.push(observer)
+    const ids = new Set<string>()
+    const poll = async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+      const evidence = translator.subagents.drainEvidence()
+      const live = evidence.flatMap((e) => (e.type === 'live' ? [e.child] : []))
+      const ended = evidence.flatMap((e) => (e.type === 'ended' ? [e] : []))
+      for (const { handle } of [...live, ...ended]) {
+        ids.add(handle.id)
+      }
+      return { live, ended, ids: [...ids].sort() }
+    }
+    return { translator, observer, poll }
+  }
+  try {
+    db.exec(`
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT,
+        model_config TEXT, started_at REAL, ended_at REAL);
+      CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT,
+        tool_calls TEXT, tool_call_id TEXT, timestamp REAL, active INTEGER DEFAULT 1);
+      CREATE TABLE resumable_subagents (subagent_id TEXT, state TEXT, record_json TEXT);
+      INSERT INTO sessions VALUES ('root', 'acp', NULL, NULL, 1000, NULL),
+        ('child', 'subagent', 'root', '{"_delegate_from":"root"}', 1001, NULL),
+        ('nested', 'subagent', 'child', '{"_delegate_from":"child"}', 1002, NULL);
+    `)
+    const say = db.prepare(`INSERT INTO messages (session_id, role, content, timestamp)
+      VALUES ('child', 'assistant', ?, 1003)`)
+    say.run('Reading the schema.')
+    const first = attach(false)
+    first.observer.observeUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call',
+      title: 'delegate_task',
+      status: 'in_progress'
+    })
+    expect(await first.poll()).toMatchObject({ ids: ['child', 'nested'], ended: [] })
+
+    db.exec(`
+      UPDATE sessions SET model_config = json_set(model_config, '$._subagent_id', 'sa-' || id)
+        WHERE source = 'subagent';
+      INSERT INTO resumable_subagents VALUES ('sa-child', 'running', '{"goal":"Inspect migrations"}');
+    `)
+    say.run('Checking the migrations.')
+    const late = await first.poll()
+    expect(late).toMatchObject({ ids: ['child', 'nested'], ended: [] })
+    expect(late.live.at(-1)).toMatchObject({ description: 'Inspect migrations' })
+    first.observer.dispose()
+
+    const second = attach(true)
+    // An agent kept from an older Orca build carries its child under the _subagent_id.
+    second.translator.subagents.translate(
+      [{ id: 'sa-child', state: 'working' }],
+      { thread: 'root' },
+      1001
+    )
+    expect(await second.poll()).toMatchObject({
+      ids: ['child', 'nested', 'sa-child', 'sa-nested'],
+      ended: [
+        { handle: { id: 'sa-child' }, outcome: 'unknown' },
+        { handle: { id: 'sa-nested' }, outcome: 'unknown' }
+      ]
+    })
+    expect(second.translator.subagents.openIds).toEqual(['child', 'nested'])
+    say.run('All migrations are safe.')
+    db.exec(`
+      UPDATE sessions SET ended_at = 1004 WHERE id = 'child';
+      UPDATE resumable_subagents SET state = 'completed';
+    `)
+    expect((await second.poll()).ended).toMatchObject([
+      { handle: { id: 'child' }, outcome: 'succeeded', lastMessage: 'All migrations are safe.' }
+    ])
+  } finally {
+    for (const observer of observers) {
+      observer.dispose()
+    }
+    vi.useRealTimers()
     db.close()
     rmSync(dir, { recursive: true, force: true })
   }

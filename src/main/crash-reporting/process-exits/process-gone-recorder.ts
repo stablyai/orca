@@ -22,7 +22,7 @@ import {
 } from './process-gone-sibling-attribution'
 import {
   childProcessNames,
-  isWindowsRendererKill,
+  isWindowsAbruptExitCandidate,
   MAIN_PROCESS_SURVIVAL_MS,
   shouldRecordProcessGoneCrash,
   type ExpectedTeardownScope,
@@ -238,7 +238,11 @@ export function recordProcessGoneCrash(
   )
   drainActiveSinkAsync()
 
-  if (span.spanId && isWindowsRendererKill(process.platform, event) && !isSystemSessionEnding()) {
+  if (
+    span.spanId &&
+    isWindowsAbruptExitCandidate(process.platform, event) &&
+    !isSystemSessionEnding()
+  ) {
     crashDetails.processGoneSpanId = span.spanId
   }
   const crashedAtMs = Date.now()

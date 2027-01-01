@@ -165,6 +165,7 @@ export function buildAgentStatusLiveEntry(
     ...(payload.turnFaultId !== undefined && { turnFaultId: payload.turnFaultId }),
     ...turnEnd,
     agentType: identity.agentType,
+    ...(payload.harness ? { harness: payload.harness } : {}),
     ...resolveLiveEntryModel(existing, identity.agentType, payload),
     paneKey,
     terminalHandle: statusTerminalHandle,

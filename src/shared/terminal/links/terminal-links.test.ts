@@ -480,8 +480,17 @@ describe('terminal path helpers', () => {
     '\\\\attacker.example\\share\\file.txt',
     '//attacker.example/share/file.txt',
     '\\\\?\\UNC\\attacker.example\\share\\file.txt',
+    '\\\\?\\UNC\\\\attacker.example\\share\\file.txt',
+    '\\\\?\\GLOBALROOT\\Device\\Mup\\attacker.example\\share\\file.txt',
+    '\\\\?\\GLOBALROOT\\Device\\LanmanRedirector\\;Z:0\\attacker.example\\share\\file.txt',
+    '\\\\.\\pipe\\foo',
     'file://attacker.example/share/file.txt',
-    'file:////attacker.example/share/file.txt'
+    'file:////attacker.example/share/file.txt',
+    'file:///%5C%5Cattacker.example%5Cshare%5Cfile.txt',
+    'file:////?/GLOBALROOT/Device/Mup/attacker.example/share/file.txt',
+    'file:////%3F/GLOBALROOT/Device/Mup/attacker.example/share/file.txt',
+    'file:///%5C%5C%3F%5CGLOBALROOT%5CDevice%5CMup%5Cattacker.example%5Cshare%5Cfile.txt',
+    'file:////./pipe/foo'
   ])('rejects external UNC OSC hyperlink %s when not matching allowedUncHost', (target) => {
     expect(
       classifyTerminalOscLinkTarget(target, {
