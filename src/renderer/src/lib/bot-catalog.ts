@@ -11,7 +11,11 @@ import {
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
-import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import {
+  BOT_DELETE_REPLY_TIMEOUT_MS,
+  type BotDeleted,
+  type BotDeletePlan
+} from '#shared/bots/deletion/bot-delete-plan'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -441,7 +445,12 @@ export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
 ): Promise<BotDeleted> => {
-  const deleted = await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+  const deleted = await callBotRpc(
+    bot,
+    'bots.delete',
+    { ...params, botId: bot.id },
+    { responseTimeoutMs: BOT_DELETE_REPLY_TIMEOUT_MS }
+  )
   await refreshBotHost(bot.hostId)
   return deleted
 }

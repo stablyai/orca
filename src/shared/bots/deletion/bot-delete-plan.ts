@@ -17,6 +17,9 @@ export const BotDeletePlanSchema = lazyZodSchema(() =>
 )
 export type BotDeletePlan = z.infer<typeof BotDeletePlanSchema>
 
+/** Finding the agents' copies can read tens of thousands of files, and the host goes on when nobody waits. */
+export const BOT_DELETE_REPLY_TIMEOUT_MS = 10 * 60_000
+
 /** `changed`: not what was confirmed any more, so nothing was deleted and the person is asked again. */
 export type BotDeleted = {
   deleted: boolean

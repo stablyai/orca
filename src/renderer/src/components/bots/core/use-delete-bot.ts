@@ -37,7 +37,12 @@ export async function deleteConfirmedBot({
 }: BotToDelete): Promise<BotDeleted & { unclear?: boolean }> {
   let answer: BotDeleted = { deleted: false }
   const remove = async () => {
-    answer = await deleteBot(bot, plan ? { confirmed: plan } : {})
+    const pending = toast.loading(
+      `${bot.name}: ${translate('bots.automations.deleting', 'Deleting…')}`
+    )
+    answer = await deleteBot(bot, plan ? { confirmed: plan } : {}).finally(() =>
+      toast.dismiss(pending)
+    )
     if (answer.copiesLeft?.length) {
       toast.info(`${bot.name}: ${copiesLeftText(translate, answer.copiesLeft, botAgentNames)}`)
     }
