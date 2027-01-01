@@ -226,7 +226,7 @@ export class AdvertisedUrlWatcher {
           return undefined
         }
       } else if (
-        // Linux names no terminal, so only the PID that the URL was shown for can end it.
+        // Without a known terminal, only the PID that the URL was shown for can end it.
         entry.pendingReprintAt === undefined
           ? entry.validatedListenerPid !== undefined &&
             entry.validatedListenerPid !== currentListenerPid
