@@ -6,7 +6,7 @@ import {
   journal,
   operation,
   moveReceipt
-} from './journal-fork-test-helpers'
+} from './journal-fork-test-harness'
 import { isMoveCatchUpRow } from '#shared/agent-session/lifecycle/agent-session-moved-to'
 import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { packChat, readChatChunk, stageChatChunk } from './chat-move-file'
@@ -755,7 +755,6 @@ it.each([false, true])(
           kind: 'turn',
           turnId: 'tip',
           state: 'interrupted',
-          outcome: 'cancellation',
           userItemId: 'orca:ask'
         },
         at
