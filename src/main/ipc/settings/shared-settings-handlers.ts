@@ -1,5 +1,10 @@
 import { AGENT_HOOK_NOTICE_CHANNEL } from '#shared/agent-hook-listener/configuration/agent-hook-notice'
-import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import {
+  applyGitHubCachePatch,
+  gitHubCacheConflicts,
+  type GitHubCacheReceipt,
+  type GitHubCacheWrite
+} from '#shared/github/cache/github-cache-patch'
 import {
   isPerfNoticeOff,
   PERF_NOTICE_IDS,
@@ -118,9 +123,27 @@ export function registerSharedSettingsHandlers(
     }
   )
 
-  registrar.handle('cache:getGitHub', () => store.getGitHubCache())
-  registrar.handle('cache:setGitHub', (_event, args: { cache: PersistedState['githubCache'] }) => {
-    store.setGitHubCache(keepMainRecordedPREntries(store, args.cache, store.getGitHubCache()))
+  // Each window serializes writes. A retry after a lost reply must not undo a peer's deletion.
+  const lastCacheWrite = new WeakMap<Electron.WebContents, GitHubCacheReceipt>()
+  registrar.handle('cache:getGitHub', () => ({ ...store.getGitHubCache(), supportsPatches: true }))
+  registrar.handle('cache:setGitHub', (event, args: GitHubCacheWrite) => {
+    const sender = event?.sender
+    const writeId = 'patch' in args ? args.writeId : undefined
+    const last = sender && lastCacheWrite.get(sender)
+    if (writeId && last?.writeId === writeId) {
+      return last.conflicts
+    }
+    const current = store.getGitHubCache()
+    const next = 'patch' in args ? applyGitHubCachePatch(current, args.patch) : args.cache
+    const merged = next === current ? current : keepMainRecordedPREntries(store, next, current)
+    if (merged !== current) {
+      store.setGitHubCache(merged)
+    }
+    const conflicts = 'patch' in args ? gitHubCacheConflicts(merged, args.patch) : undefined
+    if (sender && writeId) {
+      lastCacheWrite.set(sender, { writeId, conflicts })
+    }
+    return conflicts
   })
 
   return { pendingRailSaves, readSettledSettings }

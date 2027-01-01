@@ -1,5 +1,9 @@
 import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
-import type { IssueInfo, PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type {
+  GitHubCache,
+  GitHubCacheConflicts,
+  GitHubCacheWrite
+} from '#shared/github/cache/github-cache-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
@@ -90,15 +94,7 @@ export type WorkspaceSessionApi = {
     readTerminalScrollback: (args: { ref: string }) => Promise<string | null>
   }
   cache: {
-    getGitHub: () => Promise<{
-      pr: Record<string, { data: PRInfo | null; fetchedAt: number }>
-      issue: Record<string, { data: IssueInfo | null; fetchedAt: number }>
-    }>
-    setGitHub: (args: {
-      cache: {
-        pr: Record<string, { data: PRInfo | null; fetchedAt: number }>
-        issue: Record<string, { data: IssueInfo | null; fetchedAt: number }>
-      }
-    }) => Promise<void>
+    getGitHub: () => Promise<GitHubCache & { supportsPatches?: true }>
+    setGitHub: (args: GitHubCacheWrite) => Promise<GitHubCacheConflicts | void>
   }
 }

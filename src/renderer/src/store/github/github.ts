@@ -10,7 +10,6 @@ import {
 } from './refresh/pr-refresh-state'
 import { getPRRefreshOwnerRuntimeEnvironmentId } from './repositories/repository-routing'
 import { isWslHostOffForForge } from './repositories/wsl-host-off-forge'
-import { evictStaleEntries } from './cache/cache-policy'
 import { deletePRRefreshStartedEntry } from './pull-requests/pr-result-cache'
 import { persistGitHubCacheChanges } from './cache/cache-persistence'
 import { createProjectRowContentAction } from './projects/project-row-content'
@@ -119,21 +118,5 @@ export const createGitHubSlice: StateCreator<AppState, [], [], GitHubSlice> = (
   ...createRefreshSweepActions(set, get),
   ...createWorkItemMutationActions(set, get),
 
-  initGitHubCache: async () => {
-    let persisted: Awaited<ReturnType<typeof window.api.cache.getGitHub>> | null = null
-    try {
-      persisted = await window.api.cache.getGitHub()
-    } catch (err) {
-      console.error('Failed to load GitHub cache from disk:', err)
-    }
-    // Why after the read: an earlier write would replace main's copy with a partial cache.
-    // Before hydrating, so main also drops entries hydration evicts.
-    persistGitHubCacheChanges(store)
-    if (persisted) {
-      set({
-        prCache: evictStaleEntries(persisted.pr || {}),
-        issueCache: evictStaleEntries(persisted.issue || {})
-      })
-    }
-  }
+  initGitHubCache: () => persistGitHubCacheChanges(store)
 })

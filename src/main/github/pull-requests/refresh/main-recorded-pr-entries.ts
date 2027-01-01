@@ -50,7 +50,9 @@ export function keepMainRecordedPREntries(
       recorded.delete(key)
       continue
     }
-    pr = withBoundedCacheEntry(pr, key, ours)
+    if (theirs !== ours) {
+      pr = withBoundedCacheEntry(pr, key, ours)
+    }
   }
   return pr === incoming.pr ? incoming : { ...incoming, pr }
 }

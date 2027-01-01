@@ -17,7 +17,7 @@ import type { DiffComment } from '../file-review/diff-comment-types'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { GlobalSettings } from '../settings/global-settings-types'
-import type { IssueInfo, PRInfo } from '../github/pull-requests/pull-request-types'
+import type { GitHubCache } from '../github/cache/github-cache-patch'
 import type { OnboardingState } from '../onboarding/onboarding-state-types'
 import type { PersistedUIState } from './persisted-ui-state-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
@@ -93,10 +93,7 @@ export type PersistedState = {
   crossStoreLineageByChildKey?: Record<string, unknown>
   settings: GlobalSettings
   ui: PersistedUIState
-  githubCache: {
-    pr: Record<string, { data: PRInfo | null; fetchedAt: number }>
-    issue: Record<string, { data: IssueInfo | null; fetchedAt: number }>
-  }
+  githubCache: GitHubCache
   /** Legacy single-blob session, kept as the canonical 'local' host partition so an app downgrade still reads its workspace. */
   workspaceSession: WorkspaceSessionState
   /** Per-execution-host session partitions for non-'local' hosts (ssh:/runtime:); 'local' stays in workspaceSession so pre-partition builds keep working. */
