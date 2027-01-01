@@ -83,7 +83,14 @@ export async function completeWorktreeCreation(args: {
   // Why: note persistence is cosmetic and should not delay the visible workspace handoff.
   if (request.note) {
     try {
-      await useAppStore.getState().updateWorktreeMeta(args.worktreeId, { comment: request.note })
+      const executionHostId = request.workspaceRunContext?.hostId ?? request.executionHostId
+      await useAppStore
+        .getState()
+        .updateWorktreeMeta(
+          args.worktreeId,
+          { comment: request.note },
+          executionHostId ? { executionHostId } : undefined
+        )
     } catch {
       console.error('Failed to update worktree meta after creation')
     }
