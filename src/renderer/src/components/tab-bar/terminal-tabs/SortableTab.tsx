@@ -1,3 +1,4 @@
+import { BotChatTabShareMark } from '@/components/bots/chat-tree/BotChatShareMark'
 import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -293,6 +294,13 @@ export default function SortableTab({
           {titleNode}
         </span>
       )}
+      {nativeChat ? (
+        <BotChatTabShareMark
+          workspaceId={tab.worktreeId}
+          hostId={executionHostId}
+          sessionId={nativeChat.sessionId}
+        />
+      ) : null}
       {tab.color && !isEditing && (
         <span
           data-tab-color-dot=""

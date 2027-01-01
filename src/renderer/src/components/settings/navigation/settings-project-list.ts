@@ -55,9 +55,7 @@ export function getSettingsEntryHostSelection(
 export type SettingsProjectRemovalScope = 'project' | 'checkout'
 
 /** Prefer local, then lowest repo ID, to keep navigation and pane identity stable until that repo is removed. */
-export function getSettingsProjectRepresentativeRepoId(
-  setups: readonly ProjectHostSetup[]
-): string {
+function getSettingsProjectRepresentativeRepoId(setups: readonly ProjectHostSetup[]): string {
   const localSetup = setups.find(
     (setup) => setup.hostId === LOCAL_EXECUTION_HOST_ID && setup.repoId.trim().length > 0
   )
@@ -122,7 +120,7 @@ export function getSettingsSetupCheckoutKey(setup: ProjectHostSetup): string {
 }
 
 /** Validate saved host selection against live setups; fall back to Settings host, local, ready, then first. */
-export function resolveEffectiveProjectHost(
+function resolveEffectiveProjectHost(
   setups: readonly ProjectHostSetup[],
   selectedHostId: ExecutionHostId | undefined,
   fallbackHostId?: ExecutionHostId
