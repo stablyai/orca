@@ -140,7 +140,9 @@ export function BotHoverDetails({
                 ) : (
                   <StatusIndicator status={liveStatus} showTooltip={false} aria-hidden />
                 )}
-                <span className={ownerLeft ? 'min-w-0' : 'min-w-0 truncate'}>{state}</span>
+                <span className={ownerLeft ? 'min-w-0 break-words' : 'min-w-0 truncate'}>
+                  {state}
+                </span>
               </div>
             </TooltipTrigger>
             <TooltipContent side="top" className="max-w-80 break-words">
