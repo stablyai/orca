@@ -35,7 +35,7 @@ const ArrivingBot = lazyZodSchema(() =>
 type Home = NonNullable<BotArrivalState['home']>
 
 function assertFree(store: BotStore, botId: string, name: string): void {
-  if (store.parts.bots.holdsBotId(botId)) {
+  if (store.parts.bots.hasBotId(botId)) {
     throw new Error('bot_move_bot_exists')
   }
   assertBotNameFree(store.getBotsIncludingPending(), name, null)
@@ -136,8 +136,8 @@ export function botArrivals(
     const { id: folderWorkspaceId } = made ?? (await createFolderWorkspace(create))
     store.saveBot({ ...bot, folderWorkspaceId })
     store.parts.bots.saveBotOfferRow('botArrival', move.moveId, { move, state })
-    await persistBotStore(store)
     notifyBotsWritten(true)
+    await persistBotStore(store)
   }
 
   /** What a decided move still has to do; what fails here is done at the next ask or start. */
@@ -192,7 +192,7 @@ export function botArrivals(
         if (!home) {
           const { firstRun: _, ...bot } = newBotRecord(ArrivingBot.parse(settings), Date.now())
           assertFree(store, move.botId, bot.name)
-          if (store.parts.bots.botArrivals().some((other) => other.move.botId === move.botId)) {
+          if (store.parts.bots.getBotArrivals().some((other) => other.move.botId === move.botId)) {
             throw new Error('bot_move_bot_exists')
           }
           home = { id: randomUUID(), bot: { ...bot, id: move.botId } }
@@ -208,11 +208,11 @@ export function botArrivals(
     decision: (move: BotMoveIdentity) => queue(async (store) => answerOf(read(store, move).row)),
     /** At start: a decided move that a stop cut. */
     resume: async () => {
-      if (!requireBotStore(deps().getStore()).parts.bots.botArrivals().length) {
+      if (!requireBotStore(deps().getStore()).parts.bots.getBotArrivals().length) {
         return
       }
       await queue(async (store) => {
-        for (const row of store.parts.bots.botArrivals()) {
+        for (const row of store.parts.bots.getBotArrivals()) {
           await settle(store, row)
         }
       })
