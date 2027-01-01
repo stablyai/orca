@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -244,6 +244,17 @@ describe('existing-mode persistent git index.lock guard (#18690)', () => {
       'dispatched'
     )
     expect(launch).toHaveBeenCalledTimes(3)
+  })
+
+  it('dispatches past a lock a killed Git left behind', async () => {
+    const { store, auto, service } = await mainRepoAutomation()
+    const mainLock = join(repoPath, '.git', 'index.lock')
+    writeFileSync(mainLock, '')
+    const anHourAgo = new Date(Date.now() - 60 * 60_000)
+    utimesSync(mainLock, anHourAgo, anHourAgo)
+    const settled = await waitForSettledRun(store, await service.runNow(auto.id))
+    expect(settled?.status).toBe('dispatched')
+    expect(existsSync(mainLock)).toBe(true)
   })
 
   it('refuses the changed automation instead of recording gitIndexLocked when the automation changes during the lock wait', async () => {

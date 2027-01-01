@@ -15,6 +15,7 @@ import {
   callRuntimeEnvironment,
   subscribeRuntimeEnvironment
 } from '../runtime/environments/requests/runtime-environment-transport-routing'
+import { teammateViewCall } from '../runtime/environments/teammate-view/teammate-view-channel'
 import { runtimeEnvironmentRevisionFailure } from '../runtime/environments/requests/runtime-environment-revision-guard'
 
 const rangeMethods = new Set([
@@ -44,6 +45,10 @@ export async function invokeServerCall(
       throw new Error(runtimeEnvironmentManualDisconnectReason(selector))
     }
     const { method, params, timeoutMs, options } = request
+    const view = teammateViewCall({ selector, method, params }, request.fromWindow === true)
+    if (view) {
+      return { response: await view, incarnation }
+    }
     const revision = request.revision ?? (await readRegisteredPairingRevision(selector))
     signal.throwIfAborted()
     const call = [root, selector, method, params, timeoutMs] as const

@@ -129,7 +129,7 @@ export function useBotSlackSetup(
 
   const setUp = useCallback(
     // `mount` is the one the action began in.
-    // `only`: this bot's own approval, today's way. `unasked`: nobody pressed, so no page opens.
+    // `only`: this bot's own approval in Slack, not one through Orca. `unasked`: nobody pressed, so no page opens.
     async (
       teamId: string,
       mount: SetupMount | null,

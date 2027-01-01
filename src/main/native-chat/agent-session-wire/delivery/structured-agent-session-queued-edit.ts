@@ -17,6 +17,7 @@ import { agentSessionAttachmentExpiredRefusal } from '../operations/structured-a
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { MutationPlan } from '../operations/structured-agent-session-mutation-plans'
+import { noteRewordedDelivery } from './reworded-deliveries'
 import { mutateQueued } from './structured-agent-session-queued-mutations'
 import { queuedMessagesPublishedBytesRefusal } from './structured-agent-session-queued-published-bytes'
 // Save compares body fingerprints without changing card identity/order; edit leases block automatic delivery.
@@ -63,7 +64,12 @@ export function updateQueuedStructuredAgentMessage(
         return { ok: false, refusal }
       }
       try {
-        return { ok: true, value: await queued.update(update) }
+        const value = await queued.update(update)
+        // Still in this chat's queue, so before the message can start a turn.
+        if (value.status === 'updated') {
+          noteRewordedDelivery(ctx.sessionId, decision.previous)
+        }
+        return { ok: true, value }
       } catch (error) {
         if (isAgentSessionAttachmentExpiredError(error)) {
           return agentSessionAttachmentExpiredRefusal(error)
