@@ -82,6 +82,23 @@ describe('redactPostText', () => {
     expect(redactPostText('src/hooks/wh_handler/index.ts')).toBe('src/hooks/wh_handler/index.ts')
   })
 
+  it('keeps Chinese, Japanese or Korean text right after a webhook address, but no part of its key', () => {
+    const key = `orcawh_${'madeup'.repeat(8).slice(0, 43)}`
+    const url = `https://hooks.example.com/hooks/wh_a1B2c3D4e5F6g7H8/${key}`
+    for (const after of ['，填进GitHub仓库设置。', 'です。古い方は削除。', '을 지우세요']) {
+      expect(redactPostText(`${url}${after}`)).toBe(`[orca webhook URL]${after}`)
+    }
+    expect(redactPostText(`${url}和${url}。`)).toBe('[orca webhook URL]和[orca webhook URL]。')
+
+    const broken = [url.replace(/.{9}$/, '…$&'), url.replace(/.{9}$/, '，$&')]
+    const queries = ['？key=madeup', '?名字=madeup', '？名字=madeup'].map(
+      (query) => `${url}${query}`
+    )
+    for (const written of [...broken, ...queries]) {
+      expect(redactPostText(`${written}。`)).toBe('[orca webhook URL]。')
+    }
+  })
+
   it('takes out a private key that was cut off before its end', () => {
     const begin = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ')
     const cut = `Key:\n${begin}\n${'MIIEfake'.repeat(8)}\n${'FAKEbody'.repeat(5)}\n\nInternationalization is next.`
