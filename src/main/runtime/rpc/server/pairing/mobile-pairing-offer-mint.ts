@@ -143,6 +143,21 @@ function isStillUnscannedOffer(
   )
 }
 
+/** Takes back an offer whose Relay part failed late. A phone that has signed in meanwhile keeps its Relay access. */
+function withdrawRelayOffer(
+  host: AutomaticMobilePairingHost,
+  deviceId: string,
+  binding: RelayDeviceBinding,
+  reusedPending: boolean
+): void {
+  if ((host.getDeviceRegistry()?.getDevice(deviceId)?.lastSeenAt ?? 0) === 0) {
+    host.queueOrRetainRelayDeviceRevoke(deviceId, binding)
+  }
+  if (!reusedPending) {
+    host.discardPendingDevice(deviceId)
+  }
+}
+
 export async function mintAutomaticMobilePairingOffer(
   host: AutomaticMobilePairingHost,
   args: AutomaticMobilePairingArgs,
@@ -248,12 +263,7 @@ export async function mintAutomaticMobilePairingOffer(
     console.warn('[runtime] Failed to persist Relay pairing binding:', error)
   }
   if (!bound) {
-    if ((host.getDeviceRegistry()?.getDevice(candidateDeviceId)?.lastSeenAt ?? 0) === 0) {
-      host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
-    }
-    if (!reusingPending) {
-      host.discardPendingDevice(candidateDeviceId)
-    }
+    withdrawRelayOffer(host, candidateDeviceId, relayPairing.binding, reusingPending)
     return relayMintFailed({
       code: 'relay_binding_failed',
       stage: 'binding_failed',
@@ -263,12 +273,7 @@ export async function mintAutomaticMobilePairingOffer(
   const deviceToken = host.getDeviceRegistry()?.getSessionToken(candidateDeviceId)
   const publicKeyB64 = host.getE2EEPublicKey()
   if (!deviceToken || !publicKeyB64) {
-    if ((host.getDeviceRegistry()?.getDevice(candidateDeviceId)?.lastSeenAt ?? 0) === 0) {
-      host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
-    }
-    if (!reusingPending) {
-      host.discardPendingDevice(candidateDeviceId)
-    }
+    withdrawRelayOffer(host, candidateDeviceId, relayPairing.binding, reusingPending)
     return relayMintFailed({
       code: 'e2ee_key_unavailable',
       stage: 'e2ee_missing',
