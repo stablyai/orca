@@ -1,7 +1,8 @@
 // A moving bot's items as rows: read on the old computer, written in one transaction on the new one. Uids
-// stay. Numbers and event ids are counted per computer: an item keeps its number where it is above all here,
-// or else gets another, and every event id goes up by one fixed amount. What people and agents wrote stays as
-// it is: item_old_numbers says what its numbers named (BotItemsTables.byNumber).
+// stay. Numbers and event ids are counted per computer: an item has the number it had here before, else
+// keeps its own where that is above all here, else gets the next. Every event id goes up by one fixed
+// amount. What people and agents wrote stays as it is: item_old_numbers says what its numbers named
+// (BotItemsTables.byNumber).
 import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type SyncDatabase from '../../sqlite/sync-database'
@@ -51,6 +52,13 @@ export function readMovingItems(db: SyncDatabase, botId: string, homes: string[]
     const ref = row.kind === 'file' ? paths.find(Boolean) : null
     return ref ? { ...row, ref } : row
   }
+  const numbered = db
+    .prepare(
+      `SELECT number, uid, owner_bot_id = ? AS own FROM items WHERE owner_bot_id = ? OR uid IN
+         (SELECT item_uid FROM item_events
+          WHERE kind = 'reassigned' AND json_extract(data, '$.from.botId') = ?)`
+    )
+    .all(botId, botId, botId)
   return {
     version: Number(db.pragma('user_version', { simple: true })),
     rows: {
@@ -61,16 +69,12 @@ export function readMovingItems(db: SyncDatabase, botId: string, homes: string[]
       item_slack_intents: read('item_slack_intents')
     },
     oldNumbers: [
-      // Also of those it made and gave away, which stay here.
-      ...db
-        .prepare(
-          `SELECT number, uid FROM items WHERE owner_bot_id = ? OR uid IN
-             (SELECT item_uid FROM item_events WHERE kind = 'made' AND json_extract(actor, '$.botId') = ?)`
-        )
-        .all(botId, botId),
+      // First what a number means for it now (byNumber), then what it gave away, which stays here.
+      ...numbered.filter(({ own }) => own),
       ...(hasTable(db, 'item_old_numbers')
         ? db.prepare('SELECT number, uid FROM item_old_numbers WHERE bot_id = ?').all(botId)
-        : [])
+        : []),
+      ...numbered
     ].map(({ number, uid }) => ({ number: Number(number), uid: String(uid) }))
   }
 }
@@ -120,7 +124,7 @@ export function writeMovedItems(
   const left = db.prepare('SELECT uid FROM items WHERE owner_bot_id = ?').all(botId)
   const uids = JSON.stringify([...rows.items, ...left].map(({ uid }) => uid))
   const among = 'IN (SELECT value FROM json_each(?))'
-  // One that was here before has its number from then, if its own is taken.
+  // One that was here before has its number from then, which others here know it by.
   const before = db.prepare(`SELECT uid, number FROM items WHERE uid ${among}`).all(uids)
   const known = new Map(before.map(({ uid, number }) => [uid, Number(number)]))
   const top = newest()
@@ -130,7 +134,7 @@ export function writeMovedItems(
       .toSorted((a, b) => Number(a.number) - Number(b.number))
       .map(({ uid, number }) => [
         String(number),
-        Number(number) > top ? Number(number) : (known.get(uid!) ?? ++next)
+        known.get(uid!) ?? (Number(number) > top ? Number(number) : ++next)
       ])
   )
   const derived = hasKeptWaitingAsks(db) ? ['item_waiting_asks'] : []
@@ -150,8 +154,8 @@ export function writeMovedItems(
     if (IDS.includes(key)) {
       return Object.hasOwn(ids, text) ? ids[text]! : text
     }
-    // A comment's words and its pictures.
-    if (files && (key === 'text' || key === 'path')) {
+    // A comment's words and its pictures, and what a question says around itself.
+    if (files && ['text', 'path', 'context'].includes(key)) {
       return moveText(text, files, uploads.to, key === 'path')
     }
     const event = key === 'answers' ? parseBotItemEventId(text) : null

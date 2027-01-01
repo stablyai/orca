@@ -370,6 +370,10 @@ it('puts a changed upload beside the one here and refuses one that escapes its f
   const ofBot = await receiveAssets(state, 'target', move, { ...file, id }, 'move-1')
   expect(ofBot.paths.ids).toEqual(movedUploadIds('move-1', [id]))
   expect(await readFile(ofBot.files[0].path, 'utf8')).toBe('pixels')
+  // Changed here since: another of its chats shares it as it is, and holds it too.
+  await writeFile(ofBot.files[0].path, 'changed here')
+  const again = await receiveAssets(state, 'second', move, { ...file, id }, 'move-1')
+  expect(again.files).toEqual([{ ...ofBot.files[0], size: 12 }])
   await rm(dirname(ofBot.files[0].path), { recursive: true })
   await rm(dirname(arrived), { recursive: true })
   const bytes = await readFile(move)

@@ -275,22 +275,35 @@ describe('the items of a bot that moves', () => {
     const items = ['First', 'Given', 'Third', 'Given too'].map((title) =>
       add(store, scout('old-chat'), title)
     )
+    const toRobin = { kind: 'bot', botId: 'robin', name: 'Robin' } as const
     for (const given of [items[1]!, items[3]!]) {
-      store.reassign(given, { kind: 'bot', botId: 'robin', name: 'Robin' }, OWNER)
+      store.reassign(given, toRobin, OWNER)
     }
+    // One that Robin made, and that was Scout's for a while.
+    const lent = add(store, robin, 'Lent')
+    store.reassign(lent, { kind: 'bot', botId: 'scout', name: 'Scout' }, OWNER)
+    store.reassign(lent, toRobin, OWNER)
     const there = computer()
     add(there.store, robin, 'Here')
     add(there.store, robin, 'Here too')
     there.store.writeMovedItems(MOVE, sent(store), IDS)
+    add(there.store, robin, 'Fifth there')
     // 4 is the first one's number here, which comes before what 4 was there.
-    expect([1, 2, 3, 4].map((n) => there.store.byNumber(n, 'scout')?.uid)).toEqual([
+    expect([1, 2, 3, 4, 5].map((n) => there.store.byNumber(n, 'scout')?.uid)).toEqual([
       items[0],
       undefined,
       items[2],
-      items[0]
+      items[0],
+      undefined
     ])
     store.writeMovedItems({ moveId: 'move-2', botId: 'scout' }, sent(there.store), {})
     expect(items.map((uid) => store.get(uid)!.number)).toEqual([1, 2, 3, 4])
+    // 4 is still what Scout last called the first one, also on the next computer.
+    const last = computer()
+    last.store.writeMovedItems({ moveId: 'move-3', botId: 'scout' }, sent(store), {})
+    for (const on of [store, last.store]) {
+      expect(on.byNumber(4, 'scout')?.uid).toBe(items[0])
+    }
   })
 
   it('leave the file of a newer Orca as it is', () => {
@@ -311,6 +324,8 @@ describe('the items of a bot that moves', () => {
     const uid = add(store, scout('old-chat'), 'Look')
     const path = `${from.root}/${upload}/a b.png`
     store.ownerComment(uid, `"${path}"`, OWNER, [{ path, name: 'a b.png', bytes: 6 }], 2000)
+    const ask = { context: `Look at "${path}"`, questions: [{ prompt: 'Good?', options: [] }] }
+    store.set(uid, { status: 'needs_you', ask }, scout('old-chat'), 2500)
     expect(store.botCommentUploads('scout', from.root)).toEqual([upload])
     expect(store.botCommentUploads('robin', from.root)).toEqual([])
     const there = computer()
@@ -320,6 +335,8 @@ describe('the items of a bot that moves', () => {
     const here = `${to.root}\\${id}\\a b.png`
     const said = there.store.events(uid, 0, 50).find(({ kind }) => kind === 'commented')!
     expect(said.data).toMatchObject({ text: `"${here}"`, images: [{ path: here }] })
+    const asked = there.store.events(uid, 0, 50).find(({ data }) => data.ask)!
+    expect(asked.data.ask).toMatchObject({ context: `Look at "${here}"` })
     expect(there.store.movedItemIds('move-1')).toEqual({
       ids: IDS,
       numbers: { 1: 1 },

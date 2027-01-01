@@ -180,14 +180,16 @@ async function receive(
       const bytes = await readFileHandleBytes(input, offset, size)
       await writeContent(folder, path, bytes)
       check((await lstat(path)).isFile())
-      const same = (await readFile(path)).equals(bytes)
+      const here = await readFile(path)
+      // A bot's chats share their files, so what an agent changed since an earlier one came is this one's too.
+      const ours = here.equals(bytes) || (botMove !== undefined && uploadId !== undefined)
       // Names that differ only in case are one file on some computers; the first one stays.
       if (uploadId) {
         // Counts as new again, so the clean-up leaves it alone until the chat holds it.
         await utimes(folder, new Date(), new Date())
       }
-      if (same) {
-        files.push({ path, uploadId, size })
+      if (ours) {
+        files.push({ path, uploadId, size: here.length })
       }
     }
     return { rowBytes, paths: { root, windows, names, ids }, files }

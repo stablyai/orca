@@ -121,7 +121,7 @@ export async function statusNoteInstead(
   if (!acting.worker && (!sameBot || askerSessionId)) {
     const store = runtime.parts.bots.botItems.store()
     const named = mail.params.item
-      ? await resolveItem(store, mail.params.item, bot.id).catch(() => null)
+      ? await resolveItem(store, mail.params.item).catch(() => null)
       : null
     const asker = { id: target.id, name: target.name, sessionId: askerSessionId }
     await assertNoWaitingAsk(
@@ -183,7 +183,7 @@ async function statusItem(
       limit
     })
   if (named !== undefined) {
-    const item = await findItem(store, named, acting.bot.id)
+    const item = await findItem(store, named)
     if (!item) {
       throw new OrchestrationError(
         'not_found',
