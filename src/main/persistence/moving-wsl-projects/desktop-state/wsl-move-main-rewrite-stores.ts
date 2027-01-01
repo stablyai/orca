@@ -43,8 +43,8 @@ export function setWslMoveWindowFlush(flush?: () => Promise<void>): void {
   flushBeforeReload = flush
 }
 
-export function flushWslMoveWindows(): Promise<void> | undefined {
-  return flushBeforeReload?.()
+export function getWslMoveWindowFlush(): (() => Promise<void>) | undefined {
+  return flushBeforeReload
 }
 
 export type WslMoveMainRewriteProfile = Pick<
@@ -59,7 +59,7 @@ export type WslMoveMainRewriteProfile = Pick<
  */
 export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProfile): void {
   // Resolves once this pass's writes are on disk, not merely scheduled.
-  const flush = (): Promise<void> => flushWslMoveWindows() ?? flushWslMoveProfile(profile)
+  const flush = (): Promise<void> => flushBeforeReload?.() ?? flushWslMoveProfile(profile)
   registerWslMoveDesktopRewriteStore({
     id: 'ui-routing',
     side: 'main',

@@ -36,6 +36,7 @@ export function registerBackendWslMoves(
       noteWslMoveAutoMoveLive(cap)
     }
   })
+  const reloadableWindows = new WeakMap<object, ReturnType<typeof wslMoveReloadableWindow>>()
   const handlers = new Map<string, IpcHandleListener>()
   const browser = backendWslMoveBrowserCookies(userDataPath, callHost)
   const windowByKey = (key: string) =>
@@ -80,9 +81,12 @@ export function registerBackendWslMoves(
           : 'idle-unreadable'
       },
       reloadableWindow: (contents) => {
-        const win = wslMoveReloadableWindow(contents, registrar)
-        return {
-          ...win,
+        const existing = reloadableWindows.get(contents)
+        if (existing) {
+          return existing
+        }
+        const window = {
+          ...wslMoveReloadableWindow(contents, registrar),
           reload: () => {
             void callHost({ op: 'reloadForMove', senderId: contents.id })
               .then(() => {
@@ -93,6 +97,8 @@ export function registerBackendWslMoves(
               .catch((error) => console.warn('[wsl-move] Reload failed:', error))
           }
         }
+        reloadableWindows.set(contents, window)
+        return window
       }
     }
   }
