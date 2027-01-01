@@ -26414,6 +26414,8 @@
         "lostTexts": {
           "chatDrafts_one": "{{count}} unsent chat message will be deleted.",
           "chatDrafts_other": "{{count}} unsent chat messages will be deleted.",
+          "commitMessages_one": "{{count}} unsent commit message will be deleted.",
+          "commitMessages_other": "{{count}} unsent commit messages will be deleted.",
           "savedTerminals_one": "The saved text of {{count}} terminal will be deleted.",
           "savedTerminals_other": "The saved text of {{count}} terminals will be deleted.",
           "keptFiles_one": "Unsaved edits in {{count}} file, kept from a missing workspace, will be deleted: {{files}}",

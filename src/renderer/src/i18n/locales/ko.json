@@ -25060,6 +25060,7 @@
         },
         "lostTexts": {
           "chatDrafts_other": "보내지 않은 채팅 메시지 {{count}}개가 삭제됩니다.",
+          "commitMessages_other": "보내지 않은 커밋 메시지 {{count}}개가 삭제됩니다.",
           "savedTerminals_other": "터미널 {{count}}개에 저장된 텍스트가 삭제됩니다.",
           "keptFiles_other": "없어진 워크스페이스에서 보관되던 파일 {{count}}개의 저장하지 않은 편집 내용이 삭제됩니다: {{files}}"
         },
