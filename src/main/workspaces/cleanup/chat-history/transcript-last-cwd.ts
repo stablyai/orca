@@ -1,13 +1,10 @@
-import { open, readdir, stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { readLastTranscriptRecord } from '../../../native-chat/transcript-streaming/transcript-last-record'
 import { wslMappedDriveAnswers } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { isSafeCleanupPath } from './folder-presence'
 import { goneFolderKey, goneFolderOf } from './gone-folder-identity'
-
-const CHUNK_BYTES = 256 * 1024
-const MAX_SCAN_BYTES = 16 * 1024 * 1024
-const NEWLINE = 0x0a
 
 /** The record's own top-level cwd; tool arguments nested inside can carry other folders. */
 function topLevelCwd(line: Buffer): string | null {
@@ -23,43 +20,12 @@ function topLevelCwd(line: Buffer): string | null {
   }
 }
 
-/** The last cwd a JSONL transcript recorded, reading whole records back from its end. */
-export async function readLastRecordedCwd(
+/** The last cwd a JSONL transcript recorded. */
+export function readLastRecordedCwd(
   filePath: string,
   recordCwd: (line: Buffer) => string | null = topLevelCwd
 ): Promise<string | null> {
-  const handle = await open(filePath, 'r')
-  try {
-    const { size } = await handle.stat()
-    // Pieces of the record that straddles chunk boundaries, oldest first; joined once it is whole.
-    let pieces: Buffer[] = []
-    for (let end = size; end > 0 && size - end < MAX_SCAN_BYTES; end -= CHUNK_BYTES) {
-      const start = Math.max(0, end - CHUNK_BYTES)
-      const chunk = Buffer.alloc(end - start)
-      await handle.read(chunk, 0, chunk.length, start)
-      // Long API blobs carry no cwd, so keep reading back until a record with one appears.
-      let lineEnd = chunk.length
-      for (let index = chunk.length - 1; index >= 0; index -= 1) {
-        if (chunk[index] !== NEWLINE) {
-          continue
-        }
-        const head = chunk.subarray(index + 1, lineEnd)
-        const cwd = recordCwd(pieces.length > 0 ? Buffer.concat([head, ...pieces]) : head)
-        if (cwd !== null) {
-          return cwd
-        }
-        pieces = []
-        lineEnd = index
-      }
-      pieces.unshift(chunk.subarray(0, lineEnd))
-      if (start === 0) {
-        return recordCwd(Buffer.concat(pieces))
-      }
-    }
-    return null
-  } finally {
-    await handle.close()
-  }
+  return readLastTranscriptRecord(filePath, recordCwd)
 }
 
 export type IdleInGoneFolderVerdict = 'eligible' | 'idleGrace' | 'resumedElsewhere' | 'unreadable'
