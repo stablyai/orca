@@ -1,9 +1,9 @@
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { dropAgentResumeArgvFromCommand } from '../../../shared/agent-launch/startup/agent-resume-argv-drop'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { dropAgentResumeArgvFromCommand } from '#shared/agent-launch/startup/agent-resume-argv-drop'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import { readCodexPaneAccount } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { THREAD_LOCK_NAME } from '../../codex/history/shared-store/codex-thread-lock-probe-scripts'
 import type { RuntimePtyController } from '../../runtime/terminal/lifecycle/runtime-pty-controller-contract'

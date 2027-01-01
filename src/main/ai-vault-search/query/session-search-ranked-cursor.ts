@@ -1,7 +1,7 @@
 import { SessionSearchCursorError } from './session-search-page-cursor'
 import { SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
-import { AI_VAULT_SEARCH_NAMED_SESSIONS_MAX } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { AI_VAULT_SEARCH_NAMED_SESSIONS_MAX } from '#shared/ai-vault/search/ai-vault-search-title-match'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { isPositiveSafeInteger } from '#shared/validation/positive-safe-integer'
 import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 

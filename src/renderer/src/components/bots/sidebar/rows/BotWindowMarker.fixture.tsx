@@ -5,11 +5,11 @@ import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { useAppStore } from '@/store'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { Bot } from '#shared/bot-types'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
 import WorktreeJumpPalette from '../../../worktree-jump/WorktreeJumpPalette'
 import { BotRow } from './BotRow'
@@ -237,6 +237,33 @@ export const markerRowBeforeAfter = defineFixture({
             />
           </div>
         </div>
+      </div>
+    </ConfirmationDialogProvider>
+  )
+})
+
+export const markerRowPaused = defineFixture({
+  width: 300,
+  setup: () => {
+    stubDesktopOwnershipBridge()
+    setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
+    publishBotGroups([])
+    publishBots([layoutOwner], { threadReplies: false, webhooks: undefined })
+    installPoppedOutOwnership()
+  },
+  render: () => (
+    <ConfirmationDialogProvider>
+      <div className="flex w-[276px] flex-col gap-0.5 bg-worktree-sidebar py-1 pr-1.5 text-worktree-sidebar-foreground">
+        {[false, true].map((paused) => (
+          <BotRow
+            key={String(paused)}
+            bot={{ ...layoutOwner, paused }}
+            home={makeHome(layoutOwner)}
+            isActive={false}
+            windowMarkerKey={POPPED_OUT_WINDOW_KEY}
+            onOpen={() => {}}
+          />
+        ))}
       </div>
     </ConfirmationDialogProvider>
   )

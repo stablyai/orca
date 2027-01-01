@@ -106,7 +106,7 @@ export function normalizeNativeChatTaskList(
   }
 }
 
-export type NativeChatTaskChangeCopyKey =
+type NativeChatTaskChangeCopyKey =
   | 'added'
   | 'removed'
   | 'started'

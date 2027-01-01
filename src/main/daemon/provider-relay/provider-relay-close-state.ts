@@ -132,7 +132,7 @@ export class ProviderRelayCloseState {
   }
 }
 
-export type RelayCloseRemovalOutcome = {
+type RelayCloseRemovalOutcome = {
   closed: boolean
   result: ProviderProcessCloseResult | null
 }

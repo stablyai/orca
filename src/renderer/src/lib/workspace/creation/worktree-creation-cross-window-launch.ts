@@ -22,12 +22,9 @@ import {
 } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { useAppStore } from '@/store/index'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { OwnershipWorktreeCreationComposerDraft } from '../../../../../shared/window-ownership/window-ownership-contracts'
-import type { WorktreeDefaultTabsLaunch } from '../../../../../shared/worktree/creation/launch-types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OwnershipWorktreeCreationComposerDraft } from '#shared/window-ownership/window-ownership-contracts'
+import type { WorktreeDefaultTabsLaunch } from '#shared/worktree/creation/launch-types'
 
 function serializeQueuedMessages(messages: readonly PendingQueuedChatMessage[] | undefined) {
   if (!messages?.length) {

@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /**
  * Shell to page, a frame: the app is leaving the foreground. iOS sends a page `visibilitychange`

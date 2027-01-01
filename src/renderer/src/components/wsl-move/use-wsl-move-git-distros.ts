@@ -3,8 +3,8 @@ import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/pref
 import { getCachedLocalProjectRuntimeWslContext } from '@/runtime/hosts/preflight/local-preflight-context-cache'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { wslGitDistroOfRuntime } from '../../../../shared/execution-host/project-execution-runtime'
+import type { Repo } from '#shared/repository/repo-types'
+import { wslGitDistroOfRuntime } from '#shared/execution-host/project-execution-runtime'
 import { wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
 
 /** By repo id, the distro whose Git makes the worktrees of a drive-letter project with a Worktree

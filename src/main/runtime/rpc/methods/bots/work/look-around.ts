@@ -35,7 +35,7 @@ function callerOf(
 }
 
 /** What changed, in the words the chat line shows. */
-export function lookAroundChangeText(before: BotLookAround, after: BotLookAround): string {
+function lookAroundChangeText(before: BotLookAround, after: BotLookAround): string {
   if (before.on !== after.on) {
     return after.on ? 'Look around turned on' : 'Look around turned off'
   }

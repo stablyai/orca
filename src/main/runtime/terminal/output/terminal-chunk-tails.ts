@@ -166,21 +166,6 @@ export class TerminalChunkTails {
   }
 }
 
-function addCompletedCutLineMarkers(
-  cutLineNumbers: readonly number[],
-  firstLineNumber: number,
-  offsets: readonly number[]
-): number[] {
-  const next = [...cutLineNumbers]
-  for (const offset of offsets) {
-    const lineNumber = firstLineNumber + offset
-    if (!next.includes(lineNumber)) {
-      next.push(lineNumber)
-    }
-  }
-  return next
-}
-
 function appendToTail(
   record: RuntimePtyWorktreeRecord | RuntimeLeafRecord,
   normalized: NormalizedChunk
@@ -214,10 +199,8 @@ function appendToTail(
     cutLineNumbers = cutLineNumbers.filter((lineNumber) => lineNumber !== previousLinesTotal)
   }
   if (tail.newlyCompletedCutLineOffsets.length > 0) {
-    cutLineNumbers = addCompletedCutLineMarkers(
-      cutLineNumbers,
-      previousLinesTotal,
-      tail.newlyCompletedCutLineOffsets
+    cutLineNumbers = cutLineNumbers.concat(
+      tail.newlyCompletedCutLineOffsets.map((offset) => previousLinesTotal + offset)
     )
   }
   record.tailLinesTotal += tail.newCompleteLines
@@ -225,10 +208,8 @@ function appendToTail(
     cutLineNumbers = [...cutLineNumbers, record.tailLinesTotal]
   }
   const oldestCursor = Math.max(0, record.tailLinesTotal - record.tailTranscriptBuffer.length)
-  if (cutLineNumbers.length > 0) {
-    cutLineNumbers = cutLineNumbers.filter(
-      (lineNumber) => lineNumber >= oldestCursor && lineNumber <= record.tailLinesTotal
-    )
+  if (cutLineNumbers.length > 0 && cutLineNumbers[0]! < oldestCursor) {
+    cutLineNumbers = cutLineNumbers.filter((lineNumber) => lineNumber >= oldestCursor)
   }
   record.tailCutLineNumbers = cutLineNumbers
   record.tailPreview = null

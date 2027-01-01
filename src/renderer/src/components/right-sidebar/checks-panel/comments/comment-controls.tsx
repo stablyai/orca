@@ -25,10 +25,10 @@ import {
   subscribeGitLabDiscussionResolutionsInFlight
 } from '../review-data/gitlab-review-client'
 import { basename } from '@/lib/path'
-import { isBotPRComment } from '../../../../../../shared/source-control/review-comments/pr-comment-audience'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import { setPRBotAuthorOverride } from '@/lib/source-control/review/pr-bot-author-overrides'
-import { normalizePRCommentAuthorLogin } from '../../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import { normalizePRCommentAuthorLogin } from '#shared/source-control/review-comments/pr-bot-author-overrides'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type { PRCommentGroupActionState } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import type { PRCommentPresentationClasses } from './pr-comment-presentation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -206,10 +206,12 @@ export function CommentLocationLabel({
       title={path}
       onClick={(event) => {
         event.stopPropagation()
-        // LEFT threads count old-file lines, so there is no line to jump to in the working copy.
+        // LEFT and outdated threads can refer to lines from an earlier revision.
         onOpenLocation(
           path,
-          comment.side === 'LEFT' ? undefined : (comment.startLine ?? comment.line)
+          comment.side === 'LEFT' || comment.isOutdated
+            ? undefined
+            : (comment.startLine ?? comment.line)
         )
       }}
     >

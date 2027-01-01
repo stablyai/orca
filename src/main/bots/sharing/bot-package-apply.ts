@@ -2,15 +2,15 @@
 // its tools and its schedules (turned off). Shared links and built-in templates both arrive this way. Any
 // failure deletes the bot, so a half-made bot never stays.
 import { join } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
-import { BOT_SHARED_SETUP_FILE } from '../../../shared/bots/sharing/bot-shared-from'
-import type { BotPackageConnector } from '../../../shared/bots/sharing/bot-package'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { Bot } from '#shared/bot-types'
+import { BOT_SHARED_SETUP_FILE } from '#shared/bots/sharing/bot-shared-from'
+import type { BotPackageConnector } from '#shared/bots/sharing/bot-package'
+import { errorMessage } from '#shared/errors/error-message'
 import type { BotController } from '../core/bot-controller'
 import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
 import { changeBotToolServers } from '../tools/bot-tools-file'
 
-export type BotPackageSchedule = { name: string; prompt: string; rrule: string; timezone?: string }
+type BotPackageSchedule = { name: string; prompt: string; rrule: string; timezone?: string }
 
 /** What the bot has that its owner still sets up; its first turn offers each as the work needs it. */
 export type BotPackageSetup = {

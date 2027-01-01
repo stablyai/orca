@@ -1,3 +1,4 @@
+import { isNoPredictionReply } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-prompt'
 import { isCodexMethodRefusal } from '../../app-server/codex-app-server-request-error'
 import {
   readCodexTurnId,
@@ -41,7 +42,7 @@ type NotificationEvent = {
 function readSampleText(result: unknown): { id: string; text: string } | null {
   const { responseId, text } = readRecord(result)
   const suggestion = readPromptSuggestionText(text)
-  if (typeof responseId !== 'string' || !suggestion || suggestion === NO_PREDICTION) {
+  if (typeof responseId !== 'string' || !suggestion || isNoPredictionReply(suggestion)) {
     return null
   }
   return { id: responseId, text: suggestion }

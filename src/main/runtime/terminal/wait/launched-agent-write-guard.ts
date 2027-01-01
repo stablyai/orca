@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
@@ -23,7 +23,7 @@ export type LaunchedAgentWriteGuardRuntime = {
 /** refuse: write only on agent proof. write-unless-shell: permit unknown. write-if-shell-provable: permit unknown only where a lone shell is provable. */
 export type UnprovableHostPolicy = 'refuse' | 'write-unless-shell' | 'write-if-shell-provable'
 
-export type LaunchedAgentWriteGuard = {
+type LaunchedAgentWriteGuard = {
   beforeWrite: (ptyId: string) => Promise<void>
   dispose: () => void
 }

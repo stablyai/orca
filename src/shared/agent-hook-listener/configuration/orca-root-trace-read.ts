@@ -43,8 +43,8 @@ export const savedOrcaProfileMarkers = (userDataPath: string): string[] =>
     join(userDataPath, name)
   )
 
-export const ORCA_FOLDER_NAMES = ['orca', 'Orca', 'orca-dev', 'orca-dev-wt']
-export const ORCA_FOLDER_PARENTS = ['.config', '.local/share', 'Library/Application Support']
+const ORCA_FOLDER_NAMES = ['orca', 'Orca', 'orca-dev', 'orca-dev-wt']
+const ORCA_FOLDER_PARENTS = ['.config', '.local/share', 'Library/Application Support']
 
 export function knownOrcaAccountRoots(
   home: string,

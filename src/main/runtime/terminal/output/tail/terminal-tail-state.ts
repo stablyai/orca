@@ -152,7 +152,8 @@ export function tailStateMatches(left: TailMirrorState, snapshot: TailMirrorStat
 
 function cutLineNumbersEqual(left: readonly number[], right: readonly number[]): boolean {
   return (
-    left.length === right.length && left.every((lineNumber, index) => lineNumber === right[index])
+    left === right ||
+    (left.length === right.length && left.every((lineNumber, index) => lineNumber === right[index]))
   )
 }
 

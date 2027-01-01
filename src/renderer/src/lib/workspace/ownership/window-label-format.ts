@@ -3,10 +3,10 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
-} from '../../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 
 /** Stable display number for a window key (Main = 1, secondary windows >= 2 assigned once on open). */
-export function windowNumberForWindowKeyFromSnapshot(
+function windowNumberForWindowKeyFromSnapshot(
   windowKey: string,
   snapshot: WindowOwnershipSnapshot
 ): number | null {

@@ -6,7 +6,7 @@ import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../host/
 import type { StructuredAgentSessionAdapterPermission } from './structured-agent-session-adapter-permission'
 import type { StructuredAgentSessionAdapterStop } from './structured-agent-session-adapter-stop'
 
-export type StructuredAgentSessionAdapterAccount = {
+type StructuredAgentSessionAdapterAccount = {
   /** The account key a start of this session would record now; a running child whose
    *  `accountKey` differs launched on another account. Null when the agent has none. */
   launchAccountKey?(sessionId: string): string | null

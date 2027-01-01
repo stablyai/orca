@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { getMeasurablePaneFitDimensions } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { restoreTerminalFitToDesktop } from './terminal-fit-restore'
 import { claimRemoteDesktopViewport } from './remote-desktop-viewport-claim'

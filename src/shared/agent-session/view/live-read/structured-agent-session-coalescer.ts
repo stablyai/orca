@@ -142,8 +142,8 @@ export type StructuredAgentSessionViewerVisibility = {
 const SHOWN_TAIL_WAIT_MS = 300
 
 export type StructuredAgentSessionCoalescing = {
-  /** How long streamed text batches wait to merge. */
-  ms?: number
+  /** How long streamed text batches wait to merge; a function is asked as each wait starts. */
+  ms?: number | (() => number)
   /** While hidden, batches keep merging instead of applying, and apply at once when shown. */
   visibility?: StructuredAgentSessionViewerVisibility
 }
@@ -214,7 +214,10 @@ export function createStructuredAgentSessionEventCoalescer(
         drawHeld()
         return
       }
-      timer ??= setTimeout(() => (visibility?.hidden() ? (timer = null) : flush()), delayMs)
+      timer ??= setTimeout(
+        () => (visibility?.hidden() ? (timer = null) : flush()),
+        typeof delayMs === 'function' ? delayMs() : delayMs
+      )
     },
     flush,
     dispose() {

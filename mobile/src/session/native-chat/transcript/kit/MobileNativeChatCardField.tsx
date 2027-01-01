@@ -29,11 +29,7 @@ function FieldButton({
   const colors = useMobileColors()
   const pressLook = useMobileNativeChatCardPress()
   const ink =
-    look === 'filled'
-      ? colors.composerSurface
-      : look === 'raised'
-        ? colors.textPrimary
-        : colors.textMuted
+    look === 'filled' ? colors.onAccent : look === 'raised' ? colors.textPrimary : colors.textMuted
   return (
     <MobilePendingButton
       label={action.label}
@@ -161,7 +157,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  filled: { backgroundColor: colors.textPrimary },
+  filled: { backgroundColor: colors.accentBlue },
   raised: { backgroundColor: colors.composerSurface },
   idle: { opacity: 1 },
   label: { fontWeight: '600' }

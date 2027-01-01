@@ -124,10 +124,7 @@ export function pruneTransientTabsInWorkspace(
   const savedEditFilePaths = new Set(
     (session.openFilesByWorktree?.[wsKey] ?? []).map((file) => file.filePath)
   )
-  const views = heldEntry?.views
-  const viewedEntities = new Set(
-    unifiedEntries.flatMap((entry) => (views?.[entry.id] ? [entry.entityId] : []))
-  )
+  const views = heldEntry?.views ?? {}
   const prunedTabIds = new Set<string>()
   for (const tab of baseWs.tabs) {
     if (
@@ -135,7 +132,7 @@ export function pruneTransientTabsInWorkspace(
       !restoresSavedContentTab(
         { contentType: tab.kind, entityId: tab.entityId },
         savedEditFilePaths,
-        () => viewedEntities.has(tab.entityId)
+        () => Object.hasOwn(views, tab.id)
       )
     ) {
       prunedTabIds.add(tab.id)

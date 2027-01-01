@@ -7,8 +7,8 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 
 /** full: "Send 3 notes", short: "Send 3", icon: send icon + count. */
-export type SendNotesTier = 'full' | 'short' | 'icon'
-export type SendNotesNoun = 'notes' | 'comments'
+type SendNotesTier = 'full' | 'short' | 'icon'
+type SendNotesNoun = 'notes' | 'comments'
 /** md is 28px; sm (24px) is only for rows shorter than 36px. */
 export type SendNotesButtonSize = 'md' | 'sm'
 
@@ -175,7 +175,7 @@ export function SendNotesSlot({
   )
 }
 
-export type SendNotesButtonProps = Omit<
+type SendNotesButtonProps = Omit<
   React.ComponentProps<typeof Button>,
   'children' | 'size' | 'variant'
 > & {

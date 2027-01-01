@@ -1,6 +1,6 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAgentTurn, PaneSessionBase } from '../pane-session-field-groups'
-import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
+import type { AgentIdleEdgeMeta } from '#shared/terminal/output/terminal-output-side-effects'
 import {
   idleEdgeSettledAtRest,
   startsTitlePromptCacheCountdown

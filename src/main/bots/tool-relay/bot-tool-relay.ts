@@ -3,9 +3,10 @@
 // real server and back. A host list command server Orca runs once is reached through it too.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { COMPOSIO_HEADER_SOURCE } from '../../../shared/composio/composio-apps'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { COMPOSIO_HEADER_SOURCE } from '#shared/composio/composio-apps'
 import { readComposioKey } from '../../composio/composio-key-store'
+import { registerBotToolRelayClose } from '../../shutdown-hooks/core-shutdown-hooks'
 import * as sharedProcesses from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { onBotToolCredentialEnded } from '../tools/bot-tool-credential-ended'
 import type { BotToolCredentialEnded } from '../tools/bot-tool-credential-ended'
@@ -347,3 +348,5 @@ export const botToolRelay = new BotToolRelay(
   }),
   () => sharedProcesses.sharedMcpProcesses
 )
+
+registerBotToolRelayClose(() => botToolRelay.close())

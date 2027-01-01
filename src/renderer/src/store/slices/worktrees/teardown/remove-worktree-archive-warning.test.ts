@@ -44,7 +44,10 @@ describe('archive hook warning state machine', () => {
     seedStore(store, {
       repos: [TEST_REPO],
       trustedOrcaHooks: {},
-      openModal: vi.fn(() => ac.abort()),
+      openModal: vi.fn((activeModal) => {
+        store.setState({ activeModal })
+        ac.abort()
+      }),
       closeModal
     })
     const { signal } = ac

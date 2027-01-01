@@ -61,3 +61,27 @@ it('keeps explicit line breaks inside a Docs paragraph and styles the inserted t
     ).text
   ).toBe('literal\\ next\nending\\\nTitle\nraw  \npath\\')
 })
+
+it('keeps quoted list items and paragraphs apart, but still joins wrapped quotes and code', async () => {
+  expect(
+    await markdownToDocText(
+      '> Before we\n> leave:\n> - Buy milk\n> - Call Ann\n>\n> Founded in\n> 2024. Then\n>\n> ```\n> ~~~\n> # a\n> - b\n> ```\n>\n> Done\n\n**After**'
+    )
+  ).toMatchObject({
+    text: 'Before we leave:\n- Buy milk\n- Call Ann\nFounded in 2024. Then\n~~~ # a - b\nDone\nAfter',
+    spans: [
+      { start: 61, end: 72, code: true },
+      { start: 78, end: 83, bold: true }
+    ]
+  })
+  // A fence can open on the item's own line.
+  expect(
+    await markdownToDocText('> - ```sh\n>   # install\n>   npm i\n>   ```\n> - next\n\n**After**')
+  ).toMatchObject({
+    text: '- sh   # install   npm i   \n- next\nAfter',
+    spans: [
+      { start: 2, end: 27, code: true },
+      { start: 35, end: 40, bold: true }
+    ]
+  })
+})

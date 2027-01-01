@@ -1,37 +1,54 @@
 import { expect, it } from 'vitest'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import { ProjectGroupUpdate } from '#shared/rpc-contract/projects/repo-params'
+import type { RepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { ProjectGroupUpdateArgs } from '../../ipc/repos/project-group-ipc-arg-schemas'
 import { ProjectGroupPersistenceOperations } from './project-group-operations'
+
+const steps = ['make new']
+const saved: RepoHookSettings = {
+  mode: 'auto',
+  setupRunPolicy: 'ask',
+  setupAgentStartupPolicy: 'start-immediately',
+  commandSourcePolicy: 'local-only',
+  scripts: { setup: 'make new', devcontainerCommands: steps, archive: 'make clean' }
+}
 
 it.each([
   ['this app', ProjectGroupUpdateArgs],
   ['a paired app', ProjectGroupUpdate]
-])('keeps the other setup settings when %s saves only when the agent starts', (_from, schema) => {
+])('changes only the hook setting that %s sends', (_from, schema) => {
   const operations = new ProjectGroupPersistenceOperations({
-    state: getDefaultPersistedState('/home/me'),
+    runtime: { state: getDefaultPersistedState('/home/me') },
     scheduleSave: () => {},
     removeWorkspaceLineageForRemovedFolder: () => {},
     pruneMobileClientTabSelections: () => {}
   })
   const { id } = operations.createProjectGroup({ name: 'g', createdFrom: 'manual' })
-  operations.updateProjectGroup(id, {
-    hookSettings: {
-      mode: 'auto',
-      setupRunPolicy: 'ask',
-      commandSourcePolicy: 'local-only',
-      scripts: { setup: 'make new', archive: 'make clean' }
-    }
+  const save = (change: object) => {
+    operations.updateProjectGroup(id, { hookSettings: structuredClone(saved) })
+    const { groupId, updates } = schema.parse({ groupId: id, updates: change })
+    return operations.updateProjectGroup(groupId, updates)?.hookSettings
+  }
+  expect(save({ name: 'renamed' })).toEqual(saved)
+  expect(save({ setupRunPolicy: 'skip-by-default' })).toEqual({
+    ...saved,
+    setupRunPolicy: 'skip-by-default'
   })
-  const { groupId, updates } = schema.parse({
-    groupId: id,
-    updates: { setupAgentStartupPolicy: 'wait-for-setup' }
+  expect(save({ setupAgentStartupPolicy: 'wait-for-setup' })).toEqual({
+    ...saved,
+    setupAgentStartupPolicy: 'wait-for-setup'
   })
-  expect(operations.updateProjectGroup(groupId, updates)?.hookSettings).toEqual({
-    mode: 'auto',
-    setupRunPolicy: 'ask',
-    setupAgentStartupPolicy: 'wait-for-setup',
-    commandSourcePolicy: 'local-only',
-    scripts: { setup: 'make new', archive: 'make clean' }
+  expect(save({ commandSourcePolicy: 'run-both' })).toEqual({
+    ...saved,
+    commandSourcePolicy: 'run-both'
+  })
+  expect(save({ archiveScript: '' })).toEqual({
+    ...saved,
+    scripts: { setup: 'make new', devcontainerCommands: steps, archive: '' }
+  })
+  expect(save({ setupScript: 'make other' })).toEqual({
+    ...saved,
+    scripts: { setup: 'make other', archive: 'make clean' }
   })
 })

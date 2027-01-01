@@ -1,5 +1,6 @@
 import { AlertTriangle, CircleCheck } from 'lucide-react-native'
-import type { AgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
+import type { AgentCliUpdateRun } from '#shared/agent-launch/installation/agent-cli-update-runs'
+import type { AgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
 import { useHostAgentCliUpdates } from '../../../../host-screen/identity/updates/host-agent-cli-updates'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
@@ -99,18 +100,56 @@ function MobileNativeChatAntigravityUpdateCard({
   const t = useMobileTranslation()
   const state = useHostAgentCliUpdates(cliUpdate.hostId)
   const updated = state.updated?.antigravity === true
-  const run = state.runs.antigravity
   // Shown with the action: this card can't recheck, so a repaired install must stay updatable.
   const explained = state.updates.find((update) => update.agent === 'antigravity')?.message
-  const busy = run?.phase === 'running' || run?.phase === 'queued'
-  const failed = run?.phase === 'failed'
-  const failureOutput = failed && run.output.trim() ? run.output : null
   const text = updated
     ? t(
         'chat.hostStatus.antigravityUpdated',
         'Antigravity CLI updated. Start a new chat to use the new version.'
       )
     : nativeChatHostStatusCopy(t)['antigravity-outdated']
+  return (
+    <MobileNativeChatCliUpdateCard
+      text={text}
+      updated={updated}
+      explained={explained}
+      run={state.runs.antigravity ?? null}
+      start={
+        updated
+          ? null
+          : {
+              disabled: !cliUpdate.online || !cliUpdate.ready,
+              onPress: () => void cliUpdate.run('antigravity')
+            }
+      }
+      fontScale={fontScale}
+      onLongPress={onLongPress}
+    />
+  )
+}
+
+export function MobileNativeChatCliUpdateCard({
+  text,
+  updated,
+  explained,
+  run,
+  start,
+  fontScale,
+  onLongPress
+}: {
+  text: string
+  updated: boolean
+  explained: string | undefined
+  run: AgentCliUpdateRun | null
+  /** Null when there is no update to start. */
+  start: { disabled: boolean; onPress: () => void } | null
+  fontScale: number
+  onLongPress?: () => void
+}): React.JSX.Element {
+  const t = useMobileTranslation()
+  const busy = run?.phase === 'running' || run?.phase === 'queued'
+  const failed = run?.phase === 'failed'
+  const failureOutput = failed && run.output.trim() ? run.output : null
   const label =
     run?.phase === 'running'
       ? t('host.updates.updating', 'Updating…')
@@ -127,16 +166,7 @@ function MobileNativeChatAntigravityUpdateCard({
       muted={updated}
       text={text}
       note={note ? { text: note } : null}
-      action={
-        updated
-          ? null
-          : {
-              label,
-              pending: busy,
-              disabled: !cliUpdate.online || !cliUpdate.ready,
-              onPress: () => void cliUpdate.run('antigravity')
-            }
-      }
+      action={start && { label, pending: busy, ...start }}
       details={failureOutput}
       fontScale={fontScale}
       onLongPress={onLongPress}

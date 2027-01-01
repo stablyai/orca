@@ -8,8 +8,8 @@ import {
   toSpaceWindowMessage,
   type SpaceWindowState
 } from './space-window-state'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSpaceChange } from '../../../../shared/workspace-disk-space/workspace-space-change'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSpaceChange } from '#shared/workspace-disk-space/workspace-space-change'
 
 async function revealWorkspaceSpaceChangeLazy(
   worktreeId: string,

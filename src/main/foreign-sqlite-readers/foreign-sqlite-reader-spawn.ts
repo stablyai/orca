@@ -6,9 +6,9 @@ import {
 } from '../worker-threads/worker-thread-entry-path'
 import type {
   BrowserHistorySqliteFormat,
-  BrowserHistorySqliteReadResult
+  BrowserHistoryWorkerResult
 } from './browser-history-result'
-import type { BrowserHistorySource } from './browser-history-source'
+import type { BrowserHistorySource, BrowserHistoryReadScope } from './browser-history-source'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from './foreign-sqlite-reader-entry-path'
@@ -96,9 +96,10 @@ export function readCodexStateDbIndexedThreadsFromWorker(request: {
 export function readForeignBrowserHistory(
   dbPath: string,
   format: BrowserHistorySqliteFormat,
-  fileIdentity?: BrowserHistorySource
-): Promise<BrowserHistorySqliteReadResult> {
-  return sharedClient.readBrowserHistory(dbPath, format, fileIdentity)
+  fileIdentity?: BrowserHistorySource,
+  scope?: BrowserHistoryReadScope
+): Promise<BrowserHistoryWorkerResult> {
+  return sharedClient.readBrowserHistory(dbPath, format, fileIdentity, scope)
 }
 
 /** Reads cookie hosts and times only, never values; Safari is never read. */

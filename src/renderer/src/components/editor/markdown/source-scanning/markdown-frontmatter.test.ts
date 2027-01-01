@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
+import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
 import { frontMatterRichEditing, markdownFrontMatterInner } from './markdown-frontmatter'
 
 it('keeps a UTF-8 BOM and CRLF front matter intact when the document body is edited', () => {

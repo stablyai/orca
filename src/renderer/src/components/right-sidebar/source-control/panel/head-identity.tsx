@@ -1,8 +1,12 @@
 import React from 'react'
 import { GitCommitHorizontal } from 'lucide-react'
+import {
+  detachedHeadLabel,
+  detachedHeadTooltip
+} from '@/components/source-control/detached-head-labels'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import type { WorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 
 export function HeadIdentity({
   display
@@ -11,6 +15,7 @@ export function HeadIdentity({
 }): React.JSX.Element {
   const t = useTranslate()
   if (display.kind === 'detached') {
+    const tooltip = detachedHeadTooltip(t, display.shortHead)
     // Today's look without the badge box, so its icon sits on the header's 12px column like the
     // rows below instead of 7px in (border + padding).
     return (
@@ -24,13 +29,13 @@ export function HeadIdentity({
           >
             <GitCommitHorizontal className="size-2.5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 truncate" aria-hidden="true">
-              {display.sourceControlLabel}
+              {detachedHeadLabel(t, display.shortHead)}
             </span>
-            <span className="sr-only">{display.tooltip}</span>
+            <span className="sr-only">{tooltip}</span>
           </span>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6} className="max-w-72">
-          {display.tooltip}
+          {tooltip}
         </TooltipContent>
       </Tooltip>
     )

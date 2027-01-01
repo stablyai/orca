@@ -20,7 +20,7 @@ type ShownPage<P> = {
 }
 
 /** A page after local image resolution; `hasLocalImages` is true whenever host image refs were resolved. */
-export type NativeChatVisualShownPage<P extends { html: string; revision: string }> = P & {
+type NativeChatVisualShownPage<P extends { html: string; revision: string }> = P & {
   hasLocalImages: boolean
   hasRetryableImageFailure: boolean
   staticLinks: ReadonlySet<string>

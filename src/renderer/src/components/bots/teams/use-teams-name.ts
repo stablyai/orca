@@ -1,4 +1,4 @@
-// Whether Teams still shows a bot's old name: asked when its page or list opens and on a rename, never in a loop.
+// Whether Teams still shows a bot's old name, or has it without files: asked when its page or list opens and on a rename, never in a loop.
 import { useContext, useEffect, useState } from 'react'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
 import { BotConnectorPageShown, BotConnectorRowKey } from '@/lib/bots/settings/bot-connector-page'
@@ -7,7 +7,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
 
 /** `updated`: Teams shows today's name since it was last seen with an old one, until that was read. */
-export type TeamsNameShown = 'old' | 'updated' | null
+type TeamsNameShown = 'old' | 'updated' | null
 
 // Kept over restarts: an admin may take days.
 const wasOldKey = (bot: Bot, companyId: string): string =>
@@ -29,10 +29,14 @@ export function useTeamsName(
   bot: Bot,
   companyId: string,
   asking: boolean
-): { shown: TeamsNameShown; read: () => void } {
+): { shown: TeamsNameShown; filesNeedUpdate: boolean; read: () => void } {
   const { hostId, id: botId, name } = bot
   const key = wasOldKey(bot, companyId)
-  const [answer, setAnswer] = useState<{ of: string; shown: TeamsNameShown } | null>(null)
+  const [answer, setAnswer] = useState<{
+    of: string
+    shown: TeamsNameShown
+    filesNeedUpdate: boolean
+  } | null>(null)
   const of = `${key} ${name}`
   // The card stays mounted: each time its list or its own page opens it asks again, and never behind another's.
   const page = useContext(BotConnectorPageShown)
@@ -45,17 +49,26 @@ export function useTeamsName(
     let gone = false
     void askOfTeams(hostId, () => botTeamsCalls(hostId).name({ botId, companyId })).then(
       (result) => {
-        if (!gone && result.ok) {
-          setAnswer({ of, shown: noteName(key, result.value.current) })
+        if (gone) {
+          return
+        }
+        if (result.ok) {
+          const { current, filesNeedUpdate = false } = result.value
+          setAnswer({ of, shown: noteName(key, current), filesNeedUpdate })
+        } else {
+          // It may have been uploaded since, so nobody is asked for it again on an old answer.
+          setAnswer((last) => last && { ...last, filesNeedUpdate: false })
         }
       }
     )
     return () => void (gone = true)
   }, [seen, hostId, botId, companyId, key, of, onPage])
+  const now = asking && answer?.of === of ? answer : null
   return {
-    shown: asking && answer?.of === of ? answer.shown : null,
+    shown: now?.shown ?? null,
+    filesNeedUpdate: now?.filesNeedUpdate ?? false,
     read: () => {
-      setAnswer(null)
+      setAnswer(answer && { ...answer, shown: null })
       try {
         localStorage.removeItem(key)
       } catch {

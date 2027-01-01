@@ -34,6 +34,12 @@ on:
       R2_SECRET_ACCESS_KEY:
         description: R2 S3 secret access key with Object Read & Write on the orca-downloads bucket
         required: true
+      LINUX_REPO_GPG_PRIVATE_KEY:
+        description: ASCII-armored GPG private key from environment linux-signing for APT/RPM repo signing
+        required: false
+      LINUX_REPO_GPG_PASSPHRASE:
+        description: GPG private key passphrase from environment linux-signing for APT/RPM repo signing
+        required: false
   workflow_dispatch:
     inputs:
       tag:

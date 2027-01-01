@@ -14,7 +14,7 @@ export function readManifestDaemonProtocolVersion(manifest: unknown): number | n
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-export type DaemonProtocolTransition = {
+type DaemonProtocolTransition = {
   runningVersion: string
   runningProtocol: number
   targetVersion: string

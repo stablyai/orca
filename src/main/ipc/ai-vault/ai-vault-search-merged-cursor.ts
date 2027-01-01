@@ -16,7 +16,7 @@ export type MergedSearchCursorEntry = {
   t?: z.infer<typeof AiVaultSearchTruncationSchema>
 }
 
-export type MergedSearchCursor = {
+type MergedSearchCursor = {
   /** Page size and sort the cursor was minted for; a cursor belongs to one query. */
   limit: number
   sort: 'relevance' | 'newest'

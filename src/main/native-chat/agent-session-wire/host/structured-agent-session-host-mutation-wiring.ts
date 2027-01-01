@@ -42,6 +42,7 @@ import type { StructuredAgentSessionClientDelivery } from '../publication/subscr
 import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import type * as conversation from '../delivery/structured-agent-session-host-delivery'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
+import { showLeftOutMail } from '../delivery/structured-agent-session-queued-publication'
 import type { wireStructuredAgentSessionQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
@@ -66,7 +67,7 @@ type Inputs = {
 type HostMutationContext = StructuredAgentSessionMutationContext &
   Pick<
     StructuredAgentSessionClientDelivery,
-    'removeStatus' | 'publishRecordNotes' | 'publishStatus'
+    'removeStatus' | 'publishRecordNotes' | 'reobserveTurnEnd'
   >
 
 export function createStructuredAgentSessionHostMutationContext(
@@ -98,7 +99,7 @@ export function createStructuredAgentSessionHostMutationContext(
       ),
     publishWorkChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
     publishRecordNotes: input.clientDelivery.publishRecordNotes,
-    publishStatus: input.clientDelivery.publishStatus,
+    reobserveTurnEnd: input.clientDelivery.reobserveTurnEnd,
     removeStatus: input.clientDelivery.removeStatus,
     sealEventSink: (sessionId) => input.runtimeState.sealEventSink(sessionId),
     captureChildWorkStops: input.clientDelivery.captureChildWorkStops,
@@ -129,6 +130,12 @@ export function createStructuredAgentSessionHostMutationContext(
     awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
+    publishLeftOut: (sessionId) => {
+      const journal = input.sessions.get(sessionId)?.journal
+      if (journal && showLeftOutMail(journal)) {
+        input.clientDelivery.subscribers.deliverFrames(sessionId, journal)
+      }
+    },
     acquireAborts: input.runtimeState.acquireAborts,
     now: input.now,
     ...((input.rewindCheckpoints ?? input.deps.rewindCheckpoints)
@@ -227,7 +234,7 @@ export function structuredAgentSessionMutationDelegates(
       // Opening serializes on this chat too, so it runs before the write takes the slot.
       await context().conversation(sessionId)
       return context().serialize(sessionId, async () => {
-        const { deps, sessions, publishStatus } = context()
+        const { deps, sessions, reobserveTurnEnd } = context()
         const reads = sessions.get(sessionId)?.journal.reads
         if (!reads) {
           return
@@ -241,7 +248,8 @@ export function structuredAgentSessionMutationDelegates(
           return
         }
         await deps.store.skipAsyncQuestions(sessionId, itemId)
-        publishStatus(sessionId)
+        // Whoever waits on the skipped question decides again.
+        void reobserveTurnEnd(sessionId)
       })
     },
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>

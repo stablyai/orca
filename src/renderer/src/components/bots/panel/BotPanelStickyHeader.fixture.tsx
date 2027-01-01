@@ -6,9 +6,9 @@ import {
   stubBotPanel
 } from '../../../component-fixtures/fixture-bot-panel'
 import { RIGHT_SIDEBAR_MIN_WIDTH } from '../../right-sidebar/layout/right-sidebar-width'
-import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotActivity } from '#shared/bots/work/bot-activity-model'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 
 // A bot's Home with more items than fit: its header pinned at the top, before and after a scroll.
 const now = Date.now()

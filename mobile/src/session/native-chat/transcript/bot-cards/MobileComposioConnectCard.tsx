@@ -2,12 +2,9 @@
 // the host waits for it, so the card ticks over on return. An app Composio can't sign in to yet shows the
 // owner's one-time setup in Composio, then Check again.
 import { useCallback, useEffect, useState } from 'react'
-import { Image, View } from 'react-native'
-import {
-  COMPOSIO_PAGES,
-  composioAppGuideUrl,
-  composioLogoUrl
-} from '../../../../../../src/shared/composio/composio-apps'
+import { View } from 'react-native'
+import { COMPOSIO_PAGES, composioAppGuideUrl } from '#shared/composio/composio-apps'
+import { AppLogo } from '../../../../components/icons/AppLogo'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
@@ -116,9 +113,7 @@ export function MobileComposioConnectCard({
       dropMobileComposioPending(hostKey, card.botId, app.slug)
       rereadMobileComposio(hostKey, card.botId)
     })
-  const logo = (size: number) => (
-    <Image source={{ uri: composioLogoUrl(app.slug) }} style={{ width: size, height: size }} />
-  )
+  const logo = (size: number) => <AppLogo slug={app.slug} size={size} />
   const problem = error ? ({ tone: 'red', text: error } as const) : null
   const later = {
     label: mobileNativeChatSavedForLater(t, app.name),

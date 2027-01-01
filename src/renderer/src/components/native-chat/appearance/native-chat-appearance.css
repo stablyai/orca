@@ -228,6 +228,13 @@
   height: calc(100% + var(--native-chat-dock-gap));
 }
 
+/* The loading line stands where the fade would dim it, so the fade keeps to the gap below. */
+[data-native-chat-scroll]:has(
+  > .native-chat-transcript-inset > [data-native-chat-latest-loading]:not(:empty)
+) {
+  --native-chat-dock-fade: var(--native-chat-dock-gap);
+}
+
 /* As does a bot item's comment box below its page. */
 [data-bot-item-scroll='comment-box'] {
   --native-chat-dock-gap: calc(var(--spacing) * 2);
@@ -395,6 +402,48 @@
   );
   animation: native-chat-scroll-fade linear both;
   animation-timeline: scroll(self);
+}
+
+/* High contrast drops the glow. */
+@media not (forced-colors: active) {
+  .native-chat-needs-you-glow {
+    isolation: isolate;
+  }
+
+  .native-chat-needs-you-glow::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: calc(var(--spacing) * 16);
+    max-height: 100%;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      calc(var(--spacing) * 44) 100% at 100% 0,
+      color-mix(in srgb, var(--text-link, var(--callout-note)) 7%, transparent),
+      transparent
+    );
+  }
+}
+
+/* A short pane gives the roomier spacing back to the answers. */
+@container (height < 520px) {
+  .native-chat-question-card-label {
+    padding-top: calc(var(--spacing) * 2.5);
+  }
+
+  .native-chat-question-card-question {
+    padding-top: calc(var(--spacing) * 1.5);
+  }
+
+  .native-chat-question-card-options [data-native-chat-question-option] {
+    padding-block: calc(var(--spacing) * 1.75);
+  }
+
+  .native-chat-question-card-footer {
+    padding-bottom: calc(var(--spacing) * 2);
+  }
 }
 
 .native-chat-question-card-scroll {

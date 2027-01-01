@@ -4,8 +4,8 @@ import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/works
 import { holdsText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import type { RecoveredText } from '../../../../../shared/workspace-session/recovered-text'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { RecoveredText } from '#shared/workspace-session/recovered-text'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 
 const FIRST_RETRY_MS = 2_000
 const LAST_RETRY_MS = 60_000

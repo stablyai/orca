@@ -2,6 +2,7 @@ import {
   agentSessionFailureFact,
   type AgentSessionFailureFact
 } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionUsageLimitWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -13,6 +14,8 @@ type FailedTurn = {
   name: string
   at?: number
   userItemId?: string
+  /** The turn whose background work woke this one. */
+  originTurnItemId?: string
   /** The turn's end was never recorded. */
   endUnknown?: boolean
 }
@@ -20,7 +23,12 @@ type FailedTurn = {
 /** The root turn a later failure of the same `name` ends. */
 export async function appendRunningTurn(
   journal: AgentSessionJournal,
-  { fence, name, at = HOST_TEST_NOW, userItemId }: Omit<FailedTurn, 'endUnknown'>
+  {
+    fence,
+    name,
+    at = HOST_TEST_NOW,
+    userItemId
+  }: Omit<FailedTurn, 'endUnknown' | 'originTurnItemId'>
 ): Promise<void> {
   await journal.appendItem(
     { provider: 'orca', clientMessageId: name },
@@ -43,14 +51,19 @@ export async function appendUsageLimitedTurn(
   {
     resetsAt,
     name = 'usage-limited',
+    window,
     ...turn
-  }: Omit<FailedTurn, 'name'> & { resetsAt: number | null; name?: string }
+  }: Omit<FailedTurn, 'name'> & {
+    resetsAt: number | null
+    name?: string
+    window?: AgentSessionUsageLimitWindow
+  }
 ): Promise<void> {
   await appendFailedTurn(
     journal,
     { ...turn, name },
     agentSessionFailureFact('usageLimitReached', {
-      usageLimit: resetsAt === null ? {} : { resetsAt }
+      usageLimit: { ...(window && { window }), ...(resetsAt !== null && { resetsAt }) }
     })
   )
 }
@@ -59,7 +72,7 @@ export async function appendUsageLimitedTurn(
  *  turn ended without its cause. */
 export async function appendFailedTurn(
   journal: AgentSessionJournal,
-  { fence, name, at = HOST_TEST_NOW, userItemId, endUnknown }: FailedTurn,
+  { fence, name, at = HOST_TEST_NOW, userItemId, originTurnItemId, endUnknown }: FailedTurn,
   failure: AgentSessionFailureFact
 ): Promise<void> {
   const turnItemId = agentJournalItemKey({ provider: 'orca', clientMessageId: name })
@@ -78,7 +91,8 @@ export async function appendFailedTurn(
           outcome: 'failure',
           startedAt: at,
           ...(endUnknown ? {} : { completedAt: at }),
-          ...(userItemId ? { userItemId } : {})
+          ...(userItemId ? { userItemId } : {}),
+          ...(originTurnItemId ? { originTurnItemId } : {})
         },
         turnScope: AGENT_JOURNAL_THREAD_SCOPE
       },

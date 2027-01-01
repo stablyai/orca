@@ -13,7 +13,7 @@ import { foldWhitespace } from '../../text/whitespace-folding'
 const FALLBACK_COMMIT_FAILURE_SUMMARY = 'Commit failed.'
 const LINT_COMMIT_FAILURE_SUMMARY = 'Lint failed during commit.'
 const PRE_COMMIT_FAILURE_SUMMARY = 'Pre-commit hook failed.'
-export const COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS = 64 * 1024
+const COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS = 64 * 1024
 
 const COMMIT_FAILURE_PROMPT_OUTPUT_LIMIT = 12_000
 const COMMIT_FAILURE_REPLY_INSTRUCTION =
@@ -173,10 +173,7 @@ export function buildFixCommitFailurePrompt({
   return appendCommitFailureCustomInstruction(prompt, customInstruction ?? '')
 }
 
-export function appendCommitFailureCustomInstruction(
-  prompt: string,
-  customInstruction: string
-): string {
+function appendCommitFailureCustomInstruction(prompt: string, customInstruction: string): string {
   const trimmedInstruction = customInstruction.trim()
   if (!trimmedInstruction) {
     return prompt

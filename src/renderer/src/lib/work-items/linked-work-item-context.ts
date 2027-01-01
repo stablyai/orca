@@ -56,7 +56,7 @@ function formatDraftContextBlock(value: string): string {
   return `${value.trimEnd()}\n`
 }
 
-export type LinearLaunchContextArgs = {
+type LinearLaunchContextArgs = {
   provider?: TaskProvider
   identifier: string | undefined
   title?: string

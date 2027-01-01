@@ -10,10 +10,7 @@ import {
   agentCliMinimumVersion,
   type AgentCliMinimumVersionPolicy
 } from '../../agent-launch/preflight/agent-cli-minimum-version'
-import {
-  compareAppVersions,
-  parseCliVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions, parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
   acpRegistryArchiveFormat,
   acpRegistryArchiveSha256,
@@ -21,7 +18,7 @@ import {
 } from './acp-registry-archive'
 import { acpRegistryAgent, acpRegistryTarget, knownAcpRegistryAgent } from './acp-registry-catalog'
 
-export type AcpRegistryManagedAgent = {
+type AcpRegistryManagedAgent = {
   label: string
   /** The folder under Orca's agent runtimes. */
   agent: string

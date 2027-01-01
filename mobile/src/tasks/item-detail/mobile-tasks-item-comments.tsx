@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { View, Text } from 'react-native'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { gitLabTodoTargetLabel } from './mobile-tasks-item-mapping'
-import { GITHUB_REACTION_EMOJI } from '../../../../src/shared/github/comments/reaction-emoji'
+import { GITHUB_REACTION_EMOJI } from '#shared/github/comments/reaction-emoji'
 import type { DetailCommentGroup } from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
@@ -43,30 +43,26 @@ export function taskExternalOpenLabel(item: TaskItem, t: Translate = translate):
   return t('tasks.itemComments.openInLinear', 'Open in Linear')
 }
 
-export function taskStatusActionLabel(item: TaskItem, t: Translate = translate): string {
-  if (item.provider === 'github') {
-    const reopen = item.source.state === 'closed'
-    if (item.source.type === 'pr') {
-      return reopen
-        ? t('tasks.itemComments.reopenPullRequest', 'Reopen pull request')
-        : t('tasks.itemComments.closePullRequest', 'Close pull request')
-    }
-    return reopen
-      ? t('tasks.itemComments.reopenIssue', 'Reopen issue')
-      : t('tasks.itemComments.closeIssue', 'Close issue')
+export type HostedItemKind = 'pr' | 'mr' | 'issue'
+
+export function hostedStateActionLabel(
+  kind: HostedItemKind,
+  closing: boolean,
+  t: Translate = translate
+): string {
+  if (kind === 'pr') {
+    return closing
+      ? t('tasks.itemComments.closePullRequest', 'Close pull request')
+      : t('tasks.itemComments.reopenPullRequest', 'Reopen pull request')
   }
-  if (item.provider === 'gitlab') {
-    const reopen = item.source.state === 'closed'
-    if (item.source.type === 'mr') {
-      return reopen
-        ? t('tasks.itemComments.reopenMergeRequest', 'Reopen merge request')
-        : t('tasks.itemComments.closeMergeRequest', 'Close merge request')
-    }
-    return reopen
-      ? t('tasks.itemComments.reopenIssue', 'Reopen issue')
-      : t('tasks.itemComments.closeIssue', 'Close issue')
+  if (kind === 'mr') {
+    return closing
+      ? t('tasks.itemComments.closeMergeRequest', 'Close merge request')
+      : t('tasks.itemComments.reopenMergeRequest', 'Reopen merge request')
   }
-  return ''
+  return closing
+    ? t('tasks.itemComments.closeIssue', 'Close issue')
+    : t('tasks.itemComments.reopenIssue', 'Reopen issue')
 }
 
 export function isGitHubPrMergeBlocked(item: Extract<TaskItem, { provider: 'github' }>): boolean {
@@ -80,14 +76,6 @@ export function commentAuthor(comment: DetailComment, t?: Translate): string {
     comment.user?.displayName ??
     (t ? t('pullRequest.prCheckDetailContent.unknown', 'unknown') : 'unknown')
   )
-}
-
-export function commentDate(value: string | undefined): string {
-  if (!value) {
-    return ''
-  }
-  const time = Date.parse(value)
-  return Number.isFinite(time) ? new Date(time).toLocaleDateString() : ''
 }
 
 export function commentSourceLabel(comment: DetailComment, t: Translate = translate): string {

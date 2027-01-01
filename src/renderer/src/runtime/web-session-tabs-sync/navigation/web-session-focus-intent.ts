@@ -4,10 +4,10 @@ import {
   webSessionIntentOwnerKey,
   type WebSessionIntentOwner
 } from '../identity/web-session-intent-owner'
-import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { toVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../store/types'
 
-export type WebSessionFocusIntent = {
+type WebSessionFocusIntent = {
   hostTabId: string
   leafId?: string
   expectedCurrentLocalTabId?: string | null
@@ -17,7 +17,7 @@ export type WebSessionFocusIntent = {
   recordedAt?: number
 }
 
-export const MAX_WEB_SESSION_FOCUS_INTENTS = 512
+const MAX_WEB_SESSION_FOCUS_INTENTS = 512
 
 const pendingFocusByOwnerAndWorktree = new Map<string, WebSessionFocusIntent>()
 

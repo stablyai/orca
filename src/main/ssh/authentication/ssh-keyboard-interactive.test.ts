@@ -173,7 +173,9 @@ describe('keyboard-interactive password handling', () => {
     'New password: ',
     'Enter new password. Minimum 8 characters: ',
     'New password required. New UNIX password: ',
-    'New password required. Confirm password: '
+    'New password required. Confirm password: ',
+    // Why: a combined password + MFA code prompt was answered with the saved password alone.
+    'Password and verification code: '
   ])('never answers %j with the saved password', async (prompt) => {
     signIn = async (ask) => (await ask('Password: ')) === 'old'
     userAnswers = ['old']

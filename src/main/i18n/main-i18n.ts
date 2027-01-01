@@ -1,13 +1,10 @@
 import { getSystemLanguageDetection } from './system-language'
+import { setMainLanguageTag } from './main-language-tag'
 import type { i18n as I18nInstance } from 'i18next'
 
-import { createOrcaI18n } from '../../shared/i18n/orca-i18n-instance'
-import {
-  DEFAULT_UI_LOCALE,
-  resolveUiLocale,
-  type SupportedUiLocale
-} from '../../shared/i18n/ui-locale'
-import { UI_LANGUAGE_SYSTEM, type UiLanguage } from '../../shared/i18n/ui-language'
+import { createOrcaI18n } from '#shared/i18n/orca-i18n-instance'
+import { DEFAULT_UI_LOCALE, resolveUiLocale, type SupportedUiLocale } from '#shared/i18n/ui-locale'
+import { UI_LANGUAGE_SYSTEM, type UiLanguage } from '#shared/i18n/ui-language'
 
 let languageGeneration = 0
 
@@ -38,6 +35,7 @@ const orcaI18n = createOrcaI18n({
 })
 
 export const mainI18n: I18nInstance = orcaI18n.i18n
+mainI18n.on('languageChanged', setMainLanguageTag)
 export const translateMain = orcaI18n.translate
 export const setMainPluginLanguagePacks = orcaI18n.setPluginLanguagePacks
 

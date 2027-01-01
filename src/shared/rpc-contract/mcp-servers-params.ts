@@ -6,6 +6,7 @@ import {
   MCP_SERVER_AGENT_PATTERN,
   McpServerWorkspacesSchema
 } from '../mcp-servers/mcp-servers'
+import { ClientWriteId } from './rpc-param-primitives'
 
 const ServerId = lazyZodSchema(() =>
   z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'Name a server by its id')
@@ -26,13 +27,16 @@ const PasteSource = lazyZodSchema(() =>
 
 // `workspaces`: where it's on from the start, in the same write (a repo's "Add a server for this
 // repo"); all workspaces without it.
-const addedWorkspaces = () => ({ workspaces: McpServerWorkspacesSchema.optional() })
+const addOptions = () => ({
+  workspaces: McpServerWorkspacesSchema.optional(),
+  clientWriteId: ClientWriteId.optional()
+})
 
 export const McpServerAdd = lazyZodSchema(() =>
   z.union([
     // `name` renames a paste that names one server; a paste naming several adds each.
-    z.strictObject({ source: PasteSource, name: ServerName.optional(), ...addedWorkspaces() }),
-    z.strictObject({ config: BotToolInputSchema, ...addedWorkspaces() })
+    z.strictObject({ source: PasteSource, name: ServerName.optional(), ...addOptions() }),
+    z.strictObject({ config: BotToolInputSchema, ...addOptions() })
   ])
 )
 

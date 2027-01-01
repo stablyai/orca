@@ -2,23 +2,24 @@ import {
   automationHostReselectionMessage,
   type AutomationCapturedOwner
 } from './automation-captured-owner'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { Automation } from '#shared/automations/automation-definition'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import {
   setupHostMatchesRunContext,
   repoHostMatchesRunContext
 } from './automation-run-context-host-match'
-import { evaluateRuntimeStatusCompat } from '../../../../../shared/remote-runtime/protocol/protocol-compat'
+import { evaluateRuntimeStatusCompat } from '#shared/remote-runtime/protocol/protocol-compat'
 import { runtimeServerLabel } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { AutomationHostTarget } from './automation-host-client'
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 
 import type { AutomationTargetAvailability } from './automation-target-availability-types'
@@ -137,7 +138,10 @@ export function getAutomationTargetAvailability(
       )
     }
   }
-  if (automation.workspaceMode === 'existing' && !workspace) {
+  if (
+    automation.workspaceMode === 'existing' &&
+    (!workspace || isWorktreeRetiredByRemoval(workspace))
+  ) {
     return unavailable(
       'missing-workspace',
       t(
@@ -195,7 +199,7 @@ export function getAutomationTargetAvailability(
   }
 }
 
-export function getRuntimeAutomationAvailability(
+function getRuntimeAutomationAvailability(
   environmentId: string,
   runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus> | undefined,
   t: Translate = translate

@@ -144,6 +144,30 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
+  it.each([
+    ['a hard break', 'one  \ntwo\n', { type: 'hardBreak' }],
+    [
+      'an HTML line break',
+      'one<br>two\n',
+      { type: 'rawMarkdownHtmlInline', attrs: { value: '<br>' } }
+    ]
+  ])('keeps the space that Chromium shows before %s', async (_name, source, lineBreak) => {
+    await withEditor(source, (editor) => {
+      editor.commands.setTextSelection(positionAfter(editor, 'one'))
+      const text = editor.view.dom.querySelector('p')?.firstChild
+      if (!text) {
+        throw new Error('expected the paragraph text node')
+      }
+      // A plain space would not show there, and the next key would drop it.
+      text.nodeValue = 'one\u00a0'
+      expect(readBack(editor, { node: text, offset: 4 }).content).toEqual([
+        { type: 'text', text: 'one\u00a0' },
+        lineBreak,
+        { type: 'text', text: 'two' }
+      ])
+    })
+  })
+
   it('keeps the soft breaks when a change spanning two paragraphs is read back', async () => {
     await withEditor('alpha one\nbeta two\n\nsecond para\nmore here\n', (editor) => {
       const { doc } = editor.state
@@ -176,6 +200,31 @@ describe('rich markdown soft breaks', () => {
       wrapper.innerHTML = '<p>pasted\n   text</p>'
       expect(parser?.parse(wrapper).textContent).toBe('pasted text')
     })
+  })
+
+  it('keeps the lines of code copied from a web page apart, in one code block', async () => {
+    // Next.js docs: Chromium copies no line break between the lines, and no <pre> from inside the block.
+    const line = (code: string) =>
+      `<span class="line" style="font-family: monospace; white-space: pre;"><span>${code}</span></span>`
+    // Windows adds the page and the comments.
+    const loose = `<html><body>\n<!--StartFragment-->${line('npm install')}${line('')}${line('  npm test')}<!--EndFragment-->\n</body></html>`
+    // Docusaurus: each line is a <div>. The TypeScript handbook puts a link after the code.
+    const divs = `<p>Run:</p><pre><code class="language-sh"><div class="token-line">if ok<br></div><div class="token-line"><br></div><div class="token-line">  then<br></div></code><a href="https://example.com">Try</a></pre><p>End</p>`
+    const diff = `<pre><code><div class="token-line"><span class="token prefix">-</span><span class="token line">a</span><br></div><div class="token-line"><span class="token prefix">+</span><span class="token line">b</span><br></div></code></pre>`
+    const cases = [
+      ['', 1, loose, '```\nnpm install\n\n  npm test\n```'],
+      ['', 1, divs, 'Run:\n\n```sh\nif ok\n\n  then\n```\n\n[Try](https://example.com)\n\nEnd'],
+      ['', 1, diff, '```\n-a\n+b\n```'],
+      ['Run ', 5, line('a') + line('b'), 'Run a  \nb'],
+      ['| a |\n| --- |\n| |', 9, line('x') + line('y'), '| a      |\n| ------ |\n| x<br>y |']
+    ] as const
+    for (const [source, cursor, html, saved] of cases) {
+      await withEditor(source, (editor) => {
+        editor.commands.setTextSelection(cursor)
+        editor.view.pasteHTML(html)
+        expect(editor.getMarkdown().trim()).toBe(saved)
+      })
+    }
   })
 
   it('does not cancel the insert that dictation announces beside a break', async () => {

@@ -5,7 +5,7 @@ import {
   SETUP_COMPLETE_MESSAGE,
   SETUP_FAILED_MESSAGE_PREFIX,
   SETUP_WAIT_MESSAGE
-} from '../../../../../../../../shared/agent-launch/startup/setup-agent-sequencing'
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
 import type { WorkerSetupReceipt } from '../placement/worker-placement-topology'
 import { handOverWhenReady } from './placed-worker-readiness'
 

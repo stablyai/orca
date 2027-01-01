@@ -1,10 +1,39 @@
 import { agentPickerCatalogAuthoritative } from '#shared/agent-launch/picker/agent-launch-picker-authority'
-import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentSessionEffortLevels } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-effort-levels'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentSessionEffortLevels } from '#shared/agent-session/options/model-catalog/agent-session-effort-levels'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
+
+// A fresh Pi process may discover levels the running chat cannot use yet.
+export function withPiSessionEfforts(
+  entry: AgentPickerEntry,
+  model: SessionOptionDescriptor | undefined,
+  effort: SessionOptionDescriptor | undefined
+): AgentPickerEntry {
+  if (entry.catalog.origin === 'unknown' || model?.kind.type !== 'select') {
+    return entry
+  }
+  const id = model.fallbackModel ?? model.kind.currentValue
+  const listed = entry.catalog.models.find((row) => row.id === id)
+  if (!listed) {
+    return entry
+  }
+  // With no writable levels the shared picker still shows the current value read-only.
+  const available = effort?.settable && effort.kind.type === 'select' ? effort.kind.choices : []
+  const efforts = listed.efforts.filter(({ value }) =>
+    available.some((choice) => choice.value === value)
+  )
+  if (efforts.length === listed.efforts.length) {
+    return entry
+  }
+  const defaultEffort = efforts.find(({ value }) => value === listed.defaultEffort)?.value
+  const models = entry.catalog.models.map((row) =>
+    row === listed ? { ...row, efforts, defaultEffort } : row
+  )
+  return { ...entry, catalog: { ...entry.catalog, models } }
+}
 
 // After a switch the chat can report only the saved level while the picker still lists the model.
 export function pickerConfirmsOption(

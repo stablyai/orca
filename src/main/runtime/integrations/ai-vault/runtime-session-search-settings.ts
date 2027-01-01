@@ -9,7 +9,7 @@ export type SessionSearchSettingsApply = (
 ) => void
 
 /** Only the two store members this write needs, so a caller need not own the whole runtime store. */
-export type SessionSearchSettingsStore = Pick<RuntimeStore, 'getSettings' | 'updateSettings'>
+type SessionSearchSettingsStore = Pick<RuntimeStore, 'getSettings' | 'updateSettings'>
 
 /** Consent for this host's transcript index, written by a paired client rather than the local UI. */
 export class RuntimeSessionSearchSettingsController {

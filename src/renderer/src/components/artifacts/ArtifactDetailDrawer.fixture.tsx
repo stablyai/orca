@@ -1,4 +1,4 @@
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { ArtifactDetailDrawer } from './ArtifactDetailDrawer'
 

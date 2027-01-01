@@ -1,7 +1,7 @@
 import { flushRemovalPendingEdits } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { heldDraftEntries } from '@/runtime/workspace-layout/server/held-draft-entries'
 import { useAppStore } from '@/store'
-import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 
 /** Keys of the server's files with unsaved text: in this window's tabs, or stored for any window; incomplete when the stored ones could not be read. */
 export async function listServerUnsavedFiles(

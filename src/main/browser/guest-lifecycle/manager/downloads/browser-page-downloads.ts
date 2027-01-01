@@ -4,8 +4,8 @@ import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import type { BrowserScreencastDownloadResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserScreencastDownloadResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { ActiveDownload } from './browser-active-download'
 import type { BrowserPageEvents } from '../../page-activity/browser-page-events'
 
@@ -31,6 +31,8 @@ type BrowserPageDownloadsHost = {
   readonly rendererIdByPageId: Pick<ReadonlyMap<string, number>, 'get'>
   /** A page's renderer outlives it until its last download settles. */
   forgetRenderer: (browserPageId: string) => void
+  /** Closes a tab that a link opened only for this download; returns the page it came from. */
+  closeDownloadOnlyTab: (browserPageId: string, download: ActiveDownload) => string | null
   emitPageEvent: BrowserPageEvents['emit']
   rendererForPage: (browserPageId: string, owner?: number | null) => Electron.WebContents | null
 }
@@ -49,11 +51,21 @@ export class BrowserPageDownloads {
   /** A page's download events, for the devices streaming a page no window here shows. */
   watch(
     browserPageId: string,
-    listener: (event: BrowserScreencastDownloadResult) => void
+    listener: (event: BrowserScreencastDownloadResult) => void,
+    resume?: { key: string; finish: (download: BrowserDownloadFinishedEvent) => void }
   ): () => void {
     const viewerId = ++this.lastViewerId
     const forward = (event: BrowserScreencastDownloadResult, through = this.lastViewerId) => {
       if (viewerId <= through) {
+        if (resume) {
+          const download = this.downloadsById.get(event.download.downloadId)
+          if (download && event.type === 'downloadRequested') {
+            download.waitingViewers ??= new Map()
+            download.waitingViewers.set(resume.key, resume.finish)
+          } else {
+            download?.waitingViewers?.delete(resume.key)
+          }
+        }
         listener(event)
       }
     }
@@ -90,11 +102,12 @@ export class BrowserPageDownloads {
     this.viewers.emit(browserPageId, event, lastViewerId)
   }
 
-  bindToTab(downloadId: string, browserTabId: string): void {
+  bindToTab(downloadId: string, startedInTabId: string): void {
     const download = this.downloadsById.get(downloadId)
     if (!download) {
       return
     }
+    const browserTabId = this.host.closeDownloadOnlyTab(startedInTabId, download) ?? startedInTabId
     download.browserTabId = browserTabId
     download.rendererWebContentsId = this.host.rendererIdByPageId.get(browserTabId) ?? null
     this.host.emitPageEvent(browserTabId, {
@@ -192,7 +205,14 @@ export class BrowserPageDownloads {
       return
     }
     this.tellViewers(browserTabId, { type: 'downloadFinished', download: payload })
-    const owner = this.downloadsById.get(payload.downloadId)?.deferredRendererId
+    // Only viewers missing the finish remain. A closed page must never replay to its replacement.
+    const download = this.downloadsById.get(payload.downloadId)
+    if (download?.waitingViewers && download.lastViewerId === undefined) {
+      for (const finish of download.waitingViewers.values()) {
+        finish(payload)
+      }
+    }
+    const owner = download?.deferredRendererId
     this.host.rendererForPage(browserTabId, owner)?.send('browser:download-finished', payload)
   }
 

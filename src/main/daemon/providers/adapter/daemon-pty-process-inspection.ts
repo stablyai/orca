@@ -4,14 +4,14 @@ import {
   IDLE_FENCED_TERMINATION_PROTOCOL_VERSION,
   GET_FOREGROUND_PROCESS_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { PtyProcessInspectionOptions } from '../../../providers/pty/process-inspection'
 
 import {
   type TerminalProcessInspection as PtyProcessInspection,
   clientOnlyUnverifiableInspection
-} from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 /** Reads what runs inside a terminal. */
 export class DaemonPtyProcessInspection {

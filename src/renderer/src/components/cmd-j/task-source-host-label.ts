@@ -1,6 +1,6 @@
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 /** The WSL distro a local repo's CLIs run in on Windows; null for any other source. */
 function taskSourceWslDistro(hostId: string, repoPath: string | null | undefined): string | null {
@@ -29,7 +29,7 @@ type TaskSourceFailure = {
   repoPath: string | undefined
 }
 
-export type TaskSourceFailureRow = {
+type TaskSourceFailureRow = {
   provider: string
   hostId: string
   distro: string | null
@@ -37,7 +37,7 @@ export type TaskSourceFailureRow = {
 }
 
 /** One row per provider, host and distro: a host's repos fail alike, and the row names no repo. */
-export function taskSourceFailureRows(
+function taskSourceFailureRows(
   failures: readonly TaskSourceFailure[],
   hostLabels: ReadonlyMap<string, string>
 ): TaskSourceFailureRow[] {
