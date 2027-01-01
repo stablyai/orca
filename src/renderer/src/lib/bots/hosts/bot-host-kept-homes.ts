@@ -3,7 +3,11 @@ import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { Bot } from '#shared/bot-types'
 import { indexBotHomes, isBotHome, type BotHomeOwner } from '#shared/bots/workspaces/bot-homes'
-import { readKeptBotHostList, type KeptBotHome, type KeptBotHostList } from './bot-host-kept-lists'
+import {
+  readKeptBotHostList,
+  type KeptBotHome,
+  type KeptBotHostList
+} from '../../bot-host-kept-lists'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 function keptHome(workspace: FolderWorkspace): KeptBotHome {
