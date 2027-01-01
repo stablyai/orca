@@ -243,7 +243,7 @@ export function useOnboardingFlow(
     // Refresh PATH on mount; pre-hydration session-cache entries can falsely report no agents.
     // First-run setup is a user act: it may start the default WSL distro to find its agents.
     void refreshDetectedAgents(undefined, { wakeWslDistro: true }).then((ids) => {
-      if (agentInteractedRef.current || confirmedBlank || selectedAgentRef.current !== null) {
+      if (confirmedBlank || selectedAgentRef.current !== null) {
         return
       }
       const preferred = getAgentCatalog().find((agent) => ids.includes(agent.id))?.id ?? null
