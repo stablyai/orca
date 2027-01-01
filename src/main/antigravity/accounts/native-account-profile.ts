@@ -73,6 +73,8 @@ export async function selectPrivateAccount(
 
 class ProfileImportRequired extends Error {}
 
+export class AntigravityProfileMismatchError extends Error {}
+
 export async function prepareAccountProfile(
   userData: string,
   id: string,
@@ -152,7 +154,9 @@ async function syncAccountProfile(
         row.profileOwnerMismatch = true
         await store.write(vault)
       }
-      throw new Error('Sign in again with the original Antigravity account.')
+      throw new AntigravityProfileMismatchError(
+        'Sign in again with the original Antigravity account.'
+      )
     }
     const changed = next && next.contents !== row.credentials
     if (changed) {
@@ -219,7 +223,9 @@ export async function prepareProfileUsage(read: ProfileUsageRead) {
       const live = await file.read()
       const saved = parseAntigravityNativeCredential(read.credentials)
       if (live && !matchesProfileOwner(read.row, saved, live)) {
-        throw new Error('Sign in again with the original Antigravity account.')
+        throw new AntigravityProfileMismatchError(
+          'Sign in again with the original Antigravity account.'
+        )
       }
       read.folder = live?.contents ?? null
       const expiry = saved.accessTokenExpiresAt

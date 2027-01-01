@@ -1,8 +1,14 @@
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
+import {
+  providerDiagnostic,
+  withProviderDiagnostic
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { AcpPreparedAccount } from '../../acp/launch/acp-launch-contract'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
+import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { AntigravityProfileMismatchError } from '../accounts/native-account-profile'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import {
   AGY_HOST_SELECTION,
@@ -45,7 +51,16 @@ export async function prepareChatProfile(
   )
   const { getAntigravityAccountService } = await import('../accounts/native-account-host')
   const service = await getAntigravityAccountService({ runtime: 'host' })
-  return service.prepareProfile(account.key, 'chat')
+  try {
+    return await service.prepareProfile(account.key, 'chat')
+  } catch (error) {
+    if (!(error instanceof AntigravityProfileMismatchError)) {
+      throw error
+    }
+    const refusal = new AgentSessionAcquisitionRefusal(error.message, 'notSignedIn', 'managed')
+    const detail = providerDiagnostic(error.message, 'person')
+    throw detail ? withProviderDiagnostic(refusal, detail) : refusal
+  }
 }
 
 export const profileSessionEnv = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
