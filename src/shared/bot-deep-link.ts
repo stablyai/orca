@@ -1,4 +1,5 @@
 import { ACCESS_REQUEST_TOKEN_PATTERN } from './connector-bot-access-contract'
+import { BotShareEmailSchema, normalizeShareEmail } from './bots/sharing/bot-share-email'
 import {
   parseConnectorLinkUrl,
   type ConnectorLinkDeepLink,
@@ -25,6 +26,9 @@ export type BotAccessRequestDeepLink = { token: string }
 /** `orca://<slack|teams>/connect?p=<sealed>`, "Link Orca account" there: whom it was made for, which only the cloud reads. */
 export type AccountLinkDeepLink = { source: 'slack' | 'teams'; pressed: string }
 
+/** `orca://?invite=<email>`, the email invite link opening Orca for the invited account. */
+export type BotInviteDeepLink = { email: string }
+
 /** A pulled bot link: main focused its terminal, the renderer opens its chat, or it is gone. */
 export type BotDeepLinkOutcome =
   | { kind: 'chat'; workspaceId: string; sessionId: string; itemId?: string }
@@ -36,6 +40,7 @@ export type BotDeepLinkOutcome =
   | ({ kind: 'account-link' } & AccountLinkDeepLink)
   | { kind: 'bot-share'; shareId: string }
   | { kind: 'bot-item'; botId: string; botItem: number }
+  | { kind: 'bot-invite'; email: string }
 
 const ACCESS_REQUEST_PATH = 'access-request'
 
@@ -156,4 +161,28 @@ export function parseAccountLinkDeepLink(value: string): AccountLinkDeepLink | n
 
 export function formatAccountLinkDeepLink({ source, pressed }: AccountLinkDeepLink): string {
   return `orca://${source}/connect?p=${pressed}`
+}
+
+export function parseBotInviteDeepLink(value: string): BotInviteDeepLink | null {
+  const url = URL.parse(value.trim())
+  if (
+    !url ||
+    url.protocol !== 'orca:' ||
+    url.host !== '' ||
+    url.username !== '' ||
+    url.password !== '' ||
+    (url.pathname !== '' && url.pathname !== '/')
+  ) {
+    return null
+  }
+  const raw = url.searchParams.get('invite')
+  if (raw === null) {
+    return null
+  }
+  const email = normalizeShareEmail(raw)
+  return BotShareEmailSchema.safeParse(email).success ? { email } : null
+}
+
+export function formatBotInviteDeepLink({ email }: BotInviteDeepLink): string {
+  return `orca://?invite=${encodeURIComponent(normalizeShareEmail(email))}`
 }

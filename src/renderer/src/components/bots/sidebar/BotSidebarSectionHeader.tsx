@@ -1,4 +1,5 @@
 import React from 'react'
+import { Mail } from 'lucide-react'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -18,6 +19,7 @@ export function BotSidebarSectionHeader({
   standalone,
   reorderable,
   collapsed,
+  pendingInviteCount = 0,
   preview,
   toggleBots,
   collapseAll,
@@ -43,6 +45,7 @@ export function BotSidebarSectionHeader({
   standalone?: boolean
   reorderable: boolean
   collapsed: boolean
+  pendingInviteCount?: number
   preview: { total: number; attention: number; unread: number; working: number }
   toggleBots: () => void
   collapseAll: ReturnType<typeof useBotCollapseAll>
@@ -68,6 +71,26 @@ export function BotSidebarSectionHeader({
   const collapseLabel = collapsed
     ? t('bots.section.expand', 'Expand Bots')
     : t('bots.section.collapse', 'Collapse Bots')
+  const showInviteBadge = collapsed && pendingInviteCount > 0
+  const summaryParams = {
+    action: collapseLabel,
+    total: preview.total,
+    attention: preview.attention,
+    unread: preview.unread,
+    working: preview.working
+  }
+  const foldLabel =
+    pendingInviteCount > 0
+      ? t(
+          'bots.section.summaryWithInvites',
+          '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working, {{invites}} invites',
+          { ...summaryParams, invites: pendingInviteCount }
+        )
+      : t(
+          'bots.section.summary',
+          '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+          summaryParams
+        )
 
   return (
     <SidebarSectionHeader
@@ -81,17 +104,7 @@ export function BotSidebarSectionHeader({
           ? undefined
           : {
               collapsed,
-              label: t(
-                'bots.section.summary',
-                '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-                {
-                  action: collapseLabel,
-                  total: preview.total,
-                  attention: preview.attention,
-                  unread: preview.unread,
-                  working: preview.working
-                }
-              ),
+              label: foldLabel,
               tooltip: collapseLabel,
               onToggle: toggleBots
             }
@@ -103,12 +116,24 @@ export function BotSidebarSectionHeader({
       }
       summary={
         collapsed ? (
-          <BotCollapsedPreview
-            facts={facts}
-            pinned={pinned}
-            onOpenBot={onOpenBot}
-            onRenameBot={onRenameBot}
-          />
+          <>
+            <BotCollapsedPreview
+              facts={facts}
+              pinned={pinned}
+              onOpenBot={onOpenBot}
+              onRenameBot={onRenameBot}
+            />
+            {showInviteBadge ? (
+              <span
+                aria-hidden="true"
+                data-bot-invite-badge=""
+                className="pointer-events-none inline-flex shrink-0 items-center gap-1 rounded-full bg-worktree-sidebar-accent px-1.5 py-0.5 text-2xs font-medium text-worktree-sidebar-foreground tabular-nums"
+              >
+                <Mail className="size-2.5 shrink-0" />
+                {pendingInviteCount}
+              </span>
+            ) : null}
+          </>
         ) : null
       }
       actions={

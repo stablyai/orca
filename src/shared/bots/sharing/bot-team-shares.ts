@@ -3,25 +3,16 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { BotAgentSchema } from '../core/bot-agents'
+import { BotShareEmailSchema, normalizeShareEmail } from './bot-share-email'
 import { BotShareViewerRoleFields, isTeamShareId } from './bot-share-role'
+
+export { BotShareEmailSchema, normalizeShareEmail }
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
 export const BOT_MAX_SHARES = 50
-const MAX_SHARE_EMAIL_LENGTH = 254
-
-/** An email as a share stores and compares it, as the contract's normalizeShareEmail does. */
-export function normalizeShareEmail(email: string): string {
-  return email.trim().toLowerCase()
-}
 
 // URL-safe, as the contract's ShareIdSchema: the id goes in cloud paths.
 export const BotShareIdSchema = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{1,128}$/))
-export const BotShareEmailSchema = lazyZodSchema(() =>
-  z
-    .email()
-    .max(MAX_SHARE_EMAIL_LENGTH)
-    .refine((email) => email === normalizeShareEmail(email))
-)
 
 // shareId is minted on Add and kept when the invite resolves, so the cloud's row and a teammate's
 // accept name the same share throughout.

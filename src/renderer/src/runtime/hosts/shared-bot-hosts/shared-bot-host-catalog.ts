@@ -63,7 +63,7 @@ function setState(next: SharedBotHostsState): void {
       pendingOrderSaves.delete(environmentId)
     }
   }
-  requests = next.sharing === true ? (next.requests ?? NO_REQUESTS) : NO_REQUESTS
+  requests = next.sharing === true && next.requests?.length ? next.requests : NO_REQUESTS
   sharing = next.sharing
   hydrated = true
   markListed()
@@ -138,6 +138,10 @@ export function sharedBotHostsAnswered(): Promise<void> {
 
 export function readSharedBotHosts(): readonly SharedBotHostView[] {
   return catalog.views
+}
+
+export function readSharedBotRequests(): readonly SharedBotRequestView[] {
+  return requests
 }
 
 /** The shared hosts' environment ids once main has said which are; null before then (or after a
@@ -307,7 +311,7 @@ const readNoSharedRequests = (): readonly SharedBotRequestView[] => NO_SHARED_RE
 export function useSharedBotRequests(enabled = true): readonly SharedBotRequestView[] {
   return useSyncExternalStore(
     enabled ? subscribeSharedBotHosts : subscribeToNothing,
-    enabled ? () => requests : readNoSharedRequests
+    enabled ? readSharedBotRequests : readNoSharedRequests
   )
 }
 
