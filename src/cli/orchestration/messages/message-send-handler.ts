@@ -18,7 +18,9 @@ import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecy
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   INTERRUPT_UNAVAILABLE,
+  ORCHESTRATION_SEND_HANDOVER_TYPE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
+  sendHandoverArgumentError,
   sendInterruptArgumentError,
   WORKER_DONE_BLANK_BODY_ERROR,
   type SendInterruptStatus
@@ -95,6 +97,25 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     }
     // Read before any runtime call so a blank or shell-mangled --payload fails without touching the host.
     const payload = getOptionalStructuredMessagePayload(flags)
+    const handover = type === ORCHESTRATION_SEND_HANDOVER_TYPE
+    if (handover) {
+      const error = sendHandoverArgumentError({
+        to: toFlag,
+        chat,
+        files: files.files,
+        on,
+        onClient,
+        forQuestion,
+        interrupt: flags.get('interrupt') === true,
+        delivery: getOptionalStringFlag(flags, 'delivery'),
+        threadId,
+        run,
+        payload
+      })
+      if (error) {
+        throw new RuntimeClientError('invalid_argument', error)
+      }
+    }
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
     // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
@@ -120,7 +141,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       interrupt,
       delivery,
       runtimeId: deliveryRuntimeId
-    } = await resolveSendDeliveryOptions(flags, client)
+    } = await resolveSendDeliveryOptions(flags, client, type)
 
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
@@ -166,7 +187,8 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       interrupt,
       delivery,
       deliveryRuntimeId,
-      sendParams
+      sendParams,
+      handover
     )
     const response = await callOrchestrationMutation<
       Exclude<RpcResultByMethod['orchestration.send'], OrchestrationUnsentResult>
@@ -258,6 +280,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
             : `Progress note recorded on task ${value.recorded.taskId} (${value.recorded.dispatchId})`
         )
       }
+      if ('handover' in value) {
+        return withWarnings(formatFullHandoverReceipt(value.handover))
+      }
       if ('relay' in value) {
         const target =
           value.relay.destination === 'worker'
@@ -278,6 +303,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
 type SendFields = {
   messageId?: string
   duplicate?: true
+  handedOverTo?: string
+  targetSessionId?: string
+  delivery?: 'delivered' | 'queued'
+  createdChat?: true
+  transferredItem?: number
   recordedOnItem?: number
   recordedOnTask?: string
   messageIds?: string[]
@@ -290,6 +320,19 @@ type SendFields = {
   warnings?: string[]
   interrupt?: SendInterruptStatus
   next?: string
+}
+
+function formatFullHandoverReceipt(
+  handover: Extract<OrchestrationSendResult, { handover: object }>['handover']
+): string {
+  const label = handover.targetChatTitle
+    ? `${handover.botName} chat "${handover.targetChatTitle}" (${handover.targetChatId})`
+    : `${handover.botName} chat ${handover.targetChatId}`
+  const status = handover.queued ? 'queued, one-way' : 'one-way, no reply expected'
+  const itemNote = handover.transferredItem
+    ? `; transferred item #${handover.transferredItem.number}`
+    : ''
+  return `Handed over to ${label} (${status}${itemNote})`
 }
 
 function confirmedNext(next: string | undefined): string | undefined {
@@ -319,6 +362,18 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
     return 'item' in value.recorded
       ? { recordedOnItem: value.recorded.item, ...common }
       : { recordedOnTask: value.recorded.taskId, dispatchId: value.recorded.dispatchId, ...common }
+  }
+  if ('handover' in value) {
+    return {
+      handedOverTo: value.handover.targetChatId,
+      targetSessionId: value.handover.targetSessionId,
+      delivery: value.handover.queued ? 'queued' : 'delivered',
+      ...(value.handover.createdChat ? { createdChat: true } : {}),
+      ...(value.handover.transferredItem
+        ? { transferredItem: value.handover.transferredItem.number }
+        : {}),
+      ...common
+    }
   }
   if ('relay' in value) {
     return {

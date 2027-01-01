@@ -173,4 +173,37 @@ describe('bot item reassignment', () => {
     )
     expect(store.get(uid, BOT_A.id)).toEqual({ chatId: next, sibling: null })
   })
+
+  it('suppresses duplicate owed wake mail when suppressMail is set on a same-bot chat handover', () => {
+    const { store } = openStore()
+    const uid = seedItem(store)
+    const targetChat = '55555555-5555-4555-8555-555555555555'
+
+    const outcome = store.reassign(
+      uid,
+      {
+        kind: 'bot',
+        botId: BOT_A.id,
+        name: BOT_A.name,
+        chatId: targetChat,
+        source: { kind: 'chat', title: 'Architecture' }
+      },
+      ACTOR_A,
+      {
+        note: 'Handed over from Home Chat to Architecture.',
+        fromBotId: BOT_A.id,
+        fromBotName: BOT_A.name,
+        suppressMail: true
+      },
+      3_000
+    )
+
+    expect(outcome.eventId).not.toBeNull()
+    expect(store.get(uid)?.chatId).toBe(targetChat)
+    expect(store.owedMail(0).mails).toHaveLength(0)
+    expect(store.events(uid, 0, 20).at(-1)).toMatchObject({
+      kind: 'reassigned',
+      data: { note: 'Handed over from Home Chat to Architecture.' }
+    })
+  })
 })

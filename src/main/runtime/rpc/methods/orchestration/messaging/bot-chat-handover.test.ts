@@ -1,0 +1,729 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
+import {
+  botAnswerView,
+  botRequestSentNext,
+  botRequestView,
+  type BotRequestRecord
+} from '../../../../../bots/requests/bot-request-view'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
+import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { botChat } from '../federation/sending-bot-turn.test-fixture'
+import { createOrchestrationRpcHarness } from '../rpc-test-harness'
+import type * as RecipientRouting from './recipient-routing'
+import {
+  askedBy,
+  caller,
+  cards,
+  closeBotSession,
+  DOCS_CHAT,
+  dispatchWorker,
+  journals,
+  memoryBotItemsRemote,
+  message,
+  RANGER_CHAT,
+  RANGER_THREAD,
+  sessionsOf,
+  setupBotMail,
+  startBotSession,
+  withChat,
+  WORKER
+} from './bot-recipient.test-fixture'
+
+const { sendToSessionMock, ensureHomeMock } = vi.hoisted(() => ({
+  sendToSessionMock: vi.fn(),
+  ensureHomeMock: vi.fn()
+}))
+
+vi.mock(
+  '../../../../../bots/chats/bot-session-tabs',
+  async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
+)
+vi.mock('../../../../../bots/hosts/bot-structured-host', async () => {
+  const fixture = await import('./bot-recipient.test-fixture')
+  return {
+    ...fixture.botChatSessionMock,
+    requireStructuredHost: async () => {
+      const base = await fixture.botChatSessionMock.requireStructuredHost()
+      return {
+        ...base,
+        deps: {
+          store: {
+            selectWritableRecord: (sessionId: string) =>
+              closedSessions.has(sessionId)
+                ? { kind: 'missing' as const }
+                : { kind: 'writable' as const, record: { lease: { runtimeFence: 1 } } }
+          }
+        }
+      }
+    }
+  }
+})
+vi.mock('../../../../../bots/chats/bot-chat-session', async () => {
+  const fixture = await import('./bot-recipient.test-fixture')
+  return {
+    ...fixture.botChatSessionMock,
+    requireStructuredHost: async () => {
+      const base = await fixture.botChatSessionMock.requireStructuredHost()
+      return {
+        ...base,
+        deps: {
+          store: {
+            selectWritableRecord: (sessionId: string) =>
+              closedSessions.has(sessionId)
+                ? { kind: 'missing' as const }
+                : { kind: 'writable' as const, record: { lease: { runtimeFence: 1 } } }
+          }
+        }
+      }
+    },
+    runtimeBotChats: () => ({
+      withChat,
+      ensure: ensureHomeMock,
+      sendToSession: sendToSessionMock
+    })
+  }
+})
+vi.mock(
+  '../../../../../bots/chats/bot-chat-mail-hold',
+  async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
+)
+vi.mock(
+  '../../../../../bots/chats/bot-chat-status-line',
+  async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
+)
+vi.mock('./recipient-routing', async (original) =>
+  (await import('./bot-recipient.test-fixture')).recipientRoutingMock(
+    await original<typeof RecipientRouting>()
+  )
+)
+
+const RANGER_NEW_CHAT = '88888888-8888-4888-8888-888888888888'
+const RANGER_CLOSED_CHAT = '99999999-9999-4999-8999-999999999999'
+const RANGER_TEAMMATE_CHAT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const UNKNOWN_CHAT = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+const GROUP_MEMBER_CHAT = 'bot-group-member-11111111-1111-4111-8111-111111111111'
+const RANGER_ACTOR = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+const DOCS_ACTOR = { kind: 'bot', botId: 'docs', chatId: DOCS_CHAT } as const
+
+const closedSessions = new Set<string>()
+
+function installSessionRecords(records: Map<string, ReturnType<typeof botChat>['record']>): void {
+  const host = {
+    readStatusSummary: () => null,
+    deps: {
+      store: {
+        getConversation: (id: string) => records.get(id) ?? null,
+        listConversations: () => [...records.values()],
+        isSessionTabRetired: (id: string) => closedSessions.has(id),
+        isSessionInBackground: () => false,
+        selectWritableRecord: (id: string) =>
+          closedSessions.has(id) || !records.has(id)
+            ? { kind: 'missing' as const }
+            : { kind: 'writable' as const, record: { lease: { runtimeFence: 1 } } }
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host supplies only store reads used by session lookup and handover checks.
+  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+}
+
+describe('same-bot one-way chat handover (orchestration.send --type handover)', () => {
+  const harness = createOrchestrationRpcHarness()
+  let mail: ReturnType<typeof setupBotMail>
+  let items: BotItemsStore
+  let sessionRecords: Map<string, ReturnType<typeof botChat>['record']>
+
+  beforeEach(() => {
+    closedSessions.clear()
+    mail = setupBotMail(harness)
+    mail.bots[0]!.chatSessionId = RANGER_THREAD
+    mail.bots[0]!.folderWorkspaceId = 'folder-ranger'
+    mail.bots[0]!.shares = [
+      {
+        kind: 'account',
+        shareId: 'share-alice',
+        accountId: 'acct-alice',
+        name: 'Alice',
+        email: 'alice@example.com',
+        addedAt: 1,
+        acceptedAt: 1,
+        homeSessionId: RANGER_TEAMMATE_CHAT
+      }
+    ]
+    mail.bots[1]!.chatSessionId = DOCS_CHAT
+    mail.bots[1]!.folderWorkspaceId = 'folder-docs'
+    sessionsOf.ranger = [RANGER_THREAD, RANGER_CHAT, RANGER_CLOSED_CHAT, RANGER_TEAMMATE_CHAT]
+    sessionsOf.docs = [DOCS_CHAT]
+
+    const makeBotRecord = (title: string, id: string, folderWorkspaceId: string) => {
+      const base = botChat(title, id).record
+      return {
+        ...base,
+        conversationName: title,
+        location: {
+          ...base.location,
+          workspaceId: `folder:${folderWorkspaceId}`,
+          workspaceKind: 'folder' as const
+        }
+      }
+    }
+    sessionRecords = new Map([
+      [RANGER_THREAD, makeBotRecord('Letter Revisions', RANGER_THREAD, 'folder-ranger')],
+      [RANGER_CHAT, makeBotRecord('Systems Architecture', RANGER_CHAT, 'folder-ranger')],
+      [RANGER_CLOSED_CHAT, makeBotRecord('Archived Topic', RANGER_CLOSED_CHAT, 'folder-ranger')],
+      [RANGER_TEAMMATE_CHAT, makeBotRecord('Alice Home', RANGER_TEAMMATE_CHAT, 'folder-ranger')],
+      [DOCS_CHAT, makeBotRecord('Docs Home', DOCS_CHAT, 'folder-docs')],
+      [WORKER, makeBotRecord('Worker Chat', WORKER, 'folder-ranger')]
+    ])
+    closedSessions.add(RANGER_CLOSED_CHAT)
+    installSessionRecords(sessionRecords)
+
+    // Record owner actsFor for Ranger's owner chats and Alice for Alice's chat.
+    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
+      actsFor: [...OWNER_ACTS_FOR]
+    })
+    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_CHAT, {
+      actsFor: [...OWNER_ACTS_FOR]
+    })
+    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_TEAMMATE_CHAT, {
+      actsFor: [
+        {
+          kind: 'person',
+          source: 'orca',
+          userId: 'acct-alice',
+          name: 'Alice',
+          workspaceId: null,
+          role: 'member'
+        }
+      ]
+    })
+    journals[RANGER_THREAD] = [message('owner-turn-1', { typedBy: { by: 'host' } })]
+    journals[RANGER_CHAT] = [message('owner-turn-2', { typedBy: { by: 'host' } })]
+
+    items = BotItemsStore.open(':memory:')
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'chatRootOf').mockImplementation((id) => id)
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'changed').mockImplementation(() => {})
+    vi.spyOn(mail.runtime.parts.bots.botItems.numbers, 'saw').mockImplementation(() => {})
+
+    ensureHomeMock.mockReset()
+    ensureHomeMock.mockImplementation(async () => RANGER_THREAD)
+
+    sendToSessionMock.mockReset()
+    sendToSessionMock.mockImplementation(async (_botId: string, sessionId: string) => ({
+      sessionId,
+      outcome: {
+        kind: 'sent',
+        clientMessageId: 'msg_handover_turn_1',
+        commandFingerprint: 'fp_1',
+        submission: { clientMessageId: 'msg_handover_turn_1', dispatchState: 'accepted' }
+      },
+      fingerprint: 'fp_1'
+    }))
+
+    startBotSession.mockReset()
+    startBotSession.mockImplementation(async () => {
+      sessionsOf.ranger!.push(RANGER_NEW_CHAT)
+      sessionRecords.set(
+        RANGER_NEW_CHAT,
+        makeBotRecord('Fresh Architecture', RANGER_NEW_CHAT, 'folder-ranger')
+      )
+      return RANGER_NEW_CHAT
+    })
+  })
+
+  afterEach(() => {
+    setStructuredAgentSessionHost(null)
+    items.dispose()
+    vi.restoreAllMocks()
+    harness.cleanup()
+  })
+
+  const messageCount = () => mail.db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
+  const botRequestCount = () => mail.db.db.prepare('SELECT COUNT(*) AS n FROM bot_requests').get()
+
+  it('delivers visibly into the target sibling chat with a do-not-reply contract and zero reply loop', async () => {
+    const receipt = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      type: 'handover',
+      subject: 'Move systems architecture discussion',
+      body: 'Continue the storage layout design directly with the owner.'
+    })
+
+    expect(receipt).toMatchObject({
+      handover: {
+        delivered: true,
+        botId: 'ranger',
+        botName: 'Ranger',
+        fromChatId: RANGER_THREAD,
+        targetChatId: RANGER_CHAT,
+        targetSessionId: RANGER_CHAT,
+        targetChatTitle: 'Systems Architecture',
+        clientMessageId: 'msg_handover_turn_1'
+      },
+      next: expect.stringContaining('one-way')
+    })
+
+    expect(sendToSessionMock).toHaveBeenCalledTimes(1)
+    const [botId, targetSessionId, deliveredText, _run, senderSource] =
+      sendToSessionMock.mock.calls[0]!
+    expect(botId).toBe('ranger')
+    expect(targetSessionId).toBe(RANGER_CHAT)
+    expect(deliveredText).toContain('Letter Revisions')
+    expect(deliveredText).toContain(`chat:${RANGER_THREAD}`)
+    expect(deliveredText).toContain('Subject: Move systems architecture discussion')
+    expect(deliveredText).toContain('Continue the storage layout design directly with the owner.')
+    expect(deliveredText).toMatch(/one-way handover/i)
+    expect(deliveredText).toMatch(/do not reply back/i)
+    // Delivered as a visible agent-origin turn, NOT an orchestration mail-notice.
+    expect(senderSource).toMatchObject({
+      kind: 'agent',
+      orchestration: null,
+      senders: [
+        expect.objectContaining({
+          bot: true,
+          party: expect.objectContaining({
+            address: `orca_session_id:${RANGER_THREAD}`,
+            orcaSessionId: RANGER_THREAD
+          })
+        })
+      ]
+    })
+
+    // Strictly one-way: zero mailbox rows, zero bot_requests waiters, zero mail wakes, zero polling cards.
+    expect(messageCount()).toEqual({ n: 0 })
+    expect(botRequestCount()).toEqual({ n: 0 })
+    expect(mail.runtime.parts.mail.notifyMessageArrived).not.toHaveBeenCalled()
+    expect(cards).toHaveLength(0)
+  })
+
+  it('supports direct orca_session_id targeting, default Home Chat targeting from a side chat, and --chat new', async () => {
+    const bySession = await mail.sent(RANGER_THREAD, {
+      to: `orca_session_id:${RANGER_CHAT}`,
+      type: 'handover',
+      subject: 'Direct session handover',
+      body: 'Take this thread over.'
+    })
+    expect(bySession.handover).toMatchObject({
+      delivered: true,
+      targetChatId: RANGER_CHAT,
+      targetSessionId: RANGER_CHAT
+    })
+
+    const toHome = await mail.sent(RANGER_CHAT, {
+      to: 'bot:Ranger',
+      type: 'handover',
+      subject: 'Back to Home Chat',
+      body: 'Continue in Home Chat.'
+    })
+    expect(toHome.handover).toMatchObject({
+      delivered: true,
+      fromChatId: RANGER_CHAT,
+      targetChatId: RANGER_THREAD,
+      targetSessionId: RANGER_THREAD
+    })
+
+    const toNew = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: 'new',
+      type: 'handover',
+      subject: 'Fresh Architecture',
+      body: 'Start a dedicated chat for this.'
+    })
+    expect(toNew.handover).toMatchObject({
+      delivered: true,
+      targetChatId: RANGER_NEW_CHAT,
+      targetSessionId: RANGER_NEW_CHAT,
+      createdChat: true
+    })
+    expect(startBotSession).toHaveBeenCalledTimes(1)
+    expect(mail.publishTab).toHaveBeenCalled()
+  })
+
+  it('rejects cross-bot, self-handover, unknown, closed, paused, worker, group, cross-person, and non-owner turns before any delivery', async () => {
+    // Cross-bot by bot name
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Docs',
+        type: 'handover',
+        subject: 'Wrong bot',
+        body: 'Should fail.'
+      })
+    ).rejects.toMatchObject({ code: 'forbidden' })
+
+    // Cross-bot by session address
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: `orca_session_id:${DOCS_CHAT}`,
+        type: 'handover',
+        subject: 'Wrong bot session'
+      })
+    ).rejects.toMatchObject({ code: 'forbidden' })
+
+    // Self-handover (Home -> Home via alias, explicit --chat, or session address)
+    for (const selfParams of [
+      { to: 'bot:Ranger' },
+      { to: 'bot:Ranger', chat: RANGER_THREAD },
+      { to: `orca_session_id:${RANGER_THREAD}` }
+    ]) {
+      await expect(
+        mail.send(RANGER_THREAD, { ...selfParams, type: 'handover', subject: 'Self loop' })
+      ).rejects.toMatchObject({ code: 'bot_self' })
+    }
+
+    // Unknown target chat
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Ranger',
+        chat: UNKNOWN_CHAT,
+        type: 'handover',
+        subject: 'Missing chat'
+      })
+    ).rejects.toMatchObject({ code: 'bot_chat_not_found' })
+
+    // Closed target chat
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Ranger',
+        chat: RANGER_CLOSED_CHAT,
+        type: 'handover',
+        subject: 'Closed chat'
+      })
+    ).rejects.toMatchObject({ code: 'bot_chat_closed' })
+
+    // Cross-person boundary (owner chat -> teammate chat)
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Ranger',
+        chat: RANGER_TEAMMATE_CHAT,
+        type: 'handover',
+        subject: 'Cross scope'
+      })
+    ).rejects.toMatchObject({ code: 'forbidden' })
+
+    // Non-owner turn (Slack channel member prompting owner chat cannot escalate via handover)
+    journals[RANGER_THREAD] = [message('slack-member-ask', askedBy('U_DANA', 'Dana', 'member'))]
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Ranger',
+        chat: RANGER_CHAT,
+        type: 'handover',
+        subject: 'Injected handover'
+      })
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    journals[RANGER_THREAD] = [message('owner-turn-1', { typedBy: { by: 'host' } })]
+
+    // Worker Dispatch caller cannot initiate same-bot handover
+    dispatchWorker(mail.db)
+    await expect(
+      mail.send(WORKER, {
+        to: 'bot:Ranger',
+        chat: RANGER_CHAT,
+        type: 'handover',
+        subject: 'Worker handover'
+      })
+    ).rejects.toMatchObject({ code: 'bot_request_worker' })
+
+    // Sessionless caller spoofing a chat --from is refused by the RPC session-caller fence
+    await expect(
+      harness.call(
+        'orchestration.send',
+        {
+          from: `orca_session_id:${RANGER_THREAD}`,
+          to: 'bot:Ranger',
+          chat: RANGER_CHAT,
+          type: 'handover',
+          subject: 'Spoofed caller'
+        },
+        { runtime: mail.runtime }
+      )
+    ).rejects.toMatchObject({ code: 'session_caller_chat_not_declarable' })
+
+    // Terminal caller (no verified bot chat session) is refused by handover authorization
+    await expect(
+      harness.call(
+        'orchestration.send',
+        {
+          from: 'term_1',
+          to: 'bot:Ranger',
+          chat: RANGER_CHAT,
+          type: 'handover',
+          subject: 'Terminal caller'
+        },
+        { runtime: mail.runtime }
+      )
+    ).rejects.toMatchObject({ code: 'forbidden' })
+
+    // Group member session cannot hand over
+    await expect(
+      harness.call(
+        'orchestration.send',
+        {
+          from: `orca_session_id:${GROUP_MEMBER_CHAT}`,
+          to: 'bot:Ranger',
+          chat: RANGER_CHAT,
+          type: 'handover',
+          subject: 'Group handover'
+        },
+        { runtime: mail.runtime, orchestrationCaller: caller(GROUP_MEMBER_CHAT) }
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+
+    // Paused bot rejected
+    mail.bots[0]!.paused = true
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Ranger',
+        chat: RANGER_CHAT,
+        type: 'handover',
+        subject: 'Paused bot'
+      })
+    ).rejects.toMatchObject({ code: 'bot_paused' })
+
+    expect(sendToSessionMock).not.toHaveBeenCalled()
+    expect(messageCount()).toEqual({ n: 0 })
+    expect(botRequestCount()).toEqual({ n: 0 })
+  })
+
+  it('transfers open --item ownership cleanly after delivery without duplicate wake mail, and refuses invalid items or failed deliveries without stranding ownership', async () => {
+    const rangerItem = items.get(
+      items.add(
+        {
+          ownerBotId: 'ranger',
+          chatId: RANGER_THREAD,
+          source: { kind: 'home', title: 'Letter Revisions' },
+          title: 'Revise storage architecture spec',
+          status: 'working',
+          links: [
+            { kind: 'pr', ref: 'stablyai/orca#99415' },
+            { kind: 'file', ref: 'docs/architecture.md' }
+          ]
+        },
+        RANGER_ACTOR,
+        1_000
+      ).uid
+    )!
+    const docsItem = items.get(
+      items.add(
+        {
+          ownerBotId: 'docs',
+          chatId: DOCS_CHAT,
+          source: { kind: 'home', title: 'Docs Home' },
+          title: 'Docs-owned item',
+          status: 'working',
+          links: []
+        },
+        DOCS_ACTOR,
+        1_100
+      ).uid
+    )!
+    const closedItem = items.get(
+      items.add(
+        {
+          ownerBotId: 'ranger',
+          chatId: RANGER_THREAD,
+          source: { kind: 'home', title: 'Letter Revisions' },
+          title: 'Already done',
+          status: 'working',
+          links: []
+        },
+        RANGER_ACTOR,
+        1_200
+      ).uid
+    )!
+    items.close(closedItem.uid, 'done', 'Finished', RANGER_ACTOR, undefined, 1_300)
+
+    // 1. Cross-bot item rejected BEFORE delivery
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Ranger',
+        chat: RANGER_CHAT,
+        item: String(docsItem.number),
+        type: 'handover',
+        subject: 'Steal item'
+      })
+    ).rejects.toMatchObject({ code: 'not_owner' })
+    expect(sendToSessionMock).not.toHaveBeenCalled()
+
+    // 2. Non-existent item rejected BEFORE delivery
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Ranger',
+        chat: RANGER_CHAT,
+        item: '999',
+        type: 'handover',
+        subject: 'Missing item'
+      })
+    ).rejects.toMatchObject({ code: 'not_found' })
+    expect(sendToSessionMock).not.toHaveBeenCalled()
+
+    // 3. Closed item rejected BEFORE delivery
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Ranger',
+        chat: RANGER_CHAT,
+        item: String(closedItem.number),
+        type: 'handover',
+        subject: 'Closed item'
+      })
+    ).rejects.toMatchObject({ code: 'item_closed' })
+    expect(sendToSessionMock).not.toHaveBeenCalled()
+
+    // 4. Delivery failure must NOT mutate item ownership or leave stray reassigned events
+    sendToSessionMock.mockResolvedValueOnce({
+      sessionId: RANGER_CHAT,
+      outcome: {
+        kind: 'refused',
+        refusal: { code: 'agent_session_closed', message: 'Target session closed mid-send.' }
+      },
+      fingerprint: 'fp_fail'
+    })
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Ranger',
+        chat: RANGER_CHAT,
+        item: String(rangerItem.number),
+        type: 'handover',
+        subject: 'Failed delivery'
+      })
+    ).rejects.toMatchObject({ code: 'delivery_failed' })
+    expect(items.get(rangerItem.uid)?.chatId).toBe(RANGER_THREAD)
+    expect(items.events(rangerItem.uid, 0, 20).map((e) => e.kind)).toEqual(['made'])
+
+    // 5. Delivery failure on --chat new closes the newly created chat and leaves item intact
+    sendToSessionMock.mockResolvedValueOnce({
+      sessionId: RANGER_NEW_CHAT,
+      outcome: {
+        kind: 'sent',
+        clientMessageId: 'msg_rej',
+        commandFingerprint: 'fp_rej',
+        submission: {
+          clientMessageId: 'msg_rej',
+          dispatchState: 'rejected',
+          reason: 'Provider refused launch'
+        }
+      },
+      fingerprint: 'fp_rej'
+    })
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'bot:Ranger',
+        chat: 'new',
+        item: String(rangerItem.number),
+        type: 'handover',
+        subject: 'Failed new chat'
+      })
+    ).rejects.toMatchObject({ code: 'delivery_failed' })
+    expect(closeBotSession).toHaveBeenCalledWith(RANGER_NEW_CHAT)
+    expect(items.get(rangerItem.uid)?.chatId).toBe(RANGER_THREAD)
+
+    // 6. Successful handover delivers visibly and transfers item ownership cleanly
+    const receipt = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(rangerItem.number),
+      type: 'handover',
+      subject: 'Hand over storage spec',
+      body: 'Architecture chat should drive this from here.'
+    })
+
+    expect(receipt.handover).toMatchObject({
+      delivered: true,
+      fromChatId: RANGER_THREAD,
+      targetChatId: RANGER_CHAT,
+      transferredItem: {
+        number: rangerItem.number,
+        uid: rangerItem.uid,
+        title: 'Revise storage architecture spec',
+        previousChatId: RANGER_THREAD
+      }
+    })
+    expect(receipt.handover.transferredItem.eventId).toMatch(/^e\d+$/)
+
+    const deliveredText = String(sendToSessionMock.mock.calls.at(-1)?.[2] ?? '')
+    expect(deliveredText).toContain(`#${rangerItem.number}`)
+    expect(deliveredText).toContain('Revise storage architecture spec')
+    expect(deliveredText).toContain('stablyai/orca#99415')
+    expect(deliveredText).toContain('docs/architecture.md')
+
+    // Item ownership moved to target chat; links preserved; audit event recorded; zero duplicate owed mail.
+    const updated = items.get(rangerItem.uid)!
+    expect(updated.chatId).toBe(RANGER_CHAT)
+    expect(items.links(rangerItem.uid).map((l) => `${l.kind}:${l.ref}`)).toEqual([
+      'file:docs/architecture.md',
+      'pr:stablyai/orca#99415'
+    ])
+    const events = items.events(rangerItem.uid, 0, 20)
+    expect(events.map((e) => e.kind)).toEqual(['made', 'reassigned'])
+    expect(events.at(-1)?.data).toMatchObject({
+      note: expect.stringContaining('Hand over storage spec')
+    })
+    expect(items.owedMail(0).mails).toHaveLength(0)
+
+    // Subsequent owner comment routes to the new owning chat, not the sending chat.
+    items.ownerComment(rangerItem.uid, 'Looks great, keep going!', { kind: 'owner' }, [], 5_000)
+    const followUp = items.owedMail(0).mails
+    expect(followUp).toHaveLength(1)
+    expect(followUp[0]!.chatId).toBe(RANGER_CHAT)
+  })
+
+  it('replays an accepted handover receipt without double-delivering or double-transferring', async () => {
+    const first = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      type: 'handover',
+      subject: 'Idempotent handover',
+      body: 'Deliver once.'
+    })
+    expect(sendToSessionMock).toHaveBeenCalledTimes(1)
+
+    const replayed = await harness.call(
+      'orchestration.send',
+      {
+        from: `orca_session_id:${RANGER_THREAD}`,
+        to: 'bot:Ranger',
+        chat: RANGER_CHAT,
+        type: 'handover',
+        subject: 'Idempotent handover',
+        body: 'Deliver once.'
+      },
+      {
+        runtime: mail.runtime,
+        orchestrationCaller: caller(RANGER_THREAD),
+        replayedMutationReceipt: first
+      }
+    )
+
+    expect(replayed).toEqual(first)
+    expect(sendToSessionMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('describes headless bot-request reply rendering accurately (folded in sending chat, not rendered in receiving chat)', () => {
+    const record: BotRequestRecord = {
+      fromBotId: 'ranger',
+      fromBotName: 'Ranger',
+      toBotId: 'ranger',
+      toBotName: 'Ranger',
+      purpose: 'handoff',
+      depth: 1,
+      askers: [...OWNER_ACTS_FOR],
+      askedBy: [...OWNER_ACTS_FOR],
+      request: 'Move this topic',
+      conversation: null
+    }
+    const view = botRequestView(record, 'msg_1', `orca_session_id:${RANGER_THREAD}`)
+    const sentNext = botRequestSentNext(record)
+    const answerView = botAnswerView(record, false)
+
+    for (const copy of [view.answerAppears, sentNext, answerView.next]) {
+      expect(copy).not.toContain('your owner sees this answer on its card')
+    }
+    expect(view.answerAppears).toMatch(/not rendered in this chat/i)
+    expect(sentNext).toMatch(/sending Orca chat/i)
+    expect(sentNext).toMatch(/receiving chat/i)
+    expect(answerView.next).toMatch(/sending Orca chat/i)
+  })
+})

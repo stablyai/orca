@@ -82,6 +82,11 @@ Write it to a new file outside the repository and send the whole file back with 
   ```
   If more than one chat could match, ask your owner which one, naming them.
 - **Separate job in a new chat**: add `--chat new` to a handoff or question to another bot or yourself (`--to bot:<your name>`): it starts a new chat titled from `--subject`. Without `--chat`, sending to yourself lands in your Home Chat (the chat you send from is refused; from a group room, sending to yourself is refused, so do the work in the room).
+- **One-way handover to a sibling chat of the same bot**: when a topic should move to another of your own chats so that chat continues directly with your owner (visible in that chat's transcript, with no reply back to the sending chat), use `--type handover`:
+  ```text
+  ORCA orchestration send --to bot:<your name> --chat <id|new> --type handover [--item <n>] --subject '<topic>' --body-file <file>
+  ```
+  Omit `--chat` to hand over to your Home Chat (from a side chat), or pass `--to orca_session_id:<chat-id>`. Add `--item <n>` to transfer open item ownership from the sending chat to the target chat once delivery succeeds. Unlike `--type handoff` / `--type question` (whose mail replies route back to the sending chat and do not render in the receiving chat's transcript), `--type handover` starts a real visible turn in the receiving chat and returns only a delivery receipt.
 
 ## Proposing a new bot, Look around, fresh Home Chat & forgetting work
 

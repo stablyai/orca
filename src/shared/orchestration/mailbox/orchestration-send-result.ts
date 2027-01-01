@@ -20,6 +20,29 @@ type SendRecipientWarning = {
 
 type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
 
+export type OrchestrationHandoverTransferredItem = {
+  number: number
+  uid: string
+  title: string
+  previousChatId: string
+  eventId: string | null
+  unchanged?: true
+}
+
+export type OrchestrationHandoverReceipt = {
+  delivered: true
+  botId: string
+  botName: string
+  fromChatId: string
+  targetChatId: string
+  targetSessionId: string
+  targetChatTitle?: string | null
+  clientMessageId: string
+  queued?: true
+  createdChat?: true
+  transferredItem?: OrchestrationHandoverTransferredItem
+}
+
 export type OrchestrationSendResult = {
   next?: string
   interrupt?: SendInterruptStatus
@@ -53,6 +76,7 @@ export type OrchestrationSendResult = {
         progressUpdatedAt?: string
       }
     }
+  | { handover: OrchestrationHandoverReceipt }
   /** A repeated bot request whose first message is not stored: its chat is still opening (and can fail), or it is gone. */
   | { duplicate: true }
 )

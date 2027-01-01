@@ -202,7 +202,9 @@ export class BotItemsWrites {
         const upd = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL, reassign_event = NULL WHERE uid = ?`
         const src = JSON.stringify(bot.source ?? item.source)
         this.db.prepare(upd).run(bot.botId, nextChat, src, uid)
-        wake = !(actor.kind === 'bot' && actor.botId === bot.botId && actor.chatId === nextChat)
+        wake =
+          !options.suppressMail &&
+          !(actor.kind === 'bot' && actor.botId === bot.botId && actor.chatId === nextChat)
       }
       const data = reassignEventData(item, target, options.fromBotName, note)
       const eventId = this.transactions.appendEvent(uid, 'reassigned', actor, data, wake, now)

@@ -345,4 +345,6 @@ export type BotItemReassignOptions = {
   fromBotId?: string
   fromBotName?: string | null
   fromBotFolder?: string
+  /** Skip queueing item-change wake mail when the caller already delivered a visible handover turn. */
+  suppressMail?: boolean
 }

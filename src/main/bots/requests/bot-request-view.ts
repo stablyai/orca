@@ -238,16 +238,16 @@ export function botRequestView(
     answer: reply('<your answer>'),
     answerAppears:
       questionLinked || record.purpose === 'question'
-        ? `${sender}'s conversation, waking it to finish the job`
+        ? `back in ${sender}'s conversation by mail, waking it to finish the job (not rendered in this chat's transcript)`
         : answerStaysOnCard(record)
-          ? `${sender}'s conversation`
-          : `${sender}'s conversation, which passes it on to ${origin.for}`
+          ? `back in ${sender}'s conversation by mail (as a folded line in the sending chat, not rendered in this chat's transcript)`
+          : `back in ${sender}'s conversation by mail, which passes it on to ${origin.for} (not rendered in this chat's transcript)`
   }
 }
 
 // True wherever the asker is: a terminal and some chats have no card at all.
 const FOLDED_ANSWER =
-  'In an Orca chat, the answer shows as a folded line at most, until someone opens it.'
+  "In the sending Orca chat, the mail reply shows as a folded line at most until someone opens it (nothing renders in the receiving chat's transcript)."
 const ANSWER_NEXT = `${FOLDED_ANSWER} Keep your reply short and concise.`
 
 /** The sender's receipt line once the request is sent. */

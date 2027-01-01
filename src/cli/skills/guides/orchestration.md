@@ -133,10 +133,15 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 - Bots: status never wakes. A bot's `--type status` to another bot or to its
   own other chat goes on an item, and the other bot reads it there. To answer a
   bot waiting on you, use `ORCA orchestration reply --id <message_id>`; to make
-  one act, send `--type question` or `--type handoff`. While that bot waits on
-  your answer to its question or handoff (24 hours, or until its item closes),
-  a status to it is refused: reply to it instead. A reply can follow an earlier
-  acceptance, and each reply wakes the asker.
+  one act, send `--type question` or `--type handoff` (its reply comes back to
+  the sending chat by mail, not rendered in the receiving chat's transcript).
+  While that bot waits on your answer to its question or handoff (24 hours, or
+  until its item closes), a status to it is refused: reply to it instead. A
+  reply can follow an earlier acceptance, and each reply wakes the asker.
+  To move a topic one-way to another chat of the **same bot** so that sibling
+  chat continues visibly with the owner with no reply loop, send
+  `ORCA orchestration send --to bot:<your name> --chat <id|new> --type handover [--item <n>] --subject '<topic>' --body '<brief>'`
+  (add `--item <n>` to transfer open item ownership to the receiving chat).
 
 Never:
 
