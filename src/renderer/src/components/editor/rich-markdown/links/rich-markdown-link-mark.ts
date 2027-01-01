@@ -134,9 +134,9 @@ export function linksOnlyUrls(doc: Node, from: number, to: number, type: MarkTyp
   return onlyUrls
 }
 
-// A label without a scheme is detected as http, so an https destination still matches it.
+// A label often omits the scheme, www. or final slash of the same address.
 const canonicalUrl = (url: string): string =>
-  (URL.parse(url)?.href ?? url).replace(/^http:/, 'https:')
+  (URL.parse(url)?.href ?? url).replace(/^https?:\/\/(?:www\.)?/, 'https://').replace(/\/$/, '')
 
 function hasExplicitLink(content: Fragment, type: MarkType, href: string): boolean {
   const normalizedHref = canonicalUrl(href)

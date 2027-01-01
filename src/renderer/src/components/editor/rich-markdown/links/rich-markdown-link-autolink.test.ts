@@ -135,7 +135,10 @@ describe('rich markdown typed urls left unlinked', () => {
 
   it.each([
     ['<a href="https://example.com">https://example.com</a>', '[Guide](https://example.com)'],
-    ['<a href="https://example.com/docs">example.com/docs</a>', '[Guide](http://example.com/docs)'],
+    [
+      '<a href="https://www.example.com/docs/">example.com/docs</a>',
+      '[Guide](http://example.com/docs)'
+    ],
     [
       '<a href="https://other.com">https://example.com</a>',
       '[https://example.com](https://other.com)'
