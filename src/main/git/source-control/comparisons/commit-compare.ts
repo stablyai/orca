@@ -6,6 +6,7 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { isShallowCloneBoundary } from '../../worktrees/checkout/shallow-clone-boundary'
 import { loadCommitChanges } from './branch-change-entries'
 
 function isSafeCommitRef(ref: string): boolean {
@@ -39,6 +40,7 @@ export async function getCommitCompare(
     return invalidResult()
   }
 
+  const execution = gitOptionsForWorktree(worktreePath, options)
   let revListStdout = ''
   try {
     const { stdout } = await gitExecFileAsync(
@@ -51,7 +53,7 @@ export async function getCommitCompare(
         '--end-of-options',
         `${commitId}^{commit}`
       ],
-      gitOptionsForWorktree(worktreePath, options)
+      execution
     )
     revListStdout = stdout
   } catch {
@@ -74,6 +76,19 @@ export async function getCommitCompare(
   }
 
   try {
+    // A shallow boundary hides its parent from `rev-list --parents`; diffing --root marks every file added.
+    if (firstParent === null && (await isShallowCloneBoundary(commitOid, execution))) {
+      return {
+        summary: {
+          ...summary,
+          baseRef: 'parent',
+          status: 'error',
+          errorMessage:
+            "Can't compare a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
+        },
+        entries: []
+      }
+    }
     const entries = await loadCommitChanges(worktreePath, summary.parentOid, commitOid, options)
     summary.changedFiles = entries.length
     return { summary, entries }
