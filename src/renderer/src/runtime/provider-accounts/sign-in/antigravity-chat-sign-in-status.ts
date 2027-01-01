@@ -254,30 +254,37 @@ async function flushAbandonedFlows(local: Local): Promise<void> {
   }
 }
 
-function recordAcceptedStart(
-  local: Local,
+function recordAcceptedStart({
+  local,
+  attempt,
+  result,
+  runtimeId,
+  current,
+  repeat,
+  openBrowser
+}: {
+  local: Local
   attempt: {
     intent: AntigravityChatSignInIntent
     hadBaseline: boolean
     previousFlow: string | null | undefined
     previousRuntime: string | undefined
     previousRevision: number | undefined
-  },
-  flowId: string,
-  runtimeId: string,
-  status: AntigravityChatSignInStatus | undefined,
-  current: HostStatus | null,
-  repeat: boolean,
+  }
+  result: { flowId: string; status?: AntigravityChatSignInStatus }
+  runtimeId: string
+  current: HostStatus | null
+  repeat: boolean
   openBrowser: boolean
-): void {
-  local.retrySignInAgain = flowId === attempt.previousFlow ? local.retrySignInAgain : repeat
-  local.opens = openBrowser && local.observers > 0 ? flowId : null
+}): void {
+  local.retrySignInAgain = result.flowId === attempt.previousFlow ? local.retrySignInAgain : repeat
+  local.opens = openBrowser && local.observers > 0 ? result.flowId : null
   note(local, {
     attempt: {
       ...attempt,
       previousRuntime: attempt.previousRuntime ?? current?.runtimeId,
-      accepted: { flowId, runtimeId },
-      ...(status ? { receipt: { ...status, runtimeId } } : {})
+      accepted: { flowId: result.flowId, runtimeId },
+      ...(result.status ? { receipt: { ...result.status, runtimeId } } : {})
     }
   })
 }
@@ -330,16 +337,15 @@ export async function startAntigravityChatSignIn(
     }
     if (options.signal?.aborted) {
       if (ticket === local.starts) {
-        recordAcceptedStart(
+        recordAcceptedStart({
           local,
           attempt,
-          result.flowId,
-          _meta.runtimeId,
-          result.status,
+          result,
+          runtimeId: _meta.runtimeId,
           current,
           repeat,
-          false
-        )
+          openBrowser: false
+        })
       }
       // Wait for any concurrent Start so a rejoined flow stays active and a rejected one does not.
       recordAbandonedFlow(local, result.flowId, _meta.runtimeId, ticket)
@@ -347,16 +353,15 @@ export async function startAntigravityChatSignIn(
     }
     if (ticket === local.starts) {
       local.claimedFlow = { flowId: result.flowId, runtimeId: _meta.runtimeId, ticket }
-      recordAcceptedStart(
+      recordAcceptedStart({
         local,
         attempt,
-        result.flowId,
-        _meta.runtimeId,
-        result.status,
+        result,
+        runtimeId: _meta.runtimeId,
         current,
         repeat,
-        options.openBrowser !== false
-      )
+        openBrowser: options.openBrowser !== false
+      })
       openStartedLinks()
       return result.flowId
     }
