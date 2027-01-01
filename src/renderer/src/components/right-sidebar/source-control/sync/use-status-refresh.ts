@@ -138,7 +138,7 @@ export function useSourceControlStatusRefresh({
                 }
                 void window.api.git
                   .appendGitignore({ worktreePath, folderName })
-                  .then(() => refreshActiveGitStatus(undefined, 'post-mutation'))
+                  .then(() => refreshActiveGitStatus())
                   .catch((error) => console.warn('[SourceControl] add to .gitignore failed', error))
               }
             }
