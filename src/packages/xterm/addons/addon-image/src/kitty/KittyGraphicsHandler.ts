@@ -657,7 +657,7 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
       const zIndex = cmd.zIndex ?? 0;
       const layer: ImageLayer = zIndex < 0 ? 'bottom' : 'top';
       const origin = cmd.screenRow && cmd.screenColumn
-        ? { x: Math.min(cmd.screenColumn, this._coreTerminal.cols) - 1, y: Math.min(cmd.screenRow, this._coreTerminal.rows) - 1 }
+        ? { x: Math.max(1, Math.min(cmd.screenColumn, this._coreTerminal.cols)) - 1, y: Math.max(1, Math.min(cmd.screenRow, this._coreTerminal.rows)) - 1 }
         : undefined;
       this._kittyStorage.addImage(image.id, placed, layer, zIndex, cmd.placementId ?? 0, origin);
 

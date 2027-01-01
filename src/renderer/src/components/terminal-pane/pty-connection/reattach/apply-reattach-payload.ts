@@ -21,6 +21,7 @@ export function createReattachPayloadHandlers(
 } {
   const { restoreImagesAfterPresent, ...replayText } = createPlaceholderImageReplay(session, {
     ptyId: ctx.ptyId,
+    paintedSeq: ctx.connectResult?.snapshot ? undefined : ctx.prefetchedParkModelSnapshot?.seq,
     isCurrent: ctx.isCurrentReattachPayload
   })
 
