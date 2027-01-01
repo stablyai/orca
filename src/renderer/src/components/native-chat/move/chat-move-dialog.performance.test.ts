@@ -6,7 +6,7 @@ import NativeChatMoveDialog from './NativeChatMoveDialog'
 import type { MoveComputer } from './use-chat-move-computers'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
-const hosts = vi.hoisted(() => ({ rows: [] as MoveComputer[], reads: 0 }))
+const hosts = vi.hoisted((): { rows: MoveComputer[]; reads: number } => ({ rows: [], reads: 0 }))
 vi.mock('./use-chat-move-computers', () => ({
   useChatMoveComputers: () => {
     hosts.reads++
