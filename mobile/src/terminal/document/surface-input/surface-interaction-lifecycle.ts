@@ -18,7 +18,7 @@ export function suspendSurfaceTouchGestures(scope: TerminalDocumentScope) {
     mode: 'idle',
     touchId: null,
     touchIds: null,
-    longPressFingerInsideOverlay: false
+    handleGrab: null
   }
   if (scope.sel) {
     scope.sel.activeHandle = null

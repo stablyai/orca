@@ -173,7 +173,7 @@ type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
 type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & {
   t: number
-  second?: boolean
+  firstTap?: { x: number; y: number }
   dismissOnly?: boolean
 }
 
@@ -295,7 +295,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
       mode: 'idle',
       touchId: null,
       touchIds: null,
-      longPressFingerInsideOverlay: false
+      handleGrab: null
     },
     scheduledFrames: [],
     framesStopped: false,

@@ -1,4 +1,4 @@
-import { handleDragMove, stopEdgeScroll } from '../selection/selection-overlay'
+import { handleDragMove, grabSelectionHandle, stopEdgeScroll } from '../selection/selection-overlay'
 import { cancelSelect, enterSelect } from '../selection/selection-mode'
 import { isStartFirst } from '../selection/selection-range'
 import { notify } from '../host-bridge/host-notify'
@@ -39,8 +39,21 @@ function takePendingTap(scope: TerminalDocumentScope) {
 
 export function resetTapDispatch(scope: TerminalDocumentScope) {
   takePendingTap(scope)
+  scope.touchDispatch.handleGrab = null
   clearLongPress(scope)
   scope.tapCandidate = null
+}
+
+// A wide character can be hit on either cell. Prefer a word over a stray separator or blank.
+function tapPriority(scope: TerminalDocumentScope, cell: { col: number; row: number }) {
+  const line = scope.term?.buffer.active.getLine(cell.row)
+  const hit = line?.getCell?.(cell.col)
+  const glyph = hit?.getWidth?.() === 0 && cell.col > 0 ? line?.getCell?.(cell.col - 1) : hit
+  const text = glyph?.getChars?.() ?? ''
+  if (!text.trim()) {
+    return 0
+  }
+  return /^[$\p{ID_Continue}]/u.test(text) && !scope.wordSeparator.includes(text) ? 2 : 1
 }
 
 function finishSurfaceTap(
@@ -53,12 +66,14 @@ function finishSurfaceTap(
     return
   }
   const cell = viewportToCell(scope, tap.x, tap.y)
-  if (tap.second) {
+  if (tap.firstTap) {
     if (!cell || Date.now() - tap.t > DOUBLE_TAP_MS) {
       return
     }
     e.preventDefault()
-    enterSelect(scope, cell.col, cell.row, 'double-tap')
+    const first = viewportToCell(scope, tap.firstTap.x, tap.firstTap.y)
+    const chosen = first && tapPriority(scope, first) >= tapPriority(scope, cell) ? first : cell
+    enterSelect(scope, chosen.col, chosen.row, 'double-tap')
     return
   }
   const fire = tap.dismissOnly ? undefined : resolveTerminalSurfaceTap(scope, tap.x, tap.y, true)
@@ -84,7 +99,7 @@ export type TerminalTouchDispatch = {
   mode: string
   touchId: number | null
   touchIds: number[] | null
-  longPressFingerInsideOverlay: boolean
+  handleGrab: ReturnType<typeof grabSelectionHandle> | null
 }
 
 function touchById(touches: ArrayLike<Touch>, id: number | null) {
@@ -172,6 +187,7 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
   // Only fresh single-finger surface touches can arm taps; clear stale candidates before handle drags, pinches or dismissals.
   scope.tapCandidate = null
 
+  scope.touchDispatch.handleGrab = null
   const pending = takePendingTap(scope)
   const second =
     !!pending &&
@@ -195,7 +211,9 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
 
   if (onHandle && scope.selMode === 'select') {
     const selection = scope.sel!
-    const isStartHandle = target === scope.handleStart
+    const grab = isIOSWebView() ? grabSelectionHandle(scope, t) : null
+    scope.touchDispatch.handleGrab = grab
+    const isStartHandle = grab ? grab.isStart : target === scope.handleStart
     const anchorIsFirst = isStartFirst(selection.anchor, selection.focus)
     selection.activeHandle = isStartHandle === anchorIsFirst ? 'start' : 'end'
     scope.touchDispatch.mode = 'select-drag'
@@ -228,7 +246,7 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
       y: t.clientY,
       t: Date.now(),
       identifier: t.identifier,
-      second,
+      firstTap: second ? { x: pending.x, y: pending.y } : undefined,
       dismissOnly
     }
     return
@@ -247,6 +265,17 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
   }
 }
 
+function moveTouchHandle(scope: TerminalDocumentScope, handle: string, t: Touch) {
+  const grab = scope.touchDispatch.handleGrab
+  handleDragMove(
+    scope,
+    handle,
+    t.clientX + (grab?.offsetX ?? 0),
+    t.clientY + (grab?.offsetY ?? 0),
+    grab ? t.clientY - grab.startY : undefined
+  )
+}
+
 function onDocumentTouchMove(scope: TerminalDocumentScope, e: TouchEvent) {
   if (!touchIsThisDocuments(scope, e)) {
     return
@@ -258,7 +287,7 @@ function onDocumentTouchMove(scope: TerminalDocumentScope, e: TouchEvent) {
       return
     }
     e.preventDefault()
-    handleDragMove(scope, scope.sel.activeHandle, t.clientX, t.clientY)
+    moveTouchHandle(scope, scope.sel.activeHandle, t)
     return
   }
   if (
@@ -276,7 +305,7 @@ function onDocumentTouchMove(scope: TerminalDocumentScope, e: TouchEvent) {
         const dx = Math.abs(mt.clientX - scope.tapCandidate.x)
         const dy = Math.abs(mt.clientY - scope.tapCandidate.y)
         if (
-          scope.tapCandidate.second || scope.tapCandidate.dismissOnly
+          scope.tapCandidate.firstTap || scope.tapCandidate.dismissOnly
             ? Math.hypot(dx, dy) > LONG_PRESS_SLOP
             : dx + dy > TAP_SLOP
         ) {
@@ -295,6 +324,14 @@ function onDocumentTouchEnd(scope: TerminalDocumentScope, e: TouchEvent) {
   }
   const touches = touchesInRoot(scope.root, e.touches)
   if (scope.touchDispatch.mode === 'select-drag') {
+    // A one-cell adjustment can end before WebKit delivers the last touchmove.
+    if (scope.touchDispatch.handleGrab && scope.sel?.activeHandle) {
+      const released = touchById(e.changedTouches, scope.touchDispatch.touchId)
+      if (released) {
+        moveTouchHandle(scope, scope.sel.activeHandle, released)
+      }
+    }
+    scope.touchDispatch.handleGrab = null
     if (scope.sel) {
       scope.sel.activeHandle = null
     }

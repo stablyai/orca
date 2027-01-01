@@ -1,13 +1,13 @@
 import { getCellHeight, getTotalScale } from '../viewport/cell-metrics'
 import { cellToViewportPx } from '../viewport/cell-geometry'
 import type { TerminalDocumentScope } from '../document-scope'
-
-const MENU_CLEARANCE = 60
+import { isIOSWebView } from '../document-host-seams'
 import { notify } from '../host-bridge/host-notify'
 import { applyXtermSelection, selRange } from './selection-range'
 import { viewportPoint, viewportToCell } from '../viewport/viewport-cell'
 
 const EDGE_SCROLL_PX = 40
+const EDGE_DRAG_SLOP = 4
 
 const EDGE_SCROLL_INTERVAL = 60
 
@@ -30,17 +30,19 @@ export function repositionOverlay(scope: TerminalDocumentScope) {
   scope.handleStart!.style.visibility = startVisible ? 'visible' : 'hidden'
   scope.handleEnd!.style.visibility = endVisible ? 'visible' : 'hidden'
   let menuCenterX: number, menuY: number, vTransform: string, marginTop: string
-  // The menu's 44 pt row, its edge and the 12 px gap must fit on that side.
-  if (startVisible && sPx.y > MENU_CLEARANCE) {
+  // Leave the whole 44 px touch target available above and below the text on iOS.
+  const gap = isIOSWebView() ? 24 : 12
+  const menuClearance = 48 + gap
+  if (startVisible && sPx.y > menuClearance) {
     menuCenterX = sPx.x
     menuY = sPx.y
     vTransform = 'translateY(-100%)'
-    marginTop = '-12px'
-  } else if (endVisible && ePx.y + cellH + MENU_CLEARANCE < viewport.height) {
+    marginTop = -gap + 'px'
+  } else if (endVisible && ePx.y + cellH + menuClearance < viewport.height) {
     menuCenterX = ePx.x
     menuY = ePx.y + cellH
     vTransform = 'translateY(0)'
-    marginTop = '12px'
+    marginTop = gap + 'px'
   } else {
     menuCenterX = viewport.width / 2
     menuY = viewport.height / 2
@@ -61,6 +63,42 @@ export function repositionOverlay(scope: TerminalDocumentScope) {
   scope.selMenu!.style.left = clampedLeft + 'px'
 }
 
+export function grabSelectionHandle(scope: TerminalDocumentScope, touch: Touch) {
+  // Overlapping handles otherwise always give the last DOM element the touch.
+  const distance = (handle: HTMLElement) => {
+    if (handle.style.visibility === 'hidden') {
+      return Infinity
+    }
+    const rect = handle.getBoundingClientRect()
+    if (
+      touch.clientX < rect.left ||
+      touch.clientX > rect.right ||
+      touch.clientY < rect.top ||
+      touch.clientY > rect.bottom
+    ) {
+      return Infinity
+    }
+    const dx = rect.left + rect.width / 2 - touch.clientX
+    const dy = rect.top + rect.height / 2 - touch.clientY
+    return Math.hypot(dx, dy)
+  }
+  const startDistance = distance(scope.handleStart!)
+  const endDistance = distance(scope.handleEnd!)
+  const isStart =
+    startDistance === endDistance ? touch.target === scope.handleStart : startDistance < endDistance
+  const range = selRange(scope)!
+  const edge = isStart ? range.start : range.end
+  // Carry the center of the selected cell with the finger, even when grabbed outside the row.
+  const center = cellToViewportPx(scope, edge.col + 0.5, edge.row + 0.5)
+  const { left, top, scale = 1 } = scope.viewportRect()
+  return {
+    isStart,
+    offsetX: left + center.x * scale - touch.clientX,
+    offsetY: top + center.y * scale - touch.clientY,
+    startY: touch.clientY
+  }
+}
+
 export function syncSelectionHandleToViewportPoint(
   scope: TerminalDocumentScope,
   handle: string,
@@ -70,6 +108,10 @@ export function syncSelectionHandleToViewportPoint(
   const c = viewportToCell(scope, clientX, clientY)
   if (!c || !scope.sel) {
     return false
+  }
+  const previous = handle === 'start' ? scope.sel.anchor : scope.sel.focus
+  if (scope.touchDispatch.handleGrab && previous.row === c.row && previous.col === c.col) {
+    return true
   }
   if (handle === 'start') {
     scope.sel.anchor = c
@@ -128,7 +170,8 @@ export function handleDragMove(
   scope: TerminalDocumentScope,
   handle: string,
   clientX: number,
-  clientY: number
+  clientY: number,
+  dragY?: number
 ) {
   scope.edgeScrollClientX = clientX
   scope.edgeScrollClientY = clientY
@@ -137,9 +180,13 @@ export function handleDragMove(
   }
   repositionOverlay(scope)
   const y = viewportPoint(scope, clientX, clientY).y
-  if (y < EDGE_SCROLL_PX) {
+  // Adjusting a selection horizontally on the first or last row must not start scrolling.
+  if (y < EDGE_SCROLL_PX && (dragY === undefined || dragY < -EDGE_DRAG_SLOP)) {
     startEdgeScroll(scope, -1)
-  } else if (y > scope.viewportRect().height - EDGE_SCROLL_PX) {
+  } else if (
+    y > scope.viewportRect().height - EDGE_SCROLL_PX &&
+    (dragY === undefined || dragY > EDGE_DRAG_SLOP)
+  ) {
     startEdgeScroll(scope, 1)
   } else {
     stopEdgeScroll(scope)
