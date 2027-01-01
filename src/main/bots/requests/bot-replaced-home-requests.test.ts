@@ -346,7 +346,7 @@ function limitedHandoff(ids: string[], target?: string) {
         },
         {
           ...row,
-          itemId: target === 'exit row' ? 'orca:provider-exit%3Achat' : 'error',
+          itemId: target === 'exit row' && id === 'c' ? 'orca:provider-exit%3Achat' : 'error',
           sequence: 2,
           turnScope: { kind: 'turn' as const, turnItemId: id },
           body: {
@@ -381,7 +381,7 @@ function limitedHandoff(ids: string[], target?: string) {
     // Each later Continue names the first limited turn.
     acceptedSendOfRow: async (itemId: string) =>
       itemId === 'mail' ? null : { continuesTurnItemId: 'a', clientMessageId: itemId },
-    requestFailure: failure().read,
+    requestFailure: async (_kind: string, id: string) => failure(id).read(),
     automationRun: async (clientMessageId: string) => {
       const turnId = clientMessageId === 'third' ? 'c' : 'b'
       const ended =
