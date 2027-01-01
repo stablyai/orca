@@ -5,7 +5,7 @@ import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ConversationPanel } from '@/components/github/conversation-panel'
+import { ConversationPanel } from '@/components/github/ConversationPanel'
 import {
   resolvePullRequestRepo,
   type ItemDialogTab
