@@ -2,8 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { requestLazyChunkRecoveryReload } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { __clearSelfWriteRegistryForTests } from '@/lib/editor/external-changes/editor-self-write-registry'
 import type * as MutationClient from '@/runtime/files/mutations/runtime-file-mutation-client'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { createRuntimeEnvironmentSshSlice } from '@/store/slices/ssh/runtime-environment-ssh'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { prepareRendererForAppRestart } from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
 import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import { attachEditorAutosaveController } from './editor-autosave-controller'
 import {
@@ -59,6 +61,65 @@ it('autosaves an unstaged diff after it blocks a recovery reload', async () => {
     expect(disk.files.get('/repo/file.ts')).toBe('edited')
     expect(store.getState().openFiles[0].isDirty).toBe(false)
   } finally {
+    detach()
+  }
+})
+
+/** Chromium clones an event's detail between the preload and the page; one holding a function arrives as null. */
+function windowSeenFromPreload(): EventTarget {
+  return {
+    addEventListener: window.addEventListener.bind(window),
+    removeEventListener: window.removeEventListener.bind(window),
+    dispatchEvent: (event) => {
+      if (event instanceof CustomEvent) {
+        let detail: unknown
+        try {
+          detail = structuredClone(event.detail)
+        } catch {
+          detail = null
+        }
+        return window.dispatchEvent(new CustomEvent(event.type, { detail }))
+      }
+      return window.dispatchEvent(event)
+    }
+  }
+}
+
+it('has the text an editor still held when the restart checkpoint is taken', async () => {
+  const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ '/repo/note.md': 'before' }))
+  const store = createEditorStore()
+  store.getState().openFile({
+    filePath: '/repo/note.md',
+    relativePath: 'note.md',
+    worktreeId: 'wt-1',
+    language: 'markdown',
+    mode: 'edit'
+  })
+  const file = store.getState().openFiles[0]
+  const detach = attachEditorAutosaveController(withLoadedBaselines(store, disk))
+  const unregister = registerPendingEditorFlush(file.id, () =>
+    store.getState().setEditorDraft(file.id, 'just typed')
+  )
+  const unregisterIdlePane = registerPendingEditorFlush(file.id, () => {})
+  const closeTableCell = vi.fn()
+  const unregisterCell = registerPendingEditorFlush(file.id, closeTableCell, () => true)
+  let saved: string | undefined
+  window.addEventListener('beforeunload', () => {
+    saved = store.getState().editorDrafts[file.id]
+  })
+  try {
+    await prepareRendererForAppRestart(windowSeenFromPreload(), {
+      startedEventName: 'started',
+      abortedEventName: 'aborted',
+      awaitCheckpoint: () => Promise.resolve()
+    })
+    expect(saved).toBe('just typed')
+    expect(closeTableCell).not.toHaveBeenCalled()
+    expect(disk.files.get('/repo/note.md')).toBe('before')
+  } finally {
+    unregisterCell()
+    unregisterIdlePane()
+    unregister()
     detach()
   }
 })

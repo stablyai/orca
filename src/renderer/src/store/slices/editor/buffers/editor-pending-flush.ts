@@ -51,6 +51,16 @@ export function flushPendingEditorBuffer(
   flushPendingEntries(pendingEntriesOf(editorBufferSiblingViewIds(state, fileId)), autosave)
 }
 
+/** Asks every pane, unlike a save; only one can hold text, since leaving a pane hands its text over. */
+export function handOverPendingEditorText(state: EditorBufferViewIndex, fileId: string): void {
+  for (const entry of pendingEntriesOf(editorBufferSiblingViewIds(state, fileId))) {
+    // An open table cell or finished notebook run stays untouched, as in auto save.
+    if (!entry.hasChange) {
+      entry.flush()
+    }
+  }
+}
+
 export function hasPendingEditorBufferChange(
   state: EditorBufferViewIndex,
   fileId: string
