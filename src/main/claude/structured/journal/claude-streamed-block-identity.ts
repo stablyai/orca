@@ -4,14 +4,14 @@ import { ownRetainedString } from '#shared/text/own-retained-string'
 
 // Stream and final frames have different UUIDs; reconcile by message.id and block order to avoid duplicate rows.
 
-export type ClaudeStreamedTextDelta = {
+type ClaudeStreamedTextDelta = {
   identity: AgentJournalItemIdentity
   text: string
   /** Carry producer scope with deltas because checkpoint writes have no envelope. */
   parentToolUseId: string | null
 }
 
-export type StreamedBlock = {
+type StreamedBlock = {
   /** Absent when another message carries the block's message id: the final keeps its own row. */
   identity?: AgentJournalItemIdentity
   index: number

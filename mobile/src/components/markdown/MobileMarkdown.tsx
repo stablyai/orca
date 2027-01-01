@@ -1,6 +1,7 @@
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
 import { memo, useContext, useMemo, type ReactNode, type RefObject } from 'react'
-import { Text as NativeText, View, type ScrollViewInstance } from 'react-native'
+import type { RootContent } from 'mdast'
+import { Text as NativeText, View, type HostInstance, type ScrollViewInstance } from 'react-native'
 import {
   markdownTonesSheet,
   scaledMarkdownText,
@@ -16,7 +17,7 @@ import {
 import { MarkdownText } from './mobile-markdown-text'
 import { MobileMarkdownRemoteImage } from './blocks/MobileMarkdownRemoteImage'
 import { MobileMarkdownRemoteImageGate } from './blocks/MobileMarkdownRemoteImageGate'
-import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/media/remote-chat-image-url'
+import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
@@ -30,7 +31,7 @@ import {
   MobileMarkdownLinksContext,
   useNativeChatFileLinkExistsFrom
 } from './links/mobile-markdown-links-context'
-import type { NativeChatVisualDirective } from '../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -73,6 +74,8 @@ type Props = {
   /** Chat's math delimiters, `\(…\)` and `\[…\]` as well as `$`, as desktop chat reads them.
    *  GitHub text (PRs, Tasks, files) leaves them off, so `\[Bug\]` stays a bracket. */
   chatMath?: boolean
+  /** Expand `:shortcode:` emoji in prose outside code, math, and autolinks. */
+  emojiShortcodes?: boolean
   /** The surface under the text: `userMessage` inside your own message's bubble. */
   tone?: MarkdownToneName
   /** The content is a Slack message's drawn form: its mention links draw as mentions. */
@@ -80,7 +83,11 @@ type Props = {
   /** The scroll view the text is drawn in: in-page links (`#install`) scroll it to their heading. */
   scrollView?: RefObject<ScrollViewInstance | null>
   initialAnchor?: RefObject<PendingHeading | undefined>
+  /** Filled with the blocks drawn, for a reader that tells its place by them. */
+  blockViews?: RefObject<MarkdownBlockViews>
 }
+
+export type MarkdownBlockViews = Map<RootContent, HostInstance>
 
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
 function remoteImageRender(imageUrls?: Record<string, string>): MarkdownImageRender {
@@ -131,10 +138,12 @@ function MobileMarkdownContent({
   streaming = false,
   fadeWords = false,
   chatMath = false,
+  emojiShortcodes = false,
   tone: toneName = 'default',
   slackMentions = false,
   scrollView,
-  initialAnchor
+  initialAnchor,
+  blockViews
 }: Props) {
   const styles = useThemedStyles(ramp === 'chat' ? chatStylesSheet : stylesSheet)
   const tones = useThemedStyles(markdownTonesSheet)
@@ -167,7 +176,8 @@ function MobileMarkdownContent({
       fileLinkRootName: links?.fileLinks?.rootName,
       githubRepo: links?.githubRepo,
       slackMentions,
-      slackPeople
+      slackPeople,
+      emojiShortcodes
     },
     documentImages
   )
@@ -219,7 +229,18 @@ function MobileMarkdownContent({
     documentImages,
     mermaidOccurrences: new Map(),
     headingRef: anchors.headingRef,
-    onOpenAnchor: anchors.onOpenAnchor
+    onOpenAnchor: anchors.onOpenAnchor,
+    blockRef:
+      blockViews &&
+      ((node) => (view) => {
+        if (!view) {
+          return
+        }
+        blockViews.current.set(node, view)
+        return () => {
+          blockViews.current.delete(node)
+        }
+      })
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
   return (

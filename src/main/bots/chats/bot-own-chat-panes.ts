@@ -24,16 +24,17 @@ import type { BotConversationActsForSources } from '../access/bot-conversation-a
 import type { AgentWorkerWorkspace } from '../../runtime/workspaces/process-listing/agent-workspace-set'
 import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import { isWorkOf, readWorkPeople, type WorkPerson } from '../team-share/work-person'
+import { chatsSharedWith } from '../team-share/bot-chat-shares'
 
-/** Who reads, and what tells whose each piece of work is. Without it every chat is the reader's. */
-export type BotOwnWorkReader = {
+/** Who reads, and what tells whose each piece of work is; a chat shared with the reader is theirs too. Without it every chat is the reader's. */
+type BotOwnWorkReader = {
   reader: BotHomeOf
   sources: BotConversationActsForSources & {
     parts: { catalog: Pick<WorkspaceLookupsPart, 'readAgentWorkerWorkspaces'> }
   }
 }
 
-export type BotOwnWork = {
+type BotOwnWork = {
   /** Agent id to its reader's own open side chats, the reader's Home and threads left out (the line
    *  names those its own way). */
   chats: Record<string, BotRowLineChat[]>
@@ -119,8 +120,17 @@ export async function readBotOwnWork(
         taskIds: [...new Set([...workers.values()].flat().flatMap((worker) => worker.taskId ?? []))]
       })
     : null
+  const shared: ReadonlySet<string> = ownership
+    ? chatsSharedWith(
+        ownership.sources,
+        built.flatMap(({ build }) => [...build.chats.keys()]),
+        ownership.reader
+      )
+    : new Set()
   const ownsChat = (chat: { chatId: string }): boolean =>
-    !ownership || isWorkOf(people?.chats.get(chat.chatId) ?? 'owner', ownership.reader)
+    !ownership ||
+    shared.has(chat.chatId) ||
+    isWorkOf(people?.chats.get(chat.chatId) ?? 'owner', ownership.reader)
   const chats: Record<string, BotRowLineChat[]> = {}
   for (const { bot, inputs, build } of built) {
     const own = store
@@ -131,7 +141,9 @@ export async function readBotOwnWork(
     }
   }
   const othersWork =
-    ownership && people ? readOthersWork(bots, built, live, workers, people, ownership.reader) : {}
+    ownership && people
+      ? readOthersWork(bots, built, live, workers, people, ownsChat, ownership.reader)
+      : {}
   return { chats, othersWork }
 }
 
@@ -195,6 +207,7 @@ function readOthersWork(
   live: readonly { bot: Bot; dispatch: BotChatTreeDispatch }[],
   workers: ReadonlyMap<string, readonly AgentWorkerWorkspace[]>,
   people: ReturnType<typeof readWorkPeople>,
+  ownsChat: (chat: { chatId: string }) => boolean,
   reader: BotHomeOf
 ): Record<string, BotOthersWork> {
   const theirs = (person: WorkPerson | undefined) => !isWorkOf(person ?? 'owner', reader)
@@ -209,7 +222,7 @@ function readOthersWork(
       automationIds: []
     }
     for (const chat of entry?.build.chats.values() ?? []) {
-      if (!chat.closed && theirs(people.chats.get(chat.chatId))) {
+      if (!chat.closed && !ownsChat(chat)) {
         others.chatIds.push(chat.chatId)
         others.paneKeys.push(chat.paneKey)
       }

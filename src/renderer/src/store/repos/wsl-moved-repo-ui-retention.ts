@@ -3,7 +3,7 @@
  * catalog prune: its local row is hidden once the WSL host owns it, and the host's row is missing
  * whenever that host's catalog has not loaded. Without a moved project every result is the input.
  */
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import {
   getSetupScriptPromptDismissalRepoId,
   sanitizeSetupScriptPromptDismissals

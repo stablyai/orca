@@ -9,7 +9,7 @@ import type {
   AgentJournalRenderItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 
-export type CodexGoalJournalState = {
+type CodexGoalJournalState = {
   thread: string
   signature: string
   occurrence: string
@@ -33,7 +33,7 @@ export function codexGoalJournalIdentity(
   }
 }
 
-export function parseCodexGoalJournalItemId(itemId: string): CodexGoalJournalState | null {
+function parseCodexGoalJournalItemId(itemId: string): CodexGoalJournalState | null {
   const identity = parseAgentJournalItemKey(itemId)
   if (identity?.provider !== 'orca') {
     return null

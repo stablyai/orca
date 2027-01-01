@@ -72,4 +72,27 @@ describe.skipIf(process.platform === 'win32')('buildPosixCommandPathLookupScript
 
     expect(out).toBe(siblingCodex)
   })
+
+  it('expands leading ~/ against HOME without matching relative paths when HOME is unset', () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-posix-lookup-home-'))
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+
+    const homeDir = join(root, 'home', 'alice')
+    const binPath = createExecutable(join(homeDir, 'bin'), 'my-agent')
+    const lookup = buildPosixCommandPathLookupScript({ kind: 'literal', value: '~/bin/my-agent' })
+
+    const resolved = execFileSync('/bin/sh', ['-c', `${lookup}\nprintf '%s' "$resolved"`], {
+      cwd: root,
+      env: { HOME: homeDir, PATH: '' },
+      encoding: 'utf-8'
+    })
+    expect(resolved).toBe(binPath)
+
+    const withoutHome = execFileSync('/bin/sh', ['-c', `${lookup}\nprintf '%s' "$resolved"`], {
+      cwd: homeDir,
+      env: { PATH: '' },
+      encoding: 'utf-8'
+    })
+    expect(withoutHome).toBe('')
+  })
 })

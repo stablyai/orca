@@ -1,5 +1,5 @@
 import type { HostCatalogEntry, HostProfile } from './host-profile'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type HostListSnapshot = {
   catalog: HostCatalogEntry[]

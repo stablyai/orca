@@ -1,8 +1,9 @@
-import { measureUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { parseCsv } from './csv-parse'
 import { CSV_MAX_COLUMNS, CSV_RECORD_BYTES } from './csv-byte-index'
 import { assertCsvTableEditBytes } from './csv-table-edit-budget'
-import { editCsvTextCells } from './csv-text-cell-edits'
+import { detectCsvDelimiter, isBlankCsvSniffText } from './csv-delimiter-detection'
+import { editCsvTextCells, protectCsvHeaderDelimiter } from './csv-text-cell-edits'
 import { csvRecordTokens } from './csv-source-record'
 import { serializeCsvRecord } from './csv-serialization'
 import { CsvPreviewError } from './csv-preview-error'
@@ -199,19 +200,29 @@ export function mutateCsvTextDocument(
     previousEnding = ending
   }
   const result = parts.join('')
+  let header = ''
   parseCsv(result, document.delimiter, {
     maxCells: 1024 * 1024 + 1,
     maxColumns: CSV_MAX_COLUMNS,
     maxRecordLength: CSV_RECORD_BYTES,
     retainRows: false,
     onRecord: (start, contentEnd) => {
-      if (
-        measureUtf8ByteLength(result.slice(start, contentEnd), { stopAfterBytes: CSV_RECORD_BYTES })
-          .exceededLimit
-      ) {
+      const record = result.slice(start, contentEnd)
+      if (!header && !isBlankCsvSniffText(record)) {
+        header = record
+      }
+      if (measureUtf8ByteLength(record, { stopAfterBytes: CSV_RECORD_BYTES }).exceededLimit) {
         throw new CsvPreviewError('record-limit')
       }
     }
   })
-  return result
+  const detected = detectCsvDelimiter(document.filePath, result)
+  if (
+    detected === document.delimiter ||
+    !header.includes(detected) ||
+    detectCsvDelimiter(document.filePath, document.source) !== document.delimiter
+  ) {
+    return result
+  }
+  return protectCsvHeaderDelimiter(document, result, header, detected, bytes)
 }

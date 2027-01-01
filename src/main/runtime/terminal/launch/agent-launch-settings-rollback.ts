@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { AgentLaunchSettingsSource } from '../../../../shared/agent-launch/choices/agent-launch-settings'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { AgentLaunchSettingsSource } from '#shared/agent-launch/choices/agent-launch-settings'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 export function agentLaunchSettingsRollbackUpdates(
   before: AgentLaunchSettingsSource,

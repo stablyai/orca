@@ -1,18 +1,18 @@
-import type { BotDiscordView } from '@/lib/bot-discord-state'
-import type { ConnectorConnectView } from '@/lib/connector-connect-state'
+import type { BotDiscordView } from '@/lib/bots/connectors/bot-discord-state'
+import type { ConnectorConnectView } from '@/lib/bots/connectors/connector-connect-state'
 import {
   botDiscordServers,
   botLinearWorkspaces,
   type Bot,
   type BotDiscordServer
-} from '../../../../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   BOT_DISCORD_OFF,
   type ConnectorDiscordGuild,
   type ConnectorDiscordState,
   type ConnectorDiscordUser
-} from '../../../../../shared/connector-bot-discord-contract'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
+} from '#shared/connector-bot-discord-contract'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 
 export type BotDiscordSetupStep =
   | { kind: 'checking' }

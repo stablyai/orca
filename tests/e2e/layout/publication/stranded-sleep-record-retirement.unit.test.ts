@@ -1,6 +1,6 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import type { SleepingAgentSessionRecord } from '../../../../src/shared/agent-session/lifecycle/agent-session-resume'
-import { MAIN_WINDOW_KEY } from '../../../../src/shared/window-ownership/window-claims'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import {
   LEAF_A,
   LEAF_B,
@@ -9,7 +9,7 @@ import {
   WORKTREE_ID,
   setupMainOwnedWorkspace
 } from '../../../../src/main/runtime/terminal/layout/main-owned-workspace-runtime-fixture'
-import { makePaneKey } from '../../../../src/shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
 import { followSleepingRecordsInLayoutOwner } from '@/runtime/workspace-layout/sleep-records/sleeping-records-to-layout-owner'

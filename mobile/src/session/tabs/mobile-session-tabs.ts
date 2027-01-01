@@ -6,10 +6,10 @@ import type {
   RuntimeMobileSessionMarkdownTab,
   RuntimeMobileSessionTerminalClientTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsResult } from '../../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TerminalLayoutSnapshot } from '../../../../src/shared/workspace-layout/terminal-tab-types'
-import type { MirroredEvidenceReceipt } from '../../../../src/shared/agent-status/contracts/agent-status-observation'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { MirroredEvidenceReceipt } from '#shared/agent-status/contracts/agent-status-observation'
 import type { MobileNativeChatIdentity } from '../native-chat/conversation/mobile-native-chat-eligibility'
 
 export type MobileBrowserTab = Pick<
@@ -36,7 +36,7 @@ export type MobileBrowserTab = Pick<
 export type MobileSessionTabType = NonNullable<RuntimeMobileSessionTabsResult['activeTabType']>
 
 /** What the phone adds to a host terminal tab; a type test keeps these names off the host's tab. */
-export type MobileTerminalTabPhoneFields = {
+type MobileTerminalTabPhoneFields = {
   // Carried across publications so chat stays open before live agent status arrives.
   nativeChatIdentity?: MobileNativeChatIdentity
 }

@@ -15,7 +15,7 @@ import {
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Raw provider text kept for a record; admission folds it to its own one-line bound. */
-export const CODEX_CHILD_WORK_TEXT_MAX_CHARS = 2_048
+const CODEX_CHILD_WORK_TEXT_MAX_CHARS = 2_048
 
 export type CodexChildToolCall = { toolName: string; input?: string }
 

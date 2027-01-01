@@ -9,14 +9,15 @@ import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-fea
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { colorDeviceOf } from '../../../terminal/view/terminal-view-attribute-store'
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
+import { waitForSetupTerminal } from '../agent-launch/agent-launch-worktree-creation'
 import { notShared, defineMethod, type RpcContext } from '../../core'
 import type { AgentTerminalTarget } from '../workspaces/agent-start-stopped-distro'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   navigationTargetsHost,
   resolveRuntimeNavigationTarget
-} from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
+} from '#shared/remote-runtime/session-graph/runtime-navigation'
 import { withTerminalCloseAttribution } from '../../terminal/terminal-close-attribution'
 import {
   TerminalCreateParams,
@@ -24,9 +25,9 @@ import {
   TerminalHandle,
   TerminalReveal,
   TerminalWait
-} from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import { TerminalSplit } from '../../../../../shared/rpc-contract/terminal/terminal-split-params'
-import { TerminalResizeForClient } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
+} from '#shared/rpc-contract/terminal/terminal-unary-params'
+import { TerminalSplit } from '#shared/rpc-contract/terminal/terminal-split-params'
+import { TerminalResizeForClient } from '#shared/rpc-contract/terminal/terminal-stream-params'
 
 export const TERMINAL_LIFECYCLE_METHODS = [
   defineMethod({
@@ -41,6 +42,22 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         signal
       })
     })
+  }),
+  defineMethod({
+    name: 'terminal.waitForSetup',
+    ...notShared('workspace'),
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
+    params: TerminalHandle,
+    handler: async ({ terminal }, { runtime }) => {
+      // A finished Setup consumed its token; waiting again would last until the shell exits.
+      if (runtime.parts.workers.isSetupTerminalRunning(terminal)) {
+        await waitForSetupTerminal(runtime.parts.workspaceCreation, terminal)
+      }
+      return { settled: true as const }
+    }
   }),
   defineLayoutWriteMethod({
     name: 'terminal.create',
@@ -57,8 +74,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       const pairedViewer = clientKind !== undefined
       const focus = pairedViewer ? false : params.focus === true
       const activate = pairedViewer ? false : params.activate === true
-      const presentation =
-        pairedViewer && params.presentation === 'focused' ? 'background' : params.presentation
+      const focusedOnViewer = pairedViewer && params.presentation === 'focused'
+      const presentation = focusedOnViewer ? 'background' : params.presentation
       // The window's own new tab, which main starts; refused as a pane-named split is.
       if (params.windowTab) {
         // Only transport-proven local IPC owns these host tabs; paired viewers create tabs on their own hosts.
@@ -143,6 +160,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             focus,
             activate,
             presentation,
+            ...(focusedOnViewer ? { saveTitle: true as const } : {}),
             tabId: params.tabId,
             leafId: params.leafId,
             ...(params.callerPaneKey ? { callerPaneKey: params.callerPaneKey } : {}),

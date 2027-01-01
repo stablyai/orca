@@ -1,3 +1,5 @@
+import type { ConnectorClaimCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
+import { agentJournalSubmissionProvenUnwritten } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
@@ -9,7 +11,6 @@ import type {
 } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
-  JournalConnectorReplyCut,
   JournalConnectorReplyExpect,
   JournalConnectorReplyOutcome,
   JournalConnectorReplyRow
@@ -46,6 +47,9 @@ export type ReplyRecoveryVerdict = {
   toolsRan?: true
 }
 
+const isLost = ({ dispatchState, recovered }: AgentJournalSubmission): boolean =>
+  dispatchState === 'unknown' && recovered === true
+
 // The machine lost track of the request across a restart: it may have finished.
 export const UNCONFIRMED: ConnectorFailure = { category: 'unconfirmed' }
 
@@ -69,6 +73,7 @@ export const turnVerdictOf = (turn: AgentJournalRenderItem) => {
 
 /** The journal around the rows, and what it proves about each. */
 export async function readReplyEvidence(
+  journal: ConnectorReplyCutJournal,
   chat: Pick<ReplyRecoveryChat, 'journalReads'>,
   sessionId: string,
   rows: readonly Unfilled[],
@@ -78,6 +83,7 @@ export async function readReplyEvidence(
   // them) to the head, without tool output: the whole journal can be hundreds of MB.
   const reads = await chat.journalReads(sessionId)
   const { snapshot } = await reads.operationWindow({
+    caller: 'reply-evidence',
     operationIds: [
       ...new Set(
         rows.flatMap((r) => (r.claimMessageId ? [r.messageId, r.claimMessageId] : r.messageId))
@@ -97,6 +103,11 @@ export async function readReplyEvidence(
         (item.body.connectorDelivery.deliveryId === row.deliveryId ||
           item.body.connectorDelivery.carried?.includes(row.deliveryId) === true)
     )
+  // Messages sent together are one submission: its own delivery keys their one notice.
+  const headOf = (row: Unfilled): string => {
+    const body = messageOf(row)?.body
+    return (body?.kind === 'message' && body.connectorDelivery?.deliveryId) || row.deliveryId
+  }
   const claimMessageOf = ({ claimMessageId: claim }: Unfilled) =>
     claim === undefined
       ? undefined
@@ -120,8 +131,28 @@ export async function readReplyEvidence(
     const turn = row && readAgentJournalTurn(row.body)
     return row && turn ? { row, turnId: turn.turnId, verdict: turnVerdictOf(row) } : undefined
   }
-  // Its turn's opener, a send answered into that turn, or the cut send itself (and
-  // the sends still pending beside it when the cut is a send's).
+  // Recovery and the next account can race to see the refusal. Both reread rows after this.
+  const claims = new Map(
+    rows.flatMap((row) =>
+      row.cut?.kind === 'usage_limit' && row.claimMessageId
+        ? [[row.claimMessageId, row.cut] as const]
+        : []
+    )
+  )
+  for (const [claim, cut] of claims) {
+    const send = submissionByKey(agentJournalSubmissionKey(claim))
+    if (
+      send?.origin === 'host' &&
+      send.dispatchState === 'rejected' &&
+      !send.answeredInTurn &&
+      agentJournalSubmissionProvenUnwritten(send) &&
+      !turnOpenedBy(claim)
+    ) {
+      // If no further account takes the cut, its last refusal is why it stopped.
+      await journal.recut(claim, cut, rejectionOf(send).failure)
+    }
+  }
+  // Its turn's opener, a send answered into that turn, or the cut send itself; other open sends end on their own.
   const inCut = (row: Unfilled, cutTurnId: string): boolean => {
     const message = messageOf(row)
     const submission = submissionOf(row)
@@ -133,13 +164,7 @@ export async function readReplyEvidence(
         submission?.answeredInTurn?.turnItemId === turnRow.itemId
       )
     }
-    return (
-      submission !== undefined &&
-      !submission.answeredInTurn &&
-      (submission.clientMessageId === cutTurnId ||
-        submission.dispatchState === 'pending' ||
-        submission.dispatchState === 'unknown')
-    )
+    return submission?.clientMessageId === cutTurnId && !submission.answeredInTurn
   }
   // A turn cut's opener, or for a submission cut (a send no turn took yet) that send's own message.
   const cutOpener = (cutTurnId: string) => {
@@ -162,16 +187,46 @@ export async function readReplyEvidence(
     if (submission?.dispatchState === 'rejected') {
       return { outcome: 'failed', ...rejectionOf(submission) }
     }
-    if (submission?.dispatchState === 'unknown' && submission.recovered === true) {
+    if (submission && isLost(submission)) {
       return { outcome: 'interrupted', failure: UNCONFIRMED }
     }
     return null
   }
+  // A send its process died with is answered only if a cut names it. None will once a later send was
+  // lost too (a cut names the newest) or a restart's "Continue." sent since was refused, with none open.
+  const passedOver = (sent: AgentJournalSubmission): boolean => {
+    if (!isLost(sent)) {
+      return false
+    }
+    const later = snapshot.submissions.slice(snapshot.submissions.indexOf(sent) + 1)
+    return (
+      later.every(
+        (next) =>
+          isLost(next) || next.dispatchState === 'accepted' || next.dispatchState === 'rejected'
+      ) &&
+      later.some(
+        (next) =>
+          isLost(next) ||
+          (next.dispatchState === 'rejected' &&
+            next.submittedAt >= (sent.resolvedAt ?? Number.POSITIVE_INFINITY) &&
+            isRestartContinue(next))
+      )
+    )
+  }
+  const isRestartContinue = ({ clientMessageId }: AgentJournalSubmission): boolean => {
+    const key = agentJournalSubmissionKey(clientMessageId)
+    const body = snapshot.items.find((item) => item.itemId === key)?.body
+    return body?.kind === 'message' && body.origin === 'restart-continuation'
+  }
   return {
     snapshot,
     messageOf,
+    headOf,
     submissionOf,
     inCut,
+    passedOver,
+    // A cut whose "Continue." was refused before it was recorded: none will name a lost send any more.
+    cutAlone: rows.some((row) => row.cut?.kind === 'restart' && row.claimMessageId === undefined),
     turnOpenedBy,
     cutOpener,
     claimVerdict,
@@ -211,16 +266,18 @@ export async function claimCut(
   journal: ConnectorReplyCutJournal,
   chat: Pick<ReplyRecoveryChat, 'journalReads'>,
   sessionId: string,
-  cut: JournalConnectorReplyCut,
+  { failedTurnId, ...cut }: ConnectorClaimCut,
   rejectionOf: (submission: AgentJournalSubmission) => { failure?: ConnectorFailure },
   reportConversationOf?: (sessionId: string) => { source: string; externalId: string } | undefined
 ): Promise<AgentJournalConnectorClaim | undefined> {
   const rows = await journal.read(sessionId)
   const unfilled = rows.filter((row) => !row.fill)
   if (unfilled.length > 0) {
-    const view = await readReplyEvidence(chat, sessionId, unfilled, rejectionOf)
+    const view = await readReplyEvidence(journal, chat, sessionId, unfilled, rejectionOf)
+    // Match the latest opener, but keep the reply on the root through unwritten refusals.
+    const latest = failedTurnId ?? cut.turnId
     const members = unfilled.filter(
-      (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, cut.turnId)
+      (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, latest)
     )
     if (members.length > 0) {
       await journal.cut({ keys: members.map(keyOf), cut })
@@ -228,7 +285,8 @@ export async function claimCut(
     // A claim is cut again when its continuation's turn is the cut, or, cut before any turn took it,
     // when the continuation is the cut send itself.
     for (const claim of new Set(unfilled.flatMap((row) => row.claimMessageId ?? []))) {
-      if (claim === cut.turnId || view.turnOpenedBy(claim)?.turnId === cut.turnId) {
+      const opened = view.turnOpenedBy(claim)
+      if (claim === latest || opened?.turnId === latest || opened?.row.itemId === latest) {
         await journal.recut(claim, cut)
       }
     }
@@ -236,20 +294,21 @@ export async function claimCut(
       (row) => !row.fill && row.cut?.turnId === cut.turnId && row.claimMessageId === undefined
     )
     if (owed.length > 0) {
-      // A cut continuation's own claim already names its deliveries in their order.
-      const chained = view.cutOpener(cut.turnId)
-      const origin =
-        chained?.body.kind === 'message' && chained.body.connectorClaim?.origin.length
-          ? chained.body.connectorClaim.origin
-          : owed
-              .map((row) => ({ row, at: view.messageOf(row)?.sequence ?? Number.MAX_SAFE_INTEGER }))
-              .sort((a, b) => a.at - b.at)
-              .map(({ row }) => ({
-                account: row.account,
-                conversation: row.conversation,
-                deliveryId: row.deliveryId,
-                ...(row.directedSlack ? { directedSlack: [{ deliveryId: row.deliveryId }] } : {})
-              }))
+      // A cut continuation's own claim names its deliveries in their order; later ones joined its turn.
+      const opener = view.cutOpener(latest)?.body
+      const chained = (opener?.kind === 'message' && opener.connectorClaim?.origin) || []
+      const named = names(chained)
+      const joined = owed
+        .filter((row) => !named(row))
+        .map((row) => ({ row, at: view.messageOf(row)?.sequence ?? Number.MAX_SAFE_INTEGER }))
+        .sort((a, b) => a.at - b.at)
+        .map(({ row }) => ({
+          account: row.account,
+          conversation: row.conversation,
+          deliveryId: row.deliveryId,
+          ...(row.directedSlack ? { directedSlack: [{ deliveryId: row.deliveryId }] } : {})
+        }))
+      const origin = [...chained, ...joined]
       return { cutTurnId: cut.turnId, cutKind: cut.kind, origin }
     }
   }
@@ -330,21 +389,26 @@ export function rowVerdict(
     if (submission.dispatchState === 'rejected') {
       return rejectedSendVerdict(submission, rejectionOf)
     }
-    if (
-      submission.dispatchState === 'unknown' &&
-      submission.recovered === true &&
-      submission.reason === DISPATCH_DOUBT_PROVIDER_EXITED
-    ) {
+    if (isLost(submission) && submission.reason === DISPATCH_DOUBT_PROVIDER_EXITED) {
       return { outcome: 'interrupted' }
     }
+    if (isLost(submission) && settled && view.cutAlone) {
+      return { outcome: 'interrupted', failure: UNCONFIRMED }
+    }
   }
-  // Delivered, no turn proves it took it, and a turn after it ended with the chat idle. Accepted
-  // before a restart: the machine lost track of it. Accepted in this process: a send handed into
-  // a running turn (Claude records no steer), answered together with it. Still queued: owed.
+  // Delivered, no turn proves it took it, and the chat is idle after a later turn ended or it was
+  // passed over. Accepted before a restart: the machine lost track of it. Accepted in this process:
+  // a send handed into a running turn (Claude records no steer), answered together with it. Still
+  // queued: owed.
   const at = view.messageOf(row)?.sequence ?? 0
   const queued = submission?.handoverRecorded === true && submission.handedOverAt === undefined
-  if (queued || !(settled && idle && at > 0 && at < lastEnded)) {
+  if (queued || !settled || !idle || at === 0) {
     return null
+  }
+  if (at >= lastEnded) {
+    return submission && view.passedOver(submission)
+      ? { outcome: 'interrupted', failure: UNCONFIRMED }
+      : null
   }
   return (submission?.submittedAt ?? 0) < startedAt
     ? { outcome: 'interrupted', failure: UNCONFIRMED }

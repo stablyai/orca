@@ -1,6 +1,6 @@
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   CommandOf,
   LayoutApplyOutcome,
@@ -8,7 +8,7 @@ import type {
   LayoutCommandResult,
   LayoutEffects,
   LayoutRefusalCode
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import type { LayoutLiveContext } from './pane-admission/terminal-pane-admission'
 import {
   resolveHostId,
@@ -27,7 +27,11 @@ import {
   topologyCommitContext,
   type TerminalTopologyCommitContext
 } from './terminal-topology-commit'
-import { keepFrozen, type LayoutCommandRun } from './command-application/layout-command-commit'
+import {
+  keepFrozen,
+  unchangedPaneStart,
+  type LayoutCommandRun
+} from './command-application/layout-command-commit'
 import { applyLayoutRenames } from './command-application/terminal-layout-renames-commit'
 import {
   applyChatTabBatch,
@@ -105,12 +109,14 @@ export class LayoutCommandPersistence {
   ): Promise<LayoutApplyOutcome> {
     const resolved = hostIds.length > 0 ? hostIds.map(resolveHostId) : [resolveHostId()]
     let effects: LayoutEffects | undefined
+    const context = this.topology()
+    const live = { leadChatOf: this.leadChatOf, ...run.live, visibility: run.visibility }
     const commit = raisingBindingGenerations(
       this.runtime.ptyBindingGenerations,
       resolved,
       (hostId) => this.sessions.getWorkspaceSession(hostId),
-      applyLayout(resolved, command, this.topology(), {
-        live: { leadChatOf: this.leadChatOf, ...run.live, visibility: run.visibility },
+      applyLayout(resolved, command, context, {
+        live,
         stopBeforeWrite: run.stopBeforeWrite,
         noteEffects: (noted) => (effects = noted),
         onApplied: run.onApplied,
@@ -143,6 +149,18 @@ export class LayoutCommandPersistence {
     // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
     const batchable = !run.onApplied && !run.onTabMoved && !run.stopBeforeWrite
     const writeBehind = batchable && !run.durable && isWriteBehindLayoutCommand(command)
+    const unchanged =
+      command.type === 'startPane' &&
+      !run.durable &&
+      !run.admit &&
+      !run.onApplied &&
+      !run.onTabMoved
+        ? this.writes.tryReadDuringBackgroundSnapshot(() => {
+            const start = unchangedPaneStart(resolved, command, context, live)
+            effects = start?.effects
+            return start?.value
+          })
+        : undefined
     // Applied closes must stay closed even when persistence fails; layout-only edits commit in memory and write behind.
     const applied: Promise<LayoutApplyOutcome> = writeBehind
       ? this.writes.runDurableMutation(writingOnly(resolved, admitted), { writeBehind: true })
@@ -156,10 +174,11 @@ export class LayoutCommandPersistence {
             writingOnly(resolved, admitted),
             this.writeLater
           )
-        : this.writes.runDurableMutation(
+        : (unchanged ??
+          this.writes.runDurableMutation(
             writingOnly(resolved, admitted),
             batchable ? { batchable: true } : undefined
-          )
+          ))
     if (!run.onEffects) {
       return applied
     }

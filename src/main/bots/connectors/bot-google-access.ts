@@ -11,7 +11,7 @@ import { resolveGoogleConnect } from '../../google/google-connect-slot'
 import { BOT_TOKEN_ENDED, botOfToken } from '../access/bot-of-caller'
 
 /** Null when the bot may use Google; else the one sentence to act on. A non-bot caller is the owner. */
-export function botGoogleRefusal(bot: Pick<Bot, 'name' | 'google'> | null): string | null {
+function botGoogleRefusal(bot: Pick<Bot, 'name' | 'google'> | null): string | null {
   if (!bot || bot.google === true) {
     return null
   }

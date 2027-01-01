@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import type { nativeChatToolRunViewedImages } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-viewed-images'
+import type { nativeChatToolRunViewedImages } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
 import { Prose } from '../message-content/MobileNativeChatProse'
 
 /** The images a tool run read, under its line. */

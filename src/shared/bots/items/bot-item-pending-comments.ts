@@ -103,11 +103,11 @@ const pendingByItem = new Map<string, readonly BotItemPendingComment[]>()
 const listeners = new Map<string, Set<() => void>>()
 // One queue per item, so its comments reach the host in the order they were sent.
 const queues = new Map<string, Promise<void>>()
-let sent = 0
+let keep: ((key: string, entries: readonly BotItemPendingComment[]) => void) | null = null
 
-function nextPendingId(): string {
-  sent += 1
-  return `pending:${sent}`
+/** Has an app save an item's pending comments as they change, for `returnBotItemPendingComments`. */
+export function keepBotItemPendingComments(save: NonNullable<typeof keep>): void {
+  keep = save
 }
 
 function read(key: string): readonly BotItemPendingComment[] {
@@ -129,6 +129,26 @@ function write(
     pendingByItem.set(key, next)
   }
   listeners.get(key)?.forEach((listener) => listener())
+  keep?.(key, next)
+}
+
+/** Puts back comments the app kept when it closed. Whether the host has one is only known by its request id. */
+export function returnBotItemPendingComments(
+  key: string,
+  kept: readonly BotItemPendingComment[]
+): void {
+  write(key, (prev) => {
+    const held = new Set(prev.map((entry) => entry.event.id))
+    const returned = kept
+      .filter((entry) => !held.has(entry.event.id))
+      .map((entry) => ({
+        ...entry,
+        failed: true,
+        returned: true as const,
+        ...(entry.requestId ? {} : { mayHaveArrived: true as const })
+      }))
+    return returned.length > 0 ? [...returned, ...prev] : prev
+  })
 }
 
 function update(key: string, id: string, change: Partial<BotItemPendingComment> | null): void {
@@ -261,7 +281,7 @@ export function createBotItemPendingCommentsHook({
       send: (text, paths, after, questionId, plain = false, skills = [], skipped = [], intent) => {
         const entry: BotItemPendingComment = {
           event: {
-            id: nextPendingId(),
+            id: `pending:${createNonSecureContextUuid()}`,
             kind: 'commented',
             actor: { kind: 'owner', ...(delivery.person ? { person: delivery.person } : {}) },
             data: {
@@ -306,7 +326,12 @@ export function createBotItemPendingCommentsHook({
           const uploadChange = hasBotItemPendingUpload(id)
             ? { uploadState: 'uploading' as const, uploadFailureReason: undefined }
             : {}
-          update(key, id, { failed: false, retriedAt: Date.now(), ...uploadChange })
+          update(key, id, {
+            failed: false,
+            returned: undefined,
+            retriedAt: Date.now(),
+            ...uploadChange
+          })
           deliver(key, entry, delivery)
         }
       },

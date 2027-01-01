@@ -2,20 +2,18 @@
 // Soul and memory, Access and Notifications, then Delete. Each group is one list; a page is one row here.
 import { Fragment, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../../src/shared/bots/items/bot-items'
+import { BOT_ITEM_DEFAULT_STALE_DAYS } from '#shared/bots/items/bot-items'
 import {
   BOT_ITEMS_STALE_CHOICES,
   type BotItemsStale,
   type BotNotifications
-} from '../../../../src/shared/bot-types'
-import type {
-  BotWorkChoices,
-  BotWorkChoicesEdit
-} from '../../../../src/shared/bots/settings/bot-work-choices'
-import type { BotWorkTopic } from '../../../../src/shared/bots/settings/bot-work-intro'
+} from '#shared/bot-types'
+import type { BotWorkChoices, BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
+import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
+import { unlistedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { useBotWorkChoiceRows } from './MobileBotWorkChoiceRows'
 import { mobilePermissionModeCopy } from './mobile-permission-mode-copy'
-import { botStartingPermission } from '../../../../src/shared/bots/access/bot-access-reach'
+import { botStartingPermission } from '#shared/bots/access/bot-access-reach'
 import { ListRow } from '../../components/list/ListGroup'
 import {
   ChoiceRows,
@@ -49,7 +47,7 @@ export type SettingsRootPage =
   | 'original'
 
 /** A row a feature adds to the list: the group it sits in, in the desktop's order within it. */
-export type SettingsSlotRow = {
+type SettingsSlotRow = {
   key: string
   group: 'identity' | 'schedule' | 'soul-and-memory' | 'access' | 'sharing'
   node: ReactNode
@@ -139,6 +137,7 @@ export function MobileBotSettingsRoot(props: {
   const t = useMobileTranslation()
   const { bot } = props
   const agent = botAgentLabel(bot.agent)
+  const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const state = bot.paused
     ? t('bots.settings.paused', 'Paused')
     : t('bots.settings.active', 'Active')
@@ -190,7 +189,7 @@ export function MobileBotSettingsRoot(props: {
         <Section title={t('bots.settings.agent', 'Agent')}>
           <DrillRow
             label={t('bots.settings.agentAndModel', 'Agent and model')}
-            value={`${agent} · ${bot.launch?.model ?? t('bots.settings.chatDefault', 'your chat default')}`}
+            value={`${agent} · ${model || t('bots.settings.chatDefault', 'your chat default')}`}
             detail
             onPress={() => props.open('agent')}
           />

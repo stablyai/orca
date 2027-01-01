@@ -4,7 +4,7 @@ import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 
 // Bound events retained before a session can route them.
 export const MAX_CODEX_ACQUISITION_BUFFER_OPERATIONS = 1024
-export const MAX_CODEX_ACQUISITION_BUFFER_BYTES = 4 * 1024 * 1024
+const MAX_CODEX_ACQUISITION_BUFFER_BYTES = 4 * 1024 * 1024
 
 export class CodexAcquisitionWindow {
   readonly appliedSettings = new CodexAppliedSettings()

@@ -50,10 +50,10 @@ export function MobileNativeChatNoticePill({
         pressed && pressedStyle
       ]}
     >
-      {Icon ? <Icon size={14} color={primary ? colors.bgBase : colors.textSecondary} /> : null}
+      {Icon ? <Icon size={14} color={primary ? colors.onAccent : colors.textSecondary} /> : null}
       <Text style={[chatStyles.retryPillLabel, primary && styles.primaryLabel]}>{label}</Text>
       {TrailingIcon ? (
-        <TrailingIcon size={14} color={primary ? colors.bgBase : colors.textSecondary} />
+        <TrailingIcon size={14} color={primary ? colors.onAccent : colors.textSecondary} />
       ) : null}
     </Pressable>
   )
@@ -65,7 +65,7 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.xs
   },
-  primary: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  primaryLabel: { color: colors.bgBase },
+  primary: { backgroundColor: colors.accentBlue, borderColor: colors.textPrimary },
+  primaryLabel: { color: colors.onAccent },
   disabled: { opacity: 0.4 }
 }))

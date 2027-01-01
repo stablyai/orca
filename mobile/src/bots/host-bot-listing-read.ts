@@ -1,5 +1,5 @@
 // One host's bot listing read: its bots, their workers' lineage, and the per-bot facts a read covers.
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { newBotRefusal, type HostBotListing } from './host-bot-listing'

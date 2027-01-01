@@ -4,8 +4,8 @@ import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveWindowClaimMembershipRoots
-} from '../../../shared/window-ownership/project-membership-roots'
-import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/project-membership-roots'
+import type { RestoredWindowClaimRecord } from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -23,14 +23,14 @@ import {
   type WindowOwnershipView,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { sharedParentWindowKeyOfClaims } from '../../../shared/window-ownership/window-claim-batch-mutations'
-import { releaseOwnersByWorkspaceOf } from '../../../shared/window-ownership/window-release-owners'
+} from '#shared/window-ownership/window-claims'
+import { sharedParentWindowKeyOfClaims } from '#shared/window-ownership/window-claim-batch-mutations'
+import { releaseOwnersByWorkspaceOf } from '#shared/window-ownership/window-release-owners'
 import {
   diffWorkspaceOwners,
   ownerByWorkspaceRecord,
   type WorkspaceOwnerDiff
-} from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-owner-resolution'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
 import { planWindowMembership } from './window-ownership-membership'
 import { normalizeMembershipInput } from './window-ownership-validation'
@@ -74,6 +74,7 @@ export class WindowOwnershipState {
   /** Main's layout of a workspace, for resolving tabs of split workspaces; set by the service. */
   readWorkspace: WorkspaceLayoutReader = () => undefined
 
+  onRestoreRowsApplied?: () => void
   frozenForQuit = false
   quiesceTimeoutLogged = false
 
@@ -267,6 +268,18 @@ export class WindowOwnershipState {
       }
     }
     this.claimByWorkspace = next
+    // A scan can finish before the transfer of its terminal holders commits.
+    if (
+      this.onRestoreRowsApplied &&
+      (!this.hasMembershipClaims() || plan.initialRowsAvailable) &&
+      !diff?.changes.some(
+        ({ workspace }) => this.applied.get(workspace) !== plan.desired.get(workspace)
+      )
+    ) {
+      const applied = this.onRestoreRowsApplied
+      this.onRestoreRowsApplied = undefined
+      applied()
+    }
   }
 
   planMutation(ports: WindowOwnershipPorts, windows: readonly WindowClaims[]) {

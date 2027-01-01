@@ -1,11 +1,15 @@
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
-import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { isRelayGcClaimed, waitForRelayGcClaimRelease } from './remote-install-gc-claim'
+import {
+  isSshCommandExitError,
+  isUnconfirmedSshCommandTermination
+} from '../../ssh/remote-exec/remote-exec-command'
+import { isRelayGcClaimed, waitForRelayGcClaimRelease } from './cleanup/remote-install-gc-claim'
 import {
   acquireInstallLockParentCommand,
   lockAgeSecondsCommand,
+  INSTALL_LOCK_UNWRITABLE_EXIT_CODE,
   tryCreateInstallLockCommand,
   type InstallLockOwnerFile
 } from './remote-install-lock-commands'
@@ -39,6 +43,8 @@ const INSTALL_LOCK_STALE_RECHECK_MS = 60_000
 const INSTALL_LOCK_TIMEOUT_MS = REMOTE_INSTALL_TIMEOUT_MS
 // A gone holder must read gone twice this far apart before takeover.
 const INSTALL_LOCK_HOLDER_PROBE_MS = 5_000
+// One extra poll past the second probe lets a zero-wait recovery confirm a gone holder once.
+const INSTALL_LOCK_HOLDER_CONFIRM_WAIT_MS = INSTALL_LOCK_HOLDER_PROBE_MS + INSTALL_LOCK_POLL_MS
 // A holder's step may outlive its timeout; leave room before takeover.
 export const INSTALL_LOCK_STALE_MS = 20 * 60_000
 export const INSTALL_LOCK_STALE_SECONDS = INSTALL_LOCK_STALE_MS / 1000
@@ -103,6 +109,9 @@ export async function acquireInstallLock(
     waitTimeoutMs?: number
     /** Atomic owner writes let holders prove continued ownership. */
     owner?: InstallLockOwnerFile
+    /** Take a lock that already holds our token, until INSTALL_LOCK_STALE_MS: past it, a create
+     * frozen before its owner write could have put our token on a successor's lock. */
+    acceptOwn?: boolean
     /** Proven-exited owner token permits early takeover. */
     exitedOwner?: InstallLockExitedOwnerProof
     /** Keep waiting until the held lock turns stale rather than timing out just before takeover. */
@@ -111,6 +120,8 @@ export async function acquireInstallLock(
     onWait?: (wait: InstallLockWait) => void
     /** POSIX: take over a flock-backed lock whose holder and fenced commands are all gone. */
     probeExitedHolder?: boolean
+    /** When `waitTimeoutMs === 0`, wait once (~6 s) to confirm a holder the first probe saw gone. */
+    waitToConfirmExitedHolder?: boolean
   }
 ): Promise<void> {
   const lockDir = joinRemotePath(host, remoteRelayDir, options?.lockName ?? RELAY_INSTALL_LOCK_NAME)
@@ -148,6 +159,7 @@ export async function acquireInstallLock(
   let lastAbandonedRevision = options?.exitedOwner?.abandonedRevision?.() ?? 0
   let lastWaitLogAt = Number.NEGATIVE_INFINITY
   let lastHolderProbeAt = Number.NEGATIVE_INFINITY
+  let extendedForHolderConfirm = false
   const holderTakeover: HolderTakeoverState = { gone: null }
   const probedOwner =
     options?.probeExitedHolder && !isWindowsRemoteHost(host) ? options.owner : undefined
@@ -197,7 +209,12 @@ export async function acquireInstallLock(
       signal: options?.signal
     })
     try {
-      const createCommand = tryCreateInstallLockCommand(host, lockDir, options?.owner)
+      const createCommand = tryCreateInstallLockCommand(
+        host,
+        lockDir,
+        options?.owner,
+        options?.acceptOwn && Date.now() - start < INSTALL_LOCK_STALE_MS
+      )
       const result = await execHostCommand(conn, host, createCommand, {
         signal: options?.signal
       })
@@ -206,7 +223,11 @@ export async function acquireInstallLock(
       }
       sawHolder = true
     } catch (err) {
-      if (isUnconfirmedSshCommandTermination(err) || isLocalInstallGateError(err)) {
+      if (
+        isUnconfirmedSshCommandTermination(err) ||
+        isLocalInstallGateError(err) ||
+        (isSshCommandExitError(err) && err.exitCode === INSTALL_LOCK_UNWRITABLE_EXIT_CODE)
+      ) {
         throw err
       }
       options?.signal?.throwIfAborted()
@@ -229,6 +250,15 @@ export async function acquireInstallLock(
         if (await keptAfterGcRecheck()) {
           return
         }
+      }
+      if (
+        !extendedForHolderConfirm &&
+        options?.waitToConfirmExitedHolder &&
+        waitTimeoutMs === 0 &&
+        holderTakeover.gone !== null
+      ) {
+        extendedForHolderConfirm = true
+        deadline = Math.max(deadline, Date.now() + INSTALL_LOCK_HOLDER_CONFIRM_WAIT_MS)
       }
       // After the first age report, every probe that flips the holder's state is reported at once.
       if (

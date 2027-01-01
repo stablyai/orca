@@ -1,4 +1,4 @@
-import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeGitLocalBranches } from '#shared/worktree/catalog/runtime-worktree-contracts'
 
 /** Git refuses a branch that another worktree has checked out, so the picker leaves it out. */
 export function switchableBranches(

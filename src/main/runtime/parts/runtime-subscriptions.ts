@@ -16,9 +16,6 @@ import { publishWorkspaceViewChanges } from '../client/settings/runtime-workspac
 import * as BotHosts from '../construction/lazy-bot-runtime-hosts'
 import { installRuntimeTerminalViewAttributes } from '../construction/runtime-terminal-view-attributes'
 import { watchPairedServerAskListening } from '../orchestration/federation/paired-server-asks/paired-server-ask-listening'
-import { botChatTakingMail } from '../rpc/methods/bots/chats/chat-reach'
-import { resultPlaceLookup } from '../../bots/runs/bot-result-place'
-import { withLocalTriggerRefs } from '../../local-connectors/message-trigger-refs'
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
 import { connectWindowOwnership } from '../window-ownership/connect-window-ownership'
 import { createBotHomeTabGuard } from '../window-ownership/window-bot-home-tab-lock'
@@ -33,14 +30,25 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
     parts.recovery.terminalWorkerRestartResume.recheckHeldPanes()
   )
   parts.commands.automationController.botChat = async (bot, id) => {
+    const { botChatTakingMail } = await import('../rpc/methods/bots/chats/chat-reach')
     const chat = await botChatTakingMail(parts.host.service, bot, id)
     const link = chat && parts.bots.getExternalConversationSeam()?.linkForSession(chat.sessionId)
     return chat && { title: chat.title, inThread: link?.bot?.kind === 'bot' }
   }
   parts.commands.automationController.localTriggerRefs = (bot, on, saved) =>
-    withLocalTriggerRefs(parts.host.service, bot, on, saved)
-  parts.commands.automationController.resultPlaces = resultPlaceLookup(parts.host.service)
+    import('../../local-connectors/message-trigger-refs').then(({ withLocalTriggerRefs }) =>
+      withLocalTriggerRefs(parts.host.service, bot, on, saved)
+    )
+  parts.commands.automationController.resultPlaces = async (...args) => {
+    const { resultPlaceLookup } = await import('../../bots/runs/bot-result-place')
+    return resultPlaceLookup(
+      parts.host.service,
+      () => parts.bots.getConnectorCloud()?.refResolver() ?? null,
+      () => parts.bots.getConnectorCloud()?.cloudFeatures() ?? null
+    )(...args)
+  }
   followAgentChanges(parts)
+  parts.threads.start()
   publishHostChanges(parts)
   connectWindowOwnership(parts, () => BotHosts.localBotGroupsForOwnership(parts.host.service))
   parts.window.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => parts.bots.records))

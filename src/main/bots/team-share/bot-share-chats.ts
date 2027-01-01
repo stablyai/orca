@@ -1,5 +1,5 @@
-// A teammate's chats on a shared agent: they reach every one of its chats (teammate-rules.ts, rule 1);
-// whose a chat is (whom it acts for) decides only how it lists, never whether they may read it.
+// A teammate's chats on a shared agent: they reach every one of its chats, a team's Member their own alone
+// (teammate-rules.ts, rule 1); whose a chat is (whom it acts for) also decides how it lists.
 import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -18,6 +18,7 @@ import {
 } from '#shared/bots/chats/bot-chat-people'
 import {
   botHomeKey,
+  botHomeOfSession,
   botHomePlaceholderAccount,
   botShareGivenName,
   sameBotHome,
@@ -32,18 +33,37 @@ import type {
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
+import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { botOfSession } from '../chats/bot-session-tabs'
+import type { BotShareRoles } from './bot-share-roles'
 import { actingShareScopeOf } from './teammate-view-caller'
+import { isInChatSharedWith, readBotChatSharedWith } from './bot-chat-shares'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
 } from '../access/bot-conversation-acts-for'
-import { chatWorkPerson, isWorkOf, readWorkPeople, type WorkPerson } from './work-person'
+import {
+  chatWorkPerson,
+  isWorkOf,
+  readWorkPeople,
+  workPersonOfSession,
+  type WorkPerson
+} from './work-person'
 
 export function botShareScopeOf(
   context: Pick<RpcContext, 'callerScope'>
 ): BotShareCallerScope | null {
   return context.callerScope?.kind === 'bot-share' ? context.callerScope : null
+}
+
+/** A team's Member, who sees their own chats and those shared with them; undefined for anyone who
+ *  sees them all. */
+export function botShareMemberOf(
+  context: Pick<RpcContext, 'callerScope'>
+): { accountId: string } | undefined {
+  const scope = botShareScopeOf(context)
+  return scope?.member ? { accountId: scope.accountId } : undefined
 }
 
 /** For ids only their handler can place, as a pairing's: a teammate's call may name only the shared
@@ -82,15 +102,15 @@ export function requireStillFullAccess(context: Pick<RpcContext, 'callerScope' |
   }
 }
 
-/** `end` stops a sign-in this call started, once the teammate who called may no longer change the
- *  agent; nothing for the owner's own. */
+/** Ends a sign-in this call started, once the teammate who called may no longer change the agent;
+ *  nothing for the owner's own. */
 export function endSignInWithAccess(
   context: Pick<RpcContext, 'callerScope' | 'runtime'>,
-  end: () => unknown
+  signIn: Parameters<BotShareRoles['endWithAccess']>[1]
 ): void {
   const teammate = actingTeammateOf(context)
   if (teammate) {
-    context.runtime.parts.bots.records.shareRoles.endWithAccess(teammate, end)
+    context.runtime.parts.bots.records.shareRoles.endWithAccess(teammate, signIn)
   }
 }
 
@@ -217,7 +237,7 @@ export function stampWorkerChatActsFor(
 }
 
 /** By chat id (its /clear root): the teammate's own when Orca's record says it acts for them alone.
- *  Whose, not access: it lists their own chats first, never hides another's. */
+ *  Whose, not access (`botShareReachesSession`). */
 export function botShareChatIsTheirs(
   sources: BotConversationActsForSources,
   scope: BotShareCallerScope
@@ -227,13 +247,50 @@ export function botShareChatIsTheirs(
   return (chatId) => isWorkOf(chatWorkPerson(readBotConversationActsFor(sources, chatId)), reader)
 }
 
-/** Whether a teammate reaches a session: any chat of the shared agent, whoever it is for (rule 1). */
-export function botShareReachesSession(
-  sources: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
+/** Whether a chat is the caller's to see (rule 1): a Member's own and those shared with them, each with
+ *  its workers' chats, and a worker's they started; anyone else sees them all. */
+export function botShareSeesChat(
+  runtime: RpcContext['runtime'],
   scope: BotShareCallerScope,
   sessionId: string
 ): boolean {
-  return botOfSession(sources.parts.bots.records, sessionId)?.id === scope.botId
+  if (!scope.member) {
+    return true
+  }
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === scope.botId)
+  const homeOf = bot && botHomeOfSession(bot, sessionId, createChatOrcaSessionIdResolver())
+  const { accountId } = scope
+  return (
+    isWorkOf(homeOf ?? workPersonOfSession(runtime, sessionId), { accountId }) ||
+    (!homeOf && isInChatSharedWith(runtime, sessionId, accountId))
+  )
+}
+
+/** The agents a Member sees, by pane: the chats they see (they have no terminals); undefined for anyone
+ *  who sees them all, so nothing is filtered. */
+export function agentsSeenBy({
+  callerScope,
+  runtime
+}: Pick<RpcContext, 'callerScope' | 'runtime'>): ((paneKey: string) => boolean) | undefined {
+  if (callerScope?.kind !== 'bot-share' || !callerScope.member) {
+    return undefined
+  }
+  return (paneKey) => {
+    const sessionId = chatPaneKeySessionId(paneKey)
+    return sessionId !== null && botShareSeesChat(runtime, callerScope, sessionId)
+  }
+}
+
+/** Whether a teammate reaches a session: any chat of the shared agent they see (rule 1). */
+export function botShareReachesSession(
+  runtime: RpcContext['runtime'],
+  scope: BotShareCallerScope,
+  sessionId: string
+): boolean {
+  return (
+    botOfSession(runtime.parts.bots.records, sessionId)?.id === scope.botId &&
+    botShareSeesChat(runtime, scope, sessionId)
+  )
 }
 
 /** Whose empty chat New chat may open again: one that acts for its opener alone, since reopening
@@ -243,12 +300,12 @@ export function botShareReachesSession(
 export function emptyChatReusableBy(
   sources: BotConversationActsForSources,
   scope: BotShareCallerScope | null
-): (chatId: string) => boolean {
+): (chatId: string, newChatId?: string) => boolean {
   const teammate = scope && !scope.viewsOwnerList ? scope.accountId : null
-  return (chatId) => {
+  return (chatId, newChatId) => {
     const recorded = readBotConversationActsFor(sources, chatId)
     // One started in another person's list stays there: New chat in their own never reopens it.
-    if (recorded?.listHolder !== undefined) {
+    if (recorded?.listHolder !== undefined || recorded?.newChatId !== newChatId) {
       return false
     }
     if (teammate) {
@@ -307,6 +364,7 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
       )
     ]
   })
+  const shared = readBotChatSharedWith(sources, bot, read.chats.map(hostIdOf))
   const named = (person: WorkPerson): BotChatWhose =>
     person === 'owner' ? person : botChatPerson(bot, person.accountId)
   return {
@@ -330,9 +388,11 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
         }
       }
       const whose = named(person)
+      const sharedWith = shared.get(hostIdOf(chat))
       return {
         ...chat,
         ...(typeof whose === 'object' ? { person: whose } : {}),
+        ...(sharedWith ? { sharedWith } : {}),
         ...(others.size > 0 ? { workPeople: [...others.values()].map(named) } : {}),
         running: workers(chat.running),
         finished: workers(chat.finished)

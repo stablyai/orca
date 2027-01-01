@@ -3,17 +3,14 @@ import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   WorktreeBaseStatusEvent,
   WorktreeRemoteBranchConflictEvent
-} from '../../../shared/worktree/base-refs/base-ref-drift-types'
-import type { CreateWorktreeProgressEvent } from '../../../shared/worktree/create-types'
-import type {
-  GitStatusMetadataChangedEvent,
-  WorktreeHeadIdentity
-} from '../../../shared/worktree/types'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
+import type { CreateWorktreeProgressEvent } from '#shared/worktree/create-types'
+import type { GitStatusMetadataChangedEvent, WorktreeHeadIdentity } from '#shared/worktree/types'
 import type { PreloadApi } from '../../api-types'
-import type { WorktreeUnreadChange } from '../../../shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeUnreadChange } from '#shared/worktree/metadata/worktree-unread-change'
 import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
-import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
-import type { BranchAutoRenameAttemptEvent } from '../../../shared/worktree/branch-auto-rename-attempt'
+import type { WorkspaceMetadataSet } from '#shared/worktree/metadata/workspace-metadata-set'
+import type { BranchAutoRenameAttemptEvent } from '#shared/worktree/branch-auto-rename-attempt'
 
 export const worktreesApi = {
   listRetiredNames: (args) => ipcRenderer.invoke('worktrees:listRetiredNames', args),
@@ -37,6 +34,8 @@ export const worktreesApi = {
   adoptProvisionedRoot: (args) => ipcRenderer.invoke('worktrees:adoptProvisionedRoot', args),
 
   runApprovedSetup: (args) => ipcRenderer.invoke('worktrees:runApprovedSetup', args),
+
+  runSetupBeforeChat: (args) => ipcRenderer.invoke('worktrees:runSetupBeforeChat', args),
 
   onCreateProgress: (callback: (data: CreateWorktreeProgressEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: CreateWorktreeProgressEvent) =>

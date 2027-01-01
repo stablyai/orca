@@ -12,7 +12,10 @@ import {
   getProjectGroupSubtreeIds,
   normalizeProjectGroupName
 } from '../../../shared/project/groups/project-groups'
-import { buildSetupAgentStartupHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
+import {
+  applyHookSettingsChange,
+  hasHookSettingsChange
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { getNextRootProjectOrder } from '../../../shared/sidebar-list/sections/root-project-order'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import {
@@ -26,8 +29,11 @@ import { assertWslMoveProjectGroupsDeletable } from '../moving-wsl-projects/quie
 import { migrateFolderWorkspaceToWorktreeMeta } from '../loading-store/profile-loading/folder-workspace-to-worktree-migration'
 
 export type ProjectGroupMutationOperations = {
-  state: PersistedState
-  scheduleSave: (domains: ProfileSaveDomains) => void
+  runtime: { readonly state: PersistedState }
+  scheduleSave: (
+    domains: ProfileSaveDomains,
+    options?: { preservesRoutingCatalog?: boolean }
+  ) => void
   removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId: string) => void
   pruneMobileClientTabSelections: (matchesWorktreeId: (worktreeId: string) => boolean) => void
 }
@@ -41,11 +47,14 @@ export class ProjectGroupPersistenceOperations {
   constructor(private readonly operations: ProjectGroupMutationOperations) {}
 
   private get state(): PersistedState {
-    return this.operations.state
+    return this.operations.runtime.state
   }
 
-  private scheduleSave(domains: ProfileSaveDomains): void {
-    this.operations.scheduleSave(domains)
+  private scheduleSave(
+    domains: ProfileSaveDomains,
+    options?: { preservesRoutingCatalog?: boolean }
+  ): void {
+    this.operations.scheduleSave(domains, options)
   }
 
   private removeWorkspaceLineageForRemovedFolder(folderWorkspaceId: string): void {
@@ -110,7 +119,8 @@ export class ProjectGroupPersistenceOperations {
       return null
     }
     this.applyGroupUpdate(group, updates)
-    this.scheduleSave(['projectGroups'])
+    // Group updates never change id, connectionId, or executionHostId.
+    this.scheduleSave(['projectGroups'], { preservesRoutingCatalog: true })
     return group
   }
 
@@ -125,7 +135,7 @@ export class ProjectGroupPersistenceOperations {
       return group
     })
     if (updated.length > 0) {
-      this.scheduleSave(['projectGroups'])
+      this.scheduleSave(['projectGroups'], { preservesRoutingCatalog: true })
     }
     return updated
   }
@@ -154,7 +164,7 @@ export class ProjectGroupPersistenceOperations {
       moved.push(group)
     }
     if (moved.length > 0) {
-      this.scheduleSave(['projectGroups'])
+      this.scheduleSave(['projectGroups'], { preservesRoutingCatalog: true })
     }
     return moved
   }
@@ -183,11 +193,8 @@ export class ProjectGroupPersistenceOperations {
     if (updates.hookSettings !== undefined) {
       group.hookSettings = updates.hookSettings
     }
-    if (updates.setupAgentStartupPolicy !== undefined) {
-      group.hookSettings = buildSetupAgentStartupHookSettings(
-        group.hookSettings,
-        updates.setupAgentStartupPolicy
-      )
+    if (!hasHookSettingsChange(group.hookSettings, updates)) {
+      group.hookSettings = applyHookSettingsChange(group.hookSettings, updates)
     }
     group.updatedAt = Date.now()
   }

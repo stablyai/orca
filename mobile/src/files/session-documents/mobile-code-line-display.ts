@@ -1,9 +1,9 @@
 import type { MobileSyntaxSegment } from './mobile-file-syntax'
-import { terminalDisplayWidth } from '../../../../src/shared/terminal/display-width/terminal-display-width'
+import { terminalDisplayWidth } from '#shared/terminal/display-width/terminal-display-width'
 
 // Cap initial rendered line length and visual columns so minified or tab-heavy lines never allocate million-pixel layout boxes.
 export const MAX_MOBILE_CODE_LINE_DISPLAY_CHARS = 4_000
-export const MOBILE_CODE_LINE_EXPAND_STEP_CHARS = 16_000
+const MOBILE_CODE_LINE_EXPAND_STEP_CHARS = 16_000
 // Bound cumulative expansion by both characters and visual columns so repeated taps cannot recreate million-pixel rows.
 export const MAX_MOBILE_CODE_LINE_EXPANDED_CHARS = 64_000
 export const MAX_MOBILE_CODE_LINE_COLUMNS = MAX_MOBILE_CODE_LINE_DISPLAY_CHARS

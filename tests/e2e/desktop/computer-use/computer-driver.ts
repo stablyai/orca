@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { parseJsonOutput, runOrcaCli } from './computer-cli-driver'
-import { quotePowerShellLiteral } from '../../../../src/shared/shell/launch/powershell-native-argument'
+import { quotePowerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
 
 const execFileAsync = promisify(execFile)
 let textEditTempDir: string | null = null

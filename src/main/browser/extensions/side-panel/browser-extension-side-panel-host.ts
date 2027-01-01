@@ -22,7 +22,7 @@ import {
   resolveSidePanelWindowId
 } from './browser-extension-side-panel-routing'
 
-export type BrowserExtensionSidePanelRecord = {
+type BrowserExtensionSidePanelRecord = {
   id: string
   profileId: string
   partition: string
