@@ -327,6 +327,8 @@ function pairedRoom() {
 
 it('hands a turn to and from a member on another computer once, until the room is stopped', async () => {
   const { groups, store, groupId, delivered, answer, handOffs, settled } = pairedRoom()
+  const announcement = 'Follow the release rules.'
+  store.put({ ...store.get(groupId), announcement })
   await resumeBotGroupReplies(groups, () => true)
   store.append({
     id: 'original',
@@ -345,6 +347,10 @@ it('hands a turn to and from a member on another computer once, until the room i
   expect(delivered[0].to).toBe('bot:bot-0')
   expect(delivered[0].body).toContain(
     '{"author":{"kind":"bot","id":"bot-0","name":"Scout"},"text":"@Atlas run the build"}'
+  )
+  expect(delivered[0].body).toContain(JSON.stringify(announcement))
+  expect(delivered[0].body.indexOf(JSON.stringify(announcement))).toBeLessThan(
+    delivered[0].body.indexOf('You are answering in the shared group')
   )
   const { messageId } = delivered[0]
   expect(store.message(`handoff:original:${ATLAS_KEY}`)?.remoteAsks?.[0].requestId).toBe(messageId)
