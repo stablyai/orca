@@ -17,6 +17,7 @@ import {
   withProviderSpawnAbsence
 } from '../../provider-process/provider-executable-missing'
 import { setActiveSink } from '../../observability/tracer'
+import { publishSystemResume, publishSystemSuspend } from '../../power/system-power-lifecycle'
 import * as telemetryClient from '../../telemetry/client'
 
 function captureDiscoverySpans(): unknown[] {
@@ -313,7 +314,9 @@ describe('model_catalog_relist regressions', () => {
   })
 
   it('ends a hung listing at 60 s, aborts its signal, and lets Retry start a new listing with after_timeout telemetry', async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
+    })
     const hung = Promise.withResolvers<AgentModelCatalogSuccess>()
     let firstSignal: AbortSignal | undefined
     let runs = 0
@@ -353,6 +356,99 @@ describe('model_catalog_relist regressions', () => {
       expect(events).toEqual([
         { agent_kind: 'antigravity', outcome: 'succeeded', after_timeout: true }
       ])
+    } finally {
+      hung.reject(new Error('late error after timeout'))
+      await service.stop()
+    }
+  })
+
+  it('keeps listing past 60 s when the machine sleeps, and lists the models after wake', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
+    })
+    const pending = Promise.withResolvers<AgentModelCatalogSuccess>()
+    let signal: AbortSignal | undefined
+    const { service } = createRelistHarness({
+      antigravity: async (_home, options) => {
+        signal = options?.signal
+        return pending.promise
+      }
+    })
+    try {
+      const read = { agent: 'antigravity', waitForListing: true } as const
+      const first = service.read(read)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(signal?.aborted).toBe(false)
+
+      publishSystemSuspend()
+      await vi.advanceTimersByTimeAsync(90_000)
+      publishSystemResume()
+      await first
+
+      expect(signal?.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(signal?.aborted).toBe(false)
+
+      pending.resolve(testModels(['gemini-flash']))
+      expect(await service.read(read)).toMatchObject({
+        origin: 'probe',
+        models: [expect.objectContaining({ id: 'gemini-flash' })]
+      })
+    } finally {
+      publishSystemResume()
+      pending.resolve(testModels(['gemini-flash']))
+      await service.stop()
+    }
+  })
+
+  it('marks round targets attempted when an effort check hangs to 60 s so reopen does not start a second listing', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
+    })
+    const hung = Promise.withResolvers<AgentModelCatalogSuccess>()
+    let runs = 0
+    const { service } = createRelistHarness({
+      copilot: async (_home, options) => {
+        runs += 1
+        options?.publish?.({
+          origin: 'probe',
+          complete: false,
+          models: [
+            {
+              id: 'claude-sonnet-4',
+              label: 'claude-sonnet-4',
+              isDefault: true,
+              efforts: [],
+              effortsKnown: false
+            }
+          ]
+        })
+        return hung.promise
+      }
+    })
+    try {
+      const read = {
+        agent: 'copilot',
+        selectedModel: 'claude-sonnet-4',
+        waitForListing: true
+      } as const
+      expect(await service.read(read)).toMatchObject({
+        origin: 'probe',
+        listingInProgress: true,
+        models: [expect.objectContaining({ id: 'claude-sonnet-4' })]
+      })
+      expect(runs).toBe(1)
+
+      await vi.advanceTimersByTimeAsync(60_000)
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      const reopened = await service.read(read)
+      expect(reopened).toMatchObject({
+        origin: 'probe',
+        models: [expect.objectContaining({ id: 'claude-sonnet-4' })]
+      })
+      expect(reopened.listingInProgress).toBeFalsy()
+      expect(runs).toBe(1)
     } finally {
       hung.reject(new Error('late error after timeout'))
       await service.stop()
