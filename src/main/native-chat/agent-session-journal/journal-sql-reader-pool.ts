@@ -47,6 +47,7 @@ import {
   type ReaderSlotRequestOptions
 } from './sql-reader/journal-sql-reader-coalescing'
 import { JournalSqlReaderLine } from './sql-reader/journal-sql-reader-line'
+import { JOURNAL_SQL_READERS } from './sql-reader/journal-sql-reader-requests'
 
 /** Four WAL readers isolate slow pages; unpinned reads share one line and run on the first free reader. */
 export class JournalSqlReaderPool {
@@ -62,6 +63,7 @@ export class JournalSqlReaderPool {
     this.retireSlot(slot)
   })
   private closed = false
+  private triedNewerHost = false
   private closing?: Promise<void>
   private conversionSlot?: ReaderSlot
   private sourceLease?: AbortController
@@ -289,6 +291,43 @@ export class JournalSqlReaderPool {
     }
   }
 
+  /** Outdated readers keep serving until one on the newer host is ready, so no read waits for it. */
+  private replaceOutdatedReaders(): void {
+    const outdated = this.slots.filter((slot) => slot.outdated)
+    const idle = outdated.filter(
+      (slot) =>
+        slot.pendingCount === 0 &&
+        !slot.opening &&
+        slot !== this.forkSlot &&
+        slot !== this.conversionSlot
+    )
+    const newer = this.slots.find((slot) => !slot.outdated)
+    if (newer) {
+      if (newer.opening || newer.failed || outdated.length === 0) {
+        return
+      }
+      if (newer.hosted) {
+        idle.forEach((slot) => this.retireSlot(slot))
+      } else if (newer.pendingCount === 0 && newer !== this.forkSlot) {
+        // Its host never started, so it runs in main; the outdated readers are better.
+        this.retireSlot(newer)
+      }
+      return
+    }
+    if (idle.length === 0 || this.triedNewerHost) {
+      return
+    }
+    this.triedNewerHost = true
+    if (this.slots.length >= JOURNAL_SQL_READERS) {
+      this.retireSlot(idle[0]!)
+    }
+    try {
+      this.createSlot()
+    } catch {
+      // The outdated readers still work; they close when idle as usual.
+    }
+  }
+
   private createSlot(): ReaderSlot {
     const slot: ReaderSlot = new ReaderSlot(
       this.filename,
@@ -303,6 +342,7 @@ export class JournalSqlReaderPool {
             this.line.onSlotFailed(failure.error, failure.wasOpening)
           } else {
             this.line.serve()
+            this.replaceOutdatedReaders()
           }
         }
       }
