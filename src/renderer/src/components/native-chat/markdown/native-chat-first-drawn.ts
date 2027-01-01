@@ -5,7 +5,7 @@ import { nativeChatReplyMayGrow } from '#shared/native-chat/transcript/turns/nat
 const INDENTED_CODE = /^(?:[ \t]*\r?\n)*(?: {4}| {0,3}\t)[ \t]*(?=\S)/
 const OPENING_FENCE = /^[\s>]*(?:`{3,}[^`\n]*|~{3,}[^\n]*)(?:\n\s*|$)/
 // A backslash draws itself or the mark it escapes, unless the line ends there.
-const LEADING_MARKS = /^(?:[\s>#*_~`|+=[\]-]|!(?=\[)|\\(?=\n|$))*/
+const LEADING_MARKS = /^(?:[\s>#*_~`|+=[\]-]|!(?=\[|$)|\\(?=\n|$))*/
 
 /** Where a growing reply's first drawn character is, or -1 while its text is only Markdown syntax or
  *  a code block with no code. Reads no further than that character. */

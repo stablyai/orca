@@ -8,6 +8,9 @@ it.each([
   '**',
   '> - ',
   '# ',
+  '!',
+  '- !',
+  '[!',
   '![',
   '`',
   '``',
@@ -54,5 +57,21 @@ it.each(['!!!', '    ***', '\t***', '\n    ```'])(
       blocks: [{ type: 'text', text }]
     })
     expect([undrawn, nativeChatFirstDrawnEnd(text)]).toEqual([false, text.length])
+  }
+)
+
+it.each(['![chart](a.png)', '[![badge](x)](y)', '- ![a](b)', '> ![a](b)', '**![a](b)**'])(
+  'never drops from drawn back to undrawn while %j grows',
+  (text) => {
+    let seenDrawn = false
+    for (let length = 1; length <= text.length; length += 1) {
+      const prefix = text.slice(0, length)
+      const drawn = nativeChatFirstDrawnEnd(prefix) > 0
+      if (seenDrawn) {
+        expect(drawn, `prefix ${JSON.stringify(prefix)}`).toBe(true)
+      }
+      seenDrawn ||= drawn
+    }
+    expect(seenDrawn).toBe(true)
   }
 )
