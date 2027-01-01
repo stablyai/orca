@@ -2,7 +2,7 @@ import { classifyJsonRpcPrefix } from '#shared/json-stream/json-rpc-record-prefi
 import type { NdjsonRejectedRecord } from '#shared/json-stream/main-process-ndjson-framer'
 import { AcpFrameTooLargeError, AcpRpcError } from './acp-errors'
 
-export type AcpOversizedLineTarget = {
+type AcpOversizedLineTarget = {
   rejectPending: (id: number, error: (method: string) => Error) => void
   refuse: (id: string | number, error: AcpRpcError) => void
   close: (error: Error) => void

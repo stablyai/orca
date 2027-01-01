@@ -8,7 +8,7 @@ public class OrcaNotificationDismissalModule: Module {
     }
     AsyncFunction("wasDismissed") { (payload: [String: Any]) -> Bool in
       guard let identity = PushDismissalIdentity(payload) else { return false }
-      return PushDismissalLedger.shared.contains(identity)
+      return PushDismissalLedger.shared.contains(identity, redactedID: payload["redactedNotificationId"] as? String)
     }
   }
 }

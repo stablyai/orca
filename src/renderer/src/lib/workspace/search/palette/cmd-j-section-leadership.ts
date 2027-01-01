@@ -1,15 +1,15 @@
 import {
   paletteResultQualityClassRank,
   type PaletteResultQualityClass
-} from '../../../../../../shared/palette-match/match-quality'
-import type { PaletteDocumentRank } from '../../../../../../shared/palette-match/palette-document'
+} from '#shared/palette-match/match-quality'
+import type { PaletteDocumentRank } from '#shared/palette-match/palette-document'
 import {
   comparePaletteEntityRanks,
   type PaletteActivityRank
-} from '../../../../../../shared/palette-match/palette-ranking'
+} from '#shared/palette-match/palette-ranking'
 
 // Section scores encode incompatible list positions; compare shared match ranks first, lower leading.
-export const NO_PALETTE_QUALITY_RANK = Number.MAX_SAFE_INTEGER
+const NO_PALETTE_QUALITY_RANK = Number.MAX_SAFE_INTEGER
 
 export function paletteQualityRank(
   qualityClass: PaletteResultQualityClass | null | undefined

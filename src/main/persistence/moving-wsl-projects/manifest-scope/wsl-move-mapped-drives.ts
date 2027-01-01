@@ -21,7 +21,7 @@ export type WslMoveDriveShares = {
   readNow: (letter: string) => Promise<WslMappedDriveRead>
 }
 
-export type WslMoveMappedDrivesRead = {
+type WslMoveMappedDrivesRead = {
   mappedDrives: WslMappedDrive[]
   /** Drives last known to map into this distro, with that share, that didn't answer now. */
   unansweredDrives: WslMappedDrive[]

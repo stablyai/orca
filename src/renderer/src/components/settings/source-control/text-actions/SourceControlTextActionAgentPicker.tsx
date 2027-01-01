@@ -5,29 +5,28 @@ import type {
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { shallow, useShallow } from '@/store/shallow'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getRepoExecutionHostId,
   parseRoutableExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getCommitMessageAgentCapability,
   isCustomAgentId,
   resolveCommitMessageAgentChoice
-} from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   getDiscoveredModels,
   getTextGenerationModels,
   readSourceControlAiModelChoiceForHost,
   resolveThinkingLevel,
   withSavedPlainModel
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
-import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
-import { resolveSourceControlAiActionModelDefault } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+} from '#shared/source-control/ai/settings/source-control-ai-model-selection'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { projectSourceControlAiToLegacyCommitMessageAi } from '#shared/source-control/ai/settings/source-control-ai-legacy-projection'
+import { resolveSourceControlAiActionModelDefault } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import { saveSourceControlTextPickerDraft } from './source-control-text-action-picker-save'
 import { registeredRepoTextModelHostKeys } from './source-control-text-action-model-replay'
 
@@ -37,13 +36,13 @@ import { textActionPickerEntryView } from './source-control-text-action-picker-e
 import {
   AI_TEXT_ACTION_IDS,
   isGlobalAiTextAction
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import {
   agentPickerDraft,
   agentPickerEffectiveChoices,
   type AgentPickerEntry,
   type AgentPickerDraft
-} from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useCommitMessagePickerDetection } from '@/components/feature-wall/commit-pr-settings/ai-commit-pr-picker'
 import { getAgentCatalogForAction } from '../source-control-action-recipe-options'
@@ -85,11 +84,7 @@ const TextActionPicker = memo(
           }
       )
     )
-    const repoId = props.repoId
-    // The cached index keeps store publications from rescanning every repository per card.
-    const repo = useAppStoreKey('repos', (repos) =>
-      repoId ? getIndexedReposById(repos, repoId)[0] : undefined
-    )
+    const repo = props.repo
     const operation = AI_TEXT_ACTION_IDS.find((id) => id === props.actionId)
     if (!operation) {
       throw new Error('Text action required')
@@ -112,15 +107,16 @@ const TextActionPicker = memo(
       remoteEnvironmentId: props.remoteEnvironmentId,
       catalog: discoveryCatalog
     })
-    const scope = props.repoId ? 'repo' : 'global'
+    const scope = repo ? 'repo' : 'global'
     const [menuOpen, setMenuOpen] = useState(false)
     const discovery = useTextActionModelDiscovery(
       hostKey,
-      props.repoId,
+      repo?.id,
       props.writeSourceControlAiSettings,
       props.remoteEnvironmentId,
       source,
-      discoveryCatalog
+      discoveryCatalog,
+      repo && executionHostId
     )
     const { hiddenOmpModelIds } = discovery
     const choice = props.draft.modelChoice
@@ -289,7 +285,7 @@ const TextActionPicker = memo(
     const { entries: detectedEntries, model: pickerModel } = useCommitMessagePickerDetection(
       catalogEntries,
       host?.id,
-      menuOpen && !(props.repoId && (!repo || !host)),
+      menuOpen && !(repo && !host),
       props.remoteEnvironmentId ? disabledAgents : undefined
     )
     const entries = detectedEntries.map((entry) =>
@@ -357,7 +353,7 @@ const TextActionPicker = memo(
         {...{
           draftScope: props.draftScope,
           agent: activeAgent,
-          disabled: props.disabled || !settings || Boolean(props.repoId && (!repo || !host)),
+          disabled: props.disabled || !settings || Boolean(repo && !host),
           entries,
           draftForEntry,
           triggerLabel: triggerLabel || t('settings.agents.defaultAgentTitle', 'Default agent'),
@@ -375,7 +371,7 @@ const TextActionPicker = memo(
             const saved = saveSourceControlTextPickerDraft({
               source,
               repoAi,
-              repoId: props.repoId,
+              repoId: repo?.id,
               choice,
               agentArgs,
               operation,
@@ -385,7 +381,7 @@ const TextActionPicker = memo(
               draft,
               edits: props.draft.modelEdits,
               // Save covers these hosts plus any registered when it writes.
-              hostKeys: props.repoId
+              hostKeys: repo
                 ? [hostKey]
                 : discoveryCatalog === 'host'
                   ? []

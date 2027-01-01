@@ -6,7 +6,7 @@ import type { ListedMarkdownTab } from './markdown-tab-disk-documents'
 import type { MarkdownTabDiskRuntime } from './markdown-tab-disk-host'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
-export type MobileMarkdownTabsHost = {
+type MobileMarkdownTabsHost = {
   resolveWorktreeId(worktreeSelector: string): Promise<string>
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   disk: MarkdownTabDiskRuntime

@@ -24,7 +24,7 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
-export type TerminalSurfaceRetirementsHost = {
+type TerminalSurfaceRetirementsHost = {
   getStore(): RuntimeStore | null
   getSessionHostId(worktreeId: string): WorkspaceSessionPartitionId | null
   getTerminalHandle(ptyId: string): string | undefined

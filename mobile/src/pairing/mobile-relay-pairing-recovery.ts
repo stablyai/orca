@@ -2,8 +2,11 @@ import { Platform } from 'react-native'
 import type {
   DeviceCredentialInstalled,
   PairingGetEndpointsResult
-} from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import type { PairingRelay } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
+import {
+  MAX_INVITE_TTL_MS,
+  type PairingRelay
+} from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { loadHosts, savePairedHost } from '../host-catalog/host-store'
 import {
   promotePairingJournalCredential,
@@ -25,13 +28,14 @@ import {
 } from './mobile-relay-physical-client'
 import { isExplicitCredentialRejection } from '../transport/relay/relay-credential-eligibility'
 import { createRecoveringPairingRelayCandidate } from './pairing-relay-candidate'
+import { isConfirmed } from '../account/computers/computer-keys'
 import { relayHost } from './pairing-relay-host'
 import {
   relayCredentialProvision,
   relayPairingEndpointsRead
 } from './mobile-relay-pairing-operations'
 
-export type MobileRelayPairingRecoveryResult = 'none' | 'recovered' | 'deferred' | 'abandoned'
+type MobileRelayPairingRecoveryResult = 'none' | 'recovered' | 'deferred' | 'abandoned'
 
 type RecoveryDependencies = {
   loadJournal: typeof loadMobileRelayPairingJournal
@@ -154,6 +158,18 @@ async function runRecovery(
     await dependencies.clearJournal(journal.metadata.journalId)
     return 'recovered'
   }
+  // As for the opening itself: one the phone does not have yet needs a fresh answer.
+  if (openedBy !== undefined && !hosts.some((one) => one.publicKeyB64 === host.publicKeyB64)) {
+    const { phoneAccount } = await import('../account/phone-account')
+    const known = await phoneAccount.computerKeys().catch(() => null)
+    if (!isConfirmed(known, host.publicKeyB64)) {
+      if (!known) {
+        return 'deferred'
+      }
+      await dependencies.clearJournal(journalId).catch(() => {})
+      return 'abandoned'
+    }
+  }
 
   const credentials = recoveryCredentials(journal, bundle, dependencies.now())
   // Track committed status separately so local publication failure cannot discard the only durable recovery record.
@@ -204,11 +220,16 @@ async function runRecovery(
     }
   }
   // Abandon uncommitted journals only after all credentials are rejected or invite expiry plus outage grace.
+  // Cap expiry by phone-local creation time so lagging clocks cannot retain journals indefinitely.
   // A known committed install must retain its journal for local persistence retry.
+  const effectiveInviteExpiry = Math.min(
+    journal.metadata.relay.inviteExpiresAt,
+    journal.metadata.host.lastConnected + MAX_INVITE_TTL_MS
+  )
   if (
     !observedCommitted &&
     (rejectedCredentials === credentials.length ||
-      journal.metadata.relay.inviteExpiresAt + ABANDON_GRACE_MS <= dependencies.now())
+      effectiveInviteExpiry + ABANDON_GRACE_MS <= dependencies.now())
   ) {
     await dependencies.clearJournal(journal.metadata.journalId).catch(() => {})
     return 'abandoned'

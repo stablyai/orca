@@ -149,7 +149,7 @@ export type StatusBarAttentionHandlers = Readonly<{
   onRetryFailedClis?: () => void
 }>
 
-export type HostAdmission = Readonly<{ key: string; admission: RestartContinueAdmission }>
+type HostAdmission = Readonly<{ key: string; admission: RestartContinueAdmission }>
 
 /** Refused computers, each with the revision it had then; a later publication (the other action
  *  settling, or the occurrence being replaced) ends its Busy mark. */

@@ -1,4 +1,4 @@
-import type { PerfNoticeId } from '../../../../shared/perf-notices/perf-notice-settings'
+import type { PerfNoticeId } from '#shared/perf-notices/perf-notice-settings'
 
 /** Rate limits only; Don't show again lives in settings so it follows the user across windows. */
 type NoticeRecord = { lastShownAt: number; snoozedUntil: number }

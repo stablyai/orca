@@ -5,7 +5,7 @@ import { folderWorkspaceKey } from './workspace/identity/workspace-scope'
 type AttentionNews = NonNullable<ReturnType<typeof agentSessionAttentionNews>>
 
 /** Which of a bot's notification switches covers this news. */
-export function botNotificationFor(news: AttentionNews): keyof BotNotifications {
+function botNotificationFor(news: AttentionNews): keyof BotNotifications {
   if (news.agentState === 'blocked') {
     return 'needsPermission'
   }

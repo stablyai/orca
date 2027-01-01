@@ -1,15 +1,15 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
 import * as ask from '#shared/connector-item-ask-contract'
+import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
+import type { ConnectorFailure } from '../../connector-cloud/connector-cloud-request'
+import { slackAnswerGiven } from './bot-item-answer-format'
+import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
 import {
-  sanitizeSlackItemAskPayload,
-  sanitizeSlackItemAskTitle
-} from '../../connector-cloud/connector-slack-text'
-import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
-import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
-import {
+  botWantsNoCards,
   cancelConfirm,
   cycleKey,
   noteOnce,
+  openTarget,
   revKey,
   scheduleConfirm,
   setBounded,
@@ -21,6 +21,8 @@ import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 import * as bo from '../../telemetry/bot-outcomes'
 
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const
+/** The cloud's word for a new card it won't post while they are switched off. */
+const CARDS_OFF = 'cards_off'
 const PERMANENT_HTTP = new Set([400, 403, 404, 413, 422])
 type Intent = BotItemSlackIntentRecord
 
@@ -32,12 +34,58 @@ const recordRetry = (rt: DrainRuntime, rKey: string, after: number | null, exhau
   setBounded(rt.retries, rKey, { attempts: done ? d.length : n, nextAt, exhausted: done })
   return done
 }
-const retire = async (c: DrainPassCtx, i: Intent, r: ask.ConnectorItemAskTerminalReason) => (
-  c.rt.retries.delete(revKey(i.itemUid, i.cycle, i.revision)),
-  await c.store.retireSlackIntents({ uid: i.itemUid, cycle: i.cycle }, r, c.rt.now()),
-  c.rt.requestRerun(),
-  false
-)
+/** False when a newer question took its place meanwhile. */
+const takeBack = async (c: DrainPassCtx, i: Intent, r: ask.ConnectorItemAskTerminalReason) => {
+  c.rt.retries.delete(revKey(i.itemUid, i.cycle, i.revision))
+  const retired = await c.store.retireSlackIntents(openTarget(i), r, c.rt.now())
+  c.rt.requestRerun()
+  return retired > 0
+}
+const retire = async (...args: Parameters<typeof takeBack>) => (await takeBack(...args), false)
+
+/** Given up for good, so switching cards on again later never asks an old question a second time. */
+async function cardsOff(ctx: DrainPassCtx, i: Intent, num: number): Promise<boolean> {
+  const retired = await takeBack(ctx, i, 'continue_in_orca')
+  if (retired) {
+    await noteOnce(ctx.rt, i, num, 'question cards are switched off for now')
+  }
+  return retired
+}
+
+async function sendFailed(
+  ctx: DrainPassCtx,
+  i: Intent,
+  req: ask.ConnectorItemAskSyncRequest,
+  res: ConnectorFailure,
+  num?: number
+): Promise<boolean> {
+  const { rt, store } = ctx
+  const rKey = revKey(i.itemUid, i.cycle, i.revision)
+  if (res.status === 401) {
+    rt.retries.delete(rKey)
+    ctx.postPass?.failIf(req.state === 'open', rKey, 'unauthorized')
+    return false
+  }
+  const perm = res.status !== null && PERMANENT_HTTP.has(res.status)
+  const done = recordRetry(rt, rKey, res.retryAfterMs, perm)
+  if (done && num !== undefined) {
+    await noteOnce(
+      rt,
+      i,
+      num,
+      perm
+        ? (res.error ?? `${rt.deps.local?.name ?? 'Slack'} refused it`)
+        : `${rt.deps.local?.name ?? 'Orca Cloud'} couldn't post it`
+    )
+  }
+  const r = bo.slackPostFailureReasonForHttpStatus(res.status)
+  ctx.postPass?.failIf(done && req.state === 'open', rKey, r)
+  // A local card that can't be closed is given up, so the item's next question still goes out.
+  if (done && rt.deps.local && req.state === 'terminal') {
+    return await store.ackSlackIntent(i.itemUid, i.cycle, i.revision)
+  }
+  return false
+}
 
 async function sendAndSettle(
   ctx: DrainPassCtx,
@@ -50,32 +98,26 @@ async function sendAndSettle(
   if (rt.stale(epoch, signal) || rt.deps.accountId() !== accountId) {
     return false
   }
-  const res = await rt.deps.sync(req, signal)
+  const res = await rt.deps.sync(req, signal, i)
   if (rt.stale(epoch, signal)) {
     return false
   }
   if (!res.ok) {
-    if (res.status === 401) {
-      rt.retries.delete(rKey)
-      ctx.postPass?.failIf(req.state === 'open', rKey, 'unauthorized')
-      return false
-    }
-    const perm = res.status !== null && PERMANENT_HTTP.has(res.status)
-    const done = recordRetry(rt, rKey, res.retryAfterMs, perm)
-    if (done && num !== undefined) {
-      await noteOnce(
-        rt,
-        i,
-        num,
-        perm ? (res.error ?? 'Slack refused it') : "Orca Cloud couldn't post it"
-      )
-    }
-    const r = bo.slackPostFailureReasonForHttpStatus(res.status)
-    ctx.postPass?.failIf(done && req.state === 'open', rKey, r)
-    return false
+    return await sendFailed(ctx, i, req, res, num)
   }
   const { status, receiptId, error } = res.value
   const openOk = req.state === 'open' && (status === 'posted' || status === 'queued')
+  if (error === CARDS_OFF && num !== undefined) {
+    if (!rt.cardsRefused && slackQuestionCardsOffered(rt.deps.cloudFeatures() ?? new Set())) {
+      rt.cardsRefused = true
+      rt.deps.refreshCloudFeatures?.()
+    }
+    if (await cardsOff(ctx, i, num)) {
+      // Refused, so there is no card to close.
+      await store.ackSlackIntent(i.itemUid, i.cycle, i.revision + 1)
+    }
+    return false
+  }
   if (status !== 'retired' && status !== 'stale' && !openOk) {
     const done = recordRetry(rt, rKey, null)
     if (done && num !== undefined) {
@@ -94,6 +136,10 @@ async function sendAndSettle(
   if (!openOk) {
     return (rt.receipts.delete(cKey), cancelConfirm(rt, cKey), true)
   }
+  // Silenced while the post was on its way: nothing later would close it.
+  if (botWantsNoCards(rt.deps.bot(i.botId))) {
+    return await retire(ctx, i, 'continue_in_orca')
+  }
   if (receiptId) {
     setBounded(rt.receipts, cKey, receiptId)
   }
@@ -103,16 +149,21 @@ async function sendAndSettle(
   return (cancelConfirm(rt, cKey), ctx.postPass?.notePosted(rKey), true)
 }
 
-/** Sends terminal retirement using original cycle and bound externalId, with redacted title/number when available. */
-export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
+/** Sends terminal retirement using original cycle and bound externalId, with its number when available. No title:
+ *  the card keeps its own, as a later one may come from a private chat. */
+async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
+  // A cloud without cards has no address for this, and nothing of it is in Slack.
+  if (i.ackedRevision === 0 && !ctx.rt.deps.cloudFeatures()?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE)) {
+    return false
+  }
   const cKey = cycleKey(i.itemUid, i.cycle)
   cancelConfirm(ctx.rt, cKey)
   ctx.rt.receipts.delete(cKey)
   const item = await ctx.store.get(i.itemUid)
+  const answer = i.terminalReason === 'answered' ? await slackAnswerGiven(ctx.store, i) : null
   if (ctx.rt.stale(ctx.epoch, ctx.signal)) {
     return false
   }
-  const title = item ? sanitizeSlackItemAskTitle(item.title) : ''
   const itemNumber =
     item &&
     Number.isInteger(item.number) &&
@@ -124,55 +175,55 @@ export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promi
     ...dr.baseReq(i),
     state: 'terminal',
     reason: i.terminalReason ?? 'moved_on',
-    ...(title ? { title } : {}),
-    ...(itemNumber !== undefined ? { itemNumber } : {})
+    ...(itemNumber !== undefined ? { itemNumber } : {}),
+    ...(answer ? { answer } : {})
   })
 }
 
-export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
+async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
   const { rt, store, epoch, signal } = ctx
   const rKey = revKey(i.itemUid, i.cycle, i.revision)
-  if (!(rt.deps.enabled ? rt.deps.enabled() : BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED)) {
-    rt.retries.delete(rKey)
-    return false
-  }
-  // Check synchronous bot authority before paying DB worker RPCs or link lookups.
-  const bot = rt.deps.bot(i.botId)
-  if (!bot) {
-    return await retire(ctx, i, 'canceled')
-  }
-  if (bot.paused || bot.notifications?.needsPermission === false) {
-    return i.ackedRevision > 0 ? await retire(ctx, i, 'moved_on') : (rt.retries.delete(rKey), false)
-  }
-  const [item, link, [ev]] = await Promise.all([
-    store.get(i.itemUid),
-    rt.deps.linkOfChat(i.botId, i.rootChatId),
-    store.events(i.itemUid, i.desiredEvent - 1, 1)
-  ])
+  const card = await dr.slackCardOf(rt, store, i)
   if (rt.stale(epoch, signal)) {
     return false
   }
-  if (!item) {
-    return await retire(ctx, i, 'canceled')
+  if (card.kind === 'none') {
+    return await retire(ctx, i, card.reason)
   }
-  if (link === 'unavailable') {
+  if (card.kind === 'unknown' || (card.kind === 'unwanted' && i.ackedRevision === 0)) {
     rt.retries.delete(rKey)
     return false
   }
-  const badItem = !dr.isValidOpenItem(item, i)
-  const badEv = !dr.isValidOpenEvent(ev, i)
-  if (!link || badItem || !botItemLinkMatchesOrigin(link, i) || badEv) {
-    return await retire(
-      ctx,
-      i,
-      badItem && (item.status === 'done' || item.status === 'canceled') ? item.status : 'moved_on'
+  if (card.kind === 'unwanted') {
+    return await retire(ctx, i, 'moved_on')
+  }
+  if (card.kind === 'off') {
+    return (await cardsOff(ctx, i, card.item.number), false)
+  }
+  if (card.kind === 'unclear') {
+    const { why } = card
+    const col = why === 'indistinguishable_options' || why === 'indistinguishable_prompts'
+    if (col) {
+      await noteOnce(
+        rt,
+        i,
+        card.item.number,
+        'redacting local paths made choices indistinguishable — answer it in Orca'
+      )
+    }
+    ctx.postPass?.failIf(true, rKey, why)
+    if (i.ackedRevision > 0) {
+      return await retire(ctx, i, col ? 'continue_in_orca' : 'moved_on')
+    }
+    return (
+      await store.ackSlackIntent(i.itemUid, i.cycle, i.revision), rt.retries.delete(rKey), false
     )
   }
   if (rt.deps.replyPending) {
     const gen = rt.settleGen
     let pending: boolean
     try {
-      pending = await rt.deps.replyPending(link)
+      pending = await rt.deps.replyPending(card.link)
     } catch {
       const done = !rt.stale(epoch, signal) && recordRetry(rt, rKey, null)
       ctx.postPass?.failIf(done, rKey, 'reply_check_failed')
@@ -191,31 +242,11 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
       return false
     }
   }
-  const clean = sanitizeSlackItemAskPayload({ title: item.title, questionData: ev.data })
-  if (!clean.ok) {
-    const col =
-      clean.reason === 'indistinguishable_options' || clean.reason === 'indistinguishable_prompts'
-    if (col) {
-      await noteOnce(
-        rt,
-        i,
-        item.number,
-        'redacting local paths made choices indistinguishable — answer it in Orca'
-      )
-    }
-    ctx.postPass?.failIf(true, rKey, clean.reason)
-    if (i.ackedRevision > 0) {
-      return await retire(ctx, i, col ? 'continue_in_orca' : 'moved_on')
-    }
-    return (
-      await store.ackSlackIntent(i.itemUid, i.cycle, i.revision), rt.retries.delete(rKey), false
-    )
-  }
   return await sendAndSettle(
     ctx,
     i,
-    dr.openSyncRequest(i, item.number, clean.title, clean.content),
-    item.number
+    dr.openSyncRequest(i, card.item.number, card.title, card.content),
+    card.item.number
   )
 }
 
@@ -227,9 +258,9 @@ export const drainDirtyPages = (ctx: DrainPassCtx, hostId: string, active: Set<s
     acctOk &&
     !rt.stale(epoch, signal) &&
     (!rt.deps.knownAccountId || rt.deps.knownAccountId() === accountId)
-  return bo.runSlackQuestionCardPostPass(ok, (postPass) =>
+  const run = (postPass?: DrainPassCtx['postPass']) =>
     drainLoop({ ...ctx, postPass }, hostId, active, () => (acctOk = false))
-  )
+  return rt.deps.local ? run() : bo.runSlackQuestionCardPostPass(ok, run)
 }
 
 async function drainLoop(ctx: DrainPassCtx, hostId: string, active: Set<string>, off: () => void) {

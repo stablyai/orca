@@ -2,7 +2,7 @@ import { afterEach, expect, it, onTestFinished } from 'vitest'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { trackAwaitedServerFrames } from './awaited-server-frames'
 import { strandTextsOfWorkspacesWithoutTabs } from './workspace-without-tabs-texts'
 

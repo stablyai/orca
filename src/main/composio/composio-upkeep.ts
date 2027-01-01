@@ -1,7 +1,7 @@
 // The host's side of Composio events: the router for calls to the project's events hook, and the
 // upkeep pass (deleted bots, triggers no automation listens for, the hook itself), at start, every
 // half hour, and soon after automations change.
-import type { Automation } from '../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { WebhookCallRunsDeps } from '../webhooks/webhook-call-runs'
 import { ComposioIngressStore, routeComposioCall } from './composio-events-ingress'
 

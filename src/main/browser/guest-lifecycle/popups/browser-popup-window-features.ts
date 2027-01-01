@@ -1,4 +1,4 @@
-export type ParsedBrowserPopupWindowFeatures = { noopener: boolean; noreferrer: boolean } & Partial<
+type ParsedBrowserPopupWindowFeatures = { noopener: boolean; noreferrer: boolean } & Partial<
   Record<'width' | 'height' | 'x' | 'y', number>
 >
 

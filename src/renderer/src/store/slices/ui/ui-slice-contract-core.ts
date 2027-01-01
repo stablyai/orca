@@ -1,3 +1,4 @@
+import type { PromptForAgent } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
@@ -55,6 +56,7 @@ export type AgentSendPopoverTargetMode = {
   worktreeId: string
   source: 'diff-notes' | 'browser-annotations'
   prompt: string
+  promptForAgent?: PromptForAgent
   label: string
   launchSource: LaunchSource
   eligiblePaneKeys: string[]
@@ -73,6 +75,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
   worktreeId: string
   source: AgentSendPopoverTargetMode['source']
   prompt: string
+  promptForAgent?: PromptForAgent
   label: string
   launchSource: LaunchSource
   onPromptDelivered?: () => void
@@ -109,7 +112,7 @@ export type UiViewHistory =
   | 'artifacts'
   | 'mobile'
 
-export type DiffNotesSendMenuOpenRequest = {
+type DiffNotesSendMenuOpenRequest = {
   worktreeId: string
   fileId: string
   tabId: string

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 
-export type NotificationSettingToggleProps = {
+type NotificationSettingToggleProps = {
   label: string
   description: string
   checked: boolean

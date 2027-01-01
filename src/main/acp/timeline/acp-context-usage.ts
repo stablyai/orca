@@ -3,7 +3,7 @@ import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
   type AgentSessionContextUsed
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+} from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin

@@ -2,8 +2,8 @@ import {
   joinWorktreeRelativePath,
   normalizeRuntimeRelativePath
 } from '../../filesystem/runtime-relative-paths'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
 import {
   ExecutionHostNotDispatchableError,
   resolveFilesystemRouteForHost
@@ -39,7 +39,7 @@ export type RuntimeFileExplorerPath = {
 
 /** This process serves local/SSH routes only. runtime:<env> belongs to that environment's server;
  * its nested SSH id is scoped by environment and must never enter this client's SSH namespace. */
-export type RuntimeFileRoute =
+type RuntimeFileRoute =
   | { kind: 'local'; createProvider: typeof createLocalFilesystemProvider }
   /** Unsupported SSH routes must fail/degrade to empty, never read locally. */
   | { kind: 'ssh'; connectionId: string }
@@ -80,10 +80,7 @@ export function requireRuntimeFileProvider(
   })
 }
 
-export type RuntimeReadFileProvider = Pick<
-  LocalFilesystemProvider,
-  'readDir' | 'stat' | 'pathsExist'
->
+type RuntimeReadFileProvider = Pick<LocalFilesystemProvider, 'readDir' | 'stat' | 'pathsExist'>
 
 /** Clients also read on reconnects and restores, and can't say which was a click: none starts a distro. */
 export function guardRuntimeRead<T>(path: string, read: () => Promise<T>): Promise<T> {

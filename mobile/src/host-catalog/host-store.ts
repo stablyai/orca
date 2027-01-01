@@ -1,4 +1,4 @@
-import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { HostProfileSchema } from './host-profile'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
 
@@ -30,6 +30,8 @@ import {
 } from '../host-credentials/host-credential-write-revision'
 import { createUnpairedHostCredentialDeletion } from '../pairing/unpaired-host-credential-deletion'
 import { readStoredHostProfilesForMutation, toStoredHostProfile } from './host-metadata-store'
+import { computersServiceUrl } from '../account/sign-in-service-url'
+import { setComputerRemoved } from './removed-computers'
 import {
   enqueueHostListMutation,
   hostListMutationsSettled,
@@ -52,6 +54,8 @@ export const peekHosts = (): HostProfile[] | null =>
   hostListLoads.peekSettledHostList()?.profiles ?? null
 export const loadHostCatalog = async (): Promise<HostCatalogEntry[]> =>
   (await loadHostListSnapshot()).catalog
+/** A page's own copy must ask the app first; here every load reads them. */
+export const rereadHostCatalog = loadHostCatalog
 
 async function loadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
   // Wait for full serialized mutations so loads cannot read half-written state.
@@ -170,6 +174,9 @@ export async function savePairedHost(
       if (isPairedByCode) {
         return hosts
       }
+      if (computersServiceUrl) {
+        await setComputerRemoved(stored.publicKeyB64, false).catch(() => {})
+      }
       const sameComputer = hosts.filter(
         ({ id, publicKeyB64 }) => id !== stored.id && publicKeyB64 === stored.publicKeyB64
       )
@@ -262,6 +269,11 @@ export async function removeHost(hostId: string): Promise<void> {
         cleanupIntentRecorded = true
       } catch {
         // Removal remains authoritative when cleanup intent storage is unavailable.
+      }
+      const removed = hosts.find((h) => h.id === hostId)
+      // What a sign-in brought is only ever removed by the app itself.
+      if (computersServiceUrl && removed && !removed.openedBy) {
+        await setComputerRemoved(removed.publicKeyB64, true)
       }
       return hosts.filter((h) => h.id !== hostId)
     })

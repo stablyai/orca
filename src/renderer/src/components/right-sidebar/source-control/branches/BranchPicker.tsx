@@ -12,7 +12,7 @@ import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { BranchPickerRow } from './branch-picker-rows'
 import { useBranchPicker, type BranchPickerOptions } from './use-branch-picker'
 
-export type BranchPickerProps = BranchPickerOptions & {
+type BranchPickerProps = BranchPickerOptions & {
   /** Replaces the header trigger; it must forward a ref and props to a button. */
   trigger?: ReactNode
   /** Adds a copy button to the current branch's row. */
@@ -57,7 +57,9 @@ export function BranchPicker({
             className="flex min-w-0 items-center gap-1 rounded-sm font-mono text-[10.5px] font-medium text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <GitBranch className="size-3 shrink-0" />
-            <span className="truncate">{branch}</span>
+            <span className="truncate" title={branch}>
+              {branch}
+            </span>
             <ChevronDown className="size-3 shrink-0" />
           </button>
         )}
@@ -136,7 +138,10 @@ const BranchRow = memo(function BranchRow({
       disabled={row.current ? !showCopy && !exactCurrentMatch : disabled}
       onSelect={() => void onSelect(row)}
     >
-      <span className={cn('min-w-0 flex-1 truncate', row.searching && 'text-muted-foreground')}>
+      <span
+        className={cn('min-w-0 flex-1 truncate', row.searching && 'text-muted-foreground')}
+        title={row.target.kind === 'new' ? undefined : row.label}
+      >
         {row.target.kind === 'new' && !row.searching
           ? t('sourceControl.branchPicker.create', 'Create branch {{name}} from {{branch}}', {
               name: row.label,

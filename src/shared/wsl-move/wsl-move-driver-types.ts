@@ -10,11 +10,14 @@ import type {
   WslMoveFocusBeforePause,
   WslMoveInitiator
 } from './wsl-move-cutover'
+import type { WslMoveConnectWait, WslMoveHostDrop } from './wsl-move-host-drop'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveExportReason } from './wsl-move-export-reason'
 import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
 import type { WslMoveMissingWorkspaceReason, WslMovePauseReason } from './wsl-move-pause-reason'
+import type { WslMoveLiveTerminalKind } from './wsl-move-live-terminal'
+import type { WslMoveTerminalStopCause } from './wsl-move-terminal-stop-cause'
 import type {
   WslMovePathConflictWith,
   WslMoveUnverifiableReason
@@ -63,7 +66,7 @@ export type WslMoveBlocker = {
   chats?: WslMoveBlockingChat[]
   /** The `ids` of `agent-working` whose agent waits for the user; the rest work. */
   waitingIds?: string[]
-  /** Why each of the `ids` of `unverifiable` couldn't be checked; absent in older saved lists. */
+  /** Why `ids` of `unverifiable` couldn't be checked, or what `process-running` ones run if known. */
   causes?: Record<string, WslMoveUnverifiableReason>
 }
 
@@ -118,6 +121,8 @@ export type WslMovePreview =
       heldByHost: WslMoveRowRef[]
       /** Projects that touch the distro but cannot move, with the reason. */
       refused: WslMoveRefusedProject[]
+      /** Too much for one move with the others: a later move takes them. */
+      later?: WslMoveRowRef[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
       usableUntilRestart?: true
@@ -143,6 +148,16 @@ export type WslMoveManifestPart = (typeof WSL_MOVE_MANIFEST_PART_VALUES)[number]
 /** `projects` absent: the automation run history alone is too large. */
 export type WslMoveTooLargeSize = { bytes: number; limitBytes: number; projects?: number }
 
+/** What changed while the projects were paused; telemetry sends these as they are. */
+export const WSL_MOVE_CHANGED_PART_VALUES = [
+  'automations',
+  'tabs',
+  'workspace_details',
+  'sidebar',
+  'other'
+] as const
+export type WslMoveChangedPart = (typeof WSL_MOVE_CHANGED_PART_VALUES)[number]
+
 export type WslMoveScopeCounts = { workspaces: number; terminals: number; chats: number }
 
 export type WslMoveRefusal = {
@@ -156,6 +171,8 @@ export type WslMoveRefusal = {
   /** With `wsl_move_manifest_too_large`; telemetry sends only this. */
   largestPart?: WslMoveManifestPart
   tooLarge?: WslMoveTooLargeSize
+  /** With `wsl_move_scope_changed` after the pause, for telemetry. */
+  changedPart?: WslMoveChangedPart
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
@@ -170,6 +187,10 @@ export type WslMoveRefusal = {
   hostFailure?: WslHostFailureReason
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
+  /** With the pause reason `terminals_live`, for telemetry. */
+  liveTerminal?: WslMoveLiveTerminalKind
+  /** With the pause reason `terminal_stop`, for telemetry. */
+  terminalStopCause?: WslMoveTerminalStopCause
   /** With the pause reason `workspace_not_found`, for telemetry. */
   missingWorkspaceReason?: WslMoveMissingWorkspaceReason
   /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
@@ -209,6 +230,8 @@ export type WslMoveResult =
       /** Projects that touch the distro but this move left on this computer, with the reason. */
       refused?: WslMoveRefusedProject[]
       heldByHost?: WslMoveRowRef[]
+      /** As for the preview. */
+      later?: WslMoveRowRef[]
     }
   | WslMoveRefusal
   | {
@@ -218,6 +241,11 @@ export type WslMoveResult =
       detail: string
       /** The failure's own code, or its error class. */
       errorCode?: string
+      /** The code the host sent with its error, for telemetry. */
+      hostErrorCode?: string
+      /** Why the host dropped the call that failed, for telemetry. */
+      hostDrop?: WslMoveHostDrop
+      connectWait?: WslMoveConnectWait
     }
   | {
       /** It may have reached the host; the projects stay read-only until the host answers. */
@@ -225,9 +253,16 @@ export type WslMoveResult =
       migrationId: string
       detail: string
       errorCode?: string
+      /** The code the host sent with its error, for telemetry. */
+      hostErrorCode?: string
+      /** Why the host dropped the call that failed, for telemetry. */
+      hostDrop?: WslMoveHostDrop
+      connectWait?: WslMoveConnectWait
       /** As for `moved`: what this move left on this computer. */
       refused?: WslMoveRefusedProject[]
       heldByHost?: WslMoveRowRef[]
+      /** As for the preview. */
+      later?: WslMoveRowRef[]
     }
 
 /** A project that touches the distro but a move leaves on this computer, with the reason. */
@@ -304,6 +339,9 @@ export const WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL = 'host-distro-id-unproven'
  * restart: why it lacks the capability is unproven, and updating cannot help.
  */
 export const WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL = 'host-launch-unproven'
+
+/** `wsl_move_pause_failed`'s `detail` for a terminal that started after the pause was proven. */
+export const WSL_MOVE_TERMINALS_STARTED_DETAIL = 'terminals-started-after-pause'
 
 /** `wsl_move_pause_failed`'s `detail` for a run that threw after its pause: nothing proves it undone. */
 export const WSL_MOVE_THREW_AFTER_PAUSE = 'threw-after-pause'

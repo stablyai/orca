@@ -3,7 +3,7 @@
 import type React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { useAppStore } from '@/store'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 
@@ -45,7 +45,7 @@ it('never force deletes a replacement that took the refused workspace path', asy
       }
     }
   })
-  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local' }, 'w3')
+  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local', checkoutId: null }, 'w3')
   render(<>{sonner.shown.description}</>)
   expect(sonner.dismiss).not.toHaveBeenCalled()
 

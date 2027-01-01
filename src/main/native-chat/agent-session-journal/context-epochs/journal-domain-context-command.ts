@@ -29,7 +29,7 @@ import { writeJournalDomainQueueClear } from '../journal-domain-queue-clear'
 
 type Target = { sessionId: string; epoch: string }
 
-export type JournalDomainContextOperation =
+type JournalDomainContextOperation =
   | { kind: 'context-clear'; boundary: AgentSessionProviderContextBoundary }
   | JournalDomainContextReplacement
 

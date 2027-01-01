@@ -9,6 +9,7 @@ private let claimExpirySeconds: TimeInterval = 10
 
 /// A page waiting for its screen says a few dozen things; one that never stops is given up.
 private let maximumKeptFrames = 1_000
+private let maximumKeptBytes = 4 * 1024 * 1024
 
 /// iOS has no "memory is low" to ask before booting (Android's `lowMemory`), and pressure outlasts its warning.
 private let memoryWarningBackoffSeconds: TimeInterval = 180
@@ -26,6 +27,7 @@ final class MobileWebShellSpare: MobileWebShellDocumentSink {
   private var loadStates: [[String: Any]] = []
   /// Each once, in the order last sent: the page repeats itself until it is answered, and its last place counts.
   private var frames: [String] = []
+  private var keptBytes = 0
 
   init(directory: String, sessionId: String, pathname: String?, initFrame: String?) {
     self.directory = directory
@@ -45,10 +47,13 @@ final class MobileWebShellSpare: MobileWebShellDocumentSink {
   /// A page's first frame is its ready; one that was answered goes on to draw, and the app hears the rest later.
   func documentBridgeMessage(_ json: String) {
     if json != frames.first {
-      frames.removeAll { $0 == json }
+      if let kept = frames.firstIndex(of: json) {
+        keptBytes -= frames.remove(at: kept).utf8.count
+      }
+      keptBytes += json.utf8.count
       frames.append(json)
     }
-    guard frames.count <= maximumKeptFrames else {
+    guard frames.count <= maximumKeptFrames, keptBytes <= maximumKeptBytes else {
       MobileWebShellSparePool.shared.discard(self)
       return
     }

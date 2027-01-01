@@ -19,7 +19,6 @@ import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
-import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { disambiguatePlainShellTabTitles } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
@@ -60,18 +59,31 @@ const terminalTitles = new WeakMap<
   readonly TerminalTab[],
   {
     generated: boolean
+    byId: Map<string, TerminalTab>
+    next: number
     labels: ReturnType<typeof disambiguatePlainShellTabTitles>
   }
 >()
 
-function sharedTerminalTitles(tabs: readonly TerminalTab[], generated: boolean) {
-  const cached = terminalTitles.get(tabs)
-  if (cached?.generated === generated) {
-    return cached.labels
+function sharedTerminalTitles(tabs: readonly TerminalTab[], generated: boolean, id: string) {
+  let titles = terminalTitles.get(tabs)
+  if (!titles || titles.generated !== generated) {
+    titles = {
+      generated,
+      byId: titles?.byId ?? new Map<string, TerminalTab>(),
+      next: titles?.next ?? 0,
+      labels: disambiguatePlainShellTabTitles(tabs, generated)
+    }
+    terminalTitles.set(tabs, titles)
   }
-  const labels = disambiguatePlainShellTabTitles(tabs, generated)
-  terminalTitles.set(tabs, { generated, labels })
-  return labels
+  // A single visible card may need only the first terminal.
+  while (titles.next < tabs.length && !titles.byId.has(id)) {
+    const tab = tabs[titles.next++]
+    if (!titles.byId.has(tab.id)) {
+      titles.byId.set(tab.id, tab)
+    }
+  }
+  return titles
 }
 
 function TerminalFace({ tab, children }: Props): ReactElement {
@@ -81,12 +93,13 @@ function TerminalFace({ tab, children }: Props): ReactElement {
     (settings) => settings?.tabAutoGenerateTitle === true
   )
   const terminals = useAppStoreEntry('tabsByWorktree', tab.worktreeId)
-  const terminal = terminals?.find(({ id }) => id === tab.entityId)
+  const titles = terminals && sharedTerminalTitles(terminals, generatedTitlesEnabled, tab.entityId)
+  const terminal = titles?.byId.get(tab.entityId)
   const liveTitle = useLiveTerminalTabTitle(tab.entityId, terminal?.title ?? tab.label)
   const title = resolveTerminalDisplayLabel({
     tab,
     terminalTab: terminal,
-    disambiguatedTitles: terminals && sharedTerminalTitles(terminals, generatedTitlesEnabled),
+    disambiguatedTitles: titles?.labels,
     generatedTitlesEnabled,
     liveTitle
   })
@@ -133,7 +146,13 @@ function ChatFace({ tab, children }: Props): ReactElement {
   const t = useTranslate()
   const { chatNaming, preWork } = useStructuredChatTabPresentation(tab, tab.label, false, undefined)
   return children({
-    icon: <AgentIcon agent={agentTypeToIconAgent(preWork?.agent)} className="size-full" />,
+    icon: (
+      <AgentIcon
+        agent={preWork?.agent === 'unknown' ? null : preWork?.agent}
+        executionHostId={tab.executionHostId ?? undefined}
+        className="size-full"
+      />
+    ),
     title: structuredChatDisplayName(
       tab.customLabel,
       chatNaming.name,

@@ -108,7 +108,7 @@ describe('route partition storage retirement ownership', () => {
     const preparing = registry.preparePage({
       identity: IDENTITY,
       storageScope: STORAGE_SCOPE,
-      proxyEndpoint: PROXY,
+      proxy: { current: PROXY },
       browserPageId: 'page-1',
       pageHostGeneration: 1,
       rendererWebContentsId: 10
@@ -158,7 +158,7 @@ describe('route partition storage retirement ownership', () => {
       identity: IDENTITY,
       compatibleIdentity,
       storageScope: STORAGE_SCOPE,
-      proxyEndpoint: PROXY,
+      proxy: { current: PROXY },
       browserPageId: 'page-after-adopted-retire',
       pageHostGeneration: 1,
       rendererWebContentsId: 13

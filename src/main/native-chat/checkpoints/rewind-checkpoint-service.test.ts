@@ -18,7 +18,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type Database from '../../sqlite/sync-database'
-import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { hasGitCheckpointRef } from './git/git-checkpoint-restore'
 import {
   RewindCheckpointService,
   checkpointScopeRefPrefix,
@@ -29,8 +29,8 @@ import {
   readRewindCheckpointStorage
 } from './rewind-checkpoint-sqlite'
 import { sqliteCheckpointStorage } from './rewind-checkpoint-sqlite-storage.test-fixture'
-import { captureIndexStoreRoot } from './git-checkpoint-capture-index'
-import { resolveLocalGitIndexPath } from './git-checkpoint-repo-probe'
+import { captureIndexStoreRoot } from './git/git-checkpoint-capture-index'
+import { resolveLocalGitIndexPath } from './git/git-checkpoint-repo-probe'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 
 installRealWorkerThreadChildProcesses()
@@ -224,6 +224,8 @@ describe('RewindCheckpointService', () => {
       if (originalPutBack) {
         await git(workspace, ['checkout', '--', 'docs'])
       }
+      // A running app keeps writing to a file it had before, such as a database.
+      await writeFile(path.join(workspace, 'storage', 'photo.txt'), 'edited\n', 'utf8')
       // An unpacked archive or a package manager's clone is new but carries an old date.
       await writeFile(path.join(workspace, 'storage', 'unpacked.txt'), 'new\n', 'utf8')
       await utimes(path.join(workspace, 'storage', 'unpacked.txt'), new Date(0), new Date(0))
@@ -242,6 +244,7 @@ describe('RewindCheckpointService', () => {
         ...stillIgnored,
         'photo.txt'
       ])
+      expect(await readFile(path.join(workspace, 'storage', 'photo.txt'), 'utf8')).toBe('edited\n')
       expect(await readdir(path.join(workspace, 'site'))).toEqual(['bundle.js'])
       expect(await readdir(path.join(workspace, 'web'))).toEqual(['index.ts'])
       expect(await readFile(path.join(workspace, 'docs', 'guide.txt'), 'utf8')).toBe('guide\r\n')

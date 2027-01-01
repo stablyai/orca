@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { endedTurn, endedTurnAttribution } from './external-conversation-ended-turn'
 import { resolveOriginTurnEnd } from './external-conversation-origin-turn-end'
 import { chatTurnFor } from './external-conversation-turn-state'

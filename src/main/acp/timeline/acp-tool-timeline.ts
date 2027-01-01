@@ -1,14 +1,14 @@
 import type { AcpItemOwnership } from './acp-item-ownership'
 import { z } from 'zod'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { nativeChatToolSavedImages } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
+import { nativeChatToolSavedImages } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   AcpToolBackgroundHandoff,
   type AcpToolBackgroundOptions
@@ -32,7 +32,8 @@ function outputText(update: ToolCallUpdate): string | undefined {
   if (text?.length) {
     return text.join('\n')
   }
-  if (update.rawOutput === undefined) {
+  // An agent with nothing to report may send null rather than leave the field out.
+  if (update.rawOutput == null) {
     return undefined
   }
   if (typeof update.rawOutput === 'string') {
@@ -57,6 +58,8 @@ export class AcpToolTimeline {
   readonly backgrounded = new AcpToolBackgroundHandoff()
   // Ownership remembers only the latest ended turn; late updates may name older calls.
   private readonly endedCalls = new BoundedMap<string, true>({ maxEntries: 512 })
+  /** Maps toolCallId -> recognized subagent id so partial updates omitting _meta still close it. */
+  private readonly subagentIds = new BoundedMap<string, string>({ maxEntries: 256 })
 
   private storeImages = true
 
@@ -64,6 +67,23 @@ export class AcpToolTimeline {
 
   skipImageStore(): void {
     this.storeImages = false
+  }
+
+  /** Whether a running call is still awaiting approval across status-less partial updates. */
+  isPending(toolCallId: string): boolean {
+    return this.tools.get(toolCallId)?.pending === true
+  }
+
+  rememberSubagentId(toolCallId: string, subagentId: string): void {
+    this.subagentIds.set(toolCallId, subagentId)
+  }
+
+  subagentId(toolCallId: string): string | undefined {
+    return this.subagentIds.get(toolCallId)
+  }
+
+  forgetSubagentId(toolCallId: string): void {
+    this.subagentIds.delete(toolCallId)
   }
 
   /** Close running calls as launched; each that `detaches` continues as a background task.
@@ -81,7 +101,8 @@ export class AcpToolTimeline {
         snapshot.turn !== turn ||
         snapshot.pending ||
         (options?.executeOnly && !snapshot.execute) ||
-        (options?.include && !options.include({ name: snapshot.body.name }))
+        (options?.include &&
+          !options.include({ name: snapshot.body.name, execute: snapshot.execute }))
       ) {
         continue
       }
@@ -165,7 +186,7 @@ export class AcpToolTimeline {
     const update = dialect.normalizeToolUpdate?.(raw) ?? raw
     const previous = this.tools.get(update.toolCallId)
     const held = this.whole.get(update.toolCallId)
-    const input = update.rawInput === undefined ? held?.input : update.rawInput
+    const input = update.rawInput ?? held?.input
     const suppliedOutput = outputText(update)
     const output = suppliedOutput ?? held?.output
     const state = toolCallState(update.status, previous)
@@ -184,7 +205,7 @@ export class AcpToolTimeline {
         update.title ??
         update.kind ??
         'tool',
-      input: toolCallInput(input, update.rawInput !== undefined, state, previous),
+      input: toolCallInput(input, update.rawInput != null, state, previous),
       state,
       ...toolCallExitCode(update.rawOutput),
       ...toolCallOutput(output, suppliedOutput !== undefined, state, previous)
@@ -217,23 +238,32 @@ export class AcpToolTimeline {
     } else {
       this.tools.delete(update.toolCallId)
     }
+    const isUpdate = raw.sessionUpdate === 'tool_call_update'
     // A call this run never saw start (a cut replay; its row is saved): every update keeps that row.
-    if (!previous && 'sessionUpdate' in raw && raw.sessionUpdate === 'tool_call_update') {
+    if (!previous && isUpdate) {
       this.unseen.add(update.toolCallId)
     }
     const unseen = this.unseen.has(update.toolCallId)
     if (state !== 'running') {
       this.unseen.delete(update.toolCallId)
     }
+    const keepsOpenText =
+      isUpdate &&
+      previous !== undefined &&
+      !previous.pending &&
+      !unseen &&
+      !pending &&
+      state === 'running'
     return [
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${update.toolCallId}`,
         body,
         join,
+        ...(keepsOpenText ? { keepsOpenText } : {}),
         ...(unseen ? { keepsSavedCall: true as const } : {})
       },
-      ...toolCompanionEvents(update, body, dialect, join)
+      ...toolCompanionEvents(update, body, dialect, join, keepsOpenText)
     ]
   }
 
@@ -276,5 +306,6 @@ export class AcpToolTimeline {
     this.unseen.clear()
     this.backgrounded.clear()
     this.endedCalls.clear()
+    this.subagentIds.clear()
   }
 }

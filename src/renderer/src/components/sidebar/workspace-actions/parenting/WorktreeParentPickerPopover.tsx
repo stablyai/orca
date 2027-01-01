@@ -1,13 +1,5 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import React, {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react'
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
@@ -21,6 +13,7 @@ import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { cn } from '@/lib/class-names'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
+import { useCommandInputActiveDescendant } from '@/lib/list-interaction/windowed-command-navigation'
 import { useWorktreeActivityStatuses } from '../../workspace-card/activity/use-worktree-activity-statuses'
 import { WorktreeParentPickerRow } from './WorktreeParentPickerRow'
 import { getEligibleWorktreeParents } from './worktree-parent-candidates'
@@ -30,15 +23,14 @@ import { isCrossStoreParent } from '@/store/slices/worktrees/metadata/cross-stor
 import { selectWorktreeParent, showCrossStoreParentError } from './worktree-parent-selection'
 
 export { selectWorktreeParent }
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import {
   clampWorktreeParentPickerIndex,
   filterWorktreeParentCandidates
 } from './worktree-parent-picker-filtering'
+import { useWorktreeParentPickerAnchor } from './use-worktree-parent-picker-anchor'
 import {
-  clampWorktreeParentPickerAnchorTop,
-  estimateWorktreeParentPickerHeight,
   PICKER_ROW_HEIGHT,
   PICKER_ROW_OVERSCAN,
   PICKER_LIST_MAX_HEIGHT,
@@ -57,18 +49,12 @@ type WorktreeParentPickerPopoverProps = {
   onOpenChange: (open: boolean) => void
 }
 
-type AnchorRect = Pick<DOMRect, 'height' | 'left' | 'top' | 'width'>
-
 type WorktreeParentPickerKeyboardArgs<Candidate> = {
   event: React.KeyboardEvent<HTMLInputElement>
   candidates: readonly Candidate[]
   activeIndex: number
   moveHighlight: (index: number) => void
   selectParent: (candidate: Candidate) => void
-}
-
-function getAnchorRect(anchorElement: HTMLElement | null): AnchorRect | null {
-  return anchorElement?.getBoundingClientRect() ?? null
 }
 
 const FOCUSABLE_ANCHOR_SELECTOR =
@@ -138,10 +124,6 @@ export function WorktreeParentPickerPopover({
   const optionIdPrefix = `${useId()}option`
   const [search, setSearch] = useState('')
   const [highlightedIndex, setHighlightedIndex] = useState(0)
-  const [anchorRect, setAnchorRect] = useState<AnchorRect | null>(() =>
-    getAnchorRect(anchorElement)
-  )
-  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight)
   const child = useMemo(() => {
     const identity = clickedChild ? getWorktreeHostIdentity(clickedChild) : null
     return identity ? worktrees.find((row) => getWorktreeHostIdentity(row) === identity) : undefined
@@ -165,32 +147,12 @@ export function WorktreeParentPickerPopover({
     [child, folderParents, lineageById, parentIdentities, repoMap, worktreeMap, worktrees]
   )
 
-  useLayoutEffect(() => {
-    if (!open) {
-      return
-    }
-    const updateAnchorRect = (): void => {
-      const next = getAnchorRect(anchorElement)
-      setAnchorRect((prev) =>
-        prev &&
-        next &&
-        prev.left === next.left &&
-        prev.top === next.top &&
-        prev.width === next.width &&
-        prev.height === next.height
-          ? prev
-          : next
-      )
-      setViewportHeight(window.innerHeight)
-    }
-    updateAnchorRect()
-    window.addEventListener('resize', updateAnchorRect)
-    window.addEventListener('scroll', updateAnchorRect, true)
-    return () => {
-      window.removeEventListener('resize', updateAnchorRect)
-      window.removeEventListener('scroll', updateAnchorRect, true)
-    }
-  }, [anchorElement, open])
+  const virtualAnchorRef = useWorktreeParentPickerAnchor({
+    open,
+    anchorElement,
+    // Use unfiltered candidate count so the popover does not jump while typing.
+    candidateCount: candidates.length
+  })
 
   useEffect(() => {
     if (!open) {
@@ -223,21 +185,6 @@ export function WorktreeParentPickerPopover({
     },
     [assignCrossStoreWorktreeParent, assignWorktreeParent, child, onOpenChange]
   )
-
-  // Transformed virtual rows offset fixed DOM anchors; pass viewport bounds through a node-free virtual anchor.
-  const virtualAnchorRef = useMemo(() => {
-    if (!anchorRect) {
-      return undefined
-    }
-    const top = clampWorktreeParentPickerAnchorTop(
-      anchorRect.top,
-      // Use unfiltered candidate count so the popover does not jump while typing.
-      estimateWorktreeParentPickerHeight(candidates.length),
-      viewportHeight
-    )
-    const rect = new DOMRect(anchorRect.left, top, anchorRect.width, anchorRect.height)
-    return { current: { getBoundingClientRect: () => rect } }
-  }, [anchorRect, candidates.length, viewportHeight])
 
   const filtered = useMemo(
     () => filterWorktreeParentCandidates(candidates, search, repoMap),
@@ -301,21 +248,12 @@ export function WorktreeParentPickerPopover({
     [activeIndex, filtered, handleSelect, moveHighlight]
   )
 
-  // Override cmdk’s empty item registry after commit so aria-activedescendant follows our virtual selection.
-  useEffect(() => {
-    const input = inputRef.current
-    if (!input) {
-      return
-    }
-    const activeOptionId = filtered.length > 0 ? `${optionIdPrefix}-${activeIndex}` : null
-    if (activeOptionId) {
-      input.setAttribute('aria-activedescendant', activeOptionId)
-    } else {
-      input.removeAttribute('aria-activedescendant')
-    }
-  })
+  useCommandInputActiveDescendant(
+    inputRef,
+    filtered.length > 0 ? `${optionIdPrefix}-${activeIndex}` : null
+  )
 
-  if (!child || !anchorRect) {
+  if (!child || !virtualAnchorRef) {
     return null
   }
 

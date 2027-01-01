@@ -33,7 +33,7 @@ export const PAGE_HOSTING_RUNTIME_CAPABILITIES = [
 /** Not offered for a WSL host's pages a desktop renders. A prompt answer names no page, so it goes
  *  to the host, which never raised the prompt. Dropped files are staged in the WSL host as Linux
  *  paths the rendering desktop can't open. */
-export const RELAYED_HOST_UNSERVED_PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
+const RELAYED_HOST_UNSERVED_PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
   BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
   BROWSER_DROP_FILES_RUNTIME_CAPABILITY
 ])
