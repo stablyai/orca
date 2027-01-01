@@ -1,12 +1,12 @@
-import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
+import { supportsHostedReviewCreation } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
 import {
   hostedReviewBaseMatchesHead,
   normalizeHostedReviewBaseRef
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
 import type {
   HostedReviewCreationEligibility,
   HostedReviewProvider
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 type UnavailableHostedReviewStatus = {
   branch: string | null | undefined

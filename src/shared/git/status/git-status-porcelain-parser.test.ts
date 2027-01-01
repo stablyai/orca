@@ -11,6 +11,16 @@ describe('StatusPorcelainParser', () => {
     ])
   })
 
+  it("keeps a new submodule's staged row clean when its checkout has untracked files", () => {
+    const parser = new StatusPorcelainParser()
+    parser.update('1 AM S..U 000000 160000 160000 0000 aaaa sub1\n', 0)
+    parser.finish()
+    expect(parser.entries.map((entry) => [entry.area, entry.submodule])).toEqual([
+      ['staged', { commitChanged: false, trackedChanges: false, untrackedChanges: false }],
+      ['unstaged', { commitChanged: false, trackedChanges: false, untrackedChanges: true }]
+    ])
+  })
+
   it('tracks the index mode on a staged row and the index oid on both rows', () => {
     const parser = new StatusPorcelainParser()
     parser.update('1 MM N... 100644 100755 100644 aaaa bbbb dir/file name.ts\n', 0)

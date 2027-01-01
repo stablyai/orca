@@ -183,6 +183,10 @@ function titleCaseWord(word: string): string {
   if (/^[A-Z]{2,}\d*$/.test(normalized) || /^[A-Z]+-\d+$/i.test(normalized)) {
     return normalized.toUpperCase()
   }
+  // GitHub, macOS, PRs: a capital after the first character is the word's own spelling; keep it.
+  if (/.\p{Lu}/u.test(normalized) && /\p{Ll}/u.test(normalized)) {
+    return normalized
+  }
   const acronymPossessive = normalized.match(/^([A-Z]{2,}\d*)'([sS])$/)
   if (acronymPossessive) {
     return `${acronymPossessive[1].toUpperCase()}'s`
@@ -212,8 +216,11 @@ function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): str
       .trim()
       .replace(LEADING_WORK_ITEM_REFERENCE, '')
       .replace(/\([#!]\d+\)/g, '')
-      // Why: a URL scheme colon (https://) or a 16:9 / 09:30 colon is subject text, not a "Bug:" style prefix.
-      .replace(/^(?![^:]{0,31}\d:\d)[^:]{1,32}:(?!\/\/)\s*/, '')
+      // Why: URL, time, host:port, double-colon and full-width punctuation belong to the subject, not a label prefix.
+      .replace(
+        /^(?![^:\uff1a]{0,31}(?:[\d\uff10-\uff19]|\blocalhost|\.[a-z][\w-]*)[:\uff1a][\d\uff10-\uff19])[^:\uff1a]{1,32}[:\uff1a](?!:|\uff1a|\/\/)\s*/i,
+        ''
+      )
       .trim() || title
   if (item.number > 0) {
     // Only references to this item are redundant; bare numbers are title content (Node 18.2, 2 users).
@@ -260,12 +267,6 @@ function workItemIdentity(item: WorkspaceIntentWorkItem): string {
 const LEADING_TITLE_LABELS =
   /^(?:(?:\[[^\]]*\]|【[^】]*】|[\w-]+(?:\([^)]*\))?!?(?=[:：]))[:：]?\s*)+/
 
-// `[Bug]: 登录失败` would be named only `bug`.
-function onlyLabelSurvivesSlug(subject: string): boolean {
-  const text = subject.replace(LEADING_TITLE_LABELS, '')
-  return !/[a-z]/i.test(foldLatinAccents(text)) && /\p{L}/u.test(text)
-}
-
 function hasNonLatinLetters(text: string): boolean {
   return Array.from(text).some(
     (character) => /\p{L}/u.test(character) && !/\p{Script=Latin}/u.test(character)
@@ -273,8 +274,19 @@ function hasNonLatinLetters(text: string): boolean {
 }
 
 function needsIssueIdentity(subject: string, seedName: string): boolean {
-  // A non-Latin title that leaves one Latin word (Ошибка API при входе -> api) still needs the item.
-  return onlyLabelSurvivesSlug(subject) || (hasNonLatinLetters(subject) && !seedName.includes('-'))
+  // A label and one Latin word (`[Bug]: Ошибка API` -> bug-api) can't tell two issues apart.
+  const unlabeled = subject.replace(LEADING_TITLE_LABELS, '')
+  if (!/[a-z]/i.test(foldLatinAccents(unlabeled)) && /\p{L}/u.test(unlabeled)) {
+    return true
+  }
+  if (!seedName.includes('-')) {
+    return hasNonLatinLetters(subject)
+  }
+  return (
+    unlabeled !== subject &&
+    hasNonLatinLetters(unlabeled) &&
+    !slugifyForWorkspaceName(unlabeled).includes('-')
+  )
 }
 
 export function getLinkedWorkItemWorkspaceName(

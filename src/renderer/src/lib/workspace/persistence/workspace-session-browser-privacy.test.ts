@@ -1,16 +1,13 @@
 import { expect, it } from 'vitest'
 import { buildBrowserSessionData } from './workspace-session-browser-tabs'
 import { planBrowserPageConversion } from '../../../store/slices/browser/pages/browser-page-conversion'
-import { takeKagiPrivateInitialNavigation } from '../../kagi-private-initial-navigation'
+import { takeKagiPrivateInitialNavigation } from '../../browser/kagi-private-initial-navigation'
 import {
   browserPageSchema,
   browserWorkspaceSchema,
   browserHistoryEntriesSchema
-} from '../../../../../shared/workspace-session/workspace-session-browser-schema'
-import {
-  displayableFaviconUrl,
-  remoteTabFaviconUrl
-} from '../../../../../shared/browser/browser-favicon-url'
+} from '#shared/workspace-session/workspace-session-browser-schema'
+import { displayableFaviconUrl, remoteTabFaviconUrl } from '#shared/browser/browser-favicon-url'
 
 const raw = 'https://kagi.com/search?q=one&token=test-only#result'
 const safe = 'https://kagi.com/search?q=one#result'

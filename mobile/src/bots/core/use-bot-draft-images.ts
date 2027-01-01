@@ -2,12 +2,13 @@
 // uploads to a chat on the host and gets an [Image #N] in the words, numbered as the thumbnails are.
 // They stay with the draft for the app session, so a step or Back loses none, and an upload in flight lands.
 import { useSyncExternalStore } from 'react'
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../src/shared/agent-session/agent-session-attachments'
-import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../src/shared/clipboard/clipboard-image'
-import { detectImageFileSignature } from '../../../../src/shared/file-content/image-file-signature'
-import { imageReferenceInsertion } from '../../../../src/shared/native-chat/attachments/native-chat-image-reference'
-import { queuedEditTextForKeptImages } from '../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
-import { imageReferencesToPromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '#shared/agent-session/agent-session-attachments'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
+import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '#shared/clipboard/clipboard-image'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { imageReferenceInsertion } from '#shared/native-chat/attachments/native-chat-image-reference'
+import { queuedEditTextForKeptImages } from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import { imageReferencesToPromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { uploadMobileAgentSessionAttachment } from '../../files/attachments/mobile-agent-session-attachment-upload'
 import {
   fitMobileAgentImages,
@@ -27,11 +28,11 @@ import {
   updateMobileNativeChatDraftInputs,
   useMobileNativeChatDraftInputs
 } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
-import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** `path` is empty while it uploads. */
-export type BotDraftImage = PendingNativeChatImage
+type BotDraftImage = PendingNativeChatImage
 
 // Picks still running per draft: the picker reads each photo before it shows, so Send waits for them.
 const picking = new Map<string, number>()
@@ -237,7 +238,7 @@ export function useBotDraftImages({
     // A draft closed meanwhile (its group deleted) takes no late photo.
     const draft = mobileNativeChatDraftDestination(draftKey)
     if (read(draft.scope).length >= AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
-      showToast(pickFailureMessage(new MobileImageCountError()))
+      failToast(showToast, pickFailureMessage(new MobileImageCountError()))
       return
     }
     pick(draftKey, 1)
@@ -252,13 +253,13 @@ export function useBotDraftImages({
           // Stop before reading the next staged photo if this pick filled the draft's last slot.
           if (picked.hasMore && read(draft.scope).length >= AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
             if (draft.active) {
-              showToast(pickFailureMessage(new MobileImageCountError()))
+              failToast(showToast, pickFailureMessage(new MobileImageCountError()))
             }
             break
           }
         } catch (error: unknown) {
           if (draft.active) {
-            showToast(pickFailureMessage(error))
+            failToast(showToast, pickFailureMessage(error))
           }
           // Stop reading remaining staged photos once the draft has no free slots left.
           if (
@@ -274,7 +275,8 @@ export function useBotDraftImages({
       }
     } catch (error) {
       if (draft.active) {
-        showToast(
+        failToast(
+          showToast,
           error instanceof ImageLibraryPermissionError
             ? t('chat.useImageUpload.permissionDenied', 'Photo permission denied')
             : t('chat.useImageUpload.attachFailed', 'Attach failed')

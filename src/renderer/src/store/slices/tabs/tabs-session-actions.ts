@@ -1,13 +1,13 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { TabsSlice } from './tabs-slice-contract'
 import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import {
   buildValidWorktreeIdsForSessionHydration,
   collectPersistedWorktreeIdsForSessionHydration
-} from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/worktree/catalog/degraded-repo-worktree-validity'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
   buildHydratedTabState,
@@ -25,7 +25,7 @@ import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import {
   heldEmptyGroupsOf,
   placeHeldEmptyGroups
-} from '../../../../../shared/workspace-layout/tab-groups/held-empty-groups'
+} from '#shared/workspace-layout/tab-groups/held-empty-groups'
 import { heldOrder } from '../../workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { liveHostedBrowserTabIds } from '../browser/hydration/browser-hydration-scoped-merge'
 import { legacyEditorTabs } from './legacy-editor-tab-hydration'

@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
+import { triggerError } from '../../../platform/haptics/haptics'
 import {
   CONNECTOR_OFFER_NAMES,
   connectorOfferWorkspace,
   isLinkedConnectorOfferConnected,
   type ConnectorOffer,
   type ConnectorOfferSource
-} from '../../../../../src/shared/bots/connectors/bot-connector-offer'
+} from '#shared/bots/connectors/bot-connector-offer'
 import { useHostBotById, useHostBotsEntry } from '../../../bots/core/host-bot-store'
 import { useBotPanelOpener } from '../../../bots/items/bot-item-open'
-import { botLinearWorkspaces } from '../../../../../src/shared/bot-types'
+import { botLinearWorkspaces } from '#shared/bot-types'
 import type { ConnectorPage } from '../../../bots/connectors/connector-pages'
 import type { PhoneBot } from '../../../bots/core/host-bots-operations'
 import { useMobileBotCardHost } from './bot-cards/mobile-bot-card-host'
@@ -22,9 +23,9 @@ import {
 import { MobileNativeChatSettledLine } from './kit/MobileNativeChatSettledLine'
 import { useMobileBotOfferAnswer } from './bot-cards/use-mobile-bot-offer-answer'
 import { MobileConnectorLogo } from '../../../bots/connectors/MobileConnectorSourceIcon'
-import { GH_AUTH_LOGIN } from '../../../bots/connectors/MobileGhSignedOutLine'
+import { GH_AUTH_LOGIN } from '../../../bots/connectors/MobileGitHubSignInLine'
 import { usePhoneGitHubAccount } from '../../../bots/connectors/use-phone-connector-account'
-import { ghSignedOut } from '../../../../../src/shared/connector-bot-github-contract'
+import { ghSignedOut } from '#shared/connector-bot-github-contract'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 
@@ -36,7 +37,7 @@ export function isConnectorCardOffer(offer: ConnectorOffer): offer is ConnectorC
 }
 
 /** As the desktop's card: Slack and Linear cards are always unscoped; GitHub org names are read on the computer. */
-export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
+function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
   // The phone can't see the computer's Google sign-in, so the owner's toggle is all it reads.
   if (offer.source === 'google') {
     return bot?.google === true
@@ -131,7 +132,7 @@ export function MobileNativeChatConnectorOfferRow({
   const bot = useHostBotById(offer.botId)
   const answer = useMobileBotOfferAnswer(offer.botId, cardId, offer.source)
   const clipboard = useClipboardWriter()
-  const [copied, setCopied] = useState(false)
+  const [copyResult, setCopyResult] = useState<'copied' | 'failed' | null>(null)
   const name = CONNECTOR_OFFER_NAMES[offer.source]
   const connected = connectorOfferConnected(bot, offer)
   // The offer is in the bot's own chat, so the chat's host runs it. Google events don't go through Orca Cloud.
@@ -187,16 +188,29 @@ export function MobileNativeChatConnectorOfferRow({
         icon={icon}
         title={title}
         text={t('bots.connectorOffer.ghRunLogin', 'Run gh auth login there.')}
+        problem={
+          copyResult === 'failed'
+            ? {
+                tone: 'red',
+                text: t('bots.settings.copyFailed', 'Couldn’t copy'),
+                keepText: true
+              }
+            : null
+        }
         later={{ label: title, icon: mark }}
         actions={[
           {
-            label: copied
-              ? t('chat.botCards.webhook.copied', 'Copied')
-              : t('bots.connectorOffer.copyCommand', 'Copy command'),
+            label:
+              copyResult === 'copied'
+                ? t('chat.botCards.webhook.copied', 'Copied')
+                : t('bots.connectorOffer.copyCommand', 'Copy command'),
             onPress: () =>
               void clipboard.writeText(GH_AUTH_LOGIN).then(
-                () => setCopied(true),
-                () => {}
+                () => setCopyResult('copied'),
+                () => {
+                  triggerError()
+                  setCopyResult('failed')
+                }
               )
           },
           addsAccess &&

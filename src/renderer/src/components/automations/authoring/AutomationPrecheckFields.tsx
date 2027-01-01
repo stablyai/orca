@@ -33,7 +33,7 @@ export function AutomationPrecheckFields({
         <span className="flex items-center justify-between gap-2">
           <span className={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}>{precheckLabel}</span>
           <span className="flex shrink-0 items-center gap-2">
-            <span className={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}>
+            <span>
               {t('auto.components.automations.AutomationPrecheckFields.bb2dfb3629', 'Timeout')}
             </span>
             <Select

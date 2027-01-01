@@ -1,4 +1,4 @@
-import { use, useContext, useMemo } from 'react'
+import { use, useContext, useMemo, useState } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { nativeChatToolRunDisclosureKey } from '../../messages/disclosure/native-chat-disclosure-keys'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
@@ -33,10 +33,12 @@ import { NativeChatBackgroundTaskRun } from '../tasks/NativeChatBackgroundTaskRu
 import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
 import { useNativeChatCommandFind } from '../../viewport/find/use-native-chat-command-find'
 import { NativeChatToolRunIcon } from '../lines/NativeChatToolIcon'
+import { NativeChatLiveRunLine, useNativeChatLiveRunLine } from './NativeChatLiveRunLine'
 import { NativeChatToolRunCallCounts } from './NativeChatToolRunCallCounts'
 import { NativeChatToolRunMemberList } from './NativeChatToolRunMemberList'
 import { NativeChatBrowserRunPageButton } from './NativeChatBrowserPageButton'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
+import { NativeChatMcpAppToggles } from '../../mcp-apps/NativeChatMcpAppToggles'
 import { NativeChatMcpApps } from '../../mcp-apps/NativeChatMcpApps'
 import { nativeChatToolRunViewedImages } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -129,6 +131,7 @@ export function NativeChatToolRun({
     () => nativeChatToolRunHeader(blocks, { activeTurnIsWorking, trailing }),
     [activeTurnIsWorking, blocks, trailing]
   )
+  const step = header.live ? use(NativeChatLiveStepContext) : undefined
   const {
     asks,
     work: headerBlocks,
@@ -144,13 +147,16 @@ export function NativeChatToolRun({
   // A lone command names itself instead of its count, running or finished.
   const loneCommand = useMemo(() => nativeChatLoneRunCommand(headerBlocks), [headerBlocks])
   // One reading of the live turn finds its running call; a run without that call has none.
-  const liveCall = live ? use(NativeChatLiveStepContext).call : undefined
+  const liveCall = step?.call
   const runningCall = liveCall && headerBlocks.includes(liveCall) ? liveCall : undefined
   const running = runningCall !== undefined
+  const [clickedCall, setClickedCall] = useState<NativeChatToolCallBlock>()
+  const liveLine = useNativeChatLiveRunLine(headerBlocks, { live, open, step })
+  const named = liveLine?.named
   const { ownWords, callLabel, callCommand, clock } = recomputeOn([t], () =>
     nativeChatRunCallWords(header, loneCommand, runningCall, t)
   )
-  const rowWords = ownWords ?? callLabel
+  const rowWords = named ? named.label : (ownWords ?? callLabel)
   // An opened read, search or list line leaves its command out, so Find still needs it in the header.
   const openLineHasCommand = useMemo(() => {
     if (!open || !loneCommand) {
@@ -159,7 +165,9 @@ export function NativeChatToolRun({
     const { fullCommand, commandDetail, target } = nativeChatToolLineLabel(loneCommand.call)
     return fullCommand !== null || commandDetail !== null || target === loneCommand.command
   }, [loneCommand, open])
-  const undrawnCommand = loneCommand?.command ?? (open ? null : callCommand)
+  const undrawnCommand = named
+    ? named.command
+    : (loneCommand?.command ?? (open ? null : callCommand))
   const found = useNativeChatCommandFind(rowWords, openLineHasCommand ? rowWords : undrawnCommand)
   const viewedImages = useMemo(() => nativeChatToolRunViewedImages(headerBlocks), [headerBlocks])
   const hasAskCall = asks.length > 0
@@ -209,6 +217,7 @@ export function NativeChatToolRun({
               if (!open && !live) {
                 transcriptScroll?.readerLeavesEnd()
               }
+              setClickedCall(open ? undefined : liveLine?.call)
               setOpen(!open)
             }}
             className="group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -226,46 +235,60 @@ export function NativeChatToolRun({
                 />
               </span>
             ) : null}
-            {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
-            <span
-              dir={ownWords ? 'auto' : undefined}
-              className={cn(
-                'min-w-0 text-sm leading-relaxed transition-colors',
-                (ownWords ? found === null : live) ? 'truncate' : 'whitespace-normal break-words',
-                !ownWords && !live && 'line-clamp-2',
-                // Leaves the call, failure count and clock their room; the count gives way first.
-                live && callLabel !== null && 'max-w-[max(3rem,100%-10rem)] shrink-0',
-                running
-                  ? 'relative text-muted-foreground'
-                  : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
-              )}
-            >
-              {headerWords}
-              {running ? <NativeChatLiveSweep words={headerWords} /> : null}
-            </span>
-            <NativeChatToolRunCallCounts
-              failed={failedCallCount}
-              interrupted={interruptedCallCount}
-            />
-            {/* Mark only stated success after settlement; idle gaps between live calls are not completion. */}
-            {!live && runSucceeded ? (
-              <span className="flex h-[1lh] shrink-0 items-center self-start">
-                <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
-              </span>
-            ) : null}
-            {callLabel ? (
-              <span
-                className={cn(
-                  'min-w-0 font-sans text-sm text-chat-foreground-faint',
-                  found === null ? 'truncate' : 'break-words'
-                )}
-              >
-                {found ?? callLabel}
-              </span>
-            ) : null}
-            {clock ? <NativeChatLiveClock /> : null}
+            {liveLine ? (
+              <NativeChatLiveRunLine
+                line={liveLine}
+                found={found}
+                failed={failedCallCount}
+                interrupted={interruptedCallCount}
+              />
+            ) : (
+              <>
+                {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
+                <span
+                  dir={ownWords ? 'auto' : undefined}
+                  className={cn(
+                    'min-w-0 text-sm leading-relaxed transition-colors',
+                    (ownWords ? found === null : live)
+                      ? 'truncate'
+                      : 'whitespace-normal break-words',
+                    !ownWords && !live && 'line-clamp-2',
+                    // Leaves the call, failure count and clock their room; the count gives way first.
+                    live && callLabel !== null && 'max-w-[max(3rem,100%-10rem)] shrink-0',
+                    running
+                      ? 'relative text-muted-foreground'
+                      : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
+                  )}
+                >
+                  {headerWords}
+                  {running ? <NativeChatLiveSweep words={headerWords} /> : null}
+                </span>
+                <NativeChatToolRunCallCounts
+                  failed={failedCallCount}
+                  interrupted={interruptedCallCount}
+                />
+                {/* Mark only stated success after settlement; idle gaps between live calls are not completion. */}
+                {!live && runSucceeded ? (
+                  <span className="flex h-[1lh] shrink-0 items-center self-start">
+                    <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
+                  </span>
+                ) : null}
+                {callLabel ? (
+                  <span
+                    className={cn(
+                      'min-w-0 font-sans text-sm text-chat-foreground-faint',
+                      found === null ? 'truncate' : 'break-words'
+                    )}
+                  >
+                    {found ?? callLabel}
+                  </span>
+                ) : null}
+                {clock ? <NativeChatLiveClock /> : null}
+              </>
+            )}
           </button>
           <NativeChatBrowserRunPageButton calls={headerBlocks.filter(isToolCallBlock)} />
+          <NativeChatMcpAppToggles blocks={headerBlocks} />
         </div>
       )}
       {/* A read's result is the image the agent saw, so it shows without opening the run. */}
@@ -279,7 +302,7 @@ export function NativeChatToolRun({
         <NativeChatToolRunMemberList
           blocks={blocks}
           headerBlocks={headerBlocks}
-          openedCommand={loneCommand?.call}
+          openedCommand={clickedCall ?? loneCommand?.call}
           asides={asides}
           previousTodoWrite={previousTodoWrite}
           previousUpdatePlan={previousUpdatePlan}

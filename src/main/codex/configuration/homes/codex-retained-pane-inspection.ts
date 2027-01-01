@@ -3,7 +3,7 @@ import {
   warmCodexPaneAccounts
 } from './codex-pane-account-registry'
 
-export type RecordedRetainedCodexPaneState = {
+type RecordedRetainedCodexPaneState = {
   hasRetainedManagedHostPane: boolean
   hasAnyRetainedCodexPane: boolean
   unreadable: boolean

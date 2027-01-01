@@ -3,6 +3,7 @@
 
 /** The services offered for a sign-in of their own (part of the cloud contract's list of this name). */
 export const CONNECTOR_CONNECT_SOURCES = ['linear', 'github', 'slack', 'discord'] as const
+export type ConnectorSignInSource = (typeof CONNECTOR_CONNECT_SOURCES)[number]
 /** Every service a browser trip can come back from: Teams only from a bot's setup (`bots.teams.setUp`). */
 export const CONNECTOR_TRIP_SOURCES = [...CONNECTOR_CONNECT_SOURCES, 'teams'] as const
 export type ConnectorConnectSource = (typeof CONNECTOR_TRIP_SOURCES)[number]

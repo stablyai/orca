@@ -105,6 +105,7 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   hostClock?: StructuredAgentHostClock
   /** Retain received roster entries by agent ID beyond the item window; absent until a page arrives. */
   subagentRoster?: StructuredAgentSubagentRoster
+  askers?: AgentSessionHistoryPage['askers']
   /** Whole-journal turn state; older hosts omit it and require loaded-item fallback. */
   latestTurn?: AgentSessionLatestTurn | null
   /** Host-actionable prompts; older hosts treat every pending item as waiting. */
@@ -113,6 +114,8 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   working?: boolean
   /** Bump when a live turn revision falls outside the window so whole-journal turn readers refresh. */
   unloadedTurnRevisions?: number
+  /** Bumped when loaded transcript rows are replaced or trimmed, never on reconnects or older pages. */
+  transcriptGeneration?: number
 }
 
 export type StructuredAgentSessionAction =
@@ -152,7 +155,12 @@ export function reduceStructuredAgentSession(
   receivedAt: number = Date.now()
 ): StructuredAgentSessionState {
   if (action.type === 'trim-history') {
-    return withCurrentRequestsRetention(trimStructuredAgentSessionHistory(state, action.ownLimit))
+    const trimmed = trimStructuredAgentSessionHistory(state, action.ownLimit)
+    return withCurrentRequestsRetention(
+      trimmed.items !== state.items
+        ? { ...trimmed, transcriptGeneration: (state.transcriptGeneration ?? 0) + 1 }
+        : trimmed
+    )
   }
   if (
     action.type === 'requests-marker' ||
@@ -172,6 +180,7 @@ export function reduceStructuredAgentSession(
   if (action.type === 'history-page') {
     return withCurrentRequestsRetention({
       ...replacePage(action.page, action.page.fence ?? null, state.backgroundTasks, state.activity),
+      transcriptGeneration: (state.transcriptGeneration ?? 0) + 1,
       ...currentRequestsState(state),
       promptSuggestion: state.promptSuggestion,
       liveContextUsage: state.liveContextUsage,
@@ -219,6 +228,7 @@ export function reduceStructuredAgentSession(
         admitAgentSessionBackgroundTaskState(event.backgroundTasks),
         event.activity
       ),
+      transcriptGeneration: (state.transcriptGeneration ?? 0) + 1,
       ...requests,
       status: 'ready',
       commands: event.commands,

@@ -5,12 +5,12 @@ import {
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
-import { preservedBranchCleanupScopeKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
 
 export type PreservedBranchRequest = {
   target: RuntimeClientTarget

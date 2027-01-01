@@ -1,6 +1,7 @@
 // One chat in the Chats tab: one folded row; its chevron shows the workers it started, capped and stepped.
 import { Fragment } from 'react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
+import { withLocalClock } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
@@ -31,7 +32,14 @@ import { BotChatStatusSlot, useBotChatLabel } from '../chats/BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
+import { BotChatShareMark } from './BotChatShareMark'
 import { openWorkspaceChatRow } from '../chats/bot-session-open'
+
+function replyStatus(t: ReturnType<typeof useTranslate>, chat: BotChatTreeChat): string {
+  return chat.waitsOnBackground
+    ? t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+    : t('bots.chats.replying', 'Replying…')
+}
 
 /** A chat's second line in the picker, or just its preview when live state is shown elsewhere. */
 export function BotChatLine({
@@ -49,16 +57,23 @@ export function BotChatLine({
   hidePerson?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const stop = useBotUsageLimitStopIndex().bySession.get(chat.chatId)
   if (liveAtEnd) {
     return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
   }
   if (chat.live === 'replying') {
-    return <>{t('bots.chats.replying', 'Replying…')}</>
+    return <>{replyStatus(t, chat)}</>
   }
   const place = botChatPlace(chat)
   if (stop && chat.live === 'idle') {
-    return <>{[place, usageLimitStopText(t, stop)].filter(Boolean).join(' · ')}</>
+    return (
+      <>
+        {[place, usageLimitStopText(t, stop, withLocalClock(intlLocale))]
+          .filter(Boolean)
+          .join(' · ')}
+      </>
+    )
   }
   if (chat.live === 'needs-you') {
     return (
@@ -221,11 +236,13 @@ export function BotChatTreeGroup({
   const stop = stopIndex.bySession.get(chat.chatId)
   const status =
     chat.live === 'replying' ? (
-      t('bots.chats.replying', 'Replying…')
+      replyStatus(t, chat)
     ) : chat.live === 'needs-you' ? (
       <span className="text-agent-question-text">{t('bots.chats.waiting', 'Waiting for you')}</span>
     ) : stop ? (
-      <span className="text-status-warning-text">{usageLimitStopText(t, stop)}</span>
+      <span className="text-status-warning-text">
+        {usageLimitStopText(t, stop, withLocalClock(intlLocale))}
+      </span>
     ) : null
   const foldable = unfolded !== null && chat.runningTotal + chat.finishedTotal > 0
   const open = foldable && unfolded === true
@@ -297,6 +314,7 @@ export function BotChatTreeGroup({
               >
                 {title}
               </span>
+              <BotChatShareMark bot={bot} chat={chat} />
               {chat.unseen ? (
                 <span className="shrink-0 rounded border border-input px-1 text-[10px] leading-[14px] font-semibold text-foreground">
                   {t('bots.chats.newTag', 'New')}

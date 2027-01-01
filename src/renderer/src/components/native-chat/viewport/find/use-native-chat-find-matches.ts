@@ -12,6 +12,7 @@ import {
 import {
   createDomTextSearchHighlights,
   findDomTextSearchRanges,
+  releaseDomTextSearchRanges,
   type DomTextSearchInstance
 } from '@/lib/text-search/dom-text-search-highlights'
 import {
@@ -138,6 +139,7 @@ export function useNativeChatFindMatches({
   const [matchCount, setMatchCount] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
   const matchesRef = useRef<readonly Range[]>([])
+  const allMatchesRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
   const anchorRef = useRef<MatchAnchor | null>(null)
   const searchedQueryRef = useRef(
@@ -167,17 +169,20 @@ export function useNativeChatFindMatches({
     const root = rootRef.current
     const column = root?.querySelector<HTMLElement>(TRANSCRIPT_COLUMN_SELECTOR)
     const scroller = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR) ?? null
-    const scope = visibleTextScope([...matchesRef.current], foldSearchVariants)
+    const unused = [...allMatchesRef.current]
+    const scope = visibleTextScope(unused, foldSearchVariants)
     const found = column ? findDomTextSearchRanges(column, query, scope) : []
     const geometry = scroller ? nativeChatFindGeometry(scroller) : null
     const matches = geometry ? found.filter((match) => !geometry.clippedAway(match)) : found
     const newQuery = searchedQueryRef.current !== query
     searchedQueryRef.current = query
+    allMatchesRef.current = found
     matchesRef.current = matches
     matchNodesRef.current = new Set(
       matches.flatMap((match) => [match.startContainer, match.endContainer])
     )
     chatFindHighlights.setMatches(instance, matches)
+    releaseDomTextSearchRanges(unused)
     setMatchCount(matches.length)
     const kept = keptRef.current
     resumingRef.current = resumingRef.current && !newQuery && kept?.query === query
@@ -222,7 +227,7 @@ export function useNativeChatFindMatches({
     }
     let frame: number | null = null
     let timer: ReturnType<typeof setTimeout> | null = null
-    const runSearch = (): void => {
+    const cancelPendingSearch = (): void => {
       if (frame !== null) {
         cancelAnimationFrame(frame)
         frame = null
@@ -231,6 +236,9 @@ export function useNativeChatFindMatches({
         clearTimeout(timer)
         timer = null
       }
+    }
+    const runSearch = (): void => {
+      cancelPendingSearch()
       search()
     }
     let column = root.querySelector(TRANSCRIPT_COLUMN_SELECTOR)
@@ -252,10 +260,23 @@ export function useNativeChatFindMatches({
             Array.from(record.removedNodes).some((node) => holdsMatch(node, matchNodesRef.current))
         )
       if (now) {
-        if (frame == null) {
+        const openedPrompt = changed.some(
+          ({ attributeName, target }) =>
+            attributeName === NATIVE_CHAT_FIND_FOLD_ATTRIBUTE &&
+            target instanceof Element &&
+            !target.hasAttribute(attributeName)
+        )
+        if (openedPrompt) {
+          // ResizeObserver measures the expanded row after frame callbacks. Center the match
+          // on the next frame so the list doesn't scroll again for the same growth.
+          cancelPendingSearch()
+          frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(runSearch)
+          })
+        } else if (frame == null) {
           frame = requestAnimationFrame(runSearch)
         }
-      } else if (timer == null) {
+      } else if (timer == null && frame == null) {
         timer = setTimeout(runSearch, TEXT_GROWTH_SEARCH_DELAY_MS)
       }
     })
@@ -283,16 +304,11 @@ export function useNativeChatFindMatches({
     return () => {
       observer.disconnect()
       root.removeEventListener('animationend', onAnimationEnd)
-      if (frame !== null) {
-        cancelAnimationFrame(frame)
-      }
-      if (timer !== null) {
-        clearTimeout(timer)
-      }
+      cancelPendingSearch()
     }
   }, [isVisible, query, rootRef, search])
 
-  useEffect(() => () => chatFindHighlights.clear(instance), [instance])
+  useEffect(() => () => chatFindHighlights.clear(instance, allMatchesRef.current), [instance])
 
   const step = useCallback(
     (direction: 1 | -1) => {

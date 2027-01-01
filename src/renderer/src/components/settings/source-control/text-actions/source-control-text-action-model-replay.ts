@@ -1,20 +1,20 @@
 import { useAppStore } from '@/store/index'
-import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import { getRepoCommitMessageModelDiscoveryHostKey } from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
+import { getRepoCommitMessageModelDiscoveryHostKey } from '#shared/source-control/ai/generation/commit-message-host-key'
 import {
   replaySourceControlAiModelEdits,
   type SourceControlAiModelEdits
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-action-model-edits'
+} from '#shared/source-control/ai/settings/source-control-ai-action-model-edits'
 import {
   SOURCE_CONTROL_TEXT_ACTION_IDS,
   type SourceControlActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type {
   AiTextOperation,
   RepoSourceControlAiOverrides,
   SourceControlAiModelChoice,
   SourceControlAiSettings
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 
 /** The hosts a global text pick covers: every registered repository's, read when called. */
 export function registeredRepoTextModelHostKeys(): string[] {
@@ -44,11 +44,11 @@ export function replayGlobalTextModelEdits(
   })
 }
 
-/** Replay a repository card's menu edits inside its queued write, against the repository's host
- *  now; without edits the saved model stays. */
+/** Replay a repository card's menu edits inside its queued write, against that row's host;
+ *  without edits the saved model stays. */
 export function withRepoTextModelEdits(
   base: RepoSourceControlAiOverrides,
-  repoId: string,
+  repo: RepoHostTarget,
   actionId: SourceControlActionId,
   edits: SourceControlAiModelEdits | undefined
 ): RepoSourceControlAiOverrides {
@@ -56,15 +56,13 @@ export function withRepoTextModelEdits(
   if (!textAction || !edits?.length) {
     return base
   }
-  const state = useAppStore.getState()
-  const repo = getIndexedReposById(state.repos, repoId)[0]
   const modelChoice = replaySourceControlAiModelEdits({
-    target: { type: 'repo', repoId },
-    settings: state.settings ?? {},
+    target: { type: 'repo', repoId: repo.id },
+    settings: useAppStore.getState().settings ?? {},
     repo: { sourceControlAi: base },
     actionId: textAction,
     edits,
-    hostKeys: repo ? [getRepoCommitMessageModelDiscoveryHostKey(repo)] : []
+    hostKeys: [getRepoCommitMessageModelDiscoveryHostKey(repo)]
   })
   return {
     ...base,

@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { pastedReturnAddress } from '#shared/pasted-return-address'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotToolServer } from '#shared/bot-tools'
 import { codexThread, codexToolProblems, isTakenByCodexStdio } from './bot-tools-codex'
@@ -30,7 +31,7 @@ const LoginStarted = lazyZodSchema(() => z.object({ authorizationUrl: z.string()
 const SIGN_IN_TIMEOUT_MS = 600_000
 const LINK_WAIT_MS = 30_000
 
-export type BotToolSignInStatus = 'pending' | 'done' | 'failed' | 'none'
+type BotToolSignInStatus = 'pending' | 'done' | 'failed' | 'none'
 
 type SignIn = {
   /** Where it waits for the browser, so a pasted address goes only there. */
@@ -42,9 +43,30 @@ type SignIn = {
 const signIns = new Map<string, SignIn>()
 const signInKey = (botId: string, name: string) => `${botId}\0${name}`
 
+const BOT_TOOL_CALLBACK_FETCH_TIMEOUT_MS = 15_000
+const LOOPBACK_CALLBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+function isLoopbackCallbackUrl(url: URL): boolean {
+  return (
+    url.protocol === 'http:' &&
+    LOOPBACK_CALLBACK_HOSTS.has(url.hostname) &&
+    !url.username &&
+    !url.password
+  )
+}
+
 function callbackOf(authorizationUrl: string | null): string | null {
+  if (!authorizationUrl) {
+    return null
+  }
   try {
-    return authorizationUrl ? new URL(authorizationUrl).searchParams.get('redirect_uri') : null
+    // Reject server-planted duplicate redirect_uri parameters and non-loopback callbacks.
+    const uris = new URL(authorizationUrl).searchParams.getAll('redirect_uri')
+    if (uris.length !== 1) {
+      return null
+    }
+    const callbackUrl = new URL(uris[0]!)
+    return isLoopbackCallbackUrl(callbackUrl) ? callbackUrl.href : null
   } catch {
     // A page with no callback of its own can't be finished by pasting.
     return null
@@ -124,20 +146,26 @@ export async function finishBotToolSignIn(
   const callback = signIn?.status === 'pending' ? signIn.callback : null
   let url: URL
   try {
-    url = new URL(address.trim())
+    url = new URL(callback ? pastedReturnAddress(address, callback) : address.trim())
   } catch {
     throw new BotFailureError('toolSignInAddressIncomplete')
   }
   const expected = callback ? new URL(callback) : null
   if (
     !expected ||
+    !isLoopbackCallbackUrl(expected) ||
+    !isLoopbackCallbackUrl(url) ||
     url.origin !== expected.origin ||
     url.pathname !== expected.pathname ||
     !url.searchParams.get('code')
   ) {
     throw new BotFailureError('toolSignInAddressWrong')
   }
-  const answer = await fetch(url, { redirect: 'manual' }).catch(() => null)
+  const answer = await fetch(url, {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(BOT_TOOL_CALLBACK_FETCH_TIMEOUT_MS)
+  }).catch(() => null)
+  await answer?.body?.cancel().catch(() => undefined)
   if (!answer || answer.status >= 400) {
     throw new BotFailureError('toolSignInEnded')
   }

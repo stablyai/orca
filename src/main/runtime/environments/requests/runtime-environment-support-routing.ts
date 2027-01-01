@@ -107,7 +107,8 @@ export function executeSupportRoutedCall(
             args.prepareRequest,
             args.prepareGuard,
             args.responseTimeoutMs,
-            args.idlePassive
+            args.idlePassive,
+            args.onDispatched
           ),
     unsupported: (route) =>
       args.expectedRuntimeId !== undefined

@@ -21,7 +21,7 @@ function getLinearPriorityBarCount(priority: number): number {
   return 0
 }
 
-export function getLinearPriorityIconLabel(priority: number): string {
+function getLinearPriorityIconLabel(priority: number): string {
   return getLinearPriorityLabel(priority)
 }
 

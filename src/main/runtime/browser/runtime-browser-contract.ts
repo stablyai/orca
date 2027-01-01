@@ -30,6 +30,19 @@ import type { ClientHostedBrowserRowPublisher } from './client-pages/client-host
 import type { ServeBrowserTabs } from './headless/serve-browser-tabs'
 import type { RuntimeBrowserHostBindings } from './installation/runtime-browser-host-bindings'
 
+export type BrowserRowBridge = Pick<
+  AgentBrowserBridge,
+  | 'tabList'
+  | 'tabWorktreeIds'
+  | 'getRegisteredTabs'
+  | 'isListedServerPopupPage'
+  | 'hasListedServerPopupPages'
+  | 'closePopupPage'
+  | 'getPageNavigationState'
+  | 'getRemoteTabFaviconUrl'
+  | 'getPageRowFields'
+>
+
 /** Browser pages, their rows, and the hosts that run them. */
 export type RuntimeBrowser = {
   readonly heldPageStarts: HeldPageStarts
@@ -42,7 +55,7 @@ export type RuntimeBrowser = {
   readonly clientBrowserPageSaves: ClientHostedBrowserPageSaves
   readonly headlessBrowserTabRows: HeadlessBrowserTabRows
   readonly headlessBrowserTabs: HeadlessBrowserTabReconciliation
-  readonly agentBrowserBridge: AgentBrowserBridge | null
+  readonly agentBrowserBridge: BrowserRowBridge | null
   readonly offscreenBrowserBackend: BrowserBackend | null
   readonly readBrowserTabLiveRow: (
     browserTabId: string,

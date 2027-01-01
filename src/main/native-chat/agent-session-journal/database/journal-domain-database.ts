@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { ensurePRWatchTables } from '../../../github/pr-watch/pr-watch-tables'
 import {
   existsSync,
@@ -8,6 +9,7 @@ import {
   readdirSync,
   readlinkSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync
 } from 'node:fs'
@@ -37,6 +39,10 @@ import {
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
 import { JournalSqlWriteVolumeDatabase } from './journal-sql-write-volume-database'
+
+const INITIALIZER_DIRECTORY = /^\.journal-domain-import-([1-9][0-9]*)-[A-Za-z0-9]{6}$/
+const STAGED_DATABASE_PREFIX = '.journal-domain-staged-'
+const STAGED_DATABASE = /^\.journal-domain-staged-([1-9][0-9]*)-[0-9a-f-]{36}\.db$/
 
 /** Run once on the writer worker, before opening its steady-state writable connection. */
 export async function initializeJournalDomainDatabase(stateDirectory: string): Promise<string> {
@@ -71,13 +77,24 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     } finally {
       db.close()
     }
+    // Staged beside the destination, not in the temporary folder: a link's backing file must outlive that folder.
+    const staged = join(
+      stateDirectory,
+      `${STAGED_DATABASE_PREFIX}${process.pid}-${randomUUID()}.db`
+    )
     try {
-      // Publish complete metadata without replacing another initializer's result.
-      linkSync(filename, destination)
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
-        throw error
+      renameSync(filename, staged)
+      try {
+        // Publish complete metadata without replacing another initializer's result.
+        linkSync(staged, destination)
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+          throw error
+        }
       }
+    } finally {
+      // Removes only this name; the database itself lives on under the destination.
+      rmSync(staged, { force: true })
     }
     return destination
   } finally {
@@ -158,8 +175,9 @@ function absorbOlderOrcaWrites(stateDirectory: string, destination: string): voi
 /** Only recognized dead-PID initializers are ours to discard; live and unknown owners stay. */
 function removeAbandonedInitializers(directory: string): void {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const match = /^\.journal-domain-import-([1-9][0-9]*)-[A-Za-z0-9]{6}$/.exec(entry.name)
-    if (!entry.isDirectory() || !match) {
+    // A staged database that survived its process is one more name for a live file: unlink that name only.
+    const match = (entry.isDirectory() ? INITIALIZER_DIRECTORY : STAGED_DATABASE).exec(entry.name)
+    if (!match) {
       continue
     }
     const pid = Number(match[1])

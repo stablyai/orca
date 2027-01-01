@@ -23,7 +23,7 @@ export function forgetPairedServerAsksOf(runtime: OrcaRuntimeService, botId: str
 }
 
 function forgetAsksOf(runtime: OrcaRuntimeService, botId: string): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const state of ['card', 'admit'] as const) {
     for (const row of listPairedServerAsks(db, { state }).filter((ask) => ask.bot_id === botId)) {
       declineHeldPairedServerAsk(runtime, row)
@@ -36,7 +36,7 @@ function forgetAsksOf(runtime: OrcaRuntimeService, botId: string): void {
 /** Asks an agent here took and hasn't answered: each asker hears the pairing is gone, by the
  *  conversation it asked on; an unread one is taken, so it isn't worked on for nobody. */
 function tellUnansweredAskers(runtime: OrcaRuntimeService, environmentId: string): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const unanswered = db.db
     .prepare(
       `SELECT r.message_id FROM bot_requests r
@@ -58,7 +58,7 @@ function tellUnansweredAskers(runtime: OrcaRuntimeService, environmentId: string
 
 /** Held asks get an unpair notice and askers of admitted asks are told. */
 function settleHeldAsks(runtime: OrcaRuntimeService, environmentId: string): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const state of ['card', 'admit'] as const) {
     for (const row of listPairedServerAsks(db, { state, environmentId })) {
       declineHeldPairedServerAsk(runtime, row, { kind: 'unpaired' })
@@ -84,7 +84,7 @@ export async function settlePairedServerAsksOnRemoval(
   runtime: OrcaRuntimeService,
   environmentId: string
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   settleHeldAsks(runtime, environmentId)
   // With no loop running now, what is owed still goes back while the pairing can reach the server.
   const asks =
@@ -99,7 +99,7 @@ export async function settlePairedServerAsksOnRemoval(
 
 /** The removed pairing's rows go, never to another pairing. */
 function retirePairedServerRoute(runtime: OrcaRuntimeService, environmentId: string): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   forgetServerRoute(db, environmentId)
   notifyPairedServerCardsChanged(runtime)
   // Replies to a server this computer no longer reaches can never go out.

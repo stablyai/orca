@@ -141,7 +141,7 @@ export class WorkerTerminalStore extends OrchestrationStore {
         WHERE process_incarnation = +? ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL}`
       )
       .get(processIncarnation)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list is checked against WorkerTerminalResourceRow, and projected-row-getters.test.ts verifies the returned row.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
     return row as WorkerTerminalResourceRow | undefined
   }
 
@@ -265,15 +265,30 @@ export class WorkerTerminalStore extends OrchestrationStore {
   /** A detached pane keeps its process, so the resources it owns follow its new pane key. */
   rekeyWorkerTerminalResourcePaneKey(params: { fromPaneKey: string; toPaneKey: string }): number {
     return this.notifyCrewAfter('rekeyWorkerTerminalResourcePaneKey', params, () =>
-      Number(
-        this.db
-          .prepare(
-            `UPDATE worker_terminal_resources
-            SET pane_key = ?, updated_at = datetime('now')
-          WHERE pane_key = ? AND release_state != 'released'`
-          )
-          .run(params.toPaneKey, params.fromPaneKey).changes
-      )
+      this.refilePaneResources(params.fromPaneKey, params.toPaneKey, null)
+    )
+  }
+
+  /** The pane moved to another workspace; where the worker was created stays on its dispatch. */
+  refileWorkerTerminalResources(params: { paneKey: string; worktreeId: string }): number {
+    return this.notifyCrewAfter('refileWorkerTerminalResources', params, () =>
+      this.refilePaneResources(params.paneKey, params.paneKey, params.worktreeId)
+    )
+  }
+
+  private refilePaneResources(
+    fromPaneKey: string,
+    toPaneKey: string,
+    worktreeId: string | null
+  ): number {
+    return Number(
+      this.db
+        .prepare(
+          `UPDATE worker_terminal_resources
+          SET pane_key = ?, worktree_id = COALESCE(?, worktree_id), updated_at = datetime('now')
+        WHERE pane_key = ? AND release_state != 'released'`
+        )
+        .run(toPaneKey, worktreeId, fromPaneKey).changes
     )
   }
 }

@@ -58,6 +58,13 @@ const setting = (name: string, check: ValueCheck, fileWords?: FileWords): Portab
   words: fileWords
 })
 
+import { DECLARED_SETTINGS_FILE_NAMES } from '../declared-settings'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same keys, each with its name and check.
+const DECLARED = Object.fromEntries(
+  Object.entries(DECLARED_SETTINGS_FILE_NAMES).map(([key, name]) => [key, setting(name, bool)])
+) as Record<keyof typeof DECLARED_SETTINGS_FILE_NAMES, PortableSetting>
+
 /**
  * The settings that live in settings.json. Everything else stays in the profile database.
  *
@@ -174,10 +181,7 @@ const PORTABLE_SETTINGS = {
   ),
   markdownReviewToolsEnabled: setting('markdown.reviewNotes', bool),
   diffDefaultView: setting('diff.defaultView', oneOf('diffDefaultView')('inline', 'side-by-side')),
-  diffWordWrap: setting('diff.wordWrap', bool),
-  diffShowWhitespace: setting('diff.showWhitespace', bool),
-  diffCollapseUnchangedRegions: setting('diff.collapseUnchangedLines', bool),
-  combinedDiffFileTreeVisibleByDefault: setting('diff.showFileTree', bool),
+  ...DECLARED,
 
   // Files, source control and tasks
   showGitIgnoredFiles: setting('files.showGitIgnored', bool),
@@ -226,6 +230,7 @@ const PORTABLE_SETTINGS = {
   openLinksInAppInBackground: setting('links.openInBackground', bool),
   openLinksInAppModifierInverts: setting('links.invertWithShift', bool),
   skipDeleteWorktreeConfirm: setting('confirm.deleteWorkspace', bool, INVERTED),
+  skipDeleteThreadConfirm: setting('confirm.deleteThread', bool, INVERTED),
   skipCloseTerminalWithRunningProcessConfirm: setting('confirm.closeRunningWork', bool, INVERTED),
   skipDeleteAutomationConfirm: setting('confirm.deleteAutomation', bool, INVERTED),
   skipDeleteArtifactConfirm: setting('confirm.deleteArtifact', bool, INVERTED),
@@ -243,6 +248,7 @@ const PORTABLE_SETTINGS = {
   nativeChatScrollToLatestOnSend: setting('chat.scrollToLatestOnSend', bool),
   nativeChatTurnDiffSummary: setting('chat.showChangedFiles', bool),
   nativeChatCiResultLines: setting('chat.showCiResults', bool),
+  nativeChatMcpApps: setting('chat.showToolApps', bool),
   nativeChatInlineVisuals: setting('chat.inlineVisuals', bool),
   nativeChatLinkPreviews: setting('links.previews', bool),
   nativeChatLinkBareGitHubReferences: setting('chat.linkIssueNumbers', bool),

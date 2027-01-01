@@ -31,7 +31,7 @@ export function createRuntimeDiffOpener(host: DiffOpenHost): RuntimeFileCommandH
       throw new Error('chat_scratch_not_openable')
     }
     const notifier = windowOwns(worktreeId) ? host.getNotifier() : null
-    if (notifier?.openDiff) {
+    if (notifier) {
       notifier.openDiff(
         worktreeId,
         filePath,

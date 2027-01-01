@@ -1,8 +1,8 @@
 import { forgetPendingBrowserMute } from '../audio/browser-audio-actions'
-import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import { discardKagiPrivateInitialNavigation } from '@/lib/browser/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
-import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { pickNeighbor } from '../../tabs/tab-selection-history'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
@@ -263,7 +263,7 @@ export function createBrowserCloseActions(
           tabId,
           isCleanup ? 'cleanup' : 'user',
           (drawn) => closeHere(drawn),
-          // As today's tab-bar close: a cleanup keeps the selection and counts no interaction.
+          // A cleanup keeps the selection and counts no interaction.
           isCleanup || options?.preserveWorktreeSelection || !owningWorktreeId
             ? undefined
             : () => landOnEmptiedWorktree(set, get, owningWorktreeId)

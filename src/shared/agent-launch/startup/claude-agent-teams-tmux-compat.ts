@@ -7,12 +7,12 @@ export type ClaudeAgentTeamsMode = 'off' | 'in-process' | 'native-panes-shim'
 /** Where Orca's agent-teams launch points its synthetic TMUX; no tmux server listens there. */
 export const CLAUDE_AGENT_TEAMS_TMUX_DIR = '/tmp/orca-claude-agent-teams/'
 
-export type ParsedTmuxCommand = {
+type ParsedTmuxCommand = {
   command: string
   args: string[]
 }
 
-export type ParsedTmuxArgs = {
+type ParsedTmuxArgs = {
   flags: Set<string>
   values: Map<string, string[]>
   positional: string[]

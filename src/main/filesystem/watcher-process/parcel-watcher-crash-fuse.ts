@@ -1,9 +1,9 @@
 const CRASH_WINDOW_MS = 2 * 60_000
 const MAX_CRASHES_PER_WINDOW = 3
 export const CRASH_FUSE_COOLDOWN_INITIAL_MS = 5 * 60_000
-export const CRASH_FUSE_COOLDOWN_MAX_MS = 60 * 60_000
+const CRASH_FUSE_COOLDOWN_MAX_MS = 60 * 60_000
 // A trial child whose canary confirms delivery this long resets the escalation.
-export const CRASH_FUSE_TRIAL_STABLE_MS = 10 * 60_000
+const CRASH_FUSE_TRIAL_STABLE_MS = 10 * 60_000
 
 export function crashFuseCooldownMs(priorTrips: number): number {
   return Math.min(CRASH_FUSE_COOLDOWN_INITIAL_MS * 2 ** priorTrips, CRASH_FUSE_COOLDOWN_MAX_MS)

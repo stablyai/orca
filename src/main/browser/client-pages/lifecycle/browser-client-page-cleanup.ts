@@ -1,6 +1,6 @@
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
-import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import type { BrowserClientPageRendererIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
 import type { BrowserRouteSessionHandle } from '../../routing/sessions/browser-route-session-state'
 import type { BrowserRouteWebContentsRegistry } from '../../routing/guest-authority/browser-route-webcontents-registry'
@@ -174,7 +174,7 @@ function joinCleanupAttempt(run: () => Promise<void>): () => Promise<void> {
 }
 
 type CleanupStep = (() => Promise<void>) & { succeeded(): boolean }
-export type BrowserClientPageCleanup = (() => Promise<void>) & { nativeNetworkRetired(): boolean }
+type BrowserClientPageCleanup = (() => Promise<void>) & { nativeNetworkRetired(): boolean }
 
 function cleanupStep(run: () => void | Promise<void>, retryable = true): CleanupStep {
   let succeeded = false

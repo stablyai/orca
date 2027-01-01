@@ -877,7 +877,7 @@ export class BufferLine implements IBufferLine {
         data.set(this._data);
         this._data = data;
       }
-      for (let i = this.length; i < cols; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, this.length, cols, fillCellData) : this.length; i < cols; ++i) {
         this.setCell(i, fillCellData);
       }
     } else if (this._compactChars !== null) {
@@ -1071,6 +1071,26 @@ export class BufferLine implements IBufferLine {
       }
     }
     return 0;
+  }
+
+  // Orca: dim prompt glyphs still determine the first style, but don't count as typed text.
+  public getUndimmedText(end: number): { text: string; firstVisibleColumn: number } {
+    let text = '';
+    let firstVisibleColumn = -1;
+    const limit = Math.min(end, this.length);
+    for (let x = 0; x < limit; x++) {
+      if (this.getWidth(x) === 0) {
+        continue;
+      }
+      const chars = this.getString(x) || ' ';
+      if (firstVisibleColumn === -1 && chars !== ' ' && chars.trim()) {
+        firstVisibleColumn = x;
+      }
+      if (!(this.getBg(x) & BgFlags.DIM)) {
+        text += chars;
+      }
+    }
+    return { text, firstVisibleColumn };
   }
 
   // Orca: each code unit of a serialization run must reproduce one cell with the first cell's style.

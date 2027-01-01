@@ -27,6 +27,7 @@ import {
   pendingStructuredSessionPrompts,
   type StructuredPromptItem
 } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { useNativeChatHostClockOffset } from '../../conversation/turns/native-chat-host-clock-context'
 import { useStructuredAgentSessionTransportState } from './use-structured-agent-session-transport-state'
 import {
   stopStructuredAgentSessionBackgroundTask,
@@ -41,10 +42,17 @@ import { useStructuredAgentSessionQueuedMessages } from '../../queue/use-structu
 import { structuredConversationCommandRunner } from './writes/structured-conversation-command-send'
 import { useSharedBotHeldMessages } from './delivery/shared-bot-held-messages'
 import { hostStatesTurnScopes } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
-export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) {
+export function useStructuredAgentSession(
+  args: StructuredAgentSessionViewArgs &
+    Pick<
+      Parameters<typeof useStructuredAgentSessionOptions>[0],
+      'onProviderObserved' | 'providerSwitchFence'
+    >
+) {
   const {
     agent,
     hostStopping = false,
@@ -67,6 +75,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     loadOlder,
     retainHistory,
     trimHistory,
+    keepPageFrom,
     mutate,
     write,
     admit,
@@ -87,6 +96,9 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const commandPending = useNativeChatViewGuardRef('command-pending', false)
   const legacyLaunchStop = useStructuredLegacyLaunchStop(sessionId)
   const transportState = useStructuredAgentSessionTransportState(state, transportEnabled, agent)
+  const hostClockOffsetMs = useNativeChatHostClockOffset(
+    transportEnabled && target.kind === 'environment' ? state.hostClock : null
+  )
   const readOptions = args.readComposerOptions !== false
   const options = useStructuredAgentSessionOptions({
     agent,
@@ -98,6 +110,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     providerStarting,
     ...(args.providerRunning ? { providerRunning: true } : {}),
     ...(args.hostOptionStamp ? { hostOptionStamp: args.hostOptionStamp } : {}),
+    ...(args.onProviderObserved ? { onProviderObserved: args.onProviderObserved } : {}),
+    ...(args.providerSwitchFence !== undefined
+      ? { providerSwitchFence: args.providerSwitchFence }
+      : {}),
     fence: state.fence,
     turnId: transportState.turnId,
     hasTurn: transportState.latestTurn != null || transportState.submissions.length > 0,
@@ -171,8 +187,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     state,
     support: transportEnabled ? options.rewind : undefined,
     contextFloor,
-    // The host also refuses a rewind behind its queued cards, paused ones included.
-    blocked: conversationBusy || commandPending.current || queuedMessageIds.length > 0,
+    blocked:
+      conversationBusy ||
+      commandPending.current ||
+      queuedMessagesBlockRewind(transportState.queuedMessages),
     write,
     capturePresentation
   })
@@ -189,6 +207,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       hasOlder: transportEnabled && state.hasOlder,
       loadingOlder: transportEnabled && loadingOlder,
       olderHistoryGeneration,
+      transcriptGeneration: state.transcriptGeneration ?? 0,
       loadOlder
     }
   })
@@ -237,7 +256,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     readCurrent: transportEnabled && readCurrent,
     catchUpFailed,
     rewind,
-    conversationCommands: options.conversationCommands,
+    // Clear and compact are, like a rewind, for a Member's own chats.
+    conversationCommands: rewind.memberReason ? undefined : options.conversationCommands,
     accountUsage: options.accountUsage,
     compactInstructions: options.compactInstructions,
     ...structuredConversationCommandRunner({
@@ -257,6 +277,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     journalItems: transcript.transcriptItems,
     /** The live tail's rows, while an older window may show instead. */
     liveJournalItems: transportState.journalItems,
+    liveSubmissions: transportState.submissions,
     /** The host's latest `/clear`, which may sit past the loaded rows. */
     contextFloor,
     /** The options read's word on whether this chat's agent forks; absent until it answers. */
@@ -265,7 +286,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     latestTurn: transportState.latestTurn,
     /** The host's prompts still waiting on the person and its working answer. */
     hostWork: transportState.hostWork,
+    /** Client minus host clock, for background work that outlives its turn. */
+    hostClockOffsetMs,
     subagentRoster: transportState.subagentRoster,
+    askers: transportEnabled ? state.askers : undefined,
     messages,
     status: transportEnabled ? state.status : 'ready',
     /** Last send-return reason; failed reads use readRefusal, never raw read error text. */
@@ -278,6 +302,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     historyWindow: transcript.historyWindow,
     retainHistory,
     trimHistory,
+    keepPageFrom,
     prompts,
     awaitingPromptAuthority: transportState.awaitingPromptAuthority,
     pending: sends.pending,

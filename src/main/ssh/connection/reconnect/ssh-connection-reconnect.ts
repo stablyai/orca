@@ -1,10 +1,11 @@
-import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { RECONNECT_BACKOFF_MS } from '../ssh-connection-timing'
 import {
   isAuthError,
   isPassphraseError,
   isTransientReconnectError
 } from './ssh-reconnect-error-classification'
+import { describeSshConnectFailure } from '../ssh-connect-failure-next-step'
 import { isCancelledConnectAttemptError } from './ssh-connect-attempt-cancellation'
 import { SshReconnectLadder } from './ssh-reconnect-ladder'
 import { isSshUserDisconnected } from '../ssh-user-disconnect'
@@ -14,7 +15,7 @@ import { isSshHostHeldAsleep } from '../ssh-host-sleep-hold'
 const STALE_BACKGROUND_ATTEMPT_MS = 5_000
 
 /** What the reconnect ladder reads from its connection; getters so each read sees the live state. */
-export type SshConnectionReconnectHost = {
+type SshConnectionReconnectHost = {
   targetId: string
   label: string
   isDisposed: () => boolean
@@ -107,7 +108,14 @@ export class SshConnectionReconnector {
   }
 
   scheduleReconnect(): void {
-    if (!this.mayRedial() || this.reconnectTimer) {
+    if (!this.mayRedial()) {
+      // Left 'connected', the dead session would be reused by the wake that lifts the hold.
+      if (!this.host.isDisposed() && isSshHostHeldAsleep(this.host.targetId)) {
+        this.host.setState('disconnected')
+      }
+      return
+    }
+    if (this.reconnectTimer) {
       return
     }
     const decision = this.reconnectLadder.next(Date.now())
@@ -151,12 +159,12 @@ export class SshConnectionReconnector {
         return
       }
       if (isAuthError(error) || isPassphraseError(error)) {
-        this.host.setState('auth-failed', error.message)
+        this.host.setState('auth-failed', describeSshConnectFailure(error))
         return
       }
       // System-SSH timeouts are prose; code-only classification would strand FIDO2 hosts in error.
       if (!isTransientReconnectError(error)) {
-        this.host.setState('error', error.message)
+        this.host.setState('error', describeSshConnectFailure(error))
         return
       }
       this.reconnectLadder.markAttemptFailed()
