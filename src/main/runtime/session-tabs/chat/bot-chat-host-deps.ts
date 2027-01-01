@@ -49,10 +49,8 @@ export function botChatHostDeps(
       })
     },
     resolveGitHubEnv: async (record: AgentSessionRecord, env: Readonly<Record<string, string>>) => {
-      // A server's own gh stays what its bots work with.
       if (
         !takesAppSignIn(record.provider) ||
-        host.servesWithoutWindow() ||
         wired.readOnlySession(record.sessionId) ||
         !(await botGitHubOf(bots).mayChangeChats())
       ) {
@@ -63,7 +61,7 @@ export function botChatHostDeps(
       const bot =
         botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
         (worker?.working ? worker.bot : null)
-      return botGitHubOf(bots).launchEnv(record.sessionId, bot, env)
+      return botGitHubOf(bots).launchEnv(record.sessionId, bot, env, host.servesWithoutWindow())
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),

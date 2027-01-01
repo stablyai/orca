@@ -33063,7 +33063,10 @@
         "stoppedStatus": "Sign-in stopped working",
         "stoppedConnect": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again. <action>Connect again</action>",
         "stopped": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again.",
-        "connected": "Works as @{{name}}."
+        "connected": "Works as @{{name}}.",
+        "appTeam": "Works as orca-bots.",
+        "appConnect": "Works as orca-bots. <action>Connect an account</action>",
+        "none": "{{bot}} can’t work on GitHub on {{host}} yet."
       },
       "connectAccount": {
         "disconnectMenu": "Disconnect @{{login}}…",

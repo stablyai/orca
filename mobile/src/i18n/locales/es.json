@@ -10568,7 +10568,9 @@
         "app": "Trabaja como orca-bots. Ejecuta gh auth login en {{host}} para que trabaje como tú.",
         "appNoGh": "Trabaja como orca-bots. Necesita gh en {{host}} para abrir pull requests.",
         "connected": "Trabaja como @{{name}}.",
-        "stopped": "La sesión de @{{name}} dejó de funcionar. {{bot}} no trabaja en GitHub hasta que se vuelva a conectar."
+        "stopped": "La sesión de @{{name}} dejó de funcionar. {{bot}} no trabaja en GitHub hasta que se vuelva a conectar.",
+        "appTeam": "Trabaja como orca-bots.",
+        "none": "{{bot}} todavía no puede trabajar en GitHub en {{host}}."
       },
       "connectAccount": {
         "title": "Conectar una cuenta de GitHub",
