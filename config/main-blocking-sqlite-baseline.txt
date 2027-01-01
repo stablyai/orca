@@ -174,7 +174,7 @@
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-progress.ts
 34 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 4 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
-20 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
+28 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts # +8: listReservedRemoteStarts/countReservedRemoteStarts, the reserved remote starts worker-list lists beside remote_dispatches; two statements per Run scope, read on the same local DB path as the Dispatch rows
 12 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
 26 src/main/runtime/orchestration/db/remote-owned/remote-run-links.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-start-answer.ts

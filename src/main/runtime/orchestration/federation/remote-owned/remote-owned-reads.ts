@@ -1,11 +1,16 @@
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { AgentMailPart } from '../../mailbox/agent-mail-part'
-import { exposeUtcTimestamp } from '../../db/utc-timestamp'
+import { epoch, exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
   listRemoteDispatches,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
+import {
+  countReservedRemoteStarts,
+  listReservedRemoteStarts,
+  type RemoteReservedStartRow
+} from '../../db/remote-owned/remote-placement-hold'
 import { remoteDispatchProgress } from '../../db/remote-owned/remote-dispatch-progress'
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import type { PeerServerAnswerStatus } from '../peer-mail/peer-mail-relay'
@@ -167,6 +172,33 @@ async function remoteWorkerListRow(
   }
 }
 
+// A reserved start has no Dispatch here yet: the Task names it, and its state says whether the
+// server was asked. Once the server's Dispatch is recorded, the placement is accepted and only
+// the Dispatch row is listed.
+const RESERVED_SENT_STATE = 'sent, no answer yet'
+const RESERVED_NOT_SENT_STATE = 'not sent'
+
+async function reservedRemoteWorkerListRow(
+  placement: RemoteReservedStartRow,
+  name: (environmentId: string, recorded: string | null) => Promise<string>
+) {
+  return {
+    dispatchId: placement.task_id,
+    taskId: placement.task_id,
+    runId: placement.run_id,
+    workerState: placement.never_sent_at ? RESERVED_NOT_SENT_STATE : RESERVED_SENT_STATE,
+    dispatchStatus: 'pending',
+    agentTerminalHandle: null,
+    terminalState: null,
+    resource: null,
+    server: {
+      environmentId: placement.environment_id,
+      name: await name(placement.environment_id, placement.server_name),
+      asOf: exposeUtcTimestamp(placement.created_at) ?? placement.created_at
+    }
+  }
+}
+
 type WorkerListPage = {
   workers: readonly unknown[]
   page: { total: number }
@@ -175,10 +207,12 @@ type WorkerListPage = {
 
 /**
  * Workers paired servers run for the listed Runs join the first page after this Orca's own, newest
- * first, at most `maxRows` of them and as each server last reported them; no server is asked. So
- * the first page can hold up to twice its limit, and nothing is pushed past it. Every page's `total` counts
- * them. Later pages follow this Orca's own cursor, and a terminal-state filter leaves them out,
- * since only their server knows their terminals.
+ * first, at most `maxRows` of them and as each server last reported them; no server is asked. A
+ * start reserved for a paired server is listed from the moment it is reserved, before any answer,
+ * with its server and a state saying whether it was sent. So the first page can hold up to twice
+ * its limit, and nothing is pushed past it. Every page's `total` counts them. Later pages follow
+ * this Orca's own cursor, and a terminal-state filter leaves them out, since only their server
+ * knows their terminals.
  */
 export async function withRemoteWorkerRows<Page extends WorkerListPage>(
   runtime: ReadsRuntime,
@@ -190,7 +224,8 @@ export async function withRemoteWorkerRows<Page extends WorkerListPage>(
     return page
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
-  const total = countRemoteDispatches(db, params.run)
+  const total =
+    countRemoteDispatches(db, params.run) + countReservedRemoteStarts(db, params.run)
   if (total === 0) {
     return page
   }
@@ -207,10 +242,35 @@ export async function withRemoteWorkerRows<Page extends WorkerListPage>(
     }
     return known
   }
+  const limit = Math.max(0, maxRows)
+  const dispatches = listRemoteDispatches(db, { runId: params.run, limit })
+  const reserved = listReservedRemoteStarts(db, { runId: params.run, limit })
+  type Entry =
+    | { at: number; order: number; index: number; record: (typeof dispatches)[number] }
+    | { at: number; order: number; index: number; placement: RemoteReservedStartRow }
+  const entries: Entry[] = [
+    // A pending start reserved at the same moment as a Dispatch sorts first: it is the newer event.
+    ...reserved.map((placement, index) => ({
+      at: epoch(placement.created_at) ?? 0,
+      order: 0,
+      index,
+      placement
+    })),
+    ...dispatches.map((record, index) => ({
+      at: epoch(record.created_at) ?? 0,
+      order: 1,
+      index,
+      record
+    }))
+  ].sort((a, b) => b.at - a.at || a.order - b.order || a.index - b.index)
   const rows = await Promise.all(
-    listRemoteDispatches(db, { runId: params.run, limit: Math.max(0, maxRows) }).map(
-      async (record) => await remoteWorkerListRow(record, name)
-    )
+    entries
+      .slice(0, limit)
+      .map(async (entry) =>
+        'placement' in entry
+          ? await reservedRemoteWorkerListRow(entry.placement, name)
+          : await remoteWorkerListRow(entry.record, name)
+      )
   )
   const warnings =
     rows.length < total

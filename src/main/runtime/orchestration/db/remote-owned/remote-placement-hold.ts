@@ -172,6 +172,55 @@ export function getLiveRemotePlacement(
     .get(taskId) as RemotePlacementRow | undefined
 }
 
+/** A start reserved here on a server whose link is still open, with no Dispatch recorded here yet. */
+export type RemoteReservedStartRow = {
+  task_id: string
+  run_id: string
+  environment_id: string
+  created_at: string
+  never_sent_at: string | null
+  server_name: string | null
+}
+
+/** Newest first, in one Run or every Run. Only open links: under a closed link the server can never
+ *  answer, and the placement holds nothing. Two statements, not `? IS NULL OR`, so a named Run reads
+ *  through its index. */
+export function listReservedRemoteStarts(
+  db: OrchestrationDb,
+  scope: { runId?: string; limit: number }
+): RemoteReservedStartRow[] {
+  const select = `SELECT placement.task_id, placement.run_id, placement.environment_id,
+      placement.created_at, placement.never_sent_at, link.server_name
+    FROM remote_placements placement
+    JOIN remote_run_links link
+      ON link.conversation_id = placement.conversation_id AND link.state = 'open'
+    WHERE placement.state = 'reserved'`
+  const order = 'ORDER BY placement.created_at DESC, placement.rowid DESC LIMIT ?'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection names exactly RemoteReservedStartRow's columns.
+  return (
+    scope.runId === undefined
+      ? db.db.prepare(`${select} ${order}`).all(scope.limit)
+      : db.db.prepare(`${select} AND placement.run_id = ? ${order}`).all(scope.runId, scope.limit)
+  ) as RemoteReservedStartRow[]
+}
+
+export function countReservedRemoteStarts(
+  db: OrchestrationDb,
+  runId: string | undefined
+): number {
+  const from = `FROM remote_placements placement
+    JOIN remote_run_links link
+      ON link.conversation_id = placement.conversation_id AND link.state = 'open'
+    WHERE placement.state = 'reserved'`
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COUNT(*) returns one number.
+  const row = (
+    runId === undefined
+      ? db.db.prepare(`SELECT COUNT(*) AS count ${from}`).get()
+      : db.db.prepare(`SELECT COUNT(*) AS count ${from} AND placement.run_id = ?`).get(runId)
+  ) as { count: number }
+  return row.count
+}
+
 /** A start claimed the Task here: no attempt on a server speaks for it any more. */
 export function retireRemotePlacement(db: OrchestrationDb, taskId: string): void {
   db.db.prepare('DELETE FROM remote_placements WHERE task_id = ?').run(taskId)
