@@ -37,17 +37,25 @@ export type BotGitHubSignInDeps = {
   now?: () => number
 }
 
+/** Whether the computer's gh decides if the bot works as the app. */
+export function mayWorkAsApp(
+  deps: Pick<BotGitHubSignInDeps, 'cloudFeatures' | 'onTeam'>,
+  botId: string
+): boolean {
+  return (
+    // Windows needs a real program for the stand-in: a .cmd file damages longer texts.
+    process.platform !== 'win32' &&
+    deps.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true &&
+    !deps.onTeam(botId)
+  )
+}
+
 /** Only a gh known to be signed out or missing counts: an unclear answer changes nothing. */
 export async function botWorksAsApp(
   deps: Pick<BotGitHubSignInDeps, 'cloudFeatures' | 'onTeam' | 'ghSignIn'>,
   botId: string
 ): Promise<boolean> {
-  if (
-    // Windows needs a real program for the stand-in: a .cmd file damages longer texts.
-    process.platform === 'win32' ||
-    deps.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) !== true ||
-    deps.onTeam(botId)
-  ) {
+  if (!mayWorkAsApp(deps, botId)) {
     return false
   }
   const gh = await (deps.ghSignIn ?? readGhSignIn)()

@@ -1,6 +1,7 @@
 // A host's Feishu/Lark setup (`bots.lark.*`), run on that host through the shared connector call.
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { LarkRegion } from '../../../shared/connector-bot-lark-contract'
+import { BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { connectorHostCall as call } from './bot-connector-host-calls'
 
 export function botLarkCalls(hostId: ExecutionHostId) {
@@ -15,8 +16,19 @@ export function botLarkCalls(hostId: ExecutionHostId) {
       region: LarkRegion
       appId: string
       appSecret: string
+      serverAddress?: string
       replaceAppId?: string
-    }) => call(hostId, 'bots.lark.connectManual', args),
+    }) =>
+      // A host too old for the address would send the secret to the public server.
+      call(
+        hostId,
+        'bots.lark.connectManual',
+        args,
+        undefined,
+        args.serverAddress
+          ? { requiredCapability: BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY }
+          : undefined
+      ),
     completePairing: (args: { appId: string }) => call(hostId, 'bots.lark.completePairing', args),
     checkApproval: (args: { appId: string }) => call(hostId, 'bots.lark.checkApproval', args),
     people: (args: { appId: string; query: string }) => call(hostId, 'bots.lark.people', args),
