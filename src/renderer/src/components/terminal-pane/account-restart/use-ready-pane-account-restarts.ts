@@ -98,7 +98,9 @@ export function useReadyPaneAccountRestarts({
       if (agent && startup) {
         // Why: bulk/Claude switches restart many panes at once; only the clicked Codex pane steals focus.
         handleRestartPane(pane.id, startup, { focus: agent === 'codex' && focusOnRestart })
-      } else if (agent && agent !== 'codex') {
+      } else if (agent === 'codex') {
+        useAppStore.getState().reopenCodexRestartPrompt(ptyId)
+      } else if (agent) {
         warnRunningSessionsUnchecked(agent)
       }
     })

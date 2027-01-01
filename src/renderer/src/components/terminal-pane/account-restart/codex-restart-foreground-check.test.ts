@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
+import { act, renderHook } from '@testing-library/react'
+import { awaitsCodexRestartAnswer, blocksCodexPaneInput } from './codex-restart-notice-state'
+import { usePaneAccountRestartStartup } from './use-pane-account-restart-startup'
+import { useReadyPaneAccountRestarts } from './use-ready-pane-account-restarts'
 import { toast } from 'sonner'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
@@ -135,6 +140,62 @@ describe('restartCodexPanes', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it('reopens the prompt when a mounted pane cannot restart a deleted copy', async () => {
+    const tabId = 'tab-p1'
+    const leafId = leaf(0)
+    const paneKey = makePaneKey(tabId, leafId)
+    const { settings, consumePendingPaneAccountRestart } = useAppStore.getState()
+    const [tab] = useAppStore.getState().tabsByWorktree.wt
+    useAppStore.setState({
+      tabsByWorktree: { wt: [{ ...tab, launchAgent: 'codex', launchAgentCopy: 'codex.work' }] },
+      settings: { ...getDefaultSettings('/tmp'), agentCopies: [] }
+    })
+    useAppStore
+      .getState()
+      .registerAgentLaunchConfig(
+        paneKey,
+        { agentCopy: 'codex.work', agentCommand: 'work-cli', agentArgs: '', agentEnv: {} },
+        { agentType: 'codex', tabId, leafId, terminalHandle: 'p1' }
+      )
+    vi.spyOn(processInspection, 'isPromptEditorOpenInTerminal').mockResolvedValue(false)
+    const pane = { id: 1, leafId, container: document.createElement('div') }
+    const handleRestartPane = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mounted restart reads one pane, its transport and the queue action.
+    const groups: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'storeActions'> = {
+      tabSurface: { tabId, worktreeId: 'wt' },
+      paneHost: {
+        managerRef: { current: { getPanes: () => [pane] } },
+        paneTransportsRef: { current: new Map([[1, { getPtyId: () => 'p1' }]]) }
+      },
+      storeActions: { consumePendingPaneAccountRestart }
+    } as never
+    const view = renderHook(() => {
+      const { buildAccountRestartStartup } = usePaneAccountRestartStartup(groups)
+      useReadyPaneAccountRestarts({
+        ...groups,
+        buildAccountRestartStartup,
+        handleRestartPane,
+        panePtyLayoutBindings: undefined
+      })
+    })
+    try {
+      await act(async () => {
+        const picked = pickRestartableCodexPanes(['p1'])
+        answers.p1(read('codex'))
+        useAppStore.getState().queuePaneAccountRestarts(await picked, 'codex')
+      })
+      expect(pending()).toEqual([])
+      expect(handleRestartPane).not.toHaveBeenCalled()
+      expect(awaitsCodexRestartAnswer(notices().p1)).toBe(true)
+      act(() => useAppStore.getState().dismissCodexRestartNotices(['p1']))
+      expect(blocksCodexPaneInput(notices().p1)).toBe(false)
+    } finally {
+      view.unmount()
+      useAppStore.getState().clearAgentLaunchConfig(paneKey)
+      useAppStore.setState({ settings })
+    }
   })
 
   it.each(['missing pane', 'deleted copy'])(
