@@ -198,7 +198,7 @@ export function buildHeadlessMobileSessionTabGroups(
 }
 
 // Preserve groups across rebuilds, send new tabs to the active group, and drop emptied groups.
-export function distributeHeadlessTabsAcrossGroups(
+function distributeHeadlessTabsAcrossGroups(
   existingGroups: readonly RuntimeMobileSessionTabGroup[],
   tabOrder: readonly string[],
   activeTopLevelId: string | null,

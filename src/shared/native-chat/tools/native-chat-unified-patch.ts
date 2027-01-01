@@ -4,7 +4,7 @@ import { MAX_EDIT_LINES, splitEditContent, type NativeChatEditLine } from './nat
 
 const HUNK_RANGES = /^@@+ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
 
-export type UnifiedPatchLines = {
+type UnifiedPatchLines = {
   lines: NativeChatEditLine[]
   /** True only when every hunk carried real `@@` ranges. */
   lineNumbersKnown: boolean

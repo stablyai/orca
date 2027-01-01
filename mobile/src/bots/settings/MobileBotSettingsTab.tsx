@@ -26,6 +26,7 @@ import {
   type SettingsFeature,
   type SettingsRootPage
 } from './MobileBotSettingsRoot'
+import { useMobileRegisteredAgent } from '../../session/native-chat/agent-session/use-mobile-registered-agent'
 import { MobileBotPermissionsPage } from './MobileBotPermissionsPage'
 import { MobileBotIdentityPage } from './MobileBotIdentityPage'
 import { MobileBotAgentPage } from './MobileBotAgentPage'
@@ -88,6 +89,7 @@ export function MobileBotSettingsTab(props: {
   const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
   const locked = saving || !props.online
   const runsOnChoices = useRunsOnChoices(props.client)
+  const declaredModes = useMobileRegisteredAgent(props.client, true, bot.agent)?.permissionModes
   const connected = useContext(BotHostConnectedContext)
   const offlineBanner = (
     <RouteOfflineBanner host={{ name: props.hostName, client: props.client, online: connected }} />
@@ -284,6 +286,7 @@ export function MobileBotSettingsTab(props: {
       return (
         <MobileBotPermissionsPage
           bot={bot}
+          declaredModes={declaredModes}
           disabled={!props.online}
           banner={offlineBanner}
           onBack={backToSettings}
@@ -297,6 +300,7 @@ export function MobileBotSettingsTab(props: {
     return (
       <MobileBotSettingsRoot
         bot={bot}
+        declaredModes={declaredModes}
         avatar={props.routeBot.avatar}
         hostName={props.hostName}
         online={props.online}

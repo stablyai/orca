@@ -7,7 +7,7 @@ import { extractExecutableToken } from '#shared/agent-launch/installation/manage
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { AgentDetectionHost } from '../../../../preflight/workspace-agent-detection'
 import { getPreflightWslTarget } from '../../../../preflight/preflight-runtime-target'
-import { hydrateShellPathForAgentDetection } from '../../../../command-path/agent-detection-shell-path'
+import { hydrateShellPathForAgentDetection } from '../../../../preflight/agent-detection-shell-path'
 import { resolveWslExecutablePathAsync } from '../../../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../../../wsl/execution/wsl-interop-spawn-directory'
 import {
