@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import {
   readRuntimeHostContact,
   runtimeHostContactRegainedSince,
+  subscribeRuntimeHostContactRegained,
   type RuntimeHostContact
 } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -95,6 +96,15 @@ export function useSessionSearchPermits(
     ask()
     return followers.subscribe(ask)
   }, [hostIds, statuses])
+  useEffect(() => {
+    const stops = hostIds.flatMap((id) => {
+      const host = parseExecutionHostId(id)
+      return host?.kind === 'runtime'
+        ? [subscribeRuntimeHostContactRegained(host.environmentId, followers.notify)]
+        : []
+    })
+    return () => stops.forEach((stop) => stop())
+  }, [hostIds])
   useEffect(() => subscribeAppStoreKeys(['settings'], followers.notify), [])
   const sameUnlessChanged = useShallow((permits: ReadonlyMap<ExecutionHostId, string>) => permits)
   return useSyncExternalStore(followers.subscribe, () =>

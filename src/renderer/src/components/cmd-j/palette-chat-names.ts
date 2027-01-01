@@ -102,7 +102,7 @@ function nameTier(
 
 const feedState = ({ feed }: Host): readonly unknown[] => {
   const places = feed.getChatPlaces()
-  return [places, places?.byId.size, feed.getNamingRevision()]
+  return [places, places?.revision, feed.getNamingRevision()]
 }
 
 /** Reads every name again: a pass is cheap, and nothing half-changed is ever kept. */
@@ -285,8 +285,11 @@ export function createPaletteChatNames() {
       }
     })
     // A search may have read it already, before this follows it.
-    if (!shallow(host.readOf, feedState(host))) {
+    if (!host.readOf) {
       readSoon()
+    } else if (!shallow(host.readOf, feedState(host))) {
+      readHost(host)
+      changed()
     }
     const deactivate = host.feed.activate()
     return () => {
