@@ -63,12 +63,15 @@ export class DesktopRelayService {
     this.revokeOutbox = options.runtimeRpc.getRelayRevokeOutbox()
     const phones = options.runtimeRpc.getDeviceRegistry()
     const shares = options.runtimeRpc.getBotShareDevices()
-    this.revokeOutbox.dropLeftovers((deviceId) => {
-      const gone = [phones, shares].every(
-        (all) => all?.lookupDeviceKey(deviceId).kind === 'unknown'
-      )
-      return phones?.getDevice(deviceId) ?? shares?.get(deviceId) ?? (gone ? null : 'unsure')
-    })
+    this.revokeOutbox.dropLeftovers(
+      (deviceId) => {
+        const gone = [phones, shares].every(
+          (all) => all?.lookupDeviceKey(deviceId).kind === 'unknown'
+        )
+        return phones?.getDevice(deviceId) ?? shares?.get(deviceId) ?? (gone ? null : 'unsure')
+      },
+      (binding) => options.runtimeRpc.setRelayDeviceBinding(binding.relayDeviceId, binding)
+    )
     this.demandLedger = new RelayDemandLedger({
       deviceRegistry: options.runtimeRpc.getDeviceRegistry()!,
       botShareDevices: () => options.runtimeRpc.getBotShareDevices()?.list() ?? [],

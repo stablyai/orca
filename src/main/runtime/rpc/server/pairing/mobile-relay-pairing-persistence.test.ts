@@ -207,4 +207,72 @@ describe('automatic mobile Relay pairing persistence', () => {
       rmSync(userDataPath, { recursive: true, force: true })
     }
   })
+
+  it('holds a removal back from other teams while its phone is still paired, until it is removed', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-halfway-revoke-'))
+    let server = await open(userDataPath)
+    try {
+      const relayHostId = deriveRelayHostId(server.getE2EEKeypair()!.publicKey)
+      const { deviceId } = server.getDeviceRegistry()!.addDevice('Phone', 'mobile')
+      const binding = { relayHostId, relayDeviceId: deviceId, ownerIdentityKey: TEAM_A }
+      // An older build stopped between queueing the old pairing and saving the new one.
+      await server.setRelayDeviceBinding(deviceId, binding)
+      server.getRelayRevokeOutbox().enqueue(binding)
+      await server.stop()
+      server = await open(userDataPath)
+      startRelay(server, userDataPath)
+      const outbox = server.getRelayRevokeOutbox()
+      expect(outbox.pendingFor(TEAM_B, relayHostId)).toEqual([])
+      expect(outbox.pendingFor(TEAM_A, relayHostId)).toHaveLength(1)
+
+      expect((await server.revokeMobileDevice(deviceId)).revoked).toBe(true)
+      expect(outbox.pendingFor(TEAM_B, relayHostId)).toHaveLength(1)
+    } finally {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
+
+  it('makes a mail share lasting again that an older build overwrote with an invite', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-overwritten-share-'))
+    let server = await open(userDataPath)
+    try {
+      const relayHostId = deriveRelayHostId(server.getE2EEKeypair()!.publicKey)
+      const { deviceId } = await server.getBotShareDevices()!.add({
+        botId: 'bot',
+        accountId: 'bob',
+        scope: 'runtime',
+        devicePublicKeyB64: Buffer.alloc(32, 7).toString('base64')
+      })
+      const binding = { relayHostId, relayDeviceId: deviceId }
+      const invite = { ...binding, ownerIdentityKey: TEAM_B, inviteExpiresAt: 1 }
+      await server.setRelayDeviceBinding(deviceId, invite)
+      server.getRelayRevokeOutbox().enqueue({ ...binding, ownerIdentityKey: TEAM_A })
+      await server.stop()
+
+      server = await open(userDataPath)
+      const shares = server.getBotShareDevices()!
+      const save = vi.spyOn(shares, 'setRelayBinding').mockRejectedValueOnce(new Error('disk full'))
+      startRelay(server, userDataPath)
+      await vi.waitFor(() => expect(save).toHaveBeenCalled())
+      await server.stop()
+
+      // Not saved that time: the next start still knows.
+      server = await open(userDataPath)
+      startRelay(server, userDataPath)
+      expect(server.getRelayRevokeOutbox().pendingFor(TEAM_A, relayHostId)).toEqual([])
+      await vi.waitFor(() =>
+        expect(server.getBotShareDevices()!.get(deviceId)?.relayBinding).toEqual({
+          ...binding,
+          ownerIdentityKey: TEAM_B
+        })
+      )
+      await server.stop()
+      server = await open(userDataPath)
+      expect(server.getRelayRevokeOutbox().pendingFor(TEAM_A, relayHostId)).toEqual([])
+    } finally {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
 })
