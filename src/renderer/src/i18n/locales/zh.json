@@ -24698,8 +24698,6 @@
         "tryAgain": "重试",
         "continueInCopy": "在副本中继续",
         "keepHere": "留在这里",
-        "move": "移动",
-        "moveTo": "移动到 {{computer}}",
         "notThere": "聊天不在 {{computer}} 上。",
         "pictureElsewhere": "图片在 {{computer}} 上",
         "cannotReach": "无法连接到 {{computer}}。聊天可能已经在那里。",
@@ -24710,7 +24708,6 @@
           "command": "请等待 /compact 或 /clear 完成",
           "mail": "无法移动此聊天：有来自另一个智能体的消息在等待",
           "noRemote": "无法移动此聊天：其项目没有 Git 远程仓库",
-          "oldGit": "无法移动此聊天：{{computer}} 上的 Git 版本过旧",
           "rewind": "请等待回退完成",
           "task": "此聊天正在处理另一个聊天的任务，无法移动",
           "workers": "此聊天的工作智能体仍在运行，无法移动"
@@ -24749,21 +24746,7 @@
           "unknown": "无法检查",
           "updating": "正在更新 Orca…",
           "wsl": "项目位于 WSL 中"
-        },
-        "computers": "计算机",
-        "says": {
-          "moves": "聊天将连同其分支和未提交的更改一起移动。",
-          "noProject": "聊天移动时不带文件",
-          "staysHere": ".env 等被忽略的文件会留在这里",
-          "staysHereCleared": ".env 等被忽略的文件和 /clear 之前的消息会留在这里",
-          "staysHereClearedLarge": ".env 等被忽略的文件和 /clear 之前的消息会留在这里；大文件将以占位符形式移动",
-          "staysHereLarge": ".env 等被忽略的文件会留在这里；大文件将以占位符形式移动",
-          "staysThere": ".env 等被忽略的文件会留在 {{computer}} 上",
-          "staysThereCleared": ".env 等被忽略的文件和 /clear 之前的消息会留在 {{computer}} 上",
-          "staysThereClearedLarge": ".env 等被忽略的文件和 /clear 之前的消息会留在 {{computer}} 上；大文件将以占位符形式移动",
-          "staysThereLarge": ".env 等被忽略的文件会留在 {{computer}} 上；大文件将以占位符形式移动"
-        },
-        "title": "移动到另一台计算机"
+        }
       },
       "terminalInstall": {
         "installing": "正在安装 {{agent}}",

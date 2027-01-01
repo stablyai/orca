@@ -26155,8 +26155,6 @@
         "tryAgain": "Tekrar dene",
         "continueInCopy": "Kopyada devam et",
         "keepHere": "Burada tut",
-        "move": "Taşı",
-        "moveTo": "{{computer}} bilgisayarına taşı",
         "notThere": "Sohbet {{computer}} üzerinde değil.",
         "pictureElsewhere": "Resim {{computer}} üzerinde",
         "cannotReach": "{{computer}} bilgisayarına ulaşılamıyor. Sohbet zaten orada olabilir.",
@@ -26167,7 +26165,6 @@
           "command": "/compact veya /clear işleminin bitmesini bekleyin.",
           "mail": "Bu sohbet taşınamıyor: başka bir ajandan gelen mesaj bekliyor.",
           "noRemote": "Bu sohbet taşınamıyor: projesinin Git uzak deposu yok.",
-          "oldGit": "Bu sohbet taşınamıyor: {{computer}} üzerindeki Git çok eski.",
           "rewind": "Geri sarmanın bitmesini bekleyin.",
           "task": "Bu sohbet, başka bir sohbetin görevi üzerinde çalışırken taşınamaz.",
           "workers": "Bu sohbet, çalışanları etkinken taşınamaz."
@@ -26206,21 +26203,7 @@
           "unknown": "Denetlenemedi.",
           "updating": "Orca güncelleniyor…",
           "wsl": "Proje WSL içinde."
-        },
-        "computers": "Bilgisayar",
-        "says": {
-          "moves": "Sohbet, dalı ve commit edilmemiş değişiklikleriyle taşınır.",
-          "noProject": "Sohbet, dosyaları olmadan taşınır.",
-          "staysHere": ".env gibi yok sayılan dosyalar burada kalır.",
-          "staysHereCleared": ".env gibi yok sayılan dosyalar ve /clear öncesi mesajlar burada kalır.",
-          "staysHereClearedLarge": ".env gibi yok sayılan dosyalar ve /clear öncesi mesajlar burada kalır; büyük dosyalar yer tutucu olarak gelir.",
-          "staysHereLarge": ".env gibi yok sayılan dosyalar burada kalır; büyük dosyalar yer tutucu olarak gelir.",
-          "staysThere": ".env gibi yok sayılan dosyalar {{computer}} üzerinde kalır.",
-          "staysThereCleared": ".env gibi yok sayılan dosyalar ve /clear öncesi mesajlar {{computer}} üzerinde kalır.",
-          "staysThereClearedLarge": ".env gibi yok sayılan dosyalar ve /clear öncesi mesajlar {{computer}} üzerinde kalır; büyük dosyalar yer tutucu olarak gelir.",
-          "staysThereLarge": ".env gibi yok sayılan dosyalar {{computer}} üzerinde kalır; büyük dosyalar yer tutucu olarak gelir."
-        },
-        "title": "Başka bir bilgisayara taşı"
+        }
       },
       "terminalInstall": {
         "installing": "{{agent}} yükleniyor",

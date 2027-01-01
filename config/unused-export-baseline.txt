@@ -102,6 +102,10 @@ naming-settings-link.ts branchNamingSettingsTarget
 native-chat-image-thumbnail-codec.ts computeCompactThumbnailCacheKey
 native-chat-image-thumbnail-codec.ts isConfirmedStaticRasterBlob
 native-chat-media-ledger.ts nativeChatMediaBytesHeld
+native-chat-move-context.ts CHAT_MOVE_OFFERED
+native-chat-move-context.ts NativeChatMoveContext
+native-chat-move-context.ts NativeChatMoveHostsContext
+native-chat-move-words.ts chatMoveComputerWords
 native-chat-reveal-scheduler.ts nativeChatRevealStepFrames
 native-chat-slash-command-descriptions.ts findTruncatedDescriptionCollisions
 native-chat-visual-csp.ts NATIVE_CHAT_VISUAL_HOST_CSP
@@ -191,6 +195,7 @@ terminal-worker-restart-resume.ts RESTART_RESUME_REOPEN_WAIT_MS
 testing-host.ts MockHostError
 testing-panel.ts StoredValue
 testing-plugin-data.ts MockPluginData
+use-chat-move-computers.ts useChatMoveComputers
 use-mcp-host-workspaces.ts useMcpHostWorkspacesLoading
 use-phone-bot-item-question-steps.ts useBotItemHeldAnswers
 well-formed-uri-component.ts encodeWellFormedURI

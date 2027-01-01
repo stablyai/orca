@@ -26155,8 +26155,6 @@
         "tryAgain": "Erneut versuchen",
         "continueInCopy": "In einer Kopie fortfahren",
         "keepHere": "Hier behalten",
-        "move": "Verschieben",
-        "moveTo": "Nach {{computer}} verschieben",
         "notThere": "Der Chat ist nicht auf {{computer}}.",
         "pictureElsewhere": "Bild ist auf {{computer}}",
         "cannotReach": "{{computer}} ist nicht erreichbar. Der Chat ist möglicherweise schon dort.",
@@ -26167,7 +26165,6 @@
           "command": "Warten, bis /compact oder /clear fertig ist.",
           "mail": "Dieser Chat kann nicht verschoben werden: Eine Nachricht eines anderen Agenten wartet.",
           "noRemote": "Dieser Chat kann nicht verschoben werden: Sein Projekt hat kein Git-Remote.",
-          "oldGit": "Dieser Chat kann nicht verschoben werden: Git auf {{computer}} ist zu alt.",
           "rewind": "Warten, bis das Zurückspulen fertig ist.",
           "task": "Dieser Chat kann nicht verschoben werden, solange er an einer Aufgabe für einen anderen Chat arbeitet.",
           "workers": "Dieser Chat kann nicht verschoben werden, solange seine Worker laufen."
@@ -26206,21 +26203,7 @@
           "unknown": "Prüfung nicht möglich.",
           "updating": "Orca wird aktualisiert…",
           "wsl": "Projekt ist in WSL."
-        },
-        "computers": "Computer",
-        "says": {
-          "moves": "Der Chat wird mit seinem Branch und nicht committeten Änderungen verschoben.",
-          "noProject": "Der Chat wird ohne seine Dateien verschoben.",
-          "staysHere": "Ignorierte Dateien wie .env bleiben hier.",
-          "staysHereCleared": "Ignorierte Dateien wie .env und Nachrichten vor /clear bleiben hier.",
-          "staysHereClearedLarge": "Ignorierte Dateien wie .env und Nachrichten vor /clear bleiben hier; große Dateien kommen als Platzhalter.",
-          "staysHereLarge": "Ignorierte Dateien wie .env bleiben hier; große Dateien kommen als Platzhalter.",
-          "staysThere": "Ignorierte Dateien wie .env bleiben auf {{computer}}.",
-          "staysThereCleared": "Ignorierte Dateien wie .env und Nachrichten vor /clear bleiben auf {{computer}}.",
-          "staysThereClearedLarge": "Ignorierte Dateien wie .env und Nachrichten vor /clear bleiben auf {{computer}}; große Dateien kommen als Platzhalter.",
-          "staysThereLarge": "Ignorierte Dateien wie .env bleiben auf {{computer}}; große Dateien kommen als Platzhalter."
-        },
-        "title": "Auf einen anderen Computer verschieben"
+        }
       },
       "terminalInstall": {
         "installing": "{{agent}} wird installiert",
