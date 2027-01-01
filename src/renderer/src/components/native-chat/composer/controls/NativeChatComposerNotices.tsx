@@ -116,7 +116,8 @@ function NoticeAuthRecovery({
 function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.Element {
   const t = useTranslate()
   const detailsId = useId()
-  const [open, setOpen] = useState(false)
+  const [openDetails, setOpenDetails] = useState<string>()
+  const open = Boolean(notice.details) && openDetails === notice.details
   const isError = notice.kind === 'error' && !notice.signIn
   const isHostWarning = notice.kind === 'host' && notice.tone === 'warning'
   const Icon =
@@ -145,7 +146,7 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
             aria-controls={open ? detailsId : undefined}
             aria-label={detailsLabel}
             title={detailsLabel}
-            onClick={() => setOpen(!open)}
+            onClick={() => setOpenDetails(open ? undefined : notice.details)}
           >
             <ChevronDown className={cn(open && 'rotate-180')} />
           </Button>
