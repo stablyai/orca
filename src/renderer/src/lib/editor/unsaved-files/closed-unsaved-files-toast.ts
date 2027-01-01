@@ -169,7 +169,7 @@ export async function reopenClosedUnsavedFiles(
 
 type ClosedFilesHolder = {
   files: readonly ClosedUnsavedFile[] | null
-  workspace: string
+  workspaces: readonly string[]
   /** Whose kept records go with the notice; null for texts another window handed over. */
   notices: (number | null)[]
   reopening: boolean
@@ -181,7 +181,7 @@ export function offeredUnsavedFiles(): { files: ClosedUnsavedFile[]; workspaces:
   const notices = [...shownNotices.values()].filter(({ files }) => files)
   return {
     files: notices.flatMap(({ files }) => files ?? []),
-    workspaces: notices.map(({ workspace }) => workspace)
+    workspaces: notices.flatMap(({ workspaces }) => workspaces)
   }
 }
 
@@ -233,6 +233,7 @@ function releaseKept(notices: readonly (number | null)[]): void {
 /** A removal that closes another window too has one notice, whichever window's texts come first. */
 function addToNoticeOfSameRemoval(
   closed: readonly ClosedUnsavedFile[],
+  workspaces: readonly string[],
   notice: number | null
 ): boolean {
   const workspaceIds = new Set(closed.map(({ draft }) => draft?.worktreeId))
@@ -246,8 +247,9 @@ function addToNoticeOfSameRemoval(
       continue
     }
     holder.files = [...holder.files, ...closed]
+    holder.workspaces = [...new Set([...holder.workspaces, ...workspaces])]
     holder.notices.push(notice)
-    toast.warning(closedUnsavedFilesToastTitle(holder.files.length, holder.workspace), {
+    toast.warning(closedUnsavedFilesToastTitle(holder.files.length, holder.workspaces.join(', ')), {
       id: toastId
     })
     return true
@@ -258,7 +260,7 @@ function addToNoticeOfSameRemoval(
 /** Toast callbacks retain a clearable holder; dismissal releases kept records and recovered text. */
 export function showClosedUnsavedFilesToast(
   files: readonly ClosedUnsavedFile[],
-  workspaceLabel: string,
+  workspaceLabels: string | readonly string[],
   notice: number | null,
   tooLargeToKeep = 0
 ): void {
@@ -267,64 +269,68 @@ export function showClosedUnsavedFilesToast(
     releaseKept([notice])
     return
   }
-  if (tooLargeToKeep === 0 && addToNoticeOfSameRemoval(closed, notice)) {
+  const workspaces = typeof workspaceLabels === 'string' ? [workspaceLabels] : workspaceLabels
+  if (tooLargeToKeep === 0 && addToNoticeOfSameRemoval(closed, workspaces, notice)) {
     return
   }
   const holder: ClosedFilesHolder = {
     files: closed,
-    workspace: workspaceLabel,
+    workspaces,
     notices: [notice],
     reopening: false
   }
-  const toastId = toast.warning(closedUnsavedFilesToastTitle(closed.length, workspaceLabel), {
-    duration: Number.POSITIVE_INFINITY,
-    ...(tooLargeToKeep > 0
-      ? {
-          description: translate(
-            'components.workspace.delete.unsavedEdits.tooLargeToKeep',
-            '{{count}} files are too large to keep once this message closes. Reopen them now.',
-            {
-              count: tooLargeToKeep,
-              defaultValue_one:
-                '{{count}} file is too large to keep once this message closes. Reopen it now.'
-            }
-          )
-        }
-      : {}),
-    action: {
-      label: translate('components.workspace.delete.unsavedEdits.reopen', 'Reopen'),
-      onClick: (event) => {
-        event.preventDefault()
-        if (holder.reopening || !holder.files) {
-          return
-        }
-        holder.reopening = true
-        const asked = holder.files
-        void reopenFromNotice(asked, reopenClosedUnsavedFiles).then((failed) => {
-          holder.reopening = false
-          // Dismiss can release the holder while creation is still in flight.
-          if (!holder.files) {
+  const toastId = toast.warning(
+    closedUnsavedFilesToastTitle(closed.length, workspaces.join(', ')),
+    {
+      duration: Number.POSITIVE_INFINITY,
+      ...(tooLargeToKeep > 0
+        ? {
+            description: translate(
+              'components.workspace.delete.unsavedEdits.tooLargeToKeep',
+              '{{count}} files are too large to keep once this message closes. Reopen them now.',
+              {
+                count: tooLargeToKeep,
+                defaultValue_one:
+                  '{{count}} file is too large to keep once this message closes. Reopen it now.'
+              }
+            )
+          }
+        : {}),
+      action: {
+        label: translate('components.workspace.delete.unsavedEdits.reopen', 'Reopen'),
+        onClick: (event) => {
+          event.preventDefault()
+          if (holder.reopening || !holder.files) {
             return
           }
-          holder.files = failed.length > 0 ? failed : null
-          if (!holder.files) {
-            shownNotices.delete(toastId)
-            toast.dismiss(toastId)
-          }
-        })
-      }
-    },
-    onDismiss: () => {
-      const files = holder.files
-      holder.files = null
-      shownNotices.delete(toastId)
-      releaseKept(holder.notices)
-      if (files) {
-        console.warn('[editor] dropped unsaved edits from a removed workspace', {
-          filePaths: files.map((file) => file.filePath)
-        })
+          holder.reopening = true
+          const asked = holder.files
+          void reopenFromNotice(asked, reopenClosedUnsavedFiles).then((failed) => {
+            holder.reopening = false
+            // Dismiss can release the holder while creation is still in flight.
+            if (!holder.files) {
+              return
+            }
+            holder.files = failed.length > 0 ? failed : null
+            if (!holder.files) {
+              shownNotices.delete(toastId)
+              toast.dismiss(toastId)
+            }
+          })
+        }
+      },
+      onDismiss: () => {
+        const files = holder.files
+        holder.files = null
+        shownNotices.delete(toastId)
+        releaseKept(holder.notices)
+        if (files) {
+          console.warn('[editor] dropped unsaved edits from a removed workspace', {
+            filePaths: files.map((file) => file.filePath)
+          })
+        }
       }
     }
-  })
+  )
   shownNotices.set(toastId, holder)
 }
