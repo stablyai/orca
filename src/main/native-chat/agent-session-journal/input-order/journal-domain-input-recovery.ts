@@ -17,6 +17,7 @@ import {
 } from '../queued-messages/journal-unsent-send-hold'
 import { readJournalDomainUserStopInForce } from '../queued-messages/journal-domain-queue-reads'
 import { DISPATCH_DOUBT_HOST_RESTARTED } from '../projection/journal-dispatch-doubt-reasons'
+import { returnRejectedRetry } from '../item-lifecycle/journal-domain-lifecycle-dispatch'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import {
   readJournalDomainSubmissionAttempt,
@@ -246,11 +247,28 @@ function holdUnsent(
           body = null
         }
       }
+      // A restart can interrupt an explicit retry before its rejection commits. Keep its original
+      // Send requirement, while a first interrupted queue delivery still waits for Resume.
+      const family = adm.familyId
+      const retry =
+        !stopped &&
+        family !== null &&
+        adm.origin === 'client' &&
+        isQueuedAgentJournalSubmission(submission) &&
+        (readJournalDomainSubmissionAttempt(db, target, family, false)?.submission
+          .keptAsQueuedMessageId === family ||
+          db
+            .prepare(`SELECT dispatch_state FROM journal_submission_attempts
+            WHERE session_id=? AND epoch=? AND current=1 AND admission_family_id=? AND attempt_sequence<?
+            ORDER BY attempt_sequence DESC,attempt_index DESC,ordinal DESC LIMIT 1`)
+            .get(target.sessionId, target.epoch, family, attemptSequence)?.dispatch_state ===
+            'rejected')
+      let card = retry ? returnRejectedRetry(db, target, attempt, rejection) : null
       if (body && !existingCard) {
         const hasTargetOpts = Object.keys(submission.targetSelection?.options ?? {}).length > 0
         const h = attempt.admission.providerHandle
         const optsAgent = h ? (h.kind === 'opaque' ? h.agent : h.kind) : undefined
-        const card = {
+        card = {
           messageId: submission.clientMessageId,
           body,
           position: position++,
@@ -272,6 +290,8 @@ function holdUnsent(
           ...(submission.targetSelection ? { targetSelection: submission.targetSelection } : {})
         }
         insertJournalDomainQueueRow(db, target, card)
+      }
+      if (card) {
         const sequence = step.cursor.sequence + 1
         const change = { items: [], submissions: [], cards: [card.messageId] }
         const meta = { fence: operation.fence, observedAt: savedAt }
