@@ -14674,6 +14674,8 @@
         "PluginContributionActionPanel": {
           "open": "Abrir panel",
           "openName": "Abrir panel: {{value0}}",
+          "openPage": "Abrir página",
+          "openPageName": "Abrir página: {{value0}}",
           "needsWorkspace": "Requiere un espacio de trabajo abierto"
         },
         "PluginContributionActionLanguage": {
@@ -15827,6 +15829,7 @@
           "changeShortcuts": "Cambiar en Atajos",
           "command": "Comando",
           "panel": "Panel lateral",
+          "page": "Página completa",
           "recipe": "Receta de máquina",
           "access": "Puede acceder a",
           "accessLoading": "Leyendo el plugin…",
@@ -37915,6 +37918,12 @@
       "workerOwed": "Una orquestación aún espera a este chat",
       "home": "El Home Chat de un agente gestionado no se puede eliminar"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Páginas de plugins",
+    "more": "Más páginas de plugins",
+    "moveOutOfMore": "Sacar de «Más»",
+    "description": "Página del plugin {{name}}"
   },
   "activityBar": {
     "moveUp": "Mover hacia arriba",

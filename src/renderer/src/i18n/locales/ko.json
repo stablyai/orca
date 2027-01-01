@@ -14453,6 +14453,8 @@
         "PluginContributionActionPanel": {
           "open": "패널 열기",
           "openName": "패널 열기: {{value0}}",
+          "openPage": "페이지 열기",
+          "openPageName": "페이지 열기: {{value0}}",
           "needsWorkspace": "열린 워크스페이스가 필요합니다"
         },
         "PluginContributionActionLanguage": {
@@ -15598,6 +15600,7 @@
           "changeShortcuts": "단축키에서 변경",
           "command": "명령",
           "panel": "사이드바 패널",
+          "page": "전체 페이지",
           "recipe": "머신 레시피",
           "mcpServer": "MCP 서버",
           "chatApp": "채팅 앱",
@@ -37237,6 +37240,12 @@
       "workerOwed": "오케스트레이션이 아직 이 채팅을 기다리고 있습니다",
       "home": "관리형 에이전트의 홈 채팅은 삭제할 수 없습니다"
     }
+  },
+  "pluginPages": {
+    "toolbar": "플러그인 페이지",
+    "more": "플러그인 페이지 더 보기",
+    "moveOutOfMore": "‘더 보기’에서 꺼내기",
+    "description": "{{name}} 플러그인 페이지"
   },
   "activityBar": {
     "moveUp": "위로 이동",

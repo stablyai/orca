@@ -16894,6 +16894,8 @@
         "PluginContributionActionPanel": {
           "open": "Panel öffnen",
           "openName": "Panel öffnen: {{value0}}",
+          "openPage": "Seite öffnen",
+          "openPageName": "Seite öffnen: {{value0}}",
           "needsWorkspace": "Benötigt einen geöffneten Arbeitsbereich"
         },
         "PluginContributionActionSyntax": {
@@ -16955,6 +16957,7 @@
           "retry": "Erneut versuchen",
           "customEditor": "Editor",
           "panel": "Seitenleisten-Panel",
+          "page": "Ganze Seite",
           "recipe": "Maschinenrezept",
           "logs": "Protokolle",
           "copyLogs": "Kopieren",
@@ -37242,6 +37245,12 @@
       "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat",
       "home": "Der Home-Chat eines verwalteten Agenten kann nicht gelöscht werden"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Plugin-Seiten",
+    "more": "Weitere Plugin-Seiten",
+    "moveOutOfMore": "Aus „Weitere“ herausnehmen",
+    "description": "Seite des Plugins {{name}}"
   },
   "activityBar": {
     "moveUp": "Nach oben verschieben",
