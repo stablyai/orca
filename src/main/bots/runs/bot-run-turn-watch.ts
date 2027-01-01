@@ -121,6 +121,12 @@ function unsentRunEnd(
 }
 
 /** How the turn this send started ended. Null while it hasn't. */
+function isUnprovenPlacement(placed: ReturnType<typeof structuredAgentSessionSendTurn>): boolean {
+  const anchored =
+    placed.kind === 'shared' ? placed.turn : placed.kind === 'turn' ? placed : undefined
+  return anchored?.turn.state === 'unverifiable'
+}
+
 async function readRunTurn(
   host: BotTurnHost,
   send: BotRunSend,
@@ -146,9 +152,7 @@ async function readRunTurn(
     return unavailable('shared')
   }
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
-  const anchored =
-    placed.kind === 'shared' ? placed.turn : placed.kind === 'turn' ? placed : undefined
-  if (throughAnchoredTurns && anchored?.turn.state !== 'unverifiable') {
+  if (throughAnchoredTurns && !isUnprovenPlacement(placed)) {
     return readRunTurn(host, send, signal, waitForBackground, capExpired, undecidedIn)
   }
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
