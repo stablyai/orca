@@ -12,6 +12,7 @@ import { RichMarkdownSearchBar } from '../search/RichMarkdownSearchBar'
 import { RichMarkdownSlashMenu } from '../commands/RichMarkdownSlashMenu'
 import { RichMarkdownDocLinkMenu } from '../doc-links/RichMarkdownDocLinkMenu'
 import { RichMarkdownEmojiMenu } from '../completion-popovers/RichMarkdownEmojiMenu'
+import { RichMarkdownMathField } from '../completion-popovers/RichMarkdownMathField'
 import { RichMarkdownLinkBubble, type LinkBubbleState } from '../links/RichMarkdownLinkBubble'
 import { MarkdownTableOfContentsPanel } from '../../markdown/navigation/MarkdownTableOfContentsPanel'
 import { RichMarkdownAnnotationOverlay } from '../review/RichMarkdownAnnotationOverlay'
@@ -342,6 +343,7 @@ export function RichMarkdownEditorSurface({
             onClose={onCloseEmojiMenu}
           />
         ) : null}
+        <RichMarkdownMathField editor={editor} rootElement={rootElement} />
         {docLinkMenu ? (
           <RichMarkdownDocLinkMenu
             editor={editor}

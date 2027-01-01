@@ -1,5 +1,6 @@
 import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
-import type { JSONContent, MarkdownToken, NodeViewRenderer } from '@tiptap/core'
+import type { Command, JSONContent, MarkdownToken, NodeViewRenderer } from '@tiptap/core'
+import { NodeSelection } from '@tiptap/pm/state'
 import { InlineMath } from '@tiptap/extension-mathematics'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
@@ -13,6 +14,23 @@ import {
 import { TRANSPORT_PREFIX } from '../document/rich-markdown-source-transport'
 import { paragraphInlineTokens } from './rich-markdown-paragraph-tokens'
 import type { EncodeText } from './rich-markdown-prose-entities'
+
+/** Transaction meta that opens the LaTeX field for the formula the transaction selects. */
+export const EDIT_MATH_META = 'editMath'
+
+/** Selects the first formula of this type at or after `from` and opens its LaTeX field. */
+export function editMathFrom(type: 'inlineMath' | 'blockMath', from: number): Command {
+  return ({ tr }) => {
+    let found = false
+    tr.doc.nodesBetween(from, Math.min(from + 3, tr.doc.content.size), (node, pos) => {
+      if (!found && node.type.name === type) {
+        found = true
+        tr.setSelection(NodeSelection.create(tr.doc, pos)).setMeta(EDIT_MATH_META, true)
+      }
+    })
+    return found
+  }
+}
 
 /** Chat's single-dollar rule for Marked, so prices and shell variables stay text. */
 export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly MarkdownToken[]) {

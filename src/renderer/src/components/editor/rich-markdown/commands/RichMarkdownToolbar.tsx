@@ -88,12 +88,12 @@ function RichMarkdownInsertMenu({
   disabled: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const restoreEditorFocus = useRef(false)
+  const runOnClose = useRef<(() => void) | null>(null)
   const label = t('editor.richMarkdown.toolbar.insert', 'Insert')
 
+  // The closing menu takes the focus, so what an action opens (the LaTeX field) must come after it.
   const selectAndRun = (action: () => void): void => {
-    restoreEditorFocus.current = true
-    action()
+    runOnClose.current = action
   }
 
   return (
@@ -122,11 +122,14 @@ function RichMarkdownInsertMenu({
         align="end"
         side="bottom"
         onCloseAutoFocus={(event) => {
-          if (restoreEditorFocus.current) {
+          const run = runOnClose.current
+          runOnClose.current = null
+          if (run) {
             event.preventDefault()
-            editor?.commands.focus()
+            // The focus command waits a frame and would take the focus back.
+            editor?.view.focus()
+            run()
           }
-          restoreEditorFocus.current = false
         }}
       >
         <DropdownMenuItem
