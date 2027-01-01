@@ -3,6 +3,7 @@ import { Layers } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { multiRepoUpgradeBlockerCopy } from '@/lib/workspace/multi-repo-upgrade-blocker-copy'
 import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
@@ -40,12 +41,7 @@ export function MultiRepoUpgradeBanner({ group }: { group: ProjectGroup }): Reac
           )
         }
       } else {
-        toast.info(
-          t(
-            'settings.projectGroup.upgradeUnavailable',
-            'This group has no local repositories to upgrade.'
-          )
-        )
+        toast.info(multiRepoUpgradeBlockerCopy(t, result.blocker, group.parentPath))
       }
       setUpgrading(false)
     } catch (error) {
