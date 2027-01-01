@@ -1,12 +1,13 @@
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { mainWindow } from '../../window/app-window-registry'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
 import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
-import { isReleaseChannel } from '#shared/updater/release-channel'
+import { isReleaseChannel, type ReleaseChannel } from '#shared/updater/release-channel'
 import {
   getActiveTeamCapabilities,
   getActiveTeamProfileScope,
@@ -48,6 +49,11 @@ export async function ensureAutoUpdaterConfigured(): Promise<void> {
 
 type UpdaterSetupHooks = {
   whenReady?: Promise<void>
+  prepareForSetup?: () => Promise<void>
+  getProxySettings?: () => NetworkProxySettings
+  getReleaseChannelOverride?: () => ReleaseChannel | null
+  getUpdateDelayDays?: () => number
+  areAutomaticUpdatesKnown?: () => boolean
   createBackendCheck?: UpdaterSetupOptions['createBackendCheck']
   onBeforeUpdateQuit?: () => void | Promise<void>
   onBeforeUpdateQuitFailure?: PreQuitCleanupFailureMode
@@ -105,6 +111,9 @@ function buildUpdaterSetupOptions(
       void nativeSettings.requestCoreWrite({ kind: 'ui', updates: { dismissedUpdateNudgeId: id } })
     },
     getReleaseChannelOverride: () => {
+      if (options?.getReleaseChannelOverride) {
+        return options.getReleaseChannelOverride()
+      }
       const override = nativeSettings.getUI().releaseChannelOverride
       return isReleaseChannel(override) ? override : null
     },
@@ -144,9 +153,12 @@ function buildUpdaterSetupOptions(
       isBackendMovingChat: options?.isBackendMovingChat
     },
     getUpdateDelayDays: () =>
-      normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
+      options?.getUpdateDelayDays
+        ? options.getUpdateDelayDays()
+        : normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
     getAutomaticUpdateMode: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()),
     getAutomaticUpdates: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()) === 'auto',
+    areAutomaticUpdatesKnown: options?.areAutomaticUpdatesKnown,
     onBeforeQuitFailure: options?.onBeforeUpdateQuitFailure,
     installMode: options?.updateInstallMode
   }
@@ -157,8 +169,8 @@ async function setupAutoUpdaterWithAppProxy(
   nativeSettings: NativeSettingsProjection,
   options?: UpdaterSetupHooks
 ): Promise<void> {
-  if (options?.whenReady) {
-    await options.whenReady
+  if (options?.prepareForSetup) {
+    await options.prepareForSetup()
   }
   const [
     updaterService,
@@ -172,7 +184,9 @@ async function setupAutoUpdaterWithAppProxy(
     import('../releases/updater-release-policy')
   ])
   // Seed the policy without creating a Chromium partition until a check passes preflight.
-  void applyProxyToElectronUpdaterSession(nativeSettings.getSettings())
+  void applyProxyToElectronUpdaterSession(
+    options?.getProxySettings?.() ?? nativeSettings.getSettings()
+  )
   // A window closed meanwhile is dropped; the updater reaches later windows through getMainWindow.
   updaterService.setupAutoUpdater(
     mainWindow?.isDestroyed() ? null : mainWindow,
@@ -221,7 +235,10 @@ export function scheduleMainWindowAutoUpdaterSetup(
   // Cold Windows/Defender makes electron-updater require slow (#7225); defer past paint, with a timer for crash-looping renderers.
   let updaterSetupFallback: ReturnType<typeof setTimeout> | null = null
   let updaterSetupAfterPaint: ReturnType<typeof setTimeout> | null = null
+  let disposed = false
+  let deferredTimerStarted = false
   const clearSetupTimers = (): void => {
+    disposed = true
     clearTimeout(updaterSetupFallback ?? undefined)
     clearTimeout(updaterSetupAfterPaint ?? undefined)
     updaterSetupFallback = null
@@ -240,6 +257,32 @@ export function scheduleMainWindowAutoUpdaterSetup(
       clearDeferredSetup()
     })
   )
+  const triggerDeferredSetup = (label: 'deferred' | 'fallback'): void => {
+    if (disposed || setupAutoUpdaterDeferred.peek()) {
+      return
+    }
+    if (!options?.whenReady) {
+      void setupAutoUpdaterDeferred().catch((error: unknown) => {
+        console.warn(`[updater] ${label} setup failed:`, error)
+      })
+      return
+    }
+    if (deferredTimerStarted) {
+      return
+    }
+    deferredTimerStarted = true
+    void options.whenReady
+      .then(() => {
+        if (disposed || setupAutoUpdaterDeferred.peek()) {
+          return
+        }
+        return setupAutoUpdaterDeferred()
+      })
+      .catch((error: unknown) => {
+        deferredTimerStarted = false
+        console.warn(`[updater] ${label} setup failed:`, error)
+      })
+  }
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
   markUpdaterSetupRegistered()
   // will-quit fires only once no handler canceled the quit; a canceled quit keeps setup scheduled.
@@ -250,18 +293,14 @@ export function scheduleMainWindowAutoUpdaterSetup(
     }
     updaterSetupAfterPaint = setTimeout(() => {
       updaterSetupAfterPaint = null
-      void setupAutoUpdaterDeferred().catch((error: unknown) => {
-        console.warn('[updater] deferred setup failed:', error)
-      })
+      triggerDeferredSetup('deferred')
     }, UPDATER_SETUP_AFTER_PAINT_MS)
     updaterSetupAfterPaint.unref?.()
   })
   // A closed macOS window leaves the app running; pending timers still set up the updater without a window.
   updaterSetupFallback = setTimeout(() => {
     updaterSetupFallback = null
-    void setupAutoUpdaterDeferred().catch((error: unknown) => {
-      console.warn('[updater] fallback setup failed:', error)
-    })
+    triggerDeferredSetup('fallback')
   }, UPDATER_SETUP_FALLBACK_MS)
   updaterSetupFallback.unref?.()
 }

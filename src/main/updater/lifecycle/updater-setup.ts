@@ -80,8 +80,14 @@ export class UpdaterSetup {
     this.updater.downloads.download(automatic)
   }
 
-  applyAutomaticUpdatesSetting(): void {
-    const { settings, status, schedule, results, monitors, downloads } = this.updater
+  private hasForcedImmediateUpdate(): boolean {
+    const policy = this.updater.settings.teamPolicy()
+    return Boolean(policy?.forceUpdates || requiredMinimumVersion(policy, app.getVersion()))
+  }
+
+  applyAutomaticUpdatesSetting(options?: { forceImmediate?: boolean }): void {
+    const { settings, status, schedule, results, monitors, downloads, teamRules, requiredRestart } =
+      this.updater
     if (!settings.areBackgroundChecksEnabled()) {
       schedule.clear()
       results.cancelBackgroundCheck()
@@ -89,7 +95,28 @@ export class UpdaterSetup {
       return
     }
     if (this.isInitialized) {
-      monitors.arm()
+      monitors.arm(
+        options?.forceImmediate ? { forceImmediate: this.hasForcedImmediateUpdate() } : undefined
+      )
+    }
+    if (options?.forceImmediate) {
+      if (
+        status.current.state === 'downloaded' &&
+        !status.current.installing &&
+        !status.current.teamRestart &&
+        teamRules.requires(status.current.version)
+      ) {
+        requiredRestart.publishDownload(status.current)
+        return
+      }
+      if (
+        status.current.state === 'available' &&
+        !status.current.externallyManaged &&
+        teamRules.requires(status.current.version)
+      ) {
+        downloads.download()
+        return
+      }
     }
     if (!settings.isAutomaticDownloadAndInstallEnabled()) {
       downloads.revealSuppressedOffer()
@@ -293,9 +320,7 @@ export class UpdaterSetup {
 
     monitors.start({
       lastUpdateCheckAt: opts?.getLastUpdateCheckAt?.() ?? null,
-      forceImmediate: Boolean(
-        previousPolicy?.forceUpdates || requiredMinimumVersion(previousPolicy, app.getVersion())
-      )
+      forceImmediate: this.hasForcedImmediateUpdate()
     })
   }
 }

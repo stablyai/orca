@@ -1,6 +1,7 @@
 import { agentHookMasterPatch } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { parseAgentHookAdmission } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '#shared/feature-education/chat-ui-launch-tip-audience'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -31,6 +32,14 @@ import {
   seedTelemetryOnlyProfileJson,
   TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
 } from '../../loading-store/profile-loading/new-profile-cohort-seeds'
+import { normalizeProxyBypassRules } from '#shared/network/network-proxy'
+import { isReleaseChannel, type ReleaseChannel } from '#shared/updater/release-channel'
+import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
+import {
+  decryptPersistedHttpProxyUrl,
+  PROTECTED_SECRET_SLOT,
+  ProtectedSecretPersistence
+} from '../../../credentials/protected-secret-persistence'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { sanitizeStringRecord } from '#shared/settings/desktop-settings-value-checks'
 
@@ -48,6 +57,13 @@ export type AgentHookSettings = Pick<
 export type AgentHookSettingsUpdate = {
   settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
   settingsPath: string
+}
+
+export type OfflineUpdaterSettings = {
+  releaseChannelOverride: ReleaseChannel | null
+  updateDelayDays: number
+  httpProxyUrl: string
+  httpProxyBypassRules: string
 }
 
 /** The file the reader below takes settings from. */
@@ -75,6 +91,74 @@ export function readAgentHookSettingsFromProfileState(
     throw result.error
   }
   return readAgentHookSettingsFromSettingsValue(result.values.get('settings'))
+}
+
+/** Read-only updater fields for a manual check before live backend settings arrive. */
+export async function readOfflineUpdaterSettingsFromProfileState(
+  location: ProfileStateOfflineLocation
+): Promise<OfflineUpdaterSettings> {
+  const { settingsValue, uiValue } = await readOfflineSettingsAndUiValues(location)
+  const settings = isPlainRecord(settingsValue) ? settingsValue : {}
+  const ui = isPlainRecord(uiValue) ? uiValue : {}
+  const rawHttpProxyUrl = typeof settings.httpProxyUrl === 'string' ? settings.httpProxyUrl : ''
+  let httpProxyUrl = ''
+  if (rawHttpProxyUrl) {
+    const protectedSecrets = new ProtectedSecretPersistence()
+    const unsealing = protectedSecrets.unsealAhead([
+      { slot: PROTECTED_SECRET_SLOT.httpProxyUrl, ciphertext: rawHttpProxyUrl }
+    ])
+    if (unsealing) {
+      await unsealing
+    }
+    httpProxyUrl = decryptPersistedHttpProxyUrl(protectedSecrets, rawHttpProxyUrl).httpProxyUrl
+  }
+  return {
+    releaseChannelOverride: isReleaseChannel(ui.releaseChannelOverride)
+      ? ui.releaseChannelOverride
+      : null,
+    updateDelayDays: normalizeUpdateDelayDays(settings.updateDelayDays),
+    httpProxyUrl,
+    httpProxyBypassRules: normalizeProxyBypassRules(settings.httpProxyBypassRules)
+  }
+}
+
+async function readOfflineSettingsAndUiValues(location: ProfileStateOfflineLocation): Promise<{
+  settingsValue: unknown
+  uiValue: unknown
+}> {
+  const classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
+  if (classification === 'neither') {
+    assertProfileStateCanInitialize(location)
+    return { settingsValue: undefined, uiValue: undefined }
+  }
+  if (classification === 'json-only') {
+    assertProfileStateCanInitialize(location)
+    const root = parseProfileStateRoot(await readFile(location.dataFile, 'utf8'))
+    return { settingsValue: root.settings, uiValue: root.ui }
+  }
+
+  assertSqliteCapability()
+  const rawJson = classification === 'both' ? await readFile(location.dataFile, 'utf8') : undefined
+  const opened = openProfileStateDatabaseReadOnly(location.databaseFile, location.profileId, {
+    verifyIntegrity: false
+  })
+  try {
+    if (rawJson !== undefined && !profileStateJsonMatchesAcceptance(opened.db, rawJson)) {
+      throw new Error(
+        'Profile state has both JSON and SQLite storage without a matching acceptance marker'
+      )
+    }
+    const result = readProfileStateDomainsWithRevisionFromDatabase(opened.db, ['settings', 'ui'])
+    if (result.kind === 'unreadable') {
+      throw result.error
+    }
+    return {
+      settingsValue: result.values.get('settings'),
+      uiValue: result.values.get('ui')
+    }
+  } finally {
+    opened.db.close()
+  }
 }
 
 /** Caller retains maintenance ownership through import and fenced update. */

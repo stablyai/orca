@@ -33,10 +33,23 @@ function isShutdownCheckpointResult(value: unknown): value is ShutdownCheckpoint
   )
 }
 
+function isEmptyRendererShutdownCapture(capture: RendererShutdownCapture): boolean {
+  return (
+    Array.isArray(capture.sessions) &&
+    capture.sessions.length === 0 &&
+    typeof capture.ui === 'object' &&
+    capture.ui !== null &&
+    Object.keys(capture.ui).length === 0
+  )
+}
+
 /** Answers beforeunload sync staging immediately and forwards durability to the backend control lane. */
 export function createBackendShutdownCheckpointService(
   backend: BackendRuntimeControlClient,
-  deadlineMs = SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS
+  deadlineMs = SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS,
+  options?: {
+    canSkipEmptyCheckpoint?: () => boolean
+  }
 ): BackendShutdownCheckpointClient {
   const inFlight = new Set<Promise<ShutdownCheckpointResult>>()
   const latestByWindow = new Map<string, WindowCheckpointEntry>()
@@ -47,6 +60,15 @@ export function createBackendShutdownCheckpointService(
       senderWindowKey?: string,
       writer?: WindowWriteAttribution
     ) {
+      if (
+        options?.canSkipEmptyCheckpoint?.() &&
+        isEmptyRendererShutdownCapture(capture) &&
+        inFlight.size === 0 &&
+        latestByWindow.size === 0 &&
+        !closedWindowFailed
+      ) {
+        return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
+      }
       const windowKey = senderWindowKey ?? writer?.windowKey ?? MAIN_WINDOW_KEY
       const controller = new AbortController()
       let timer: ReturnType<typeof setTimeout> | null = null

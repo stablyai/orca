@@ -33,6 +33,7 @@ export class RequiredTeamRestart {
     this.restart = new TeamUpdateRestartController({
       scope: () => this.scope(),
       deadlineHours: (version) =>
+        settings.areAutomaticUpdatesKnown() &&
         status.current.state === 'downloaded' &&
         !status.current.installing &&
         status.current.version === version &&
@@ -89,9 +90,12 @@ export class RequiredTeamRestart {
   }
 
   publishDownload(download: Extract<UpdateStatus, { state: 'downloaded' }>): void {
-    const { status, teamRules, quitTimeInstall } = this.updater
+    const { settings, status, teamRules, quitTimeInstall } = this.updater
     quitTimeInstall.excludeRequiredDownload(download.version)
     status.send({ ...download, ...teamRules.requiredStatusFields() })
+    if (!settings.areAutomaticUpdatesKnown()) {
+      return
+    }
     void this.restart.verified(download.version, app.getVersion()).catch((error) => {
       console.warn('[updater] Could not save team restart state:', error)
     })

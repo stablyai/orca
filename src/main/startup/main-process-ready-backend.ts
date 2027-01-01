@@ -202,7 +202,14 @@ export async function initializeBackendOwnedMainProcessReady(
     getMainWindow: () => mainWindow() ?? undefined,
     trackSender: (sender) => forwarder.trackSender(sender)
   })
-  const backendCheckpoints = createBackendShutdownCheckpointService(backend)
+  let liveSnapshotReceived = false
+  const snapshot = Promise.withResolvers<void>()
+  const backendCheckpoints = createBackendShutdownCheckpointService(backend, undefined, {
+    canSkipEmptyCheckpoint: () =>
+      !backend.hasEverBeenReady() &&
+      !liveSnapshotReceived &&
+      backend.getConnectionState().incarnation === null
+  })
   const nativeUiWrites = createBackendNativeUiWrites({ nativeSettings, backend })
   const windowHostBridge = createBackendWindowHostBridge({
     backend,
@@ -213,7 +220,6 @@ export async function initializeBackendOwnedMainProcessReady(
     onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
   })
   readWindowRestore = windowHostBridge.readWindowRestore
-  const snapshot = Promise.withResolvers<void>()
   const notifications = registerBackendNotifications(nativeSettings, backend)
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
@@ -253,6 +259,7 @@ export async function initializeBackendOwnedMainProcessReady(
         nativeSettings.applySettings(next)
         if (updateUi) {
           nativeUiWrites.applyIncomingUi({ ...nativeSettings.getUI(), ...updateUi })
+          liveSnapshotReceived = true
           snapshot.resolve()
         }
         stopHttp1Sync ??= followHttp1CompatibilityMode(
@@ -395,6 +402,12 @@ export async function initializeBackendOwnedMainProcessReady(
           nativeSettings,
           nativeUiWrites,
           backendCheckpoints,
+          profileLocation: {
+            dataFile: profile.dataFile,
+            databaseFile: profile.stateDatabaseFile,
+            profileId: profile.profile.id
+          },
+          hasLiveSnapshot: () => liveSnapshotReceived,
           snapshotReady: snapshot.promise
         })
         return window

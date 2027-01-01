@@ -151,6 +151,8 @@ export class BackendSupervisor {
 
   /** An outage was waited out or cannot end, so nothing more can be saved. */
   hasGivenUp = (): boolean => !this.desiredRunning || this.heldCalls.gaveUp
+  /** True once the runtime backend has completed startup at least once in this run. */
+  hasEverBeenReady = (): boolean => this.coreReadyAt !== undefined
   get hostedBrowser() {
     return createHostedBrowserAdapters(this)
   }
