@@ -6,7 +6,7 @@
 //     `callers.teammate` class (`scoped` | `filtered` | `own`; undeclared is `refused`), read from
 //     declared-rpc-callers.generated.ts; a chats-only teammate by its `share` rule. `teammateMethodClass`.
 //     A teammate reaches every chat of the shared agent, whoever it is for; a team's Member their own
-//     alone, wherever chats list, stream, open or take mail (`botShareReachesSession`). Items stay one
+//     and those shared with them (bot-chat-shares.ts), wherever chats list, stream, open or take mail (`botShareReachesSession`). Items stay one
 //     shared list, and open no chat.
 //  2. Workspaces. Every list and stream a teammate reads is kept to the shared agent's workspaces (its
 //     Home and its workers' worktrees): `filtered` methods, through `withTeammateLists` or their
