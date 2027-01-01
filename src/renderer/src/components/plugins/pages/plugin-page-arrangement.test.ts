@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { mergeActivityOrder } from '@/components/right-sidebar/activity-bar/activity-bar-arrangement'
 import {
   arrangePluginPages,
   dropPluginPageAt,
@@ -23,6 +24,15 @@ describe('plugin page order while the open page borrows a slot', () => {
     expect(save('d', stepPluginPage(borrowed, 'd', 1))).toBe('abcedfghij')
     expect(save('a', dropPluginPageAt(borrowed, 'a', 5))).toBe('bcdaefghij')
     expect(save('j', dropPluginPageAt(borrowed, 'j', 0))).toBe('jabcdefghi')
+  })
+
+  it('keeps a page whose plugin is off in its saved place', () => {
+    expect(mergeActivityOrder(['a', 'search', 'b', 'c'], ['c', 'a'])).toEqual([
+      'c',
+      'search',
+      'b',
+      'a'
+    ])
   })
 
   it('saves nothing for a refused or unchanged move, or when the pages changed meanwhile', () => {

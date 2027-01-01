@@ -59,10 +59,8 @@ import { hydratePet } from './pet-hydration'
 import { hydrateWslMovedSection } from './ui-slice-wsl-moved-section-actions'
 import { hydrateBrowserPaneLayout } from './browser-pane-layout-hydration'
 import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
-import {
-  keepOwnPluginPages,
-  sanitizeActivityBarArrangement
-} from './ui-slice-hydration-activity-bar'
+import { sanitizeActivityBarArrangement } from './ui-slice-hydration-activity-bar'
+import { keepOwnPluginPages } from '#shared/ui-chrome/window-chrome-ui-state'
 import { hydrateWorkspaceFilters } from './ui-slice-hydration-workspace-filters'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isMainWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'

@@ -2,6 +2,7 @@ import { pluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-t
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   PLUGIN_VIEW_NOT_SHOWN_CODE,
+  PLUGIN_VIEW_PAGE_CAPTURE_CODE,
   type PluginViewCapture,
   type PluginViewReply,
   type PluginViewRequest
@@ -111,10 +112,15 @@ async function openPanel(
   }
   if (panel.placement === 'page') {
     if (capture) {
-      return fail(requestId, 'page_capture_unsupported', 'Orca cannot capture a plugin page yet.')
+      return fail(
+        requestId,
+        PLUGIN_VIEW_PAGE_CAPTURE_CODE,
+        'Orca cannot capture a plugin page yet.'
+      )
     }
-    openPluginPage(tabKey)
-    return { requestId, ok: true }
+    return (await openPluginPage(tabKey))
+      ? { requestId, ok: true }
+      : fail(requestId, 'page_not_opened', 'The page did not open, because Settings stayed open.')
   }
   if (capture?.ifShown) {
     // Never open or switch: the person may have moved on to another tab.

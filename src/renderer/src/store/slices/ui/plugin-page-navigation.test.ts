@@ -1,0 +1,96 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { selectPersistedActiveView } from '@/app-shell/startup/active-view-persist'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import type { AppState } from '@/store/types'
+import { leaveStartPage, openStartPage, showStartPage } from './start-page-state'
+import {
+  setWorktreeNavViewActivator,
+  viewOfHistoryEntry,
+  type WorktreeNavHistoryPluginPageEntry
+} from './workspace-navigation-history'
+
+const page = (id: string): WorktreeNavHistoryPluginPageEntry => ({
+  kind: 'plugin-page',
+  tabKey: `plugin:sample.${id}/main`,
+  title: id,
+  pluginName: id
+})
+
+function storeWith(state: Partial<AppState>) {
+  const store = createTestStore()
+  store.setState({ activeView: 'plugins', ...state })
+  setWorktreeNavViewActivator((entry) => store.setState({ activeView: viewOfHistoryEntry(entry) }))
+  return store
+}
+
+const place = (state: AppState) => [state.activeView, state.worktreeNavHistoryIndex]
+
+describe('leaving a plugin page', () => {
+  afterEach(() => setWorktreeNavViewActivator(null))
+
+  it('shows the entry history lands on, not the view a later visit came from', () => {
+    const store = storeWith({
+      worktreeNavHistory: ['tasks', page('a'), 'artifacts', page('b')],
+      worktreeNavHistoryIndex: 3,
+      previousViewBeforePlugins: 'artifacts'
+    })
+    store.getState().goBackWorktree()
+    store.getState().goBackWorktree()
+    expect(place(store.getState())).toEqual(['plugins', 1])
+    store.getState().closePluginsPage()
+    expect(place(store.getState())).toEqual(['tasks', 0])
+  })
+
+  it('never closes back and forth between Mobile and a page', () => {
+    const store = storeWith({
+      worktreeNavHistory: [page('a')],
+      worktreeNavHistoryIndex: 0,
+      previousViewBeforePlugins: 'mobile',
+      previousViewBeforeMobile: 'plugins'
+    })
+    store.getState().closePluginsPage()
+    expect(store.getState().activeView).toBe('terminal')
+  })
+
+  it('goes Back past a page that can no longer open', () => {
+    const store = storeWith({
+      worktreeNavHistory: ['tasks', page('gone'), page('a')],
+      worktreeNavHistoryIndex: 2,
+      livePluginPages: [page('a').tabKey]
+    })
+    store.getState().goBackWorktree()
+    expect(place(store.getState())).toEqual(['tasks', 0])
+  })
+
+  it('returns from a start page to the page it was last opened over', () => {
+    const store = storeWith({ worktreeNavHistory: [page('a')], worktreeNavHistoryIndex: 0 })
+    const opened = openStartPage([], {}, store.getState())
+    const { id } = opened[0]
+    store.setState({
+      worktreeNavHistory: [page('a'), { kind: 'start-page', id }, page('b')],
+      worktreeNavHistoryIndex: 2
+    })
+    // Back from page b shows the start page again.
+    store.setState({
+      startPages: showStartPage(leaveStartPage(opened), id, store.getState()),
+      worktreeNavHistoryIndex: 1,
+      activeView: 'terminal'
+    })
+    store.getState().leaveStartPage({ returns: true })
+    expect(place(store.getState())).toEqual(['plugins', 2])
+  })
+
+  it('saves the view behind an open page, because history is not saved', () => {
+    const open = {
+      activeView: 'plugins' as const,
+      previousViewBeforePlugins: 'tasks' as const,
+      worktreeNavHistory: [page('a')],
+      worktreeNavHistoryIndex: 0
+    }
+    expect(selectPersistedActiveView(open)).toBe('tasks')
+    expect(selectPersistedActiveView({ ...open, previousViewBeforePlugins: 'plugins' })).toBe(
+      'terminal'
+    )
+    expect(selectPersistedActiveView({ ...open, worktreeNavHistory: ['plugins'] })).toBe('plugins')
+  })
+})

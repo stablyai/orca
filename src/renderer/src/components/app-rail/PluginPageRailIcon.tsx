@@ -44,7 +44,7 @@ export function PluginPageRailIcon({
                 <PluginPageFailedDot tabKey={page.tabKey} />
               </>
             }
-            onClick={() => openPluginPage(page.tabKey)}
+            onClick={() => void openPluginPage(page.tabKey)}
           />
         </ContextMenuTrigger>
       </RailItem>

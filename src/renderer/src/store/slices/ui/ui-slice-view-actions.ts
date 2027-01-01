@@ -1,7 +1,7 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
-import { rewindHistoryIndexPastView } from './workspace-navigation-history'
+import { rewindHistoryIndexPastView, viewOfHistoryEntry } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
 import type { AppStoreGet, AppStoreSet } from '../../types'
@@ -192,9 +192,19 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
       }))
     },
     closePluginsPage: () =>
-      set((state) => ({
-        activeView: state.previousViewBeforePlugins,
-        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'plugins')
-      }))
+      set((state) => {
+        const index = rewindHistoryIndexPastView(state, 'plugins')
+        // Back can replay a visit older than `previousViewBeforePlugins`, so the entry landed on decides.
+        if (index !== state.worktreeNavHistoryIndex) {
+          return {
+            activeView: viewOfHistoryEntry(state.worktreeNavHistory[index]),
+            worktreeNavHistoryIndex: index
+          }
+        }
+        const previous = state.previousViewBeforePlugins
+        // Mobile keeps no history; each page would otherwise close into the other forever.
+        const loops = previous === 'mobile' && state.previousViewBeforeMobile === 'plugins'
+        return { activeView: loops ? 'terminal' : previous }
+      })
   }
 }

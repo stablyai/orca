@@ -16,7 +16,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
-import { WORKSPACE_LIST_REGION_ID, selectAppRailAutoHide } from './app-rail-layout'
+import {
+  WORKSPACE_LIST_REGION_ID,
+  railDestinationLabel,
+  selectAppRailAutoHide
+} from './app-rail-layout'
 import { AppRailFrame } from './AppRailFrame'
 import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
@@ -62,6 +66,7 @@ import {
 import { startPluginPageDrag } from '@/components/plugins/pages/plugin-page-drag'
 import {
   openPluginPage,
+  pluginPageLabeler,
   setPluginPageHidden,
   useOpenPluginPage,
   usePluginPages
@@ -134,6 +139,7 @@ export function AppRail({
         if (
           toolbarRef.current &&
           (shownChanged ||
+            state.activityBarHidden !== prev.activityBarHidden ||
             selectRevealCurrentShown(state) !== selectRevealCurrentShown(prev) ||
             selectRailListState(state) !== selectRailListState(prev))
         ) {
@@ -211,6 +217,7 @@ export function AppRail({
         : renderedItems[0]
 
   const renderedKey = renderedItems.join(',')
+  const shownPagesKey = pageKeys.join(',')
   const renderedItemsRef = useRef(renderedItems)
   // An owner whose recovery frame has not run yet; a change that cancels the frame must hand it to the next one.
   const pendingRecoveryOwnerRef = useRef<AppRailItemId | null>(null)
@@ -245,7 +252,7 @@ export function AppRail({
     return () => cancelAnimationFrame(frame)
     // The shown set and the list state are deps so a sample taken for a change that moved nothing on the rail is
     // consumed, not kept for a later unrelated transition.
-  }, [renderedKey, shownDestinationsKey, railListState])
+  }, [renderedKey, shownDestinationsKey, shownPagesKey, railListState])
 
   // Turning the experiment off unmounts the rail (cleanup runs before its nodes leave the DOM): if a rail button or a
   // menu opened from one has focus, hand it to the titlebar's sidebar toggle, else blur. Other focus is untouched.
@@ -271,23 +278,8 @@ export function AppRail({
   // The toolbar inside the landmark gets its own name so screen readers don't hear "App navigation" twice.
   const toolsLabel = t('appRail.toolsLabel', 'App tools')
   const workspacesLabel = t('appRail.workspaces', 'Workspaces')
-  // The list rows' labels and icons, so the rail reads the same.
-  const destinationLabel = (id: AppRailDestinationId): string => {
-    switch (id) {
-      case 'tasks':
-        return t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')
-      case 'automations':
-        return t('auto.components.sidebar.SidebarNav.f323383e9a', 'Automations')
-      case 'artifacts':
-        return t('auto.components.sidebar.SidebarNav.artifacts', 'Artifacts')
-      case 'skills':
-        return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
-      case 'plugins':
-        return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
-      case 'mobile':
-        return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
-    }
-  }
+  const destinationLabel = (id: AppRailDestinationId): string => railDestinationLabel(id, t)
+  // The list rows' icons, so the rail reads the same.
   const destinationIcon = (
     id: AppRailDestinationId,
     size: number,
@@ -320,11 +312,13 @@ export function AppRail({
     shown: shownDestinationSet.has(id),
     onToggle: () => setRailDestinationShown(id, !shownDestinationSet.has(id))
   }))
-  for (const page of [...pluginPages, ...hiddenPages]) {
+  const allPages = [...pluginPages, ...hiddenPages]
+  const pageLabel = pluginPageLabeler(allPages, APP_RAIL_DESTINATION_IDS.map(destinationLabel))
+  for (const page of allPages) {
     const shown = pluginPages.includes(page)
     customizeRows.push({
       id: page.tabKey,
-      label: page.title,
+      label: pageLabel(page),
       icon: <PluginPageIcon page={page} size={14} />,
       shown,
       onToggle: () => setPluginPageHidden(page.tabKey, shown)
@@ -474,13 +468,18 @@ export function AppRail({
                 })),
                 ...foldedPages.map((page) => ({
                   id: page.tabKey,
-                  label: page.title,
+                  label: pageLabel(page),
                   icon: <PluginPageIcon page={page} size={14} />,
                   current: false,
                   ownsFocusOnOpen: true,
-                  onSelect: () => openPluginPage(page.tabKey),
-                  wrap: (row: React.ReactElement) => (
-                    <PluginPageMoreRow tabKey={page.tabKey} layout={pageLayout} vertical>
+                  onSelect: () => void openPluginPage(page.tabKey),
+                  wrap: (row: React.ReactElement, closeMore: () => void) => (
+                    <PluginPageMoreRow
+                      tabKey={page.tabKey}
+                      layout={pageLayout}
+                      vertical
+                      closeMore={closeMore}
+                    >
                       {row}
                     </PluginPageMoreRow>
                   )

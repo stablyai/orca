@@ -1,5 +1,9 @@
 import React, { useState } from 'react'
 import { Ellipsis } from 'lucide-react'
+import {
+  APP_RAIL_DESTINATION_IDS,
+  railDestinationLabel
+} from '@/components/app-rail/app-rail-layout'
 import { nextAppRailFocusIndex } from '@/components/app-rail/app-rail-roving-focus'
 import {
   PLUGIN_PAGE_DRAG_CLASSES,
@@ -17,6 +21,7 @@ import { startPluginPageDrag } from '@/components/plugins/pages/plugin-page-drag
 import {
   focusPluginPageIcon,
   openPluginPage,
+  pluginPageLabeler,
   pluginPageName,
   setPluginPageHidden,
   useOpenPluginPage,
@@ -49,7 +54,7 @@ const ROVING_KEYS: Record<string, string> = {
   End: 'End'
 }
 
-/** Plugin page icons below Search while the app rail is off; nothing without a page to show. */
+/** Plugin page icons below Search while the app rail is off; nothing without a page to show or restore. */
 export function PluginPageIconRow(): React.JSX.Element | null {
   const t = useTranslate()
   const { shown, hidden } = usePluginPages()
@@ -57,12 +62,17 @@ export function PluginPageIconRow(): React.JSX.Element | null {
   const openTabKey = useOpenPluginPage()?.tabKey ?? null
   const highlighted = useHighlightedNavPage() === 'plugins'
   const [focused, setFocused] = useState<string | null>(null)
-  if (shown.length === 0) {
+  const [moreOpen, setMoreOpen] = useState(false)
+  if (shown.length === 0 && hidden.length === 0) {
     return null
   }
+  const label = pluginPageLabeler(
+    [...shown, ...hidden],
+    APP_RAIL_DESTINATION_IDS.map((id) => railDestinationLabel(id, t))
+  )
   const open = shown.find((page) => page.tabKey === openTabKey)?.tabKey ?? null
   const fitted = getTopActivityBarLayout(
-    shown.map((page) => ({ id: page.tabKey, title: page.title, labeledTab: true })),
+    shown.map((page) => ({ id: page.tabKey, title: label(page), labeledTab: true })),
     sidebarWidth,
     open ?? 'explorer',
     ROW_PADDING_PX,
@@ -78,7 +88,7 @@ export function PluginPageIconRow(): React.JSX.Element | null {
   const tabStop =
     focused !== null && (layout.visible.includes(focused) || (focused === 'more' && hasMore))
       ? focused
-      : (open ?? layout.visible[0])
+      : (open ?? layout.visible[0] ?? 'more')
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     if (movePluginPageByKey(event, layout, false) || event.altKey) {
       return
@@ -128,7 +138,7 @@ export function PluginPageIconRow(): React.JSX.Element | null {
                       aria-label={pluginPageName(page)}
                       aria-current={current ? 'page' : undefined}
                       aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
-                      onClick={() => openPluginPage(page.tabKey)}
+                      onClick={() => void openPluginPage(page.tabKey)}
                       className={cn(
                         'relative flex h-7 min-w-7 items-center gap-2 rounded-md px-1.5 text-[13px] font-medium tracking-tight outline-none transition-colors focus-visible:ring-2 focus-visible:ring-muted-foreground',
                         current
@@ -140,7 +150,7 @@ export function PluginPageIconRow(): React.JSX.Element | null {
                       )}
                     >
                       <PluginPageIcon page={page} size={16} />
-                      {named ? <span className="min-w-0 truncate">{page.title}</span> : null}
+                      {named ? <span className="min-w-0 truncate">{label(page)}</span> : null}
                       <PluginPageFailedDot tabKey={page.tabKey} />
                     </button>
                   </ContextMenuTrigger>
@@ -151,7 +161,7 @@ export function PluginPageIconRow(): React.JSX.Element | null {
           )
         })}
       {hasMore ? (
-        <DropdownMenu modal={false}>
+        <DropdownMenu modal={false} open={moreOpen} onOpenChange={setMoreOpen}>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
@@ -187,10 +197,11 @@ export function PluginPageIconRow(): React.JSX.Element | null {
                   tabKey={page.tabKey}
                   layout={layout}
                   vertical={false}
+                  closeMore={() => setMoreOpen(false)}
                 >
-                  <DropdownMenuItem onSelect={() => openPluginPage(page.tabKey)}>
+                  <DropdownMenuItem onSelect={() => void openPluginPage(page.tabKey)}>
                     <PluginPageIcon page={page} size={14} />
-                    {page.title}
+                    {label(page)}
                   </DropdownMenuItem>
                 </PluginPageMoreRow>
               ))}
@@ -204,7 +215,7 @@ export function PluginPageIconRow(): React.JSX.Element | null {
               >
                 <PluginPageIcon page={page} size={14} />
                 <span className="text-muted-foreground">
-                  {t('activityBar.show', 'Show {{name}}', { name: page.title })}
+                  {t('activityBar.show', 'Show {{name}}', { name: label(page) })}
                 </span>
               </DropdownMenuItem>
             ))}

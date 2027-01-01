@@ -56,7 +56,7 @@ export function buildPluginPageQuickActions(
     verbKeywords: [page.title, page.pluginName],
     isAvailable: () => ({ available: true }),
     run: async () => {
-      openPluginPage(page.tabKey)
+      void openPluginPage(page.tabKey)
       return { status: 'ok' }
     }
   }))

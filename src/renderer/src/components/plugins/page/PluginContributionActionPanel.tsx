@@ -10,7 +10,7 @@ export function openPluginPanelFromSettings(
   panel: Pick<PluginHostPanel, 'tabKey' | 'placement'>
 ): void {
   if (panel.placement === 'page') {
-    openPluginPage(panel.tabKey)
+    void openPluginPage(panel.tabKey)
     return
   }
   const state = useAppStore.getState()
@@ -29,8 +29,9 @@ export function PluginContributionActionPanel({
   panel: PluginHostPanel
 }): React.JSX.Element {
   const t = useTranslate()
+  const page = panel.placement === 'page'
   const unavailableReason = useAppStore((state) =>
-    panel.placement === 'page' ? null : pluginPanelUnavailableReason(state)
+    page ? null : pluginPanelUnavailableReason(state)
   )
   return (
     <span className="flex items-center gap-2">
@@ -41,14 +42,24 @@ export function PluginContributionActionPanel({
         variant="outline"
         size="xs"
         disabled={unavailableReason !== null}
-        aria-label={t(
-          'auto.components.settings.PluginContributionActionPanel.openName',
-          'Open panel: {{value0}}',
-          { value0: panel.title }
-        )}
+        aria-label={
+          page
+            ? t(
+                'auto.components.settings.PluginContributionActionPanel.openPageName',
+                'Open page: {{value0}}',
+                { value0: panel.title }
+              )
+            : t(
+                'auto.components.settings.PluginContributionActionPanel.openName',
+                'Open panel: {{value0}}',
+                { value0: panel.title }
+              )
+        }
         onClick={() => openPluginPanelFromSettings(panel)}
       >
-        {t('auto.components.settings.PluginContributionActionPanel.open', 'Open panel')}
+        {page
+          ? t('auto.components.settings.PluginContributionActionPanel.openPage', 'Open page')
+          : t('auto.components.settings.PluginContributionActionPanel.open', 'Open panel')}
       </Button>
     </span>
   )

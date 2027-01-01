@@ -25,17 +25,19 @@ export type AppRailMoreDestination = {
   ownsFocusOnOpen?: boolean
   onSelect: () => void
   /** Wraps the row, e.g. in a plugin page's right-click menu. */
-  wrap?: (row: React.ReactElement) => React.ReactElement
+  wrap?: (row: React.ReactElement, closeMore: () => void) => React.ReactElement
 }
 
 export function AppRailMoreMenuContent({
   destinations,
   customizeRows,
-  triggerRef
+  triggerRef,
+  onClose
 }: {
   destinations: readonly AppRailMoreDestination[]
   customizeRows: readonly AppRailCustomizeRow[]
   triggerRef: React.RefObject<HTMLButtonElement | null>
+  onClose: () => void
 }): React.JSX.Element {
   // Why: Radix refocuses the trigger in a timeout after closing, which would land after (or before, on a cold page
   // load) the page's own focus; yielding makes the page's focus win every time.
@@ -77,7 +79,7 @@ export function AppRailMoreMenuContent({
         )
         return (
           <React.Fragment key={destination.id}>
-            {destination.wrap ? destination.wrap(row) : row}
+            {destination.wrap ? destination.wrap(row, onClose) : row}
           </React.Fragment>
         )
       })}

@@ -46,22 +46,26 @@ export function PluginPageMenu({
   tabKey,
   layout,
   vertical,
+  onMovedOutOfMore,
   children
 }: {
   tabKey: string
   layout: PluginPageLayout
   vertical: boolean
+  onMovedOutOfMore?: () => void
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const focusAfter = useRef<(string | undefined)[]>([tabKey])
+  const dismissedOutside = useRef(false)
   const upDown = vertical || layout.more.includes(tabKey)
   const outOfMore = movePluginPageOutOfMore(layout, tabKey)
   const earlier = stepPluginPage(layout, tabKey, -1)
   const later = stepPluginPage(layout, tabKey, 1)
-  const moveTo = (move: PluginPageMove | null) => (): void => {
+  const moveTo = (move: PluginPageMove | null, onMoved?: () => void) => (): void => {
     // Leaving More unmounts this menu before its close handler could restore focus.
     if (savePluginPageMove(layout, tabKey, move)) {
+      onMoved?.()
       focusPluginPageIcon(tabKey)
     }
   }
@@ -75,13 +79,21 @@ export function PluginPageMenu({
     <ContextMenu>
       {children}
       <ContextMenuContent
+        onInteractOutside={() => {
+          dismissedOutside.current = true
+        }}
         onCloseAutoFocus={(event) => {
+          // Focus stays where an outside click put it; the menu itself leaves it alone then.
+          if (dismissedOutside.current) {
+            dismissedOutside.current = false
+            return
+          }
           event.preventDefault()
           focusPluginPageIcon(...focusAfter.current)
         }}
       >
         {outOfMore ? (
-          <ContextMenuItem onSelect={moveTo(outOfMore)}>
+          <ContextMenuItem onSelect={moveTo(outOfMore, onMovedOutOfMore)}>
             {t('pluginPages.moveOutOfMore', 'Move out of More')}
           </ContextMenuItem>
         ) : null}
@@ -104,15 +116,22 @@ export function PluginPageMoreRow({
   tabKey,
   layout,
   vertical,
+  closeMore,
   children
 }: {
   tabKey: string
   layout: PluginPageLayout
   vertical: boolean
+  closeMore: () => void
   children: React.ReactElement
 }): React.JSX.Element {
   return (
-    <PluginPageMenu tabKey={tabKey} layout={layout} vertical={vertical}>
+    <PluginPageMenu
+      tabKey={tabKey}
+      layout={layout}
+      vertical={vertical}
+      onMovedOutOfMore={closeMore}
+    >
       <ContextMenuTrigger asChild data-plugin-page={tabKey}>
         {children}
       </ContextMenuTrigger>

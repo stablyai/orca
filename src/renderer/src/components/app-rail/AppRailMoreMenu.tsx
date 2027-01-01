@@ -71,6 +71,7 @@ export function AppRailMoreMenu({
             destinations={destinations}
             customizeRows={customizeRows}
             triggerRef={triggerRef}
+            onClose={() => setMenuOpen(false)}
           />
         </Suspense>
       ) : null}

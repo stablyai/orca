@@ -7,7 +7,7 @@ import {
   shouldShowMobileButton,
   shouldShowSkillsButton
 } from '@/components/sidebar/chrome/SidebarNav'
-import { selectOpenPluginPage } from '@/store/slices/ui/workspace-navigation-history'
+import { selectOpenPluginPage } from '@/store/open-plugin-page'
 import { navigateFromRail } from './app-rail-navigation'
 import { shouldShowPluginsRailPage } from './plugins-rail-page-visibility'
 import { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'

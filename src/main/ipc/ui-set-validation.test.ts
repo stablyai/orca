@@ -290,6 +290,30 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps saved plugin page ids when another window writes lists from before the page change', async () => {
+    const store = createStore()
+    registerUIHandlers(store, { windowUIStore: createWindowUiStore() })
+    const setUI = ipcHandlers.get('ui:set')!
+    const [inbox, board] = ['page:plugin:sample.inbox/main', 'page:plugin:sample.board/main']
+    await setUI(fakeEvent, { activityBarOrder: [board, inbox], activityBarHidden: [inbox] })
+
+    // The main window is closed, so nothing repairs the lists after this write.
+    mockState.senderWindow = { windowKey: 'win-2', kind: 'workspace', webContentsId: 99 }
+    await setUI(fakeEvent, {
+      activityBarOrder: ['search', 'explorer', inbox],
+      activityBarHidden: ['search']
+    })
+    const kept = {
+      activityBarOrder: ['search', 'explorer', board, inbox],
+      activityBarHidden: ['search', inbox]
+    }
+    expect(store.getRawUI()).toMatchObject(kept)
+
+    // The backend answers every window through this one handler.
+    await applyMainWindowUIUpdate(store, { activityBarHidden: ['ports'] }, true)
+    expect(store.getRawUI()).toMatchObject({ ...kept, activityBarHidden: ['ports', inbox] })
+  })
+
   it('accepts valid clears, desktop-only fields, signed zoom, negative bounds, echoes of opaque future keys, and WSL hold', async () => {
     seedProfileUi({
       botSidebarView: {

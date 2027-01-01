@@ -184,7 +184,8 @@ export const pluginPanelContributionSchema = z
   })
   .meta({
     id: 'PanelContribution',
-    description: 'A sidebar panel. Requires the `sandboxed-ui` execution profile or higher.'
+    description:
+      'A sidebar panel or a full page. Requires the `sandboxed-ui` execution profile or higher.'
   })
 
 export type PluginPanelContribution = z.infer<typeof pluginPanelContributionSchema>

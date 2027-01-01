@@ -1,7 +1,7 @@
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import { validateDesktopUiUpdate } from '#shared/desktop-settings/desktop-ui-update-schema'
-import { withoutPluginPageIds } from '#shared/ui-chrome/window-chrome-ui-state'
+import { keepOwnPluginPages, withoutPluginPageIds } from '#shared/ui-chrome/window-chrome-ui-state'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import { isActualPlainObject } from '#shared/validation/settings-object-guards'
@@ -38,10 +38,11 @@ export function onlyHostUIChanged(previous: PersistedUIState, next: PersistedUIS
   return persistedUIValuesEqual(withoutPluginPageIds(before), withoutPluginPageIds(after))
 }
 
-/** The main window's `ui:set`, whichever process answers it. */
+/** The main window's `ui:set`, and in the backend every window's: only the main window may change plugin pages. */
 export async function applyMainWindowUIUpdate(
   store: Store,
-  updates: Partial<PersistedUIState>
+  updates: Partial<PersistedUIState>,
+  fromOtherWindow = false
 ): Promise<void> {
   // A window a WSL move rewrote under is stale until main reloads it.
   if (isWslMoveWindowWriteHeld()) {
@@ -50,7 +51,11 @@ export async function applyMainWindowUIUpdate(
     }
     return
   }
-  const admitted = validateDesktopUiUpdate(updates, store.getRawUI())
+  const stored = store.getRawUI()
+  const validated = validateDesktopUiUpdate(updates, stored)
+  const admitted = fromOtherWindow
+    ? { ...validated, ...keepOwnPluginPages(validated, stored) }
+    : validated
   if (admitted.trustedOrcaHooks !== undefined) {
     await updateStoreUIWithHookTrust(store, admitted)
   } else {

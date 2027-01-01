@@ -227,6 +227,29 @@ export function withoutPluginPageIds<T extends Partial<PersistedUIState>>(ui: T)
   }
 }
 
+type SharedActivityLists = Pick<Partial<PersistedUIState>, 'activityBarOrder' | 'activityBarHidden'>
+
+/** The lists in `incoming` with `own`'s plugin page ids: another window's copy can predate the last page change. */
+export function keepOwnPluginPages(
+  incoming: SharedActivityLists,
+  own: SharedActivityLists
+): SharedActivityLists {
+  const merge = (theirs: string[], ours: string[] = []): string[] => {
+    const merged = [
+      ...theirs.filter((id) => !isPluginPageArrangementId(id)),
+      ...ours.filter(isPluginPageArrangementId)
+    ]
+    return persistedUIValuesEqual(merged, ours) ? ours : merged
+  }
+  const { activityBarOrder, activityBarHidden } = incoming
+  return {
+    ...(activityBarOrder && { activityBarOrder: merge(activityBarOrder, own.activityBarOrder) }),
+    ...(activityBarHidden && {
+      activityBarHidden: merge(activityBarHidden, own.activityBarHidden)
+    })
+  }
+}
+
 /** True when `updates` only moves, hides or shows plugin pages. */
 export function onlyArrangesPluginPages(
   previous: Partial<PersistedUIState>,

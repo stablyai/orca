@@ -86,11 +86,13 @@ export function startPluginPageDrag(
   const swallowReleaseClick = (): void => {
     const swallow = (click: MouseEvent): void => click.stopPropagation()
     group.addEventListener('click', swallow, { capture: true })
+    const release = new AbortController()
     const stop = (): void => {
+      release.abort()
       setTimeout(() => group.removeEventListener('click', swallow, { capture: true }), 0)
     }
-    window.addEventListener('pointerup', stop, { once: true })
-    window.addEventListener('pointercancel', stop, { once: true })
+    window.addEventListener('pointerup', stop, { signal: release.signal })
+    window.addEventListener('pointercancel', stop, { signal: release.signal })
   }
   window.addEventListener(
     'pointermove',

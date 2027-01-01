@@ -81,7 +81,6 @@ type WorktreeNavHistoryAutomationsPageEntry = {
 export type WorktreeNavHistoryPluginPageEntry = {
   kind: 'plugin-page'
   tabKey: `plugin:${string}`
-  pluginKey: string
   title: string
   pluginName: string
 }
@@ -100,6 +99,8 @@ export type WorktreeNavHistorySlice = {
   worktreeNavHistoryIndex: number
   // Why: true during goBack/goForward so recordWorktreeVisit skips re-recording a history-driven navigation.
   isNavigatingHistory: boolean
+  /** Tab keys of the plugin pages that can open now; null until the plugin list has loaded. */
+  livePluginPages: readonly string[] | null
 
   recordWorktreeVisit: (worktreeId: string, executionHostId?: ExecutionHostId) => void
   recordViewVisit: (entry: WorktreeNavHistoryViewEntry) => void
@@ -198,7 +199,9 @@ function isSameHistoryEntry(
 export function isLiveEntry(
   entry: WorktreeNavHistoryEntry,
   state: WorkspaceNavigationCatalog &
-    Partial<Pick<AppState, 'settings' | 'startPages' | 'pendingWorktreeCreations'>>,
+    Partial<
+      Pick<AppState, 'settings' | 'startPages' | 'pendingWorktreeCreations' | 'livePluginPages'>
+    >,
   snap?: OwnershipSnap
 ): boolean {
   if (typeof entry === 'object' && entry.kind === 'start-page') {
@@ -210,10 +213,9 @@ export function isLiveEntry(
     )
   }
   if (typeof entry === 'object' && entry.kind === 'plugin-page') {
-    const settings = state.settings
     return (
-      settings?.pluginConsents[entry.pluginKey] !== undefined &&
-      !isPluginContentSwitchedOff(settings, entry.tabKey)
+      !isPluginContentSwitchedOff(state.settings ?? undefined, entry.tabKey) &&
+      (state.livePluginPages?.includes(entry.tabKey) ?? true)
     )
   }
   if (entry === 'skills') {
@@ -226,14 +228,24 @@ function isPluginsHistoryEntry(entry?: WorktreeNavHistoryEntry): boolean {
   return entry === 'plugins' || (typeof entry === 'object' && entry.kind === 'plugin-page')
 }
 
-/** The plugin page on screen: the Plugins view shows the current history entry's page, else its list. */
-export function selectOpenPluginPage(
-  state: Pick<AppState, 'activeView' | 'worktreeNavHistory' | 'worktreeNavHistoryIndex'>
-): WorktreeNavHistoryPluginPageEntry | null {
-  const entry = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
-  return state.activeView === 'plugins' && typeof entry === 'object' && entry.kind === 'plugin-page'
-    ? entry
-    : null
+/** The view that shows `entry`. */
+export function viewOfHistoryEntry(entry: WorktreeNavHistoryEntry): AppState['activeView'] {
+  if (!isViewEntry(entry)) {
+    return 'terminal'
+  }
+  if (typeof entry === 'string') {
+    return entry
+  }
+  switch (entry.kind) {
+    case 'start-page':
+      return 'terminal'
+    case 'task-detail':
+      return 'tasks'
+    case 'automations-page':
+      return 'automations'
+    case 'plugin-page':
+      return 'plugins'
+  }
 }
 
 // A duplicate returns the whole state, which would overwrite the activation's other changes.
@@ -372,6 +384,7 @@ export function historyIndexAfterLeavingStartPage(
   if (state.isNavigatingHistory || typeof current !== 'object' || current.kind !== 'start-page') {
     return cursor
   }
+  const openerPage = state.startPages.find(({ id }) => id === current.id)?.returnToPluginPage
   const matches = (entry: WorktreeNavHistoryEntry): boolean => {
     if (view === 'terminal') {
       return workspaceHistoryEntryMatches(
@@ -385,7 +398,9 @@ export function historyIndexAfterLeavingStartPage(
       return isSameHistoryEntry(entry, taskHistoryDetail(state.taskPageData) ?? 'tasks')
     }
     if (view === 'plugins') {
-      return isPluginsHistoryEntry(entry)
+      return openerPage === undefined
+        ? entry === 'plugins'
+        : typeof entry === 'object' && entry.kind === 'plugin-page' && entry.tabKey === openerPage
     }
     return view === 'automations' ? isAutomationsHistoryEntry(entry) : entry === view
   }
@@ -441,6 +456,7 @@ export const createWorktreeNavHistorySlice: StateCreator<
   worktreeNavHistory: [],
   worktreeNavHistoryIndex: -1,
   isNavigatingHistory: false,
+  livePluginPages: null,
 
   recordWorktreeVisit: (id, executionHostId) =>
     set((s) => appendWorkspaceVisit(s, id, executionHostId) ?? s),

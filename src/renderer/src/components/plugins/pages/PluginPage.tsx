@@ -6,17 +6,22 @@ import PluginPanel from '@/components/right-sidebar/plugin-panels/PluginPanel'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { usePluginListDerived } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import type { WorktreeNavHistoryPluginPageEntry } from '@/store/slices/ui/workspace-navigation-history'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isPluginPageHidden, setPluginPageHidden } from './plugin-pages'
+import { collectPluginPages, isPluginPageHidden, setPluginPageHidden } from './plugin-pages'
 
 /** One plugin's full-width page: Orca's page header over the panel's own isolated frame. */
 export function PluginPage({
-  page: { tabKey, title, pluginName }
+  page
 }: {
   page: WorktreeNavHistoryPluginPageEntry
 }): React.JSX.Element {
   const t = useTranslate()
+  const { tabKey } = page
+  // The visit keeps the names it opened with; a reload can rename the panel.
+  const live = usePluginListDerived(collectPluginPages).find((entry) => entry.tabKey === tabKey)
+  const { title, pluginName } = live ?? page
   const hidden = useAppStoreKey('activityBarHidden', (ids) => isPluginPageHidden(ids, tabKey))
   const { closePluginsPage, openPluginsPage } = appStoreActions
   useMobilePageEscape(closePluginsPage)
@@ -34,7 +39,8 @@ export function PluginPage({
         meta={pluginName}
         close={{
           label: t('auto.components.plugins.PluginsPage.close', 'Close plugins'),
-          tooltip: t('auto.components.skills.SkillsPage.closeTooltip', 'Close · Esc'),
+          // No "Esc": a page with its own HTML keeps that key while it has focus.
+          tooltip: t('common.close', 'Close'),
           onClose: closePluginsPage
         }}
         actions={

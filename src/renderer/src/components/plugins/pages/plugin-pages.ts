@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { pluginPageArrangementId } from '#shared/plugins/frames/plugin-tab-key'
 import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import { mergeActivityOrder } from '@/components/right-sidebar/activity-bar/activity-bar-arrangement'
 import { pluginPanelAccessibleTitle } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
@@ -13,10 +14,8 @@ import {
   usePluginPanelsStore,
   type ActivePluginPanel
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import {
-  selectOpenPluginPage,
-  type WorktreeNavHistoryPluginPageEntry
-} from '@/store/slices/ui/workspace-navigation-history'
+import { selectOpenPluginPage } from '@/store/open-plugin-page'
+import type { WorktreeNavHistoryPluginPageEntry } from '@/store/slices/ui/workspace-navigation-history'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   arrangePluginPages,
@@ -57,6 +56,22 @@ export function usePluginPages(): { shown: ActivePluginPanel[]; hidden: ActivePl
 export const pluginPageName = (page: ActivePluginPanel): string =>
   pluginPanelAccessibleTitle(page.pluginName.trim() || page.pluginKey, page.title)
 
+/** Names pages where only text tells them apart: a title another page or `taken` also has adds the plugin's name. */
+export function pluginPageLabeler(
+  pages: readonly ActivePluginPanel[],
+  taken: readonly string[]
+): (page: ActivePluginPanel) => string {
+  const seen = new Set(taken)
+  const clashing = new Set<string>()
+  for (const { title } of pages) {
+    if (seen.has(title)) {
+      clashing.add(title)
+    }
+    seen.add(title)
+  }
+  return (page) => (clashing.has(page.title) ? pluginPageName(page) : page.title)
+}
+
 export function useOpenPluginPage(): WorktreeNavHistoryPluginPageEntry | null {
   return useAppStoreFields(
     ['activeView', 'worktreeNavHistory', 'worktreeNavHistoryIndex'],
@@ -64,33 +79,58 @@ export function useOpenPluginPage(): WorktreeNavHistoryPluginPageEntry | null {
   )
 }
 
-/** Opens a page in the main window; Settings runs its own discard check first. */
-export function openPluginPage(tabKey: string): void {
+let watchingLivePages = false
+/** Back and Forward read the app store, so the pages that can open are copied there. */
+function watchLivePluginPages(): void {
+  if (watchingLivePages) {
+    return
+  }
+  watchingLivePages = true
+  const sync = ({ plugins, fetchStatus }: ReturnType<typeof usePluginPanelsStore.getState>) => {
+    // A list still loading, or that failed to load, leaves the last answer.
+    if (fetchStatus !== 'ready') {
+      return
+    }
+    const live = collectPluginPages(plugins).map((page) => page.tabKey)
+    if (live.join(',') !== useAppStore.getState().livePluginPages?.join(',')) {
+      useAppStore.setState({ livePluginPages: live })
+    }
+  }
+  sync(usePluginPanelsStore.getState())
+  usePluginPanelsStore.subscribe(sync)
+}
+
+/** Opens a page in the main window, after Settings' own discard check. False when it did not open. */
+export async function openPluginPage(tabKey: string): Promise<boolean> {
   if (!isMainWindow()) {
     routeAppViewToMainWindow({ view: 'plugins' })
-    return
+    return false
   }
   const page = collectPluginPages(usePluginPanelsStore.getState().plugins).find(
     (entry) => entry.tabKey === tabKey
   )
   if (!page) {
-    return
+    return false
   }
+  watchLivePluginPages()
+  let opened = false
   const onSettings = (): boolean => useAppStore.getState().activeView === 'settings'
-  void leaveSettingsThen(onSettings, () => {
+  await leaveSettingsThen(onSettings, () => {
+    opened = true
     if (onSettings()) {
       useAppStore.getState().closeSettingsPage()
     }
-    const { title, pluginKey, pluginName } = page
+    const { title, pluginName } = page
     useAppStore
       .getState()
-      .recordViewVisit({ kind: 'plugin-page', tabKey: page.tabKey, title, pluginKey, pluginName })
+      .recordViewVisit({ kind: 'plugin-page', tabKey: page.tabKey, title, pluginName })
     useAppStore.setState((state) => ({
       activeView: 'plugins',
       previousViewBeforePlugins:
         state.activeView === 'plugins' ? state.previousViewBeforePlugins : state.activeView
     }))
   })
+  return opened
 }
 
 /** Saves a move once; false when it changes nothing. */
@@ -106,8 +146,8 @@ export function savePluginPageMove(
   if (!next) {
     return false
   }
-  const ids = next.map(pluginPageArrangementId)
-  appStoreActions.setActivityBarOrder([...saved.filter((id) => !ids.includes(id)), ...ids])
+  // Pages of plugins that are off keep their place.
+  appStoreActions.setActivityBarOrder(mergeActivityOrder(saved, next.map(pluginPageArrangementId)))
   return true
 }
 

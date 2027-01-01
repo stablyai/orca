@@ -1,17 +1,26 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import type { TopLevelView } from '#shared/ui-chrome/ui-chrome-types'
+import { selectOpenPluginPage } from '@/store/open-plugin-page'
+import type { AppState } from '@/store/types'
 
-type ActiveViewUnloadState = {
-  appRailPreview?: { activeView: TopLevelView } | null
-  activeView: TopLevelView
-  persistedUIReady: boolean
-}
+type ActiveViewState = Pick<
+  AppState,
+  'activeView' | 'previousViewBeforePlugins' | 'worktreeNavHistory' | 'worktreeNavHistoryIndex'
+> & { appRailPreview?: { activeView: TopLevelView } | null }
+type ActiveViewUnloadState = ActiveViewState & { persistedUIReady: boolean }
 
-export function selectPersistedActiveView(
-  state: Pick<ActiveViewUnloadState, 'activeView' | 'appRailPreview'>
-): TopLevelView {
-  return state.appRailPreview?.activeView ?? state.activeView
+export function selectPersistedActiveView(state: ActiveViewState): TopLevelView {
+  if (state.appRailPreview) {
+    return state.appRailPreview.activeView
+  }
+  // History is not saved, so a plugin page would come back as the Plugins list.
+  if (selectOpenPluginPage(state)) {
+    return state.previousViewBeforePlugins === 'plugins'
+      ? 'terminal'
+      : state.previousViewBeforePlugins
+  }
+  return state.activeView
 }
 
 export function buildActiveViewUnloadPatch(
