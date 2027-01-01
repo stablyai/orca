@@ -61,7 +61,10 @@ export async function commentUnderOwnName(
   if (replyTo && !isLinearUuid(replyTo)) {
     throw linearError('linear_comment_not_found', '--reply-to must be the id of a comment.')
   }
-  const body = checkedBody(withAskedBy(request.body, write))
+  const { bot, askers } = own
+  const body = checkedBody(
+    withAskedBy(request.body, write ?? (askers ? { bot, turn: { askers: [...askers] } } : null))
+  )
   const { issue, comment } = await own.ask(
     { op: 'comment', issue: identifier, body, writeId, ...(replyTo ? { replyTo } : {}) },
     LinearOwnNameComment
@@ -84,7 +87,8 @@ export async function createUnderOwnName(
 ): Promise<LinearCreateResult> {
   const { title, body, state, assignee, labels, priority, writeId = randomUUID() } = request
   const { parentInput, parentCurrent, projectInput, estimate, dueDate } = request
-  if (parentInput || parentCurrent || projectInput || estimate !== undefined || dueDate) {
+  const isMe = assignee?.trim().toLowerCase() === 'me'
+  if (parentInput || parentCurrent || projectInput || estimate !== undefined || dueDate || isMe) {
     throw notUnderOwnName(own)
   }
   const team = request.teamInput ?? request.teamKey

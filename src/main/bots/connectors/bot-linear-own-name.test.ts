@@ -322,7 +322,7 @@ const ISSUE = {
 }
 
 /** Runs one Linear command in the bot's chat; `sent`: what reached Linear with the computer's sign-in. */
-async function command(name: string, params: object) {
+async function command(name: string, params: object, chat = RANGER_CHAT) {
   const sent = vi.fn(async () => new Response('{}', { status: 500 }))
   setMainHttpClient({ fetch: sent, proxySession: () => null })
   const method = refusingOwnNameBots([...LINEAR_METHODS, ...LINEAR_AGENT_ACCESS_METHODS]).find(
@@ -332,7 +332,7 @@ async function command(name: string, params: object) {
     { kind: 'local-cli' },
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: find() widens the params each case gives.
     async () => method?.handler(params as never, { runtime: mail.runtime } as never),
-    RANGER_CHAT
+    chat
   ).then(
     () => ({ outcome: 'done' }),
     (error: { code?: string; data?: object }) => ({
@@ -421,4 +421,36 @@ it('sends no change to an issue of another workspace, and no lost one twice', as
       asked.mockReset()
     }
   }
+})
+
+it("says in Linear who a worker's comment is for, and never to try a lasting refusal again", async () => {
+  onTeam = true
+  const dana = { kind: 'person', source: 'slack', userId: 'U_DANA', name: 'Dana', role: 'member' }
+  mail.db.db
+    .prepare('UPDATE dispatch_contexts SET acts_for = ? WHERE id = ?')
+    .run(JSON.stringify([dana]), startWorker())
+  const comment = { id: 'c1', url: `${ISSUE.url}#c1` }
+  const bodies: string[] = []
+  asked.mockImplementation(async (_path, { do: work }) => {
+    bodies.push(work.body)
+    return { ok: true, value: { ok: true, result: { issue: ISSUE, comment } } }
+  })
+  const params = { input: 'ENG-1', body: 'Done.' }
+  expect(await command('linear.issueAddComment', params, WORKER)).toMatchObject({ outcome: 'done' })
+  expect(bodies).toEqual(['Done.\n\nasked by Dana via Ranger'])
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  for (const [status, error] of [
+    [400, 'invalid_request'],
+    [426, 'client_too_old'],
+    [404, 'unknown_bot']
+  ]) {
+    asked.mockResolvedValue({ ok: false, status, error })
+    const { outcome } = await command('linear.issueSetState', { input: 'ENG-1', to: 'Done' })
+    expect(outcome).toBe(error === 'unknown_bot' ? 'bot_not_in_cloud' : 'linear_permission_denied')
+  }
+  const create = { teamInput: 'ENG', title: 'Fix', assignee: 'me' }
+  expect(await command('linear.issueCreate', create)).toMatchObject({
+    outcome: 'linear_permission_denied',
+    works: []
+  })
 })
