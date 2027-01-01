@@ -118,6 +118,15 @@ export function resolveAgentAccountRestartResumeStartup(
   agent: AccountRestartAgent,
   args: AccountRestartPane
 ): AgentAccountRestartStartup | null {
+  const resume = accountRestartResume(agent, args)
+  return resume === 'missing-copy' ? null : resume
+}
+
+// A missing copy must also block a fresh start on the base agent.
+function accountRestartResume(
+  agent: AccountRestartAgent,
+  args: AccountRestartPane
+): AgentAccountRestartStartup | 'missing-copy' | null {
   const state = useAppStore.getState()
   const paneKey = makePaneKey(args.tabId, args.leafId)
   const entry = state.agentStatusByPaneKey.get(paneKey)
@@ -168,7 +177,7 @@ export function resolveAgentAccountRestartResumeStartup(
     if (!(error instanceof UnknownResumeCopyError)) {
       throw error
     }
-    return null
+    return 'missing-copy'
   }
   const startupPlan = buildAgentResumeStartupPlan({
     agent,
@@ -205,7 +214,10 @@ export function buildPaneAccountRestartStartup(
   agent: AccountRestartAgent,
   args: AccountRestartPane
 ): AgentAccountRestartStartup | null {
-  const resume = resolveAgentAccountRestartResumeStartup(agent, args)
+  const resume = accountRestartResume(agent, args)
+  if (resume === 'missing-copy') {
+    return null
+  }
   const sessionId = resume?.resumeProviderSession?.id
   // Why here: another pane may have resumed the session since the restart was queued.
   if (

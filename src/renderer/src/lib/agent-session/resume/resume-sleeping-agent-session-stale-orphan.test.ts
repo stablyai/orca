@@ -12,7 +12,10 @@ import {
 import { useAppStore } from '@/store/index'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import { resolveAgentAccountRestartResumeStartup } from '../accounts/agent-account-restart-startup'
+import {
+  buildPaneAccountRestartStartup,
+  resolveAgentAccountRestartResumeStartup
+} from '../accounts/agent-account-restart-startup'
 import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-session'
 
 const initialAppStoreState = useAppStore.getState()
@@ -239,6 +242,44 @@ describe('restoring a workspace with a deleted copy', () => {
       Object.values(state.pendingStartupByTabId).map((start) => start.resumeProviderSession?.id)
     ).toEqual(['sess-2'])
   })
+  it.each(['codex', 'antigravity'] as const)(
+    'never replaces a deleted %s copy with a fresh base agent on account restart',
+    (agent) => {
+      seed()
+      const tabId = 'copy-tab'
+      const paneKey = makePaneKey(tabId, LEAF_ID)
+      const agentCopy = `${agent}.gone`
+      const restart = () =>
+        buildPaneAccountRestartStartup(agent, {
+          worktreeId: 'wt-1',
+          tabId,
+          leafId: LEAF_ID
+        })
+      useAppStore.setState({
+        sleepingAgentSessionsByPaneKey: {
+          [paneKey]: staleRecord({
+            tabId,
+            paneKey,
+            agent,
+            providerSession: {
+              key: agent === 'codex' ? 'session_id' : 'conversation_id',
+              id: 'saved'
+            },
+            launchConfig: { agentCopy, agentArgs: '', agentEnv: {} }
+          })
+        },
+        tabsByWorktree: { 'wt-1': [{ ...terminalTab(tabId, 'wt-1'), launchAgent: agent }] }
+      })
+      expect(restart()).toBeNull()
+      useAppStore.setState({
+        settings: {
+          ...getDefaultSettings('/tmp'),
+          agentCopies: [{ agent, id: agentCopy, name: 'Work' }]
+        }
+      })
+      expect(restart()?.resumeProviderSession?.id).toBe('saved')
+    }
+  )
   it('excludes only the deleted copy from an account switch', () => {
     seed()
     const restart = (tabId: string) =>
