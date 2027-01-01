@@ -70,8 +70,8 @@ export type QueuedMessageCard = Pick<
   waitsForAgent?: true
   pausedReason?: string
   from?: AgentMessageSource
-  /** An automation's run, never the viewer's own message. */
   canRequeue?: true
+  /** An automation's run, never the viewer's own message. */
   automationRun?: true
   /** A send of Orca's own, automation runs included; `text` is only what it names. */
   orca?: AgentSessionQueuedMessage['body']['origin']

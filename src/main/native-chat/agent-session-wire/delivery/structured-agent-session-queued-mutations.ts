@@ -1,7 +1,3 @@
-import {
-  canRequeue,
-  requeuedCard
-} from '../../agent-session-journal/queued-messages/queued-message-table'
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
@@ -14,7 +10,10 @@ import type {
   AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  canRequeue,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
   type AgentSessionQueuedMessageDeleteResult
@@ -120,7 +119,7 @@ export async function sendQueuedStructuredAgentMessage(
       const record = context.deps.store.getRecord(ctx.sessionId)
       const work = await contextStructuredAgentSessionCurrentWork(ctx)
       const hold = structuredQueueHold({ record, work })
-      if (hold === 'blocked') {
+      if (!record || hold === 'blocked') {
         return structuredAgentSessionSendBlock(record) ?? invalid('This conversation cannot send.')
       }
       if (hold === 'prompt') {
@@ -146,10 +145,11 @@ export async function sendQueuedStructuredAgentMessage(
       const picksApply =
         !row.body.command &&
         (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
-      const staged = picksApply ? record?.stagedTargetSelection : undefined
+      const staged = picksApply ? record.stagedTargetSelection : undefined
       const switched = staged ? { ...row, targetSelection: staged } : row
       // A returned card's Retry follows the staged switch.
-      let sent = canRequeue(row) ? switched : row
+      let sent =
+        row.state === 'returned' || (hold === 'working' && canRequeue(row)) ? switched : row
       // A usage limit blocks only what would go to the limited provider.
       const limited = queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply)
         ? null
@@ -181,9 +181,6 @@ export async function sendQueuedStructuredAgentMessage(
         submissionId: operationId
       })
       if (prepared.kind === 'requeue') {
-        if (!record) {
-          return invalid('This conversation cannot send.')
-        }
         const operation = {
           kind: 'queue-requeue' as const,
           messageIds: [messageId],
@@ -195,7 +192,7 @@ export async function sendQueuedStructuredAgentMessage(
           ok: true,
           value: {
             clientMessageId: operationId,
-            queued: queuedReceipt(requeuedCard(row, operation))
+            queued: { ...queuedReceipt(row), state: 'waiting' }
           }
         }
       }

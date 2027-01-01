@@ -201,10 +201,9 @@ export async function queuedCardFit(
       !(await queuedSendWaits(context, sessionId, record, work, row, false, joinedOptions))
     return { kind: joins ? 'join' : 'new-turn', ...sent }
   }
-  // A card choosing other settings than an opening turn's waits for the drain; a Retry can't wait.
+  // A card choosing other settings than an opening turn's waits for the drain.
   const turnOpening =
     !picksOtherAgent &&
-    !returned &&
     record?.provider === 'codex' &&
     work.activeTurnId() === null &&
     codexChoicesDifferFromOpeningSends(record, options, work.queueState().owedSendingSubmissions)
@@ -244,6 +243,11 @@ export async function prepareQueuedSendDispatch(args: {
   if (refusal) {
     return { kind: 'refused', refusal }
   }
+  // A second device can still have Retry open after the first put the run back.
+  const runningAutomation = row.body.origin === 'automation-run' && work.working()
+  if (runningAutomation && row.state === 'waiting' && row.holdReason === null) {
+    return { kind: 'wait', card: row, interruptTurnId: null }
+  }
   const { kind, options, targetSelection } = await queuedCardFit(
     context,
     sessionId,
@@ -253,12 +257,7 @@ export async function prepareQueuedSendDispatch(args: {
     picksOtherAgent,
     picksApply
   )
-  if (
-    canRequeue(row) &&
-    (kind === 'wait' ||
-      kind === 'new-turn' ||
-      (row.body.origin === 'automation-run' && work.working()))
-  ) {
+  if (canRequeue(row) && (kind === 'wait' || kind === 'new-turn' || runningAutomation)) {
     assertChatTakesSend(context, sessionId, picksOtherAgent)
     return { kind: 'requeue' }
   }

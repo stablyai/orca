@@ -171,6 +171,7 @@ export function admitJournalQueueBatch(
       ({ card }, index) =>
         card.messageId !== batch.messageIds[index] ||
         (batch.liveTurnId !== undefined &&
+          !canRequeue(card) &&
           card.steerIntoTurnItemId !== undefined &&
           card.steerIntoTurnItemId !== work.activeTurnItemId)
     )
@@ -186,8 +187,9 @@ export function admitJournalQueueBatch(
     agent: work.record.provider,
     staged: operation.picksApply ? work.record.stagedTargetSelection : undefined
   }
+  const failed = rows.some(({ card }) => canRequeue(card))
   const fallback = (block: 'settings' | 'separate' | 'command' | 'held') => {
-    if (!rows.some(({ card }) => canRequeue(card))) {
+    if (!failed) {
       refuseBatch(block)
     }
     return { retry, rows, fence, resume: pauses.length > 0 }
@@ -197,10 +199,13 @@ export function admitJournalQueueBatch(
     work.record.provider,
     operation.picksApply === true,
     work.record.providerSwitchedAtFence,
-    work.record.options
+    failed ? work.record.options : undefined
   )
   if (compatible.block) {
     return fallback(compatible.block)
+  }
+  if (failed && compatible.runs.length > 1) {
+    return fallback('settings')
   }
   const rowById = new Map(rows.map((row) => [row.card.messageId, row]))
   const runs = compatible.runs.map((run) => ({

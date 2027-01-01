@@ -443,6 +443,11 @@ it('requeues refused automations once while another answer runs', async () => {
   expect(pressed.map((r) => r.ok)).toEqual([true, false])
   expect(await request()).toMatchObject({ ok: true, replayed: true })
   const [first, second] = batch.messageIds
+  expect(await current.sendNow(first!)).toMatchObject({
+    ok: true,
+    value: { queued: { state: 'waiting' } }
+  })
+  expect(current.dispatch).toHaveBeenCalledTimes(4)
   await journal().queuedMessages.insert({
     messageId: 'third',
     body: hostTestMessage('third'),
