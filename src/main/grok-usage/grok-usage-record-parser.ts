@@ -103,6 +103,7 @@ type Snapshot = { turn: GrokTurn; completed: boolean }
 
 export async function readGrokUpdates(path: string, sessionId: string): Promise<GrokTurn[]> {
   const snapshots = new Map<string | number, Snapshot>()
+  const completedPromptIds = new Set<string>()
   let ordinal = 0
   let active: string | number = ordinal
   let model: string | null = null
@@ -115,14 +116,14 @@ export async function readGrokUpdates(path: string, sessionId: string): Promise<
     // eventId can recur across turns. Capture prompt context even on rows without usage.
     const completed = kind === 'turn_completed'
     const starts = kind === 'turn_started' || kind === 'user_message_chunk'
-    const late = id !== null && id !== active && snapshots.has(id)
+    const late = id !== null && id !== active && (snapshots.has(id) || completedPromptIds.has(id))
     if (!late) {
       model = frame.model ?? model
     }
     if (starts && !id && snapshots.has(active)) {
       active = ++ordinal
     } else if (id && !late) {
-      if (typeof active === 'number' && completed) {
+      if (typeof active === 'number' && !starts) {
         const pending = snapshots.get(active)
         if (pending && !pending.completed) {
           snapshots.set(id, pending)
@@ -135,6 +136,9 @@ export async function readGrokUpdates(path: string, sessionId: string): Promise<
     const previous = snapshots.get(key)
     // A completion can close the last streamed snapshot without repeating its usage.
     if (completed) {
+      if (typeof key === 'string') {
+        completedPromptIds.add(key)
+      }
       if (previous) {
         previous.completed = true
       }
@@ -165,6 +169,22 @@ export async function readGrokUpdates(path: string, sessionId: string): Promise<
     snapshots.set(key, { turn, completed: completed || previous?.completed === true })
   }
   return Array.from(snapshots.values(), ({ turn }) => turn)
+}
+
+function detailCoverage(turns: GrokTurn[]): number[] {
+  let split = 0
+  let models = 0
+  let reads = 0
+  let writes = 0
+  let reasoning = 0
+  for (const turn of turns) {
+    split += Number(turn.inputTokens + turn.outputTokens > 0)
+    models += Number(turn.model !== null)
+    reads += Number(turn.cachedInputTokens > 0)
+    writes += Number(turn.cacheCreationTokens > 0)
+    reasoning += Number(turn.reasoningOutputTokens > 0)
+  }
+  return [split, models, reads, writes, reasoning]
 }
 
 // Choose one projection for the whole session. Never append an unmatched sidecar row to the stream.
@@ -210,17 +230,23 @@ export function reconcileGrokTurns(
   const session = asRecord(document.session)
   const total = tokens(session?.totalTokens)
   const sum = (rows: GrokTurn[]) => rows.reduce((n, row) => n + row.totalTokens, 0)
-  if (
-    saved.length &&
-    total &&
-    sum(saved) === total &&
-    sum(updates) !== total &&
-    saved.length >= updates.length
-  ) {
-    return saved
-  }
   if (saved.length > updates.length) {
     return saved
+  }
+  if (saved.length && saved.length === updates.length) {
+    const savedTotal = sum(saved)
+    const streamedTotal = sum(updates)
+    if (savedTotal === total && streamedTotal !== total) {
+      return saved
+    }
+    if (savedTotal === streamedTotal) {
+      const ledger = detailCoverage(saved)
+      const stream = detailCoverage(updates)
+      // Keep the stream on ties or if the ledger loses any other kind of detail.
+      if (ledger.every((n, i) => n >= stream[i]) && ledger.some((n, i) => n > stream[i])) {
+        return saved
+      }
+    }
   }
   if (updates.length || !session) {
     return updates

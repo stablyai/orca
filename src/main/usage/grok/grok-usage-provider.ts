@@ -2,8 +2,8 @@ import type { UsageProvider } from '../provider-lifecycle/usage-provider-contrac
 import { scanGrokUsageFilesViaWorker } from '../scan-worker/usage-scan-worker-spawn'
 import type { GrokUsageDailyAggregate, GrokUsageSession } from './types'
 
-// Reparse snapshots that could span a completion without usage.
-export const GROK_USAGE_SCHEMA_VERSION = 2
+// Reconcile late prompt IDs and matching ledger totals in previously cached sessions.
+export const GROK_USAGE_SCHEMA_VERSION = 3
 
 export const grokUsageProvider = {
   id: 'grok',

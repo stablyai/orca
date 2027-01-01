@@ -132,6 +132,37 @@ it('closes an anonymous snapshot when turn_completed has no usage', async () => 
   expect(sessions).toMatchObject([{ eventCount: 2, totalTokens: 30 }])
 })
 
+it('keeps the current anonymous turn when an earlier empty completion gets late usage', async () => {
+  await writeFile(
+    updates,
+    row({ sessionUpdate: 'turn_completed', prompt_id: 'a' }) +
+      row({ sessionUpdate: 'usage_update', usage: { totalTokens: 10 } }) +
+      row({ sessionUpdate: 'turn_completed', prompt_id: 'a', usage: { totalTokens: 7 } }) +
+      row({ sessionUpdate: 'turn_completed', prompt_id: 'b' })
+  )
+  const { processedFiles, sessions } = await scan()
+  expect(processedFiles[0].turns.map((turn) => turn.totalTokens)).toEqual([7, 10])
+  expect(sessions).toMatchObject([{ eventCount: 2, totalTokens: 17 }])
+})
+
+it.each([
+  ['agent_message_chunk', [7]],
+  ['turn_started', [5, 7]],
+  ['user_message_chunk', [5, 7]]
+] as const)(
+  'handles the first prompt ID on %s after an anonymous update',
+  async (kind, expected) => {
+    await writeFile(
+      updates,
+      row({ sessionUpdate: 'usage_update', usage: { totalTokens: 5 } }) +
+        row({ sessionUpdate: kind }, { promptId: 'a' }) +
+        row({ sessionUpdate: 'turn_completed', prompt_id: 'a', usage: { totalTokens: 7 } })
+    )
+    const { processedFiles } = await scan()
+    expect(processedFiles[0].turns.map((turn) => turn.totalTokens)).toEqual(expected)
+  }
+)
+
 it('retains distinct turns sharing eventId and replaces late usage without losing the new model', async () => {
   await writeFile(
     updates,
@@ -177,6 +208,25 @@ it('repairs a broken tail after append, tolerates junk, and releases a deleted c
   expect(second.sessions).toMatchObject([{ totalTokens: 240 }])
   await unlink(updates)
   expect((await scan(second.processedFiles)).sessions).toMatchObject([{ totalTokens: 120 }])
+})
+
+it('keeps the richer projection without adding equal stream and ledger totals', async () => {
+  const totalOnly = { totalTokens: 120 }
+  const detailed = { inputTokens: 100, outputTokens: 20, totalTokens: 120, model: 'grok-a' }
+  await writeFile(updates, row({ sessionUpdate: 'turn_completed', usage: totalOnly }))
+  await writeFile(
+    sidecar,
+    JSON.stringify({ session: totalOnly, turns: [{ timestamp, ...detailed }] })
+  )
+  const first = await scan()
+  expect(first.sessions).toMatchObject([{ eventCount: 1, totalTokens: 120 }])
+  expect(first.dailyAggregates).toMatchObject([detailed])
+
+  await writeFile(updates, row({ sessionUpdate: 'turn_completed', usage }))
+  const second = await scan(first.processedFiles)
+  expect(second.dailyAggregates).toMatchObject([
+    { ...detailed, cachedInputTokens: 40, cacheCreationTokens: 8, reasoningOutputTokens: 5 }
+  ])
 })
 
 it('prefers a complete ledger over partial updates and never invents input from a legacy session total', async () => {
@@ -263,7 +313,7 @@ it('rebuilds corrupt, unzoned and stale-zone sidecars even when all log file sta
     return (await scan(normalizeGrokUsagePersistedFiles(previous.sources))).sessions
   }
   const stale = [{ ...processedFiles[0], turns: [] }]
-  await writeUsageSourceCache({ ...ref, schemaVersion: 1, timeZone: getUsageTimeZoneKey() }, stale)
+  await writeUsageSourceCache({ ...ref, schemaVersion: 2, timeZone: getUsageTimeZoneKey() }, stale)
   expect(await reload()).toMatchObject([{ totalTokens: 120 }])
   await writeUsageSourceCache(ref, stale)
   expect(await reload()).toMatchObject([{ totalTokens: 120 }])

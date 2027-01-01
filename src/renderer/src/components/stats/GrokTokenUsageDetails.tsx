@@ -55,31 +55,31 @@ export function GrokTokenUsageDetails({
             label: t('auto.components.stats.usage.overview.sections.9365b14a4e', 'New input'),
             value: (entry) =>
               Math.max(0, entry.inputTokens - entry.cachedInputTokens - entry.cacheCreationTokens),
-            className: 'bg-sky-500/80'
+            className: 'bg-chart-1'
           },
           {
             key: 'output',
             label: t('auto.components.stats.CodexUsageDailyChart.7b596a88b2', 'Output'),
             value: (entry) => Math.max(0, entry.outputTokens - entry.reasoningOutputTokens),
-            className: 'bg-emerald-500/80'
+            className: 'bg-chart-2'
           },
           {
             key: 'cache-read',
             label: t('auto.components.stats.ClaudeUsageDailyChart.61c58f8976', 'Cache read'),
             value: (entry) => entry.cachedInputTokens,
-            className: 'bg-amber-500/70'
+            className: 'bg-chart-3'
           },
           {
             key: 'cache-write',
             label: t('auto.components.stats.ClaudeUsageDailyChart.2a6360c7cb', 'Cache write'),
             value: (entry) => entry.cacheCreationTokens,
-            className: 'bg-foreground/75'
+            className: 'bg-chart-4'
           },
           {
             key: 'reasoning',
             label: t('auto.components.stats.CodexUsageDailyChart.1e6f62d7e3', 'Reasoning'),
             value: (entry) => entry.reasoningOutputTokens,
-            className: 'bg-fuchsia-500/70'
+            className: 'bg-chart-5'
           },
           {
             key: 'unclassified',

@@ -141,8 +141,8 @@ export function GrokTokenUsagePane(): React.JSX.Element {
       ]}
       selectionSummary={
         <>
-          {scopes.find((option) => option.value === scope)?.label} •{' '}
-          {ranges.find((option) => option.value === range)?.label}
+          {scopes.find((option) => option.value === (summary?.scope ?? scope))?.label} •{' '}
+          {ranges.find((option) => option.value === (summary?.range ?? range))?.label}
         </>
       }
       emptyMessage={t(
