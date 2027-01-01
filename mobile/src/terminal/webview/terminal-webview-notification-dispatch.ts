@@ -1,5 +1,5 @@
-import { parseTerminalKittyKeyboardFlags } from '../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
-import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   parseTerminalKeyboardAvoidanceMetrics,
@@ -90,6 +90,9 @@ export function dispatchTerminalWebViewNotification(
     }
   } else if (msg.type === 'scrolled-up') {
     handlers.onScrolledUpChange?.(msg.scrolledUp === true)
+  } else if (msg.type === 'question') {
+    const asks = typeof msg.asks === 'string' || msg.asks === null ? msg.asks : undefined
+    handlers.onQuestion?.(asks, msg.readable === true)
   } else if (msg.type === 'mobile-clip-cancel-by-pinch') {
     console.warn('[mobile-clip] selection cancelled by pinch')
   }

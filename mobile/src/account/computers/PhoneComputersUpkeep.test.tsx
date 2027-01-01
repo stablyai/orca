@@ -1,6 +1,6 @@
 import { act, create } from 'react-test-renderer'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as PUSH } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as PUSH } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import type { attachPushRegistration } from '../../notifications/push-registration'
 import { PhoneComputersUpkeep } from './PhoneComputersUpkeep'
 
@@ -27,7 +27,8 @@ vi.mock('expo-router', () => ({
 vi.mock('../sign-in-service-url', () => ({ computersServiceUrl: 'https://computers.example.com' }))
 vi.mock('./phone-computers', () => ({
   phoneComputers: {
-    start: (remove: typeof phone.remove) => ((phone.remove = remove), () => {})
+    start: (remove: typeof phone.remove) => ((phone.remove = remove), () => {}),
+    connectByItself: () => () => {}
   }
 }))
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }))

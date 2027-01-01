@@ -20,12 +20,13 @@ import {
 
 it('targets the selected account only for a moved cut with a current witness', async () => {
   const admitted: [string, string | null | undefined][] = []
-  const holds = new UsageLimitAccountHolds()
+  let scheduled = false
+  const holds = new UsageLimitAccountHolds(async () => scheduled)
   let witness = 'c'
   type Mode = 'move' | 'stale' | 'changed' | 'missing' | 'reset' | 'legacy' | 'antigravity'
-  const run = async (id: string, mode: Mode) => {
+  const run = async (id: string, mode: Mode, selectedAccount?: string) => {
     let current = true
-    const provider = mode === 'antigravity' ? mode : 'codex'
+    const provider = mode === 'antigravity' || selectedAccount ? 'antigravity' : 'codex'
     const home = {
       variable: provider === 'antigravity' ? 'GEMINI_HOME' : HIT.variable,
       path: `/homes/${id}`
@@ -74,10 +75,12 @@ it('targets the selected account only for a moved cut with a current witness', a
           throw new Error(message)
         }
       },
+      adapter: { usageLimitWork: () => ({ command: false, schedule: scheduled }) },
       launchAccountHome: async () => launch,
       usageLimitAutoContinue: {
         isWorkspaceAsleep: () => false,
         accountWitness: () => witness,
+        launchAccountId: () => selectedAccount,
         accountUsage: async () => ({
           scope: launch.path,
           account: {
@@ -137,7 +140,7 @@ it('targets the selected account only for a moved cut with a current witness', a
     })
     const cut = holds.withSwitchReset(id, raw)
     expect(cut.resetsAt).toBe(SWITCHED)
-    if (provider === 'antigravity') {
+    if (mode === 'antigravity') {
       const selected = new SelectedAccountChats({
         deps,
         holds,
@@ -179,10 +182,20 @@ it('targets the selected account only for a moved cut with a current witness', a
   holds.beginPass()
   witness = 'reset'
   await run('reset', 'reset')
+  // A manual pick while the timer is running must not let reset delivery retire its agent.
+  holds.beginPass()
+  witness = 'manual'
+  scheduled = true
+  await run('timer', 'reset', 'B')
+  expect(admitted.some(([id]) => id === 'timer')).toBe(false)
+  scheduled = false
+  holds.beginPass()
+  await run('timer', 'reset', 'B')
   expect(admitted).toEqual([
     ['a', 'c'],
     ['other', undefined],
     ['legacy', undefined],
-    ['reset', undefined]
+    ['reset', undefined],
+    ['timer', undefined]
   ])
 })

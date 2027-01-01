@@ -11,6 +11,7 @@ import {
   pluginPlaceRef,
   type PluginRef
 } from '#shared/connectors/plugin-chat-accounts'
+import { inlineUntrusted } from '#shared/quoted-text-fence'
 import type { OwnerPlaceTarget } from '../../local-connectors/admission'
 import {
   abortedLocalAction,
@@ -45,6 +46,14 @@ const fail = (refusal: string, message: string): Failure => ({
 })
 const BAD_REF =
   'That is not a ref of a place. Pass one from `orca chat-app find`, `owner`, or a name.'
+
+type Named = Pick<ChatAppDest, 'names'>
+const asShown = (name: string): string =>
+  (inlineUntrusted(name, name.length) || name.trim()).toLowerCase()
+const namedAs = (written: string, read: (name: string) => string) => {
+  const wanted = read(written)
+  return ({ names }: Named): boolean => names.some((name) => name && read(name) === wanted)
+}
 
 export type ChatAppActionDeps = {
   state: ChatAppStateStore
@@ -216,7 +225,7 @@ export class ChatAppActions {
     if (place === null) {
       return fail('invalid_args', BAD_REF)
     }
-    const { named, unsure } = place
+    const { named, unsure, isMeant } = place
       ? { named: this.atRef(scope.lives, place) }
       : await this.byName(scope, written, whom, signal)
     const { open, closed } = await this.reach.open(named, whom, signal)
@@ -227,7 +236,8 @@ export class ChatAppActions {
         `"${shownName(written)}" matches more than one place. Choose one ref:\n${list.join('\n')}\n`
       )
     }
-    const [dest] = open
+    // The one that is open may only look like a closed one that was meant.
+    const [dest] = isMeant ? open.filter(isMeant) : open
     const told = (each?: ChatAppClosed) => each && fail(each.refusal, each.message)
     const unclear = told(closed.find(({ refusal }) => refusal === 'failed')) ?? unsure
     if (!dest || unclear) {
@@ -269,18 +279,19 @@ export class ChatAppActions {
   }
 
   /** `unsure`: another place may have that name. What Orca heard of groups is one more source, and no
-   *  reason not to ask. */
+   *  reason not to ask. `isMeant`: false for a place that only looks like another one. */
   private async byName(
     { lives, away }: Scope,
     written: string,
     whom: BotRequestAsker,
     signal: AbortSignal
-  ): Promise<{ named: ChatAppDest[]; unsure?: Failure }> {
-    const wanted = written.toLowerCase()
-    const isNamed = ({ names }: Pick<ChatAppDest, 'names'>) =>
-      names.some((name) => name?.toLowerCase() === wanted)
+  ): Promise<{
+    named: ChatAppDest[]
+    unsure?: Failure
+    isMeant?: (dest: ChatAppDest) => boolean
+  }> {
     const people = lives.flatMap((live) => this.reach.people(live))
-    if (wanted === 'owner') {
+    if (written.toLowerCase() === 'owner') {
       return { named: people.filter(({ isOwner }) => isOwner) }
     }
     const asked = await Promise.all(
@@ -289,7 +300,19 @@ export class ChatAppActions {
         .map(async (live) => ({ live, ...(await this.groupsOfApp(live, written, signal)) }))
     )
     const groups = asked.flatMap(({ live, chats }) => this.reach.groups(live, chats))
-    const named = [...people, ...groups].filter(isNamed)
+    const places = [...people, ...groups]
+    const notAsked = [...lives.map(({ account }) => account), ...away]
+      .filter((account) => !asked.some(({ live }) => live.account.id === account.id))
+      .flatMap(({ id: account }) => this.deps.state.groupsOf(account))
+      .map(({ id, name }) => ({ names: [name, id] }))
+    const known = [...places, ...notAsked]
+    const isWritten = namedAs(written, (name) => name.toLowerCase())
+    // Lists show names without hidden characters, and a bot writes what it was shown. Only a name that
+    // is never shown so, like "[Ops]", says by itself which place is meant.
+    const isOriginal = asShown(written) !== written.toLowerCase() && known.some(isWritten)
+    const isNamed = isOriginal ? isWritten : namedAs(written, asShown)
+    const isOnlyOne = known.filter(isNamed).length === 1
+    const named = places.filter(isNamed)
     const gone = away.filter((account) => mayReachGroups(account, whom))
     // Signed out, but a group it had is still a second place of that name.
     const signedOut = gone.find(({ id: account }) =>
@@ -301,6 +324,7 @@ export class ChatAppActions {
     const isCut = named.length > MOST_GROUPS || asked.some((each) => each.isCut)
     return {
       named: named.slice(0, MOST_GROUPS),
+      isMeant: (dest) => isOnlyOne || isWritten(dest),
       ...(silent
         ? {
             unsure: fail(

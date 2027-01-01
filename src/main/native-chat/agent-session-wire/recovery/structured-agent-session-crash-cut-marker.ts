@@ -32,7 +32,7 @@ import {
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** One offer per crashed run: the same run re-derives the same witness on every start. */
-export function crashCutTeardownId(runtime: string): string {
+function crashCutTeardownId(runtime: string): string {
   return `crash:${runtime}`
 }
 

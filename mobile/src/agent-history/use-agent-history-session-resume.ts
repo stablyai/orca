@@ -10,7 +10,7 @@ import {
   resumeHistorySessionInTerminal
 } from './resume-history-session'
 import { triggerError, triggerSelection } from '../platform/haptics/haptics'
-import type * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import type * as AiVault from '#shared/ai-vault/contracts/ai-vault-types'
 import { useTransientToast } from '../components/feedback/TransientToast'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'

@@ -113,7 +113,7 @@ async function retire(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies only the switch checks and replaces the journal read below.
   const source = {
     deps: {
-      adapter: { usageLimitWork: () => 'schedule-or-workflow' },
+      adapter: { usageLimitWork: () => ({ schedule: true, command: false }) },
       usageLimitAutoContinue: { isAutomaticAccountSwitchingOn: () => race.switchingOn ?? true },
       store: { getRecord: () => ({ provider: 'antigravity' }) }
     },

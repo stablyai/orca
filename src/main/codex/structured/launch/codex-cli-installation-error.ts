@@ -17,7 +17,7 @@ import {
 export const readCodexCliVersion: AgentCliVersionReader = (input) =>
   readAgentCliVersion(input, parseCodexCliVersion)
 
-export async function requireSupportedCodexCli(
+async function requireSupportedCodexCli(
   input: Parameters<AgentCliVersionReader>[0],
   readVersion: AgentCliVersionReader = readCodexCliVersion
 ): Promise<string | null> {

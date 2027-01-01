@@ -8,7 +8,13 @@ import {
   sanitizeAgentFailureDetail,
   stripAnsiControlSequences
 } from '#shared/source-control/ai/generation/commit-message-agent-output'
-import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/managed-runtime-install'
+import type {
+  ManagedRuntimeInstallFailure,
+  ManagedRuntimeOperation
+} from '#shared/agent-launch/installation/managed-runtime-install'
+import { connectionFailure } from '../network/connection-failure'
+import { isRetryableDownloadError, type HttpStatusError } from '../network/transient-download-error'
+import { findInErrorChain } from '../provider-process/provider-error-chain'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 import { formatFileSize } from '#shared/text/format-bytes'
 import { errorMessage } from '#shared/errors/error-message'
@@ -28,6 +34,7 @@ import { extractPinnedZipMembers } from './pinned-zip-members'
 import { publishRuntimeRelease } from './managed-runtime-release-publication'
 import {
   downloadFailureMessage,
+  ReleaseMismatchError,
   downloadVerifiedArchive,
   extractRuntimeArchive,
   RUNTIME_ARCHIVE_RETRY_DELAYS_MS
@@ -39,7 +46,7 @@ const PROGRESS_INTERVAL_MS = 250
 const UNPACKED_RATIO = 3
 const EXTRACT_TIMEOUT_MS = 10 * 60_000
 
-export type RuntimeReleaseInstall = {
+type RuntimeReleaseInstall = {
   agent: string
   runtime: Pick<ManagedRuntime, 'label' | 'validate' | 'prepare'>
   root: string
@@ -203,7 +210,8 @@ async function extractWholeArchive(
   signal.throwIfAborted()
   if (result.code !== 0 || result.timedOut) {
     const detail = (result.stderr || result.stdout).trim()
-    throw new Error(`Couldn't unpack the ${label} download.${detail ? ` ${detail}` : ''}`)
+    const text = `Couldn't unpack the ${label} download.${detail ? ` ${detail}` : ''}`
+    throw /no space left on device/i.test(detail) ? new DiskSpaceError(text) : new Error(text)
   }
   // The archive is no longer needed once unpacked; free its space before checking.
   await rm(archive, { force: true })
@@ -219,7 +227,8 @@ function assertFreeSpace(
   if (automaticMargin === undefined) {
     if (available !== null && available < manual) {
       throw new DiskSpaceError(
-        `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`
+        `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`,
+        manual
       )
     }
     return
@@ -240,7 +249,14 @@ function assertFreeSpace(
 /** The whole archive downloaded and its hash isn't the pinned one: the release itself differs. */
 class ArchiveHashMismatchError extends Error {}
 class ArchiveDownloadError extends Error {}
-class DiskSpaceError extends Error {}
+class DiskSpaceError extends Error {
+  constructor(
+    message: string,
+    readonly neededBytes?: number
+  ) {
+    super(message)
+  }
+}
 
 /** The downloaded release ran in its check and refused to start, or answered as another version. */
 class RuntimeStartRefusedError extends Error {
@@ -274,6 +290,41 @@ export function installFailureKind(
     : error instanceof ArchiveDownloadError
       ? 'download_failed'
       : 'other'
+}
+
+/** The cause a client can put in its own words, and only what the error proves. */
+export function installFailureForClients(error: unknown): ManagedRuntimeInstallFailure | null {
+  if (installFailureKind(error) === 'disk') {
+    const needed = error instanceof DiskSpaceError ? error.neededBytes : undefined
+    return { code: 'disk', ...(needed !== undefined && { neededBytes: needed }) }
+  }
+  return isNetworkFailure(error) ? { code: 'network' } : null
+}
+
+// The release lacks the file, which no better connection changes.
+const MISSING_FILE_STATUSES = new Set([404, 410])
+
+function isNetworkFailure(error: unknown): boolean {
+  const cause = error instanceof ArchiveDownloadError ? error.cause : error
+  // A body of another size with a wrong hash is a cut-off download or a proxy's own page.
+  if (error instanceof ArchiveDownloadError && isChecksumMismatch(cause)) {
+    return true
+  }
+  if (cause instanceof ReleaseMismatchError) {
+    return false
+  }
+  // `<`: a proxy answered the lookup with its own page instead of JSON.
+  return (
+    isRetryableDownloadError(cause) ||
+    connectionFailure(cause) !== null ||
+    findInErrorChain(cause, (link: HttpStatusError) =>
+      (link.httpStatusCode !== undefined && !MISSING_FILE_STATUSES.has(link.httpStatusCode)) ||
+      link.name === 'TimeoutError' ||
+      /net::ERR_|fetch failed|(?:Unexpected|Unrecognized) token '<'/.test(link.message)
+        ? true
+        : undefined
+    ) === true
+  )
 }
 
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {

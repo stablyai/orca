@@ -2,6 +2,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, CircleAlert } from 'lucide-react-native'
+import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
@@ -17,7 +18,7 @@ import {
   chatFoldSummary,
   type BotChatTreeChat,
   type BotChatTreeWorker
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+} from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   BOT_CHAT_TREE_FIRST_SHOWN,
   botChatIsOpen,
@@ -29,12 +30,12 @@ import {
   nextFinishedStep,
   type BotChatSearchHit,
   type BotChatTreeShown
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-view'
+} from '#shared/bots/chat-tree/bot-chat-tree-view'
 import { setBotChatFold, useBotChatFold } from './bot-chat-fold-store'
 import {
   createBotChatSearchHook,
   type BotChatSearchAsk
-} from '../../../../src/shared/bots/chats/use-bot-chat-search'
+} from '#shared/bots/chats/use-bot-chat-search'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotChatAge } from '../items/MobileBotItemRow'
@@ -54,6 +55,8 @@ export type BotChatTreeActions = {
   /** False for a chat that can't open now: its row shows disabled, as a worker's that can't. */
   opens?: (chat: BotChatTreeChat) => boolean
   openWorker: (worker: BotChatTreeWorker) => void
+  /** The host is starting or deleting this chat: its row shows so and takes no taps. */
+  waits?: (chat: BotChatTreeChat) => boolean
   /** Asks, then deletes the chat; absent where the host can't. */
   deleteChat?: (chat: BotChatTreeChat) => void
 }
@@ -157,6 +160,7 @@ const ChatGroup = memo(function ChatGroup({
     />
   )
   const opens = actions.opens?.(chat) ?? true
+  const waits = actions.waits?.(chat) ?? false
   const openRow = () => openChat(chat, actions)
   return (
     <>
@@ -182,7 +186,9 @@ const ChatGroup = memo(function ChatGroup({
             accessory={
               <>
                 {note?.aside}
-                {!note && chat.lastActiveAt > 0 ? (
+                {waits ? (
+                  <LoadingSpinner size={14} color={colors.textMuted} />
+                ) : !note && chat.lastActiveAt > 0 ? (
                   <MobileBotChatAge at={chat.lastActiveAt} />
                 ) : null}
                 {chat.unseen ? (
@@ -213,6 +219,7 @@ const ChatGroup = memo(function ChatGroup({
             }
             onPress={unopenable || !opens ? undefined : openRow}
             disabled={!opens}
+            busy={waits}
             onLongPress={onLongPress}
             accessibilityLabel={
               chat.unread ? `${label}, ${t('bots.chats.unread', 'Unread')}` : label

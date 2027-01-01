@@ -14,8 +14,14 @@ import { isTerminalForegroundObservation } from '#shared/terminal/pty/lifecycle/
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
-/** Set when the read's own fresh, fenced observation named exactly the agent asked about. */
-export type ExactAgentName = { named: boolean; foregroundPgid?: number }
+/** What the read's own fresh, fenced observation saw: `named` is exactly the agent asked about,
+ *  `launched` also the program its launch wraps (Agent Teams runs `claude`). */
+export type ExactAgentName = {
+  named: boolean
+  launched?: boolean
+  foregroundPgid?: number
+  tty?: string
+}
 
 export type LaunchedAgentHost = {
   remote: boolean
@@ -129,9 +135,11 @@ export async function readLaunchedAgentForeground(
           return 'unknown'
         }
         if (exact) {
-          exact.named =
-            agent !== null && recognizeAgentProcess(observation.processName)?.agent === agent
+          const { processName } = observation
+          exact.named = agent !== null && recognizeAgentProcess(processName)?.agent === agent
+          exact.launched = processName !== null && isLaunchedAgent(processName, agent)
           exact.foregroundPgid = observation.foregroundPgid
+          exact.tty = observation.tty
         }
         // Local policy has always admitted any non-shell, including user wrappers.
         if (!host.remote) {

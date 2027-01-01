@@ -3,8 +3,8 @@ import { CircleCheck } from 'lucide-react-native'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { threadDiffLines } from '../../../../../../src/shared/github/comments/pr-comment-diff-hunk'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import { threadDiffLines } from '#shared/github/comments/pr-comment-diff-hunk'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -174,6 +174,7 @@ export function PrThreadScreen({
             author={comment.author}
             time={commentRelativeTime(comment.createdAt, now, t)}
             body={comment.body}
+            imageUrls={comment.bodyImageUrls}
             url={comment.url}
           />
         ))}
@@ -199,11 +200,13 @@ function ThreadMessage({
   author,
   time,
   body,
+  imageUrls,
   url
 }: {
   author: string
   time: string
   body: string
+  imageUrls?: Record<string, string>
   url: string | undefined
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -221,7 +224,7 @@ function ThreadMessage({
         </View>
       </View>
       <View style={styles.body}>
-        <PrMarkdown content={body} url={url} />
+        <PrMarkdown content={body} imageUrls={imageUrls} url={url} />
       </View>
     </View>
   )

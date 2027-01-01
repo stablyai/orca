@@ -8,7 +8,7 @@ import {
 } from '#shared/file-listing/file-dir-page'
 
 /** Long enough to page through a folder as it scrolls; the cursor keeps an older listing correct. */
-export const DIR_LISTING_PAGE_CACHE_TTL_MS = 30_000
+const DIR_LISTING_PAGE_CACHE_TTL_MS = 30_000
 const MAX_CACHED_LISTINGS = 8
 /** Past this, a folder's listing is held alone, evicting every other. */
 const MAX_CACHED_ENTRIES = 200_000

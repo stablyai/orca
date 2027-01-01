@@ -1,11 +1,11 @@
 // Every unsent draft of a chat: its own message, and an answer to each of the bot's questions. The message box
 // shows one of them, and each write names the one it is for, so one's words never land in another.
-import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from './mobile-native-chat-draft-inputs'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Picks behave like desktop chips: user edits drop skills the text stops naming and an origin that stops leading.
 type MobileNativeChatDraft = {
@@ -157,6 +157,13 @@ export function dropMobileNativeChatDrafts(scope: string): boolean {
   parkedSkills.delete(scope)
   answers.delete(scope)
   return [messages.delete(scope), inBox.delete(scope)].includes(true)
+}
+
+/** Whether anything is typed in a chat and not sent: its own message, or an answer, in the box or not. */
+export function hasTypedMobileNativeChatText(scope: string): boolean {
+  return [messages.get(scope), ...(answers.get(scope)?.values() ?? [])].some((draft) =>
+    /\S/.test(typedMobileNativeChatDraft(draft)?.text ?? '')
+  )
 }
 
 /** The draft unless it is prefilled words nobody touched. */

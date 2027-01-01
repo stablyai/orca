@@ -33,12 +33,12 @@ export type BotAttachmentStore = Pick<
   'rootDir' | 'isUploadInFlight' | 'storeWith'
 >
 
-export type BotAttachmentImage = { path: string; name: string; bytes: number }
+type BotAttachmentImage = { path: string; name: string; bytes: number }
 
-export type BotAttachmentErrorFactory = (failure: BotFailure) => Error
+type BotAttachmentErrorFactory = (failure: BotFailure) => Error
 
 /** The surface's own words for count, total-size and not-an-upload refusals. */
-export type BotAttachmentImageLabels = {
+type BotAttachmentImageLabels = {
   tooMany: BotFailureCode
   tooLarge: BotFailureCode
   notStored: BotFailureCode

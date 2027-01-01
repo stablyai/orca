@@ -12,7 +12,7 @@ import {
 } from '../../addressing/orchestration-caller-identity'
 import { noteRunQuestionTakers } from '../questions/run-question-takers'
 
-export type HandOverCoordinatorRunsOptions = {
+type HandOverCoordinatorRunsOptions = {
   /** Put still-open Run-addressed worker asks these takers hold back to unread, so a fresh
    *  replacement Home receives them. */
   reopenQuestionsOf?: readonly string[]

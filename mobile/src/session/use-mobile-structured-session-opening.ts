@@ -9,11 +9,11 @@ import {
   openMobileStructuredSession,
   mobileStructuredSessionHref
 } from './native-chat/agent-session/open-mobile-structured-session'
-import type { StructuredSessionOpenSource } from '../../../src/shared/agent-session/view/open-structured-agent-session'
+import type { StructuredSessionOpenSource } from '#shared/agent-session/view/open-structured-agent-session'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { translate } from '../i18n/mobile-i18n'
-import { isStructuredAgentId } from '../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { worktreeIdsEqual } from '../../../src/shared/worktree/id'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import {
   keepReturnedFile,

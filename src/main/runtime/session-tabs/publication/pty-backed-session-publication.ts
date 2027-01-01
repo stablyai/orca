@@ -19,7 +19,7 @@ import {
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
-export type PtyBackedSessionPublicationHost = {
+type PtyBackedSessionPublicationHost = {
   isSurfaceAllowed(worktreeId: string, tabId: string, leafId: string, ptyId: string): boolean
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   getDisplayRecord(pty: RuntimePtyWorktreeRecord): RuntimePtyWorktreeRecord

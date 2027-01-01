@@ -13,7 +13,7 @@ import {
   type BrowserWheelDelta,
   type BrowserZoomState
 } from './browser-touch-geometry'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type WheelTarget = {
   base: BrowserPageParams

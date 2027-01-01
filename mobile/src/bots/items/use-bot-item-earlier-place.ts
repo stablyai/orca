@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { HostInstance } from 'react-native'
-import type { BotItemActivityEntry } from '../../../../src/shared/bots/items/bot-item-activity'
+import type { BotItemActivityEntry } from '#shared/bots/items/bot-item-activity'
 
 type Shown = readonly Pick<BotItemActivityEntry, 'kind'>[]
 type PlacedRow = { element: Element; worker: boolean; top: number }

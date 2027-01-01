@@ -70,7 +70,7 @@ function sameDraft(a: EditorDraft, b: EditorDraft): boolean {
 }
 
 /** Diff two per-file draft maps; returns only the files whose draft changed or cleared. */
-export function diffEditorDraftMaps(
+function diffEditorDraftMaps(
   before: Readonly<Record<string, EditorDraft>> | undefined,
   after: Readonly<Record<string, EditorDraft>> | undefined
 ): LayoutRecordChanges<PublishedEditorDraftRecord> | undefined {

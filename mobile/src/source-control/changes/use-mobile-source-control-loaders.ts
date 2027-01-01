@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { hashKey, useQueryClient } from '@tanstack/react-query'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+import type { SourceControlReviewBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import { useShownReviewBase } from '../review/pull-request/use-shown-review-base'
 import type { MobileSourceControlSettings } from '../settings/mobile-source-control-settings-operations'
 import { useMobileSourceControlSettings } from '../settings/mobile-source-control-settings'

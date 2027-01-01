@@ -6,7 +6,7 @@ import {
   stringifyRedactedPayload
 } from '../../terminal-authority/views/worker-terminal-redaction'
 
-export type WorkerFailureEscalation = {
+type WorkerFailureEscalation = {
   /** The worker's own handle: the escalation is from it. */
   from: string
   /** Resolve caller-specific routing inside the failure boundary. Defaults to the owning Run. */

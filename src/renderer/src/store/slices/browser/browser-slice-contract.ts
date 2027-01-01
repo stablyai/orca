@@ -47,7 +47,7 @@ export type CreateBrowserTabOptions = {
   title?: string
   sessionProfileId?: string | null
   sessionPartition?: string | null
-  // Place the new tab in a specific group (e.g. "Open Preview to the Side"); defaults to the worktree's active group.
+  // Place the new tab in a specific group (e.g. "Open in Orca Browser to the Side"); defaults to the worktree's active group.
   targetGroupId?: string
   /** Creates the tab in a new split group instead of targetGroupId. */
   split?: TabSplitTarget
@@ -82,6 +82,8 @@ export type BrowserTabPageState = {
   faviconUrl?: string | null
   canGoBack?: boolean
   canGoForward?: boolean
+  /** Only in-page commits report whether the active history index stayed put. */
+  replacedEntry?: boolean
   loadError?: BrowserLoadError | null
 }
 

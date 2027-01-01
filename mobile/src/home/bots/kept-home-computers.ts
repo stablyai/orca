@@ -14,7 +14,7 @@ import {
 } from '../../bots/hosts/kept-server-bot-listings'
 import type { HomeComputerBots } from './home-bots-query'
 import { foldComputerRead } from './home-computer-record'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type KeptHomeComputer = {
   generation: number

@@ -123,7 +123,7 @@ type WorkspaceSleepVerdict =
  *  keeps the sleep to one tab list's chats (a teammate's own in a shared agent's Home).
  *  `projectMove` also takes a chat whose agent an earlier app run left without proof, and never
  *  stops one that is working. */
-export async function sleepStructuredAgentSessionWorkspace(
+async function sleepStructuredAgentSessionWorkspace(
   host: WorkspaceSleepHost,
   workspaceId: string,
   markAsleep = false,

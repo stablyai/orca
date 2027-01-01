@@ -103,7 +103,7 @@ export function terminalSliceName(launchId: string): string {
   return `orca_ptys_${launchId}.slice`
 }
 
-export function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
+function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
   for (const dir of [...SYSTEM_BIN_DIRS, ...(path ?? '').split(delimiter)].filter(isAbsolute)) {
     try {
       accessSync(join(dir, name), constants.X_OK)
@@ -131,7 +131,7 @@ export async function findSystemFirstExecutableAsync(
  * systemd 258+ enables `$VAR`/`${VAR}` expansion in `--scope` argv by default, which corrupts
  * provider prompts and shell arguments; systemd < 254 rejects `--expand-environment=no`.
  */
-export function probeNoExpandEnvironment(
+function probeNoExpandEnvironment(
   systemdRun: string,
   run: TerminalScopeRunner = defaultTerminalScopeRunner,
   env: NodeJS.ProcessEnv = process.env

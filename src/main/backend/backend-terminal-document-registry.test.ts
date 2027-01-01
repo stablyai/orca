@@ -7,6 +7,12 @@ import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { backendAgentStatusPublisher } from './backend-core-ipc-registration'
 import type { BackendServiceCleanup } from './service-composition'
 import { getPtyHostBindings } from '../runtime/terminal/pty/pty-host-bindings'
+import { BackendServerPreview } from './backend-server-preview'
+import {
+  encodeTerminalStreamFrame,
+  encodeTerminalStreamJson,
+  TerminalStreamOpcode
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { afterEach, expect, it } from 'vitest'
@@ -446,6 +452,36 @@ it('after a failed scan, only the restored project window can write to its survi
     ptyIncarnationById.delete('pty-second')
     ptyIncarnationById.delete('pty-replaced')
   }
+})
+
+it('confines dashboard server controls to one attached terminal', () => {
+  const preview = new BackendServerPreview('sub', 'shown')
+  const frame = (opcode: TerminalStreamOpcode, streamId: number, terminal = 'shown') =>
+    encodeTerminalStreamFrame({
+      opcode,
+      streamId,
+      seq: 0,
+      payload: encodeTerminalStreamJson({
+        streamId: 1,
+        terminal,
+        client: { type: 'desktop', id: 'dashboard-preview:one' }
+      })
+    })
+  const input = frame(TerminalStreamOpcode.Input, 1)
+  expect(preview.control(input)).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0, 'other'))).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0))).toBeNull()
+  expect(preview.control(input)).toEqual(input)
+  expect(preview.control(frame(TerminalStreamOpcode.Input, 2))).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.ClaimViewport, 1))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.Resize, 1))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.SetOutputPaused, 1))).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.SnapshotRequest, 2))).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.Ack, 1))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.Unsubscribe, 1))).toBeTruthy()
+  expect(preview.control(input)).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0))).toBeNull()
 })
 
 it('rings for a live approval but not when a replacement core restores it', async () => {

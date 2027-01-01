@@ -1,5 +1,5 @@
 import nacl from 'tweetnacl'
-import { encodeDeviceProofMessage } from '../../../src/shared/remote-runtime/pairing/device-key-proof'
+import { encodeDeviceProofMessage } from '#shared/remote-runtime/pairing/device-key-proof'
 import {
   decodeCanonicalBase64Bytes,
   encodeBase64Bytes

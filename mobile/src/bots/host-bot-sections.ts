@@ -1,14 +1,14 @@
 import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW
-} from '../../../src/shared/bots/sidebar/bot-sidebar-view'
-import { groupedBy } from '../../../src/shared/collections/grouped-by'
+} from '#shared/bots/sidebar/bot-sidebar-view'
+import { groupedBy } from '#shared/collections/grouped-by'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
-import { BOTS_GROUP_KEY } from '../../../src/shared/sidebar-list/sections/group-keys'
-import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type {
   BotsListEndLine,
   Section,

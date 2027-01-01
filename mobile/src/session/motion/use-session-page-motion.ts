@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSharedValue, type SharedValue } from 'react-native-reanimated'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { MobileSessionTabSummary } from '../tabs/mobile-session-tab-rows'
 
 /** The tab uncovered beside the page: before it (-1) or after it (1). */

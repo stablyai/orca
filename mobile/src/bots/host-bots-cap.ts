@@ -1,5 +1,5 @@
 import type { Section, WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
-import { visibleWithOverflow } from '../../../src/shared/list-overflow'
+import { visibleWithOverflow } from '#shared/list-overflow'
 import type { DrawnBotEntry } from './host-bot-entries'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 

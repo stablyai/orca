@@ -21,7 +21,7 @@ export type MainSessionTabRows = Omit<
 
 type TerminalRow = Extract<RuntimeMobileSessionSnapshotTab, { type: 'terminal' }>
 
-export type MainRowFacts = {
+type MainRowFacts = {
   /** The reporting window's view, when the rows follow the host window. */
   windowView: WindowWorkspaceView | null
   /** The rows the runtime holds for the workspace now. */

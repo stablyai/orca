@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { mobileChatShownName } from '../session/fork/mobile-fork-marked-name'
-import { useQueryClient } from '@tanstack/react-query'
+import { CancelledError, useQueryClient } from '@tanstack/react-query'
 import { mobileStructuredSessionStatusFeed } from '../session/native-chat/agent-session/mobile-structured-session-status-feed'
-import type { AgentSessionConversationNames } from '../../../src/shared/agent-session/conversation-naming/agent-session-conversation-names'
+import type { AgentSessionConversationNames } from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -11,7 +11,7 @@ import type {
   AiVaultScanIssue,
   AiVaultScope,
   AiVaultSession
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { defineHostQuery, readHostQueryLive, useHostQuery } from '../query/host-query'
@@ -27,15 +27,15 @@ import {
 } from './mobile-agent-history-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import { MOBILE_AI_VAULT_CAPABILITY } from './agent-history-capability'
+import { agentHistoryStorage } from './agent-history-storage'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { subscribeToNothing } from '../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export { MOBILE_AI_VAULT_CAPABILITY }
 
 // Match desktop SESSION_LIMIT=500 for recency only; host separately caps in-scope union, so large responses still need virtualization/lazy previews.
 const MOBILE_AI_VAULT_SESSION_LIMIT = 500
-const HISTORY_FAMILY = 'aiVault.listSessions'
 const EMPTY_NAMES: AgentSessionConversationNames = new Map()
 const noNames = () => EMPTY_NAMES
 const noRevision = () => 0
@@ -54,7 +54,7 @@ export type AgentHistoryScreenState =
     }
 
 // Rows keep the scope paths they were scanned for, so a revisit filters them before worktree.ps lands.
-type AgentHistoryRead =
+export type AgentHistoryRead =
   | { kind: 'unsupported' }
   | {
       kind: 'ready'
@@ -109,13 +109,13 @@ async function readAgentHistory(
 
 // Keyed by workspace and scope, not scan paths: those need worktree.ps, and a revisit paints before it lands.
 // Initial/revisit loads reuse host's 15s cache; only explicit refresh sends force.
-function agentHistoryQuery(
+export function agentHistoryQuery(
   scan: ScanScope,
   force: boolean,
   startRevision: (scope: AiVaultScope) => number
 ) {
   return defineHostQuery({
-    family: HISTORY_FAMILY,
+    ...agentHistoryStorage,
     staleTime: 30_000,
     // No desktop signal for new transcripts, so foreground revalidates once older than 30 s.
     refetchOnWindowFocus: true,
@@ -216,7 +216,7 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   const reloadScope = useCallback(() => {
     // Cached rows may cover fewer paths than the reload finds; stale ones are read again once it lands.
     void queryClient.invalidateQueries({
-      queryKey: ['orca', hostId, HISTORY_FAMILY, target],
+      queryKey: ['orca', hostId, agentHistoryStorage.family, target],
       refetchType: 'none'
     })
     reloadWorkspaceContext()
@@ -239,8 +239,11 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       await readHostQueryLive(queryClient, forced, { hostId, client }, target, input, {
         replace: true
       })
-    } catch {
-      // The query keeps its rows and records the error.
+    } catch (failure) {
+      // The query keeps its rows; a newer read replacing this one is no failure.
+      if (!(failure instanceof CancelledError)) {
+        throw failure
+      }
     } finally {
       setRefreshing(false)
     }

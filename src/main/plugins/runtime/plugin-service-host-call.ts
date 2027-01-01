@@ -80,7 +80,7 @@ type FindApprovedPlugin = (
 ) => ValidDiscoveredPlugin | null
 
 /** Admission snapshot plus a live re-check: same install, same manifest, still approved. */
-export function createPluginHostCallScope(
+function createPluginHostCallScope(
   admitted: ValidDiscoveredPlugin,
   findApprovedPlugin: FindApprovedPlugin,
   caller: PluginHostCaller | undefined,
@@ -122,6 +122,14 @@ export function resolvePluginServiceHostCallPolicy(input: {
   log?: (pluginKey: string) => (line: string) => void
 }): PluginHostCallPolicy {
   const plugin = input.findApprovedPlugin(input.pluginKey)
+  const scope = plugin
+    ? createPluginHostCallScope(
+        plugin,
+        input.findApprovedPlugin,
+        input.caller,
+        input.log?.(plugin.pluginKey)
+      )
+    : undefined
   return {
     grantedCapabilities: plugin ? capabilityKinds(plugin.manifest.capabilities) : null,
     allowProposed: plugin?.isDev === true,
@@ -132,7 +140,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
             pluginsDataDir: input.pluginsDataDir,
             desktop: input.desktop,
             panels: input.panels,
-            renderer: getPluginHostRendererActions(),
+            renderer: scope ? getPluginHostRendererActions(input.pluginKey, scope) : null,
             pairedRuntimes: getPluginPairedRuntimeHosts(),
             wslHosts: getPluginWslHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
@@ -146,14 +154,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
           })
         : null,
     audit: input.audit,
-    scope: plugin
-      ? createPluginHostCallScope(
-          plugin,
-          input.findApprovedPlugin,
-          input.caller,
-          input.log?.(plugin.pluginKey)
-        )
-      : undefined
+    scope
   }
 }
 

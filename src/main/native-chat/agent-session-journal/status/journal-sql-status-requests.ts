@@ -36,7 +36,7 @@ import {
 } from './journal-status-items'
 import { resolveQuietSqlAssistant, type JournalQuietFallback } from './journal-sql-quiet-answer'
 
-export type JournalRequestStatus = {
+type JournalRequestStatus = {
   hasRequest: boolean
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
@@ -233,13 +233,16 @@ export function readJournalSqlRequestStatus(
     (assistantScope?.kind === 'turn'
       ? assistantScope.turnItemId !== latestTurnOrdinal.itemId
       : !assistantRow || assistantRow.position.ordinal < latestTurnOrdinal.ordinal)
-  // The prompt row, then every user row before it: the same rows newest first as the array read.
-  function* newestUsers(newest: typeof firstPrompt) {
-    if (newest) {
+  // Bot requests skip agent mail; use the person-prompt partial index instead of walking mail.
+  function* newestBotUsers(newest: typeof firstPrompt) {
+    if (!newest) {
+      return
+    }
+    if (newest.item.body.kind === 'message' && newest.item.body.from === undefined) {
       yield newest.item
-      for (const row of selects({ kind: 'users', before: newest.position })) {
-        yield row.item
-      }
+    }
+    for (const row of selects({ kind: 'users', fromPerson: true, before: newest.position })) {
+      yield row.item
     }
   }
   function* askers() {
@@ -262,7 +265,7 @@ export function readJournalSqlRequestStatus(
       prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''
     ),
     ...(botSession
-      ? { botLatestRequest: structuredAgentSessionBotRequest(newestUsers(firstPrompt)) }
+      ? { botLatestRequest: structuredAgentSessionBotRequest(newestBotUsers(firstPrompt)) }
       : {}),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),

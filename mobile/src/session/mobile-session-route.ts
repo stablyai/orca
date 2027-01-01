@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   HOST_SESSION_ROUTE,
   ITEM_ONLY_PARAM,

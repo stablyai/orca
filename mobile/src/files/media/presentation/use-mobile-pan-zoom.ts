@@ -6,7 +6,7 @@ import {
   type PanZoomSize,
   getPanZoomFitScale,
   zoomViewAt
-} from '../../../../../src/shared/document-preview/pan-zoom-view'
+} from '#shared/document-preview/pan-zoom-view'
 import { COMMIT_VELOCITY } from '../../../components/motion/gesture-release-motion'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import { EDGE_GIVE } from './pan-zoom-motion'

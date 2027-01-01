@@ -48,6 +48,7 @@ import { MobileThreadsEmpty } from './MobileThreadsEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useHomeTabSearch } from './use-home-tab-search'
+import { useOrderHold, useStillWhileHeld } from './use-list-order-hold'
 import { useWhileActive } from './use-while-active'
 import { SearchScroll } from '../../components/list/SearchScroll'
 
@@ -107,7 +108,12 @@ export function MobileHomeAgentsTab(props: {
     () => ({ ...data.agentList, closedThreads }),
     [data.agentList, closedThreads]
   )
-  const activeAgentList = useWhileActive(agentList, props.active)
+  const tabTitle = useMobileHomeTabTitle()
+  const orderHold = useOrderHold(props.active, tabTitle.scrollProps.onScroll)
+  const activeAgentList = useStillWhileHeld(
+    useWhileActive(agentList, props.active),
+    orderHold.holding
+  )
   const list = useMemo(
     () => buildAgentList(activeAgentList, { view, hostFilter, query: filterQuery }),
     [activeAgentList, view, hostFilter, filterQuery]
@@ -198,6 +204,11 @@ export function MobileHomeAgentsTab(props: {
           ...current,
           shown: { ...current.shown, [key]: shown + AGENT_LIST_PAGE }
         })),
+      onShowFewer: (key) =>
+        setPaging((current) => {
+          const { [key]: _shown, ...shown } = current.shown
+          return { ...current, shown }
+        }),
       onShowMoreWorkers: (key) =>
         setPaging((current) => ({
           ...current,
@@ -269,7 +280,6 @@ export function MobileHomeAgentsTab(props: {
     </View>
   )
 
-  const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.sessions', 'Threads')
   const listContentStyle = [
     { paddingBottom: barHeight + spacing.sm },
@@ -333,6 +343,7 @@ export function MobileHomeAgentsTab(props: {
         actions={sectionActions}
         onClearDone={clearDone}
         tabTitle={tabTitle}
+        holdProps={orderHold.scrollProps}
         header={
           data.hostCatalogLoaded && asideOnly ? (
             !list.anyLive ? (

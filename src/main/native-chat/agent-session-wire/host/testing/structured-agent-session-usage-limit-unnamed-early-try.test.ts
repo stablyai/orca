@@ -23,13 +23,10 @@ import { usageLimitAccountSources } from '../../../../runtime/agent-session/inst
 import { accountHoldVerdict } from '../../recovery/structured-agent-session-usage-limit-account-verdict'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION,
-  hostTestMessage,
-  hostTestOperationId
+  HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
@@ -40,7 +37,8 @@ import { appendFailedTurn } from './structured-agent-session-usage-limited-turn.
 import {
   completeContinue,
   LIMITED,
-  publishedQueue
+  publishedQueue,
+  queuedGateActions
 } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 
 const HOUR_MS = 60 * 60_000
@@ -94,57 +92,6 @@ async function queuedBrief(current: QueuedMessageTestRig, dispatchId?: string): 
   return sent.value.queued.messageId
 }
 
-function queuedGateActions(current: QueuedMessageTestRig, fence: () => number) {
-  const envelope = (method: string, fields: Record<string, unknown> = {}) => ({
-    ...current.envelope(fields, `agentSession.${method}`, hostTestOperationId()),
-    expectedRuntimeFence: fence()
-  })
-  const outcome = async (
-    result: Promise<{ ok: true } | { ok: false; refusal: { message: string } }>
-  ) => {
-    const settled = await result
-    return settled.ok ? 'done' : settled.refusal.message
-  }
-  return {
-    queue: async (text: string, { mail = false }: { mail?: boolean } = {}) => {
-      const messageId = hostTestOperationId()
-      const from = { kind: 'agent' as const, senders: [], orchestration: null }
-      const journal = (await current.host.conversation(SESSION)).journal
-      await journal.queuedMessages.insert({
-        messageId,
-        body: { ...hostTestMessage(text), ...(mail ? { from } : {}) },
-        unattended: mail,
-        deliveryMode: 'queue'
-      })
-      return messageId
-    },
-    send: (messageId: string) =>
-      outcome(
-        current.host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
-          envelope: envelope('queuedMessageSend', { messageId }),
-          messageId
-        })
-      ),
-    sendAll: async () => {
-      const { older, olderCards } = await publishedQueue(current.host)
-      const messageIds = olderCards.map(({ messageId }) => messageId)
-      const batch = { revision: older[0]!.batchRevision!, messageIds }
-      return outcome(
-        current.host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
-          envelope: envelope('queuedMessagesSendAll', { batch }),
-          batch
-        })
-      )
-    },
-    resume: () =>
-      outcome(
-        current.host.queued.queuedMessagesResume(QUEUED_RIG_CALLER, {
-          envelope: envelope('queuedMessagesResume')
-        })
-      )
-  }
-}
-
 async function sameAccountLimitedChat(opts: {
   provider?: 'claude' | 'codex'
   usageLimit: AgentSessionUsageLimit
@@ -153,6 +100,7 @@ async function sameAccountLimitedChat(opts: {
   settings?: AutomaticAccountSwitchSettings
   enabled?: () => boolean
   accountId?: string
+  refreshedReading?: (at: number) => ProviderRateLimits
 }) {
   const provider = opts.provider ?? 'codex'
   let clock = NOW
@@ -169,7 +117,12 @@ async function sameAccountLimitedChat(opts: {
     rateLimits: () => ({
       usageReadingAccount: () => (limits ? readingSource : null),
       usageReading: () => limits,
-      requestUsageReading: () => true
+      requestUsageReading: () => {
+        if (opts.refreshedReading) {
+          limits = opts.refreshedReading(clock)
+        }
+        return true
+      }
     }),
     settings: () => accountSettings,
     shellEnvironment: async () => ({}),
@@ -227,7 +180,7 @@ async function sameAccountLimitedChat(opts: {
       ...(opts.detail ? { detail: providerDiagnostic(opts.detail, 'person') } : {})
     })
   )
-  const pass = async (at: number, next: ProviderRateLimits | null) => {
+  const pass = async (at: number, next: ProviderRateLimits | null = limits) => {
     clock = at
     limits = next
     await current.host.usageLimitContinue.tick()
@@ -576,20 +529,21 @@ it.each([
   }
 )
 
-it('retries a Codex refusal that lost its window once, and keeps the other tries for later resets', async () => {
+async function codexRefusalChat(refreshedReset?: number) {
   const firstReset = NOW + 2 * HOUR_MS
   const named = (resetsAt: number) =>
     usageLimitFromBlockers([{ provider: 'codex', scope: 'window', minutes: 300, resetsAt }])!
-  const { current, fence, pass } = await sameAccountLimitedChat({
-    accountId: 'account',
-    usageLimit: named(firstReset)
-  })
-  const journal = (await current.host.conversation(SESSION)).journal
   const room = (at: number, resetsAt: number, session = 0) =>
     sameAccountReading(at, {
       session: rateWindow(session, resetsAt, 300),
       weekly: rateWindow(0, NOW + 7 * 24 * HOUR_MS, 10_080)
     })
+  const { current, fence, pass, actions } = await sameAccountLimitedChat({
+    accountId: 'account',
+    refreshedReading: refreshedReset ? (at) => room(at, refreshedReset) : undefined,
+    usageLimit: named(firstReset)
+  })
+  const journal = (await current.host.conversation(SESSION)).journal
   const refuse = async (
     sent: { clientMessageId: string }[],
     chain: number,
@@ -612,6 +566,11 @@ it('retries a Codex refusal that lost its window once, and keeps the other tries
     )
     expect(await journal.reads.usageLimitCut()).toMatchObject({ chain })
   }
+  return { current, journal, fence, pass, actions, firstReset, named, room, refuse }
+}
+
+it('retries a Codex refusal that lost its window once, and keeps the other tries for later resets', async () => {
+  const { firstReset, named, room, pass, refuse } = await codexRefusalChat()
   const dateOnly = { resetsAt: firstReset + 60_000 }
   let at = NOW
   for (const chain of [1, 2]) {
@@ -631,6 +590,26 @@ it('retries a Codex refusal that lost its window once, and keeps the other tries
     await refuse(sent, chain, next - HOUR_MS, named(next))
     reset = next
   }
+})
+
+it('rechecks the account behind queued worker mail when a retry races quota propagation', async () => {
+  const reset = NOW + 7 * HOUR_MS
+  const { current, journal, fence, pass, actions, firstReset, room, refuse } =
+    await codexRefusalChat(reset)
+  const stale = room(NOW + 40_000, reset)
+  const first = await pass(NOW + 60_000, stale)
+  await refuse(first, 1, NOW + 70_000, { resetsAt: firstReset })
+  const pending = await actions.queue('resume after reset', { mail: true })
+  expect(await pass(NOW + 90_000)).toEqual([])
+  expect(await pass(NOW + 190_000)).toEqual([])
+  expect(await current.handoff(pending)).toBeUndefined()
+  const resumed = await pass(NOW + 220_000)
+  expect(resumed).toHaveLength(1)
+  const id = resumed[0]!.clientMessageId
+  await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+  expect(await current.handoff(pending)).toBeUndefined()
+  await completeContinue({ current, journal, fence }, id, NOW + 225_000)
+  await eventually(async () => expect((await current.handoff(pending))?.handedOverAt).toBeDefined())
 })
 
 it('takes the window only from an earlier refusal of the same account with the same reset', () => {

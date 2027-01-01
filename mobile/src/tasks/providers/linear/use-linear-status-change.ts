@@ -113,7 +113,9 @@ export function useLinearStatusChange({
                 'tasks.itemActions.updateLinearIssueFailed',
                 'Failed to update Linear issue'
               ),
-          item
+          item,
+          undefined,
+          statusWrites.current.get(id)?.name
         )
       } finally {
         statusWrites.current.delete(id)

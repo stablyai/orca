@@ -12,13 +12,13 @@ export type JournalInputCard = {
   introduced: number
   baseline?: { coordinate: AgentJournalCursor | null }
 }
-export type JournalCardLineage = JournalInputCard & { messageId: string }
+type JournalCardLineage = JournalInputCard & { messageId: string }
 export type JournalInputEntry = { context: JournalInputContext; witnessCardId?: string }
 export type JournalInputLineage = { clock: number; cards: JournalCardLineage[] }
 
 const ordinal = (value: unknown): value is number =>
   Number.isSafeInteger(value) && Number(value) >= 0
-export function isInputCoordinate(value: unknown): value is AgentJournalCursor {
+function isInputCoordinate(value: unknown): value is AgentJournalCursor {
   return (
     isPlainRecord(value) &&
     typeof value.epoch === 'string' &&

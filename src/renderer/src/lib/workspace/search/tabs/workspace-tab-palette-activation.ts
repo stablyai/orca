@@ -144,6 +144,7 @@ export function activateWorkspaceTabPaletteResult(
         worktreeId: result.worktreeId,
         tabId: result.entityId,
         environmentId: runtimeEnvironmentId,
+        expectedCurrentLocalTabId: result.tabId,
         leafId: activeLeafId
       })
     }

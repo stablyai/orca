@@ -4,20 +4,34 @@
 import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isHostWindowDocument } from '../host-window-document'
-import { ipcMain, type WebContents } from 'electron'
+import {
+  isAppWindowDocument,
+  isFullTrustDocument,
+  isHostWindowDocument
+} from '../host-window-document'
+import {
+  registerAppWindow,
+  resetAppWindowRegistryForTests,
+  type AppWindowKind
+} from '../../../window/app-window-registry'
+import { ipcMain, type BrowserWindow, type WebContents } from 'electron'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import {
   registerRuntimeEnvironmentConnectivityHandlers,
   registerRuntimeEnvironmentPassiveHandlers
 } from '../connectivity/runtime-environment-connectivity-handlers'
-import { registerRuntimeEnvironmentSubscriptionHandlers } from '../subscriptions/runtime-environment-subscription-handlers'
+import { invokeServerCall } from '../../../backend/backend-server-calls'
+import { installBackendServerCalls } from '../../runtime-client/backend-server-calls'
 import { setTeammateViewHost } from '../../../runtime/environments/teammate-view/teammate-view-channel'
-import { registerRuntimeEnvironmentHandlers } from '../runtime-environments'
+import {
+  registerRuntimeEnvironmentHandlers,
+  registerRuntimeEnvironmentSubscriptionHandlers
+} from '../runtime-environments'
 import { noteRuntimeEnvironmentTransportPublished } from '../../../runtime/environments/connections/runtime-environment-transport-publication'
 import { closePairedRuntimeBrowserClientHostEnvironment } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
 import { clientHostRouteIdentities } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
@@ -37,6 +51,7 @@ import {
   bindPairedTeammateView,
   clearPairedTeammateViews
 } from '#shared/remote-runtime/pairing/paired-teammate-views'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
@@ -48,8 +63,13 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { typedByOf } from '../../../runtime/rpc/callers/rpc-caller-typed-by'
+import { storedMessageBody } from '../../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import { botMessageTypist } from '../../../bots/turns/bot-typed-in-orca'
 import { ownerDeviceViewCaller } from '../../../bots/team-share/teammate-view-caller'
+import { AGENT_SESSION_ATTACHMENT_CHUNK_BYTES } from '#shared/agent-session/agent-session-attachments'
+import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { uploadPasteToAgentSessionAttachments } from '../../agent-attachments/agent-session-attachment-upload'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
 
 withTeamSharingOn()
@@ -84,6 +104,7 @@ const Response = z.looseObject({
 type Response = z.infer<typeof Response>
 
 afterEach(async () => {
+  resetAppWindowRegistryForTests()
   clearPairedTeammateViews()
   setTeammateViewHost(null)
   setRuntimeBrowserCommandsFactory(null)
@@ -100,6 +121,7 @@ function window(
     nullSenderFrame?: boolean
     nullBothFrames?: boolean
     destroyed?: boolean
+    appWindow?: AppWindowKind
   } = {}
 ) {
   const heard = new EventEmitter()
@@ -117,6 +139,17 @@ function window(
     windowByContents.set(contents, { webContents: { id: -1 } })
   } else if (options.isWindow !== false) {
     windowByContents.set(contents, { webContents: contents })
+  }
+  if (options.appWindow) {
+    const appWindow = Object.assign(new EventEmitter(), {
+      webContents: contents,
+      isDestroyed: () => false
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry reads only webContents, isDestroyed and the emitter methods.
+    registerAppWindow(appWindow as unknown as BrowserWindow, {
+      kind: options.appWindow,
+      restore: 'none'
+    })
   }
   const event = {
     sender: contents,
@@ -140,7 +173,7 @@ function window(
 function openView(r: Rig, teammate: { botId: string; accountId: string } = TEAMMATE) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'teammate-view-'))
   const invalidated: string[] = []
-  const host = { ipc: ipcMain, isHostWindowDocument }
+  const host = { ipc: ipcMain, isHostWindowDocument, isFullTrustDocument, isAppWindowDocument }
   registerRuntimeEnvironmentConnectivityHandlers(
     {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: view and paired tests here do not invoke store-backed list/remove handlers.
@@ -259,13 +292,16 @@ it('opens no view for a stranger, a declined share, an agent hosted elsewhere or
       selector: view.selector
     })
   ).toMatchObject({ ok: true, result: { deviceScope: 'runtime' } })
-  // Any other host goes the paired path, as before.
+  // Any other host goes the paired path, as before. The Space window deletes paired worktrees this way.
+  const pairedCall = { selector: 'env-unknown', method: 'status.get' }
+  for (const appWindow of ['main', 'space'] as const) {
+    await expect(
+      handlers.get('runtimeEnvironments:call')!(window({ appWindow }).event, pairedCall)
+    ).rejects.toThrow('Unknown environment')
+  }
   await expect(
-    handlers.get('runtimeEnvironments:call')!(window().event, {
-      selector: 'env-unknown',
-      method: 'status.get'
-    })
-  ).rejects.toThrow('Unknown environment')
+    handlers.get('runtimeEnvironments:call')!(window().event, pairedCall)
+  ).rejects.toThrow('requires an Orca window')
 
   const open = await view.subscribe('session.tabs.subscribe', { worktree: view.worktree })
   await vi.waitFor(() => expect(open.frames[0]).toMatchObject({ ok: true }), { timeout: 10_000 })
@@ -295,8 +331,10 @@ it('refuses a view whose paired server was removed, so its window leaves it', as
 
 it('keeps a view through a dropped server, and refuses it once the user disconnects that server', async () => {
   const view = openView(await rig())
-  const invoke = (channel: string, args: unknown) =>
-    handlers.get(`runtimeEnvironments:${channel}`)!({}, args)
+  const main = window({ appWindow: 'main' })
+  const space = window({ appWindow: 'space' })
+  const invoke = (channel: string, args: unknown, from = main) =>
+    handlers.get(`runtimeEnvironments:${channel}`)!(from.event, args)
   const added = z.object({ environment: z.object({ id: z.string() }) }).parse(
     await invoke('addFromPairingCode', {
       name: 'Server',
@@ -314,6 +352,10 @@ it('keeps a view through a dropped server, and refuses it once the user disconne
 
   await expect(subscribe()).rejects.toThrow()
 
+  await expect(invoke('disconnect', { selector: server }, space)).rejects.toThrow(
+    'requires a full Orca window'
+  )
+  expect(view.invalidated).toEqual([])
   await invoke('disconnect', { selector: server })
   expect(view.invalidated).toEqual([server, view.selector])
   const gone = await subscribe()
@@ -355,6 +397,94 @@ it('keeps a view this computer answers, and its browser host, when removed serve
   bindPairedTeammateView(view.K, removed)
   noteRuntimeEnvironmentTransportPublished(removed)
   await vi.waitFor(() => expect(clientHostRouteIdentities.has(view.selector)).toBe(false))
+})
+
+const backendPort = (port: MessagePort): BackendPort => ({
+  postMessage: (message) => port.postMessage(message),
+  onMessage(listener) {
+    port.on('message', listener)
+    return () => port.off('message', listener)
+  },
+  onClose(listener) {
+    port.on('close', listener)
+    return () => port.off('close', listener)
+  },
+  close: () => port.close()
+})
+
+it('stores a file attached in a viewed chat through its window only', async () => {
+  const r = await rig()
+  const view = openView(r)
+  const root = mkdtempSync(join(tmpdir(), 'teammate-view-attachments-'))
+  const store = new AgentSessionAttachmentStore(root, { hasSession: () => true })
+  setAgentSessionAttachmentStore(store)
+  onTestFinished(() => setAgentSessionAttachmentStore(null))
+  const target = {
+    sessionId: randomUUID(),
+    expectedEnvironmentRuntimeId: r.runtime.parts.host.getRuntimeId(),
+    pipelinedChunks: true,
+    streamedUpload: true
+  }
+  const bytes = Buffer.alloc(AGENT_SESSION_ATTACHMENT_CHUNK_BYTES + 7, 3)
+  const upload = (fromWindow: boolean) =>
+    uploadPasteToAgentSessionAttachments(
+      target,
+      view.selector,
+      root,
+      fromWindow,
+      bytes,
+      'notes.txt'
+    )
+
+  expect(readFileSync(await upload(true)).equals(bytes)).toBe(true)
+  await expect(upload(false)).rejects.toThrow('unknown_tab_list_person')
+
+  // Backend mode: the desktop only carries the calls and its window check to the core.
+  const channel = new MessageChannel()
+  const desktop = new BackendPortRpc(backendPort(channel.port1), 'desktop', async () => null)
+  const core: BackendPortRpc = new BackendPortRpc(
+    backendPort(channel.port2),
+    'core',
+    (_method, params, signal) => invokeServerCall(root, core, params, signal, 'core')
+  )
+  onTestFinished(() => {
+    desktop.close()
+    core.close()
+  })
+  const call = desktop.call.bind(desktop)
+  installBackendServerCalls(
+    { callRuntimeControl: call, readRuntimeControl: call },
+    async () => null
+  )
+  expect(readFileSync(await upload(true)).equals(bytes)).toBe(true)
+  await expect(upload(false)).rejects.toThrow('unknown_tab_list_person')
+  core.close()
+  await expect(upload(true)).rejects.toThrow()
+})
+
+it('still knows, on a bot with a team, who typed a message once they lost the bot', () => {
+  const typedOn = (team: boolean) => {
+    const claim = { id: TEAMMATE.accountId, name: 'Lea' }
+    const teamOf = () =>
+      team
+        ? { key: 't1', orgId: 'acme', teamName: 'Acme', ownerId: 'maya', readAt: 1, people: [] }
+        : undefined
+    const typedBy = typedByOf({
+      caller: { kind: 'paired-device', deviceId: 'd1' },
+      callerScope: { kind: 'bot-share', ...TEAMMATE },
+      runtime: {
+        parts: {
+          host: { pairedDeviceAccount: () => claim },
+          bots: { records: { shareRoles: { teamOf } } }
+        }
+      }
+    })
+    // As read back after a restart.
+    const saved = storedMessageBody.parse({ kind: 'message', role: 'user', blocks: [], typedBy })
+    return botMessageTypist({ shares: [] }, saved.typedBy)
+  }
+  expect(typedOn(true)).toMatchObject({ kind: 'person', userId: TEAMMATE.accountId })
+  expect(typedOn(false)).toBeNull()
 })
 
 it('stamps what the owner types in a teammate’s workspace as his own', () => {

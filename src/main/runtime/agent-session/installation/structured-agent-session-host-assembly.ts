@@ -206,6 +206,7 @@ export async function installOnJournal(
     ...(deps.assertQueuedMessageAllowed
       ? { assertQueuedMessageAllowed: deps.assertQueuedMessageAllowed }
       : {}),
+    ...(deps.chatPaused ? { chatPaused: deps.chatPaused } : {}),
     ...(deps.restartContinued ? { restartContinued: deps.restartContinued } : {}),
     ...(deps.idleSweep ? { idleSweep: deps.idleSweep } : {}),
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
@@ -286,7 +287,10 @@ export async function installOnJournal(
     get: store.getRecord,
     list: store.listRecords,
     endPooledRunPart: (sessionId, workload) =>
-      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload }),
+    noteRunIdleStopped: (sessionId, instance, relayId) =>
+      store.updateRecord(sessionId, { kind: 'run-idle-stopped', instance, relayId }),
+    holdsUnreadablePlacement: store.holdsUnreadablePlacement
   })
   const stopTabs = watchEmptyChatRows(host, deps)
   const stopCodexProofPruning = store.onRecordsChanged(pruneSharedCodexProofs)

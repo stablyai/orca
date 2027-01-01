@@ -19,7 +19,7 @@ import {
 /** A Claude terminal worker's approval id; a chat worker's is its journal item id. */
 export const TERMINAL_APPROVAL_ID_PREFIX = 'apr_'
 
-export type ApprovalReportKind = 'open' | 'closed' | 'refined'
+type ApprovalReportKind = 'open' | 'closed' | 'refined'
 
 export function approvalReportId(
   dispatchId: string,

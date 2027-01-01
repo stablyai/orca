@@ -17,12 +17,12 @@ import type { TerminalRowHandles } from '../terminal/session/pane-layout/mobile-
 import type { PendingNewTab } from './tabs/pending-new-tab'
 import { useWorktreeSessionTabsLoaded } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { createMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
-import type { DiffComment } from '../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from '../source-control/review/review-notes/mobile-review-comment-state'
 import type {
-  DirtyMarkdownDraft,
   FileDocState,
-  MarkdownDocState
+  MarkdownDocState,
+  UnsavedNotes
 } from '../files/session-documents/session-document-state'
 import type { MobileDisplayMode } from '../terminal/session/mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../terminal/session/inventory/mobile-terminal-records'
@@ -86,7 +86,7 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
     MobileSessionTab,
     { type: 'markdown' }
   > | null>(null)
-  const [leaveDrafts, setLeaveDrafts] = useState<DirtyMarkdownDraft[] | null>(null)
+  const [unsavedNotes, setUnsavedNotes] = useState<UnsavedNotes | null>(null)
   const [renameTarget, setRenameTarget] = useState<MobileSessionRenameTarget | null>(null)
   const [customKeys, setCustomKeys] = useState<CustomKey[]>([])
   const [directionPadEnabled, setDirectionPadEnabled] = useState(true)
@@ -183,8 +183,8 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
       setFileDocs,
       discardMarkdownTarget,
       setDiscardMarkdownTarget,
-      leaveDrafts,
-      setLeaveDrafts
+      unsavedNotes,
+      setUnsavedNotes
     },
     diffNotes: {
       diffComments,

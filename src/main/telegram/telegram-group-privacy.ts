@@ -2,7 +2,7 @@
 import { TelegramApiError } from './telegram-api-types'
 import { TELEGRAM_SET_MY_SETTINGS_TIMEOUT_MS, type TelegramBotApiClient } from './telegram-bot-api'
 
-export type TelegramDefaultSettingsPatch = {
+type TelegramDefaultSettingsPatch = {
   canReadAllGroupMessages?: boolean
   hasTopicsEnabled?: boolean
 }

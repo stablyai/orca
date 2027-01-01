@@ -17,15 +17,15 @@ import { botItemMailImageBlocks } from './bot-item-mail-images'
 import {
   structuredMailBatchSource,
   structuredMailMessage,
-  withConversationNotes,
+  withConversationNote,
   type StructuredMailProvenanceCache,
   type StructuredMailSourceResult
 } from './structured-mail-source'
 
-export type StructuredMailSplitReason = 'place' | 'size'
+type StructuredMailSplitReason = 'place' | 'size'
 
 /** One member of a folded card: the message and what its own card would have carried. */
-export type StructuredMailBatchMember = {
+type StructuredMailBatchMember = {
   message: MessageRow
   followUp: ReportFollowUpAction | undefined
   reportItem?: BotItemReportFact | null
@@ -40,7 +40,6 @@ type StructuredMailBatchContext = {
   senderSnapshot: SenderSnapshotResolver
   sessionId?: string
   itemOwner?: BotItemOwner | null
-  statusRule?: string
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
   /** `size`: the members fit no one card; `place`: their answers land in different places. */
@@ -104,7 +103,8 @@ export function structuredMailBatchMessage(
       cliCommand: input.cliCommand,
       followUp,
       senderRecords: input.db,
-      reportItem: reportItem ?? undefined
+      reportItem: reportItem ?? undefined,
+      inChat: true
     })
     const offset = text.length + 2
     text = `${text}\n\n${formatted.text}`
@@ -117,11 +117,9 @@ export function structuredMailBatchMessage(
       ...(payload ? { payload: shift(payload) } : {})
     }
   })
-  // The fullest note that fits; item mail only folds with item mail, so the first member's sender stands for all.
-  const blocks = withConversationNotes(text, from, input, members[0]!.message.from_handle).find(
-    (noted) => !structuredAgentSessionBlocksTooLarge(noted)
-  )
-  if (!blocks) {
+  // Item mail only folds with item mail, so the first member stands for all.
+  const blocks = withConversationNote(text, from, input, members[0]!.message)
+  if (structuredAgentSessionBlocksTooLarge(blocks)) {
     input.onSplitSources?.(batchSource.memberSources(), 'size')
     return null
   }
@@ -145,7 +143,7 @@ export function structuredMailBatchMessage(
 /** Several messages already offered whole, whose send is in doubt: one card that names them and says
  *  to read them with `check`, never their content again. Null when their conversation routing differs
  *  or the pointer card exceeds a chat message's size limit. */
-export function structuredMailPointerBatchMessage(
+function structuredMailPointerBatchMessage(
   input: StructuredMailBatchContext & {
     members: readonly MessageRow[]
   }

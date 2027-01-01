@@ -1,0 +1,64 @@
+import { useState } from 'react'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import {
+  NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+  nativeChatAppearanceStyle
+} from '../../appearance/native-chat-appearance-style'
+import { NativeChatMessageList } from '../../NativeChatMessageList'
+
+type Shown = {
+  messages: NativeChatMessage[]
+  isWorking: boolean
+  readCurrent?: boolean
+  /** Draws this subagent's rows in its sheet. */
+  sheetAgentId?: string
+}
+
+/** Played row by row through `window.showTurn` (tests/component-fixtures/native-chat-turn-scroll.spec.ts). */
+function TurnScroll(): React.JSX.Element {
+  const [{ messages, isWorking, readCurrent = true, sheetAgentId }, setShown] = useState<Shown>({
+    messages: [],
+    isWorking: false
+  })
+  const [startedAt] = useState(() => Date.now())
+  const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+  return (
+    <div
+      ref={() => {
+        Object.assign(window, { showTurn: setShown })
+      }}
+      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} flex h-[480px] flex-col`}
+      style={nativeChatAppearanceStyle({ theme })}
+    >
+      <NativeChatMessageList
+        session={{
+          agent: 'claude',
+          sessionId: 'turn-scroll',
+          status: 'ready',
+          readPhase: 'ready',
+          readCurrent,
+          hasMore: false,
+          loadingEarlier: false,
+          olderHistoryGeneration: 0,
+          loadEarlier: async () => 'applied',
+          messages
+        }}
+        subagentView={
+          sheetAgentId === undefined
+            ? undefined
+            : {
+                agentId: sheetAgentId,
+                open: () => {},
+                sheet: { titleId: 'turn-scroll-sheet', showWaiting: () => {} }
+              }
+        }
+        isWorking={isWorking}
+        workingStartedAt={startedAt}
+        expandSignal={false}
+      />
+    </div>
+  )
+}
+
+export const turn = defineFixture({ width: 560, render: () => <TurnScroll /> })

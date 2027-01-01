@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { MobileNewBotSheet } from '../bots/create/MobileNewBotSheet'
 import { newBotComputers } from '../bots/create/new-bot-computers'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'

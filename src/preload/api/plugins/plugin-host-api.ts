@@ -156,6 +156,7 @@ export type PluginMarketplaceHostInstallPreview = {
 }
 
 export type PluginsApi = {
+  readonly backendOwned?: boolean
   list: () => Promise<PluginHostListEntry[]>
   listLanguagePacks: () => Promise<PluginLanguagePackRegistration[]>
   listThemes: () => Promise<PluginThemeRegistration[]>

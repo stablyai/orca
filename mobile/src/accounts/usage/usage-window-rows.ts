@@ -1,16 +1,16 @@
-import { formatWindowLabel } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-window-label'
+import { formatWindowLabel } from '#shared/agent-usage/rate-limits/rate-limit-window-label'
 import {
   getUsageWindowSections,
   hasWindowsOrPrepaidBalance,
   WEEKLY_WINDOW_MINUTES,
   type UsageWindowSection
-} from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/display/usage-provider-windows'
 import {
   createPoolGroupLabelIndex,
   formatPoolLabel,
   isGroupedUsagePool,
   type PoolGroupLabelIndex
-} from '../../../../src/shared/agent-usage/display/grouped-usage-pool'
+} from '#shared/agent-usage/display/grouped-usage-pool'
 import type { ProviderRateLimits, RateLimitWindow } from '../accounts-snapshot'
 import type { Translate } from '../../i18n/mobile-i18n'
 

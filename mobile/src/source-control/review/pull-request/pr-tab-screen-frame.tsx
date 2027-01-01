@@ -16,6 +16,8 @@ export type ScreenProps = {
   bottomInset?: number
   /** Opens a PR file in the app's diff; without it, file links fall back to GitHub. */
   onOpenFile?: (filePath: string) => void
+  /** The finger is on this file's row. */
+  onPressInFile?: (filePath: string) => void
 }
 
 export function ScreenFrame({
@@ -24,6 +26,7 @@ export function ScreenFrame({
   onBack,
   backLabel,
   trailing,
+  create,
   children,
   footer
 }: {
@@ -32,6 +35,7 @@ export function ScreenFrame({
   onBack: () => void
   backLabel?: string
   trailing?: ReactNode
+  create?: ReactNode
   children: ReactNode
   footer?: ReactNode
 }) {
@@ -53,6 +57,7 @@ export function ScreenFrame({
           title={title}
           subtitle={subtitle}
           trailing={trailing}
+          create={create}
         />
       </SafeAreaView>
       <RouteOfflineBanner />

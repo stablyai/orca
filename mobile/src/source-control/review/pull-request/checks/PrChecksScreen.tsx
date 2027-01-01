@@ -17,11 +17,11 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { isCompletePRCheckOwner } from '../../../../../../src/shared/github/checks/complete-pr-check-owner'
-import type { PRInfo } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import { isBrokenCheck } from '../../../../../../src/shared/source-control/checks/pr-checks-fix-prompt'
-import { sortChecksBySeverity } from '../../../../../../src/shared/source-control/checks/pr-check-severity-order'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import { isBrokenCheck } from '#shared/source-control/checks/pr-checks-fix-prompt'
+import { sortChecksBySeverity } from '#shared/source-control/checks/pr-check-severity-order'
 import { buildPrFixChecksPrompt } from '../../agent-launch/pr-ai-triage-prompt'
 import { AutoHeight } from '../../../../components/motion/AutoHeight'
 import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
@@ -124,7 +124,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
       title={t('pullRequest.checksSection.title', 'Checks')}
       subtitle={data ? formatReviewNumber(data.provider ?? 'github', data.pr.number) : undefined}
       onBack={onBack}
-      trailing={
+      create={
         data && rerunnable ? (
           <NavBarButton
             icon={RotateCw}

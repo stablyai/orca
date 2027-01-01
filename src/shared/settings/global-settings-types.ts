@@ -299,11 +299,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   diffDefaultView: 'inline' | 'side-by-side'
   diffGuessFileEncoding?: boolean
   diffFileEncoding?: GitDiffEncoding
-  diffWordWrap: boolean
-  diffShowWhitespace: boolean
-  /** Opt-in: single-file diffs collapse unchanged regions, as the combined diff view already does; optional for legacy settings. */
-  diffCollapseUnchangedRegions?: boolean
-  combinedDiffFileTreeVisibleByDefault: boolean
   /** Bot-marked comment-author logins (stored lowercased); escape hatch for review bots on regular accounts that defeat provider metadata/heuristics. */
   prBotAuthorOverrides: string[]
   notifications: NotificationSettings
@@ -407,8 +402,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   agentStateRulesPath?: string | null
   /** Off ignores downloads/cache and uses bundled rules or local override; absent means on. */
   agentStateRulesLiveUpdates?: boolean
-  /** Why: Codex's shared server runs every tab's hooks with the first tab's env; off opts new terminals back into it. Absent reads as on. */
-  codexTerminalServerIsolation?: boolean
   /** Off hides the banner on a typed `codex` that joined Codex's shared server. Absent reads as on. */
   codexSharedServerWarning?: boolean
   /** Dismissed freshness tuples: no write authority, just suppress re-nudging the same official placement/revision. */
@@ -499,6 +492,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   voice?: VoiceSettings
   /** One-shot migration flag for the Auto dictation-mode default; after migration an explicit Toggle sticks. */
   voiceDictationModeDefaultedToAuto?: boolean
+  /** One-shot migration flag for the 5-minute model unload default; after migration an explicit 15 sticks. */
+  voiceModelUnloadDefaultedToFive?: boolean
   /** Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in. */
   aiVaultSearch?: AiVaultSearchSettings
 }

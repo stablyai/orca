@@ -1,4 +1,4 @@
-import { MAX_REPO_ICON_IDS_PER_READ } from '../../../../src/shared/sidebar-list/catalog/repo-icon-data-urls-contract'
+import { MAX_REPO_ICON_IDS_PER_READ } from '#shared/sidebar-list/catalog/repo-icon-data-urls-contract'
 
 // Matches the host's 5-minute negative cache so automatic retries wait for it to expire.
 const NULL_ICON_RETRY_COOLDOWN_MS = 5 * 60 * 1000

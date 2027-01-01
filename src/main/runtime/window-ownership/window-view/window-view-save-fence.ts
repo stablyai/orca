@@ -54,7 +54,7 @@ export type FencedWindowViewUpdate = {
   readonly split?: WindowOwnershipView['split']
 }
 
-export function extractWindowSelectionUpdate(
+function extractWindowSelectionUpdate(
   source: Pick<
     WorkspaceSessionPatch,
     'activeRepoId' | 'activeWorkspaceKey' | 'activeWorkspaceExecutionHostId' | 'activeWorktreeId'

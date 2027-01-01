@@ -18,10 +18,16 @@ import { useReviewCompareTarget } from './use-review-compare-target'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import {
-  loadMobileDiffReviewCommitSnapshot,
+  loadMobileDiffReviewCommit,
   markCommitReviewReloadRead,
   useCommitReviewOpenRead
 } from './mobile-diff-review-commit-loader'
+import {
+  commitReviewState,
+  keepCommit,
+  keepReviewNotes,
+  readOpeningReview
+} from './mobile-diff-review-opening'
 import type { BranchCompareLoadResult } from './mobile-diff-review-loaders'
 import {
   reviewBranchCompareNeedsRead,
@@ -58,8 +64,6 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
   const { client, connState, hostId, worktreeId, commitOid, filter, setActionError } = input
   const loadGenerationRef = useRef(0)
   const [screenState, setScreenState] = useState<ReviewScreenState>({ kind: 'loading' })
-  // When the status read behind the shown queue landed; a worktree diff is reused only for the same read.
-  const [statusRevision, setStatusRevision] = useState(0)
   // Bumped by an explicit reload whose status read came back unchanged, so the notes and compare are read again.
   const [reloadNonce, setReloadNonce] = useState(0)
   // A Retry or write with no status copy: the rebuild it causes reads status as a user act.
@@ -78,7 +82,9 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     { hostId, client },
     target,
     NO_INPUT,
-    { enabled: worktreeReview }
+    {
+      enabled: worktreeReview
+    }
   )
   const compare = useReviewCompareTarget({ ...input, target, statusRead })
   useUserOpenRead(gitStatusOpenKey(worktreeId), worktreeReview && client !== null)
@@ -95,8 +101,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     }
   }
 
-  // `sameStatus`: only the compare moved, so worktree diffs keyed to the shown status read still hold.
-  const buildSnapshot = useEffectEvent(async (status?: GitStatusRead, sameStatus = false) => {
+  const buildSnapshot = useEffectEvent(async (status?: GitStatusRead) => {
     // Taken before any early return, so a later reconnect's build never inherits this Retry.
     const retried = retryBuildRef.current
     retryBuildRef.current = false
@@ -154,14 +159,15 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
       setScreenState(keepReady({ kind: 'loading' }))
       if (commitOid) {
         try {
-          const nextState = await loadMobileDiffReviewCommitSnapshot(
+          const commit = await loadMobileDiffReviewCommit(
             client,
             worktreeId,
             commitOid,
             reloadNonce
           )
+          keepCommit(queryClient, hostId, target, commit)
           if (isCurrent()) {
-            setScreenState(nextState)
+            setScreenState(commitReviewState(commit))
             setActionError(null)
           }
         } catch (err) {
@@ -194,9 +200,6 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
       const showBuilt = (state: ReviewScreenState, loaded: BranchCompareLoadResult | null) => {
         const onShown = shownBuild
         shownBuild = true
-        if (!sameStatus && !onShown) {
-          setStatusRevision(queryClient.getQueryState(statusKey)?.dataUpdatedAt ?? 0)
-        }
         setScreenState((prev) => {
           const held =
             prev.kind === 'ready' ? { result: prev.branchCompare, error: prev.branchError } : null
@@ -296,10 +299,8 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     const compare = builtCompareRef.current
     const compareMarked =
       compare !== null && reviewBranchCompareNeedsRead(queryClient, hostId, target, compare)
-    if (read !== built) {
+    if (read !== built || compareMarked) {
       void buildSnapshot(read)
-    } else if (compareMarked) {
-      void buildSnapshot(read, true)
     }
   })
   useEffect(() => {
@@ -379,13 +380,30 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
       : null
   }, [screenState, statusRead, worktreeReview])
 
+  useEffect(() => {
+    if (screenState.kind === 'ready' && !screenState.commit) {
+      keepReviewNotes(queryClient, hostId, target, screenState)
+    }
+  }, [hostId, queryClient, screenState, target])
+  const opens =
+    screenState.kind === 'loading' || (screenState.kind === 'error' && connState !== 'connected')
+  const opening = useMemo(
+    () =>
+      opens && (commitOid || statusRead)
+        ? readOpeningReview(queryClient, hostId, target, commitOid)
+        : null,
+    [commitOid, hostId, opens, queryClient, statusRead, target]
+  )
+  const shown = newer ?? screenState
+
   return {
-    screenState: newer ?? screenState,
+    screenState: shown,
     setScreenState,
-    // What the rebuild from this read will set, so the diff is read once for it.
-    statusRevision: newer ? statusReadAt : statusRevision,
+    /** What the screen draws: the review, or what is known of it while its own reads are out. */
+    review: shown.kind === 'ready' ? shown : opening,
+    statusReadAt,
     // A past commit has none: it can't change.
-    readAt: statusRevision ? rowsReadAt(statusRead, statusReadAt) : null,
+    readAt: worktreeReview ? rowsReadAt(statusRead, statusReadAt) : null,
     target,
     loadReviewData
   }

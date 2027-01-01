@@ -39,7 +39,7 @@ export type AgentSessionCancelOutcome = {
   turnId?: string
 }
 
-export type AgentSessionPromptCancelRoute = { kind: 'dismiss' } | { kind: 'stop' }
+type AgentSessionPromptCancelRoute = { kind: 'dismiss' } | { kind: 'stop' }
 
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`. */
 type KeptLaunchOutgrownAnswer = boolean | 'pending' | undefined

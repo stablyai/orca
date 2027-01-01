@@ -1,7 +1,7 @@
 import type { RootContent } from 'mdast'
 import type { ReactNode } from 'react'
 import type { MarkdownBlockContext, ParagraphText } from './mobile-markdown-blocks'
-import { isPlainRecord } from '../../../../../src/shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type DrawnBlock = {
   ctx: MarkdownBlockContext

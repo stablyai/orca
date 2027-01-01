@@ -1,6 +1,6 @@
 // A teammate's change to one place the shared bot is in: off it, or back in a GitHub org.
-import { BOTS_SHARE_CONNECTION_SET_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import type { BotConnectionChange } from '../../../../src/shared/rpc-contract/bots-connector-setup-params'
+import { BOTS_SHARE_CONNECTION_SET_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { botConnectionSet } from '../core/bot-sheet-operations'

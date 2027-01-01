@@ -154,6 +154,12 @@ export class RuntimeEventsPart implements RuntimeEvents {
     this.emitClientEvent({ type: 'mcpServersChanged' })
   }
 
+  /** What this host keeps of its threads changed. */
+  notifyThreadsChanged(): void {
+    this.deps.window.notifier?.threadsChanged()
+    this.emitClientEvent({ type: 'threadsChanged' })
+  }
+
   /** What mobileRelay.hosts.list answers changed. */
   notifyRelayHostsChanged(): void {
     this.emitClientEvent({ type: 'relayHostsChanged' })

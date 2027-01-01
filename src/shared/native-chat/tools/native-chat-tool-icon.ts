@@ -62,6 +62,8 @@ const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   // Antigravity's file reads; Qwen Code and Grok also name theirs read_file.
   ['read_file', 'read'],
   ['view_file', 'read'],
+  // Devin rows saved before its dialect normalized the display title.
+  ['read file', 'read'],
   ['search', 'search'],
   ['list', 'listFiles'],
   // Antigravity's search, listing and web tools. Qwen Code and Gemini CLI also send
@@ -94,6 +96,9 @@ const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   ['update_plan', 'todoList'],
   // Antigravity's plan tool; its manage_task and schedule stay uncategorized and get their verbs from the row label.
   ['update_steps', 'todoList'],
+  // Antigravity's, Qwen Code's and Grok's plan reviews.
+  ['enter_plan_mode', 'todoList'],
+  ['exit_plan_mode', 'todoList'],
   ['web search', 'webSearch'],
   ['websearch', 'webSearch'],
   ['web_search', 'webSearch']

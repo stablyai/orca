@@ -151,7 +151,7 @@ export function splitWorkspaceLayoutPort(
  * Windows send commands in their share. The local CLI sees the whole workspace.
  * A CLI using --environment keeps the paired desktop's view in `base`.
  */
-export function senderVisibility(
+function senderVisibility(
   deps: SplitWorkspaceLayoutDeps,
   command: WindowLayoutCommand,
   windowKey: string | undefined,
@@ -186,7 +186,7 @@ const OPENS: ReadonlySet<WindowLayoutCommand['type']> = new Set([
  * An open that names no group, from a sender with no window (CLI, agents, phones), lands in the
  * workspace owner's groups, not in a tab window that happens to hold the layout's first group.
  */
-export function ownerPlacementVisibility(
+function ownerPlacementVisibility(
   deps: SplitWorkspaceLayoutDeps,
   command: WindowLayoutCommand
 ): LayoutClientVisibility | undefined {
@@ -245,7 +245,7 @@ function traceRejectedLayoutWrite(
 }
 
 /** `layout.apply` for a window or client: reject non-owners, and run owned commands in the sender's share (moves across owners route in the apply). */
-export async function applyClientLayoutCommand(
+async function applyClientLayoutCommand(
   deps: SplitWorkspaceLayoutDeps,
   command: WindowLayoutCommand,
   windowKey: string | undefined,

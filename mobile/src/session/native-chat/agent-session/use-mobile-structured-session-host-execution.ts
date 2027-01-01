@@ -1,12 +1,12 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react'
-import type { AgentSessionStatusSummary } from '../../../../../src/shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
   stagedTargetSelectionsEqual,
   type StructuredAgentSessionStagedTargetSelection as StagedTarget
-} from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { mobileStructuredSessionStatusFeed } from './mobile-structured-session-status-feed'
-import { subscribeToNothing } from '../../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type HostExecutionArgs = {
   client: RpcClient | null

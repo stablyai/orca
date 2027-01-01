@@ -51,6 +51,7 @@ export function releasePtyTranscript(pty: RuntimePtyWorktreeRecord): void {
   pty.tailRedrawCursor = null
   pty.tailTruncated = false
   pty.tailLinesTotal = 0
+  pty.tailCutLineNumbers = []
   pty.tailPreview = keptPreview
   pty.waitBlockedAt = null
   // Empty tails invalidate cached wait scans before resumed output.

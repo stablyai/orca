@@ -45,7 +45,7 @@ import {
 } from '../native-chat/composer/drafts/mobile-native-chat-draft-tab-ownership'
 import { useMobileSessionSenderSync } from './use-mobile-session-sender-sync'
 import { useAuthoritativeBrowserSnapshot } from './authoritative-browser-snapshot-store'
-import { hostSnapshotAffirmsWorktreeContents } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import {
   applyActiveTabTerminalSelection,
   clearPendingTerminalSelection,
@@ -83,11 +83,12 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
     (
       result: SessionTabsResult,
       source?: 'list' | 'stream',
-      listFence?: number
+      listFence?: number,
+      replay: (streamed: boolean) => void = () => void applyRef.current?.(result, source, listFence)
     ): SessionTabsApplyOutcome<MobileSessionTab> => {
       const s = scopeRef.current
-      const applyLater = () => void applyRef.current?.(result, source, listFence)
-      if (waitsForLeavingTab(leavingTabScope(hostId, worktreeId), result.tabs, applyLater)) {
+      const leaving = leavingTabScope(hostId, worktreeId)
+      if (waitsForLeavingTab(leaving, result, source === 'stream', replay)) {
         return { accepted: false }
       }
       const awaitedFirstSnapshot = s.tabState.appliedSnapshotMarkerRef.current.version === -1

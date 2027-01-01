@@ -6,7 +6,10 @@ import {
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
+import {
+  PluginHostCallError,
+  type PluginHostCallScope
+} from '../workers/host-api/plugin-host-call-scope'
 
 type WslHosts = readonly PluginViewWslHost[] | null
 const RENDERER_REPLY_GRACE_MS = 500
@@ -28,6 +31,8 @@ export type PluginHostRendererActions = {
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
 export type PluginHostRendererRequest = (
   body: PluginViewRequestBody,
+  pluginKey: string,
+  scope: PluginHostCallScope,
   timeoutMs?: number,
   signal?: AbortSignal
 ) => Promise<PluginViewReply> | null
@@ -39,29 +44,35 @@ export function setPluginHostRendererRequest(next: PluginHostRendererRequest | n
   request = next
 }
 
-async function ask(
-  body: PluginViewRequestBody,
-  timeoutMs?: number,
-  signal?: AbortSignal
-): Promise<void> {
-  signal?.throwIfAborted()
-  const pending = request?.(body, timeoutMs, signal) ?? null
-  if (!pending) {
-    throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
+export function getPluginHostRendererActions(
+  pluginKey: string,
+  scope: PluginHostCallScope
+): PluginHostRendererActions | null {
+  async function ask(
+    body: PluginViewRequestBody,
+    timeoutMs?: number,
+    signal?: AbortSignal
+  ): Promise<void> {
+    scope.assertActive()
+    const activeSignal = signal ?? scope.signal
+    activeSignal?.throwIfAborted()
+    const pending = request?.(body, pluginKey, scope, timeoutMs, activeSignal) ?? null
+    if (!pending) {
+      throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
+    }
+    const reply = await pending.catch((error: unknown) => {
+      throw new PluginHostCallError('unavailable', errorMessage(error))
+    })
+    scope.assertActive()
+    activeSignal?.throwIfAborted()
+    if (!reply.ok) {
+      const unavailable =
+        reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE ||
+        reply.code === 'workspace_not_found' ||
+        reply.code === 'action_unavailable'
+      throw new PluginHostCallError(unavailable ? 'unavailable' : 'action_failed', reply.message)
+    }
   }
-  const reply = await pending.catch((error: unknown) => {
-    throw new PluginHostCallError('unavailable', errorMessage(error))
-  })
-  if (!reply.ok) {
-    const unavailable =
-      reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE ||
-      reply.code === 'workspace_not_found' ||
-      reply.code === 'action_unavailable'
-    throw new PluginHostCallError(unavailable ? 'unavailable' : 'action_failed', reply.message)
-  }
-}
-
-export function getPluginHostRendererActions(): PluginHostRendererActions | null {
   return request
     ? {
         openFile: (worktreeId, relativePath, wslHosts) =>

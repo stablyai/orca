@@ -2,12 +2,12 @@
 // uploads to a chat on the host and gets an [Image #N] in the words, numbered as the thumbnails are.
 // They stay with the draft for the app session, so a step or Back loses none, and an upload in flight lands.
 import { useSyncExternalStore } from 'react'
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../src/shared/agent-session/agent-session-attachments'
-import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../src/shared/clipboard/clipboard-image'
-import { detectImageFileSignature } from '../../../../src/shared/file-content/image-file-signature'
-import { imageReferenceInsertion } from '../../../../src/shared/native-chat/attachments/native-chat-image-reference'
-import { queuedEditTextForKeptImages } from '../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
-import { imageReferencesToPromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '#shared/agent-session/agent-session-attachments'
+import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '#shared/clipboard/clipboard-image'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { imageReferenceInsertion } from '#shared/native-chat/attachments/native-chat-image-reference'
+import { queuedEditTextForKeptImages } from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import { imageReferencesToPromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { uploadMobileAgentSessionAttachment } from '../../files/attachments/mobile-agent-session-attachment-upload'
 import {
   fitMobileAgentImages,

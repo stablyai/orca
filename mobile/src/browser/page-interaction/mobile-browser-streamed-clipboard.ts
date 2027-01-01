@@ -6,7 +6,7 @@ import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity
 import {
   isStreamedBrowserClipboardKey,
   readStreamedBrowserClipboardText
-} from '../../../../src/shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import {
   browserKeypress,
   browserPointerDown,

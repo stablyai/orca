@@ -177,4 +177,28 @@ describe('deliverBotRunResult status table', () => {
     expect(messageIds).toEqual([expectedId])
     expect(parseAgentSessionOperationTimestamp(expectedId)).toBe(run.createdAt)
   })
+
+  it.each([{ letBotReact: false }, { letBotReact: true }])(
+    'leaves an answer that is only a page in the Chat, named for older apps (bot reacts: $letBotReact)',
+    async ({ letBotReact }) => {
+      const h = harness()
+      const page = '::orca-visual{file="report.html" title="Build report"}'
+      const completion = await deliverBotRunResult(
+        h.deps,
+        makeResult({
+          target: { resultsTo: 'chat', letBotReact },
+          // The second page is past the note's limit, which cuts through its line.
+          ended: {
+            outcome: 'success',
+            message: '',
+            messageWithPages: `${page}\n${' '.repeat(7_930)}\n${page}`
+          }
+        })
+      )
+      expect(completion.status).toBe('completed')
+      expect(h.notices).toEqual([])
+      expect(h.notes).toMatchObject([{ outcome: 'finished', result: 'Build report' }])
+      expect(h.notes[0]?.resultWithPages?.split('\n')).toEqual([page, ' '.repeat(7_930), '…'])
+    }
+  )
 })

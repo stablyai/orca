@@ -36,6 +36,8 @@ import { useAiVaultPanelScope } from '../scope/use-ai-vault-panel-scope'
 import { usePersistedAiVaultViewOptions } from '../scope/use-persisted-ai-vault-view-options'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { AiVaultScanIssueBanners } from '../scanning/AiVaultScanIssueBanners'
+import { aiVaultScanIssueDisplayText } from '../scanning/ai-vault-scan-issue-copy'
+import { blockingAiVaultScanIssue } from '#shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { useAiVaultSessionDeleteAction } from '../session-actions/ai-vault-session-delete-action'
 import { useAiVaultPanelSearch } from '../search/use-ai-vault-search'
 import { useAiVaultPanelSearchSessions } from '../search/ai-vault-search-session'
@@ -337,6 +339,7 @@ export default function AiVaultPanel({
       roomRows: useAiVaultGroupRoomRows()
     }
   )
+  const blockingIssue = searching ? null : blockingAiVaultScanIssue(scanResult)
   const hiddenByKind = counts.all > 0 && filteredSessions.length === 0
   const searchHitHostLabels = useMemo(
     () => (searching ? aiVaultSearchHitHostLabels(filteredSessions, hostScopeOptions, t) : null),
@@ -459,6 +462,7 @@ export default function AiVaultPanel({
               filteredSessionsCount={filteredSessions.length}
               noAgentsSelected={effectiveAgents.length === 0}
               error={error}
+              blockedReason={blockingIssue && aiVaultScanIssueDisplayText(blockingIssue)}
               vaultScope={scope}
               buildResumeStartup={launchActions.buildResumeStartup}
               getSessionResumeState={getSessionResumeState}

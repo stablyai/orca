@@ -12,8 +12,8 @@ import {
   CONNECTOR_LINK_TOKEN_PATTERN,
   type ConnectorLinkDeepLink,
   type ConnectorLinkSource
-} from '../../../../../src/shared/connectors/connector-return-link-url'
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+} from '#shared/connectors/connector-return-link-url'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const BRIDGE_CONNECTOR_RETURN_FRAME = 'connectorReturn'
 export const BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY = 'connectorReturnClaim'

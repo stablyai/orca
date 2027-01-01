@@ -3,10 +3,10 @@ import {
   orcadUpdateAnywayConfirmation,
   orcadUpdateConsent,
   type OrcadManagedPastLiveTerminals
-} from '../../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
-import { errorMessage } from '../../../../../src/shared/errors/error-message'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   managedServerStatusRead,
   managedServerUpdate,

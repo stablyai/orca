@@ -107,17 +107,25 @@ export async function larkMentionText(
 
 /** Orca's line on whom a message tagged, with the ids the agent tags them by. */
 export function larkMentionNote(
-  event: Pick<LarkInboundMessageEvent, 'mentions'>,
+  event: Pick<LarkInboundMessageEvent, 'mentions' | 'chatType' | 'senderType'>,
   botOpenId: string | undefined
 ): string | undefined {
   const tagged = new Map<string, string>()
+  let taggedSelf = false
   for (const { openId, name } of event.mentions) {
     const shown = shownConnectorName(name)
-    if (openId && openId !== botOpenId && OPEN_ID.test(openId) && shown) {
+    if (openId && openId === botOpenId) {
+      taggedSelf = true
+    } else if (openId && OPEN_ID.test(openId) && shown) {
       tagged.set(openId, `<@${openId}|${shown}>`)
     }
   }
-  return tagged.size > 0
-    ? `[Orca: tagged in their message: ${[...tagged.values()].slice(0, MAX_NOTED_MENTIONS).join(', ')}]`
-    : undefined
+  if (!tagged.size) {
+    return undefined
+  }
+  // People get a separate mention note. For an app, include the bot in the recipient list only.
+  const self =
+    taggedSelf && event.chatType === 'group' && event.senderType !== 'user' ? 'you, ' : ''
+  const recipients = [...tagged.values()].slice(0, MAX_NOTED_MENTIONS).join(', ')
+  return `[Orca: tagged in their message: ${self}${recipients}]`
 }

@@ -7,7 +7,7 @@ import {
   useRef,
   useState
 } from 'react'
-import { isRecoverableRemoteRuntimeConnectionError } from '../../../src/shared/remote-runtime/remote-runtime-client-error-classification'
+import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   readRuntimeStatusProbe,
   startRuntimeStatusProbe

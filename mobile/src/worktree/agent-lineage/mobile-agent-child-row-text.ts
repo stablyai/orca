@@ -3,9 +3,9 @@ import {
   agentChildRowLeadTrail,
   agentChildRowName,
   type AgentChildRowCopy
-} from '../../../../src/shared/agent-status/presentation/agent-child-row-lead-trail'
-import type { AgentChildRowModel } from '../../../../src/shared/agent-status/presentation/agent-child-row-model'
-import type { AgentChildDisplayState } from '../../../../src/shared/agent-status/child-work/agent-status-child-work-display'
+} from '#shared/agent-status/presentation/agent-child-row-lead-trail'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
+import type { AgentChildDisplayState } from '#shared/agent-status/child-work/agent-status-child-work-display'
 import { mobileBackgroundTaskSay } from '../../session/native-chat/input/tasks/mobile-background-task-copy'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { agentStateLabel } from './agent-row-display'

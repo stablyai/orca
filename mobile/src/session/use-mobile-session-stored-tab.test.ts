@@ -1,7 +1,7 @@
 import { createElement, useRef, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import {
   publishPageDeviceStore,
   type PageDeviceStore
@@ -135,7 +135,7 @@ function mountSession(hostId: string, sessionTabs: MobileSessionTab[]) {
           pendingSelectionRef: useRef(null)
         },
         nativeChat: {
-          nativeChatTranscriptIsLocalReadable: true,
+          nativeChatReadability: true,
           nativeChatController: { sessionViewReady: true, isTabChatView: () => true }
         }
       })

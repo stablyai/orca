@@ -4,7 +4,7 @@ import { AppState, type AppStateStatus } from 'react-native'
 import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY
-} from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { triggerSelection, triggerError } from '../../platform/haptics/haptics'
@@ -49,7 +49,7 @@ export function useMobileSessionAttachments(
   const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
   const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
   const { flushPendingLiveInputBeforeExternalSend, canSend } = scope.liveInput
-  const { showToast, refusesInputWhileReconnecting } = scope.feedback
+  const { showToast, refusesTerminalInput } = scope.feedback
   const {
     nativeChatScopeKey,
     nativeChatSendError,
@@ -93,11 +93,11 @@ export function useMobileSessionAttachments(
   })
   const handlePaste = useCallback(
     async (text?: string) => {
-      if (!refusesInputWhileReconnecting()) {
+      if (!refusesTerminalInput()) {
         await paste(text)
       }
     },
-    [paste, refusesInputWhileReconnecting]
+    [paste, refusesTerminalInput]
   )
 
   const flushPendingLiveInputBeforeAttachmentSend = useMobileAttachmentInputLeaseGate({
@@ -161,11 +161,11 @@ export function useMobileSessionAttachments(
   })
   const attachImage = useCallback<typeof attachTerminalImage>(
     async (source, beforePick) => {
-      if (!refusesInputWhileReconnecting()) {
+      if (!refusesTerminalInput()) {
         await attachTerminalImage(source, beforePick)
       }
     },
-    [attachTerminalImage, refusesInputWhileReconnecting]
+    [attachTerminalImage, refusesTerminalInput]
   )
   const nativeChatStructuredComposer = useMobileNativeChatStructuredComposer({
     structured: structuredNativeChat,
@@ -211,6 +211,7 @@ export function useMobileSessionAttachments(
     hostId,
     hostCapabilities,
     worktreeId,
+    allowCustomChatAgents: true,
     open: showCreateTabDrawer || pendingDiffNotesDelivery !== null,
     // After the session's own first reads, so the list is ready by the first "+" tap.
     prefetch: terminalsLoaded

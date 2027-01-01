@@ -34,6 +34,7 @@ import { isPhysicalFileHeld, wasGitDiscardedSince } from '../../autosave/editor-
 import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
+import { formatCombinedDiffSection } from './format-combined-diff-section'
 import { shownCombinedDiffSaves } from './shown-combined-diff-saves'
 import { useCombinedDiffAutoSave } from './use-combined-diff-auto-save'
 
@@ -102,13 +103,15 @@ export function useCombinedDiffSectionSave({
           ? section.diffResult
           : undefined
       const loaded = writtenContent ?? loadedResult?.modifiedContent
-      const content = modifiedEditor
-        ? diffFileText(
-            loaded ?? section.modifiedContent,
-            modifiedEditor.getValue(),
-            diffSectionHasBom(section)
-          )
-        : section.modifiedContent
+      const editorText = (): string | undefined =>
+        modifiedEditor?.getModel()
+          ? diffFileText(
+              loaded ?? section.modifiedContent,
+              modifiedEditor.getValue(),
+              diffSectionHasBom(section)
+            )
+          : undefined
+      let content = editorText() ?? section.modifiedContent
       const clearsBom = content === '' && diffSectionHasBom(section)
       const model = clearsBom ? modifiedEditor?.getModel() : undefined
       const emptyVersion = model
@@ -138,17 +141,39 @@ export function useCombinedDiffSectionSave({
         const beforeConnectionGeneration = writer.activeConnectionGeneration()
         let provenRuntimeId: string | undefined
         const fileKey = editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath)
+        const isAutoSaveBlocked = (): boolean =>
+          trigger === 'autosave' &&
+          (isPhysicalFileHeld(fileKey) ||
+            wasGitDiscardedSince(fileKey, section.typedAtGitDiscardCount ?? 0))
         const writeResult = await withEditorFileWriteLock(fileKey, async () => {
           writer.assertCurrent()
-          if (
-            trigger === 'autosave' &&
-            (isPhysicalFileHeld(fileKey) ||
-              wasGitDiscardedSince(fileKey, section.typedAtGitDiscardCount ?? 0))
-          ) {
+          const formatted = await formatCombinedDiffSection({
+            viewId: file.id,
+            section,
+            absolutePath,
+            context: writer.mutationContext(),
+            trigger,
+            typed: content,
+            modifiedEditor,
+            editorText,
+            // Why not the open tab: a save started before it closed still has to reach the disk.
+            assertCurrent: writer.assertAuthorityCurrent,
+            onProvenRuntime: (runtimeId) => {
+              provenRuntimeId = runtimeId
+            },
+            isAutoSaveBlocked,
+            setSections
+          })
+          if (formatted === null) {
             return null
           }
+          content = formatted
           return writeEditorSave(
-            writer.mutationContext(),
+            {
+              ...writer.mutationContext(),
+              // The server that formatted the text has to be the one that writes it.
+              ...(provenRuntimeId && { expectedEnvironmentRuntimeId: provenRuntimeId })
+            },
             absolutePath,
             content,
             undefined,
@@ -165,7 +190,7 @@ export function useCombinedDiffSectionSave({
                 },
             (runtimeId) => {
               provenRuntimeId = runtimeId
-              writer.assertCurrent(runtimeId)
+              writer.assertAuthorityCurrent(runtimeId)
             }
           )
         })

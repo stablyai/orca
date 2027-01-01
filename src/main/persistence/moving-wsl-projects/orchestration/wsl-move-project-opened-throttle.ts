@@ -1,5 +1,5 @@
 /** A project opened again within this window does not read the running distros again. */
-export const WSL_MOVE_ORCHESTRATOR_PROJECT_OPENED_THROTTLE_MS = 60_000
+const WSL_MOVE_ORCHESTRATOR_PROJECT_OPENED_THROTTLE_MS = 60_000
 
 type ProjectWake = 'project-opened' | 'project-restored'
 

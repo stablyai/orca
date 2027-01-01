@@ -144,7 +144,11 @@ function suggestFlags(flag: string, validFlags: string[]): string[] {
   const scored: { label: string; distance: number }[] = []
   for (const candidate of validFlags) {
     if (Math.abs(flag.length - candidate.length) <= SUGGESTION_THRESHOLD) {
-      scored.push({ label: candidate, distance: levenshtein(flag, candidate) })
+      const distance = levenshtein(flag, candidate)
+      // Rewriting the whole typed word is not a typo.
+      if (distance < flag.length || candidate.startsWith(flag)) {
+        scored.push({ label: candidate, distance })
+      }
     }
   }
   const ranked = rankByDistance(scored)

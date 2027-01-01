@@ -41,7 +41,7 @@ export function structuredPointerCallerKey(dispatchId: string): string {
 }
 
 /** Scope direct mail by session; preserve existing Dispatch key shape so in-flight nudges still replay. */
-export function structuredSessionPointerCallerKey(sessionId: string): string {
+function structuredSessionPointerCallerKey(sessionId: string): string {
   return `trusted-local:orchestration:session:${sessionId}`
 }
 

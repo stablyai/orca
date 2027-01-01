@@ -6,14 +6,11 @@ import {
   type UseQueryResult
 } from '@tanstack/react-query'
 import * as z from 'zod'
-import type { WorktreeAtRiskLocalFiles } from '../../../../src/shared/worktree/removal/at-risk-local-files'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
-import {
-  isFolderWorkspaceInstanceId,
-  splitWorktreeIdForFilesystem
-} from '../../../../src/shared/worktree/id'
+import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { isFolderWorkspaceInstanceId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { useShownAfter } from '../../components/motion/use-shown-after'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import { hostQueryKey } from '../../query/host-query-key'
@@ -121,6 +118,16 @@ export type WorkspaceDeleteLoss =
   | { kind: 'checking' }
   | { kind: 'unchecked' }
   | { kind: 'known'; changeCount: number; ignoredFiles: AtRiskLocalFiles | null }
+
+/** Force skips Git's own check for changes, so only a confirm that named them, or said it could not check, allows it. */
+export function deleteLossAllowsForce(loss: WorkspaceDeleteLoss, row: Worktree): boolean {
+  return (
+    row.recipeEnvironment !== undefined ||
+    loss.kind === 'none' ||
+    loss.kind === 'unchecked' ||
+    (loss.kind === 'known' && loss.changeCount > 0)
+  )
+}
 
 export function isFolderWorkspaceRemoval(row: Worktree): boolean {
   // Task Folders share the instance suffix but check out members under a separate root, and a recipe
