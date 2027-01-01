@@ -1,8 +1,8 @@
 // Item notes in chats: the quiet line a bot chat shows for item changes. The bot's own write shows in
 // the chat that made it; a change the item's chat didn't make shows where its mail lands. Display only.
 import {
-  BOT_ITEM_LINK_COMMAND_NOTE,
   botItemNoteEntry,
+  botItemWriteNoteId,
   type AgentJournalBotItemNoteItem,
   type BotItemNoteBy
 } from '#shared/bots/items/bot-item-note'
@@ -89,7 +89,7 @@ export async function noteBotItemWrite(
   const recent = await store.events(item.uid, Math.max(0, eventId - 8), 16)
   const write = eventsOfOneWrite(recent, eventId)
   const changes = write.map((event) => ({ event, item, links }))
-  const noteId = `${linkCommand ? BOT_ITEM_LINK_COMMAND_NOTE : ''}w${eventId}`
+  const noteId = botItemWriteNoteId(eventId, linkCommand)
   await appendBotItemNote(sessionId, botItemNote(noteId, 'bot', changes))
   return write
 }

@@ -57,7 +57,7 @@ export function foldBotTurnNotes<T extends readonly NativeChatMessage[]>(
   messages: T,
   turnKeys: readonly (string | undefined)[]
 ): T | NativeChatMessage[] {
-  const rows = foldBotItemNotes(messages, turnKeys)
+  const rows = foldBotItemNotes(messages)
   // foldBotItemNotes returns messages unchanged only when no row carries a botItemNote or item mail.
   if (rows === messages || rows.length < 2) {
     return rows

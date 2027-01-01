@@ -55,12 +55,13 @@ export type BotItemNoteView = Omit<AgentJournalBotItemNoteItem, 'kind'> & {
   position?: AgentJournalPosition
 }
 
-/** Starts the id of a note `orca bot item link` saves. In the id, since a new key in a saved note makes
- *  its chat read-only in an older Orca. */
-export const BOT_ITEM_LINK_COMMAND_NOTE = 'link-'
+/** A bot write's note id, which marks one `orca bot item link` made. In the id, since a new key in a
+ *  saved note makes its chat read-only in an older Orca. */
+export const botItemWriteNoteId = (eventId: number, linkCommand: boolean): string =>
+  `${linkCommand ? 'link-' : ''}w${eventId}`
 
 export function isBotItemLinkCommandNote(note: BotItemNoteView): boolean {
-  return note.noteId.startsWith(BOT_ITEM_LINK_COMMAND_NOTE)
+  return /^link-w\d+$/.test(note.noteId)
 }
 
 /** True only for the agent's own item creation or status change (never owner/teammate writes). */

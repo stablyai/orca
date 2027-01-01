@@ -1,5 +1,5 @@
-// How a chat draws item changes: item mail stays hidden, worker-link notes join nearby Started rows
-// (only `orca bot item link` draws one on its own), the agent's own item status notes and asks stay,
+// How a chat draws item changes: item mail stays hidden, Orca's worker-link notes join their Started
+// rows (only `orca bot item link` draws one on its own), the agent's own item status notes and asks stay,
 // and owner/teammate comments and moves leave the chat.
 import type { AgentJournalItemBody } from '../../agent-session/journal/agent-session-journal-types'
 import { orchestrationMailNotice } from '../../agent-session/journal/agent-session-message-source'
@@ -45,18 +45,13 @@ function hidden(message: NativeChatMessage): NativeChatMessage {
   return row
 }
 
-function asksOwner(note: BotItemNoteView): boolean {
-  return nativeChatBotNoteAskedItems(note).length > 0
-}
-
 function keepsNote(note: BotItemNoteView): boolean {
-  return asksOwner(note) || isAgentOwnItemStatusNote(note)
+  return nativeChatBotNoteAskedItems(note).length > 0 || isAgentOwnItemStatusNote(note)
 }
 
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
 export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
-  messages: T,
-  turnKeys: readonly (string | undefined)[] = []
+  messages: T
 ): T | NativeChatMessage[] {
   if (!messages.some((message) => message.botItemNote || isBotItemMail(message))) {
     return messages
@@ -67,7 +62,7 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
       ? hidden(message)
       : message
   )
-  joinWorkerLinksToStarts(out, turnKeys)
+  joinWorkerLinksToStarts(out)
   return out
 }
 
@@ -95,39 +90,23 @@ function linkedDispatches(message: NativeChatMessage): string[] | null {
 }
 
 /** Orca's own links join their Started rows wherever those are, and never draw alone. A link command's
- *  joins only when every Dispatch has a same-turn or nearby Started row, and else keeps its line. */
-function joinWorkerLinksToStarts(
-  out: NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[]
-): void {
-  const startsById = new Map<string, number[]>()
+ *  note always keeps its own line, whatever history is loaded around it. */
+function joinWorkerLinksToStarts(out: NativeChatMessage[]): void {
+  const startById = new Map<string, number>()
   out.forEach((message, index) => {
     const id = message.agentStart ? message.agentStartDispatchId : undefined
-    if (id) {
-      startsById.set(id, [...(startsById.get(id) ?? []), index])
+    if (id && !startById.has(id)) {
+      startById.set(id, index)
     }
   })
   const joins = new Map<number, BotItemNoteItem[]>()
   out.forEach((message, index) => {
     const ids = linkedDispatches(message)
-    if (!ids) {
+    if (!ids || isBotItemLinkCommandNote(message.botItemNote!)) {
       return
     }
-    const turn = turnKeys[index]
-    const nearby = (start: number): boolean =>
-      (turn !== undefined && turnKeys[start] === turn) ||
-      out
-        .slice(Math.min(start, index) + 1, Math.max(start, index))
-        .every((row) => rowDrawsNothing(row) || (row.botItemNote && !asksOwner(row.botItemNote)))
-    const linkCommand = isBotItemLinkCommandNote(message.botItemNote!)
-    const joined = ids.map((id) => ({
-      id,
-      start: startsById.get(id)?.find((start) => !linkCommand || nearby(start))
-    }))
-    if (linkCommand && joined.some(({ start }) => start === undefined)) {
-      return
-    }
-    for (const { id, start } of joined) {
+    for (const id of ids) {
+      const start = startById.get(id)
       if (start === undefined) {
         continue
       }

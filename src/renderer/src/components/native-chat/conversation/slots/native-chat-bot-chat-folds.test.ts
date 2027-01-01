@@ -170,15 +170,16 @@ describe('bot chat fold stability across painted cuts', () => {
       upd('late', 3, 'd1'),
       link('more', 4, 'd9')
     ]
-    const rows = [...auto, upd('u-2', 5), link('link-w6', 6, 'd1')]
-    const slots = msgSlots(build([...rows, upd('u-3', 7)]).slots).filter((s) => s.drawsMessage)
+    const rows = [...auto, upd('u-2', 5), upd('near', 6, 'd2'), link('link-w7', 7, 'd2')]
+    const slots = msgSlots(build([...rows, upd('u-3', 8)]).slots).filter((s) => s.drawsMessage)
     eq(slots.length, 1)
     const fold = slots[0]!.updates!.map((m) => [m.id, m.agentStartItems?.[0]?.title])
     eq(fold, [
       ['u-1', undefined],
       ['late', 'Sign'],
       ['u-2', undefined],
-      ['link-w6', undefined],
+      ['near', undefined],
+      ['link-w7', undefined],
       ['u-3', undefined]
     ])
   })
