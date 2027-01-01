@@ -69,7 +69,9 @@ it('lets a bot go again that began to work before it was locked', async () => {
   mocks.works.mockReturnValue({ working: false, asks: false })
   expect(await ask({ action: 'lock', move })).toEqual({ state: 'locked' })
   // A message that ended the last try is still on its way back: the desktop waits and asks again.
-  departures.lock = async () => Promise.reject(new Error('bot_move_busy'))
+  departures.lock = async () => {
+    throw new Error('bot_move_busy')
+  }
   expect(await ask({ action: 'lock', move })).toEqual({ reason: 'busy' })
 })
 
