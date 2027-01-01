@@ -8,7 +8,10 @@ import {
   readCachedBuffer,
   readCachedLines
 } from './changed-code-quality-scan-files.mjs'
-import { VENDORED_SOURCE_PREFIXES } from '../../static-analysis/repository-layout/vendored-source.mjs'
+import {
+  isVendoredSource,
+  VENDORED_SOURCE_PREFIXES
+} from '../../static-analysis/repository-layout/vendored-source.mjs'
 import {
   AST_GREP_SCAN_PATHS,
   scanAddedLineRules
@@ -460,7 +463,14 @@ function runOxlintScan(root, scan, files, cwd = root, env = process.env) {
 
 /** ast-grep matches as Oxlint-shaped diagnostics. */
 export function runAstGrepScan(root, files) {
-  return scanAddedLineRules(root, files).map((match) => ({
+  const batches = groupByPathLength(files.map((file) => ({ paths: [file] })))
+  const matches = batches.flatMap((batch) =>
+    scanAddedLineRules(
+      root,
+      batch.flatMap(({ paths }) => paths)
+    )
+  )
+  return matches.map((match) => ({
     filename: match.file,
     code: `ast-grep(${match.ruleId})`,
     // CI allows no match of the other rules in these folders.
@@ -550,8 +560,10 @@ export function main(
     changes.flatMap(({ file, source }) => (file && source !== null ? [[file, source]] : []))
   )
 
+  const ownFiles = [...sourceByFile.keys()].filter((file) => !isVendoredSource(file))
+
   for (const scan of OXLINT_SCANS) {
-    const wholeFiles = [...sourceByFile.keys()].filter((file) => scan.wholeFileIn?.test(file))
+    const wholeFiles = ownFiles.filter((file) => scan.wholeFileIn?.test(file))
     const candidates = [...new Set([...files, ...wholeFiles])]
     const scanFiles = scan.selectFiles?.(candidates, { root, sourceByFile }) ?? candidates
     if (scanFiles.length === 0) {
@@ -587,19 +599,10 @@ export function main(
     )
   }
 
-  if (files.length === 0) {
-    // A pure move adds no line, yet it can put an unchanged import on the wrong side of a layer.
-    failures += reportGrowth(root, comparisonBase, scanUpwardImportGrowth(changes), changes.length)
-    console.log(
-      `Changed-code quality gate: no added JavaScript or TypeScript lines since ${comparisonBase.slice(0, 12)}.`
-    )
-    return failures > 0 ? 1 : 0
-  }
-
   // Lazy, so one scan that throws cannot hide what an earlier one found.
   const otherScans = {
     'ast-grep': () =>
-      runAstGrepScan(root, files).filter(
+      runAstGrepScan(root, ownFiles).filter(
         (diagnostic) =>
           diagnostic.wholeFile ||
           diagnosticTouchesAddedLines(
@@ -622,8 +625,17 @@ export function main(
     }
     failures += diagnostics.length
     console.log(
-      `${label}: ${diagnostics.length} finding(s) across ${files.length} changed file(s).`
+      `${label}: ${diagnostics.length} finding(s) across ${ownFiles.length} changed file(s).`
     )
+  }
+
+  if (files.length === 0) {
+    // A pure move adds no line, yet it can put an unchanged import on the wrong side of a layer.
+    failures += reportGrowth(root, comparisonBase, scanUpwardImportGrowth(changes), changes.length)
+    console.log(
+      `Changed-code quality gate: no added JavaScript or TypeScript lines since ${comparisonBase.slice(0, 12)}.`
+    )
+    return failures > 0 ? 1 : 0
   }
 
   const growth = [
