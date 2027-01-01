@@ -117,6 +117,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       {
         inputOwnedByCard,
         onPendingSendRetired: optimisticSendOutcome?.reject,
+        onPendingSendUncertain: optimisticSendOutcome?.rejectUncertain,
         onPendingSendAbandoned: optimisticSendOutcome?.returnToComposer
       }
     )
