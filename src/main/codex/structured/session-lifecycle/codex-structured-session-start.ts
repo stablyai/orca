@@ -26,6 +26,7 @@ import type { CodexSubagentExecutions } from '../background-work/codex-subagent-
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
+import { unsavedCodexCopy } from '../threads/codex-external-lock-fork'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import * as codexBotTools from '../launch/codex-bot-tools-fit'
 import { prepareCodexThreadLaunch } from '../launch/codex-background-compaction'
@@ -140,23 +141,16 @@ function codexCopyPolicy(
   }
 }
 
-/** The session cleans its copy up until the host starts saving it as the chat's own. */
+/** The session deletes its copy on close until the host starts saving it as the chat's own. */
 function handCopyToSession(
   attempt: sessionState.CodexAcquisitionAttempt,
   session: sessionState.CodexSession
 ): Pick<StructuredAgentSessionProviderOpenResult, 'linkNotice' | 'unsavedCopy'> {
-  const discard = attempt.discardFork
+  const discardFork = attempt.discardFork
+  const { claim, discard, discardOnClose } = unsavedCodexCopy(async () => discardFork?.())
   attempt.discardFork = undefined
-  session.discardCopy = discard
-  return {
-    linkNotice: 'continued-in-copy',
-    unsavedCopy: {
-      claim: () => {
-        session.discardCopy = undefined
-      },
-      discard: async () => discard?.()
-    }
-  }
+  session.discardCopy = discardOnClose
+  return { linkNotice: 'continued-in-copy', unsavedCopy: { claim, discard } }
 }
 
 /** The host owns the open promise and closes the spawned child if this rejects. */

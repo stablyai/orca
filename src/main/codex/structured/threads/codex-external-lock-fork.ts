@@ -113,6 +113,29 @@ export type CodexForkCleanup = {
   onForkLeft?: (forkThreadId: string, error: unknown) => void
 }
 
+/** One copy's fate, decided once: the chat saves it as its own, or a closing start deletes it. */
+export function unsavedCodexCopy(discard: () => Promise<void>) {
+  let fate: 'open' | 'claimed' | 'deleting' = 'open'
+  return {
+    /** False when a close got here first: the copy is being deleted and must not be saved. */
+    claim: (): boolean => {
+      if (fate === 'open') {
+        fate = 'claimed'
+      }
+      return fate === 'claimed'
+    },
+    /** For a claimed copy whose save surely failed. */
+    discard,
+    /** Every close waits for the same deletion; a claimed copy is left alone. */
+    discardOnClose: async (): Promise<void> => {
+      if (fate !== 'claimed') {
+        fate = 'deleting'
+        await discard()
+      }
+    }
+  }
+}
+
 /** Null when Codex made no copy, or none that is surely separate from the source. */
 function readForkThreadId(forked: unknown, sourceThreadId: string): string | null {
   const id = readCodexThreadId(forked)

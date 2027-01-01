@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { unsavedCodexCopy } from '../threads/codex-external-lock-fork'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openCodexStructuredSession } from './codex-structured-session-start'
 import { createCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'
@@ -472,6 +473,23 @@ describe('external active writer lock recovery via thread/fork', () => {
     expect(acquisitions.holdsThread(SOURCE_ID, createCodexAcquisitionAttempt())).toBe(true)
     b.exitProven = true
     expect(acquisitions.holdsThread(SOURCE_ID, a)).toBe(true)
+  })
+
+  it('either saves a copy or deletes it, never both', async () => {
+    const deletions: string[] = []
+    const copy = () =>
+      unsavedCodexCopy(async () => {
+        deletions.push('deleted')
+      })
+    const saved = copy()
+    expect(saved.claim()).toBe(true)
+    await saved.discardOnClose()
+    expect(deletions).toEqual([])
+    const closed = copy()
+    const closing = closed.discardOnClose()
+    expect(closed.claim()).toBe(false)
+    await closing
+    expect(deletions).toEqual(['deleted'])
   })
 
   it('deletes a copy that is missing a turn, or whose start was stopped while Codex made it', async () => {

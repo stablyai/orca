@@ -167,7 +167,9 @@ export async function recordStartedHandle(
     // Only an already-proven handle permits open without a new link.
     return store.getRecord(event.sessionId)?.lease.provenHandleLinkId != null
   }
-  event.unsavedCopy?.claim()
+  if (event.unsavedCopy?.claim() === false) {
+    return false
+  }
   try {
     const committed = await commitStartedHandle(context, event, {
       kind: 'provider-handle',

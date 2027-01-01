@@ -235,7 +235,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   /** Ephemeral compatibility roster; durable child records own runtime state. */
   backgroundTasks: CodexBackgroundTaskTracker
   skillReport?: CodexSkillReport
-  /** Deletes the copy this session opened on, until the host starts saving it as the chat's own. */
+  /** Deletes the copy this session opened on, unless the host already started saving it. */
   discardCopy?: () => Promise<void>
   unbindReadingControl?: () => void
   /** Terminates this exact child as an unexpected death and enters host recovery. */

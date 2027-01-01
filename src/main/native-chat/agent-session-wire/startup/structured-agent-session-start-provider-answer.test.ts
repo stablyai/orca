@@ -18,9 +18,10 @@ it.each([
     false,
     []
   ],
-  ['saved before a later failure', new Error('late'), 'new', false, []]
+  ['saved before a later failure', new Error('late'), 'new', false, []],
+  ['already being deleted by a close', undefined, 'old', false, [], false]
 ])('deletes a copy only when its link was surely not saved: %s', async (...row) => {
-  const [, failure, head, recorded, deletions] = row
+  const [, failure, head, recorded, deletions, claimed = true] = row
   const order: string[] = []
   const context = {
     deps: {
@@ -53,12 +54,15 @@ it.each([
     link,
     linkNotice: 'continued-in-copy',
     unsavedCopy: {
-      claim: () => order.push('claim'),
+      claim: () => {
+        order.push('claim')
+        return claimed
+      },
       discard: async () => void order.push('discard')
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields saving a handle reads
   const args = [context, event] as unknown as Args
   expect(await recordStartedHandle(...args)).toBe(recorded)
-  expect(order).toEqual(['claim', 'save', ...deletions])
+  expect(order).toEqual(claimed ? ['claim', 'save', ...deletions] : ['claim'])
 })
