@@ -93,7 +93,8 @@ export function useBrowserPageGrabAnnotations({
         trackingScroller ??
         containerRef.current?.querySelector<HTMLDivElement>('[data-browser-page-scroller]') ??
         null,
-      overlayViewport
+      overlayViewport,
+      setBrowserOverlayViewport
     })
 
   const multiSelection = useBrowserPageGrabMultiSelection({

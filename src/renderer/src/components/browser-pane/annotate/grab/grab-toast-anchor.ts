@@ -3,8 +3,10 @@ import {
   useEffect,
   useRef,
   useState,
+  type Dispatch,
   type MutableRefObject,
-  type RefObject
+  type RefObject,
+  type SetStateAction
 } from 'react'
 import { imageCopyFailedMessage } from '@/lib/clipboard/images/clipboard-image-copy'
 import type {
@@ -58,7 +60,8 @@ export function useGrabToastState({
   pendingAnnotationPayloadRef,
   claimGrabToast,
   scroller,
-  overlayViewport
+  overlayViewport,
+  setBrowserOverlayViewport
 }: {
   mountedRef: MutableRefObject<boolean>
   containerRef: RefObject<OverlayRectSource | null>
@@ -69,6 +72,7 @@ export function useGrabToastState({
   claimGrabToast: () => void
   scroller?: HTMLDivElement | null
   overlayViewport?: BrowserOverlayViewport
+  setBrowserOverlayViewport: Dispatch<SetStateAction<BrowserOverlayViewport>>
 }) {
   const grabToastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   const toastBaselineGuestRef = useRef<BrowserOverlayViewport['guest']>(undefined)
@@ -140,10 +144,25 @@ export function useGrabToastState({
       claimGrabToast()
       clearTimeout(grabToastTimerRef.current)
       toastBaselineGuestRef.current = undefined
+      if (type !== 'error' && !pendingAnnotationPayloadRef.current) {
+        // Identical guest reports are deduplicated by state identity; drop the old guest so the report
+        // emitted for this toast is observable even when its geometry did not change.
+        setBrowserOverlayViewport((current) =>
+          current.guest ? { ...current, guest: undefined } : current
+        )
+      }
       setGrabToast({ message, type, x, y, below, payload: payload ?? null, copied })
       grabToastTimerRef.current = setTimeout(() => dismissGrabToast(), 2000)
     },
-    [claimGrabToast, containerRef, dismissGrabToast, guestSurfaceRef, mountedRef]
+    [
+      claimGrabToast,
+      containerRef,
+      dismissGrabToast,
+      guestSurfaceRef,
+      mountedRef,
+      pendingAnnotationPayloadRef,
+      setBrowserOverlayViewport
+    ]
   )
 
   const showGrabScreenshotToast = useCallback(
