@@ -146,72 +146,77 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
     }
   })
 
-  // Who is on a team is told only to its own people, and never as the reason for something else.
+  // Who is on a team is told only to its own people, and never as the reason once the share ended.
   it.each([
-    { what: 'the hour is over', id: 'team-k-a', after: HOUR, back: false, told: true },
+    { what: 'the hour is over', id: 'team-k-a', after: HOUR, back: false, stays: true },
     {
       what: 'its owner ended it before',
       id: 'team-k-a',
       after: HOUR / 2,
       back: false,
-      told: false
+      stays: false
     },
     {
       what: 'its owner was back on the team',
       id: 'team-k-a',
       after: HOUR,
       back: true,
-      told: false
+      stays: false
     },
-    { what: 'they had it by mail', id: 'a', after: HOUR, back: false, told: false }
-  ])('says the owner left the team only when that is why: $what', async (one) => {
-    let now = 1_000
-    let account = 'ada'
-    let mine = [share(one.id)]
-    const service = hosts({
-      mine: () => mine,
-      accept: async () => {},
-      now: () => now,
-      account: () => account
-    })
-    await service.refresh()
-    const { environmentId } = service.views()[0]!
-    const ownerLeft = { owner: 'Maya', team: 'Acme', bot: 'Ivy' }
-    service.noteAnswer(environmentId, 'bots.list', {
-      id: '1',
-      ok: false,
-      error: {
-        code: 'forbidden',
-        message: '',
-        data: { reason: 'bot_team_paused', ownerLeft: { ...ownerLeft, endsInMs: HOUR } }
-      },
-      _meta: { runtimeId: 'host' }
-    })
-    const answered = { id: '2', ok: true as const, result: {}, _meta: { runtimeId: 'host' } }
-    // Answered during the pause too: it proves nothing.
-    service.noteAnswer(environmentId, 'status.get', answered)
-    expect(service.views()[0]!.ownerLeaving).toEqual(one.id === 'a' ? undefined : ownerLeft)
-    if (one.back) {
-      service.noteAnswer(environmentId, 'bots.list', answered)
+    { what: 'they had it by mail', id: 'a', after: HOUR, back: false, stays: false }
+  ])(
+    'keeps an ended agent’s row, without a reason, only after its owner was missing: $what',
+    async (one) => {
+      let now = 1_000
+      let account = 'ada'
+      let mine = [share(one.id)]
+      const service = hosts({
+        mine: () => mine,
+        accept: async () => {},
+        now: () => now,
+        account: () => account
+      })
+      await service.refresh()
+      const { environmentId } = service.views()[0]!
+      const ownerLeft = { owner: 'Maya', team: 'Acme', bot: 'Ivy' }
+      service.noteAnswer(environmentId, 'bots.list', {
+        id: '1',
+        ok: false,
+        error: {
+          code: 'forbidden',
+          message: '',
+          data: { reason: 'bot_team_paused', ownerLeft: { ...ownerLeft, endsInMs: HOUR } }
+        },
+        _meta: { runtimeId: 'host' }
+      })
+      const answered = { id: '2', ok: true as const, result: {}, _meta: { runtimeId: 'host' } }
+      // Answered during the pause too: it proves nothing.
+      service.noteAnswer(environmentId, 'status.get', answered)
+      expect(service.views()[0]!.ownerLeaving).toEqual(one.id === 'a' ? undefined : ownerLeft)
+      if (one.back) {
+        service.noteAnswer(environmentId, 'bots.list', answered)
+      }
+      now += one.after
+      mine = []
+      await service.refresh()
+      const after = await service.answerHere(environmentId, 'bots.list', {}, sendNever)
+      expect(after && errorOf(after)).toEqual(unshared)
+      const ended = service.views()
+      expect(ended.map((view) => view.ended)).toEqual(one.stays ? [true] : [])
+      expect(JSON.stringify(ended)).not.toContain('Acme')
+      // Saved like any row's place, else a drag past it fails and the others keep a wrong order.
+      expect(service.setSidebarOrder(environmentId, 2)).toBe(one.stays ? 'changed' : null)
+      expect(service.views().map((view) => view.sidebarOrder)).toEqual(one.stays ? [2] : [])
+      account = 'grace'
+      expect(service.views()).toEqual([])
+      account = 'ada'
+      // Shared again by mail and ended once more: the old row isn't shown for it.
+      mine = [{ ...share('b'), botId: share(one.id).botId }]
+      await service.refresh()
+      mine = []
+      await service.refresh()
+      expect(service.views()).toEqual([])
+      service.stop()
     }
-    now += one.after
-    mine = []
-    await service.refresh()
-    const after = await service.answerHere(environmentId, 'bots.list', {}, sendNever)
-    expect(after && errorOf(after)).toEqual({
-      ...unshared,
-      ...(one.told ? { message: 'Maya is no longer on Acme, so Ivy is no longer shared.' } : {})
-    })
-    expect(service.views().map((view) => view.ownerLeft)).toEqual(one.told ? [ownerLeft] : [])
-    account = 'grace'
-    expect(service.views()).toEqual([])
-    account = 'ada'
-    // Shared again by mail and ended once more: the old reason isn't told for it.
-    mine = [{ ...share('b'), botId: share(one.id).botId }]
-    await service.refresh()
-    mine = []
-    await service.refresh()
-    expect(service.views()).toEqual([])
-    service.stop()
-  })
+  )
 })

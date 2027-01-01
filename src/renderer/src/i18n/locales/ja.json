@@ -894,7 +894,7 @@
       "defaultSurfaceServerDescription": "{{host}} が起動する Agent は、CLI やオーケストレーションワーカーを含め、この既定値を使います。このコンピュータから開く Agent には、このコンピュータの設定を使います。",
       "cliUpdateCheck": {
         "title": "Agent CLI の更新",
-        "description": "セッションの合間に、対応するローカル CLI を更新",
+        "description": "対応する CLI の更新を通知するか自動更新します（macOS、Linux）。その他は手動で更新してください。",
         "keywordCli": "CLI",
         "keywordUpdate": "更新",
         "keywordUpdates": "アップデート",
@@ -32664,7 +32664,14 @@
         "line": "{{host}} の gh はサインアウトしています。そこで <code>gh auth login</code> を実行してください。",
         "copy": "「{{text}}」をコピー"
       },
-      "repositoryCount_one": "{{accounts}} の {{count}} 個のリポジトリ"
+      "repositoryCount_one": "{{accounts}} の {{count}} 個のリポジトリ",
+      "worksAs": {
+        "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
+        "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で <code>gh auth login</code> を実行してください。",
+        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
+        "copy": "「{{text}}」をコピー",
+        "thisComputer": "このコンピュータ"
+      }
     },
     "upcoming": {
       "empty": "チャットで {{name}} に、スケジュールやイベント発生時に何かを実行するよう頼んでください。",
@@ -34576,7 +34583,10 @@
       "reachTeams": "{{name}} として Microsoft Teams に投稿",
       "controlBriefOwnName": "アクセスを許可した人は {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
       "controlBriefIfAddedOwnName": "追加した人は誰でも {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
-      "reachOwnName": "{{service}} で {{name}} として作業する"
+      "reachOwnName": "{{service}} で {{name}} として作業する",
+      "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に orca-bots として作業させることができます。",
+      "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に orca-bots として作業させることができます。",
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -36042,7 +36052,8 @@
       "tab": "メンバー",
       "search": "メンバーを検索",
       "youOwner": "自分 · オーナー",
-      "viewTabs": "タブを表示",
+      "lastChat": "最後のチャット: {{when}}",
+      "notOpened": "{{name}} をまだ開いていません",
       "removeAccess": "アクセス権を削除…",
       "noMatch": "一致するメンバーはいません。",
       "newSinceLooked": "前回確認以降の新着",
@@ -36328,7 +36339,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
       "unshared": "この Agent の共有は解除されました。",
-      "ownerLeft": "{{owner}} さんは {{team}} のメンバーではなくなったため、{{bot}} の共有は解除されました。",
       "removeEnded": "{{bot}} を削除"
     },
     "windowMenu": {
@@ -36913,7 +36923,7 @@
     "unconfirmed": "未確認",
     "loading": "読み込み中…",
     "choose": "選択…",
-    "automaticHelp": "セッションの合間に対応する CLI を更新",
+    "automaticHelp": "対応する CLI を更新します。その他は手動で更新してください。",
     "automaticDefaultHelp": "Claude Code を更新します。さらに追加するには、もう一度選択してください。",
     "autoHelpLabel": "Agent CLI の自動更新について",
     "autoHelpTitle": "「自動更新」の対象",

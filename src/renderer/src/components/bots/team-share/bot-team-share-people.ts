@@ -85,6 +85,11 @@ export function teamSharePersonName(person: TeamSharePerson): string {
   return person.kind === 'invite' ? person.email : person.name
 }
 
+/** A name with the email that tells two people of one name apart, where the line under it is not read. */
+export function nameWithEmail(name: string, email: string): string {
+  return email ? `${name} (${email})` : name
+}
+
 /** The bot's share list as rows, keyed by shareId: an account with its answer, an invite for an email. */
 export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSharePerson[] {
   return (shares ?? []).map((share) =>

@@ -32240,7 +32240,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared.",
-      "ownerLeft": "{{owner}} is no longer on {{team}}, so {{bot}} is no longer shared.",
       "removeEnded": "Remove {{bot}}"
     },
     "connectorBrowser": {
@@ -33051,6 +33050,13 @@
         "status": "gh signed out on {{host}}",
         "line": "gh is signed out on {{host}}. Run <code>gh auth login</code> there.",
         "copy": "Copy {{text}}"
+      },
+      "worksAs": {
+        "account": "Works as @{{name}}, from gh on {{host}}.",
+        "app": "Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.",
+        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
+        "copy": "Copy {{text}}",
+        "thisComputer": "this computer"
       }
     },
     "automations": {
@@ -33206,7 +33212,10 @@
       "yourComputer": "your computer",
       "controlBriefOwnName": "They can have {{name}} work in {{service}}, under its own name.",
       "controlBriefIfAddedOwnName": "Anyone you add can have {{name}} work in {{service}}, under its own name.",
-      "reachOwnName": "Work in {{service}} as {{name}}"
+      "reachOwnName": "Work in {{service}} as {{name}}",
+      "controlBriefAsApp": "They can have {{name}} work on GitHub as orca-bots.",
+      "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as orca-bots.",
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",
@@ -35872,7 +35881,8 @@
       "tab": "People",
       "search": "Search people",
       "youOwner": "You · owner",
-      "viewTabs": "View tabs",
+      "lastChat": "Last chat {{when}}",
+      "notOpened": "Hasn’t opened {{name}} yet",
       "removeAccess": "Remove access…",
       "noMatch": "No one matches.",
       "newSinceLooked": "New since you looked",

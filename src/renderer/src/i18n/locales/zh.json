@@ -894,7 +894,7 @@
       "showAgentDetails": "显示 {{agent}} 详情",
       "cliUpdateCheck": {
         "title": "智能体 CLI 更新",
-        "description": "在会话间隙更新受支持的本地 CLI",
+        "description": "提醒或自动更新受支持的 CLI（macOS、Linux）；其他 CLI 请手动更新。",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -34877,6 +34877,13 @@
         "status": "gh 已退出登录（{{host}}）",
         "line": "gh 已退出登录（{{host}}），请在该电脑上运行 <code>gh auth login</code>",
         "copy": "复制 {{text}}"
+      },
+      "worksAs": {
+        "account": "以 @{{name}} 的身份工作，来自 {{host}} 上的 gh。",
+        "app": "以 orca-bots 的身份工作。在 {{host}} 上运行 <code>gh auth login</code>，即可让它以你的身份工作。",
+        "appNoGh": "以 orca-bots 的身份工作。{{host}} 上需要有 gh 才能创建拉取请求。",
+        "copy": "复制 {{text}}",
+        "thisComputer": "这台电脑"
       }
     },
     "access": {
@@ -34964,7 +34971,10 @@
       "reachTeams": "以 {{name}} 的身份在 Microsoft Teams 中发帖",
       "controlBriefOwnName": "他们可以让 {{name}} 在 {{service}} 中以它自己的名义工作。",
       "controlBriefIfAddedOwnName": "你添加的人可以让 {{name}} 在 {{service}} 中以它自己的名义工作。",
-      "reachOwnName": "以 {{name}} 的身份在 {{service}} 中工作"
+      "reachOwnName": "以 {{name}} 的身份在 {{service}} 中工作",
+      "controlBriefAsApp": "他们可以让 {{name}} 在 GitHub 上以 orca-bots 的身份工作。",
+      "controlBriefIfAddedAsApp": "你添加的人可以让 {{name}} 在 GitHub 上以 orca-bots 的身份工作。",
+      "reachGitHubAs": "以 {{account}} 的身份在 GitHub 上评论、评审和推送"
     },
     "import": {
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
@@ -35906,7 +35916,8 @@
       "tab": "成员",
       "search": "搜索成员",
       "youOwner": "你 · 所有者",
-      "viewTabs": "查看标签页",
+      "lastChat": "上次聊天：{{when}}",
+      "notOpened": "尚未打开 {{name}}",
       "removeAccess": "移除访问权限…",
       "noMatch": "没有匹配的成员。",
       "newSinceLooked": "自上次查看以来的新增内容",
@@ -36192,7 +36203,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
       "unshared": "此智能体已停止共享。",
-      "ownerLeft": "{{owner}} 已不在 {{team}} 团队中，因此 {{bot}} 已停止共享。",
       "removeEnded": "移除 {{bot}}"
     },
     "windowMenu": {
@@ -36941,7 +36951,7 @@
     "unconfirmed": "未确认",
     "loading": "加载中…",
     "choose": "选择…",
-    "automaticHelp": "在会话之间更新支持的 CLI",
+    "automaticHelp": "会更新受支持的 CLI。其他 CLI 请手动更新。",
     "automaticDefaultHelp": "会更新 Claude Code。再次选择可添加更多。",
     "autoHelpLabel": "关于智能体 CLI 自动更新",
     "autoHelpTitle": "“自动更新”的适用范围",
