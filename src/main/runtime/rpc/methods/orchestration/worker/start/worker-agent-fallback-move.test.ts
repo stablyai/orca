@@ -186,6 +186,17 @@ describe('worker fallback agents', () => {
     expect(startOptions(fixture.db, third).agent).toBe('gemini')
     expect(startOptions(fixture.db, third).fallbackAgents).toBeUndefined()
 
+    // A worker start cannot pick a Gemini model, so that entry alone never stops a worker.
+    Object.assign(settings, {
+      sharedWorkerFallbackAgents: ['gemini', 'claude'],
+      sharedWorkerFallbackEntries: [{ agent: 'gemini', model: 'gemini-2.5-pro' }, 'claude']
+    })
+    const unlaunchable = await startWithFallback(fixture, {})
+    expect(startOptions(fixture.db, unlaunchable.dispatchId)).toMatchObject({
+      fallbackAgents: ['claude']
+    })
+    expect(startOptions(fixture.db, unlaunchable.dispatchId)).not.toHaveProperty('fallbackEntries')
+
     const flagged = await startWithFallback(fixture, { fallbackAgents: ['gemini'] })
     expect(startOptions(fixture.db, flagged.dispatchId).fallbackAgents).toEqual(['gemini'])
     const none = await startWithFallback(fixture, { fallbackAgents: [] })

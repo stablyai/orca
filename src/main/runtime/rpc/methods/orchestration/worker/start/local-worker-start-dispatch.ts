@@ -1,5 +1,5 @@
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import {
@@ -30,10 +30,15 @@ import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placeme
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
 
+type FallbackWorkers = Pick<
+  AgentWorkersPart,
+  'getSharedFallbackAgents' | 'resolveOrchestrationAgentLauncher'
+>
+
 /** The agents still to try after this one, and, on a Dispatch started by a switch, where it came from.
  *  A launcher alias counts as the agent it starts, so it is never tried twice. */
 function fallbackStartOptions(
-  runtime: Pick<OrcaRuntimeService, 'parts'>,
+  workers: FallbackWorkers,
   params: WorkerStartInput,
   agent: string | undefined
 ) {
@@ -43,17 +48,22 @@ function fallbackStartOptions(
       : readWorkerFallbackEntries(params.fallbackAgents, params.fallbackEntries)
   const list = resolveWorkerFallbackAgents({
     requested,
-    shared: requested === undefined ? runtime.parts.workers.getSharedFallbackAgents() : [],
+    shared: requested === undefined ? workers.getSharedFallbackAgents() : [],
     movedByFallback: params.agentFallbackFrom !== undefined,
     modelPinned: params.model !== undefined && !params.modelFromBotChat,
     reusedTerminal: Boolean(params.terminal),
     onServer: Boolean(params.on)
   })
-  const resolved = list.map((entry) => ({ ...entry, agent: resolvedAgent(runtime, entry.agent) }))
+  const resolved = list.map((entry) => ({ ...entry, agent: resolvedAgent(workers, entry.agent) }))
   if (requested !== undefined && params.agentFallbackFrom === undefined) {
     refuseChangedFallbackEntries(list, resolved)
   }
-  const entries = normalizeWorkerFallbackEntries({ agent, model: params.model }, resolved)
+  // A shared entry no worker can launch is no reason to stop this one; the saved list keeps it.
+  const usable =
+    requested === undefined
+      ? resolved.filter((entry) => !entry.model || !workerModelLaunchRefusal(entry.agent))
+      : resolved
+  const entries = normalizeWorkerFallbackEntries({ agent, model: params.model }, usable)
   return {
     ...workerFallbackFields(entries),
     ...(params.agentFallbackFrom ? { agentFallback: params.agentFallbackFrom } : {})
@@ -100,12 +110,12 @@ function workerModelLaunchRefusal(agent: string): string | undefined {
   return `${agent} does not support launch-time model selection.`
 }
 
-function resolvedAgent(runtime: Pick<OrcaRuntimeService, 'parts'>, selector: string): string {
+function resolvedAgent(workers: FallbackWorkers, selector: string): string {
   if (isTuiAgent(selector)) {
     return selector
   }
   try {
-    return runtime.parts.workers.resolveOrchestrationAgentLauncher(selector) ?? selector
+    return workers.resolveOrchestrationAgentLauncher(selector) ?? selector
   } catch {
     return selector
   }
@@ -153,7 +163,7 @@ export function createLocalWorkerStartDispatch(
   }
 ) {
   // Refuses a changed fallback list before any effect.
-  const fallbackOptions = fallbackStartOptions(runtime, params, agent)
+  const fallbackOptions = fallbackStartOptions(runtime.parts.workers, params, agent)
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(

@@ -247,6 +247,22 @@ export class WorkerAgentFallbackHandoffs {
     if (!later || entry.released) {
       return
     }
+    try {
+      this.answerLater(entry, later)
+    } catch (error) {
+      // Its rows could not be read, and an uncaught error in a timer would end the host.
+      console.warn('[orchestration] could not answer a newer worker stop yet', id, error)
+      this.handoffs.set(id, entry)
+      entry.retry = setTimeout(() => {
+        entry.retry = undefined
+        this.settle(entry)
+      }, REPORT_RETRY_MS)
+      entry.retry.unref?.()
+    }
+  }
+
+  private answerLater(entry: Handoff, later: HandedStop): void {
+    const { id } = entry.first.dispatch
     // A move that told its own outcome covers the later stop; the usual report of the first does not.
     const answer = entry.reported ? later.report : () => true
     const { db, stop, report, stored, presence } = later

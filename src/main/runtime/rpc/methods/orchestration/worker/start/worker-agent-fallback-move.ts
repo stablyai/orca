@@ -114,11 +114,13 @@ async function moveUnlessStopped(
         orchestrationCaller
       })
       const failure = failedStart(receipt)
+      // An unconfirmed start may still run its agent, so a cancelled move stops that one too.
+      const mayRun = failure === undefined || receiptState(receipt) === 'outcome_unknown'
+      if (mayRun && cancelled() && (await stopReplacement(runtime, receipt))) {
+        move.report()
+        return
+      }
       if (failure === undefined) {
-        if (cancelled() && (await stopReplacement(runtime, receipt))) {
-          move.report()
-          return
-        }
         tellCreator(runtime, move, { agent, receipt, refusals })
         return
       }
