@@ -38,6 +38,14 @@ export type CombinedDiffViewRestore = {
   scrollOffsetRef: React.RefObject<number>
 }
 
+type InitializedEntryState = {
+  viewStateKey: string
+  ownerKey: string
+  sourceKey: string
+  entrySet: CombinedDiffEntrySet
+  listSnapshot: OpenFile['uncommittedEntriesSnapshot']
+}
+
 // A file without a status row was committed or reverted. Only an all-changes tab can reopen on newer commits.
 function readSectionChangeCheck(
   worktreeId: string,
@@ -145,13 +153,7 @@ export function useCombinedDiffViewRestore({
   ])
 
   // Cache sections and scroll by pane so remount restores them before repaint.
-  const initializedEntryStateRef = useRef<{
-    viewStateKey: string
-    ownerKey: string
-    sourceKey: string
-    entrySet: CombinedDiffEntrySet
-    listSnapshot: OpenFile['uncommittedEntriesSnapshot']
-  } | null>(null)
+  const initializedEntryStateRef = useRef<InitializedEntryState | null>(null)
   useLayoutEffect(() => {
     const initializedEntryState = initializedEntryStateRef.current
     const previousView =
