@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/context-menu'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
@@ -56,10 +57,12 @@ function useSplitTabsStatus(tabIds: readonly string[]): ChipStatus {
 
 const TabWindowStripChip = React.memo(function TabWindowStripChip({
   split,
-  windowLabel
+  windowLabel,
+  isOnlyChip
 }: {
   split: WorkspaceSplitWindow
   windowLabel: string
+  isOnlyChip: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const status = useSplitTabsStatus(split.tabIds)
@@ -82,6 +85,8 @@ const TabWindowStripChip = React.memo(function TabWindowStripChip({
       <ContextMenuTrigger asChild>
         <button
           type="button"
+          aria-label={label}
+          title={label}
           data-tab-window-chip={split.windowKey}
           onClick={showWindow}
           className="titlebar-no-drag my-auto ml-1 inline-flex h-pill max-w-44 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-transparent bg-pill-hover-bg px-2 text-2xs font-medium leading-none text-tab-inactive-foreground transition-[color,background-color,opacity] hover:bg-pill-active-bg hover:text-tab-active-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [[data-unfocused-split-group]_&]:opacity-(--strip-unfocused-actions-opacity) [[data-unfocused-split-group]_&]:hover:opacity-100 [[data-unfocused-split-group]_&]:focus-visible:opacity-100 forced-colors:border-[ButtonText] forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!"
@@ -91,7 +96,23 @@ const TabWindowStripChip = React.memo(function TabWindowStripChip({
           ) : (
             <AppWindow className="size-3 shrink-0" aria-hidden="true" />
           )}
-          <span className="truncate">{label}</span>
+          {/* A strip too narrow for tabs beside whole labels shows the counts alone. */}
+          <span
+            className={cn(
+              'truncate',
+              isOnlyChip ? '@max-[420px]/tab-strip:hidden' : '@max-[560px]/tab-strip:hidden'
+            )}
+          >
+            {label}
+          </span>
+          <span
+            className={cn(
+              'hidden',
+              isOnlyChip ? '@max-[420px]/tab-strip:inline' : '@max-[560px]/tab-strip:inline'
+            )}
+          >
+            {split.tabIds.length}
+          </span>
         </button>
       </ContextMenuTrigger>
       <ContextMenuContent animation="none">
@@ -157,6 +178,7 @@ function ChippedSplitWindows({
           key={split.windowKey}
           split={split}
           windowLabel={formatWindowLabel(split.windowKey, snapshot, t)}
+          isOnlyChip={chipped.length === 1}
         />
       ))}
     </>
