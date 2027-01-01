@@ -44,8 +44,6 @@ export type AgentJournalBotItemNoteItem = {
   entries: BotItemNoteEntry[]
   /** Owning bot of the item(s) when one known owner covers the note. */
   owner?: BotItemOwner
-  /** Saved by `orca bot item link`. Orca's own links, and every link saved before this, have none. */
-  linkCommand?: true
 }
 
 /** A note as a chat draws it: with the quick changes folded into it (`run`, oldest first, itself
@@ -55,6 +53,14 @@ export type BotItemNoteView = Omit<AgentJournalBotItemNoteItem, 'kind'> & {
   run?: Omit<AgentJournalBotItemNoteItem, 'kind'>[]
   at?: number
   position?: AgentJournalPosition
+}
+
+/** Starts the id of a note `orca bot item link` saves. In the id, since a new key in a saved note makes
+ *  its chat read-only in an older Orca. */
+export const BOT_ITEM_LINK_COMMAND_NOTE = 'link-'
+
+export function isBotItemLinkCommandNote(note: BotItemNoteView): boolean {
+  return note.noteId.startsWith(BOT_ITEM_LINK_COMMAND_NOTE)
 }
 
 /** True only for the agent's own item creation or status change (never owner/teammate writes). */

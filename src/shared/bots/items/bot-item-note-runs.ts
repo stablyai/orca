@@ -10,6 +10,7 @@ import { nativeChatBotNoteAskedItems } from '../../native-chat/transcript/bot-ch
 import { isBotItemMailSource } from './bot-item-owner'
 import {
   isAgentOwnItemStatusNote,
+  isBotItemLinkCommandNote,
   type BotItemNoteItem,
   type BotItemNoteView
 } from './bot-item-note'
@@ -44,8 +45,12 @@ function hidden(message: NativeChatMessage): NativeChatMessage {
   return row
 }
 
+function asksOwner(note: BotItemNoteView): boolean {
+  return nativeChatBotNoteAskedItems(note).length > 0
+}
+
 function keepsNote(note: BotItemNoteView): boolean {
-  return nativeChatBotNoteAskedItems(note).length > 0 || isAgentOwnItemStatusNote(note)
+  return asksOwner(note) || isAgentOwnItemStatusNote(note)
 }
 
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
@@ -109,27 +114,18 @@ function joinWorkerLinksToStarts(
       return
     }
     const turn = turnKeys[index]
-    const nearby = (start: number): boolean => {
-      if (turn !== undefined && turnKeys[start] === turn) {
-        return true
-      }
-      return out
+    const nearby = (start: number): boolean =>
+      (turn !== undefined && turnKeys[start] === turn) ||
+      out
         .slice(Math.min(start, index) + 1, Math.max(start, index))
-        .every(
-          (between) =>
-            rowDrawsNothing(between) ||
-            (between.botItemNote && nativeChatBotNoteAskedItems(between.botItemNote).length === 0)
-        )
-    }
-    const { linkCommand } = message.botItemNote!
+        .every((row) => rowDrawsNothing(row) || (row.botItemNote && !asksOwner(row.botItemNote)))
+    const linkCommand = isBotItemLinkCommandNote(message.botItemNote!)
     const joined = ids.map((id) => ({
       id,
       start: startsById.get(id)?.find((start) => !linkCommand || nearby(start))
     }))
     if (joined.some(({ start }) => start === undefined)) {
-      if (!linkCommand) {
-        out[index] = hidden(message)
-      }
+      out[index] = linkCommand ? message : hidden(message)
       return
     }
     for (const { id, start } of joined) {
