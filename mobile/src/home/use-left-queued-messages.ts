@@ -12,7 +12,7 @@ import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 // The screen over Home may be the very chat, which sends its own queue first.
 const COVERED_WAIT_MS = 10_000
 // Bounded backoff for transient failures only; idle and permanently refused queues never poll.
-export const LEFT_QUEUE_RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 16_000, 30_000] as const
+const LEFT_QUEUE_RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 16_000, 30_000] as const
 
 type HostClient = { hostId: string; client: RpcClient; state: ConnectionState }
 type ConnectedHost = {

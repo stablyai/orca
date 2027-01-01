@@ -90,7 +90,7 @@ export async function readSendTerms(client: RpcClient, sessionId: string, botCha
     : null
 }
 
-export type LeftQueuedMessagesResult = { readonly retry: boolean }
+type LeftQueuedMessagesResult = { readonly retry: boolean }
 
 type WaitState = 'waiting' | 'gone' | 'unreadable'
 

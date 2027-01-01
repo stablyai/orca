@@ -164,6 +164,7 @@ it('reports retry only for transient failures and isolates sibling chats', async
     read: async (table, keys) =>
       failStoreRead ? { status: 'unavailable' } : store.read(table, keys)
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sending reads only these members.
   const client = {
     getState: () => 'connected',
     sendRequest: async (method: string, params: unknown) => {
@@ -272,6 +273,7 @@ it('reports retry only for transient failures and isolates sibling chats', async
 it('retries only failed hosts with bounded backoff and cancels on cleanup or disconnect', async () => {
   vi.useFakeTimers()
   const { store } = phone({})
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: drainHost is replaced, so nothing calls it.
   const fakeClient = {} as RpcClient
   let connected = [
     { hostId: 'a', client: fakeClient, workspaces: [{ worktreeId: 'wa', botChat: false }] },
