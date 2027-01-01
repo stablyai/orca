@@ -200,7 +200,7 @@ export function normalizeCodexTrustProjectRevocationPath(projectPath: string): s
   return usesWindowsCodexPathSeparators(projectPath) ? normalized.toLowerCase() : normalized
 }
 
-export type ParsedCodexTrustKey = {
+type ParsedCodexTrustKey = {
   sourcePath: string
   eventLabel: CodexEventLabel
   groupIndex: number

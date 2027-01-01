@@ -4,7 +4,7 @@ import {
   type AgentMessageSource,
   orchestrationMailNotice
 } from '#shared/agent-session/journal/agent-session-message-source'
-import { isBotItemMailByPerson, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
+import { isBotItemMailToActOn, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
 import { isOpenBotItemStatus } from '#shared/bots/items/bot-items'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { StructuredMailReportItem } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
@@ -62,13 +62,10 @@ export function mailItemUids(
   })
 }
 
-/** Whether a message's mail holds a person's words or changes on an item. */
-export const isMailByPerson = (
-  db: OrchestrationDb,
-  from: AgentMessageSource | undefined
-): boolean =>
+/** Whether a message's mail holds a person's words or changes on an item, or a close items waited for. */
+export const isMailToActOn = (db: OrchestrationDb, from: AgentMessageSource | undefined): boolean =>
   (orchestrationMailNotice(from)?.messages ?? []).some(({ messageId }) =>
-    isBotItemMailByPerson(db.inbox.getMessageById(messageId)?.payload)
+    isBotItemMailToActOn(db.inbox.getMessageById(messageId)?.payload)
   )
 
 /** Of `items`, those whose mail gets the chat to act on them: `from`'s, which this turn has, and a

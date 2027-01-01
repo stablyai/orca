@@ -184,9 +184,9 @@ export function isGhRateLimitProbe(args: readonly string[]): boolean {
   return endpoint === 'rate_limit' || endpoint === '/rate_limit'
 }
 
-/** `gh auth token …` is a local keyring read that never reaches the API, so a tripped breaker must not gate it. */
+/** `gh auth token` and `gh config get` read local files or the keyring, never the API, so a tripped breaker must not gate them. */
 export function isGhLocalOnlyCommand(args: readonly string[]): boolean {
-  return args[0] === 'auth' && args[1] === 'token'
+  return (args[0] === 'auth' && args[1] === 'token') || (args[0] === 'config' && args[1] === 'get')
 }
 
 /** Recognize primary limits (GraphQL says "already exceeded"); secondary limits use Retry-After handling. */

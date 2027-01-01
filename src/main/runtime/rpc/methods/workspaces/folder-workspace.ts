@@ -150,6 +150,7 @@ export const FOLDER_WORKSPACE_METHODS = [
           runHooks: params.runHooks,
           allowFailedArchiveHook: params.allowFailedArchiveHook,
           deletingGroupId: params.deletingGroupId,
+          unsavedTextUnasked: true,
           ...(beforeCallerStop ? { beforeCallerStop } : {})
         })
       const outcome = await removeAnsweringCallerFirst(params, params.folderWorkspaceId, remove)

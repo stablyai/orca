@@ -3,7 +3,7 @@ import { Trans } from 'react-i18next'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotGitHubRead } from '@/lib/bot-github-state'
+import { useBotGitHubRead } from '@/lib/bots/connectors/bot-github-state'
 import {
   closeGitHubInstall,
   expandGitHubInstall,

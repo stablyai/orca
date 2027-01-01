@@ -10,7 +10,7 @@ import { parseWorktreeList } from '#shared/git/worktrees/git-worktree-porcelain-
 import { isBranchCheckedOutInWorktreeError } from '#shared/git/branches/git-branch-delete-refusal'
 import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import { distroWorktreeWorkMayStart } from '../catalog/worktree-list-from-records'
-import { buildWorktreeAdminOptions } from './missing-worktree-registration-removal'
+import { buildWorktreeAdminOptions } from '../catalog/worktree-admin-options'
 import {
   branchMovedMessage,
   checkedOutMessage,

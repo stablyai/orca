@@ -263,7 +263,7 @@ function NewBotForm(props: NewBotSheetProps) {
     ...newBotOfferAccessRows(proposal, unpicked ? null : agent, creating, offered.removeProject)
   ]
   const note =
-    computer?.refusal ??
+    listed?.refusal ??
     newBotComputerNote(t, {
       host: computer?.label ?? t('bots.link.computer', 'your computer'),
       reachable: client !== null,

@@ -5,9 +5,9 @@ import { useCallback, useEffect, useMemo, useState, type ComponentProps } from '
 import { useTranslate } from '@/i18n/use-translate'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { customChatChoice } from '@/components/agent/custom-chat-picker'
+import { customChatChoice } from '@/components/agent/picker-catalog/custom-chat-picker'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
-import type { AgentPickerRailVariant } from '@/components/agent/AgentPickerAgentRail'
+import type { AgentPickerRailVariant } from '@/components/agent/launch-picker/AgentPickerAgentRail'
 import {
   agentLaunchSetupState,
   agentLaunchSetupSummaryParts
@@ -179,6 +179,7 @@ function useBotAgentPickerEntries({
         defaultSurface: 'chat',
         // A bot's chats take no terminal Arguments, so none may set or hide a choice here.
         arguments: '',
+        ownProviders: true,
         keptSetup: withPermission
           ? {
               permissions,
@@ -448,7 +449,6 @@ function BotAgentLaunchPickerInner({
     },
     [onChange, value.agent, unpicked, carried, hostId]
   )
-  const resetLabel = t('bots.new.useChatDefaults', 'Use chat defaults')
   const defaults =
     !chatDefault && !inherit ? botAgentSetupOnDefaults(value, withPermission) : undefined
   const chatDefaultLabel = t('bots.new.chatDefault', 'Chat default')
@@ -543,7 +543,7 @@ function BotAgentLaunchPickerInner({
           disabled={disabled}
           onClick={() => onChange(defaults, withPermission)}
         >
-          {resetLabel}
+          {t('bots.new.useChatDefaults', 'Use chat defaults')}
         </Button>
       ) : null}
     </div>

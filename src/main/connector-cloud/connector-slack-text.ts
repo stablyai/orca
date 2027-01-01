@@ -8,13 +8,13 @@ import {
   type ConnectorItemAskContent,
   type ConnectorItemAskOption,
   type ConnectorItemAskQuestion
-} from '#shared/connector-item-ask-contract'
+} from '#shared/connectors/connector-item-ask-contract'
 import {
   SLACK_CARD_LIMITS,
   type SlackCard,
   type SlackCardBlock
-} from '#shared/connector-slack-card'
-import type { ConnectorReview } from '#shared/connector-review-contract'
+} from '#shared/connectors/connector-slack-card'
+import type { ConnectorReview } from '#shared/connectors/connector-review-contract'
 import { isRefOf, slackChannelIdOf } from '#shared/connector-place-names'
 import { redactLocalPaths } from '#shared/connectors/slack-local-paths'
 import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'

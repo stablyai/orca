@@ -1,7 +1,6 @@
 // `orca bot create --offer`: shows the owner a card proposing a new bot, which creates nothing until
 // they press Create bot. Creating a bot is the owner's, in Orca.
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_AGENTS, isBotAgent, type BotAgent } from '#shared/bot-types'
 import {
   AGENT_CHAT_PERMISSION_MODES,
   isAgentChatPermissionMode,
@@ -26,6 +25,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { resolveBotAgentId } from './bot-agent-id'
 import { callBots } from './bot-client'
 import { handedWorkspacesOf } from './bot-create-workspaces'
 
@@ -48,13 +48,6 @@ function parseHostStatusCapabilities(raw: unknown): readonly string[] | null {
     result.push(entry)
   }
   return result
-}
-
-function agentFlag(value: string | undefined): BotAgent | undefined {
-  if (value !== undefined && !isBotAgent(value)) {
-    throw new RuntimeClientError('invalid_argument', `--agent is one of: ${BOT_AGENTS.join(', ')}`)
-  }
-  return value
 }
 
 function permissionFlag(value: string | undefined): AgentChatPermissionMode | undefined {
@@ -126,7 +119,8 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   if (!callerSessionId) {
     throw new RuntimeClientError('invalid_argument', "Run this from a bot's chat.")
   }
-  const agent = agentFlag(getOptionalStringFlag(flags, 'agent'))
+  const typedAgent = getOptionalStringFlag(flags, 'agent')
+  const agent = typedAgent && (await resolveBotAgentId(flags.has('on') ? null : client, typedAgent))
   const model = getPresentStringFlag(flags, 'model')
   const effort = getPresentStringFlag(flags, 'effort')
   if (model?.trim() === '' || effort?.trim() === '') {
