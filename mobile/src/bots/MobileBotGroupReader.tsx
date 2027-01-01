@@ -4,11 +4,15 @@ import {
   botGroupOperationAdmitted,
   botGroupWokenOperation,
   createBotGroupJournalIndexer,
-  type BotGroupLiveReader
+  type BotGroupSessionTurnReader
 } from '#shared/bots/groups/bot-group'
 import { botGroupTakesOverOf } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { latestStructuredAgentSessionRequest } from '#shared/agent-session/requests/structured-agent-session-latest-request'
+import { agentSessionComposerStartFailureFacts } from '#shared/agent-session/failures/agent-session-composer-start-failure'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { createKeyedUpdateListeners } from '../host-screen/identity/updates/keyed-update-listeners'
 import { useAppActive } from '../hooks/use-now'
 import type { StructuredMobileSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-contract'
@@ -22,16 +26,20 @@ const HISTORY_RETRY_INITIAL_MS = 500
 const HISTORY_RETRY_MAX_MS = 4_000
 
 export type MobileBotGroupSession = StructuredMobileSession & {
-  groupTurnItems: BotGroupLiveReader
+  groupTurnItems: BotGroupSessionTurnReader
+  /** The failed start the room's composer says, as the member's own chat would. */
+  startFailure: NativeChatMessage | null
+  startFailureFacts: readonly AgentSessionFailureFact[]
 }
 
 function createRoomSessions() {
   const current = new Map<string, MobileBotGroupSession>()
-  // Only loading, working state and pending prompts affect the room outside the turns.
+  // Only loading, working state, pending prompts and failed starts affect the room outside the turns.
   let header = {
     loaded: new Set<string>(),
     working: new Set<string>(),
-    prompts: new Map<string, MobileBotGroupSession>()
+    prompts: new Map<string, MobileBotGroupSession>(),
+    startFailures: new Map<string, NativeChatMessage>()
   }
   const listeners = createKeyedUpdateListeners()
   const read = (id: string) => current.get(id)
@@ -48,14 +56,17 @@ function createRoomSessions() {
     const busy = !!session?.isWorking
     const pending = session?.permission || session?.question ? session : undefined
     const ready = session?.session.transcriptLoading === false
+    const failed = session?.startFailure ?? undefined
     const headerChanged =
       ready !== header.loaded.has(id) ||
       busy !== header.working.has(id) ||
-      pending !== header.prompts.get(id)
+      pending !== header.prompts.get(id) ||
+      failed !== header.startFailures.get(id)
     if (headerChanged) {
       const loaded = new Set(header.loaded)
       const working = new Set(header.working)
       const prompts = new Map(header.prompts)
+      const startFailures = new Map(header.startFailures)
       if (ready) {
         loaded.add(id)
       } else {
@@ -71,7 +82,12 @@ function createRoomSessions() {
       } else {
         prompts.delete(id)
       }
-      header = { loaded, working, prompts }
+      if (failed) {
+        startFailures.set(id, failed)
+      } else {
+        startFailures.delete(id)
+      }
+      header = { loaded, working, prompts, startFailures }
     }
     listeners.notify([id], !headerChanged)
   }
@@ -91,12 +107,12 @@ export type RoomSessionUpdates = Pick<
 
 export function useMobileBotGroupSessions() {
   const [updates] = useState(createRoomSessions)
-  const { loaded, working, prompts } = useSyncExternalStore(
+  const { loaded, working, prompts, startFailures } = useSyncExternalStore(
     updates.subscribe,
     updates.snapshot,
     updates.snapshot
   )
-  return { loaded, working, prompts, report: updates.report, updates }
+  return { loaded, working, prompts, startFailures, report: updates.report, updates }
 }
 
 export const MobileBotGroupReader = memo(function Reader({
@@ -202,7 +218,23 @@ export const MobileBotGroupReader = memo(function Reader({
     read()
     return () => clearTimeout(retry)
   }, [before, loadEarlier])
-  const view = useMemo(() => ({ ...session, groupTurnItems }), [session, groupTurnItems])
+  const { startFailureId } = session
+  const startFailure = useMemo(
+    () =>
+      startFailureId === null
+        ? null
+        : (session.session.messages.findLast((message) => message.id === startFailureId) ?? null),
+    [session.session.messages, startFailureId]
+  )
+  const structure = rowsBesideStreamedText(items)
+  const startFailureFacts = useMemo(
+    () => agentSessionComposerStartFailureFacts(structure),
+    [structure]
+  )
+  const view = useMemo(
+    () => ({ ...session, groupTurnItems, startFailure, startFailureFacts }),
+    [session, groupTurnItems, startFailure, startFailureFacts]
+  )
   useEffect(() => {
     report(turn.sessionId, view)
   }, [turn.sessionId, view, report])

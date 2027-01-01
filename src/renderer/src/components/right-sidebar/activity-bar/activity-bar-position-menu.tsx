@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/context-menu'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { isPluginPageArrangementId } from '#shared/plugins/frames/plugin-tab-key'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { moveStripActivity, reorderActivityOrders } from './activity-bar-arrangement'
@@ -149,9 +150,9 @@ export function ActivityBarPositionMenu({
       <ContextMenuItem
         disabled={order.length === 0 && botOrder.length === 0 && hidden.length === 0}
         onSelect={() => {
-          setOrder([])
+          setOrder(order.filter(isPluginPageArrangementId))
           setBotOrder([])
-          setHidden([])
+          setHidden(hidden.filter(isPluginPageArrangementId))
         }}
       >
         {t('activityBar.reset', 'Reset tab order')}
