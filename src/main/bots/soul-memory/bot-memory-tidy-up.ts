@@ -353,15 +353,24 @@ export function teamMemberItems(
   botId: string,
   since: number
 ): ReadonlySet<string> {
+  const hasTeam = roles.teamOf(botId) !== undefined
   const isMembers = (body: AgentJournalItemBody) => {
     const mark = teamMark(body)
     const accountId = mark?.by === 'device' && mark.accountId
     return !!mark && !(accountId && roles.accessOf({ botId, accountId }) === 'full')
   }
+  // Mail, a connector's or an automation's: a Member may be behind it, so behind what goes on with it.
+  const isDelivery = (body: AgentJournalItemBody) =>
+    hasTeam && body.kind === 'message' && body.role === 'user' && !isUntaggedUserMessage(body)
   // A room's posts carry no stamp of who typed them.
   const isPersons = (item: AgentJournalRenderItem) =>
     item.observedAt >= since && (typedInOrcaAsStamped(item) || isOwnersRoomPost(item.body))
-  return itemsOfTurnsWith(journal, isMembers, isPersons, roles.teamOf(botId) !== undefined)
+  return itemsOfTurnsWith(journal, {
+    matches: isMembers,
+    mayMatch: isDelivery,
+    persons: isPersons,
+    unseenStart: hasTeam
+  })
 }
 
 /** Reserve each chat's usual share, then give the spare room to the newest chats first. */

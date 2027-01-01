@@ -142,15 +142,26 @@ export function ownerOnlyTurns(
 }
 
 /** The items of every turn a message `matches` picks opened or joined, and of the turns after it up to
- *  the next one a message `persons` picks opened: what goes on between may be for the same person.
- *  With `unseenStart`, also all before the first message either picks. */
+ *  the next one a message `persons` picks opened: what goes on between may be for the same person. Of a
+ *  turn with a message `mayMatch` picks, only those after it. With `unseenStart`, also all before the
+ *  first message `matches` or `persons` picks. */
 export function itemsOfTurnsWith(
   { items, submissions }: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
-  matches: (body: AgentJournalItemBody) => boolean,
-  persons: (item: AgentJournalRenderItem) => boolean,
-  unseenStart: boolean
+  {
+    matches,
+    mayMatch,
+    persons,
+    unseenStart
+  }: {
+    matches: (body: AgentJournalItemBody) => boolean
+    mayMatch: (body: AgentJournalItemBody) => boolean
+    persons: (item: AgentJournalRenderItem) => boolean
+    unseenStart: boolean
+  }
 ): ReadonlySet<string> {
-  const found = new Set(items.flatMap(({ body, itemId }) => (matches(body) ? itemId : [])))
+  const idsOf = (picks: (item: AgentJournalRenderItem) => boolean) =>
+    new Set(items.flatMap((item) => (picks(item) ? item.itemId : [])))
+  const found = idsOf(({ body }) => matches(body))
   if (found.size === 0 && !unseenStart) {
     return found
   }
@@ -163,19 +174,23 @@ export function itemsOfTurnsWith(
       turnScope?.kind === 'turn' ? [[itemId, turnScope.turnItemId] as const] : []
     )
   ])
-  const turns = new Set([...found].map((itemId) => placed.get(itemId)))
-  turns.delete(undefined)
   const anchors = structuredAgentTurnAnchors(items, submissions)
-  const seen = new Set(items.flatMap((item) => (persons(item) ? item.itemId : [])))
+  const messages = [...anchors].map(([turnId, id]) => [id, turnId] as const)
+  const turnsWith = (ids: ReadonlySet<string>) =>
+    new Set(
+      [...placed, ...messages].flatMap(([id, turnId]) => (turnId && ids.has(id) ? turnId : []))
+    )
+  const turns = turnsWith(found)
+  const mayBe = turnsWith(idsOf(({ body }) => mayMatch(body)))
+  const seen = idsOf(persons)
   let goesOn = unseenStart
   for (const [turnId, openerId] of anchors) {
-    goesOn = turns.has(turnId) || found.has(openerId) || (goesOn && !seen.has(openerId))
-    if (goesOn) {
+    if (goesOn && !seen.has(openerId)) {
       turns.add(turnId)
     }
+    goesOn = turns.has(turnId) || mayBe.has(turnId)
   }
-  const messages = [...anchors].map(([turnId, id]) => [id, turnId] as const)
-  const theirs = [...placed, ...messages].filter(([, turnId]) => turns.has(turnId))
+  const theirs = [...placed, ...messages].filter(([, turnId]) => turnId && turns.has(turnId))
   const first = items.findIndex(({ itemId }) => seen.has(itemId) || found.has(itemId))
   const unseen = unseenStart ? items.slice(0, first === -1 ? undefined : first) : []
   return new Set([
