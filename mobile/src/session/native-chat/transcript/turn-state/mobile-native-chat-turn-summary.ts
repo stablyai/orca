@@ -19,7 +19,7 @@ import { buildEditSummaries } from '#shared/native-chat/tools/native-chat-edit-c
 import { pairToolBlocks } from '#shared/native-chat/tools/native-chat-tool-pairs'
 import { nativeChatToolRunOutcome } from '#shared/native-chat/tools/native-chat-tool-run-outcome'
 import { agentJournalToolCallLifecycle } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
-import { finishedBackgroundCommand } from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
+import { normalizeBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { normalizeSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { isNativeChatOrcaCard } from '#shared/native-chat/native-chat-orca-card'
 import { isStoppedBeforeStartBlock } from '#shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
@@ -39,11 +39,16 @@ export type MobileNativeChatTurnSummary = {
 
 /** A background command or subagent group that finished fine folds with its settled turn. */
 function finishedFine(block: NativeChatBlock): boolean {
+  // Stopped is as finished as done: only work still running, or failed, has news after the turn.
+  if (isBackgroundTaskBlock(block)) {
+    // Status unavailable is lost contact, not an outcome: it stays out where it can be seen.
+    const state = normalizeBackgroundTaskState(block.state)
+    return state === 'done' || state === 'idle'
+  }
   return (
-    finishedBackgroundCommand(block) ||
-    (isSubagentGroupBlock(block) &&
-      block.agents.length > 0 &&
-      block.agents.every((agent) => normalizeSubagentState(agent.state) === 'completed'))
+    isSubagentGroupBlock(block) &&
+    block.agents.length > 0 &&
+    block.agents.every((agent) => normalizeSubagentState(agent.state) === 'completed')
   )
 }
 

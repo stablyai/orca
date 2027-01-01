@@ -71,7 +71,7 @@ it('draws a failed turn’s line above the card that asks for a CLI update', () 
   ])
 })
 
-it('uses the shared background-command fold rule on mobile', () => {
+it('folds answered failed commands on mobile while keeping finished workflows folding as before', () => {
   const task = (id: string, block: Partial<NativeChatBackgroundTaskBlock>): NativeChatMessage => {
     const full: NativeChatBackgroundTaskBlock = {
       type: 'background-task',
@@ -89,6 +89,30 @@ it('uses the shared background-command fold rule on mobile', () => {
       blocks: backgroundTaskJournalBody(full).blocks
     }
   }
+  const mixedDone: NativeChatMessage = {
+    id: 'mixed-done',
+    role: 'system',
+    timestamp: 10,
+    source: 'transcript',
+    blocks: [
+      {
+        type: 'background-task',
+        taskId: 'wf-2',
+        kind: 'workflow',
+        label: 'wf',
+        state: 'done',
+        settledAt: 20
+      },
+      {
+        type: 'background-task',
+        taskId: 'cmd-2',
+        kind: 'command',
+        label: 'pnpm lint',
+        state: 'idle',
+        settledAt: 20
+      }
+    ]
+  }
   const rows: NativeChatMessage[] = [
     {
       id: 'ask',
@@ -104,6 +128,8 @@ it('uses the shared background-command fold rule on mobile', () => {
     task('running', { state: 'working' }),
     task('lost', { state: 'unverifiable', settledAt: 20 }),
     task('workflow', { kind: 'workflow', state: 'done', settledAt: 20 }),
+    task('monitor', { kind: 'monitor', state: 'idle', settledAt: 20 }),
+    mixedDone,
     {
       id: 'reply',
       role: 'assistant',
@@ -134,7 +160,6 @@ it('uses the shared background-command fold rule on mobile', () => {
     'late-fail',
     'running',
     'lost',
-    'workflow',
     'reply'
   ])
 })
