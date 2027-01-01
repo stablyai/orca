@@ -114,6 +114,7 @@ export const BotBoardCard = memo(function BotBoardCard({
         </span>
       </div>
       <BotRowHoverCard
+        side="right"
         card={
           details
             ? ({ close }) => (
