@@ -266,10 +266,17 @@ export class BotItemsStore {
     this.slackIntents.reconcile(...args)
 
   // A bot that moves between two computers
-  readMovingItems = (botId: string, home: string) => readMovingItems(this.db, botId, home)
+  readMovingItems = (botId: string, home: string) => {
+    // A question an older Orca wrote has no card planned yet.
+    this.slackIntents.reconcile()
+    return readMovingItems(this.db, botId, home)
+  }
   takesMovedItems = (moved: MovedItems) => !this.readOnly && takesMovedItems(this.db, moved)
-  writeMovedItems = (moveId: string, moved: MovedItems, ids: Readonly<Record<string, string>>) =>
-    this.transactions.run(() => writeMovedItems(this.db, moveId, moved, ids))
+  writeMovedItems = (
+    move: { moveId: string; botId: string },
+    moved: MovedItems,
+    ids: Readonly<Record<string, string>>
+  ) => this.transactions.run(() => writeMovedItems(this.db, move, moved, ids))
 
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(

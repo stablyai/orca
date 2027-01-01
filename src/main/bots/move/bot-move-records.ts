@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { resolveBotItemRuntimeHostId } from '../items/bot-item-answer-format'
 import { MovedItems } from '../items/bot-moved-items'
+import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import { BotFolderRefused } from './bot-move-folder'
 
@@ -40,7 +41,7 @@ const readRecords = async (path: string): Promise<Records> =>
 /** Refuses what could not be written once the move is decided. */
 export async function checkMovedRecords(botItems: Items, path: string): Promise<void> {
   const { items } = await readRecords(path)
-  if (items?.rows.items.length && !(await botItems.store(false).takesMovedItems(items))) {
+  if (items && !(await botItems.store(false).takesMovedItems(items))) {
     throw new BotFolderRefused('needs-update', 'items')
   }
 }
@@ -48,12 +49,12 @@ export async function checkMovedRecords(botItems: Items, path: string): Promise<
 /** Safe to repeat. `moved`: each chat's id here by its old one. */
 export async function writeMovedRecords(
   botItems: Items,
-  moveId: string,
+  move: BotMoveIdentity,
   path: string,
   moved: Readonly<Record<string, string>>
 ): Promise<void> {
   const { items, chats, host } = await readRecords(path)
-  if (!items?.rows.items.length) {
+  if (!items) {
     return
   }
   const here = await resolveBotItemRuntimeHostId()
@@ -65,6 +66,6 @@ export async function writeMovedRecords(
   }
   const { newest } = await botItems
     .store(false)
-    .writeMovedItems(moveId, items, Object.fromEntries(ids))
+    .writeMovedItems(move, items, Object.fromEntries(ids))
   botItems.numbers.saw(newest)
 }

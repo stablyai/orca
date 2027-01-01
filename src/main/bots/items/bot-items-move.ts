@@ -1,5 +1,6 @@
 // A moving bot's items as rows: read on the old computer, written in one transaction on the new one. Uids
-// stay. Numbers and event ids are counted per computer, so each goes up by one fixed amount here.
+// stay. Numbers and event ids are counted per computer: an item that is new here gets the next number, and
+// every event id goes up by one fixed amount.
 import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type SyncDatabase from '../../sqlite/sync-database'
@@ -15,7 +16,7 @@ const OF_ITEMS = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
 const TABLES: Record<Table, { of: string; json: string[]; events: string[] }> = {
   items: {
     of: 'owner_bot_id = ?',
-    json: ['source', 'made_by'],
+    json: ['made_by'],
     events: [
       'question_event',
       'wait_event',
@@ -31,11 +32,16 @@ const TABLES: Record<Table, { of: string; json: string[]; events: string[] }> = 
 }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a literal
 const NAMES = Object.keys(TABLES) as Table[]
+/** What names a chat or the computer, as a column and in the JSON; no other text is ever changed for one. */
+const IDS =
+  'chat_id root_chat_id host_id chatId rootChatId hostId sessionId askedInConversation'.split(' ')
+/** A link to an item, as an agent writes one. */
+const ITEM_LINK = /\[([^\]]*)\]\(item:(\d+)\)/g
 /** Numbers in the JSON that name an event; `ask` is a card's question. */
 const JSON_EVENTS = ['ownerEventId', 'scannedEventId', 'ask']
 
-/** What was added here to the bot's item numbers and event ids, and the newest number since. */
-type MovedItemsBy = { numbers: number; events: number; newest: number }
+/** What was added here to the bot's event ids, and the newest item number since. */
+type MovedItemsBy = { events: number; newest: number }
 
 /** `home`: a link to a file in it is kept as one from the home, wherever that is. */
 export function readMovingItems(db: SyncDatabase, botId: string, home: string): MovedItems {
@@ -74,40 +80,63 @@ export function takesMovedItems(db: SyncDatabase, { version, rows }: MovedItems)
  *  called here instead. */
 export function writeMovedItems(
   db: SyncDatabase,
-  moveId: string,
+  { moveId, botId }: { moveId: string; botId: string },
   { rows }: MovedItems,
   ids: Readonly<Record<string, string>>
 ): MovedItemsBy {
-  db.exec(`CREATE TABLE IF NOT EXISTS item_moves (
-    move_id TEXT PRIMARY KEY, numbers INTEGER NOT NULL, events INTEGER NOT NULL
-  ) WITHOUT ROWID`)
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS item_moves (move_id TEXT PRIMARY KEY, events INTEGER NOT NULL) WITHOUT ROWID'
+  )
   const newest = () => Number(db.prepare('SELECT MAX(number) AS n FROM items').get()?.n ?? 0)
-  const done = db.prepare('SELECT numbers, events FROM item_moves WHERE move_id = ?').get(moveId)
+  const done = db.prepare('SELECT events FROM item_moves WHERE move_id = ?').get(moveId)
   if (done) {
-    return { numbers: Number(done.numbers), events: Number(done.events), newest: newest() }
+    return { events: Number(done.events), newest: newest() }
   }
   const hasIntents = hasItemSlackIntentsTable(db)
   if (hasIntents) {
     // Before the events below, which plan no card here: what they asked was asked there.
     reconcileSlackIntents(db)
   }
-  // The bot was here before and comes back: these are its newer ones.
   const uids = JSON.stringify(rows.items.map(({ uid }) => uid))
+  const among = 'IN (SELECT value FROM json_each(?))'
+  // An item that was here before keeps the number that links here name it by.
+  const before = db.prepare(`SELECT uid, number FROM items WHERE uid ${among}`).all(uids)
+  const known = new Map(before.map(({ uid, number }) => [uid, Number(number)]))
+  let next = newest()
+  const numbers = new Map(
+    rows.items
+      .toSorted((a, b) => Number(a.number) - Number(b.number))
+      .map(({ uid, number }) => [Number(number), known.get(uid!) ?? ++next])
+  )
+  // What the bot left here when it went: it brings its newer ones.
   const derived = hasKeptWaitingAsks(db) ? ['item_waiting_asks'] : []
-  for (const table of [...NAMES.filter((name) => name !== 'items'), ...derived]) {
-    db.prepare(`DELETE FROM ${table} WHERE item_uid IN (SELECT value FROM json_each(?))`).run(uids)
+  for (const table of [...NAMES.filter((name) => name !== 'items'), ...derived, 'items']) {
+    const uid = table === 'items' ? 'uid' : 'item_uid'
+    const its =
+      table === 'bot_pr_watches' ? 'bot_id = ?' : table === 'items' ? 'owner_bot_id = ?' : OF_ITEMS
+    db.prepare(`DELETE FROM ${table} WHERE ${its} OR ${uid} ${among}`).run(botId, uids)
   }
-  db.prepare('DELETE FROM items WHERE uid IN (SELECT value FROM json_each(?))').run(uids)
 
-  const numbers = newest()
   const last = db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'item_events'").get()
   const events = Number(last?.seq ?? 0)
   // 0 and null name no event.
   const eventHere = (id: number) => (id > 0 ? id + events : id)
+  const textHere = (key: string, text: string) => {
+    if (IDS.includes(key)) {
+      return Object.hasOwn(ids, text) ? ids[text]! : text
+    }
+    const event = key === 'answers' ? parseBotItemEventId(text) : null
+    return event === null
+      ? text.replace(ITEM_LINK, (_link, words: string, number: string) => {
+          const here = numbers.get(Number(number))
+          // Another bot's item, which stayed there.
+          return here === undefined ? words : `[${words}](item:${here})`
+        })
+      : botItemEventId(eventHere(event))
+  }
   const inJson = (value: unknown, key = ''): unknown => {
     if (typeof value === 'string') {
-      const event = key === 'answers' ? parseBotItemEventId(value) : null
-      return event === null ? textHere(value) : botItemEventId(eventHere(event))
+      return textHere(key, value)
     }
     if (typeof value === 'number') {
       return JSON_EVENTS.includes(key) ? eventHere(value) : value
@@ -119,21 +148,25 @@ export function writeMovedItems(
       ? Object.fromEntries(Object.entries(value).map(([name, each]) => [name, inJson(each, name)]))
       : value
   }
-  const textHere = (text: string) => (Object.hasOwn(ids, text) ? ids[text] : text)
   const valueHere = (table: Table, column: string, value: Row[string]) => {
     if (typeof value === 'number') {
       const isEvent = TABLES[table].events.includes(column)
-      return isEvent ? eventHere(value) : column === 'number' ? value + numbers : value
+      return isEvent ? eventHere(value) : column === 'number' ? numbers.get(value)! : value
     }
-    return value !== null && TABLES[table].json.includes(column)
+    if (value === null) {
+      return null
+    }
+    return TABLES[table].json.includes(column)
       ? JSON.stringify(inJson(JSON.parse(value)))
-      : value && textHere(value)
+      : textHere(column, value)
   }
   for (const table of NAMES) {
     for (const row of rows[table]) {
       const columns = Object.keys(row)
+      // A file linked by its full path and by its place in the home is one link now.
+      const twice = table === 'item_links' ? ' ON CONFLICT DO NOTHING' : ''
       db.prepare(
-        `INSERT OR REPLACE INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`
+        `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})${twice}`
       ).run(...columns.map((column) => valueHere(table, column, row[column]!)))
     }
   }
@@ -148,6 +181,6 @@ export function writeMovedItems(
        WHERE item_uid = '' AND cycle = 0`
     ).run()
   }
-  db.prepare('INSERT INTO item_moves VALUES (?, ?, ?)').run(moveId, numbers, events)
-  return { numbers, events, newest: newest() }
+  db.prepare('INSERT INTO item_moves VALUES (?, ?)').run(moveId, events)
+  return { events, newest: newest() }
 }

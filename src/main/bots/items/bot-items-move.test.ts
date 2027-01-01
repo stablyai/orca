@@ -10,6 +10,7 @@ import { MovedItems } from './bot-moved-items'
 const OWNER: BotItemOwnerActor = { kind: 'owner' }
 const scout = (chatId: string): BotItemBotActor => ({ kind: 'bot', botId: 'scout', chatId })
 const robin: BotItemBotActor = { kind: 'bot', botId: 'robin', chatId: 'robin-chat' }
+const MOVE = { moveId: 'move-1', botId: 'scout' }
 const IDS = { 'old-chat': 'new-chat', 'old-host': 'new-host' }
 const HOME = '/old/bots/scout'
 const ASK = { questions: [{ prompt: 'Merge?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
@@ -54,7 +55,7 @@ describe('the items of a bot that moves', () => {
               slackOrigin: {
                 accountId: 'acct',
                 hostId: 'old-host',
-                botId: 'scout',
+                botId: by.botId,
                 rootChatId: by.chatId,
                 source: 'slack',
                 externalId: 'T1:C1:1.1:U1'
@@ -86,6 +87,7 @@ describe('the items of a bot that moves', () => {
       [
         { kind: 'pr', ref: 'acme/app#1' },
         { kind: 'file', ref: `${HOME}/notes/plan.md` },
+        { kind: 'file', ref: 'notes/plan.md' },
         { kind: 'file', ref: '/old/elsewhere.md' }
       ],
       scout('old-chat'),
@@ -113,16 +115,16 @@ describe('the items of a bot that moves', () => {
     }
     const before = Number(rows('SELECT MAX(id) AS id FROM item_events')[0].id)
     expect(store.takesMovedItems(sent(old.store))).toBe(true)
-    const by = store.writeMovedItems('move-1', sent(old.store), IDS)
-    expect(by).toEqual({ numbers: 4, events: before, newest: 7 })
+    const by = store.writeMovedItems(MOVE, sent(old.store), IDS)
+    expect(by).toEqual({ events: before, newest: 6 })
 
-    for (const uid of [old.asks, old.waits]) {
+    for (const [n, uid] of [old.asks, old.waits].entries()) {
       const [there, here] = [old.store.get(uid)!, store.get(uid)!]
       const up = (id: number | null) => (id === null ? null : id + before)
       expect(here).toEqual({
         ...there,
         chatId: 'new-chat',
-        number: there.number + 4,
+        number: 5 + n,
         questionEvent: up(there.questionEvent),
         waitEvent: up(there.waitEvent),
         lastEventId: up(there.lastEventId),
@@ -164,7 +166,7 @@ describe('the items of a bot that moves', () => {
     store.ownerComment(old.asks, 'No', OWNER, [], 3000, undefined, open.desiredEvent)
     expect(store.get(old.asks)).toMatchObject({ questionEvent: null })
     const next = add(store, scout('new-chat'), 'Next')
-    expect(store.get(next)!.number).toBe(8)
+    expect(store.get(next)!.number).toBe(7)
   })
 
   it('are written once for one move, and not at all if one of them fails', () => {
@@ -178,23 +180,23 @@ describe('the items of a bot that moves', () => {
     const before = all()
     const broken = sent(old.store)
     broken.rows.item_events.at(-1)!.kind = null
-    expect(() => store.writeMovedItems('move-1', broken, IDS)).toThrow()
+    expect(() => store.writeMovedItems(MOVE, broken, IDS)).toThrow()
     expect(all()).toEqual(before)
 
-    const first = store.writeMovedItems('move-1', sent(old.store), IDS)
+    const first = store.writeMovedItems(MOVE, sent(old.store), IDS)
     store.comment(old.asks, 'Since then', scout('new-chat'), [], 3000)
     const since = all()
-    expect(store.writeMovedItems('move-1', sent(old.store), IDS)).toEqual(first)
+    expect(store.writeMovedItems(MOVE, sent(old.store), IDS)).toEqual(first)
     expect(all()).toEqual(since)
   })
 
   it('replace what it left here when it comes back', () => {
     const old = filled()
     const there = computer()
-    there.store.writeMovedItems('move-1', sent(old.store), IDS)
+    there.store.writeMovedItems(MOVE, sent(old.store), IDS)
     there.store.comment(old.waits, 'From there', scout('new-chat'), [], 3000)
     const back = { 'new-chat': 'old-chat', 'new-host': 'old-host' }
-    old.store.writeMovedItems('move-2', sent(there.store), back)
+    old.store.writeMovedItems({ moveId: 'move-2', botId: 'scout' }, sent(there.store), back)
     expect(old.rows("SELECT uid FROM items WHERE owner_bot_id = 'scout'")).toHaveLength(2)
     const events = old.store.events(old.waits, 0, 50)
     expect(events.at(-1)!.data.text).toBe('From there')
@@ -203,10 +205,49 @@ describe('the items of a bot that moves', () => {
     expect(old.store.prWatchByPr('acme/app#1')).toHaveLength(1)
   })
 
+  it('keep their numbers where they were before, and lead to no other item', () => {
+    const { store } = computer()
+    const [first, , third] = [
+      add(store, scout('old-chat'), 'First'),
+      add(store, robin, 'Another'),
+      add(store, scout('old-chat'), 'Third')
+    ]
+    const words = 'See [third](item:3), [another](item:2), item 3, old-chat'
+    store.comment(first, words, scout('old-chat'), [], 2000)
+    store.comment(first, 'old-chat', scout('old-chat'), [], 2000)
+    store.link(
+      first,
+      ['old-chat', 'new-chat'].map((ref) => ({ kind: 'file' as const, ref })),
+      scout('old-chat')
+    )
+    const there = computer()
+    add(there.store, robin, 'Here')
+    there.store.writeMovedItems(MOVE, sent(store), IDS)
+    const said = (of: BotItemsStore) =>
+      of.events(first, 0, 50).flatMap(({ kind, data }) => (kind === 'commented' ? [data.text] : []))
+    expect([first, third].map((uid) => there.store.get(uid)!.number)).toEqual([2, 3])
+    expect(said(there.store)).toEqual([
+      'See [third](item:3), another, item 3, old-chat',
+      'old-chat'
+    ])
+    expect(
+      there.store
+        .links(first)
+        .map(({ ref }) => ref)
+        .sort()
+    ).toEqual(['new-chat', 'old-chat'])
+    // One that was given to another bot there stays there, and leaves here too.
+    there.store.reassign(third, { kind: 'bot', botId: 'robin', name: 'Robin' }, OWNER)
+    const back = { moveId: 'move-2', botId: 'scout' }
+    store.writeMovedItems(back, sent(there.store), {})
+    expect(store.get(first)!.number).toBe(1)
+    expect(store.get(third)).toBeNull()
+  })
+
   it('ask nothing again that was asked and answered where it was', () => {
     const old = filled()
     const { store, path } = computer()
-    store.writeMovedItems('move-1', sent(old.store), IDS)
+    store.writeMovedItems(MOVE, sent(old.store), IDS)
     const planned = () =>
       store.slackIntentsForItem(old.asks).map(({ cycle, state }) => [cycle, state])
     const before = planned()
@@ -218,21 +259,26 @@ describe('the items of a bot that moves', () => {
     expect(planned()).toEqual(before)
   })
 
-  it('leave a question of another bot its card, which an older Orca wrote here without one', () => {
-    const old = filled()
-    const { store, path } = computer()
-    const asks = add(store, scout('here'), 'Asked here')
-    store.set(asks, { status: 'needs_you', ask: ASK }, scout('here'), 2000)
-    const db = new SyncDatabase(path)
-    try {
-      db.exec(`DELETE FROM item_slack_intents WHERE item_uid != '';
-        UPDATE item_slack_intents SET desired_event = 1`)
-    } finally {
-      db.close()
+  it.each(['the one that moves', 'one that is here'])(
+    'get a card for a question an older Orca wrote without one: %s',
+    (whose) => {
+      const [old, here] = [computer(), computer()]
+      const moves = whose === 'the one that moves'
+      const by = moves ? scout('old-chat') : ({ ...scout('here'), botId: 'mira' } as const)
+      const { store, path } = moves ? old : here
+      const asks = add(store, by, 'Asked')
+      store.set(asks, { status: 'needs_you', ask: ASK }, by, 2000)
+      const db = new SyncDatabase(path)
+      try {
+        db.exec(`DELETE FROM item_slack_intents WHERE item_uid != '';
+          UPDATE item_slack_intents SET desired_event = 1`)
+      } finally {
+        db.close()
+      }
+      here.store.writeMovedItems(MOVE, sent(old.store), IDS)
+      expect(here.store.slackIntentsForItem(asks)).toMatchObject([{ state: 'open' }])
     }
-    store.writeMovedItems('move-1', sent(old.store), IDS)
-    expect(store.slackIntentsForItem(asks)).toMatchObject([{ state: 'open' }])
-  })
+  )
 
   it('are refused before the move when a newer Orca wrote them', () => {
     const { store } = filled()

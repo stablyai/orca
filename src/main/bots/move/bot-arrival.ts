@@ -229,22 +229,23 @@ export function botArrivals(
         if (made && home?.copy) {
           const moved = Object.fromEntries(chats.map((c) => [c.sessionId, c.targetSessionId]))
           const records = join(copyIn(path, home.copy), 'records')
-          await deps().writeMovedRecords?.(moveId, records, moved)
+          await deps().writeMovedRecords?.(move, records, moved)
         }
         // Outside the bots queue: a chat's own start may ask for bots. No bot: it was deleted here.
         left = bot ? await installChats(deps(), path, chats, bot.folderWorkspaceId) : []
       }
-      if (!left.length) {
-        // An installed chat has its own receipt, so a stop before the record is saved loses nothing.
-        await deps().filesystem.removeTree(path)
-      }
+      // The bot before its files go: a later try then needs only the chats that are left.
       await queue(async (store) => {
         const bot = made && { ...made, name: nameHere(store, made.name) }
-        await save(store, { move, state, ...(left.length ? { path, chats: left } : {}) }, bot)
+        await save(store, { move, state, path, ...(left.length ? { chats: left } : {}) }, bot)
         if (bot) {
           deps().notifyBotsWritten(true)
         }
       })
+      if (!left.length) {
+        await deps().filesystem.removeTree(path)
+        await queue((store) => save(store, { move, state }))
+      }
     } catch (error) {
       console.warn('[bots] could not finish a move here; the next start tries again', error)
     }

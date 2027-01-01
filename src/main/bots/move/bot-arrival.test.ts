@@ -464,6 +464,40 @@ describe('a bot that moves here', () => {
     }
   )
 
+  it('is there although Orca stopped once its files were gone, and its records are written once', async () => {
+    const first = start()
+    const written: string[] = []
+    const writeMovedRecords = async (_move: typeof move, path: string) => {
+      written.push(readFileSync(path, 'utf8'))
+    }
+    Object.assign(first.deps, { writeMovedRecords })
+    await first.arrivals.arrive(move, input)
+    await first.arrivals.keepHome(move, 1, async (folder, records) => {
+      mkdirSync(folder)
+      writeFileSync(join(folder, 'SOUL.md'), 'I am Scout')
+      writeFileSync(records, 'its items')
+    })
+    first.deps.filesystem.removeTree = async (path) => {
+      await localBotHomeFilesystem.removeTree(path)
+      if (basename(path) === move.moveId) {
+        throw new Error('stopped')
+      }
+    }
+    await first.arrivals.open(move)
+    await first.stop()
+
+    const second = start()
+    Object.assign(second.deps, { writeMovedRecords })
+    await second.arrivals.resume()
+    expect([second.live(), homes(), written]).toEqual([
+      [[BOT_ID, 'Scout']],
+      ['scout'],
+      ['its items']
+    ])
+    const { path } = second.store.parts.bots.getBotOfferRow('botArrival', move.moveId)!
+    expect(path).toBeUndefined()
+  })
+
   it('has its workspace on disk before a chat names it', async () => {
     const first = start()
     await arrive(first)

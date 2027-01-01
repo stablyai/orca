@@ -58,6 +58,7 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type { BotMoveIdentity } from '../../../shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
@@ -80,7 +81,7 @@ export type BotControllerDependencies = {
   forgetLogins?: (botId: string) => Promise<void>
   /** Writes what a bot that moves here has in Orca's own files. Safe to repeat. */
   writeMovedRecords?: (
-    moveId: string,
+    move: BotMoveIdentity,
     path: string,
     moved: Readonly<Record<string, string>>
   ) => Promise<void>
