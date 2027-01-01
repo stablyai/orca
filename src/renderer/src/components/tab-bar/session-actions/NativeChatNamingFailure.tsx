@@ -39,7 +39,7 @@ export function NativeChatNamingErrorBlock({
       <p className="pl-4.5 text-muted-foreground">
         {t(
           'tabHoverCard.namingFailure.description',
-          'The chat-name agent stopped with an error, so the chat keeps its first message as its name.'
+          'The chat-name agent stopped with an error, so the chat keeps its current name.'
         )}
       </p>
       <div className="flex flex-wrap items-center gap-1.5 pt-1 pl-4.5">

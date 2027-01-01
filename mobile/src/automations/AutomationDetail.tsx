@@ -163,7 +163,7 @@ type DetailMenuActions = {
 /** The detail's bar: the automation's name over its next run, and ⋯. */
 export function automationDetailBar(
   row: MobileAutomationRow,
-  onBack: () => void,
+  onBack: (() => void) | null,
   actions: DetailMenuActions,
   t: Translate,
   intlLocale: string

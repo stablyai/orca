@@ -169,6 +169,7 @@
       "notificationSettingsFailed": "Bildirim ayarları güncellenemedi. Tekrar deneyin.",
       "progress": "Başlangıç adımlarındaki ilerleme",
       "saveChoiceFailed": "Seçiminiz kaydedilemedi. Tekrar deneyin.",
+      "saveChoiceUnconfirmed": "Orca, seçiminizin kaydedildiğini doğrulayamadı.",
       "stepProgress": "{{total}} adımın {{step}}. adımı"
     },
     "notifications": {
@@ -3421,8 +3422,8 @@
         "useTool": "{{tool}} kullanmak istiyor"
       },
       "moreWaiting": "{{count}} tane daha bekliyor",
-      "previousAsk": "Seni bekleyen önceki",
-      "nextAsk": "Seni bekleyen sonraki",
+      "previousAsk": "Sizi bekleyen önceki",
+      "nextAsk": "Sizi bekleyen sonraki",
       "askPosition": "{{at}} / {{count}}"
     },
     "bottomBar": {
@@ -3612,7 +3613,10 @@
       "markRead": "Okundu Olarak İşaretle",
       "markUnread": "Okunmadı Olarak İşaretle",
       "deleteFailed": "“{{name}}” silinemedi",
+      "archiveScriptFailed": "Arşivleme betiği tamamlanamadı.",
+      "archiveScriptUnconfirmed": "Arşivleme betiğinin tamamlandığı doğrulanamadı.",
       "muteNotifications": "Bildirimleri sessize al",
+      "muteUnconfirmed": "Orca, bildirim değişikliğinizin kaydedildiğini doğrulayamadı.",
       "unmuteNotifications": "Bildirimlerin sesini aç",
       "status": "Durum",
       "handOff": "Devret",
@@ -3621,6 +3625,7 @@
       "workspaceKept": "“{{name}}” korundu"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Kontroller: İptal edildi",
       "checksFailing": "Kontroller: Başarısız",
       "checksPassing": "Kontroller: Başarılı",
       "checksPending": "Kontroller: Beklemede",
@@ -4129,6 +4134,10 @@
       "reopenMr": "Merge request'i yeniden aç"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Tek commit",
+      "rebaseDetailNoBase": "Her commit’i yeniden uygular",
+      "subtitleNoBase": "Hedef: pull request’in hedef branch’i",
+      "subtitleMrNoBase": "Hedef: merge request’in hedef branch’i",
       "squashDetail": "{{base}} üzerinde tek commit",
       "mergeDetail": "Her commit’i korur",
       "rebaseDetail": "Her commit’i {{base}} üzerine yeniden uygular",
@@ -5355,6 +5364,7 @@
       "selectAll": "Tümünü seç"
     },
     "terminalInput": {
+      "notSentAsking": "Gönderilmedi, ajanın bir sorusu var",
       "notSentReconnecting": "Gönderilmedi, yeniden bağlanılıyor"
     }
   },
@@ -5590,6 +5600,9 @@
         "tidied_one": "{{count}} satır düzenlendi",
         "tidied_other": "{{count}} satır düzenlendi",
         "tidyUp": "Temizlik · Geri al işlemi, MEMORY.md dosyasında bu temizlikle yapılan tüm değişiklikleri geri alır",
+        "approved": "Onaylayan: {{name}}, isteyen: {{asker}}",
+        "theOwner": "sahibi",
+        "somebody": "birisi",
         "undo": "Geri al"
       },
       "githubStatus": {
@@ -6198,7 +6211,7 @@
       "versusBase": "{{base}} ile karşılaştır"
     },
     "diff": {
-      "truncatedPreview": "... mobil önizleme için diff kısaltıldı ...",
+      "truncatedPreview": "… mobil önizleme için diff kısaltıldı …",
       "noFinalNewline": "Dosya sonunda yeni satır yok"
     },
     "reviewErrors": {
@@ -7201,7 +7214,9 @@
       "letBotReactHelp": "Her sonuç yeni bir sohbet turu başlatır; böylece {{name}} sonuca göre işlem yapabilir.",
       "time": "Saat",
       "minute": "Dakika",
-      "runs": "Çalıştırmalar"
+      "runs": "Çalıştırmalar",
+      "changedSinceTyped": "Bunu yazdığınızdan beri kayıtlı metin değişti. Kaydederseniz onun yerini alır.",
+      "useStoredText": "Kayıtlı metni kullan"
     },
     "botEvents": {
       "label": "Olay",
@@ -7209,6 +7224,28 @@
       "editDraft": "“{{name}}” otomasyonunu şöyle değiştir: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",
       "nextRun": "Olaylarda çalışır"
+    },
+    "results": {
+      "ownerDm": "Size özel mesaj",
+      "linearIssueAsk": "Linear kaydı…",
+      "useTyped": "“{{place}}” kullan",
+      "connectChatApp": "Sonuçları bir kanala göndermek için {{name}} botunu bir sohbet uygulamasına bağlayın.",
+      "loading": "Kanallar yükleniyor…",
+      "searching": "Aranıyor…",
+      "typeChannel": "Bir kanal yazın veya bağlantı yapıştırın.",
+      "more": "Kanalların tümü gösterilmiyor. Diğerleri için bir ad yazın veya bağlantı yapıştırın.",
+      "noMatch": "Aramanızla eşleşen kanal yok.",
+      "noChannels": "{{name}} henüz bir kanalda veya grupta değil. Sohbet uygulamasında birine ekleyin, ardından bu listeyi yeniden açın.",
+      "issueHelp": "ENG-123 gibi bir anahtar yazın veya bağlantı yapıştırın.",
+      "channels": "Kanallar",
+      "joins": "{{name}} gönderirken katılır",
+      "gone": "{{name}} artık bu kanala gönderemiyor. Başka bir kanal seçin.",
+      "noLinear": "{{name}} artık Linear’a bağlı değil.",
+      "threadNeeds": "Bu yalnızca bir olay başlattığında ve her seferinde yeni bir sohbette çalışır.",
+      "threadNeedsCloud": "Orca Cloud bunu henüz desteklemiyor.",
+      "issueSearch": "Kayıt anahtarı veya bağlantı",
+      "search": "Arayın veya bağlantı yapıştırın",
+      "failed": "{{app}} kanalları yüklenemedi"
     }
   },
   "auto": {
@@ -7325,6 +7362,10 @@
               "expired": {
                 "label": "Oturumun süresi doldu",
                 "message": "Orca'nın çalıştığı bilgisayarda bir terminalde cursor-agent login komutunu çalıştırın, ardından kullanım bilgilerini yeniden yüklemeyi deneyin."
+              },
+              "permission": {
+                "label": "Henüz okunmadı",
+                "message": "Okumak için Mac’teki Orca’da Cursor kullanımını yenileyin. macOS, Cursor’ın Anahtar Zinciri girdisi için izin isteyebilir. Yalnızca bir kez sorulması için Her Zaman İzin Ver’i seçin."
               }
             },
             "copilot": {
@@ -9804,7 +9845,13 @@
       "composioKeyNeedsPermission": "Bu Composio anahtarında bir izin eksik. {{permission}} izni gerekir.",
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik.",
       "agentDisabledWithAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede kullanılabilir ajanlar: {{agents}}.",
-      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok."
+      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok.",
+      "deleteChatsUnavailable": "Orca şu anda bu botun sohbetlerini açamıyor, bu yüzden hiçbir şey silinmedi.",
+      "deleteWorkerRunning": "Klasöründe onun başlatmadığı bir worker hâlâ çalışıyor. Önce onu durdurun, sonra botu silin.",
+      "deleteSharedWorkspace": "Başka bir bot bu botun çalışma alanını kullanıyor, bu yüzden silinemez.",
+      "deleteTrashFailed": "Dosyaları Çöp Sepeti’ne taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteRecycleBinFailed": "Dosyaları Geri Dönüşüm Kutusu’na taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "automations": {
       "paused": "Duraklatıldı",
@@ -9922,6 +9969,7 @@
         "invitedYou": "{{owner}} sizi davet etti",
         "view": "Daveti gör",
         "sharedWithYou": "{{owner}} sizinle paylaştı",
+        "ownChats": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
         "pausesThere": "O bilgisayar kapalıyken duraklar.",
@@ -10268,6 +10316,19 @@
         "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın.",
         "noMatchDetail": "Yalnızca {{name}} ile ortak olduğunuz bir ekipteki kişiler eklenebilir. Diğer herkes size sormasını söyleyen özel bir not alır."
       }
+    },
+    "delete": {
+      "chats": "{{name}} ve tüm sohbetleri kalıcı olarak silinir.",
+      "chatsShared": "{{name}} ve herkesin onunla sohbetleri kalıcı olarak silinir.",
+      "trash": "Dosyaları Çöp Sepeti’ne taşınır.",
+      "recycleBin": "Dosyaları Geri Dönüşüm Kutusu’na taşınır.",
+      "noTrash": "Dosyaları o bilgisayarda kalır.",
+      "inUse": "İçinde bir proje veya çalışma alanı olduğu için klasörü kalır.",
+      "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
+      "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
+      "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
     }
   },
   "sidebar": {
