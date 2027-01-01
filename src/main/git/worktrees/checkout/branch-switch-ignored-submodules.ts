@@ -49,6 +49,9 @@ export async function firstDisplacedSubmoduleWithIgnoredFiles(
     ],
     { ...execution, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
   )
+  if (!stdout.includes(':160000 ')) {
+    return null
+  }
   const replaced: string[] = []
   const removed: string[] = []
   const addedFiles = new Set<string>()
@@ -71,9 +74,9 @@ export async function firstDisplacedSubmoduleWithIgnoredFiles(
     const key = path.toLowerCase()
     return addedFiles.has(key) || hasAncestorInSet(key, addedFiles)
   })
+  const hostPath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
   for (const path of [...replaced, ...displaced]) {
-    const checkout = resolveSubmoduleWorktreePath(worktreePath, path)
-    const gitLink = join(resolveWorktreeHostPath(checkout, options) ?? checkout, '.git')
+    const gitLink = join(resolveSubmoduleWorktreePath(hostPath, path), '.git')
     const populated = await lstat(gitLink).catch((error: unknown) => {
       if (isDefinitiveAbsence(error)) {
         return null
