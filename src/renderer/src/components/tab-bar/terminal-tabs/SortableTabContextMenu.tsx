@@ -1,3 +1,4 @@
+import { BotChatTabShareMenu } from '@/components/bots/chat-tree/BotChatShareMenu'
 import { PaneExpandMenuItem, type PaneExpansion } from '@/components/pane-header/PaneExpandAndClose'
 import { CopyX, Pencil, Pin, PinOff, RefreshCw, SquareTerminal, Timer, X } from 'lucide-react'
 import {
@@ -164,6 +165,13 @@ export function SortableTabContextMenu({
             ? t('auto.components.tab.bar.SortableTabContextMenu.417722e9c2', 'Unpin Tab')
             : t('auto.components.tab.bar.SortableTabContextMenu.60f958ec75', 'Pin Tab')}
         </ContextMenuItem>
+      ) : null}
+      {open && nativeChat ? (
+        <BotChatTabShareMenu
+          workspaceId={tab.worktreeId}
+          hostId={executionHostId}
+          sessionId={nativeChat.sessionId}
+        />
       ) : null}
       {onAllowAutoClose ? (
         <ContextMenuItem onSelect={onAllowAutoClose}>

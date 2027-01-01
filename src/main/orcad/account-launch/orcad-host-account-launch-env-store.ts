@@ -12,7 +12,7 @@ import { createWslHostClaudeProfileRefresh } from './orcad-wsl-host-claude-profi
 
 const FILE_NAME = 'host-account-launch-env.json'
 
-export function readOrcadHostAccountLaunchEnv(userDataPath: string): HostAccountLaunchEnv | null {
+function readOrcadHostAccountLaunchEnv(userDataPath: string): HostAccountLaunchEnv | null {
   let raw: string
   try {
     raw = readFileSync(join(userDataPath, FILE_NAME), 'utf8')
@@ -27,7 +27,7 @@ export function readOrcadHostAccountLaunchEnv(userDataPath: string): HostAccount
   }
 }
 
-export function writeOrcadHostAccountLaunchEnv(
+function writeOrcadHostAccountLaunchEnv(
   userDataPath: string,
   launchEnv: HostAccountLaunchEnv
 ): void {

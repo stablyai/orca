@@ -22,6 +22,14 @@ type DirtyStatusEntry = {
   untracked: boolean
 }
 
+/** The changed and new files an earlier `git status` found with the index that is staged into. */
+export type KnownDirtyFiles = {
+  entries: DirtyStatusEntry[]
+  unopenedFolders: string[]
+  /** Which of them the index's own attributes give to an LFS filter, if already asked. */
+  lfsPaths?: Promise<Set<string>>
+}
+
 async function streamDirtyStatusEntries(input: {
   target: CheckpointGitTarget
   longPaths: readonly string[]
@@ -108,6 +116,11 @@ async function streamDirtyStatusEntries(input: {
   return { entries, unopenedFolders }
 }
 
+const readPathKind = (file: string) =>
+  lstat(file)
+    .then((info) => (info.isDirectory() ? 'folder' : 'file'))
+    .catch(() => 'gone')
+
 function isVanishedFileError(error: unknown): boolean {
   const stderr =
     typeof error === 'object' && error !== null && 'stderr' in error ? String(error.stderr) : ''
@@ -135,6 +148,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
   lfsFilters: readonly string[]
   env: NodeJS.ProcessEnv
   terminationBarrier?: boolean
+  known?: KnownDirtyFiles
   /** Gets the files about to be hashed, relative to `topLevel`; throwing stages nothing. */
   beforeHashing?: (paths: readonly string[]) => Promise<void>
 }): Promise<string[]> {
@@ -235,15 +249,20 @@ export async function stageCheckpointFilesLfsSafe(input: {
       }
     }
   }
+  let next = input.known
   for (let attempt = 0; attempt < 2; attempt++) {
-    const { entries: dirty, unopenedFolders } = await streamDirtyStatusEntries({
-      target: input.target,
-      longPaths: input.longPaths,
-      privateLfs: input.privateLfs,
-      lfsFilters: input.lfsFilters,
-      env: input.env,
-      includeUntracked: !input.updateOnly
-    })
+    const known = next
+    next = undefined
+    const { entries: dirty, unopenedFolders } =
+      known ??
+      (await streamDirtyStatusEntries({
+        target: input.target,
+        longPaths: input.longPaths,
+        privateLfs: input.privateLfs,
+        lfsFilters: input.lfsFilters,
+        env: input.env,
+        includeUntracked: !input.updateOnly
+      }))
     if (dirty.length === 0) {
       return unopenedFolders
     }
@@ -281,22 +300,21 @@ export async function stageCheckpointFilesLfsSafe(input: {
     if (payloadEntries.length === 0) {
       return unopenedFolders
     }
-    const lfsPaths = await listLfsFilteredPaths(
-      topTarget,
-      payloadEntries.map((e) => e.relFromTop),
-      input.lfsFilters,
-      { cached: true, env: input.env }
-    )
+    const lfsPaths = await (known?.lfsPaths ??
+      listLfsFilteredPaths(
+        topTarget,
+        payloadEntries.map((e) => e.relFromTop),
+        input.lfsFilters,
+        { cached: true, env: input.env }
+      ))
     const indexRemovals: string[] = []
     const toStage: DirtyStatusEntry[] = []
+    let moved = false
     for (const entry of payloadEntries) {
       const resolved = resolveContainedHostTarget(input.topLevel, entry.relFromTop, wslDistro)
-      const isDir = resolved
-        ? await lstat(resolved.hostPath)
-            .then((info) => info.isDirectory())
-            .catch(() => false)
-        : false
-      if (isDir) {
+      const kind = resolved ? await readPathKind(resolved.hostPath) : 'gone'
+      moved ||= kind === 'gone' && !entry.deletedInWorktree
+      if (kind === 'folder') {
         if (entry.deletedInWorktree) {
           indexRemovals.push(entry.relFromTop)
         } else if (
@@ -309,12 +327,18 @@ export async function stageCheckpointFilesLfsSafe(input: {
         ) {
           // Preserve tracked submodule gitlink commit updates without recursing into ordinary directories.
           toStage.push(entry)
+        } else {
+          moved ||= !entry.relFromTop.endsWith('/')
         }
         continue
       }
       if (!lfsPaths.has(entry.relFromTop)) {
         toStage.push(entry)
       }
+    }
+    // A listed file is gone or a folder now: only a new look finds where its content went.
+    if (known && moved) {
+      continue
     }
     if (indexRemovals.length > 0) {
       await runCheckpointGit(

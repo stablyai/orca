@@ -16,7 +16,7 @@ import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-s
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type * as Wire from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
-import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { agentHostName } from '#shared/agent-launch/catalog/agent-host-name'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentSessionFailureWordsContext } from '#shared/agent-session/failures/agent-session-failure-words'
 import { journalOpenRefusal } from '../../agent-session-journal/replay/journal-open-failure'
@@ -196,8 +196,11 @@ export function structuredAgentSessionFailureWordsContext(
 ): AgentSessionFailureWordsContext {
   const command = journal && structuredAgentSessionAwaitedCommand(journal)
   return {
-    ...(record && isTuiAgent(record.provider)
-      ? { agentName: TUI_AGENT_DISPLAY_NAMES[record.provider] }
+    ...(record
+      ? {
+          agentName: agentHostName(record.provider),
+          ...(isTuiAgent(record.provider) ? {} : { customAgent: true })
+        }
       : {}),
     ...(command ? { command } : {})
   }

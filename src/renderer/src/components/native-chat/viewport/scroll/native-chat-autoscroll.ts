@@ -17,7 +17,7 @@ export function hasMeasurableViewport(element: HTMLElement | null): element is H
 }
 
 /** Hide the jump affordance while the latest output is still nearby. */
-export const NATIVE_CHAT_BOTTOM_THRESHOLD_PX = 48
+const NATIVE_CHAT_BOTTOM_THRESHOLD_PX = 48
 
 export function distanceFromBottom(geometry: ScrollGeometry): number {
   return Math.max(0, geometry.scrollHeight - geometry.clientHeight - geometry.scrollTop)

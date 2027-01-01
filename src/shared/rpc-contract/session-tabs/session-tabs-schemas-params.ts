@@ -80,8 +80,8 @@ export const CloseTab = lazyZodSchema(() =>
     pinConfirmed: z.literal(true).optional(),
     // Closes the tab in the list a viewer watches (another person's); absent, the caller's own.
     person: SessionTabListPerson.optional(),
-    // The terminal handle the client saw; a pane now running another terminal refuses. Gate on
-    // SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY because old hosts strip it.
+    // Ordinary closes require SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY on the host.
+    // Relays and Continue in Chat use SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY.
     terminal: z.string().min(1).max(256).optional()
   })
 )
