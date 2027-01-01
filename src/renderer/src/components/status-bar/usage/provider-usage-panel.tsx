@@ -116,7 +116,7 @@ function ProviderRateLimitWindowSection({
   )
 }
 
-function UsageUpdatedAge({ updatedAt }: { updatedAt: number }): React.JSX.Element {
+export function UsageUpdatedAge({ updatedAt }: { updatedAt: number }): React.JSX.Element {
   const t = useTranslate()
   const time = useNowSnapshot(60_000, () => formatTimeAgo(updatedAt, t))
   return <>{t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', { time })}</>

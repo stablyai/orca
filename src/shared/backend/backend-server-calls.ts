@@ -9,7 +9,15 @@ export type ServerRequest = { selector: string } & (
       timeoutMs?: number
       revision?: number
       incarnation?: string
-      options: { background?: boolean; wake?: boolean; wakeBudget?: false; personAsked?: boolean }
+      /** Main checked that a window's own document asked. */
+      fromWindow?: boolean
+      options: {
+        background?: boolean
+        wake?: boolean
+        wakeBudget?: false
+        personAsked?: boolean
+        expectedEnvironmentRuntimeId?: string
+      }
     }
   | { op: 'download'; id: string; params: unknown; revision?: number; timeoutMs?: number }
 )

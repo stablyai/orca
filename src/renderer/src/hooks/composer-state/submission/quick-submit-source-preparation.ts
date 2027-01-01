@@ -1,9 +1,9 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 import { isExplicitWorkspaceNameInput, resolveSmartGitHubCreateNames } from '../composer-decisions'
 
@@ -28,7 +28,7 @@ export function useQuickSubmitSourcePreparation(
   const prepareQuickSubmitSource = useCallback(
     (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
-      requestedAgent: TuiAgent | null,
+      requestedAgent: string | null,
       workspaceNameSeed: string
     ) => {
       const submitLinkedWorkItem =
@@ -37,7 +37,8 @@ export function useQuickSubmitSourcePreparation(
           : smartGitHubResolution.linkedWorkItem
 
       const agent =
-        requestedAgent && isTuiAgentEnabled(requestedAgent, disabledTuiAgents)
+        requestedAgent &&
+        (!isTuiAgent(requestedAgent) || isTuiAgentEnabled(requestedAgent, disabledTuiAgents))
           ? requestedAgent
           : null
 
