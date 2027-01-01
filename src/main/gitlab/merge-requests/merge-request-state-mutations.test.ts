@@ -9,25 +9,50 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
 
 const REVIEWED = 'a'.repeat(40)
 const PUSHED_LATER = 'b'.repeat(40)
-const server: { head: string; merged: string | null } = { head: REVIEWED, merged: null }
+const server: {
+  head: string
+  merged: string | null
+  squash: boolean
+  squashRequired: boolean
+  landed: 'every commit' | 'one squashed commit' | null
+} = { head: REVIEWED, merged: null, squash: false, squashRequired: false, landed: null }
 
 beforeEach(() => {
   _resetKnownHostsCache()
-  server.merged = null
+  Object.assign(server, {
+    head: REVIEWED,
+    merged: null,
+    squash: false,
+    squashRequired: false,
+    landed: null
+  })
   vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
     if (args[0] === 'mr' && args[1] === 'merge') {
       server.merged = server.head
+      server.landed =
+        server.squash || server.squashRequired ? 'one squashed commit' : 'every commit'
+    }
+    if (args.includes('PUT')) {
+      server.squash = args.includes('squash=true')
     }
     if (args[0] === 'auth') {
       return { stdout: 'gitlab.com:\n', stderr: '' }
     }
-    const reply = args.at(-1) === 'projects/team%2Fapp/merge_requests/7' ? { sha: server.head } : {}
+    const reply =
+      args.at(-1) === 'projects/team%2Fapp/merge_requests/7'
+        ? {
+            sha: server.head,
+            squash: server.squash,
+            squash_on_merge: server.squash || server.squashRequired
+          }
+        : {}
     return { stdout: JSON.stringify(reply), stderr: '' }
   })
 })
 
-const rebaseAndMerge = () =>
-  mergeMR('/repo', 7, 'rebase', undefined, null, { host: 'gitlab.com', path: 'team/app' }, REVIEWED)
+const mergeWith = (method: 'merge' | 'rebase' | undefined) =>
+  mergeMR('/repo', 7, method, undefined, null, { host: 'gitlab.com', path: 'team/app' }, REVIEWED)
+const rebaseAndMerge = () => mergeWith('rebase')
 
 it('does not rebase and merge commits pushed after the review', async () => {
   server.head = PUSHED_LATER
@@ -41,4 +66,24 @@ it('does not rebase and merge commits pushed after the review', async () => {
   server.head = REVIEWED
   expect(await rebaseAndMerge()).toEqual({ ok: true })
   expect(server.merged).toBe(REVIEWED)
+})
+
+it('keeps every commit when the user chose merge or rebase and the merge request has squash on', async () => {
+  for (const method of ['merge', 'rebase'] as const) {
+    server.squash = true
+    expect(await mergeWith(method)).toEqual({ ok: true })
+    expect(server.landed).toBe('every commit')
+  }
+
+  server.squash = true
+  expect(await mergeWith(undefined)).toEqual({ ok: true })
+  expect(server.landed).toBe('one squashed commit')
+})
+
+it('merges nothing and leaves squash on where GitLab requires squashing', async () => {
+  Object.assign(server, { squash: true, squashRequired: true })
+  expect(await mergeWith('merge')).toMatchObject({ ok: false, errorCode: 'gitlab.squashRequired' })
+  expect(server.merged).toBeNull()
+  // GitLab refuses every later plain merge while squash is off.
+  expect(server.squash).toBe(true)
 })

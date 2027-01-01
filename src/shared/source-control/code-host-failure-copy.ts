@@ -50,6 +50,12 @@ export const CODE_HOST_FAILURE_COPY = {
   'gitlab.discussionIdRequired': 'Discussion id is required',
   'gitlab.readyTitleConflict': 'Cannot update the title while marking a merge request ready',
   'gitlab.mergeRequestTitleUnreadable': 'Could not read the current merge request title',
+  'gitlab.squashRequired':
+    'Nothing was merged, because this merge request must be squashed. Choose "Squash and merge" instead.',
+  'gitlab.squashRequiredOptionLeftOff':
+    'Nothing was merged, because this merge request must be squashed. Its "Squash commits" option may now be off. Choose "Squash and merge" instead.',
+  'gitlab.squashOffFailed':
+    "Nothing was merged, because Orca couldn't turn off squashing for this merge request: {{detail}}",
   'gitlab.rateLimited': 'GitLab rate limit hit. Try again in a few minutes.',
   'gitlab.issuePermissionDenied':
     "You don't have permission to edit this issue. Check your GitLab token scopes.",

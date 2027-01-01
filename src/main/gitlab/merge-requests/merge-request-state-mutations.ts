@@ -111,11 +111,62 @@ const MR_MERGE_TOO_LATE_ERROR =
 const MR_MERGE_UNANSWERED_ERROR =
   "GitLab didn't answer in time. The merge may still have gone through, so check before you try again."
 
-/** `expectedHeadSha`: the head the caller reviewed. GitLab refuses a merge or squash past it; a rebase checks it just before. */
+type MRMergeState = {
+  sha?: string | null
+  state?: string
+  squash?: boolean
+  /** Counts the project's and the target branch's rules too. Older GitLab omits it. */
+  squash_on_merge?: boolean
+}
+
+const willSquash = (mr: MRMergeState): boolean => mr.squash_on_merge ?? mr.squash ?? false
+
+/** Turns off the merge request's own squash option if it is on. Returns why the merge must not start, or null. */
+async function refuseUnlessCommitsAreKept(
+  callMR: (...args: string[]) => Promise<MRMergeState>,
+  expectedHeadSha: string | null | undefined
+): Promise<GitLabMergeMRResult | null> {
+  const headMoved = (mr: MRMergeState): boolean => !!expectedHeadSha && mr.sha !== expectedHeadSha
+  const current = await callMR().catch((err: unknown) => {
+    throw new Error(`${MR_HEAD_UNCHECKED_MERGE_ERROR} (${errorMessage(err)})`)
+  })
+  // glab itself says "already merged".
+  if (current.state === 'merged') {
+    return null
+  }
+  if (headMoved(current)) {
+    return { ok: false, error: MR_HEAD_MOVED_MERGE_ERROR }
+  }
+  if (!willSquash(current)) {
+    return null
+  }
+  if (current.squash === false) {
+    return codeHostFailure('gitlab.squashRequired')
+  }
+  let updated: MRMergeState
+  try {
+    updated = await callMR('-X', 'PUT', '-f', 'squash=false')
+  } catch (err) {
+    return codeHostFailure('gitlab.squashOffFailed', errorMessage(err))
+  }
+  if (willSquash(updated)) {
+    // Where squashing is required, GitLab stores the change anyway and then refuses every plain merge.
+    return callMR('-X', 'PUT', '-f', 'squash=true').then(
+      () => codeHostFailure('gitlab.squashRequired'),
+      () => codeHostFailure('gitlab.squashRequiredOptionLeftOff')
+    )
+  }
+  return headMoved(updated) ? { ok: false, error: MR_HEAD_MOVED_MERGE_ERROR } : null
+}
+
+/**
+ * `method`: undefined keeps the merge request's own squash option.
+ * `expectedHeadSha`: the head the caller reviewed. GitLab refuses a merge or squash past it; a rebase checks it just before.
+ */
 export async function mergeMR(
   repoPath: string,
   iid: number,
-  method: 'merge' | 'squash' | 'rebase' = 'merge',
+  method: 'merge' | 'squash' | 'rebase' | undefined,
   preference?: IssueSourcePreference,
   connectionId?: string | null,
   projectRef?: ProjectRef | null,
@@ -135,25 +186,21 @@ export async function mergeMR(
           method === 'squash' ? ['--squash'] : method === 'rebase' ? ['--rebase'] : []
         // --rebase replaces the head before merging, so --sha would refuse it.
         const headFlag = expectedHeadSha && method !== 'rebase' ? ['--sha', expectedHeadSha] : []
-        if (expectedHeadSha && method === 'rebase') {
-          const mayMerge = await glabExecFileAsync(
-            [
-              'api',
-              ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
-              `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
-            ],
-            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
-          )
-            .then(({ stdout }) => {
-              const { sha, state }: { sha?: string | null; state?: string } = JSON.parse(stdout)
-              // glab itself says "already merged".
-              return state === 'merged' || sha === expectedHeadSha
-            })
-            .catch((err: unknown) => {
-              throw new Error(`${MR_HEAD_UNCHECKED_MERGE_ERROR} (${errorMessage(err)})`)
-            })
-          if (!mayMerge) {
-            return { ok: false, error: MR_HEAD_MOVED_MERGE_ERROR }
+        if (method === 'merge' || method === 'rebase') {
+          const refusal = await refuseUnlessCommitsAreKept(async (...args) => {
+            const { stdout } = await glabExecFileAsync(
+              [
+                'api',
+                ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
+                ...args,
+                `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
+              ],
+              glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
+            )
+            return JSON.parse(stdout)
+          }, expectedHeadSha)
+          if (refusal) {
+            return refusal
           }
         }
         if (Date.now() - startedAt > GITLAB_MERGE_LATEST_START_MS) {
