@@ -89,7 +89,7 @@ describe('isQoderComposerReady', () => {
 it.each([
   [
     'dialog',
-    '你信任此文件夹中的文件吗？\n 1. 是，信任此文件夹\n 2. 不信任并退出',
+    '你信任此文件夹中的文件吗？\n 1. 信任文件夹\n 2. 不信任并退出',
     'agent-trust-workspace'
   ],
   ['reply quoting its question', '请确认你信任此文件夹后继续', undefined]
