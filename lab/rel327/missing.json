@@ -1,106 +1,61 @@
 {
- "atOnce": 10,
- "rule": "rule-node-repair.txt on main",
+ "atOnce": 5,
+ "rule": "rule-merged-on-main.txt",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
    "part": "K",
-   "cases": "15 16 17 18",
-   "build": 53136835389,
-   "version": "1.4.329-hourly.202701010900",
-   "n": "-gone"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "19 20 31",
-   "build": 53136835389,
-   "version": "1.4.329-hourly.202701010900",
-   "n": "-gone2"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "21 22 23 24",
-   "build": 53136835389,
-   "version": "1.4.329-hourly.202701010900",
-   "n": "-kept"
-  },
-  {
-   "arch": "arm64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "15 16 17 18",
-   "build": 53136835389,
-   "version": "1.4.329-hourly.202701010900",
-   "n": "-gone"
-  },
-  {
-   "arch": "arm64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "19 20 31",
-   "build": 53136835389,
-   "version": "1.4.329-hourly.202701010900",
-   "n": "-gone2"
-  },
-  {
-   "arch": "arm64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "21 22 23 24",
-   "build": 53136835389,
-   "version": "1.4.329-hourly.202701010900",
-   "n": "-kept"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "25 26 27 28",
-   "build": 53136835389,
-   "version": "1.4.329-hourly.202701010900",
-   "n": "-more"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "29",
-   "build": 53136835389,
-   "version": "1.4.329-hourly.202701010900",
-   "n": "-fix"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "29",
+   "cases": "1 2 6",
+   "host": "",
    "build": 53136901296,
    "version": "1.4.329-hourly.202701011000",
-   "n": "-base"
+   "n": "-one"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "3",
+   "cases": "",
+   "host": "",
+   "build": 53136901296,
+   "version": "1.4.329-hourly.202701011000",
+   "n": "-whole"
   },
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
    "part": "K",
-   "cases": "29",
-   "build": 53136835389,
-   "version": "1.4.329-hourly.202701010900",
-   "n": "-fix2"
+   "cases": "11",
+   "host": "",
+   "build": 53136901296,
+   "version": "1.4.329-hourly.202701011000",
+   "n": "-full"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "32",
+   "host": "",
+   "build": 53136901296,
+   "version": "1.4.329-hourly.202701011000",
+   "n": "-killed"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "32 1",
+   "host": "ubuntu26",
+   "build": 53136901296,
+   "version": "1.4.329-hourly.202701011000",
+   "n": "-u2604"
   }
  ]
 }

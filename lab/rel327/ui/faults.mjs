@@ -1,6 +1,6 @@
 /* oxlint-disable eslint/curly, no-await-in-loop, eslint/max-lines, unicorn/prefer-array-find -- throwaway lab driver, never merged */
 import { spawn, spawnSync } from 'node:child_process'
-import { app, bunMode, hx, hostState, policy, sleep, must, log, step, OUT } from './lib.mjs'
+import { app, start, bunMode, hx, hostState, policy, sleep, must, log, step, OUT } from './lib.mjs'
 import fs from 'node:fs'
 import * as ui from './ui.mjs'
 import { rowsOf } from './inside.mjs'
@@ -1006,6 +1006,47 @@ async function nodeCases() {
     must(n.menu.some((x) => /Details/.test(x)), `no Details: ${n.menu}`)
   })
   await gone('marker of the user, not readable', "chmod 000 'SLOT/.runtime-node'", true)
+  // rule-merged-on-main.txt
+  await one('the app is killed during the upload of the repair', async (n) => {
+    n.host = r.root(`. /etc/os-release; echo "$PRETTY_NAME"; mkdir --version | head -1`)
+    const { daemonPid } = r.facts()
+    await fresh(n)
+    const s = `${HOSTS}/orcad-${r.active()}`, file = `${s}/orcad-server.js`, pid = r.facts().serverPid
+    const locks = () => r.root(`find '${HOSTS}' -maxdepth 3 \\( -name '.install-lock*' -o -name '.store-lock*' \\) | sort; pgrep -f '[o]rca-install-lock-holder' || true`, { ok: false })
+    const stage = () => +r.root(`du -sbc '${s}'/.stage-* 2>/dev/null | tail -1 | cut -f1`, { ok: false }) || 0
+    await sleep(15000)
+    n.locks = [locks()]
+    const bridge = spawnSync('bash', ['-c', "ip -o -4 addr show | awk '/172\\.30\\.0\\.1\\//{print $2}'"], { encoding: 'utf8' }).stdout.trim()
+    const slow = (...x) => spawnSync('sudo', ['tc', 'qdisc', ...x], { encoding: 'utf8' })
+    n.slow = slow('add', 'dev', bridge, 'root', 'tbf', 'rate', '8mbit', 'burst', '64kb', 'latency', '400ms')
+    must(n.slow.status === 0, `VOID: the link was not slowed: ${n.slow.stderr}`)
+    try {
+      r.root(`rm '${file}'; kill -9 ${pid}`)
+      for (const t = Date.now(); stage() < 2000000; await sleep(200)) must(Date.now() - t < 180000, 'VOID: no upload was seen')
+      process.kill(-app.child.pid, 'SIGKILL')
+      await sleep(3000)
+      n.atKill = { stage: stage(), locks: locks(), installs: installs(), file: r.root(`test -e '${file}' && echo there || echo gone`) }
+      n.appLeft = spawnSync('pgrep', ['-af', 'remote-debugging-port=0'], { encoding: 'utf8' }).stdout.trim()
+    } finally {
+      slow('del', 'dev', bridge, 'root')
+    }
+    must(n.atKill.file === 'gone' && n.atKill.stage > 0 && n.atKill.installs === 1 && !n.appLeft, `VOID: ${JSON.stringify(n.atKill)} ${n.appLeft.slice(0, 200)}`)
+    void app.browser.close().catch(() => {})
+    await start()
+    const t = Date.now()
+    await settle(n, [pid], 300000, any)
+    n.backMs = Date.now() - t
+    n.reinstalls = installs()
+    n.log = appLog().split('\n').filter((l) => /\[orcad\]|\[ssh\]/.test(l)).slice(0, 12).map((l) => l.slice(0, 300))
+    await sleep(60000)
+    n.locks.push(locks())
+    n.stageLeft = stage()
+    must(!n.appRestarted && n.backMs < 660000, 'the host did not recover')
+    must(n.reinstalls === 1, `${n.reinstalls} reinstalls after opening again`)
+    must(n.locks[0] === n.locks[1], `locks: before ${n.locks[0]}, after ${n.locks[1]}`)
+    await ended(n, ['node'], 'killed-in-upload')
+    must(n.daemonPid === daemonPid, 'another daemon')
+  })
 }
 async function startTimes(times = +(process.env.TIMES ?? 20)) {
   await step('start times', async (n) => {

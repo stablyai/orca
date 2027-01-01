@@ -21,7 +21,7 @@ jobs:
     name: ${{ matrix.job.arch }} ${{ matrix.job.mode }} ${{ matrix.job.from }} ${{ matrix.job.part }}
     runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 240
-    env: { GH_TOKEN: '${{ github.token }}', ARCH: '${{ matrix.job.arch }}', MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', PART: '${{ matrix.job.part }}', CASES: '${{ matrix.job.cases }}', RELEASE: '1', VERSION: '${{ matrix.job.version }}', BUILD: '${{ matrix.job.build }}', BASE: '${{ matrix.job.base }}', BASEVERSION: '${{ matrix.job.baseVersion }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    env: { GH_TOKEN: '${{ github.token }}', ARCH: '${{ matrix.job.arch }}', MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', PART: '${{ matrix.job.part }}', CASES: '${{ matrix.job.cases }}', HOSTOS: '${{ matrix.job.host }}', RELEASE: '1', VERSION: '${{ matrix.job.version }}', BUILD: '${{ matrix.job.build }}', BASE: '${{ matrix.job.base }}', BASEVERSION: '${{ matrix.job.baseVersion }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab/rel327, persist-credentials: false }
@@ -43,7 +43,7 @@ jobs:
           # The live switch-board is out of reach, so the test's own copy stays in force. The release's files stay reachable.
           echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           mkdir -p ~/lab/run; chmod 700 ~/lab/run; ssh-keygen -q -t ed25519 -N '' -f ~/lab/key
-          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/rel327/ui
+          docker network create --subnet 172.30.0.0/24 lab; if [ "$HOSTOS" = ubuntu26 ]; then sed -i 's/^FROM debian:12/FROM ubuntu:26.04/; s/ chromium / /' lab/rel327/ui/Dockerfile; grep -q '^FROM ubuntu:26.04' lab/rel327/ui/Dockerfile; fi; docker build -q -t uihost lab/rel327/ui
           if [ "$MODE" = bun-hosts ]; then for h in hmusl hglibc hrocky; do docker build -q -t $h -f lab/rel327/hosts/$h.Dockerfile lab/rel327/hosts; done; fi
           cd lab/rel327/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
           if [ "$MODE" = bun-files ]; then node makefiles.mjs ~/rel ~/rel/other.zst; ls -l ~/rel; cat ~/rel/*.sha256; fi

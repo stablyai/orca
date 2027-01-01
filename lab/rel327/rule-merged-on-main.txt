@@ -1,0 +1,7 @@
+WHAT IS MERGED ALREADY, under main's new locks. Written before any run. It decides which commit is recommended for the release; the repair of #101563 is not in it.
+BUILD: main 4cdb444c5a8d, x64 (build 53136901296). Each case has a host and an app of its own, live shells, a counter, an agent and a chat. Debian 12 hosts; "26.04" is the same host on Ubuntu 26.04 (its mkdir is the one that can let two win).
+ A. One server file gone (cases 1 and 2, orcad.js and orcad-server.js), and the whole folder gone (part 3, which also holds: folder not readable for two minutes, second loss on one connection). Back by itself within 5 minutes after exactly one reinstall; same shells and daemon.
+ B. Full disk, one file gone (case 11): back by itself within 2 minutes once space is freed, at most one reinstall, the card names the disk.
+ C. Healthy host (case 6), three kills: no reinstall, no file changed.
+ D. The app is killed during the upload of the repair, then opened again (case 32). The link is slowed so the kill surely falls into the upload; VOID unless a half-made upload is on the host, the file is still gone, and no process of the app is left. Opened again: Node answers within 5 minutes, or within 5 minutes of one Connect (listed which), after exactly one more reinstall; same shells and daemon; no lock folder that was not there before the fault and no lock holder is left one minute later.
+ 26.04: cases 1 and 32.
