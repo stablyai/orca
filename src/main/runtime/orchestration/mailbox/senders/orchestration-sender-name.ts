@@ -1,25 +1,27 @@
 import { senderDispatchLaunch } from './sender-dispatch-launch'
 import { agentSessionRecordShownName } from '../../../agent-session/records/agent-session-record-shown-name'
-import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import { crewDisplayName } from '../../crew/crew-rules'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import { defaultAgentChatLabel } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
 import {
   getAgentRowConversationName,
   type ConversationNameTab
-} from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/agent-status/presentation/agent-row-conversation-name'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { Bot } from '#shared/bot-types'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerSession } from '../../addressing/orchestration-party'
 import { homeBotName } from '../../../../bots/chats/bot-session-tabs'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import type { RemoteDispatchRow } from '../../db/remote-owned/remote-dispatch-records'
@@ -175,7 +177,7 @@ export type SenderNamingSources = {
 /** The host store a sender is named from: its settings and its bots. */
 export type SenderNamingStore = {
   getSettings?: () => Partial<Pick<GlobalSettings, 'tabAutoGenerateTitle' | 'botsEnabled'>>
-  getBots?: () => readonly Pick<Bot, 'name' | 'folderWorkspaceId'>[]
+  getBots: () => readonly Pick<Bot, 'name' | 'folderWorkspaceId' | 'chatSessionId' | 'shares'>[]
 }
 
 /** The person's "generate tab titles" setting, which decides whether a generated title names a tab. */
@@ -315,11 +317,37 @@ export function orchestrationSenderAgent(
   }
 }
 
-/** A chat's own name (the person's rename, else its saved name) and the label its tab falls back to. */
+/** Whether a worker runs in this chat, whatever its task's state; false when that can't be read. */
+function isWorkerChat(
+  sessionId: string,
+  { db, records }: Partial<Pick<SenderNamingSources, 'db' | 'records'>>
+): boolean {
+  try {
+    return Boolean(
+      db &&
+      isOrcaSessionId(sessionId) &&
+      isStructuredWorkerSession(sessionId, db, records ?? undefined)
+    )
+  } catch {
+    return false
+  }
+}
+
+/** A chat's own name (the person's rename, else its saved name), the name it signs mail with (in a bot's
+ *  home, the bot's, unless a worker runs in it) and the label its tab falls back to. */
 export function structuredChatNaming(
   sessionId: string,
-  sources: Pick<SenderNamingSources, 'records' | 'chatTab' | 'store'>
-): { ownName: string | null; fallback: string; agent: AgentType; bot: boolean } | null {
+  sources: Pick<SenderNamingSources, 'records' | 'chatTab' | 'store'> &
+    Partial<Pick<SenderNamingSources, 'db'>>
+): {
+  ownName: string | null
+  chatName: string | null
+  fallback: string
+  agent: AgentType
+  bot: boolean
+  /** The bot whose home this worker's chat is in. */
+  workerOfBot: string | null
+} | null {
   const running = resolveLineageRunningSession(sources.records, sessionId)
   const record = running.kind === 'here' ? running.record : null
   if (!record) {
@@ -329,7 +357,17 @@ export function structuredChatNaming(
   const tab = sources.chatTab(location.workspaceId, record.sessionId)
   const fallback = tab?.label.trim() || defaultAgentChatLabel(provider)
   const shown = sources.records ? agentSessionRecordShownName(sources.records, record) : null
-  const botName = homeBotName(sources.store, location.workspaceId)
-  const name = structuredChatDisplayName(tab?.customLabel, shown, '', conversationNameSource)
-  return { ownName: botName || name || null, fallback, agent: provider, bot: Boolean(botName) }
+  const homeName = homeBotName(sources.store, location.workspaceId)
+  const workerOfBot = homeName && isWorkerChat(record.sessionId, sources) ? homeName : null
+  const botName = workerOfBot ? null : homeName
+  const chatName =
+    structuredChatDisplayName(tab?.customLabel, shown, '', conversationNameSource) || null
+  return {
+    ownName: botName || chatName,
+    chatName,
+    fallback,
+    agent: provider,
+    bot: Boolean(botName),
+    workerOfBot
+  }
 }

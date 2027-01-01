@@ -2,13 +2,13 @@ import type { CodexHelperToolDrop, CodexHelperToolWrite, KeptToolWrite } from '.
 import { isCommand, matchesOldCall, type KeptCallComparison } from './codex-kept-tool-comparison'
 import * as cut from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalToolCallItem,
   AgentJournalRowAttribution
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalTimelineView } from '../../../native-chat/agent-session-journal/writing/journal-timeline-view'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'

@@ -41,7 +41,7 @@ export const getChatContrastEntriesByKey = createLocalizedCatalog(
     }) satisfies Record<string, SettingsSearchEntry>
 )
 
-export function getChatContrastSearchEntries(): SettingsSearchEntry[] {
+function getChatContrastSearchEntries(): SettingsSearchEntry[] {
   return Object.values(getChatContrastEntriesByKey())
 }
 

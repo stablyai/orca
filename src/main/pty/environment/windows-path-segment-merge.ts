@@ -2,9 +2,9 @@ import { homedir } from 'node:os'
 import {
   expandWindowsEnvironmentVariables,
   expandWindowsPathEnvironmentVariables
-} from '../../../shared/shell/launch/windows-environment-expansion'
-import { getWindowsAppendOnlySeedDirectories } from '../../../shared/shell/command-resolution/windows-append-only-seed-dirs'
-import { normalizeWindowsPathSegmentKey } from '../../../shared/shell/launch/windows-path-budget'
+} from '#shared/shell/launch/windows-environment-expansion'
+import { getWindowsAppendOnlySeedDirectories } from '#shared/shell/command-resolution/windows-append-only-seed-dirs'
+import { normalizeWindowsPathSegmentKey } from '#shared/shell/launch/windows-path-budget'
 import { resolvePathEnvKey, applyWindowsAppPath, windowsAppPathOwner } from './windows-app-path'
 export { resolvePathEnvKey } from './windows-app-path'
 

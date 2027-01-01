@@ -165,10 +165,10 @@ export async function setupMainOwnedWorkspace(
       : undefined
   )
   if (opts.awaitLocalPtyProviderStartup) {
-    runtime.setLocalPtyProviderStartupAwaiter(opts.awaitLocalPtyProviderStartup)
+    runtime.parts.ptyHost.setLocalPtyProviderStartupAwaiter(opts.awaitLocalPtyProviderStartup)
   }
   const stopped: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
@@ -177,16 +177,16 @@ export async function setupMainOwnedWorkspace(
     },
     getForegroundProcess: async () => null
   })
-  await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+  await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
   const ptyIds = opts.split ? [PTY_A, PTY_B] : [PTY_A]
   for (const [index, ptyId] of ptyIds.entries()) {
     const leafId = index === 0 ? LEAF_A : LEAF_B
-    runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB_ID, leafId })
+    runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB_ID, leafId })
   }
   const { records } = runtime.parts
   const handleOf = (ptyId: string): string => records.issuePtyHandle(records.ptysById.get(ptyId)!)
   let frames = 0
-  runtime.subscribeWorkspaceLayouts(() => {
+  runtime.parts.layout.subscribeWorkspaceLayouts(() => {
     frames += 1
   })
   return {

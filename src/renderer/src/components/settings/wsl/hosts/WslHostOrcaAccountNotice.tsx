@@ -4,9 +4,9 @@ import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY } from '../../../../../../shared/orca-account-runtime-capabilities'
-import type { OrcaAccountServerStatus } from '../../../../../../shared/orca-account-server-sign-in'
+} from '#shared/execution-host/execution-host'
+import { ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY } from '#shared/orca-account-runtime-capabilities'
+import type { OrcaAccountServerStatus } from '#shared/orca-account-server-sign-in'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -27,8 +27,8 @@ const CODE_PILL = {
   )
 }
 
-export type WslHostAccountNoticeStatus = Pick<OrcaAccountServerStatus, 'state' | 'storage'>
-export type WslHostNoticeVariant = 'row' | 'mobile-single' | 'mobile-group'
+type WslHostAccountNoticeStatus = Pick<OrcaAccountServerStatus, 'state' | 'storage'>
+type WslHostNoticeVariant = 'row' | 'mobile-single' | 'mobile-group'
 
 export function isWslHostAccountSignedOut(
   account: WslHostAccountNoticeStatus | null | undefined

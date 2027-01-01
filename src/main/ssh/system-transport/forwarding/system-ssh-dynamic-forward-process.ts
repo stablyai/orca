@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
 import { createSystemSshEnv } from '../system-ssh-env'

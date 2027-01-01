@@ -6,9 +6,9 @@ import {
   getSecretStore,
   hasSecretStore,
   type SecretStore
-} from '../../shared/secure-storage/secret-store'
+} from '#shared/secure-storage/secret-store'
 import { providerRelayRoute } from '../provider-relay/provider-relay-route'
-import { hasErrorCode, isFileMissing } from '../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 const SECRET_FILE = 'mcp-server-set-key.sealed'
 const SECRET_HEX = /^[0-9a-f]{64}$/

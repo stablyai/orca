@@ -1,6 +1,6 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { FilePlus2, FolderPlus, Plus, Upload } from 'lucide-react-native'
-import { FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY } from '../../../../src/shared/file-access/files-runtime-capabilities'
+import { FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY } from '#shared/file-access/files-runtime-capabilities'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -45,8 +45,8 @@ export function useMobileFileExplorerActions(args: {
   /** The panel's scope, which its rows read uploads under. */
   scope: string
   target: ExplorerTarget
-  /** False for an older host's whole-tree listing, whose host predates the phone's file writes. */
-  pagedListing: boolean
+  /** Files are created and uploaded only once the root folder is listed. */
+  rootListed: boolean
   /** Inside a panel that names it already (a bot's Files tab): no header, so no ⋯ menu. */
   headerless: boolean
   setExpanded: Dispatch<SetStateAction<Set<string>>>
@@ -56,8 +56,7 @@ export function useMobileFileExplorerActions(args: {
   const t = useMobileTranslation()
   const { setExpanded, onPathMoved, previewFile } = args
   const canMutate =
-    useOptionalRouteCapability(FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY) &&
-    args.pagedListing
+    useOptionalRouteCapability(FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY) && args.rootListed
   const { message, showToast } = useTransientToast()
   const menuAnchor = useRef(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -66,7 +65,7 @@ export function useMobileFileExplorerActions(args: {
     client: args.client,
     scope: args.scope,
     target: args.target,
-    pagedListing: args.pagedListing,
+    rootListed: args.rootListed,
     setExpanded,
     showToast
   })

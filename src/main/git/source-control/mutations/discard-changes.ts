@@ -28,7 +28,8 @@ const DISCARD_WRITE = ['restore', '--worktree'] as const
 export async function discardChanges(
   worktreePath: string,
   filePath: string,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  otherProjects?: readonly string[]
 ): Promise<void> {
   invalidateGitReadCaches()
   try {
@@ -44,6 +45,7 @@ export async function discardChanges(
     if (tracked && !intentToAdd) {
       const beforeStart = guardTrackedRestore(
         worktreePath,
+        trackedEntries.paths,
         trackedEntries.nonGitlinkPaths,
         { requestedPaths: [filePath], untrackedPaths: [] },
         options
@@ -59,7 +61,12 @@ export async function discardChanges(
       return
     }
 
-    const [refusal] = await findNestedWorktreeRefusals(worktreePath, [filePath], options)
+    const [refusal] = await findNestedWorktreeRefusals(
+      worktreePath,
+      [filePath],
+      options,
+      otherProjects
+    )
     if (refusal) {
       throw new Error(refusal.reason)
     }
@@ -88,17 +95,30 @@ async function cleanUntrackedPaths(
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   // Git pathspecs avoid recursive deletion through symlinked parents; empty chunks must never invoke clean.
-  const commands = bulkPathspecCommands(['clean', '-ffdx', '--'], filePaths, worktreePath, options)
+  // A file row can become a folder at any time before Git runs, so exclude its descendants in Git itself.
+  const commands = bulkPathspecCommands(
+    ['clean', '-ffdx', '--'],
+    filePaths,
+    worktreePath,
+    options,
+    (filePath) => {
+      const spec = literalPathspec(filePath, worktreePath, options)
+      return filePath.endsWith('/')
+        ? spec
+        : [spec, `:(exclude,literal)${gitReportedPath(filePath, worktreePath, options)}/`]
+    }
+  )
   for (const args of commands) {
     await gitExecFileAsync(args, { ...gitOptionsForWorktree(worktreePath, options) })
   }
 }
 
-/** Discard every path except folders holding a worktree of this repository, which are reported as refused. */
+/** Discard every path except folders holding a worktree of this repository or another Orca project, which are reported as refused. */
 export async function bulkDiscardChanges(
   worktreePath: string,
   filePaths: string[],
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  otherProjects?: readonly string[]
 ): Promise<BulkDiscardResult> {
   invalidateGitReadCaches()
   if (filePaths.length === 0) {
@@ -125,7 +145,8 @@ export async function bulkDiscardChanges(
     const refused = await findNestedWorktreeRefusals(
       worktreePath,
       [...requestedUntracked, ...intentToAddPaths],
-      options
+      options,
+      otherProjects
     )
     const refusedPaths = new Set(refused.map(({ path: refusedPath }) => refusedPath))
     const untrackedPaths = requestedUntracked.filter((filePath) => !refusedPaths.has(filePath))
@@ -135,7 +156,8 @@ export async function bulkDiscardChanges(
     )
     const beforeStart = guardTrackedRestore(
       worktreePath,
-      [...trackedEntries.nonGitlinkPaths].filter((file) => !intentToAddGitPaths.has(file)),
+      trackedEntries.paths.filter((file) => !intentToAddGitPaths.has(file)),
+      trackedEntries.nonGitlinkPaths,
       { requestedPaths: filePaths, untrackedPaths },
       options
     )
@@ -192,7 +214,7 @@ export function assertPathsWithinWorktree(
   }
 }
 
-export function isWithinWorktree(
+function isWithinWorktree(
   pathApi: Pick<typeof path, 'isAbsolute' | 'relative' | 'sep'>,
   resolvedWorktree: string,
   resolvedTarget: string

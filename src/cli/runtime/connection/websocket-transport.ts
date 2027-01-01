@@ -1,3 +1,9 @@
+import {
+  AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY
+} from '#shared/automations/automation-runtime-capabilities'
+import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type {
   RuntimeRequestSelection,
@@ -10,6 +16,7 @@ import {
 } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
+  AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY,
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
@@ -53,6 +60,11 @@ export const CLI_CLIENT_CAPABILITIES = [
   ITEM_WAIT_ENDED_CAPABILITY,
   // Accepts Discord/Telegram/Lark/iMessage chat origins without crashing.
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
+  // Without them a paired host leaves these rules out of automations.
+  GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
+  AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY,
   // A full-page screenshot can outgrow one reply.
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const
@@ -69,7 +81,12 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
 
 function clientCapabilitiesFor(method: string) {
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
-    return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY]
+    return [
+      ...AGENT_READ_CLIENT_CAPABILITIES,
+      AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
+      // --model takes a configured Codex choice, so a paired host may list them.
+      AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY
+    ]
   }
   return method === 'agent.read' || method === 'agent.send' || method === 'agent.wait'
     ? AGENT_READ_CLIENT_CAPABILITIES

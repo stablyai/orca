@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralEditorSettingKeywords } from './general-editor-search'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { Label } from '../../ui/label'
@@ -9,13 +9,14 @@ import {
   DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS,
   MAX_EDITOR_AUTO_SAVE_DELAY_MS,
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
-} from '../../../../../shared/editor/saving/editor-auto-save-delay'
+} from '#shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { Input } from '../../ui/input'
+import { useSaveNumberBeforeWindowClose } from '../form-controls/use-save-number-before-window-close'
 
 type AutoSaveDelaySettingProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 export function AutoSaveDelaySetting({
@@ -43,7 +44,7 @@ export function AutoSaveDelaySetting({
     )
   }
 
-  const commitAutoSaveDelay = (): void => {
+  const commitAutoSaveDelay = (): void | Promise<void> => {
     const trimmed = autoSaveDelayDraft.trim()
     if (trimmed === '') {
       setAutoSaveDelayDraftState(createAutoSaveDelayDraftState(settings.editorAutoSaveDelayMs))
@@ -61,11 +62,19 @@ export function AutoSaveDelaySetting({
       MIN_EDITOR_AUTO_SAVE_DELAY_MS,
       MAX_EDITOR_AUTO_SAVE_DELAY_MS
     )
-    updateSettings({ editorAutoSaveDelayMs: next })
     setAutoSaveDelayDraftState((current) =>
       updateAutoSaveDelayDraftState(current, settings.editorAutoSaveDelayMs, String(next))
     )
+    return updateSettings({ editorAutoSaveDelayMs: next })
   }
+
+  useSaveNumberBeforeWindowClose({
+    draft: autoSaveDelayDraft,
+    value: settings.editorAutoSaveDelayMs,
+    min: MIN_EDITOR_AUTO_SAVE_DELAY_MS,
+    max: MAX_EDITOR_AUTO_SAVE_DELAY_MS,
+    commit: commitAutoSaveDelay
+  })
 
   return (
     <SearchableSetting
@@ -106,10 +115,19 @@ export function AutoSaveDelaySetting({
           step={250}
           value={autoSaveDelayDraft}
           onChange={(e) => updateAutoSaveDelayDraft(e.target.value)}
-          onBlur={commitAutoSaveDelay}
+          onBlur={() => void commitAutoSaveDelay()}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
-              commitAutoSaveDelay()
+              void commitAutoSaveDelay()
+            }
+            if (
+              e.key === 'Escape' &&
+              autoSaveDelayDraft !== String(settings.editorAutoSaveDelayMs)
+            ) {
+              e.preventDefault()
+              setAutoSaveDelayDraftState(
+                createAutoSaveDelayDraftState(settings.editorAutoSaveDelayMs)
+              )
             }
           }}
           className="number-input-clean w-28 text-right tabular-nums"

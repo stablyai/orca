@@ -1,5 +1,6 @@
 import { useRef, type ReactNode, type RefObject } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { newBotDialogLayout } from './bot-dialog-layout'
 
 export function useNewBotFocusReturn(returnFocusTo?: RefObject<HTMLElement | null>): {
@@ -28,6 +29,7 @@ export function NewBotDialogShell({
   embedded,
   open,
   onOpenChange,
+  hasUnsavedDraft,
   shared,
   wide,
   described,
@@ -39,6 +41,7 @@ export function NewBotDialogShell({
   embedded: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
+  hasUnsavedDraft: boolean
   shared: boolean
   wide: boolean
   described: boolean
@@ -63,6 +66,7 @@ export function NewBotDialogShell({
         surface={shared ? 'security' : undefined}
         // Only a proposal's origin describes it; without one there is no description to point at.
         {...(described ? {} : { 'aria-describedby': undefined })}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           initialFocus.current?.focus()

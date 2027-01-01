@@ -30,7 +30,7 @@ function formatHelp(specs: CommandSpec[], commandPath: string[]): string {
   if (commandPath.length > 0) {
     const { nextSteps } = unknownCommandData(specs, commandPath)
     const recovery = nextSteps.map((step) => `Next step: ${withInvokedCliCommand(step)}`).join('\n')
-    return `Unknown command: ${commandPath.join(' ')}${recovery ? `\n${recovery}` : ''}\n\n${withInvokedCliCommand(formatRootHelp(specs))}`
+    return `Unknown command: ${commandPath.join(' ')}${recovery ? `\n${recovery}` : ''}`
   }
 
   return withInvokedCliCommand(formatRootHelp(specs))
@@ -119,6 +119,6 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   )
 }
 
-export function formatFlagHelp(flag: string): string {
+function formatFlagHelp(flag: string): string {
   return FLAG_HELP_TEXT[flag] ?? `--${flag}`
 }

@@ -1,11 +1,7 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import type { OrcaRuntimeService } from '../../orca-runtime'
-import {
-  waitForLaunchTuiIdle,
-  type AntigravityAnnouncementDismissRuntime
-} from './antigravity-announcement-dismiss'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalPromptDelivery } from '#shared/terminal/runtime/runtime-terminal-send-contract'
+import { waitForLaunchTuiIdle, type LaunchTuiIdleRuntime } from './antigravity-announcement-dismiss'
 
 export type CarriedWorkerPromptReadiness = {
   agent?: TuiAgent
@@ -19,16 +15,13 @@ export type CarriedWorkerPromptReadiness = {
   onObservedPrompt?: (prompt: RuntimeTerminalPromptDelivery) => void
 }
 
-export type CarriedWorkerReadinessRuntime = Pick<OrcaRuntimeService, 'waitForTerminal'> &
-  Partial<AntigravityAnnouncementDismissRuntime>
-
 /**
  * Carried launches start mid-turn from launch argv, so readiness is the brief-fetched stamp or
  * existing turn-start observation — never composer idle. Blocked screens and exits still surface
  * immediately; timeout hands off to the awaiting-agent background path and its 10-minute report.
  */
 export function waitForCarriedWorkerReady(
-  runtime: CarriedWorkerReadinessRuntime,
+  runtime: LaunchTuiIdleRuntime,
   handle: string,
   carried: CarriedWorkerPromptReadiness,
   timeoutMs: number,
@@ -119,7 +112,7 @@ export function waitForCarriedWorkerReady(
     // announcement banners via waitForLaunchTuiIdle), but ignore idle-composer satisfied.
     const tuiIdleWait = carried.agent
       ? waitForLaunchTuiIdle(runtime, handle, carried.agent, timeoutMs, lanes)
-      : runtime.waitForTerminal(handle, {
+      : runtime.parts.input.waitForTerminal(handle, {
           condition: 'tui-idle',
           timeoutMs,
           launchReadiness: true,

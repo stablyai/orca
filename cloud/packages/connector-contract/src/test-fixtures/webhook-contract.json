@@ -1,5 +1,5 @@
 {
-  "about": "Expected webhook contract values read independently by cloud and desktop tests; no source imports cross the package boundary.",
+  "about": "Expected webhook contract values. No test in this repository reads them.",
   "constants": {
     "WEBHOOK_HOOK_ID_PATTERN": "^wh_[A-Za-z0-9]{16}$",
     "WEBHOOK_CALL_ID_PATTERN": "^call_[A-Za-z0-9]{20}$",

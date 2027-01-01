@@ -1,19 +1,12 @@
 // Preserve severed AppImage daemon identity for the notice and guarded restart.
+import type {
+  SeveredDaemonIncarnation,
+  SeveredDaemonRestartResult,
+  SeveredDaemonStatus
+} from '#shared/rpc-contract/terminal/terminal-daemon-rpc-results'
 import type { DaemonHostImageInspection } from '../../executable-host/linux/daemon-host-image'
 
-export type SeveredDaemonIncarnation = {
-  pid: number
-  linuxStartTicks: string
-  bootId: string
-}
-
-/** Counts all running terminals a restart would end, including the local fallback. */
-export type SeveredDaemonStatus = SeveredDaemonIncarnation & { liveSessionCount: number | null }
-
-export type SeveredDaemonRestartResult =
-  | { status: 'restarted'; killedCount: number }
-  /** Refuse a replaced or unverified incarnation without killing it. */
-  | { status: 'refused'; reason: 'not-severed' | 'replaced' | 'unverifiable' }
+export type { SeveredDaemonIncarnation, SeveredDaemonRestartResult, SeveredDaemonStatus }
 
 /** Supplied by the desktop daemon provider; hosts without one (orcad) report nothing severed. */
 export type SeveredDaemonController = {

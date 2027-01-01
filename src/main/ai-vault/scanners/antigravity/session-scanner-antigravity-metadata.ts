@@ -1,6 +1,6 @@
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeExplicitTitleText } from '../../parsing/session-scanner-text-normalization'
 import { asPlainRecord } from '#shared/validation/plain-record'

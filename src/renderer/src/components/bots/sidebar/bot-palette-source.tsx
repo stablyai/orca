@@ -15,11 +15,18 @@ import {
   type PaletteDocument
 } from '../../../../../shared/palette-match/palette-document'
 import { preparePaletteQuery } from '../../../../../shared/palette-match/palette-query'
-import { openBotWorkspace, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import {
+  chatOpenedByBot,
+  openBotWorkspace,
+  useBotHomeWorkspaces,
+  useBots,
+  useBotsEnabled
+} from '@/lib/bot-catalog'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import {
   BotGroupRoomUnavailableError,
   openBotGroup,
+  roomOpenedByGroup,
   roomTab,
   roomTabIsElsewhere
 } from '@/lib/bot-group-catalog'
@@ -56,7 +63,7 @@ import {
   requestOpenedChatFocus
 } from './bot-palette-open-focus'
 import { useBotHostLabels } from '../hosts/use-bot-host-label'
-import { PaletteHostBadgeChip } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   getWorkspaceMarkerWindowKey,
@@ -313,6 +320,7 @@ function botRow(
         {markerWindowKey ? null : <BotPaletteUpNext bot={bot} />}
       </>
     ),
+    opensChat: () => chatOpenedByBot(bot),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
       let quiet = false
@@ -373,6 +381,7 @@ function groupRow(
         />
       </>
     ),
+    opensChat: () => roomOpenedByGroup(group),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
       // Focus the room that opened, including a restored thread.

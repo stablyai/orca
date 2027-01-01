@@ -5,6 +5,7 @@ import * as z from 'zod'
 import { defineRpcOperation, runRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { useRpcClientContext } from '../transport/connection/client-context'
+import { hostScopeKey } from '../query/host-query-key'
 
 const availability = defineRpcOperation({
   name: 'artifacts.mobile-availability',
@@ -14,7 +15,7 @@ const availability = defineRpcOperation({
   read: rpcResultVariant('artifact-availability', z.boolean())
 })
 
-export async function checkArtifactAvailability(client: RpcClient) {
+async function checkArtifactAvailability(client: RpcClient) {
   const connectedAt = client.getLastConnectedAt()
   const generation = client.getGeneration?.()
   const reply = await runRpcOperation(client, availability, undefined, {
@@ -27,28 +28,24 @@ export async function checkArtifactAvailability(client: RpcClient) {
 export type ArtifactOffer = {
   hosts: HostProfile[]
   allCurrent: () => boolean
-  isCurrent: (id: string, expected?: RpcClient) => boolean
+  isCurrent: (id: string) => boolean
 }
 
 export function useArtifactHosts(
   hosts: HostProfile[],
-  open: boolean
-): { offer: ArtifactOffer; refresh: () => Promise<ArtifactOffer> } {
+  enabled: boolean
+): { listed: boolean; offer: ArtifactOffer; refresh: () => Promise<ArtifactOffer> } {
   const context = useRpcClientContext()
   const getClients = () =>
     new Map(context.getAllClients().map((entry) => [entry.hostId, entry.client]))
   let clients: ReturnType<typeof getClients> | undefined
   const results = useQueries({
     queries: hosts.map(({ id }) => ({
-      queryKey: [
-        'artifact-visibility',
-        id,
-        context.getClientId(id),
-        context.getLastConnectedAt(id)
-      ],
-      enabled: open,
+      // In the computer's scope, so a reconnect asks again (host-connection-invalidation) and keeps the last answer.
+      queryKey: [...hostScopeKey(id), 'artifact-visibility'],
+      enabled,
       gcTime: 0,
-      staleTime: 0,
+      staleTime: Infinity,
       retry: false,
       queryFn: async () => {
         clients ??= getClients()
@@ -81,21 +78,22 @@ export function useArtifactHosts(
     }
     const live = getClients()
     const eligible = hosts.filter(({ id }) => matches(id, live.get(id)))
+    // One that reconnected while others were still answering is a change, not a computer without Artifacts.
+    const offering = hosts.filter(({ id }) => sessions.get(id)?.enabled)
     return {
       hosts: eligible,
       allCurrent: () => {
         const latest = getClients()
-        return eligible.every(({ id }) => matches(id, latest.get(id)))
+        return offering.every(({ id }) => matches(id, latest.get(id)))
       },
-      isCurrent: (id, expected) => {
-        const client = getClients().get(id)
-        return (!expected || expected === client) && matches(id, client)
-      }
+      isCurrent: (id) => matches(id, getClients().get(id))
     }
   }
   return {
+    // Keeps a listed computer's last answer while asking again, or after a failed ask, so the row stays put.
+    listed: results.some((result) => result.data?.enabled),
     // Wait for all computers before choosing one.
-    offer: available(!open || results.some((result) => result.isFetching) ? [] : results),
+    offer: available(results.some((result) => result.isFetching) ? [] : results),
     refresh: async () =>
       available(
         await Promise.all(results.map((result) => result.refetch({ cancelRefetch: false })))

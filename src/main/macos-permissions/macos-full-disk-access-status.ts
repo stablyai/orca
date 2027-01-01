@@ -1,7 +1,7 @@
 import { open } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
-import type { DeveloperPermissionStatus } from '../../shared/app-lifecycle/permissions/developer-permissions-types'
+import type { DeveloperPermissionStatus } from '#shared/app-lifecycle/permissions/developer-permissions-types'
 
 type ReadProbe = (filePath: string) => Promise<void>
 
@@ -42,7 +42,7 @@ async function probeDatabasePath(
   }
 }
 
-export async function probeMacosFullDiskAccess({
+async function probeMacosFullDiskAccess({
   homeDirectory = homedir(),
   readProbe = readProbeByte
 }: {

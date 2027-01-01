@@ -65,7 +65,7 @@ export function automaticSwitchTerminals(
     getAgentStatusRowsForSessionId: (sessionId) =>
       agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId),
     agyTerminalOf: (pty) => antigravity.terminalOf(pty),
-    agyInFront: (ptyId) => antigravity.isInFront(ptyId),
+    agyInFront: (ptyId, move) => antigravity.isInFront(ptyId, move),
     forgetAgyInvocation: (ptyId) => antigravity.forget(ptyId)
   }
 }

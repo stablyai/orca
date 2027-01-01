@@ -4,7 +4,8 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalToolCallItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { formatCodexQuestionReplyBlocks } from '#shared/native-chat/transcript/codex-question-reply'
 import {
   codexItemBody,
   codexMessageBlocks
@@ -94,7 +95,12 @@ function constrainMessage(
 ): boolean {
   if (item.type === 'userMessage') {
     return (
-      !Object.hasOwn(item, 'content') || isDeepStrictEqual(body.blocks, codexMessageBlocks(item))
+      !Object.hasOwn(item, 'content') ||
+      // Rows saved before question replies were formatted still hold the raw payload.
+      isDeepStrictEqual(
+        formatCodexQuestionReplyBlocks(body.blocks),
+        formatCodexQuestionReplyBlocks(codexMessageBlocks(item))
+      )
     )
   }
   if (item.type === 'imageView') {

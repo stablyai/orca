@@ -1,19 +1,19 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   AgentSessionPreSpawnError,
   launchPreparationFailure
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { isChatFolder } from '../records/agent-session-passive-read-folder'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { wslMovedChatLaunchFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { wslMovedChatSource } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { providerRelayRunLiveness } from '../../../provider-relay/provider-relay-run-liveness'
-import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
+import { isWorkspaceSelectorNotFound } from '../../workspaces/catalog/workspace-selector-candidates'
 
 /** Resuming a missing floating launch directory elsewhere would change the conversation. */
 export function agentSessionLaunchFolderMissing(
@@ -79,8 +79,7 @@ export async function resolveAgentSessionLaunchDirectory(
   }
   const resolved = await deps.resolveWorkspacePath(workspaceId).catch((error) => {
     // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.
-    throw error instanceof Error &&
-      error.message === WORKSPACE_SELECTOR_NOT_FOUND &&
+    throw isWorkspaceSelectorNotFound(error) &&
       getStructuredAgentSessionHost()?.deps.isWorkspaceGone?.(workspaceId, executionHostId) === true
       ? agentSessionLaunchFolderMissing(workspaceId)
       : error

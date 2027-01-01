@@ -1,4 +1,4 @@
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { createBrowserClientPageCleanup } from './browser-client-page-cleanup'
 import type { BrowserClientPageNetworkRoute as RetainedNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
@@ -90,7 +90,7 @@ export async function createReservedBrowserClientPage(
       browserPageId: event.browserPageId,
       pageHostGeneration: event.pageHostGeneration,
       rendererWebContentsId: renderer.rendererWebContentsId,
-      proxyEndpoint: route.proxyEndpoint,
+      proxy: route.proxy,
       viewer: route.viewer
     })
     assertBrowserClientPageCommandNotAborted(signal)

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '#shared/clipboard/clipboard-image'
 import {
   mediaPickResultSchema,
   mediaSkippedResultSchema

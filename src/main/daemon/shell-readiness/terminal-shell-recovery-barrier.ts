@@ -1,7 +1,7 @@
 import { TerminalShellCleanExitConfirmation } from './terminal-shell-clean-exit-confirmation'
 import { TerminalShellLifecycleScanner } from './terminal-shell-lifecycle-scanner'
-import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
-import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
+import type { PtyIngressEmission } from '#shared/terminal/pty/ingress/pty-startup-ingress-contract'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
 
 // Bound proof latency and queued output; timeout or overflow releases the original stream.
 const MAX_QUEUED_BYTES = 262_144
@@ -64,6 +64,10 @@ export class TerminalShellRecoveryBarrier {
       return
     }
     this.scanAndRelease(emission)
+  }
+
+  get hasHeldOutput(): boolean {
+    return this.pending
   }
 
   /** The barrier scans every byte before any consumer, so this is the host's view of ?1004. */

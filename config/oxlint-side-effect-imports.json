@@ -29,16 +29,30 @@
               "**/i18n/i18n",
               "**/monaco-setup",
               "**/keyboard-input-modality",
+              "**/desktop-shortcut-layout",
               "**/react-commit-cascade-observer",
               "**/react-devtools-commit-hook-shim",
               "**/workspace-emoji-shortcode-dataset-eager",
               "**/packaged-cli-interpreter",
               "**/mcp-host-list-epoch-sync",
+              "**/pane-terminal-output-drain",
               "**/orchestration-db",
               "**/github/api/rate-limit"
             ]
           }
         ]
+      }
+    },
+    {
+      "files": [
+        "**/operations/structured-agent-session-host-mutations.ts",
+        "**/creation/structured-agent-session-create.ts",
+        "**/review/workspace-review-check-label.ts",
+        "**/task-page/Content.tsx",
+        "**/terminal-input/terminal-link-provider-guard.ts"
+      ],
+      "rules": {
+        "import/no-unassigned-import": "off"
       }
     }
   ],

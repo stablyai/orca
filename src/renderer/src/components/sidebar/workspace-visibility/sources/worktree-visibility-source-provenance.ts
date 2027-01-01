@@ -4,13 +4,13 @@ import type {
   ExternalWorktreeVisibility,
   Repo,
   WorktreeVisibilityDefaults
-} from '../../../../../../shared/repository/repo-types'
-import { effectiveExternalWorktreeVisibility } from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
+} from '#shared/repository/repo-types'
+import { effectiveExternalWorktreeVisibility } from '#shared/worktree/visibility/external-worktree-visibility'
 import {
   effectiveDefaultBuiltInWorktreeSourceVisibility,
   effectiveDefaultCustomWorktreeSourceVisibility,
   normalizeWorktreeVisibilitySourcePreferences
-} from '../../../../../../shared/worktree/visibility/visibility-sources'
+} from '#shared/worktree/visibility/visibility-sources'
 import type { WorktreeVisibilitySourceRow } from './worktree-visibility-source-rows'
 
 export type WorktreeVisibilitySourceProvenance = {

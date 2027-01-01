@@ -75,7 +75,7 @@ function DailyActivityRow({
           ? () => openBotSession(bot, row.sessionId)
           : row.worker && sessionWorkerNeverStarted(row.worker)
             ? null
-            : botWorkerRowOpener(row, botTarget(bot))
+            : botWorkerRowOpener(row, bot)
     return (
       <div className="flex w-full min-w-0 rounded-sm hover:bg-accent">
         <ActivityRowButton
@@ -90,7 +90,7 @@ function DailyActivityRow({
     )
   }
   const target = botTarget(bot)
-  const onOpen = sessionWorkerNeverStarted(row.worker) ? null : botWorkerRowOpener(row, target)
+  const onOpen = sessionWorkerNeverStarted(row.worker) ? null : botWorkerRowOpener(row, bot)
   const summary = row.worker.summary ?? undefined
   return (
     <WorkerActivityRow

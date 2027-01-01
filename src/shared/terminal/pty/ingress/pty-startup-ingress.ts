@@ -79,6 +79,10 @@ export class PtyStartupIngress {
     return this.rawHighWater
   }
 
+  get hasHeldOutput(): boolean {
+    return this.askerWait.waiting || this.torn.query.span !== null || this.torn.echo.span !== null
+  }
+
   accept(data: string): void {
     if (this.closed || data.length === 0) {
       return

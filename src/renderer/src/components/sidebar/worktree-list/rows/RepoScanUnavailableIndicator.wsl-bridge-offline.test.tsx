@@ -6,8 +6,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { Repo } from '#shared/repository/repo-types'
 import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
 // Loads the lazy menu up front: on a cold CI runner its first import can outlast findByRole's one second.
 import './RepoWslBridgeOfflineIndicator'
@@ -17,7 +17,7 @@ const moveWslBridgeDistro = vi.hoisted(() => vi.fn(async () => {}))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 const writeClipboardText = vi.hoisted(() => vi.fn(async (_text: string) => {}))
-vi.mock('@/components/wsl-move/wsl-bridge-move-distro', () => ({ moveWslBridgeDistro }))
+vi.mock('@/components/wsl-move/start-move/wsl-bridge-move-distro', () => ({ moveWslBridgeDistro }))
 
 const repo: Repo = {
   id: 'repo-1',

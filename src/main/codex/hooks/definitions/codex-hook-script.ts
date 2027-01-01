@@ -8,13 +8,12 @@ import {
 } from '../../../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookTmuxPaneCapture } from '../../../agent-hooks/installation/scripts/hook-process-capture'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
+  buildWindowsCmdPaneEarlyExitLine,
   POSIX_HOOK_STDIN_EXEC
 } from '../../../agent-hooks/installation/scripts/hook-stdin-contract'
-import { buildWindowsAgentHookCurlPostCommand } from '../../../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { buildWindowsAgentHookPostCommand } from '../../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 
 // Codex sets CODEX_THREAD_ID only for the commands it runs, so a hook that has it comes from a nested
 // Codex (e.g. `codex exec`) that inherited the pane key but is not the pane's agent (#70374).
@@ -26,12 +25,10 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
-      // Reload the endpoint so surviving PTYs reach the current server after restart.
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
+      buildWindowsCmdPaneEarlyExitLine(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
       WINDOWS_NESTED_CODEX_GUARD,
-      buildWindowsAgentHookCurlPostCommand('codex'),
+      buildWindowsAgentHookPostCommand('codex'),
       'exit /b 0',
       ''
     ].join('\r\n')

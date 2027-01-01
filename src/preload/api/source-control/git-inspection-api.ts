@@ -93,6 +93,7 @@ export type GitInspectionApi = {
     worktreePath: string
     filePath: string
     staged: boolean
+    stagedInSubmodule?: boolean
     compareAgainstHead?: boolean
     encoding?: GitDiffEncodingOptions
     oldPath?: string

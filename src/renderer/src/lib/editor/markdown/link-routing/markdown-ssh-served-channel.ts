@@ -2,23 +2,23 @@ import { translate } from '@/i18n/i18n'
 import {
   getManagedOrcadSshTargetId,
   type ManagedOrcadEnvironmentSummary
-} from '../../../../../../shared/execution-host/managed-orcad-execution-host'
+} from '#shared/execution-host/managed-orcad-execution-host'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 
 export type ServedSshRuntimeChannelState = Omit<
   WorktreeRuntimeOwnerState,
@@ -39,7 +39,7 @@ export type ServedSshRuntimeChannelState = Omit<
   activeWorkspaceExecutionHostId?: ExecutionHostId | null
 }
 
-export type ServedSshRuntimeChannel = {
+type ServedSshRuntimeChannel = {
   runtimeEnvironmentId: string
   worktreeId: string
   worktreePath: string | null

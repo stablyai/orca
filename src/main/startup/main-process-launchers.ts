@@ -17,15 +17,24 @@ import {
 } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { waitForSpawnWorkerReady } from '../git/command-runner/process-capture/strict-posix-worker-run'
 import {
+  runReadOnlyProbe,
+  WORKER_START_ALLOWANCE_MS
+} from '../git/command-runner/process-capture/windows-worker-probe'
+import {
   workerDisabled,
   WorkerThreadChildProcess,
   isAbandonedWorkerChildError,
+  isWorkerLossError,
   spawnProcessOnWorkerThread,
   queryWindowsDiscovery
 } from '../worker-thread-child-process/worker-thread-child-process'
 import { enableChildProcessHelper } from '../worker-thread-child-process/child-process-helper'
 import type { WorkerThreadChildSpec } from '../worker-thread-child-process/worker-thread-child-process-protocol'
-import { setWindowsDiscovery } from '../worker-thread-child-process/windows-discovery'
+import {
+  setWindowsDiscovery,
+  type WindowsDiscovery
+} from '../worker-thread-child-process/windows-discovery'
+import { setWslListRunner } from '../wsl/execution/wsl-exe-process'
 import {
   childHasExited,
   killFallbackRoot,
@@ -33,8 +42,34 @@ import {
   liveWorkerRootPid
 } from '../git/command-runner/process-capture/windows-pid-signal-admission'
 
-async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
-  const timeout = spec.timeoutMs === undefined ? DEFAULT_PROCESS_TIMEOUT_MS : spec.timeoutMs
+const runVersion: WindowsDiscovery['runVersion'] = async (spec, options) => {
+  const runLimit = spec.timeoutMs === undefined ? DEFAULT_PROCESS_TIMEOUT_MS : spec.timeoutMs
+  if (!options?.limitFromStart || runLimit === null) {
+    return runVersionWithin(spec, runLimit)
+  }
+  // Main stops it, not the worker's own limit: that ends only the root and would orphan a shim's child.
+  const overdue = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const result = await runVersionWithin(
+      { ...spec, signal: AbortSignal.any([overdue.signal, ...(spec.signal ? [spec.signal] : [])]) },
+      WORKER_START_ALLOWANCE_MS + runLimit,
+      () => {
+        // After this thread was stuck, an exit from before the limit may still be unread.
+        timer = setTimeout(() => setImmediate(() => overdue.abort()), runLimit)
+      }
+    )
+    return { ...result, timedOut: result.timedOut || overdue.signal.aborted }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function runVersionWithin(
+  spec: ProcessSpec,
+  timeout: number | null,
+  onSpawn?: () => void
+): Promise<ProcessResult> {
   const deadline = timeout === null ? null : Date.now() + timeout
   const ready = await waitForSpawnWorkerReady(timeout, spec.signal)
   const remaining = deadline === null ? null : deadline - Date.now()
@@ -54,16 +89,12 @@ async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
       if (!launched) {
         throw new Error('Version worker unavailable')
       }
+      if (onSpawn) {
+        launched.child.once('spawn', onSpawn)
+      }
       return launched
     }
   })
-}
-
-function isWorkerLossError(error: unknown): boolean {
-  return (
-    isAbandonedWorkerChildError(error) ||
-    (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE')
-  )
 }
 
 export function installMainProcessLaunchers(): void {
@@ -75,6 +106,7 @@ export function installMainProcessLaunchers(): void {
     }
     return
   }
+  setWslListRunner(runReadOnlyProbe)
   // Disabled discovery reports unavailable without moving a launch back onto main.
   setWindowsDiscovery({
     abandoned: isWorkerLossError,

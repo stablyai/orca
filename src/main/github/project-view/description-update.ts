@@ -1,8 +1,8 @@
 import { runRest } from './project-rest'
 import { projectGhExecOptions } from './project-host-execution'
 import { DESCRIPTION_NOT_SAVED, mergeDescriptionEdit } from '../work-items/description-merge'
-import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
-import type { GitHubDescriptionEdit } from '../../../shared/work-items/issue-mutation-types'
+import type { GitHubProjectMutationResult } from '#shared/github/projects/project-result-types'
+import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
 
 /** The body to write for an edit, with what others wrote since it started. */
 export async function resolveDescriptionUpdate(

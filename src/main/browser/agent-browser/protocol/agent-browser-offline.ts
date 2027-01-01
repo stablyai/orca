@@ -5,7 +5,7 @@ import {
   BATCH_OPTIONS,
   parseBatchStepTokens
 } from '../observation/agent-browser-passthrough-frame-scope'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type AgentBrowserOfflineState = boolean | 'unknown'
 

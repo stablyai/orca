@@ -2,18 +2,18 @@ import { randomBytes } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, readdir, rename, rm, rmdir, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
-import { isSafeOwnedDirectory } from '../../../shared/secure-storage/owned-private-directory'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { isSafeOwnedDirectory } from '#shared/secure-storage/owned-private-directory'
 import { PRIVATE_STAGE_ERROR, type CredentialStagePaths } from './native-file-credential-stage'
 import { sleep } from '#shared/timers/sleep'
 
-export const CREDENTIAL_LOCK_STALE_MS = 4_000
+const CREDENTIAL_LOCK_STALE_MS = 4_000
 const LEGACY_EMPTY_LOCK_STALE_MS = 10_000
 const LOCK_HEARTBEAT_MS = 1_000
 const LOCK_COMPROMISE_MARGIN_MS = 1_500
 const MAX_LOCK_ATTEMPTS = 28
-export const LEASE_NONCE_HEX_LENGTH = 24
+const LEASE_NONCE_HEX_LENGTH = 24
 const LEASE_ENTRY_PATTERN = /^[0-9a-f]{24}\.lease$/
 const POSIX_CREATE_PRIVATE_FLAGS =
   constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
@@ -38,7 +38,7 @@ async function renameIntoLockSlot(stagingDir: string, lockPath: string): Promise
   }
 }
 
-export async function rmdirIfEmpty(dirPath: string): Promise<void> {
+async function rmdirIfEmpty(dirPath: string): Promise<void> {
   try {
     await rmdir(dirPath)
   } catch (error) {

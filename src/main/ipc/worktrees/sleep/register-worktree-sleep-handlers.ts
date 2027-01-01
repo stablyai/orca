@@ -1,5 +1,5 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { WorkspaceSleepRequest } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { WorkspaceSleepRequest } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import type { RestoredPane } from '../../../runtime/terminal/recovery/restored-pane-start'
 
@@ -22,14 +22,14 @@ export function registerWorktreeSleepHandlers(
   ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('worktrees:sleep', (_event, request: WorkspaceSleepRequest) =>
-    context.runtime.sleepWorkspaces({
+    context.runtime.parts.workspaces.sleepWorkspaces({
       targets: request.targets,
       markChatsAsleep: request.markChatsAsleep
     })
   )
   // Reopening during sleep must preserve the running VM.
   ipc.handle('worktrees:sleepReopened', (_event, worktreeId: string) =>
-    context.runtime.noteWorkspaceReopened(worktreeId)
+    context.runtime.parts.workspaces.noteWorkspaceReopened(worktreeId)
   )
   // Main resumes the session before the renderer attaches its spawn.
   ipc.handle('worktrees:resumeSleptPane', (_event, pane: unknown, automatic: unknown) => {
@@ -39,7 +39,7 @@ export function registerWorktreeSleepHandlers(
     if (automatic !== undefined && typeof automatic !== 'boolean') {
       throw new Error('invalid_automatic')
     }
-    return context.runtime.resumeSleptPane(pane, automatic)
+    return context.runtime.parts.resume.resumeSleptPane(pane, automatic)
   })
   ipc.handle(
     'worktrees:retireStrandedSleepRecords',
@@ -51,7 +51,7 @@ export function registerWorktreeSleepHandlers(
       ) {
         throw new Error('invalid_sleep_record')
       }
-      return context.runtime.retireStrandedSleepRecords(args.worktreeId, args.paneKeys)
+      return context.runtime.parts.resume.retireStrandedSleepRecords(args.worktreeId, args.paneKeys)
     }
   )
 }

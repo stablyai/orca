@@ -1,8 +1,9 @@
 // What Orca itself writes on items: a worker started for one, a usage-limit wait, a linked automation that
 // ended, a check-back on a long wait, and its own plain lines.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { isOpenBotItemStatus, type BotItemActor } from '../../../shared/bots/items/bot-items'
-import type { ItemWaitEnded } from '../../../shared/automations/item-wait-events'
+import { isOpenBotItemStatus, type BotItemActor } from '#shared/bots/items/bot-items'
+import type { ItemWaitEnded } from '#shared/automations/item-wait-events'
+import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-waiting-check-back'
 import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { assertBotItemText, mailsItemChat, type BotItemWriteOutcome } from './bot-items-input'
 import type { BotItemsReads } from './bot-items-reads'
@@ -11,9 +12,6 @@ import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemSteps } from './bot-item-steps'
 import type { BotItemTransactions } from './bot-item-transactions'
-
-/** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
-export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
 
 export class BotItemOrcaWrites {
   constructor(
@@ -35,25 +33,35 @@ export class BotItemOrcaWrites {
   linkStartedWorker(
     uid: string,
     dispatchId: string,
-    starter: { botId: string | null; chatId: string | null },
+    starter: { botId: string | null; chatId: string | null; resumeWait?: number },
     now = Date.now()
   ): number | null {
     return this.transactions.run(() => {
       const item = this.tables.get(uid)
-      if (
-        !item ||
-        !isOpenBotItemStatus(item.status) ||
-        this.tables.links(uid).some((l) => l.kind === 'dispatch' && l.ref === dispatchId)
-      ) {
+      if (!item || !isOpenBotItemStatus(item.status)) {
         return null
       }
-      const { botId, chatId } = starter
+      const { botId, chatId, resumeWait } = starter
+      const linked = this.tables
+        .links(uid)
+        .some((l) => l.kind === 'dispatch' && l.ref === dispatchId)
       const actor: BotItemActor =
         botId && chatId ? { kind: 'bot', botId, chatId } : { kind: 'orca', why: 'worker-start' }
       const mail = mailsItemChat(item, actor)
-      const links = { links: [`dispatch:${dispatchId}`] }
-      let eventId = this.transactions.appendEvent(uid, 'linked', actor, links, mail, now)
-      this.steps.insertLinks(uid, [{ kind: 'dispatch', ref: dispatchId }], eventId)
+      let eventId: number | null = null
+      if (resumeWait !== undefined) {
+        // A newer wait takes precedence over a follow-up still launching.
+        if (!linked || item.waitEvent !== resumeWait) {
+          return null
+        }
+      } else {
+        if (linked) {
+          return null
+        }
+        const links = { links: [`dispatch:${dispatchId}`] }
+        eventId = this.transactions.appendEvent(uid, 'linked', actor, links, mail, now)
+        this.steps.insertLinks(uid, [{ kind: 'dispatch', ref: dispatchId }], eventId)
+      }
       // A question still open keeps the item on its owner: the answer moves it on.
       if (this.steps.picksUpOnWorker(item, botId)) {
         eventId = this.steps.moveToWorking(item, actor, mail, now)

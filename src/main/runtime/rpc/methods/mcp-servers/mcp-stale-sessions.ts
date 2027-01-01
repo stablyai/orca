@@ -1,5 +1,6 @@
-import { McpServerSessions } from '../../../../../shared/rpc-contract/mcp-servers-params'
+import { McpServerSessions } from '#shared/rpc-contract/mcp-servers-params'
 import { defineMethod, notShared } from '../../core'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const MCP_STALE_SESSIONS_METHOD = defineMethod({
   name: 'mcpServers.sessions.stale',
@@ -8,5 +9,6 @@ export const MCP_STALE_SESSIONS_METHOD = defineMethod({
   ...notShared('workspace'),
   callers: { phone: 'execution-host', teammate: 'refused' },
   params: McpServerSessions,
-  handler: (_params, { runtime }) => runtime.mcpStaleTerminals.count()
+  handler: (_params, { runtime }): Promise<RpcResultByMethod['mcpServers.sessions.stale']> =>
+    runtime.parts.usageLimits.mcpStaleTerminals.count()
 })

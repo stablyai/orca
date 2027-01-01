@@ -1,4 +1,4 @@
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
@@ -22,7 +22,7 @@ export function isRecentPresentationDispatch(dispatch: DispatchContextRow, now: 
   return completedAt !== null && now - completedAt <= AGENT_STATUS_STALE_AFTER_MS
 }
 
-export type PresentationDispatchCandidate = DispatchContextRow & { presentation_order: number }
+type PresentationDispatchCandidate = DispatchContextRow & { presentation_order: number }
 
 /** Active/recent source facts shared by the keyed index and session presentation. */
 export function readPresentationDispatchCandidates(

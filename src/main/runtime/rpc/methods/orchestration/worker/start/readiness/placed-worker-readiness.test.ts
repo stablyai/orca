@@ -5,7 +5,7 @@ import {
   SETUP_COMPLETE_MESSAGE,
   SETUP_FAILED_MESSAGE_PREFIX,
   SETUP_WAIT_MESSAGE
-} from '../../../../../../../../shared/agent-launch/startup/setup-agent-sequencing'
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
 import type { WorkerSetupReceipt } from '../placement/worker-placement-topology'
 import { handOverWhenReady } from './placed-worker-readiness'
 
@@ -34,24 +34,30 @@ function terminalStart({ reload = false, inStartupTerminal = true } = {}) {
     }
   }
   const runtime = {
-    getTerminalPtyIdForHandle: () => 'pty-1',
-    subscribeToTerminalData: (_ptyId: string, listener: (data: string) => void) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    readRecentTerminalOutput: () => output,
-    readLaunchedAgentForeground: async () => 'shell',
-    waitForTerminal: (
-      _handle: string,
-      options: { signal?: AbortSignal; outlivesRenderer?: boolean }
-    ) =>
-      new Promise((_resolve, reject) => {
-        if (reload && !options.outlivesRenderer) {
-          reject(new Error('terminal_handle_stale'))
-        }
-        options.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
-      }),
-    readTerminal: () => Promise.reject(new Error('no screen'))
+    parts: {
+      records: { getTerminalPtyIdForHandle: () => 'pty-1' },
+      agents: { readLaunchedAgentForeground: async () => 'shell' },
+      queries: { readTerminal: () => Promise.reject(new Error('no screen')) },
+      output: {
+        subscribeToTerminalData: (_ptyId: string, listener: (data: string) => void) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        readRecentTerminalOutput: () => output
+      },
+      input: {
+        waitForTerminal: (
+          _handle: string,
+          options: { signal?: AbortSignal; outlivesRenderer?: boolean }
+        ) =>
+          new Promise((_resolve, reject) => {
+            if (reload && !options.outlivesRenderer) {
+              reject(new Error('terminal_handle_stale'))
+            }
+            options.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
+          })
+      }
+    }
   }
   let stage = 'terminal_readying'
   const db = {

@@ -3,22 +3,19 @@
  * a mapped drive) becomes one Linux path on the host. Before the export reads the saved state,
  * a copy of it folds those rows together, as the startup re-key does for `C:\…` and `C:/…`.
  */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type {
-  WslMappedDrive,
-  WslMoveDriveFolder
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WslMappedDrive, WslMoveDriveFolder } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { mergeSpellingWorktreeMeta } from '../../../workspaces/catalog/worktree-spelling-meta-merge'
 import { peekWorktreeMetaForHost } from '../../loading-store/worktree-metadata/worktree-identity-metadata'
 import { ORCAD_MIGRATION_PATH_FIELDS } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-fields'

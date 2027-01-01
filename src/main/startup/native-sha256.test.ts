@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setSha256Digest, sha256 } from '../../shared/hashing/sha256'
+import { setSha256Digest, sha256 } from '#shared/hashing/sha256'
 import { installNativeSha256Digest, nativeSha256 } from './native-sha256'
 
 const SESSION_IDS = [
@@ -25,7 +25,7 @@ afterEach(() => {
 describe('native sha256 digest', () => {
   it('matches the pure-JS digest byte-for-byte and produces identical chatPaneKey values', async () => {
     vi.resetModules()
-    const jsAddress = await import('../../shared/agent-session/view/chat-pane-address')
+    const jsAddress = await import('#shared/agent-session/view/chat-pane-address')
     const jsKeys = SESSION_IDS.map((id) => jsAddress.chatPaneKey(id))
 
     expect(jsKeys[1]).toBe(
@@ -37,8 +37,8 @@ describe('native sha256 digest', () => {
 
     vi.resetModules()
     const nativeInstaller = await import('./native-sha256')
-    const nativeHashing = await import('../../shared/hashing/sha256')
-    const nativeAddress = await import('../../shared/agent-session/view/chat-pane-address')
+    const nativeHashing = await import('#shared/hashing/sha256')
+    const nativeAddress = await import('#shared/agent-session/view/chat-pane-address')
     // Replace the default first so a no-op installer cannot silently pass via sha256Js.
     nativeHashing.setSha256Digest(() => new Uint8Array(32))
     nativeInstaller.installNativeSha256Digest()

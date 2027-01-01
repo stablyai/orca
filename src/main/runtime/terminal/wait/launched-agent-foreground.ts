@@ -2,20 +2,26 @@ import {
   isExpectedAgentProcess,
   isNodeInterpreterOfAgent,
   recognizeAgentProcess
-} from '../../../../shared/agent-status/process/agent-process-recognition'
-import { PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS } from '../../../../shared/process-observation/tables/process-table-snapshot'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/agent-status/process/agent-process-recognition'
+import { PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS } from '#shared/process-observation/tables/process-table-snapshot'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import { judgeTerminalForeground } from '../lifecycle/terminal-foreground-group'
 import { readTerminalProcessRows } from '../../../pty/process-retirement/terminal-process-rows'
-import { isTerminalForegroundObservation } from '../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { isTerminalForegroundObservation } from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
-/** Set when the read's own fresh, fenced observation named exactly the agent asked about. */
-export type ExactAgentName = { named: boolean }
+/** What the read's own fresh, fenced observation saw: `named` is exactly the agent asked about,
+ *  `launched` also the program its launch wraps (Agent Teams runs `claude`). */
+export type ExactAgentName = {
+  named: boolean
+  launched?: boolean
+  foregroundPgid?: number
+  tty?: string
+}
 
 export type LaunchedAgentHost = {
   remote: boolean
@@ -129,8 +135,11 @@ export async function readLaunchedAgentForeground(
           return 'unknown'
         }
         if (exact) {
-          exact.named =
-            agent !== null && recognizeAgentProcess(observation.processName)?.agent === agent
+          const { processName } = observation
+          exact.named = agent !== null && recognizeAgentProcess(processName)?.agent === agent
+          exact.launched = processName !== null && isLaunchedAgent(processName, agent)
+          exact.foregroundPgid = observation.foregroundPgid
+          exact.tty = observation.tty
         }
         // Local policy has always admitted any non-shell, including user wrappers.
         if (!host.remote) {

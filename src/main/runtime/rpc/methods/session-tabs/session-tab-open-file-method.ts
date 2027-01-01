@@ -1,5 +1,5 @@
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { OpenFileTab } from '../../../../../shared/rpc-contract/session-tabs/session-tab-open-file-params'
+import { OpenFileTab } from '#shared/rpc-contract/session-tabs/session-tab-open-file-params'
 import { resolveSessionTabTarget } from './session-tab-target'
 
 /** A teammate's file tab in their agent's Home (teammate-rules.ts, rule 4): their own workspace holds
@@ -12,7 +12,7 @@ export const SESSION_TAB_OPEN_FILE_METHOD = defineLayoutWriteMethod({
   params: OpenFileTab,
   handler: async (params, context) => {
     const tabTarget = await resolveSessionTabTarget(params, context)
-    return context.runtime.tabListFiles.open(
+    return context.runtime.parts.commands.tabListFiles.open(
       params.worktree,
       {
         relativePath: params.relativePath,

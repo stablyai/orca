@@ -1,5 +1,5 @@
 /** Agent-owner tab sets for gone-session parking, built once per source identity so a pass over every tab stays linear. */
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 const launchAgentTabIdsByTabs = new WeakMap<readonly TerminalTab[], ReadonlySet<string>>()
 const NO_TAB_IDS: ReadonlySet<string> = new Set()

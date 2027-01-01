@@ -15,7 +15,7 @@ import type { InactiveClaudeCoordinatorState } from './service-inactive-claude-c
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 type GatedFetchOptions = FullFetchOptions & { allowDisabled?: boolean }
 type GatedProvider = 'codex' | 'claude' | 'kimi' | 'grok'
-type ForcedProvider = 'cursor' | 'copilot' | 'openCodeGo' | 'zcode' | 'deepSeek'
+type ForcedProvider = 'cursor' | 'copilot' | 'openCodeGo' | 'zcode' | 'deepSeek' | 'muse'
 
 export type FetchCycleRunners = {
   full: (signal: AbortSignal, options?: FullFetchOptions) => Promise<void>
@@ -25,7 +25,7 @@ export type FetchCycleRunners = {
 type QueuedFetches = { full: QueuedFullFetch | null } & Record<GatedProvider, QueuedGatedFetch> &
   Record<ForcedProvider, boolean>
 
-const FORCED_PROVIDERS = ['cursor', 'copilot', 'openCodeGo', 'zcode', 'deepSeek'] as const
+const FORCED_PROVIDERS = ['cursor', 'copilot', 'openCodeGo', 'zcode', 'deepSeek', 'muse'] as const
 
 const nothingQueued = (): QueuedFetches => ({
   full: null,
@@ -37,7 +37,8 @@ const nothingQueued = (): QueuedFetches => ({
   copilot: false,
   openCodeGo: false,
   zcode: false,
-  deepSeek: false
+  deepSeek: false,
+  muse: false
 })
 
 /** Runs one read at a time for every provider but Antigravity, and holds what was asked for meanwhile. */
@@ -127,7 +128,11 @@ export class SharedFetchQueue {
     this.missingKimiQueued = false
   }
 
-  dropQueued(provider: 'claude' | 'codex'): void {
+  fetchMuse(): Promise<void> {
+    return this.fetchForced('muse')
+  }
+
+  dropQueued(provider: 'claude' | 'codex' | 'muse'): void {
     this.queued[provider] = false
   }
 
@@ -213,6 +218,7 @@ export class SharedFetchQueue {
     if (full) {
       this.queued.full = null
       if (full.force || full.explicit || !full.scheduled || this.deps.isWatched()) {
+        this.queued.muse = false
         return (signal) => runners.full(signal, full)
       }
     }

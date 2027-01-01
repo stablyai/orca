@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useEffect, useState, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { CircleDot } from 'lucide-react'
@@ -12,11 +12,8 @@ import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-
 import { useAppStore } from '@/store/index'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  GitHubIssueType,
-  GitHubProjectRow
-} from '../../../../../shared/github/projects/project-types'
-import { chipStyle, colorHex, singleSelectChipColors } from './project-cell-chip-colors'
+import type { GitHubIssueType, GitHubProjectRow } from '#shared/github/projects/project-types'
+import { chipStyle, colorHex, singleSelectChipColors } from '../../github/github-chip-colors'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export function ProjectIssueTypeCell({
@@ -35,7 +32,8 @@ export function ProjectIssueTypeCell({
   const t = useTranslate()
   const issueType = row.content.issueType
   const [open, setOpen] = useState(false)
-  const [options, setOptions] = useState<GitHubIssueType[]>([])
+  // null until a load succeeds: a failed load must not read as a repo without Issue Types.
+  const [options, setOptions] = useState<GitHubIssueType[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [owner, repo] = (row.content.repository ?? '').split('/')
   // Closed cells stay unsubscribed: a table mounts one per row, and only the open popover needs the owner.
@@ -57,6 +55,7 @@ export function ProjectIssueTypeCell({
     }
     let cancelled = false
     setLoading(true)
+    setOptions(null)
     const target = ownerTarget ?? sourceTarget
     const request = gitHubSlugApiForTarget(target).listIssueTypesBySlug({
       owner,
@@ -69,6 +68,7 @@ export function ProjectIssueTypeCell({
           setOptions(result.types)
         }
       })
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) {
           setLoading(false)
@@ -123,7 +123,7 @@ export function ProjectIssueTypeCell({
             <ProjectIssueTypeMessage
               message={t('auto.components.github.project.ProjectCell.2219e945ef', 'Loading…')}
             />
-          ) : options.length === 0 ? (
+          ) : options?.length === 0 ? (
             <ProjectIssueTypeMessage
               message={t(
                 'auto.components.github.project.ProjectCell.943b3dadc9',
@@ -131,7 +131,7 @@ export function ProjectIssueTypeCell({
               )}
             />
           ) : (
-            options.map((option) => (
+            options?.map((option) => (
               <button
                 key={option.id}
                 type="button"

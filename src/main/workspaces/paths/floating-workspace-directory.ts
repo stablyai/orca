@@ -1,9 +1,16 @@
 import { constants as fsConstants } from 'node:fs'
 import { access, mkdir, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { FloatingTerminalCwdRequest } from '../../../shared/ui-chrome/ui-chrome-types'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { FloatingTerminalCwdRequest } from '#shared/ui-chrome/ui-chrome-types'
+import {
+  blockedWslDistroForPath,
+  runAsWslUserAct,
+  wslDistroForPath
+} from '../../wsl/filesystem/wsl-unc-access-gate'
+import { isWslDistroKnownUnregistered } from '../../wsl/discovery/wsl-distro-registration-check'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveFloatingWorkspacePath } from '../../persistence/restoring-sessions/floating-workspace-normalization'
 
@@ -116,9 +123,28 @@ export async function ensureDefaultFloatingWorkspacePath(): Promise<string> {
   return cwd
 }
 
+/**
+ * The folder, or null when it is gone. Restores ask too: a stopped distro's folder is taken as saved,
+ * and only a user's start may start the distro to look. An uninstalled distro's folder is gone.
+ */
+async function canonicalFloatingDirectory(cwd: string, userAct: boolean): Promise<string | null> {
+  const blocked = await blockedWslDistroForPath(cwd)
+  if (!blocked) {
+    return canonicalizeAccessibleDirectory(cwd)
+  }
+  if (blocked.state === 'offline') {
+    return cwd
+  }
+  if (await isWslDistroKnownUnregistered(blocked.distro)) {
+    return null
+  }
+  return userAct ? runAsWslUserAct(blocked.distro, () => canonicalizeAccessibleDirectory(cwd)) : cwd
+}
+
 export async function resolveFloatingTerminalCwd(
   store: { getSettings(): FloatingTerminalSettings },
-  args?: FloatingTerminalCwdRequest
+  args?: FloatingTerminalCwdRequest,
+  { userAct = false }: { userAct?: boolean } = {}
 ): Promise<string> {
   const configuredPath = typeof args?.path === 'string' ? args.path.trim() : ''
   if (!configuredPath) {
@@ -128,7 +154,7 @@ export async function resolveFloatingTerminalCwd(
   }
 
   const cwd = resolveFloatingWorkspaceInput(configuredPath)
-  const canonicalCwd = await canonicalizeAccessibleDirectory(cwd)
+  const canonicalCwd = await canonicalFloatingDirectory(cwd, userAct)
   if (!canonicalCwd) {
     return ensureDefaultFloatingWorkspacePath()
   }
@@ -141,14 +167,56 @@ export async function resolveFloatingTerminalCwd(
   return args?.requireTrusted === true ? ensureDefaultFloatingWorkspacePath() : cwd
 }
 
+/**
+ * The floating folder a new terminal starts in. One saved in a distro was handed out unchecked while
+ * that distro was stopped, so it is checked here, where the terminal starts the distro anyway.
+ */
+export async function checkedFloatingTerminalStartCwd(
+  settings: FloatingWorkspaceSettings,
+  cwd: string,
+  userAct: boolean
+): Promise<string> {
+  const configuredPath = settings.floatingTerminalCwd?.trim()
+  if (
+    !configuredPath ||
+    !wslDistroForPath(cwd) ||
+    resolveFloatingWorkspaceInput(configuredPath) !== cwd
+  ) {
+    return cwd
+  }
+  return resolveFloatingTerminalCwd(
+    { getSettings: () => settings },
+    { path: configuredPath },
+    { userAct }
+  )
+}
+
+/**
+ * The folder a floating create asks for. The window sends the saved floating folder, which may be
+ * unchecked; the create's own scope was checked just now, so it stands in for it.
+ */
+export function floatingCreateCwd(
+  store: { getSettings(): FloatingWorkspaceSettings } | null | undefined,
+  workspace: { id: string; path: string },
+  cwd: string | undefined
+): string | undefined {
+  if (!store || !cwd || workspace.id !== FLOATING_TERMINAL_WORKTREE_ID) {
+    return cwd
+  }
+  const configuredPath = store.getSettings().floatingTerminalCwd?.trim()
+  return configuredPath && resolveFloatingWorkspaceInput(configuredPath) === cwd
+    ? workspace.path
+    : cwd
+}
+
 export async function trustFloatingWorkspaceDirectory(
   store: Pick<Store, 'getSettings' | 'updateSettings'>,
   dirPath: string
-): Promise<void> {
+): Promise<boolean> {
   const resolvedDir = resolveFloatingWorkspaceInput(dirPath)
   const canonicalDir = await canonicalizeAccessibleDirectory(resolvedDir)
   if (!canonicalDir) {
-    return
+    return false
   }
   // Why spelling only for existing entries: re-resolving them would re-point a trusted folder since swapped for a link.
   const trustedDirectories = getTrustedFloatingWorkspaceDirectories(store.getSettings())
@@ -156,6 +224,7 @@ export async function trustFloatingWorkspaceDirectory(
   store.updateSettings({
     floatingTerminalTrustedCwds: [...trustedDirectories]
   })
+  return true
 }
 
 export async function sanitizeFloatingWorkspaceDirectorySetting(

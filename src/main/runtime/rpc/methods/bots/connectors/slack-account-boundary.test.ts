@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { createDefaultLocalOrcaProfile } from '../../../../../../shared/orca-profiles/orca-profiles'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
 import { ConnectorCloud } from '../../../../../connector-cloud/connector-cloud'
 import { fakeMachine } from '../../../../../connector-cloud/fake-connector-seam.test-fixture'
 import { guardPairedSlackSetupDispatch } from '../../../../../connector-cloud/connector-transport'
@@ -13,9 +13,9 @@ import {
   signOutCloudSession,
   signOutRevokedCloudSession
 } from '../../../../../orca-profiles/cloud-session/profile-cloud-session-owner'
-import { pairedRuntimeConnectionFromOffer } from '../../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { prepareCurrentRuntimeRequest } from '../../../../../../shared/remote-runtime/requests/remote-runtime-request-preparation'
-import { BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { prepareCurrentRuntimeRequest } from '#shared/remote-runtime/requests/remote-runtime-request-preparation'
+import { BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { RpcContext } from '../../../core'
 import { BOT_SLACK_METHODS } from './bots-slack'
 
@@ -147,9 +147,13 @@ function setupOnHost(cloud: ConnectorCloud) {
   const params = { botId: 'bot-1', teamId: 'T1', expectedAccountId: 'owner' } as never
   const context = {
     runtime: {
-      bots: { assertEnabled: () => {} },
-      notifyConnectorStatusChanged: () => {},
-      getConnectorCloud: () => cloud
+      parts: {
+        bots: {
+          notifyConnectorStatusChanged: () => {},
+          getConnectorCloud: () => cloud,
+          records: { assertEnabled: () => {}, list: () => [] }
+        }
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refused setup uses only the connector and bot admission.

@@ -1,9 +1,9 @@
 // Test streams for one-link fault tests: a credit-windowed binary burst like a chatty terminal's,
 // with an owner that reopens it when it ends with its socket, and a JSON tick stream.
 import { z } from 'zod'
-import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import { defineStreamingMethod } from '../core'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 export const FRAME_BYTES = 16 * 1024
 // Like a terminal stream's ack window: the host sends at most this far ahead of the client's acks.

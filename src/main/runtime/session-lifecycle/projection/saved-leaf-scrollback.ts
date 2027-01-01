@@ -1,4 +1,4 @@
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 /** A pane's scrollback saved with the session; the local-only copy wins, as the ordinary park writes it last. */
 export function savedLeafScrollback(

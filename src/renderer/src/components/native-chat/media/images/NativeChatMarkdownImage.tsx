@@ -11,15 +11,16 @@ import {
   useLocalImageSrcResult
 } from '@/components/editor/document-images/useLocalImageSrc'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
+import { cn } from '@/lib/class-names'
 import { basename } from '@/lib/path'
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
-import { jiraImageReference } from '../../../../../../shared/jira/jira-attachment-image'
-import { filesystemPathToFileUri } from '../../../../../../shared/file-links/file-uri-path'
+import { jiraImageReference } from '#shared/jira/jira-attachment-image'
+import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
 import {
   createNativeChatFileHref,
   routeNativeChatHref
-} from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+} from '#shared/native-chat/file-access/native-chat-href-routing'
 import {
   NativeChatMarkdownImageOwnerContext,
   nativeChatTranscriptFileLinkContext,
@@ -40,9 +41,10 @@ import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from './native
 import { resolveNativeChatFileLink } from '../../links/actions/native-chat-file-link'
 import { useNativeChatFileLinkClick } from '../../links/actions/use-native-chat-file-link-click'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
+import { useFirstLoadScrollHold } from './use-first-load-scroll-hold'
 import { useNativeChatMediaHref } from './use-native-chat-media-href'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
-import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
 import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
 import { NativeChatMovedImageGate } from './NativeChatMovedImageGate'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
@@ -232,6 +234,7 @@ function NativeChatMarkdownImagePreview({
   }, [forget, reservationKey])
   const canHold = Boolean(reservation) || Boolean(footprint && localSrc)
   const held = canHold && !released && loadedDisplaySrc === null
+  useFirstLoadScrollHold(triggerRef, held && !footprint)
   const onFileLinkClick = useNativeChatFileLinkClick(fileLinkContext)
   // The image's own name, when it has one; a failure in the image set names it.
   const name = alt?.trim() || (target ? basename(target.absolutePath) : '') || undefined
@@ -307,7 +310,11 @@ function NativeChatMarkdownImagePreview({
         }
       }}
       triggerLabel={`${t('components.native-chat.composer.viewAttachment', 'View image')}: ${title}`}
-      className={`${NATIVE_CHAT_IMAGE_SIZE_CLASS} rounded-md outline outline-1 outline-border/70`}
+      className={cn(
+        NATIVE_CHAT_IMAGE_SIZE_CLASS,
+        'rounded-md outline outline-1 outline-border/70',
+        reservation && loadedDisplaySrc !== null && 'media-stage-crossfade'
+      )}
       onError={() => {
         setFailedSrc(imageSrc)
         setFootprint(undefined)
@@ -342,8 +349,19 @@ function NativeChatMarkdownImagePreview({
         'data-native-chat-gallery-item': gallery ? '' : undefined
       }}
       triggerRef={triggerRef}
-      spacer={held && footprint ? <NativeChatImageSpacer {...footprint} /> : undefined}
-      triggerClassName={held && !footprint ? 'w-full h-24 overflow-clip' : undefined}
+      spacer={
+        held &&
+        (footprint ? <NativeChatImageSpacer {...footprint} /> : <span className="block h-24" />)
+      }
+      triggerClassName={
+        held
+          ? cn(
+              'rounded-md',
+              !footprint && 'w-full',
+              leaseActive ? 'palette-skeleton-bar' : 'palette-skeleton-static'
+            )
+          : undefined
+      }
       onClick={(event) => {
         const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
         if (!modified && gallery?.tryOpen(event.currentTarget)) {

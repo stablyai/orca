@@ -13,6 +13,7 @@ export function normalizeAgentStatusEvent(
     workingMode: data.workingMode,
     prompt: data.prompt,
     agentType: data.agentType,
+    harness: data.harness,
     model: data.model,
     modelSwitchCommand: data.modelSwitchCommand,
     toolName: data.toolName,
@@ -24,8 +25,10 @@ export function normalizeAgentStatusEvent(
     sessionBoundary: data.sessionBoundary,
     hasEarlierTurns: data.hasEarlierTurns,
     turnCompletedAt: data.turnCompletedAt,
+    attentionTurnAt: data.attentionTurnAt,
     subagents: data.subagents,
-    mainAgent: data.mainAgent
+    mainAgent: data.mainAgent,
+    permissionSettled: data.permissionSettled
   })
 }
 

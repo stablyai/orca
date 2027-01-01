@@ -7,8 +7,8 @@ import { resolveProviderChildEnv } from '../../provider-process/provider-process
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import { antigravityOrcaHomeFolder } from '../orca-home/antigravity-agy-orca-home'
 import {

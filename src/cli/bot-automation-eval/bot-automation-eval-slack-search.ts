@@ -60,7 +60,7 @@ const isId = (value: string, shape: RegExp) => shape.test(value) && /\d/.test(va
 
 /** The query as the cloud sends it to Slack: a modifier naming exactly one person or channel by
  *  name becomes its id; anything else, from:me and "quoted phrases" stay as typed. */
-export function slackSearchQuery(text: string): string {
+function slackSearchQuery(text: string): string {
   const onlyId = (ids: string[]) => (ids.length === 1 ? ids[0]! : null)
   return (text.match(/"[^"]*"?|\s+|[^\s"]+/g) ?? [])
     .map((word) => {
@@ -86,7 +86,7 @@ export function slackSearchQuery(text: string): string {
 }
 
 /** A conversation a search is asked in: its channel, and its thread (the channel, for a DM). */
-export type SlackConversation = { channel: string; thread: string }
+type SlackConversation = { channel: string; thread: string }
 
 const WORLD_CONVERSATION = { channel: WORLD.conversationChannel, thread: WORLD.conversationThread }
 

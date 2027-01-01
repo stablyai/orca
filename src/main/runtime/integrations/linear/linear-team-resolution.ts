@@ -3,7 +3,14 @@ import { requireConnectedWorkspaces } from '../../../linear/issues/context/linea
 import { getStatus as getLinearStatus } from '../../../linear/accounts/linear-account-client'
 import type { LinearAgentWriteTarget } from './linear-agent-write-target'
 import { listTeamsOrThrow as listLinearTeamsOrThrow } from '../../../linear/teams/linear-team-queries'
-import { mapLinearReadFailure } from './linear-read-failure'
+import { mapLinearReadFailure, readLinearWriteLookup } from './linear-read-failure'
+
+async function readTeamsForMatch(scope: (string & {}) | 'all', signal?: AbortSignal) {
+  const { teams, authError } = await readLinearWriteLookup(() =>
+    listLinearTeamsOrThrow(scope, signal)
+  )
+  return { teams, refusal: authError ? mapLinearReadFailure(authError) : undefined }
+}
 
 export async function resolveLinearTeamInput(
   teamInput: string,
@@ -18,12 +25,7 @@ export async function resolveLinearTeamInput(
 }> {
   signal?.throwIfAborted()
   await validateLinearCreateWorkspaceScope(workspaceId === 'all' ? undefined : workspaceId)
-  let teams: Awaited<ReturnType<typeof listLinearTeamsOrThrow>>
-  try {
-    teams = await listLinearTeamsOrThrow(workspaceId ?? 'all', signal)
-  } catch (error) {
-    throw mapLinearReadFailure(error)
-  }
+  const { teams, refusal } = await readTeamsForMatch(workspaceId ?? 'all', signal)
   const normalized = teamInput.toLowerCase()
   const idMatches = teams.filter((team) => team.id.toLowerCase() === normalized)
   const matches =
@@ -51,7 +53,9 @@ export async function resolveLinearTeamInput(
       }
     )
   }
-  throw linearError('linear_team_required', `No connected Linear team matched ${teamInput}.`)
+  throw (
+    refusal ?? linearError('linear_team_required', `No connected Linear team matched ${teamInput}.`)
+  )
 }
 
 export async function resolveLinearCreateTeam(
@@ -77,12 +81,7 @@ export async function resolveLinearCreateTeam(
 
   const scope = parent?.workspaceId ?? workspaceId
   await validateLinearCreateWorkspaceScope(scope)
-  let teams: Awaited<ReturnType<typeof listLinearTeamsOrThrow>>
-  try {
-    teams = await listLinearTeamsOrThrow(scope ?? 'all', signal)
-  } catch (error) {
-    throw mapLinearReadFailure(error)
-  }
+  const { teams, refusal } = await readTeamsForMatch(scope ?? 'all', signal)
   if (teams.length === 0) {
     await requireConnectedWorkspaces()
   }
@@ -113,13 +112,8 @@ export async function resolveLinearCreateTeam(
     )
   }
   if (parent) {
-    let globalTeams: Awaited<ReturnType<typeof listLinearTeamsOrThrow>>
-    try {
-      globalTeams = await listLinearTeamsOrThrow('all', signal)
-    } catch (error) {
-      throw mapLinearReadFailure(error)
-    }
-    const globalMatch = globalTeams.find(
+    const everywhere = await readTeamsForMatch('all', signal)
+    const globalMatch = everywhere.teams.find(
       (team) =>
         team.id.toLowerCase() === teamInput.toLowerCase() ||
         team.key.toLowerCase() === teamInput.toLowerCase()
@@ -130,8 +124,13 @@ export async function resolveLinearCreateTeam(
         `Team ${teamInput} is not in the parent issue workspace.`
       )
     }
+    if (everywhere.refusal) {
+      throw everywhere.refusal
+    }
   }
-  throw linearError('linear_team_required', `No connected Linear team matched ${teamInput}.`)
+  throw (
+    refusal ?? linearError('linear_team_required', `No connected Linear team matched ${teamInput}.`)
+  )
 }
 
 async function validateLinearCreateWorkspaceScope(workspaceId: string | undefined): Promise<void> {

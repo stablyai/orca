@@ -1,8 +1,8 @@
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+} from '#shared/execution-host/execution-host'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationListRow } from './listing/automation-list-row-identity'
 import type { AutomationRunPageOrigin, AutomationsPageLocation } from './automation-page-state'
 import type { AutomationsPageLocalState } from './use-automations-page-local-state'
@@ -27,7 +27,6 @@ type NavigationLocal = Pick<
   | 'setRunPageOrigin'
   | 'setRunNotFound'
   | 'selectExternalKey'
-  | 'setListSearchQuery'
 >
 
 /** Every page change goes through here, so the crumbs, Escape and Back agree on the state. */
@@ -49,8 +48,7 @@ export function createAutomationsPageNavigation({
     setSelectedAutomationRunPageId,
     setRunPageOrigin,
     setRunNotFound,
-    selectExternalKey,
-    setListSearchQuery
+    selectExternalKey
   } = local
   const leaveRun = (): void => {
     store.setPendingAutomationRunNavigation(null)
@@ -93,10 +91,6 @@ export function createAutomationsPageNavigation({
   }
   /** Apply a back/forward history entry. Automation pages resolve through the deep-link path. */
   const goToLocation = (location: AutomationsPageLocation): void => {
-    // Why: the list keeps its search; an automation is resolved among all rows, not the filtered ones.
-    if (location.page !== 'list' && location.page !== 'runs') {
-      setListSearchQuery('')
-    }
     switch (location.page) {
       case 'list':
         showList()

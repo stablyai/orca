@@ -1,4 +1,4 @@
-import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 // Perf contract (#56293): the hourly cleanup runner re-proved every unmerged branch against an
 // unchanged base, ~3.7s of merge-tree each; a repeat proof of the same commits now only resolves them.
 import { execFileSync } from 'node:child_process'
@@ -9,8 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   branchHasNoUnmergedChangesOnAnyTarget,
   type GitBranchCleanupExec
-} from '../../../../shared/git/branches/git-branch-cleanup'
-import { GitCapabilityCache } from '../../../../shared/git/commands/git-capability-cache'
+} from '#shared/git/branches/git-branch-cleanup'
+import { GitCapabilityCache } from '#shared/git/commands/git-capability-cache'
+import { findGitSubcommandIndex } from '#shared/git/commands/git-command-classification'
 import * as gitRunner from '../../command-runner/git-exec-file'
 import { localBranchHasNoUnmergedChanges } from './local-branch-merge-proof'
 
@@ -119,7 +120,7 @@ describe('local branch merge proof memo', () => {
     const original = gitRunner.gitExecFileAsync
     const spawned: string[] = []
     vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
-      spawned.push(args[1] ?? '')
+      spawned.push(args[findGitSubcommandIndex(args)] ?? '')
       return original(args, options)
     })
     await expect(prove()).resolves.toBe(true)
@@ -132,11 +133,12 @@ describe('local branch merge proof memo', () => {
     const capabilities = new GitCapabilityCache()
     const commands: string[] = []
     const runGit: GitBranchCleanupExec = async (args) => {
-      commands.push(args[0])
-      if (args[0] === 'merge-tree' && args[1] === '--write-tree') {
+      const command = args[findGitSubcommandIndex(args)]
+      commands.push(command)
+      if (command === 'merge-tree') {
         throw new Error('error: unknown option --write-tree')
       }
-      if (args[0] === 'config') {
+      if (command === 'config') {
         throw Object.assign(new Error('no merge driver'), { code: 1 })
       }
       return { stdout: execFileSync('git', args, { cwd: root, encoding: 'utf8' }) }

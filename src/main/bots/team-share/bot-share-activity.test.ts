@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
-import { chatPaneKey as structuredAgentSessionStatusPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { chatPaneKey as structuredAgentSessionStatusPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { readBotActivity, type BotActivityHost } from '../work/bot-activity-host'
 import { botShareActivityHost } from './bot-share-activity'
@@ -72,7 +72,7 @@ describe('a teammate’s Activity on the shared bot', () => {
     expect(owners.upNext).toBeDefined()
 
     const alices = await readBotActivity(
-      botShareActivityHost(ownersHost, bot, [{ sessionId: chats.alice, title: 'Mine' }]),
+      botShareActivityHost(ownersHost, bot, [{ sessionId: chats.alice, title: 'Mine' }], []),
       bot.id
     )
     expect(alices.workers.map((row) => row.title)).toEqual(['alices-chat task'])

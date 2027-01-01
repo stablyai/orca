@@ -1,7 +1,7 @@
-import type { GitHubRateLimitBucket } from '../../../shared/github/api/rate-limit-types'
+import type { GitHubRateLimitBucket } from '#shared/github/api/rate-limit-types'
 
 export type RateLimitBucketKind = 'core' | 'graphql' | 'search'
-export type RateLimitReading = GitHubRateLimitBucket & { seenAt: number }
+type RateLimitReading = GitHubRateLimitBucket & { seenAt: number }
 
 export const RECENT_READING_MS = 5 * 60_000
 // GitHub reports one window's reset a second apart on different endpoints.

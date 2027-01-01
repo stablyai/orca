@@ -1,9 +1,9 @@
 // The bot work table as SQLite holds it: its schema, the columns later builds added, and its rows read.
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
-import { CONNECTOR_SOURCES } from '../../../shared/connectors/external-conversation-link'
+import { CONNECTOR_SOURCES } from '#shared/connectors/external-conversation-link'
 import type { BotWorkRow } from './bot-work-store'
 
-export const BOT_WORK_CLOSE_REASONS = [
+const BOT_WORK_CLOSE_REASONS = [
   'stopped',
   'task_gone',
   'workspace_gone',

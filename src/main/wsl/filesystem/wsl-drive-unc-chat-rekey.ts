@@ -1,5 +1,5 @@
 import type Database from '../../sqlite/sync-database'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Head and record identities change inside the writer's existing transaction. */
 export function rekeyWslDriveUncChats(

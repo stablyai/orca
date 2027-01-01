@@ -49,7 +49,7 @@ function createRestoreSession(isReplaying: () => boolean = () => false) {
     armHiddenOutputRestoreForegroundDeadline: vi.fn(),
     writePtyOutputToXterm: write,
     admitStreamBytes: (data: string) => data,
-    recordRendererOrderedSeq: vi.fn(),
+    rendererSequence: { record: vi.fn() },
     salvageRendererQueriesFromDiscardedRestoreData: vi.fn(),
     respondToDiscardedPixelSizeQueries: createDiscardedPixelSizeQueryResponder(terminal, sendReply),
     sendDesktopQueryReplyImmediate: sendReply,
@@ -134,6 +134,25 @@ describe('snapshot-covered terminal queries', () => {
     await settle()
     expect(replies).toEqual(['\x1b[?1;2c'])
   })
+
+  // OpenCode picks its character widths from this reply; without it Indic and emoji text misaligns.
+  it.each(['\x1b[>0q', '\x1b[>q'])(
+    'answers a covered version query %j once, like a live one',
+    async (query) => {
+      const live = createRestoreSession()
+      live.write(query)
+      await live.settle()
+      expect(live.replies).toHaveLength(1)
+
+      const { session, replies, writes, settle } = createRestoreSession()
+      session.reconcileChunkAgainstRestoredSnapshot(`${query}\x1b[c`, { seq: 90 })
+      session.reconcileChunkAgainstRestoredSnapshot(`${query}\x1b[c`, { seq: 90 })
+      await settle()
+
+      expect(replies).toEqual([...live.replies, '\x1b[?1;2c'])
+      expect(writes).toEqual([])
+    }
+  )
 
   it('answers a covered DA1 and pixel-size burst in query order', async () => {
     const { session, replies, writes, settle } = createRestoreSession()

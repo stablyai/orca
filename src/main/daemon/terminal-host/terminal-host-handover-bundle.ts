@@ -1,5 +1,6 @@
+import { restoreOpenCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import { rememberPtyCellSize } from '../../pty/resize-native-pty'
-import type { FileHandle, open } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
@@ -30,21 +31,6 @@ export type TerminalHostHandoverBundle =
       automaticSessionIds?: string[]
     }
 
-export async function writeAllHandoverText(
-  handle: Awaited<ReturnType<typeof open>>,
-  text: string
-): Promise<void> {
-  const buf = Buffer.from(text, 'utf8')
-  let offset = 0
-  while (offset < buf.length) {
-    const { bytesWritten } = await handle.write(buf, offset, buf.length - offset)
-    if (bytesWritten <= 0) {
-      throw new Error('Short write while writing handover bundle')
-    }
-    offset += bytesWritten
-  }
-}
-
 export function isHandoverPathInsideDir(candidatePath: string, expectedDir: string): boolean {
   const resolvedCandidate = resolve(candidatePath)
   const resolvedDir = resolve(expectedDir)
@@ -54,7 +40,7 @@ export function isHandoverPathInsideDir(candidatePath: string, expectedDir: stri
   )
 }
 
-export function isHandoverBundleHeader(value: unknown): value is TerminalHostHandoverBundle {
+function isHandoverBundleHeader(value: unknown): value is TerminalHostHandoverBundle {
   if (typeof value !== 'object' || value === null || !('version' in value)) {
     return false
   }
@@ -223,6 +209,7 @@ export function adoptHandoverSessionRecord(params: {
         startupCommandDeliveredInShellArgs: pty.startupCommandDeliveredInShellArgs,
         reportsChildExitStatus: pty.reportsChildExitStatus,
         sessionId: record.sessionId,
+        isAgent: Boolean(record.launchAgent),
         startupAgentRecognition: null
       }),
       shellReadySupported: false,
@@ -240,6 +227,8 @@ export function adoptHandoverSessionRecord(params: {
       console.warn(`[daemon] Handover output hydration failed for ${record.sessionId}:`, err)
       session = new Session(baseOpts)
     }
+    restoreOpenCodeTerminalProfile(session, record.openCodeProfileId)
+    session.launchNote.current = record.launchNote ?? null
     access.sessions.set(record.sessionId, session)
     return 'adopted'
   } catch (error) {

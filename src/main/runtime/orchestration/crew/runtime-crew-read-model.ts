@@ -2,11 +2,11 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../shared/agent-session/identity/orca-session-address'
-import type { OrchestrationWorkerApprovalsFrame } from '../../../../shared/orchestration/orchestration-crew'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { OrchestrationWorkerApprovalsFrame } from '#shared/orchestration/orchestration-crew'
 import { getPublishedHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { CrewChanges } from './crew-changes'
@@ -33,14 +33,14 @@ export type RuntimeCrewReadModelHost = {
   onClientEvent: (listener: (event: RuntimeClientEvent) => void) => () => void
 }
 
-type CrewReadModelRuntime = { getCrewReadModelHost(): RuntimeCrewReadModelHost }
+type CrewReadModelSource = { getCrewReadModelHost(): RuntimeCrewReadModelHost }
 
-const crewReadModels = new WeakMap<CrewReadModelRuntime, CrewReadModel>()
+const crewReadModels = new WeakMap<CrewReadModelSource, CrewReadModel>()
 
-function getCrewReadModel(runtime: CrewReadModelRuntime): CrewReadModel {
-  let model = crewReadModels.get(runtime)
+function getCrewReadModel(crew: CrewReadModelSource): CrewReadModel {
+  let model = crewReadModels.get(crew)
   if (!model) {
-    const host = runtime.getCrewReadModelHost()
+    const host = crew.getCrewReadModelHost()
     model = new CrewReadModel(
       (previous) =>
         readCrewRuntimeInputs(
@@ -64,18 +64,18 @@ function getCrewReadModel(runtime: CrewReadModelRuntime): CrewReadModel {
           idle
         )
     )
-    crewReadModels.set(runtime, model)
+    crewReadModels.set(crew, model)
   }
   return model
 }
 
 /** A chat coordinator's worker approvals: its own mailbox and its Runs', read only on their changes. */
 export function subscribeOrchestrationWorkerApprovals(
-  runtime: CrewReadModelRuntime,
+  crew: CrewReadModelSource,
   party: string,
   emit: (frame: OrchestrationWorkerApprovalsFrame) => void
 ): () => void {
-  const host = runtime.getCrewReadModelHost()
+  const host = crew.getCrewReadModelHost()
   const parsed = parseOrcaSessionAddress(party)
   return subscribeWorkerApprovals(
     {
@@ -96,7 +96,7 @@ export function subscribeOrchestrationWorkerApprovals(
         const db = host.getOrchestrationDb()
         return db ? readCrewApprovals(db, mailboxes) : []
       },
-      workers: () => getCrewReadModel(runtime).read(party).sections.managing,
+      workers: () => getCrewReadModel(crew).read(party).sections.managing,
       // Terminal identity notices (every agent status or title change) say nothing about approvals.
       watch: host.orchestrationDbChanges.subscribe
     },

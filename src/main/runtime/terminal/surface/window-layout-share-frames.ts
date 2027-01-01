@@ -1,9 +1,9 @@
 // Turns the shared layout's frames into one window's frames: all of a workspace, part of it, or none.
 
-import type { WorkspaceShare } from '../../../../shared/window-ownership/window-group-claims'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { LayoutClosedTab } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { LayoutClosedTab } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WindowCloseChanges } from './shown-workspace-layouts'
 import type { createWindowDraftSync } from './window-layout-editor-drafts'
 import type { GroupShareChange, WindowGroupShareProjector } from './window-layout-group-share'

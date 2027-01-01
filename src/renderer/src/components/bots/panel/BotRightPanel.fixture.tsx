@@ -9,15 +9,12 @@ import {
   fixtureWorker,
   stubBotPanel
 } from '../../../component-fixtures/fixture-bot-panel'
-import type {
-  BotActivity,
-  BotSessionActivityRow
-} from '../../../../../shared/bots/work/bot-activity-model'
-import type { AgentDotState } from '../../../../../shared/agent-dot-state'
-import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
-import type { BotUpNext } from '../../../../../shared/bots/look-around/bot-look-around'
+import type { BotActivity, BotSessionActivityRow } from '#shared/bots/work/bot-activity-model'
+import type { AgentDotState } from '#shared/agent-dot-state'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import type { BotUpNext } from '#shared/bots/look-around/bot-look-around'
 import { stubUsageLimitFeed } from '../../../component-fixtures/fixture-usage-limit-feed'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 const now = Date.now()
 

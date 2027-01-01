@@ -6,8 +6,8 @@ import type {
   BrowserIdentityModeSnapshot,
   BrowserIdentityModeStatus,
   BrowserUserAgentMode
-} from '../../../../shared/browser/identity/browser-user-agent-mode'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/browser/identity/browser-user-agent-mode'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   BROWSER_IDENTITY_MODE_VERSION,
   browserIdentityModeRecordPath,
@@ -73,7 +73,7 @@ function requireModeStore(): BrowserIdentityModeStore {
   return modeStore
 }
 
-export function getBrowserIdentityModeSnapshot(): BrowserIdentityModeSnapshot {
+function getBrowserIdentityModeSnapshot(): BrowserIdentityModeSnapshot {
   return requireModeStore().snapshot
 }
 

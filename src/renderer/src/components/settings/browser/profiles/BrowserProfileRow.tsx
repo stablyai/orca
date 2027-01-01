@@ -74,7 +74,7 @@ export function BrowserProfileRow({
       const time =
         Math.abs(diffMs) < 60_000
           ? t('browser.cookieRefresh.justNow', 'just now')
-          : formatUiRelativeTime(diffMs)
+          : formatUiRelativeTime(diffMs, undefined, refreshLoadedAt)
       const when =
         refreshSource.lastRefreshedAt !== null &&
         refreshSource.lastRefreshedAt >= refreshSource.lastImportAt

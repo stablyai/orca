@@ -1,4 +1,4 @@
-import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { ClaudeBackgroundTaskRow } from './claude-background-task-row-lifecycle'
 
 const MAX_GENERATION_ENTRIES = 512
@@ -108,7 +108,7 @@ function rememberClaudeBackgroundTaskTerminal(
 }
 
 /** sidechain belongs to a nested run; terminal already emitted its outcome without a live slot. */
-export type ForeignOwner = 'roster' | 'ambient' | 'foreground' | 'sidechain' | 'terminal'
+type ForeignOwner = 'roster' | 'ambient' | 'foreground' | 'sidechain' | 'terminal'
 
 export type ClaudeBackgroundTaskLedgerSizes = {
   readonly generations: number

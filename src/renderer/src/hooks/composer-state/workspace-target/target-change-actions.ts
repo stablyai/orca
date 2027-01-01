@@ -1,6 +1,8 @@
 import type { ComposerGroups } from '../composer-groups'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 
+import { sameExecutionHostId } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useCallback } from 'react'
 import {
   isLinearLinkedWorkItem,
@@ -16,6 +18,7 @@ import {
 } from '@/lib/workspace/creation/project-host-setup-options'
 import { useAppStore } from '@/store/index'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+import { isRepoIdOnSeveralHosts } from './composer-picker-repos'
 import { retargetGitHubPrStartPointSelection } from '../composer-decisions'
 
 export function useTargetChangeActions(
@@ -27,6 +30,7 @@ export function useTargetChangeActions(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
+    | 'sparseCheckout'
   >
 ) {
   const { hostOptions } = groups.composerTargetStore
@@ -36,8 +40,14 @@ export function useTargetChangeActions(
     setSelectedProjectHostSetupOverrideHostId,
     userSelectedHostRef
   } = groups.initialTargetState
-  const { folderSourceRepos, projectHostSetupOptions, repoId, selectedRepoProjectId } =
-    groups.runtimeTargetSelection
+  const {
+    folderSourceRepos,
+    selectedRepoExecutionHostId,
+    moveStartPoint,
+    projectHostSetupOptions,
+    repoId,
+    selectedRepoProjectId
+  } = groups.runtimeTargetSelection
   const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
     groups.sourceContextState
   const {
@@ -56,13 +66,9 @@ export function useTargetChangeActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const {
-    branchAutoNameRef,
-    setSparseDirectories,
-    setSparseEnabled,
-    setSparseSelectedPresetId,
-    smartSourceSelectionRef
-  } = groups.asyncComposerState
+  const { branchAutoNameRef, clearAutoFilledText, setCreateError, smartSourceSelectionRef } =
+    groups.asyncComposerState
+  const { reset: resetSparseCheckout } = groups.sparseCheckout
 
   const handleRepoChange = useCallback(
     (
@@ -78,6 +84,7 @@ export function useTargetChangeActions(
         setRepoId(value)
         return
       }
+      setCreateError(null)
       // Retain the previous checkout-source label so repo switches can show what reset.
       let hint: string | null = null
       if (!options.preserveStartFrom) {
@@ -132,14 +139,13 @@ export function useTargetChangeActions(
         setLinkedGitLabIssue(null)
         setLinkedGitLabMR(null)
         // Keep workspace-scoped Jira/Linear sources while changing their implementation repo; repo-scoped sources reset.
-        if (linkedWorkItem && !shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
+        if (!shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
           setLinkedWorkItem(null)
           setLinkedTaskSourceContext(null)
+          clearAutoFilledText()
         }
       }
-      setSparseEnabled(false)
-      setSparseDirectories('')
-      setSparseSelectedPresetId(null)
+      resetSparseCheckout()
       // Clear repo-scoped checkout source to undefined so the new repo supplies its effective base.
       if (!options.preserveStartFrom) {
         setBaseBranch(undefined)
@@ -162,10 +168,12 @@ export function useTargetChangeActions(
       repoId,
       setRepoId,
       branchAutoNameRef,
+      clearAutoFilledText,
       setBaseBranch,
       setBranchNameOverride,
       setBranchNameOverridePreservesNameEdits,
       setCompareBaseRef,
+      setCreateError,
       setForkPushWarning,
       setLinkedGitLabIssue,
       setLinkedGitLabMR,
@@ -179,12 +187,32 @@ export function useTargetChangeActions(
       setReuseSelectedBranch,
       setSelectedProjectHostSetupOverrideId,
       setSelectedProjectHostSetupOverrideHostId,
-      setSparseDirectories,
-      setSparseEnabled,
-      setSparseSelectedPresetId,
+      resetSparseCheckout,
       setStartFromResetHint,
       smartSourceSelectionRef
     ]
+  )
+
+  /** The host decides only where several hosts share the repo id. */
+  const handleHostRepoChange = useCallback(
+    (value: string, hostId?: ExecutionHostId, forceReset = false): void => {
+      const sharedIdHostId =
+        hostId &&
+        isRepoIdOnSeveralHosts(
+          getNewWorkspaceDialogEligibleRepos(useAppStore.getState().repos),
+          value
+        )
+          ? hostId
+          : null
+      handleRepoChange(value, {
+        forceResetStartFrom:
+          forceReset ||
+          (sharedIdHostId !== null &&
+            !sameExecutionHostId(sharedIdHostId, selectedRepoExecutionHostId))
+      })
+      setRepoId(value, sharedIdHostId)
+    },
+    [handleRepoChange, selectedRepoExecutionHostId, setRepoId]
   )
 
   const handleFolderSourceRepoChange = useCallback(
@@ -192,13 +220,15 @@ export function useTargetChangeActions(
       if (!folderSourceRepos.some((repo) => repo.id === value)) {
         return
       }
+      setCreateError(null)
       setRepoId(value)
       smartSourceSelectionRef.current = null
       setLinkedWorkItem((current) =>
         current && !shouldPreserveWorkspaceSourceOnRepoChange(current) ? null : current
       )
-      if (linkedWorkItem && !shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
+      if (!shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
         setLinkedTaskSourceContext(null)
+        clearAutoFilledText()
       }
       setLinkedIssue('')
       setLinkedPR(null)
@@ -206,8 +236,10 @@ export function useTargetChangeActions(
       setLinkedGitLabMR(null)
     },
     [
+      clearAutoFilledText,
       folderSourceRepos,
       linkedWorkItem,
+      setCreateError,
       setRepoId,
       setLinkedGitLabIssue,
       setLinkedGitLabMR,
@@ -247,6 +279,7 @@ export function useTargetChangeActions(
       userSelectedHostRef.current = true
       setSelectedProjectHostSetupOverrideId(target.id)
       setSelectedProjectHostSetupOverrideHostId(target.hostId)
+      moveStartPoint(target)
       handleRepoChange(target.repoId, {
         preserveStartFrom: true,
         forceResetStartFrom: true
@@ -255,6 +288,7 @@ export function useTargetChangeActions(
     [
       handleRepoChange,
       hostOptions,
+      moveStartPoint,
       projectHostSetupOptions,
       selectedRepoProjectId,
       setSelectedProjectHostSetupOverrideId,
@@ -265,6 +299,7 @@ export function useTargetChangeActions(
 
   return {
     handleRepoChange,
+    handleHostRepoChange,
     handleFolderSourceRepoChange,
     handleProjectHostSetupChange
   }

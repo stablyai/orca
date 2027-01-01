@@ -3,21 +3,21 @@ import { useMobileAgentMessageBotAvatar } from './mobile-agent-message-bot-avata
 import { memo, useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Bot, ChevronRight, Terminal } from 'lucide-react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type {
   AgentMessageSender,
   AgentMessageSource
-} from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageCanCopy,
   agentMessageSenderCanOpen
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   foldedMailSenderLabel,
   isSelfNamedScriptSender,
   type FoldedMailCardModel,
   type FoldedMailItem
-} from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
+} from '#shared/agent-session/view/messages/folded-mail-card'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
@@ -26,7 +26,12 @@ import { MobileMergedAgentMessages } from './MobileMergedAgentMessages'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography, type } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
+import {
+  chatMetaType,
+  chatRowType,
+  TRANSCRIPT_CHEVRON_SIZE
+} from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
@@ -96,7 +101,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
     <MobileAgentMailRow
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
       badge={badge}
-      count={folded.messageCount}
+      countLabel={subjects ? countLabel : undefined}
       leading={
         <MobileFoldedSenderGlyph
           sender={folded.items.at(-1)?.sender ?? folded.shownSenders[0]!}
@@ -215,32 +220,40 @@ function MobileFoldedMailItemRow({
   const rowContent = (
     <View style={styles.itemRow}>
       <View style={styles.itemIcon}>
-        <MobileFoldedSenderGlyph sender={item.sender} size={13} />
+        <MobileFoldedSenderGlyph sender={item.sender} size={MAIL_TILE_LOGO} />
       </View>
       {canOpen && !hasBody ? (
-        <Pressable onPress={() => close(() => openSender?.(from, item.sender))}>
-          <Text numberOfLines={1} style={styles.itemSender}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => close(() => openSender?.(from, item.sender))}
+          style={({ pressed }) => pressed && pressedStyle}
+        >
+          <Text numberOfLines={1} style={[styles.itemSender, chatRowType(fontScale)]}>
             {label}
           </Text>
         </Pressable>
       ) : (
-        <Text numberOfLines={1} style={styles.itemSender}>
+        <Text numberOfLines={1} style={[styles.itemSender, chatRowType(fontScale)]}>
           {label}
         </Text>
       )}
       {item.typeLabel ? (
         <View style={styles.typePill}>
-          <Text style={styles.typePillText}>{item.typeLabel}</Text>
+          <Text style={[styles.typePillText, chatMetaType(fontScale)]}>{item.typeLabel}</Text>
         </View>
       ) : null}
       {item.subject ? (
-        <Text numberOfLines={1} style={styles.itemSubject}>
+        <Text numberOfLines={1} style={[styles.itemSubject, chatRowType(fontScale)]}>
           {item.subject}
         </Text>
       ) : null}
       {hasBody ? (
         <View style={bodyOpen ? styles.chevronOpen : undefined}>
-          <ChevronRight size={12} color={colors.textMuted} strokeWidth={2} />
+          <ChevronRight
+            size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+            color={colors.textMuted}
+            strokeWidth={2}
+          />
         </View>
       ) : null}
     </View>
@@ -298,14 +311,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 22
   },
   itemIcon: {
-    width: 14,
-    height: 14,
+    width: MAIL_TILE_LOGO,
+    height: MAIL_TILE_LOGO,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0
   },
   itemSender: {
-    fontSize: typography.metaSize,
     fontWeight: '600',
     color: colors.textPrimary,
     flexShrink: 0
@@ -318,13 +330,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   typePillText: {
-    fontSize: type.badge.fontSize,
-    color: colors.textMuted
+    color: colors.textSecondary
   },
   itemSubject: {
     flex: 1,
     minWidth: 0,
-    fontSize: typography.metaSize,
     color: colors.textMuted
   },
   chevronOpen: {
@@ -332,7 +342,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   itemOpenSender: { flexDirection: 'row' },
   itemBody: {
-    marginLeft: 20,
+    marginLeft: MAIL_TILE_LOGO + spacing.xsm,
     paddingTop: spacing.xxs
   }
 }))

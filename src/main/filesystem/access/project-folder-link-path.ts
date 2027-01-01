@@ -5,6 +5,7 @@ import {
   realpathAcrossWslDriveMount,
   windowsFsPath
 } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { assertPassiveReadEntersNoStoppedDistro } from '../../wsl/filesystem/wsl-passive-link-read'
 
 /** List only folders reached through a symlink whose own folder is inside a project. */
 export async function resolveProjectFolderLinkPath(
@@ -29,6 +30,7 @@ export async function resolveProjectFolderLinkPath(
     if (!entry.isSymbolicLink()) {
       throw new Error(PATH_ACCESS_DENIED_MESSAGE)
     }
+    await assertPassiveReadEntersNoStoppedDistro(resolvedTarget)
     return resolve(await realpathAcrossWslDriveMount(resolvedTarget))
   }
   throw new Error(PATH_ACCESS_DENIED_MESSAGE)

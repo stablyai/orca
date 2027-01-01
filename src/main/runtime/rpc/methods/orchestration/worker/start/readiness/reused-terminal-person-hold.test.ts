@@ -10,18 +10,23 @@ import {
   WORKTREE_ID
 } from '../../../../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { bindPaneFirst } from '../../../../../../terminal/layout/bind-first-pane.test-fixture'
+import {
+  claudeTerminalHost,
+  stubClaudeRows
+} from '../../../../../../../providers/foreground/process-rows.test-support'
 import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
-import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
+import { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { settleRestartCutStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { observeUnconfirmedWorkerStart } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-worker-start'
 import { handOverWhenReady } from './placed-worker-readiness'
 import { awaitWorkerAgentInBackground } from './worker-start-background-readiness'
 import { cancelWorkerStartWait } from './worker-start-waits'
 import { createWorkerTerminalBinder } from '../placement/worker-placement-topology'
-import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../../../../shared/orchestration/workers/worker-auto-close'
+import { WORKER_AUTO_CLOSE_GRACE_MS } from '#shared/orchestration/workers/worker-auto-close'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { stopSingleWorker } from '../../stop/single-worker-stop'
 
@@ -35,6 +40,8 @@ const CLAUDE_REST_TITLE = '\x1b]0;\u2733 Claude Code\x07'
 const CLAUDE_REST = '\x1b[H\x1b[2J\x1b[20;1H\u276f '
 const CLAUDE_QUESTION =
   '\x1b[H\x1b[2J  Which color do you prefer?\r\n  \u276f 1. Red\r\n    2. Blue\r\n  Enter to select \u00b7 Esc to cancel'
+const CLAUDE_REWIND_MENU =
+  '\x1b[H\x1b[2J  \u276f 1. Restore code and conversation\r\n    2. Never mind\r\n  enter to confirm \u00b7 esc to go back'
 const SETUP = {
   requested: 'not_applicable',
   effective: 'not_applicable',
@@ -73,15 +80,15 @@ async function followUp(
   })
   let sequence = 0
   const paint = async (data: string) => {
-    runtime.onPtyData(PTY_ID, data, ++sequence)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.parts.ingestion.onPtyData(PTY_ID, data, ++sequence)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
   }
   await paint(WORKING)
   // Both load their module on first use, which no fake clock waits for.
-  await runtime
+  await runtime.parts.input
     .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle', timeoutMs: 1 })
     .catch(() => {})
-  await runtime.isTerminalRunningAgent(TERMINAL_HANDLE)
+  await runtime.parts.agents.isTerminalRunningAgent(TERMINAL_HANDLE)
   await paint(screen)
   vi.useFakeTimers()
   const postHook = (state: AgentStatusIpcPayload['state']) => {
@@ -100,7 +107,7 @@ async function followUp(
     postHook(hookState)
   }
   const reusedProcess = reusesTerminal
-    ? runtime.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
+    ? runtime.parts.input.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
     : undefined
   const run = db.runs.createRun({
     objective: 'follow up',
@@ -114,7 +121,7 @@ async function followUp(
       maxDepth: 3,
       taskId: task.id,
       startOptions: external ? { terminal: TERMINAL_HANDLE } : {},
-      runtimeEpoch: runtime.getRuntimeId()
+      runtimeEpoch: runtime.parts.host.getRuntimeId()
     })
     const stage = {
       dispatchId: dispatch.id,
@@ -219,7 +226,10 @@ async function followUp(
     reusedProcess,
     paint,
     postHook,
-    exit: () => runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { providerExitObserved: true }),
+    exit: () =>
+      runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
+        providerExitObserved: true
+      }),
     handOver,
     write,
     fail,
@@ -231,14 +241,10 @@ async function followUp(
       db.workerDispatches.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
     /** Orca restarts here: the next runtime settles the start and tells its coordinator. */
     restart: () => {
-      const next = { getRuntimeId: () => 'next-runtime', notifyMessageArrived: () => {} }
-      settleRestartCutStart(db, dispatch.id, next)
-      observeUnconfirmedWorkerStart(
-        db,
-        dispatch.id,
-        { surface: 'terminal' },
-        { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
-      )
+      const { id } = dispatch
+      settleRestartCutStart(db, id, new OrcaRuntimeService(), { notifyMessageArrived() {} })
+      const host = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+      observeUnconfirmedWorkerStart(db, id, { surface: 'terminal' }, host)
     },
     mail: () => db.db.prepare('SELECT subject, body FROM messages ORDER BY sequence').all()
   }
@@ -308,20 +314,20 @@ it('never types into or takes a process that replaced the one it was waiting on'
   const [tabId, leafId] = PANE_KEY.split(':')
   const ptyId = 'pty-replacement'
   bindPaneFirst(worker.runtime, { worktreeId: WORKTREE_ID, tabId, leafId, ptyId })
-  worker.runtime.registerPty(ptyId, WORKTREE_ID, null, {
+  worker.runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null, {
     tabId,
     leafId,
     incarnationId: 'replacement-incarnation',
     agentLaunchAuthority: { launchToken: 'replacement', launchAgent: 'omp' }
   })
-  worker.runtime.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
-  await worker.runtime.syncWindowGraph(1, {
+  worker.runtime.parts.records.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
+  await worker.runtime.parts.graph.syncWindowGraph(1, {
     tabs: [{ tabId, worktreeId: WORKTREE_ID, title: 'omp', activeLeafId: leafId, layout: null }],
     leaves: [{ tabId, worktreeId: WORKTREE_ID, leafId, paneRuntimeId: 1, ptyId }],
     mountedLeaves: [{ tabId, leafId, paneRuntimeId: 1 }]
   })
-  expect(worker.runtime.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
-  worker.runtime.onPtyData(ptyId, WORKING, 1)
+  expect(worker.runtime.parts.records.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
+  worker.runtime.parts.ingestion.onPtyData(ptyId, WORKING, 1)
   await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.custody(worker.dispatchId)).toBeUndefined()
@@ -340,7 +346,7 @@ it('counts an agent that left its question for the shell as gone', async () => {
       'agent-interactive-prompt'
     )
   expect(await read()).toBe('agent-interactive-prompt')
-  vi.spyOn(worker.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+  vi.spyOn(worker.runtime.parts.agents, 'readLaunchedAgentForeground').mockResolvedValue('shell')
   expect(await read()).toBeNull()
 })
 
@@ -366,6 +372,26 @@ it('never types into a question that only an aged hook row still reports', async
   await vi.advanceTimersByTimeAsync(10_000)
   expect(worker.handOver).toHaveBeenCalledTimes(1)
   expect(worker.write).toHaveBeenCalled()
+})
+
+/** Codex 0.180 in a 100x30 terminal, with a side chat beside the conversation. */
+const codexWithSideChat = (keyboardIn: 'conversation' | 'side chat') => {
+  const composer = (column: number, focused: boolean) =>
+    `\x1b[28;${column + 2}HGPT-6.1-Sol medium · ~/scratch\x1b[26;${column}H${focused ? '\x1b[1m›\x1b[22m ' : '›'}`
+  const main = composer(1, keyboardIn === 'conversation')
+  const side = composer(65, keyboardIn === 'side chat')
+  const rule = Array.from({ length: 30 }, (_, row) => `\x1b[${row + 1};64H│`).join('')
+  return `\x1b[?1049h\x1b[H\x1b[2J${rule}\x1b[1;66HSide chat ×                   +  ›${keyboardIn === 'side chat' ? main + side : side + main}`
+}
+
+it("never types a brief into Codex's side chat, and hands it over once the conversation has the keyboard", async () => {
+  const worker = await followUp(codexWithSideChat('side chat'), true, 'codex', 'done')
+  await vi.advanceTimersByTimeAsync(40 * 60_000)
+  expect(worker.state()).toBe('starting')
+  expect(worker.write).not.toHaveBeenCalled()
+  await worker.paint(codexWithSideChat('conversation'))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(briefsTyped(worker)).toBe(1)
 })
 
 it('waits out a draft left longer than the mail hold, then types the brief once', async () => {
@@ -401,7 +427,7 @@ async function refusedFollowUp() {
 
 it('never takes a terminal that refused the brief, so a stop leaves it open with its earlier worker', async () => {
   const worker = await refusedFollowUp()
-  const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
+  const closeTerminal = vi.spyOn(worker.runtime.parts.tabClose, 'closeTerminal')
   expect(await stopSingleWorker(worker.runtime, worker.dispatchId, undefined)).toMatchObject({
     state: 'stopped',
     processAction: 'none'
@@ -436,7 +462,7 @@ it('waits on when a draft is there as the start call would hand over, keeping th
     true,
     true
   )
-  const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
+  const closeTerminal = vi.spyOn(worker.runtime.parts.tabClose, 'closeTerminal')
   await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
   expect(worker.handOver).not.toHaveBeenCalled()
   expect(worker.write).not.toHaveBeenCalled()
@@ -473,6 +499,50 @@ it('types the brief once after Esc closes a Claude question, which moves no hook
   await vi.advanceTimersByTimeAsync(35 * 60_000)
   expect(worker.write).not.toHaveBeenCalled()
   await worker.paint(CLAUDE_REST)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(briefsTyped(worker)).toBe(1)
+})
+
+it.each(['all', 'part'])(
+  'never types the brief into a menu open in a resting Claude, holding %s of its screen',
+  async (held) => {
+    const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_REWIND_MENU, true, 'claude', 'done')
+    let hostScreen = CLAUDE_REWIND_MENU
+    if (held === 'part') {
+      vi.spyOn(worker.runtime.parts.screens, 'prefersProviderSnapshot').mockReturnValue(true)
+      Object.assign(worker.runtime.parts.ptyHost.ptyController ?? {}, {
+        serializeProviderBuffer: async () => ({
+          data: hostScreen,
+          cols: 100,
+          rows: 30,
+          seq: worker.runtime.parts.output.getPtyOutputSequence(PTY_ID)
+        })
+      })
+    }
+    await vi.advanceTimersByTimeAsync(35 * 60_000)
+    expect(worker.write).not.toHaveBeenCalled()
+    hostScreen = CLAUDE_REST
+    await worker.paint(CLAUDE_REST)
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+    expect(briefsTyped(worker)).toBe(1)
+  }
+)
+
+it('waits out an editor the person opened from Claude, then types the brief once', async () => {
+  const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_QUESTION, true, 'claude', 'waiting')
+  const { ptyHost } = worker.runtime.parts
+  ptyHost.setPtyController({
+    ...ptyHost.ptyController!,
+    ...claudeTerminalHost(PTY_ID, 'mailbox-incarnation')
+  })
+  stubClaudeRows('open')
+  worker.postHook('done')
+  await worker.paint('\x1b[?1049h\x1b[H\x1b[2Jhalf a thought\r\n~\x1b[H')
+  await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
+  expect(worker.state()).toBe('starting')
+  expect(worker.handOver).not.toHaveBeenCalled()
+  stubClaudeRows()
+  await worker.paint(`\x1b[?1049l${CLAUDE_REST}`)
   await vi.advanceTimersByTimeAsync(DEADLINE_MS)
   expect(briefsTyped(worker)).toBe(1)
 })
@@ -515,7 +585,7 @@ it('waits on a Claude question already open within the start call, then types th
 async function draftedFollowUp() {
   const worker = await followUp(QUESTION, true, 'omp', undefined, true)
   const closeTerminal = vi
-    .spyOn(worker.runtime, 'closeTerminal')
+    .spyOn(worker.runtime.parts.tabClose, 'closeTerminal')
     .mockRejectedValue(new Error('not closed in this test'))
   await worker.paint(composer('half a thought') + report('idle'))
   await vi.advanceTimersByTimeAsync(3 * WORKER_AUTO_CLOSE_GRACE_MS)
@@ -566,10 +636,12 @@ it('tells the coordinator once when a restart cuts a follow-up as its brief is t
 
 it('fails a follow-up a restart cuts before its brief is typed, and says so once', async () => {
   const worker = await followUp(WORKING)
-  vi.spyOn(worker.runtime, 'sendTerminalAgentPrompt').mockImplementationOnce(async () => {
-    worker.restart()
-    throw new Error('request_aborted')
-  })
+  vi.spyOn(worker.runtime.parts.input, 'sendTerminalAgentPrompt').mockImplementationOnce(
+    async () => {
+      worker.restart()
+      throw new Error('request_aborted')
+    }
+  )
   await vi.advanceTimersByTimeAsync(30_000)
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.state()).toBe('failed')

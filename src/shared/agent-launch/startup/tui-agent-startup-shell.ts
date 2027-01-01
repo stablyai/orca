@@ -41,7 +41,7 @@ export function resolveStartupShell(
 }
 
 /** Fish single quotes interpret backslashes/apostrophes unlike sh. Emit those characters in double-quoted fragments between literal runs so all Unix shells receive the same argument.
- * Verified with sh/bash/zsh/dash/fish 4.7.1 across paths, expansions, operators, controls and Unicode; see fish-startup-arg-quoting.live-fish.test.ts. */
+ * Verified with sh/bash/zsh/dash/fish 4.7.1 across paths, expansions, operators, controls and Unicode. */
 function quotePortableUnixArg(value: string): string {
   if (!value) {
     return "''"
@@ -95,6 +95,26 @@ export function quoteStartupArg(value: string, shell: AgentStartupShell): string
     return quoteCmdStartupArg(value)
   }
   return quotePortableUnixArg(value)
+}
+
+/** Quotes the tokens of a typed line again. A typed `~/` stays outside the quotes, where it is the
+ *  home folder of whichever Unix shell runs the line, also over SSH; a typed `'~/x'` stays text. */
+export function typedStartupArgQuoter(
+  typed: string,
+  shell: AgentStartupShell
+): (token: string) => string {
+  const parsed = isPosixStartupShell(shell) ? tokenizeStartupCommand(typed, shell) : null
+  const homePaths = new Set<string>()
+  if (parsed?.ok) {
+    const isBare = (index: number): boolean => typed.startsWith('~/', parsed.spans[index].start)
+    parsed.tokens.forEach((token, index) => isBare(index) && homePaths.add(token))
+    // The same path typed quoted as well can't be told apart later, so both stay text.
+    parsed.tokens.forEach((token, index) => isBare(index) || homePaths.delete(token))
+  }
+  return (token) =>
+    homePaths.has(token)
+      ? `~/${quoteStartupArg(token.slice(2), shell)}`
+      : quoteStartupArg(token, shell)
 }
 
 export function buildShellCommandFromArgv(
@@ -185,6 +205,6 @@ export function planAgentCliArgsSuffix(
   }
   return {
     ok: true,
-    suffix: tokenized.tokens.map((token) => quoteStartupArg(token, shell)).join(' ')
+    suffix: tokenized.tokens.map(typedStartupArgQuoter(trimmed, shell)).join(' ')
   }
 }

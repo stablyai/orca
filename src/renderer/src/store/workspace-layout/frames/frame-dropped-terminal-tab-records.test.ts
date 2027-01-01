@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   buildLayoutFrameStorePatch,
   type LayoutFrameStoreState
@@ -38,6 +38,8 @@ function baseState(overrides: Partial<ExtendedFrameState> = {}): ExtendedFrameSt
     pendingStartupByTabId: {},
     openFiles: [],
     browserPagesByWorkspace: {},
+    browserAnnotationsByPageId: {},
+    browserAnnotationMarkerIdsByPageId: {},
     remoteBrowserPageHandlesByPageId: {},
     ...overrides
   }

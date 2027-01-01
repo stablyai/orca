@@ -5,8 +5,8 @@ import {
   COMPRESSED_FRAME_MIN_BYTES,
   compressedFramesDisabled,
   encodeCompressedFrame
-} from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+} from '#shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import type { DesktopMobileE2EEV2OutboundItem } from './mobile-e2ee-v2-desktop-outbound'
 import type { RpcBinarySendOptions } from '../../transports/rpc-binary-sender'
 

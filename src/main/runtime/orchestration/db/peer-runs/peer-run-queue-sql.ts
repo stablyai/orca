@@ -1,5 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
-import { REMOTE_OWNED_WIRE_VERSION } from '../../../../../shared/orchestration/remote-owned-wire'
+import { REMOTE_OWNED_WIRE_VERSION } from '#shared/orchestration/remote-owned-wire'
 
 /**
  * A Run here whose coordinator is a paired Orca, keyed by the conversation its queue goes home
@@ -39,6 +39,19 @@ CREATE TABLE IF NOT EXISTS message_dispatch_provenance (
 );
 `
 
+const MAX_LAST_FAILURE_CHARS = 16 * 1024
+
+const cappedLastFailure = (value: string) =>
+  `CASE WHEN length(${value}) > ${MAX_LAST_FAILURE_CHARS}
+    THEN substr(${value}, 1, ${MAX_LAST_FAILURE_CHARS}) || '… (truncated)' ELSE ${value} END`
+
+/** A relay row's payload, with the failure text capped in a `worker_state` an older version queued whole. */
+export const RELAY_PAYLOAD_SQL = `CASE
+  WHEN kind = 'worker_state' AND length(payload) > ${MAX_LAST_FAILURE_CHARS}
+  THEN json_replace(payload, '$.dispatch.lastFailure',
+    ${cappedLastFailure("json_extract(payload, '$.dispatch.lastFailure')")})
+  ELSE payload END`
+
 /** A peer-Run Dispatch as a `worker_state` item carries it, with its Task and Run. */
 const PEER_RUN_DISPATCH_STATE_VIEW_SQL = `
 DROP VIEW IF EXISTS peer_run_dispatch_state;
@@ -46,7 +59,8 @@ CREATE VIEW peer_run_dispatch_state AS
 SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS peer_run_id,
   json_object(
     'id', d.id, 'taskId', d.task_id, 'status', d.status, 'workerState', w.state,
-    'lastFailure', d.last_failure, 'agent', json_extract(w.start_options, '$.agent'),
+    'dispatchedAt', d.dispatched_at, 'completedAt', d.completed_at,
+    'lastFailure', ${cappedLastFailure('d.last_failure')}, 'agent', json_extract(w.start_options, '$.agent'),
     'worktreeId', w.worktree_id, 'creatorDispatchId', d.creator_dispatch_id,
     'followUpOf', d.follow_up_of_dispatch_id
   ) AS dispatch_json,

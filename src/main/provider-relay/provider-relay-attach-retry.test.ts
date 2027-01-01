@@ -13,6 +13,7 @@ import type {
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
+import { ProviderRelayError } from '../daemon/protocol/provider-relay-error'
 import { ProviderRelayChannel, type ProviderRelaySink } from './provider-relay-channel'
 import { RelayedProviderChild } from './relayed-provider-child'
 
@@ -144,7 +145,7 @@ describe('bounded same-host reattach', () => {
   })
 
   it('delivers the real exit when the relay ended and was removed under the stalled attach', async () => {
-    const notFound: Answer = { error: new Error('Relay not found') }
+    const notFound: Answer = { error: new ProviderRelayError('relay_not_found') }
     const { channel, ids, onSent, seen, send } = harness([echoed, timedOut, notFound])
     await channel.attach(RELAY, 0, POLICY)
     // The stalled attach's exit arrives once the retry is current, so it is dropped and kept; the

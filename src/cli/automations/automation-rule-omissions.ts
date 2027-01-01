@@ -1,15 +1,18 @@
 import type { Automation } from '#shared/automations/automation-definition'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
-export type RuleWarnings = {
+export type RuleWarnings = Pick<
+  RpcResultByMethod['automation.create'],
+  'hearingNotes' | 'omittedTriggerIds'
+> & {
   /** Connector notes added to the listing by the CLI. */
   wontFire?: Record<string, string>
-  /** By automation ID. Older hosts omit this. */
-  omittedTriggerIds?: Record<string, string[]>
 }
 
 export function ruleWarnings(result: RuleWarnings, automation: Automation): string[] {
   const note = result.wontFire?.[automation.id]
-  const warnings = note ? [note] : []
+  const hidden = result.hearingNotes?.[automation.id]
+  const warnings = [...(note ? [note] : []), ...(hidden ? [`Warning: ${hidden}`] : [])]
   const ids = result.omittedTriggerIds?.[automation.id]
   if (ids?.length) {
     const dropped = new Set(ids)

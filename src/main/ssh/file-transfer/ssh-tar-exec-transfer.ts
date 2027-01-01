@@ -1,5 +1,5 @@
 /** Stream a POSIX directory over an ssh2 exec channel via validated ustar/PAX tar instead of file-by-file SFTP. */
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { REMOTE_INSTALL_TIMEOUT_MS } from '../../managed-server/install/remote-deploy-timing'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import { createSshOperationAbortError, type SshExecOptions } from '../connection/ssh-exec-options'
@@ -16,11 +16,11 @@ import {
 } from './ssh-tar-local-source'
 import { buildPaxProbeTarArchive, ZERO_EOF_BLOCKS } from './ssh-tar-ustar-format'
 
-export const TAR_EXEC_DONE = 'ORCA_TAR_EXEC_DONE'
-export const TAR_EXEC_UNAVAILABLE = 'ORCA_TAR_EXEC_UNAVAILABLE'
+const TAR_EXEC_DONE = 'ORCA_TAR_EXEC_DONE'
+const TAR_EXEC_UNAVAILABLE = 'ORCA_TAR_EXEC_UNAVAILABLE'
 const TAR_EXEC_UNAVAILABLE_EXIT = 127
 
-export type Ssh2TarExecHost = {
+type Ssh2TarExecHost = {
   exec: (command: string, options?: SshExecOptions) => Promise<RemoteCommandChannel>
   usesSystemSshTransport: () => boolean
 }
@@ -75,7 +75,7 @@ function encodePosixByteEmitter(buf: Buffer): string {
 const EMPTY_TAR_RAW_EMIT = encodePosixByteEmitter(ZERO_EOF_BLOCKS)
 const PAX_PROBE_RAW_EMIT = encodePosixByteEmitter(buildPaxProbeTarArchive(PAX_PROBE_NAME))
 
-export function makeRemoteTarExtractCommand(remoteDir: string, compress: boolean): string {
+function makeRemoteTarExtractCommand(remoteDir: string, compress: boolean): string {
   const escapedDir = quotePosixShell(remoteDir)
   const toolCheck = compress
     ? 'command -v tar >/dev/null 2>&1 && command -v gzip >/dev/null 2>&1'
@@ -147,7 +147,7 @@ export async function tryUploadDirectoryViaSsh2Tar(
   }
 }
 
-export async function uploadDirectoryViaSsh2Tar(
+async function uploadDirectoryViaSsh2Tar(
   host: Ssh2TarExecHost,
   localDir: string,
   remoteDir: string,

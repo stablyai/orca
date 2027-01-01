@@ -1,9 +1,6 @@
 // Automations deleted from the bot panel stay hidden until the host's next read stops listing them:
 // only under the incarnation that deleted them, and for at most a while.
-import type {
-  BotActivity,
-  BotSessionActivityRow
-} from '../../../../../shared/bots/work/bot-activity-model'
+import type { BotActivity, BotSessionActivityRow } from '#shared/bots/work/bot-activity-model'
 import type { BotDailyTotals } from '#shared/bots/work/bot-daily-activity'
 import { botReadAuthorityKey, type BotReadAuthority } from '../hosts/bot-read-authority'
 

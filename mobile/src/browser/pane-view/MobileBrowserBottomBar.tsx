@@ -1,3 +1,7 @@
+import { GlassPressable } from '../../components/controls/GlassPressable'
+import { pressFeedbackStyle } from '../../components/controls/press-feedback'
+import { glassSurface } from '../../components/glass/glass-surface'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useEffect, useRef, useState, type ComponentType, type Ref, type RefObject } from 'react'
 import {
   Keyboard as SoftKeyboard,
@@ -10,12 +14,16 @@ import {
   type TextInputInstance
 } from 'react-native'
 import { ChevronLeft, Ellipsis, Keyboard, Lock, RotateCw, X } from 'lucide-react-native'
+import { MotionView } from '../../components/motion/css-transition'
+import { useKeyboardFollow, useRaisedByKeyboard } from '../../components/motion/keyboard-follow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { hostOs } from '../../platform/host-os'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { TextField } from '../../components/composer-input/TextField'
 import { COMPOSER_TEXT_SIZE } from '../../components/composer-input/composer-input-styles'
+import { DIM_FADE } from '../../components/motion/dim-fade'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { mobileBrowserAddressLabel } from './browser-url'
@@ -42,7 +50,7 @@ type Props = {
   setAddressFocused: (focused: boolean) => void
   /** A blank tab has nothing to show yet, so the address takes focus once it can be typed in. */
   focusWhenReady: boolean
-  navigateToAddress: () => void
+  navigateToAddress: (address: string) => void
   showStop: boolean
   stopPage: () => void
   reloadPage: () => void
@@ -59,11 +67,12 @@ export function MobileBrowserBottomBar(props: Props) {
   const menuAnchor = useRef<HostInstance>(null)
   const addressInputRef = useRef<TextInputInstance>(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  // Cancel stays until the keyboard is down: iOS's late click at the tapped spot would otherwise open ⋯.
+  // Cancel stays until the bar has come down: iOS's late click at the tapped spot would otherwise open ⋯.
   const [editing, setEditing] = useState(false)
+  const raised = useRaisedByKeyboard(props.keyboardLift > 0)
   if (props.addressFocused && !editing) {
     setEditing(true)
-  } else if (!props.addressFocused && props.keyboardLift === 0 && editing) {
+  } else if (!props.addressFocused && !raised && editing) {
     setEditing(false)
   }
   const keyboard: BarButtonSpec = {
@@ -72,16 +81,13 @@ export function MobileBrowserBottomBar(props: Props) {
     onPress: props.onKeyboard,
     disabled: props.controlsDisabled
   }
+  // Editing the address rides the keyboard, as the session's other docks do.
+  const follow = useKeyboardFollow(
+    editing && props.keyboardLift > 0 ? props.keyboardLift + spacing.sm : 0
+  )
   return (
-    <View
-      style={[
-        styles.bar,
-        { paddingBottom: Math.max(props.bottomInset, spacing.sm) },
-        // Editing the address rides the keyboard, as the session's other docks do.
-        editing && props.keyboardLift > 0
-          ? { transform: [{ translateY: -props.keyboardLift - spacing.sm }] }
-          : null
-      ]}
+    <MotionView
+      style={[styles.bar, { paddingBottom: Math.max(props.bottomInset, spacing.sm) }, follow]}
     >
       {props.bare ? (
         <View style={[styles.row, styles.rowEnd]}>
@@ -129,7 +135,7 @@ export function MobileBrowserBottomBar(props: Props) {
         groups={props.menuGroups}
         onClose={() => setMenuOpen(false)}
       />
-    </View>
+    </MotionView>
   )
 }
 
@@ -162,6 +168,7 @@ function AddressPill({
     }
   }, [focusWhenReady, controlsDisabled, inputRef])
   const label = mobileBrowserAddressLabel(url)
+  const placeholder = t('browser.bottomBar.addressPlaceholder', 'Search or enter address')
   const ReloadIcon = showStop ? X : RotateCw
   return (
     <View style={styles.pill}>
@@ -172,19 +179,20 @@ function AddressPill({
         onChangeText={setAddressValue}
         onFocus={() => setAddressFocused(true)}
         onBlur={() => setAddressFocused(false)}
-        onSubmitEditing={navigateToAddress}
+        onSubmitEditing={(event) => navigateToAddress(event.nativeEvent.text)}
         selectTextOnFocus
         selection={addressFocused ? undefined : { start: 0, end: 0 }}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType={Platform.OS === 'ios' ? 'url' : 'default'}
-        // Browser reads inputMode, not native keyboardType; keep it undefined on native where it would override URL keyboard.
-        inputMode={Platform.OS === 'web' ? 'url' : undefined}
+        // Android WebView ignores enterkeyhint on type=url and moves focus to the page input.
+        inputMode={Platform.OS === 'web' && hostOs() !== 'android' ? 'url' : undefined}
         numberOfLines={1}
         returnKeyType="go"
-        placeholder={t('browser.addressField.urlPlaceholder', 'URL')}
+        placeholder={placeholder}
         accessibilityLabel={t('browser.bottomBar.address', 'Address')}
-        editable={!controlsDisabled}
+        // A dropped link must not take the field from someone typing in it.
+        editable={addressFocused || !controlsDisabled}
       />
       {addressFocused ? null : (
         <>
@@ -195,7 +203,7 @@ function AddressPill({
               numberOfLines={1}
               ellipsizeMode={label?.file ? 'middle' : 'tail'}
             >
-              {label?.text ?? t('browser.bottomBar.addressPlaceholder', 'Search or enter address')}
+              {label?.text ?? placeholder}
             </Text>
           </View>
           <Pressable
@@ -245,9 +253,10 @@ type BarButtonSpec = {
 function BarButton({ button, ref }: { button: BarButtonSpec; ref?: Ref<HostInstance> }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
+  const reduceMotion = useReduceMotion()
   const { icon: Icon } = button
   return (
-    <Pressable
+    <GlassPressable
       ref={ref}
       collapsable={false}
       onPress={button.onPress}
@@ -255,24 +264,22 @@ function BarButton({ button, ref }: { button: BarButtonSpec; ref?: Ref<HostInsta
       accessibilityRole="button"
       accessibilityLabel={button.accessibilityLabel}
       accessibilityState={{ disabled: button.disabled === true }}
-      style={({ pressed }) => [
+      style={(pressed) => [
         styles.button,
-        pressed && styles.pressed,
+        pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion }),
         button.disabled && styles.disabled
       ]}
     >
       <Icon size={20} color={colors.textPrimary} strokeWidth={2.2} />
-    </Pressable>
+    </GlassPressable>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   bar: {
     zIndex: 20,
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
     backgroundColor: colors.chatCanvas
   },
   row: {
@@ -289,15 +296,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder
+    ...glassSurface('bar', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder
+    })
   },
   pressed: {
     opacity: feedback.pressedOpacity
   },
   disabled: {
-    opacity: feedback.disabledOpacity
+    opacity: feedback.disabledOpacity,
+    ...DIM_FADE
   },
   pill: {
     flex: 1,

@@ -6,7 +6,7 @@ import { searchKeywords } from '../search/settings-search-keywords'
 export const USAGE_PERCENTAGE_DISPLAY_SETTING_ID = 'usage-percentage-display'
 
 /** Appearance section keys that can be force-opened for nested deep links. */
-export type AppearanceAccordionSection = 'interface' | 'terminal' | 'window'
+type AppearanceAccordionSection = 'interface' | 'terminal' | 'window'
 
 /** Resolve the section that must open before a nested deep-link row becomes visible. */
 export function resolveAppearanceAccordionDeepLink(

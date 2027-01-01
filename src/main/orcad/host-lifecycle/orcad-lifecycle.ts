@@ -1,5 +1,6 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/records/agent-session-record-store-serving'
-import { closeEnvironmentStore } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
+import { closeEnvironmentStore } from '#shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import { worktreeRemovalLifetime } from '../../workspaces/removal/worktree-removal-lifetime'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { markHostShuttingDown } from '../../host/host-shutdown-state'
@@ -10,18 +11,19 @@ import {
 import { startOrcadBrowserProvider } from '../browser-providers/orcad-browser-startup'
 import { BackendServiceLifetime } from '../../backend/service-composition'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
-import type { OrcadManagedStopInstance } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import type { OrcadManagedStopInstance } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { acquireOrcadInstanceLock } from '../instance-lock/orcad-instance-lock'
+import { endedContainerLockNonce } from '../instance-lock/orcad-lock-holder-socket'
 import {
   markOrcadRunFailed,
   orcadRunFailed,
   recordOrcadPreviousUnexpectedExit
 } from './orcad-unexpected-exit'
-import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_BUNDLED_LAUNCHER_ENV } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
 import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
 import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
-import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { AgentSessionRecordStoreStartupOpen } from '../../runtime/agent-session/records/local-agent-session-record-store-startup-open'
@@ -184,7 +186,7 @@ export async function startOrcadAgentSessionRecordStoreOpen(
   const { collectLocalSavedStructuredAgentSessionIds: collectIds } =
     await import('../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration')
   const serving = Promise.withResolvers<void>()
-  const bots = () => profileStore?.getBots?.() ?? []
+  const bots = () => profileStore?.getBots() ?? []
   const location = localAgentSessionRecordStoreLocation(collectIds(profileStore), bots)
   return {
     open: startLocalAgentSessionRecordStoreOpen(location, serving.promise),
@@ -197,10 +199,12 @@ export async function startOrcadAgentSessionRecordStoreOpen(
 }
 
 /** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
-export async function stopOrcadStructuredAgentSessions(): Promise<void> {
+export async function stopOrcadStructuredAgentSessions(
+  reason: AgentSessionResumeTrigger = 'quit'
+): Promise<void> {
   const { stopHostStructuredAgentSessionsWithRelayHandback } =
     await import('../../provider-relay/host-daemon-provider-relay-route')
-  await stopHostStructuredAgentSessionsWithRelayHandback()
+  await stopHostStructuredAgentSessionsWithRelayHandback(reason)
 }
 
 export async function startOrcadWithLifecycle<T extends object>(
@@ -259,7 +263,9 @@ export async function startOrcadWithHost<T extends object>(
   runQuitHandlers: () => void | Promise<void>,
   checkpoint: () => Promise<void> = async () => {}
 ): Promise<T & { stop(): Promise<void>; instance: OrcadManagedStopInstance }> {
+  const endedNonce = await endedContainerLockNonce(userDataPath)
   const instanceLock = acquireOrcadInstanceLock(userDataPath, {
+    reclaimConfirmed: (record, role) => role === 'holder' && record.nonce === endedNonce,
     // Yield the data root to the process that took its lock; supervisors stand by on this code.
     onExclusivityLost: () => {
       console.error('[orcad] Stopping so only one runtime writes this data root.')
