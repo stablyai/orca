@@ -8,6 +8,7 @@ import { useAppStore } from '@/store'
 import { HostFileRefusal } from '@/lib/files/open/host-file-refusal'
 import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type { HostDirectoryListing } from '#shared/file-listing/host-directory-browse'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import {
   fetchHostDirectoryListing,
@@ -57,6 +58,7 @@ export function useFileExplorerHostBrowser({
   // Clicks race over the network: only the latest listing or file open may land.
   const listingGenerationRef = useRef(0)
   const activationGenerationRef = useRef(0)
+  const linkedFoldersRef = useRef(new Set<string>())
   const sourceRef = useRef(source)
   const sessionRef = useRef(session)
   useLayoutEffect(() => {
@@ -111,6 +113,7 @@ export function useFileExplorerHostBrowser({
   )
 
   useEffect(() => {
+    linkedFoldersRef.current = new Set()
     if (sessionKey && worktreePath) {
       startListing(sessionKey, worktreePath)
     }
@@ -164,7 +167,19 @@ export function useFileExplorerHostBrowser({
         return
       }
       const entryPath = joinHostBrowsePath(listing.resolvedPath, entry.name, listing.pathFlavor)
-      const generation = ++activationGenerationRef.current
+      const openFolder = (): void => {
+        if (entry.isSymlink) {
+          linkedFoldersRef.current.add(entryPath)
+        }
+        navigate(entryPath)
+      }
+      if (entry.isDirectory) {
+        openFolder()
+        return
+      }
+      dropPendingAnswers()
+      setSession((prev) => (prev?.pendingPath ? { ...prev, pendingPath: null } : prev))
+      const generation = activationGenerationRef.current
       const workspace = { worktreeId, worktreePath }
       void resolveHostEntry(source, entryPath, entry, workspace).then(
         (resolution) => {
@@ -172,7 +187,7 @@ export function useFileExplorerHostBrowser({
             return
           }
           if (resolution.kind === 'directory') {
-            navigate(entryPath)
+            openFolder()
             return
           }
           if (resolution.kind === 'unsupported') {
@@ -181,7 +196,17 @@ export function useFileExplorerHostBrowser({
             )
             return
           }
-          const file = hostFileToOpen(source, workspace, entryPath, resolution)
+          const throughLink =
+            entry.isSymlink ||
+            [...linkedFoldersRef.current].some(
+              (folder) => relativePathInsideRoot(folder, entryPath) !== null
+            )
+          const file = hostFileToOpen(
+            source,
+            workspace,
+            { path: entryPath, throughLink },
+            resolution
+          )
           useAppStore.getState().openFile(file, {
             preview: true,
             focusEditor: true,
@@ -209,7 +234,7 @@ export function useFileExplorerHostBrowser({
         }
       )
     },
-    [listing, navigate, source, worktreeId, worktreePath]
+    [dropPendingAnswers, listing, navigate, source, worktreeId, worktreePath]
   )
 
   const error = current?.error ?? null

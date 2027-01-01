@@ -202,10 +202,12 @@ export function buildWorkspaceSessionPatch(
   }
   // A Host file reopened for editing starts being saved while its tab object stays the same.
   const lastSavedFiles = unifiedTabSessionCache?.placementFiles
+  const lastSavedIds =
+    changed.has('openFiles') && lastSavedFiles
+      ? new Set(lastSavedFiles.map((file) => file.id))
+      : undefined
   const startsSavingFile =
-    changed.has('openFiles') &&
-    !!lastSavedFiles &&
-    snapshot.openFiles.some(({ id }) => !lastSavedFiles.some((saved) => saved.id === id))
+    !!lastSavedIds && snapshot.openFiles.some((file) => !lastSavedIds.has(file.id))
   if (
     stagedVisibilityChanged ||
     startsSavingFile ||

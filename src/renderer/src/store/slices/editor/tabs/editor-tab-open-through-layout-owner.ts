@@ -222,6 +222,27 @@ export function sendReusedEditorTabToLayoutOwner(
     return
   }
   const keep = (): void => {}
+  const shown = layoutFrameWorkspace(tab.worktreeId)
+  if (
+    file.runtimeEnvironmentId &&
+    content.file &&
+    !content.view &&
+    shown?.tabs.some((entry) => entry.id === tab.id) &&
+    !editorTabFile(shown, tab.entityId)
+  ) {
+    // A server names a file by its record, so a tab opened without one must take the record's id too.
+    const record = { fromFilePath: file.filePath, file: content.file }
+    sendLayoutApply(
+      state,
+      tab.worktreeId,
+      {
+        type: 'renameEditorFiles',
+        renames: [{ fileId: tab.entityId, newFileId: tab.entityId, record }]
+      },
+      { apply: keep, asToday: keep }
+    )
+    return
+  }
   sendLayoutApply(
     state,
     tab.worktreeId,

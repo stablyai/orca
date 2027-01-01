@@ -13,6 +13,7 @@ import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-serv
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
+import { exactHostBrowsePath, isUncBrowsePath } from '#shared/file-access/host-browse-paths'
 import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
@@ -58,14 +59,15 @@ export async function fetchHostDirectoryListing(
   source: HostBrowseSource,
   dirPath: string
 ): Promise<HostDirectoryListing> {
+  const exactPath = exactHostBrowsePath(dirPath)
   return source.kind === 'local'
-    ? requireDesktopFs().browseHostDir({ dirPath })
-    : browseRuntimeServerDirectory(source.environmentId, dirPath, { wake: true })
+    ? requireDesktopFs().browseHostDir({ dirPath: exactPath })
+    : browseRuntimeServerDirectory(source.environmentId, exactPath, { wake: true })
 }
 
-async function listsAsDirectory(environmentId: string, path: string): Promise<boolean> {
+async function listsAsDirectory(source: HostBrowseSource, path: string): Promise<boolean> {
   try {
-    await browseRuntimeServerDirectory(environmentId, path, { wake: true })
+    await fetchHostDirectoryListing(source, path)
     return true
   } catch {
     return false
@@ -78,9 +80,6 @@ export async function resolveHostEntry(
   entry: DirEntry,
   workspace: { worktreeId: string; worktreePath: string }
 ): Promise<HostEntryResolution> {
-  if (entry.isDirectory) {
-    return { kind: 'directory', realPath: entryPath, workspaceRelativePath: null }
-  }
   if (source.kind === 'local') {
     return requireDesktopFs().resolveHostBrowseEntry({
       targetPath: entryPath,
@@ -97,7 +96,7 @@ export async function resolveHostEntry(
       throw new Error(`ENOENT: not found: ${entryPath}`)
     }
     // Hosts without outside-file grants answer "absent" there, so only a listing proves a linked folder.
-    if (entry.isSymlink && (await listsAsDirectory(source.environmentId, entryPath))) {
+    if (entry.isSymlink && (await listsAsDirectory(source, entryPath))) {
       return { kind: 'directory', realPath: entryPath, workspaceRelativePath: null }
     }
     throw await hostAbsentRefusal(source.environmentId, resolved.absolutePath ?? entryPath)
@@ -121,35 +120,34 @@ export async function resolveHostEntry(
   return { kind: 'unsupported', realPath, workspaceRelativePath: null }
 }
 
-/** Outside the workspace (by the host's canonical verdict) a file opens read-only and is never saved with the session. */
+/** A file outside the workspace, or that may be, opens read-only and is not saved with the session. */
 export function hostFileToOpen(
   source: HostBrowseSource,
   workspace: { worktreeId: string; worktreePath: string },
-  entryPath: string,
+  entry: { path: string; throughLink: boolean },
   { workspaceRelativePath, realPath, grantId }: HostEntryResolution
 ): Parameters<AppState['openFile']>[0] {
   const { worktreeId, worktreePath } = workspace
-  // A grant is bound to the host's canonical path, so the tab must read that path.
+  // A link can be repointed, so read the resolved path, but not a mapped drive's share: that name needs approval.
+  const outsidePath =
+    !grantId && isUncBrowsePath(realPath) && !isUncBrowsePath(entry.path) ? entry.path : realPath
   const filePath = workspaceRelativePath
     ? joinPath(worktreePath, workspaceRelativePath)
-    : grantId
-      ? realPath
-      : entryPath
+    : outsidePath
+  // A server judges a path as spelled, so a link in the workspace may lead out of it.
+  const mayBeOutside = !workspaceRelativePath || (source.kind === 'runtime' && entry.throughLink)
   return {
     filePath,
     worktreeId,
     runtimeEnvironmentId: source.kind === 'runtime' ? source.environmentId : null,
     language: detectLanguage(filePath),
     mode: 'edit',
-    ...(workspaceRelativePath
-      ? { relativePath: normalizeRelativePath(workspaceRelativePath, worktreePath) }
-      : {
-          // relativePath === filePath is how the editor recognizes an external file.
-          relativePath: filePath,
-          readOnly: true,
-          hostBrowse: true,
-          ...(grantId ? { terminalArtifactGrantId: grantId } : {})
-        })
+    // relativePath === filePath is how the editor recognizes an external file.
+    relativePath: workspaceRelativePath
+      ? normalizeRelativePath(workspaceRelativePath, worktreePath)
+      : filePath,
+    ...(mayBeOutside ? { readOnly: true, hostBrowse: true } : {}),
+    ...(grantId ? { terminalArtifactGrantId: grantId } : {})
   }
 }
 

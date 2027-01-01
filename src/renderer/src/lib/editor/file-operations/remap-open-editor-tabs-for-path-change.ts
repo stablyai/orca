@@ -8,7 +8,8 @@ import {
 import {
   buildDiffEditorFileId,
   buildOwnedEditorFileId,
-  resolveEditorFileIdForOwner
+  resolveEditorFileIdForOwner,
+  previewFileId
 } from '@/store/slices/editor/file-ids/editor-file-ids'
 import type {
   EditorFilePlacement,
@@ -21,7 +22,6 @@ import {
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
 } from '#shared/file-access/cross-platform-path'
-import { markdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
@@ -299,7 +299,7 @@ export function remapOpenEditorTabsForPathChange({
         : undefined) ?? reservedSourceId(file)
     rekeys.push({
       oldFileId: file.id,
-      newFileId: markdownPreviewFileId({
+      newFileId: previewFileId({
         ...file,
         filePath: updatedPathOf(file),
         relativePath: relativeOf(file)

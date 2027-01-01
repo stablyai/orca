@@ -4,7 +4,7 @@ import {
   SESSION_RELEVANT_FIELDS
 } from '../../../../lib/workspace/persistence/workspace-session'
 import { buildWorkspaceSessionPatch } from '../../../../lib/workspace/persistence/workspace-session-patch'
-import { createTestStore } from '../../../testing/app-store-test-fixture'
+import { useAppStore } from '@/store'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
@@ -15,6 +15,13 @@ import { UNIFIED_TITLE_SCOPE } from '@/lib/workspace/persistence/workspace-sessi
 import { createUnifiedTabSessionCache } from '@/lib/workspace/persistence/workspace-session-unified-tabs'
 import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
 import { emptyLayoutBeside } from '#shared/workspace-layout/invariants/workspace-layout-model-rules'
+import { restoreSavedMarkdownPreviews } from '#shared/workspace-layout/persistence/restore-saved-markdown-previews'
+import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { publishWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { remapOpenEditorTabsForPathChange } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
+import { editorMoveOwnerFromContext } from '@/lib/editor/file-operations/open-editor-move-owner'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
@@ -34,7 +41,8 @@ const WORKSPACE_FILE = '/workspace/src/a.ts'
 const HOST_FILE = '/home/allen/README.md'
 
 function prepareStore() {
-  const store = createTestStore()
+  const store = useAppStore
+  store.setState(store.getInitialState(), true)
   store.setState({
     repos: [
       { id: 'repo-1', path: '/workspace', displayName: 'Repo', badgeColor: '#000', addedAt: 0 }
@@ -55,7 +63,19 @@ afterEach(() => {
   main = undefined
 })
 
-async function openWorkspaceAndHostFiles(store: ReturnType<typeof prepareStore>): Promise<void> {
+function savedByMain() {
+  const layout = layoutApplyTestTransport.mainModel
+  return layout && saveWorkspaceLayout({ ...emptyLayoutBeside(), layout })
+}
+
+function filesSavedByMain() {
+  return savedByMain()?.openFilesByWorktree?.[WORKTREE_ID]?.map((file) => file.filePath)
+}
+
+async function openWorkspaceAndHostFiles(
+  store: ReturnType<typeof prepareStore>,
+  runtimeEnvironmentId: string | null = null
+): Promise<void> {
   main = await drawTabsFromMain(store)
   store.getState().openFile(
     {
@@ -77,7 +97,7 @@ async function openWorkspaceAndHostFiles(store: ReturnType<typeof prepareStore>)
       mode: 'edit',
       readOnly: true,
       hostBrowse: true,
-      runtimeEnvironmentId: null
+      runtimeEnvironmentId
     },
     { preview: false, forceContentReload: true, suppressActiveRuntimeFallback: true }
   )
@@ -100,6 +120,9 @@ it('a Host file and its Markdown preview leave nothing in a whole or keyed save,
   await main?.settle()
   const state = store.getState()
   expect(state.unifiedTabsByWorktree[WORKTREE_ID]).toHaveLength(3)
+  // Main saves the preview's tab too, but cannot rebuild a view from its id.
+  const noWorktrees = { rootOf: () => undefined, idAt: () => undefined }
+  expect(restoreSavedMarkdownPreviews(savedByMain()!, 'local', noWorktrees).views).toEqual({})
   // Orca Web keeps group places it has no tab for.
   vi.stubGlobal('window', { __ORCA_WEB_CLIENT__: true })
 
@@ -134,16 +157,7 @@ it('a Host file and its Markdown preview leave nothing in a whole or keyed save,
 it('a Host file reopened writable is saved again, by the window and by main', async () => {
   const store = prepareStore()
   await openWorkspaceAndHostFiles(store)
-  const savedByMain = () => {
-    const layout = layoutApplyTestTransport.mainModel
-    return (
-      layout &&
-      saveWorkspaceLayout({ ...emptyLayoutBeside(), layout }).openFilesByWorktree?.[
-        WORKTREE_ID
-      ]?.map((file) => file.filePath)
-    )
-  }
-  expect(savedByMain()).toEqual([WORKSPACE_FILE])
+  expect(filesSavedByMain()).toEqual([WORKSPACE_FILE])
   const before = store.getState()
   const cache = createUnifiedTabSessionCache()
   buildWorkspaceSessionPatch(before, ['unifiedTabsByWorktree'], cache)
@@ -172,5 +186,83 @@ it('a Host file reopened writable is saved again, by the window and by main', as
     HOST_FILE
   ])
   await main?.settle()
-  expect(savedByMain()).toEqual([WORKSPACE_FILE, HOST_FILE])
+  expect(filesSavedByMain()).toEqual([WORKSPACE_FILE, HOST_FILE])
+})
+
+it('a Host file renamed from another workspace stays out of the save', async () => {
+  const store = prepareStore()
+  await openWorkspaceAndHostFiles(store)
+  remapOpenEditorTabsForPathChange({
+    fromPath: HOST_FILE,
+    toPath: '/home/allen/NOTES.md',
+    worktreePath: '/home/allen',
+    worktreeId: 'repo-2::/home/allen',
+    owner: editorMoveOwnerFromContext({ target: { kind: 'local' } }, 'repo-2::/home/allen')
+  })
+  await main?.settle()
+
+  expect(store.getState().openFiles.map((file) => file.filePath)).toEqual([
+    WORKSPACE_FILE,
+    '/home/allen/NOTES.md'
+  ])
+  expect(filesSavedByMain()).toEqual([WORKSPACE_FILE])
+})
+
+it('a Host file reopened writable is saved by the paired server that holds its tab', async () => {
+  const store = prepareStore()
+  await openWorkspaceAndHostFiles(store, 'env-1')
+  store.setState({
+    worktreesByRepo: {
+      'repo-1': [
+        makeWorktree({
+          id: WORKTREE_ID,
+          repoId: 'repo-1',
+          path: '/workspace',
+          hostId: 'runtime:env-1'
+        })
+      ]
+    }
+  })
+  vi.stubGlobal('window', {
+    api: {
+      runtimeEnvironments: {
+        call: async ({ method, params }: { method: string; params?: unknown }) => {
+          const status = createCompatibleRuntimeStatusResponse('env-1')
+          if (method === 'status.get') {
+            return status
+          }
+          const reply = await layoutApplyTestTransport.call(params)
+          // No server stream is open, so a frame position would be waited for in vain.
+          return { ok: true, result: { ...reply, frameSeq: undefined }, _meta: status._meta }
+        }
+      }
+    }
+  })
+  // From here main stands in for the server.
+  const stopRoutes = provideServerLayoutApplyRoutes('env-1', () => ({
+    environmentId: 'env-1',
+    serverTabId: (id) => id,
+    desktopTabId: (id) => id,
+    redraw: () => {},
+    serverLayout: () => {
+      const model = layoutApplyTestTransport.mainModel
+      const workspace = model?.workspaces[WORKTREE_ID]
+      return workspace && publishWorkspaceLayout(workspace, model.hostId)
+    }
+  }))
+  try {
+    store.getState().openFile({
+      filePath: HOST_FILE,
+      relativePath: HOST_FILE,
+      worktreeId: WORKTREE_ID,
+      language: 'markdown',
+      mode: 'edit',
+      runtimeEnvironmentId: 'env-1'
+    })
+    await main?.settle()
+    expect(filesSavedByMain()).toEqual([WORKSPACE_FILE, HOST_FILE])
+  } finally {
+    stopRoutes()
+    clearRuntimeCompatibilityCache()
+  }
 })
