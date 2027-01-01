@@ -1,3 +1,4 @@
+import { aiVaultTitleOfSession } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { FIRST_PANE_ID } from '#shared/workspace-layout/pane-key'
 import { isTerminalLeafId, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
@@ -67,6 +68,41 @@ function resolvePaneTitleForLeaf(
     return entries[0][1] || null
   }
   return null
+}
+
+/** A split tab's name can belong to a sibling. Only the matching turn can supply a provider title. */
+export function readNotificationSessionTitle(
+  state: AppState,
+  worktreeId: string,
+  paneKey: string | undefined,
+  stateStartedAt: number | undefined
+): string | undefined {
+  if (!paneKey) {
+    return undefined
+  }
+  const parsed = parsePaneKey(paneKey)
+  if (!parsed) {
+    return undefined
+  }
+  const tab = getFirstTerminalTab(state.tabsByWorktree, parsed.tabId)
+  if (!tab || tab.worktreeId !== worktreeId) {
+    return undefined
+  }
+  const root = state.terminalLayoutsByTabId[tab.id]?.root
+  if (root && !collectRuntimePaneLeafIds(root).includes(parsed.leafId)) {
+    return undefined
+  }
+  const custom = tab.customTitle?.trim()
+  const singlePane = root ? root.type === 'leaf' : (state.ptyIdsByTabId[tab.id]?.length ?? 0) <= 1
+  if (custom && singlePane) {
+    return custom
+  }
+  const row = state.agentStatusByPaneKey.get(paneKey)
+  if (!row || stateStartedAt === undefined || row.stateStartedAt !== stateStartedAt) {
+    return undefined
+  }
+  const name = aiVaultTitleOfSession(tab.aiVaultTitle, row.agentType, row.providerSession?.id)
+  return name?.kind === 'named' ? name.title : undefined
 }
 
 /** The pane's live title, as the sidebar names it: a single-pane tab falls back to its tab title. */

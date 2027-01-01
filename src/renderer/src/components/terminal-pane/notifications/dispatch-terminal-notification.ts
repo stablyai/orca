@@ -38,7 +38,10 @@ import {
 } from '@/attention/bot-spawned-agent'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { canonicalOrchestrationForRow } from '../../../runtime/agent-orchestration/visible-agent-orchestration'
-import { readNotificationPaneTitle } from './read-notification-pane-title'
+import {
+  readNotificationPaneTitle,
+  readNotificationSessionTitle
+} from './read-notification-pane-title'
 import { isSupersededAgentCompletionSnapshot } from '../agent-completion/agent-completion-snapshot-staleness'
 import { isAutoApprovedAntigravityPermission } from './antigravity-auto-approved-permission'
 import type {
@@ -291,6 +294,16 @@ export function dispatchTerminalNotification(
     requested = true
     const owner = resolveTerminalNotificationOwner(state, worktreeId, event)
     const executionHost = notificationExecutionHostForOwner(owner)
+    const titleFormat = state.settings?.notifications.agentTitleFormat
+    const sessionTitle =
+      event.source === 'agent-task-complete' && titleFormat && titleFormat !== 'workspace'
+        ? readNotificationSessionTitle(
+            state,
+            worktreeId,
+            event.paneKey,
+            agentNotificationStateStartedAt
+          )
+        : undefined
     deliverAgentAttentionNotification(
       {
         source: event.source,
@@ -302,6 +315,7 @@ export function dispatchTerminalNotification(
         ...getNotificationWorkspaceLabels(state, request.workspaceId, terminalTitle ?? undefined),
         notificationSourceId: notificationSourceForOwner(owner, state),
         terminalTitle: terminalTitle ?? undefined,
+        ...(sessionTitle ? { agentSessionTitle: sessionTitle } : {}),
         isActiveWorktree: request.workspaceIsActive,
         ...(thread && { thread }),
         ...agentSnapshot

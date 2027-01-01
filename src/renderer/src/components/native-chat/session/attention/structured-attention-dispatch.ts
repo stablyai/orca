@@ -27,7 +27,7 @@ import { useAppStore } from '@/store'
 import { chatNotificationRequests } from '#shared/notifications/thread-snooze'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 import { readBots } from '@/lib/bot-catalog'
-import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import { readStructuredChatTabSavedName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { isOwnBotHome } from '../../../../../../shared/bots/chats/bot-home-of'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
@@ -213,12 +213,13 @@ function dispatchStructuredAttention(
     return
   }
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
-  const tabLabel = isOwnBotHome(
+  const sessionTitle = isOwnBotHome(
     findBotByWorkspace(bots, tab.worktreeId, tab.executionHostId),
     tab.entityId
   )
     ? 'Home'
-    : readStructuredChatTabName(tab, state)
+    : readStructuredChatTabSavedName(tab, state)
+  const tabLabel = sessionTitle ?? tab.label
   const sound = readAgentAttentionNotificationSound(state.settings ?? {})
   const personSentAt = statusSummary?.personSentAt ?? row?.personSentAt
   const thread = structuredNewsThread(edge, statusSummary, personSentAt, readOrchestration)
@@ -281,6 +282,7 @@ function dispatchStructuredAttention(
           ...getNotificationWorkspaceLabels(state, request.workspaceId, tabLabel),
           notificationSourceId: notificationSourceForOwner(owner, state),
           terminalTitle: tabLabel,
+          ...(sessionTitle ? { agentSessionTitle: sessionTitle } : {}),
           isActiveWorktree: request.workspaceIsActive,
           ...(row?.agentType ? { agentType: row.agentType } : {}),
           agentState: news.agentState,

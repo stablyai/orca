@@ -3137,6 +3137,14 @@
       "planChanged": "The uninstall plan changed. Review it and confirm again."
     },
     "notifications": {
+      "agentTitle": {
+        "label": "Agent notification title",
+        "description": "Choose which names appear in desktop alerts. Sessions without a title use the workspace name.",
+        "workspace": "Project and workspace",
+        "session": "Session title",
+        "both": "Project, workspace and session title",
+        "example": "Fix sign-in"
+      },
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
         "taskbarLabel": "Unread count on taskbar icon",

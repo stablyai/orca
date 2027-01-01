@@ -1,6 +1,10 @@
 import { fillPlaceholders } from '../i18n/agent-failure-say'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
-import type { NotificationDispatchRequest } from '../../shared/notifications/notification-settings-types'
+import type {
+  AgentNotificationTitleFormat,
+  NotificationDispatchRequest
+} from '#shared/notifications/notification-settings-types'
+import { agentNotificationTitle } from '#shared/notifications/agent-notification-title'
 import {
   hasSlackMentionMarkup,
   transformWithPlainSlackMentions
@@ -82,6 +86,41 @@ function translateWorkspace(translate: NotificationTranslator): string {
   return translate('notifications.workspaceFallback', 'workspace')
 }
 
+function agentStatusLabels(args: NotificationDispatchRequest, translate: NotificationTranslator) {
+  const agentLabel = formatAgentTypeLabel(
+    normalizeNotificationText(args.agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH),
+    translate('notifications.agentFallback', 'Agent')
+  )
+  return { agentLabel, statusText: formatAgentNotificationStatusText(args, translate) }
+}
+
+/** The phone may already have used the same options. Keep its title and body intact. */
+export function desktopNotificationOptions(
+  args: NotificationDispatchRequest,
+  options: ReturnType<typeof buildNotificationOptions>,
+  format: AgentNotificationTitleFormat | undefined,
+  translate: NotificationTranslator
+): ReturnType<typeof buildNotificationOptions> {
+  if (
+    (format !== 'session' && format !== 'workspace-session') ||
+    args.source !== 'agent-task-complete' ||
+    !args.agentSessionTitle ||
+    !hasAgentNotificationSnapshot(args)
+  ) {
+    return options
+  }
+  const { agentLabel, statusText } = agentStatusLabels(args, translate)
+  return {
+    ...options,
+    title: agentNotificationTitle(
+      format,
+      formatNotificationWorktreeContext(args, translate),
+      args.agentSessionTitle,
+      `${agentLabel} ${statusText}`
+    )
+  }
+}
+
 // Fill after translating: headless, pre-init and wrapped translators only map keys to templates.
 function buildAgentTaskCompleteNotificationOptions(
   args: NotificationDispatchRequest,
@@ -91,12 +130,8 @@ function buildAgentTaskCompleteNotificationOptions(
     return null
   }
 
-  const agentLabel = formatAgentTypeLabel(
-    normalizeNotificationText(args.agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH),
-    translate('notifications.agentFallback', 'Agent')
-  )
+  const { agentLabel, statusText } = agentStatusLabels(args, translate)
   const worktreeContext = formatNotificationWorktreeContext(args, translate)
-  const statusText = formatAgentNotificationStatusText(args, translate)
 
   return {
     title: `${worktreeContext} - ${agentLabel} ${statusText}`,
