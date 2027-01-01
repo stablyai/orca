@@ -80,6 +80,8 @@ export type AgentCompletionCoordinatorOptions = {
   receivesForegroundExitNotices?: () => boolean
   /** A hook turn end or needs-input this pane could not announce, and why. */
   onHookDispatchRefused?: (kind: HookDispatchKind, reason: HookDispatchRefusal) => void
+  /** Final-completion notification mode defers stamped-tail completions while background subtasks keep the pane working. */
+  suppressIntermediateSubtaskCompletion?: () => boolean
 }
 
 export type AgentCompletionCoordinator = {

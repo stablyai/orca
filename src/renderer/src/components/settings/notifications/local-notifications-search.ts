@@ -9,6 +9,21 @@ import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
 
 const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
+    title: translate('settings.notifications.multiAgentMode.label', 'Multi-agent notifications'),
+    description: translate(
+      'settings.notifications.multiAgentMode.descriptionFinalCompletion',
+      'Show a live Working indicator while agents discuss or run subtasks, and notify once when everything finishes. Prompts needing your input always notify.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.notifications.search.ca8faa40d7', 'notifications'],
+      ['settings.notifications.multiAgentMode.search.multiAgent', 'multi-agent'],
+      ['settings.notifications.multiAgentMode.search.group', 'group'],
+      ['settings.notifications.multiAgentMode.search.subtask', 'subtask'],
+      ['settings.notifications.multiAgentMode.search.progress', 'progress'],
+      ['settings.notifications.multiAgentMode.search.finalCompletion', 'final completion']
+    ])
+  },
+  {
     title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
     description: translate(
       'auto.components.settings.notifications.search.machinesDescription',

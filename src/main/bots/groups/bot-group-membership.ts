@@ -121,8 +121,15 @@ export async function updateBotGroup(
         // A remote member answers when mentioned or in "all"; the default stays on this computer.
         throw new BotFailureError('groupReplierGone')
       }
+      const { notificationMode: previousNotificationMode, ...previousRest } = previous
+      const notificationMode =
+        input.notificationMode === undefined
+          ? previousNotificationMode
+          : input.notificationMode === 'inherit'
+            ? undefined
+            : input.notificationMode
       const next: BotGroup = {
-        ...previous,
+        ...previousRest,
         name: input.name ?? previous.name,
         members: roster(previous.members, joining[0] ?? []),
         remoteMembers: remoteMembers.length > 0 ? remoteMembers : undefined,
@@ -132,7 +139,8 @@ export async function updateBotGroup(
             members: roster(thread.members, joining[index + 1] ?? [])
           }))
         }),
-        replyMode
+        replyMode,
+        ...(notificationMode ? { notificationMode } : {})
       }
       return await retireMembers(groups, next, permissions)
     } catch (error) {

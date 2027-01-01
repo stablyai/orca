@@ -26,6 +26,8 @@ export class BotGroupStore {
   private lastReplyOrder: number | undefined
   private readonly waitingForOrder: { reply: number }[] = []
   private nextPost = { sequence: Number.MAX_SAFE_INTEGER }
+  private readonly remoteAskRoomsHydrated = new Set<string>()
+  private readonly unansweredRemoteAsksByRoom = new Map<string, Set<string>>()
 
   constructor(source: OrchestrationDb | Database) {
     this.backend = source instanceof Database ? new BotGroupDb(source) : source.botGroups
@@ -134,6 +136,13 @@ export class BotGroupStore {
   /** The group and everything kept for it: messages, pending sends, operation and worker links. */
   deleteGroup(groupId: string): void {
     this.backend.records.deleteBotGroup(groupId)
+    const prefix = `${groupId}\0`
+    for (const key of this.remoteAskRoomsHydrated) {
+      if (key.startsWith(prefix)) {
+        this.remoteAskRoomsHydrated.delete(key)
+        this.unansweredRemoteAsksByRoom.delete(key)
+      }
+    }
   }
 
   messages(
@@ -172,6 +181,72 @@ export class BotGroupStore {
     return this.backend.messages.getBotGroupRemoteAskMessage(requestId)
   }
 
+  private remoteAskRoomKey(groupId: string, threadId: string | undefined): string {
+    return `${groupId}\0${threadId ?? ''}`
+  }
+
+  private syncRemoteAsksForMessage(
+    message: Pick<BotGroupMessage, 'groupId' | 'threadId' | 'remoteAsks'>
+  ): void {
+    const key = this.remoteAskRoomKey(message.groupId, message.threadId)
+    if (!this.remoteAskRoomsHydrated.has(key) || !message.remoteAsks?.length) {
+      return
+    }
+    let pending = this.unansweredRemoteAsksByRoom.get(key)
+    for (const ask of message.remoteAsks) {
+      const unanswered =
+        (ask.state === 'sending' || ask.state === 'sent') &&
+        !ask.reply &&
+        !ask.stopped &&
+        !ask.error
+      if (unanswered) {
+        pending ??= new Set<string>()
+        pending.add(ask.requestId)
+        this.unansweredRemoteAsksByRoom.set(key, pending)
+      } else {
+        pending?.delete(ask.requestId)
+      }
+    }
+    if (pending && pending.size === 0) {
+      this.unansweredRemoteAsksByRoom.delete(key)
+    }
+  }
+
+  hasUnansweredRemoteAsks(groupId: string, threadId: string | undefined): boolean {
+    const key = this.remoteAskRoomKey(groupId, threadId)
+    if (!this.remoteAskRoomsHydrated.has(key)) {
+      const pending = new Set<string>()
+      let beforeSequence = Number.MAX_SAFE_INTEGER
+      for (;;) {
+        const page = this.roomMessages(groupId, threadId, 100, beforeSequence)
+        if (page.length === 0) {
+          break
+        }
+        for (const message of page) {
+          for (const ask of message.remoteAsks ?? []) {
+            if (
+              (ask.state === 'sending' || ask.state === 'sent') &&
+              !ask.reply &&
+              !ask.stopped &&
+              !ask.error
+            ) {
+              pending.add(ask.requestId)
+            }
+          }
+        }
+        beforeSequence = page[0].sequence
+        if (page.length < 100) {
+          break
+        }
+      }
+      this.remoteAskRoomsHydrated.add(key)
+      if (pending.size > 0) {
+        this.unansweredRemoteAsksByRoom.set(key, pending)
+      }
+    }
+    return (this.unansweredRemoteAsksByRoom.get(key)?.size ?? 0) > 0
+  }
+
   operationMessage(operationId: string): BotGroupMessage | null {
     return this.backend.messages.getBotGroupOperationMessage(operationId)
   }
@@ -186,6 +261,7 @@ export class BotGroupStore {
       const stored = this.backend.messages.appendBotGroupMessage(message, contexts)
       this.nextPost.sequence = stored.sequence
       this.nextPost = { sequence: Number.MAX_SAFE_INTEGER }
+      this.syncRemoteAsksForMessage(stored)
       return stored
     }
     let stored!: BotGroupMessage
@@ -246,11 +322,18 @@ export class BotGroupStore {
   }
 
   transaction(work: () => void): void {
-    this.backend.runBotGroupTransaction(work)
+    try {
+      this.backend.runBotGroupTransaction(work)
+    } catch (error) {
+      this.remoteAskRoomsHydrated.clear()
+      this.unansweredRemoteAsksByRoom.clear()
+      throw error
+    }
   }
 
   update(message: BotGroupMessage): void {
     this.backend.messages.updateBotGroupMessage(message)
+    this.syncRemoteAsksForMessage(message)
   }
 
   /** The newest line a member's mail turn took `mailId` on: its id is `mail:<sessionId>:<ids>[#n]`. */

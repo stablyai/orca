@@ -15,6 +15,7 @@ import {
   type AgentHookCompletionStoreSnapshot
 } from './agent-hook-completion-store-sync'
 import { hookTurnEndEvidence } from './agent-hook-turn-end-capability'
+import { normalizeMultiAgentNotificationMode } from '#shared/notifications/multi-agent-notification-policy'
 import {
   discardHookLaneCompletionRequests,
   submitHookLaneCompletion
@@ -152,6 +153,10 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
     },
     onHookDispatchRefused: (kind, reason) =>
       finishDrops.recordHookDispatchRefused(kind, reason, worktreeId, paneKey),
+    suppressIntermediateSubtaskCompletion: () =>
+      normalizeMultiAgentNotificationMode(
+        useAppStore.getState().settings?.notifications?.multiAgentNotificationMode
+      ) === 'final-completion',
     dispatchCompletion: (title, meta) => {
       if (!hookLaneDispatchEnabled(paneKey)) {
         finishDrops.recordHookLaneDisabled(worktreeId, paneKey)

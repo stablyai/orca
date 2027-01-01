@@ -21,6 +21,7 @@ export type AgentFinishDropCause =
   | 'resume-restatement'
   | 'hook-completion-refused'
   | 'hook-attention-refused'
+  | 'multi-agent-final-completion-hold'
 
 /** High-frequency routine finish-drop causes safe to coalesce per cause; rare anomaly/race causes
  *  (e.g. pane-not-live, pane-pruned-before-quiet-window, unknown-surface) stay uncoalesced in traces. */
@@ -29,7 +30,8 @@ const EXPECTED_AGENT_FINISH_DROP_CAUSES: ReadonlySet<string> = new Set<AgentFini
   'hook-lane-disabled',
   'muted-workspace',
   'resume-restatement',
-  'host-replay-skipped'
+  'host-replay-skipped',
+  'multi-agent-final-completion-hold'
 ])
 
 export function isExpectedAgentFinishDropCause(cause: unknown): cause is AgentFinishDropCause {

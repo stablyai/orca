@@ -30,7 +30,7 @@ export async function postWokenGroupReply(
   snapshot: GroupJournal,
   ended: EndedTurn,
   isCurrent: () => boolean
-): Promise<(() => Promise<void>) | undefined> {
+): Promise<(() => Promise<number>) | undefined> {
   const { sessionId, groupId, threadId } = intent
   const opener = ended.completed ? ownTurnOpener(snapshot, ended.itemId) : null
   const finished =

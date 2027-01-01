@@ -1,9 +1,34 @@
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { MultiAgentNotificationMode } from '#shared/notifications/notification-settings-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+
+export type GroupUnreadRuntime = {
+  parts: {
+    sidebar: {
+      sidebarFacts?: {
+        sortStamps: {
+          noteWorkspaceNews: (workspaceId: string, at: number) => void | Promise<void>
+        }
+      } | null
+    }
+    host: {
+      requireStore: () => {
+        getFolderWorkspace: (id: string) => FolderWorkspace | undefined
+        getSettings?: () => {
+          notifications?: { multiAgentNotificationMode?: MultiAgentNotificationMode }
+        }
+      }
+    }
+  }
+  updateFolderWorkspace: (
+    id: string,
+    patch: { isUnread: boolean; lastActivityAt: number }
+  ) => Promise<unknown>
+}
 
 /** A member answered, here or on another computer: its group's row is unread. */
 export async function markGroupUnread(
-  runtime: OrcaRuntimeService,
+  runtime: GroupUnreadRuntime,
   folderWorkspaceId: string,
   at: number
 ): Promise<void> {

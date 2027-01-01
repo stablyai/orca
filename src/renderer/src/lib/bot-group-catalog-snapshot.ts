@@ -134,6 +134,7 @@ function sameBotGroup(a: BotGroup, b: BotGroup): boolean {
       a.latest?.text === b.latest?.text &&
       a.latest?.authorName === b.latest?.authorName &&
       sameReplyMode(a.replyMode, b.replyMode) &&
+      a.notificationMode === b.notificationMode &&
       sameMembers(a.members, b.members) &&
       sameRemoteMembers(a.remoteMembers, b.remoteMembers) &&
       sameStrings(a.formerSessionIds, b.formerSessionIds) &&

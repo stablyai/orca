@@ -27,7 +27,7 @@ export async function handOffGroupMentions(
   turn: BotGroupTurn,
   reply: GroupMemberReply,
   isCurrent: () => boolean
-): Promise<void> {
+): Promise<number> {
   const { rootRequestId, rootSequence } = rootOf(message)
   const { groupId, threadId } = message
   const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
@@ -132,11 +132,14 @@ export async function handOffGroupMentions(
     groups.changed(groupId)
     return stored
   })
+  let wokenCount = 0
   for (const line of woken) {
     for (const wokenTurn of line.turns) {
+      wokenCount += 1
       void deliverTurn(groups, line, wokenTurn)
     }
   }
+  return wokenCount
 }
 
 /** Records that a member's turn sent a peer request to `botId`; a send from no room turn has none. */

@@ -22,6 +22,7 @@ import {
   botItemActivityMarksSchema
 } from '../sharing/bot-team-shares'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { MULTI_AGENT_NOTIFICATION_MODE_OVERRIDES } from '../../notifications/multi-agent-notification-policy'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
 import { BOT_AGENTS, BotAgentSchema, type BuiltInBotAgent } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contract'
@@ -83,7 +84,8 @@ export const BotNotificationsSchema = lazyZodSchema(() =>
   z.object({
     needsPermission: z.boolean(),
     taskComplete: z.boolean(),
-    couldNotFinish: z.boolean()
+    couldNotFinish: z.boolean(),
+    multiAgentMode: z.enum(MULTI_AGENT_NOTIFICATION_MODE_OVERRIDES).optional().catch(undefined)
   })
 )
 

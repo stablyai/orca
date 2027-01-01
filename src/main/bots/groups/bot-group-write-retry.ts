@@ -12,7 +12,10 @@ export function isGroupStorageBusy(error: unknown): boolean {
 
 /** Keep an idempotent write on the database that captured it, even across a quit veto. */
 export async function retryBotGroupWrite<T>(
-  groups: Pick<BotGroupRuntime, 'runtime' | 'ownsDatabase'>,
+  groups: {
+    runtime: Parameters<typeof pendingBotWorkResume>[0]
+    ownsDatabase: () => boolean
+  },
   write: (retry: boolean) => T | Promise<T>,
   shouldRetry = isGroupStorageBusy
 ): Promise<T | undefined> {

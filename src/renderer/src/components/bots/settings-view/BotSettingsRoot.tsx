@@ -64,6 +64,7 @@ import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
+import { BotMultiAgentNotificationModeRow } from './BotMultiAgentNotificationModeRow'
 import { BotWorkChoiceRows } from '../../settings/bots/BotWorkChoiceRows'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { appStoreActions } from '@/store/actions'
@@ -274,6 +275,7 @@ function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): Reac
           }
         />
       ))}
+      <BotMultiAgentNotificationModeRow bot={bot} update={update} />
     </SettingsInsetGroup>
   )
 }
