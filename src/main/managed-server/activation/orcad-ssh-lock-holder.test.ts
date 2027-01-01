@@ -2,6 +2,7 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import {
   chmodSync,
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -570,9 +571,13 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
         const slot: ChannelEntry = { command: 'sftp' }
         transport.openChannels.add(slot)
         try {
-          uploadedBatches.push(listFiles(src).sort())
-          mkdirSync(dst, { recursive: true })
-          cpSync(src, dst, { recursive: true })
+          const files = listFiles(src).sort()
+          uploadedBatches.push(files)
+          for (const file of files) {
+            const destination = join(dst, file)
+            mkdirSync(dirname(destination), { recursive: true })
+            copyFileSync(join(src, file), destination)
+          }
           // A fast upload deliberately cancels unfinished host copies.
           await vi.waitFor(() => {
             expect(transport.commands.some(isCopyCommand)).toBe(true)
