@@ -1,9 +1,7 @@
 // An app whose URL has a blank: its site picked from a list, or its host typed behind Advanced,
 // before the app is added.
 import React, { useId, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -13,13 +11,13 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import {
   botMcpAppHost,
   botMcpAppUrl,
   type BotMcpAppSite,
   type BotMcpAppUrlVariable
 } from '#shared/bots/connectors/bot-mcp-apps'
+import { AdvancedAddressField } from '../connectors/AdvancedAddressField'
 import { BotAppStepHeading } from './BotAppStepParts'
 import { sitePlace, urlVariableHint, urlVariableLabel } from './bot-app-url-variable-copy'
 import type { BotMcpAppPreset } from './BotAppUrlStep'
@@ -39,7 +37,6 @@ export function BotAppUrlVariableForm({
 }): React.JSX.Element {
   const t = useTranslate()
   const fieldId = useId()
-  const hintId = useId()
   const choices = 'choices' in variable ? variable.choices : null
   const initialValue = choices ? variable.default : ''
   const [value, setValue] = useState(initialValue)
@@ -77,56 +74,25 @@ export function BotAppUrlVariableForm({
           onValue={changeValue}
         />
       ) : 'hint' in variable ? (
-        <>
-          <Button
-            type="button"
-            variant="disclosure"
-            size="sm"
-            aria-expanded={expanded}
-            aria-controls={hintId}
-            onClick={() => setExpanded(!expanded)}
-            className="-ml-2"
-          >
-            {t('bots.apps.mcp.advanced', 'Advanced')}
-            <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
-          </Button>
-          {expanded ? (
-            <div className="mt-3">
-              <Label htmlFor={fieldId} className="mb-1.5">
-                {urlVariableLabel(t, app.name, variable)}
-              </Label>
-              <Input
-                id={fieldId}
-                className="w-64"
-                autoFocus
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={variable.placeholder}
-                value={value}
-                aria-invalid={invalid}
-                aria-describedby={hintId}
-                onChange={(event) => {
-                  changeValue(event.target.value)
-                  setInvalid(false)
-                }}
-              />
-              <p
-                id={hintId}
-                role={invalid ? 'alert' : undefined}
-                className={cn(
-                  'mt-1.5 text-xs',
-                  invalid ? 'text-destructive' : 'text-muted-foreground'
-                )}
-              >
-                {invalid
-                  ? t('bots.apps.mcp.hostInvalid', 'Enter a host name, like {{example}}.', {
-                      example: variable.placeholder
-                    })
-                  : urlVariableHint(t, app.name, variable.hint)}
-              </p>
-            </div>
-          ) : null}
-        </>
+        <AdvancedAddressField
+          label={urlVariableLabel(t, app.name, variable)}
+          placeholder={variable.placeholder}
+          hint={urlVariableHint(t, app.name, variable.hint)}
+          error={
+            invalid
+              ? t('bots.apps.mcp.hostInvalid', 'Enter a host name, like {{example}}.', {
+                  example: variable.placeholder
+                })
+              : null
+          }
+          value={value}
+          onValue={(next) => {
+            changeValue(next)
+            setInvalid(false)
+          }}
+          expanded={expanded}
+          onExpanded={setExpanded}
+        />
       ) : null}
       <div className="mt-5 flex justify-end">
         <Button type="submit" size="sm">

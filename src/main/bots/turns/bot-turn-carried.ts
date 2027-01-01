@@ -14,9 +14,8 @@ export type BotTurnCarried = {
   skills?: boolean
   firstRunRules?: boolean
   orcaRules?: boolean
-  idleItems?: boolean
-  /** Forgets that its notes were said. */
-  unsayNote?: () => void
+  /** Forgets that its notes were said; the idle items key to record instead, if it had one. */
+  unsayNote?: () => string | undefined
 }
 
 /** Matches no key and still reads as a receipt: null would read as a rewind. */
@@ -34,7 +33,6 @@ export function carriedBotTurn(
     ...home.carried,
     skills: skills !== null,
     firstRunRules: firstRunRules !== null,
-    idleItems: note?.idleKey !== undefined,
     unsayNote: note?.unsay
   }
 }
@@ -65,11 +63,12 @@ export function unrunBotTurn(
   const soul = newest('soul')
   const orcaRules = newest('orcaRules')
   const carried = entry.carried.filter((turn) => turn.id !== id)
+  const idleItems = sent?.unsayNote?.()
   const keys: AgentSessionBotContextKeys = {
     ...(lists ? { recentChats: botListKey(lists) } : {}),
     ...(soul ? { soul: UNKNOWN_KEY } : {}),
     ...(sent?.memory ? { memory: UNKNOWN_KEY } : {}),
-    ...(sent?.idleItems ? { idleItems: '[]' } : {})
+    ...(idleItems ? { idleItems } : {})
   }
   return {
     fields: {
@@ -93,7 +92,7 @@ export function unrunBotTurn(
       ...(sent?.firstRunRules
         ? { firstRunRulesGiven: carried.some((turn) => turn.firstRunRules) }
         : {}),
-      ...(sent?.idleItems ? { idleItems: '[]' } : {}),
+      ...(idleItems ? { idleItems } : {}),
       ...(orcaRules ? { orcaRules: { ...entry.orcaRules, held: null, recorded: UNKNOWN_KEY } } : {})
     },
     context: { keys, ...(orcaRules ? { instructionsKey: UNKNOWN_KEY } : {}) }
