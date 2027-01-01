@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { createLegacyProviderTimelineIdentityScheme } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
-import { createLegacyProviderTimelineIdentityScheme } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
-import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 
 function harness(send?: (frame: JsonlRpcRecord) => Promise<void>) {
@@ -152,4 +150,3 @@ describe('PiRpcDialogCallbacks tool approval requests', () => {
     expect(h.dialogs.hasPending).toBe(false)
   })
 })
->>>>>>> 9c7e0c51503 (feat(pi): support interactive tool approval dialogs over JSON-RPC (#58047))
