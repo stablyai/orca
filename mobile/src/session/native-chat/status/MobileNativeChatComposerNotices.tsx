@@ -56,6 +56,7 @@ export function MobileNativeChatComposerNotices({
   // Always mounted: a live region must exist before its text changes.
   return (
     <View
+      testID="native-chat-state"
       accessibilityRole={state === 'notSent' ? 'alert' : undefined}
       accessibilityLiveRegion={state === 'notSent' ? 'assertive' : 'polite'}
     >
