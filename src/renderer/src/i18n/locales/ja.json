@@ -3744,6 +3744,7 @@
           "registerForWindowsShell": "コマンド プロンプトまたは PowerShell から Orca を使用するには {{path}} を登録してください。",
           "devLauncherOnly": "開発モードでは検証専用の生成されたランチャーを使用します。",
           "differentLauncher": "{{path}} は別のランチャーを指しています。",
+          "failedUpdateCopy": "Orca は、失敗したアップデートで残された一時フォルダーから実行されています。他のターミナルで CLI を使用するには、Orca を再インストールしてください。",
           "launcherMissing": "この Orca ビルドには同梱の CLI ランチャーがありません。",
           "noWslDistro": "利用可能な WSL ディストリビューションがありません。",
           "notOrcaLauncherScript": "{{path}} は存在しますが、Orca のランチャー スクリプトではありません。",
@@ -32530,6 +32531,14 @@
         "title": "{{workspace}} からサインアウトしますか？",
         "one": "現在、{{bots}} がそこで応答しています。このワークスペースにもう一度サインインするまで停止します。",
         "many": "現在、{{bots}} がそこで応答しています。このワークスペースにもう一度サインインするまで停止します。"
+      },
+      "worksAs": {
+        "account": "このコンピューターの Linear サインインである {{name}} として作業します。",
+        "accountOnHost": "{{host}} の Linear サインインである {{name}} として作業します。",
+        "stopped": "{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は Linear で作業しません。",
+        "bot": "{{bot}} (via Orca) として作業します。",
+        "stoppedConnect": "{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は Linear で作業しません。<action>再接続</action>",
+        "botSignIn": "{{bot}} (via Orca) として作業します。あなたとして作業させるには <action>Linear にサインイン</action> してください。"
       }
     },
     "github": {
@@ -34564,7 +34573,10 @@
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿",
       "reachChatApp": "このチャットアプリに {{name}} として投稿",
-      "reachTeams": "{{name}} として Microsoft Teams に投稿"
+      "reachTeams": "{{name}} として Microsoft Teams に投稿",
+      "controlBriefOwnName": "アクセスを許可した人は {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
+      "controlBriefIfAddedOwnName": "追加した人は誰でも {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
+      "reachOwnName": "{{service}} で {{name}} として作業する"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -34599,6 +34611,7 @@
       "reconnecting": "再接続中…",
       "credentialsUnreadable": "認証情報を読み取れませんでした",
       "credentialsUnreadableOwner": "{{host}} に保存された認証情報を読み取れませんでした。オーナーがそのコンピュータで再設定する必要があります。",
+      "ownerConnects": "このアプリを接続できるのはこのボットのオーナーだけです。",
       "failedToStart": "起動に失敗しました"
     },
     "webhooks": {
@@ -36033,7 +36046,11 @@
       "viewing": "{{name}} さんのワークスペースを表示中",
       "back": "戻る",
       "backTip": "戻る（Esc）",
-      "title": "メンバー"
+      "title": "メンバー",
+      "workspaceFailed": "{{name}} さんのワークスペースを読み込めませんでした。戻ってもう一度開いてください。",
+      "workspaceLoading": "{{name}} さんのワークスペースを読み込み中…",
+      "workspaceNoHome": "{{name}} さんにはまだホームチャットがありません。本人が {{bot}} を開くと開始されます。",
+      "workspaceNoTabs": "{{name}} さんが開いているタブはありません。"
     },
     "offline": "オフライン",
     "telegram": {
