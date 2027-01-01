@@ -144,6 +144,109 @@ function cachedReading(args: {
   }
 }
 
+function signedInUsage(
+  rateLimits: ProviderRateLimits,
+  account: Pick<CopilotAccountStatus, 'login' | 'host' | 'source' | 'mismatchLogin' | 'error'>
+): CopilotUsageResolution {
+  return {
+    configured: true,
+    rateLimits,
+    accountStatus: {
+      signedIn: true,
+      login: account.login,
+      host: account.host,
+      planType: rateLimits.planType ?? null,
+      source: account.source,
+      mismatchLogin: account.mismatchLogin,
+      error: account.error
+    }
+  }
+}
+
+function usageFromGh(
+  ghResult: Extract<GhCopilotRead, { status: 'ok' }>,
+  host: string
+): CopilotUsageResolution {
+  const rateLimits = mapCopilotUserToRateLimits({
+    response: ghResult.response,
+    login: ghResult.login,
+    host,
+    credentialSource: 'gh-cli'
+  })
+  return signedInUsage(rateLimits, {
+    login: ghResult.login,
+    host,
+    source: 'gh-cli',
+    mismatchLogin: null,
+    error: null
+  })
+}
+
+/** Never show another GitHub account's quota when `gh` and Copilot CLI differ (#47203). */
+function usageBesideOtherGhLogin(
+  login: string,
+  host: string,
+  cliCache: CopilotCliCacheReading | null,
+  ghLogin: string
+): CopilotUsageResolution {
+  if (cliCache) {
+    const rateLimits = cachedReading({
+      cliCache,
+      login,
+      host,
+      hint: `Showing Copilot CLI's cached usage for @${login}. GitHub CLI is signed in as @${ghLogin}.`,
+      refreshNeedsGhSetup: true
+    })
+    return signedInUsage(rateLimits, {
+      login,
+      host,
+      source: 'cli-cache',
+      mismatchLogin: ghLogin,
+      error: null
+    })
+  }
+  const error = `GitHub CLI is signed in as @${ghLogin}, while Copilot CLI uses @${login}.`
+  return signedInUsage(
+    unavailableReading({ error, failureKind: 'usage-unavailable', login, host }),
+    { login, host, source: 'config', mismatchLogin: ghLogin, error }
+  )
+}
+
+/** `gh` is unavailable or failed: fall back to Copilot CLI's own fresh cached snapshot for the same login. */
+function usageWithoutGh(
+  login: string,
+  host: string,
+  cliCache: CopilotCliCacheReading | null,
+  failureKind: UsageRateLimitFailureKind,
+  ghSetupHint: string | undefined
+): CopilotUsageResolution {
+  if (cliCache) {
+    const rateLimits = cachedReading({
+      cliCache,
+      login,
+      host,
+      hint: ghSetupHint ?? "GitHub CLI could not refresh Copilot CLI's cached usage.",
+      refreshNeedsGhSetup: ghSetupHint !== undefined
+    })
+    return signedInUsage(rateLimits, {
+      login,
+      host,
+      source: 'cli-cache',
+      mismatchLogin: null,
+      error: null
+    })
+  }
+  const error =
+    'Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.'
+  return signedInUsage(unavailableReading({ error, failureKind, login, host }), {
+    login,
+    host,
+    source: 'config',
+    mismatchLogin: null,
+    error
+  })
+}
+
 /** Resolve Copilot account status and AI credits without using or storing any OAuth token. */
 export async function resolveCopilotUsage(
   options: {
@@ -192,121 +295,19 @@ export async function resolveCopilotUsage(
       if (trackMismatch) {
         forgetGhMismatch(provenanceKey)
       }
-      const rateLimits = mapCopilotUserToRateLimits({
-        response: ghResult.response,
-        login: ghResult.login,
-        host,
-        credentialSource: 'gh-cli'
-      })
-      return {
-        configured: true,
-        rateLimits,
-        accountStatus: {
-          signedIn: true,
-          login: ghResult.login,
-          host,
-          planType: rateLimits.planType ?? null,
-          source: 'gh-cli',
-          mismatchLogin: null,
-          error: null
-        }
-      }
+      return usageFromGh(ghResult, host)
     }
     if (trackMismatch) {
       noteGhMismatch(provenanceKey, ghResult.login)
     }
-    // Never show another GitHub account's quota when `gh` and Copilot CLI differ (#47203).
-    if (cliCache) {
-      const rateLimits = cachedReading({
-        cliCache,
-        login: expectedLogin,
-        host,
-        hint: `Showing Copilot CLI's cached usage for @${expectedLogin}. GitHub CLI is signed in as @${ghResult.login}.`,
-        refreshNeedsGhSetup: true
-      })
-      return {
-        configured: true,
-        rateLimits,
-        accountStatus: {
-          signedIn: true,
-          login: expectedLogin,
-          host,
-          planType: rateLimits.planType ?? null,
-          source: 'cli-cache',
-          mismatchLogin: ghResult.login,
-          error: null
-        }
-      }
-    }
-    const mismatchMessage = `GitHub CLI is signed in as @${ghResult.login}, while Copilot CLI uses @${expectedLogin}.`
-    return {
-      configured: true,
-      rateLimits: unavailableReading({
-        error: mismatchMessage,
-        failureKind: 'usage-unavailable',
-        login: expectedLogin,
-        host
-      }),
-      accountStatus: {
-        signedIn: true,
-        login: expectedLogin,
-        host,
-        planType: null,
-        source: 'config',
-        mismatchLogin: ghResult.login,
-        error: mismatchMessage
-      }
-    }
+    return usageBesideOtherGhLogin(expectedLogin, host, cliCache, ghResult.login)
   }
 
-  // `gh` is unavailable or failed: fall back to Copilot CLI's own fresh cached snapshot for the same login.
   const ghSetupHint = GH_SETUP_HINTS[ghResult.failureKind]
   if (trackMismatch && ghSetupHint) {
     forgetGhMismatch(provenanceKey)
   }
-  if (cliCache) {
-    const rateLimits = cachedReading({
-      cliCache,
-      login: expectedLogin,
-      host,
-      hint: ghSetupHint ?? "GitHub CLI could not refresh Copilot CLI's cached usage.",
-      refreshNeedsGhSetup: ghSetupHint !== undefined
-    })
-    return {
-      configured: true,
-      rateLimits,
-      accountStatus: {
-        signedIn: true,
-        login: expectedLogin,
-        host,
-        planType: rateLimits.planType ?? null,
-        source: 'cli-cache',
-        mismatchLogin: null,
-        error: null
-      }
-    }
-  }
-
-  const hint =
-    'Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.'
-  return {
-    configured: true,
-    rateLimits: unavailableReading({
-      error: hint,
-      failureKind: ghResult.failureKind,
-      login: expectedLogin,
-      host
-    }),
-    accountStatus: {
-      signedIn: true,
-      login: expectedLogin,
-      host,
-      planType: null,
-      source: 'config',
-      mismatchLogin: null,
-      error: hint
-    }
-  }
+  return usageWithoutGh(expectedLogin, host, cliCache, ghResult.failureKind, ghSetupHint)
 }
 
 export async function fetchCopilotRateLimits(options: {
