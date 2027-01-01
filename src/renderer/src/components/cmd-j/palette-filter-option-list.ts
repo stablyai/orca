@@ -3,6 +3,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import type { PaletteFilterOption } from './palette-filter-options'
 
 export const FILTER_OPTION_ROW_HEIGHT = 32
@@ -34,7 +35,7 @@ function compareByPopularity(a: PaletteFilterOption, b: PaletteFilterOption): nu
   if (countDelta !== 0) {
     return countDelta
   }
-  return a.label.localeCompare(b.label) || a.id.localeCompare(b.id)
+  return compareDisplayName(a.label, b.label) || a.id.localeCompare(b.id)
 }
 
 /** Keep selected rows undoable across search mismatches; rank the rest by popularity or registry order without capping the virtualized list. */

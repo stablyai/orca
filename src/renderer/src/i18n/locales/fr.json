@@ -3657,7 +3657,6 @@
       "cba0fafda5": "La page active reste ouverte. Réessayez la liste ou changez de vue.",
       "1468601e7b": "La liste des espaces de travail a rencontré une erreur.",
       "bdc71dddc9": "L'espace de travail actif reste ouvert. Réessayez la liste ou changez de vue.",
-      "c1cf0b0e4a": "Réduire le volet",
       "8504ddf267": "L'app tourne toujours. Réessayez le shell ou utilisez le menu pour signaler les détails du plantage.",
       "df1d56bf87": "Le shell de l'espace de travail a rencontré une erreur.",
       "9e0b441a91": "Basculer la barre latérale droite",
@@ -6957,7 +6956,6 @@
             "inputClosedRestart": "Redémarrer"
           },
           "TerminalPane": {
-            "ac112e9036": "Retirer le titre",
             "f984ab2a30": "Retirer le titre du volet : {{value0}}",
             "cc5a2dc706": "Modifier le titre du volet : {{value0}}",
             "7dbbfcbecc": "Titre du volet"
@@ -30929,6 +30927,8 @@
       "tabReopenClosed": "Rouvrir l'onglet fermé",
       "tabMoveLeft": "Déplacer l'onglet actif vers la gauche",
       "tabMoveRight": "Déplacer l'onglet actif vers la droite",
+      "tabFocusNextPane": "Activer le volet suivant (tous les types)",
+      "tabFocusPreviousPane": "Activer le volet précédent (tous les types)",
       "tabNextSameType": "Onglet suivant (même type)",
       "tabPreviousSameType": "Onglet précédent (même type)",
       "tabNextAllTypes": "Onglet suivant (tous types)",
@@ -31019,7 +31019,9 @@
       "pageSearch": "Rechercher dans cette page",
       "editorNavigateBack": "Naviguer en arrière",
       "editorNavigateForward": "Naviguer en avant",
-      "editorGoToSymbolInWorkspace": "Atteindre le symbole dans l’espace de travail"
+      "editorGoToSymbolInWorkspace": "Atteindre le symbole dans l’espace de travail",
+      "chatMoveEarlier": "Placer la discussion avant le volet précédent",
+      "chatMoveLater": "Placer la discussion après le volet suivant"
     },
     "group": {
       "global": "Global",
@@ -31372,7 +31374,11 @@
         "hostRestarted": "L'hôte a redémarré pendant l'envoi de la pièce jointe.",
         "overLimit": "« {{fileName}} » fait {{fileSize}}, ce qui dépasse la limite de {{limit}} pour les pièces jointes du chat"
       }
-    }
+    },
+    "moveLeft": "Déplacer la discussion vers la gauche",
+    "moveRight": "Déplacer la discussion vers la droite",
+    "moveUp": "Déplacer la discussion vers le haut",
+    "moveDown": "Déplacer la discussion vers le bas"
   },
   "runtime": {
     "health": {
@@ -34021,6 +34027,7 @@
       "markUnread": "Marquer comme non lu",
       "delete": "Supprimer le bot",
       "runsOn": "S’exécute sur {{host}}",
+      "noLongerShared": "N’est plus partagé",
       "disconnected": "Déconnecté",
       "hostFull": "Limite de connexions atteinte",
       "idle": "Inactif",
@@ -36927,7 +36934,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
-      "unshared": "Cet agent n'est plus partagé."
+      "unshared": "Cet agent n'est plus partagé.",
+      "ownerLeft": "{{owner}} ne fait plus partie de {{team}}, donc {{bot}} n’est plus partagé.",
+      "removeEnded": "Retirer {{bot}}"
     },
     "windowMenu": {
       "busy": "Le bot est déjà en cours de déplacement entre les fenêtres.",
@@ -37297,7 +37306,8 @@
     "member": {
       "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
       "adminOnly": "Seul un administrateur peut faire cela.",
-      "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra."
+      "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra.",
+      "teamOwnerLeft": "{{owner}} ne fait plus partie de {{team}}, donc vous ne pouvez pas utiliser {{bot}} pour le moment."
     },
     "delete": {
       "chats": "{{name}} et toutes ses discussions seront supprimés définitivement.",
