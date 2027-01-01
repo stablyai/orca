@@ -1,5 +1,6 @@
 import { nativeChatOwnsFontZoom } from '@/components/native-chat/appearance/native-chat-font-size'
 import { writeNativeChatFontSize } from '@/components/native-chat/appearance/native-chat-font-size-write'
+import { writeEditorFontZoomLevel } from '@/app-shell/chrome/editor-font-zoom-write'
 import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import { dispatchTerminalZoom, subscribeTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
@@ -13,11 +14,7 @@ import {
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { hasDirectZoomInBinding } from '#shared/keybindings/matching'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import {
-  computeEditorFontSize,
-  nextEditorFontZoomLevel
-} from '../../../../../shared/editor/editor-font-zoom'
-import { resolveEditorBaseFontSize } from '../../../../../shared/editor/editor-typography'
+import { nextEditorFontZoomLevel } from '../../../../../shared/editor/editor-font-zoom'
 import {
   zoomLevelToPercent,
   stepUIZoomLevel
@@ -43,8 +40,7 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     subscribeTerminalZoom((direction) => {
       const store = useAppStore.getState()
-      const { activeView, activeTabType, editorFontZoomLevel, setEditorFontZoomLevel, settings } =
-        store
+      const { activeView, activeTabType, editorFontZoomLevel, settings } = store
       const target = resolveZoomTarget({
         activeView,
         activeTabType,
@@ -72,15 +68,7 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
         if (requestViewerZoom(direction)) {
           return
         }
-        const next = nextEditorFontZoomLevel(editorFontZoomLevel, direction)
-        setEditorFontZoomLevel(next)
-        void window.api.ui.set({ editorFontZoomLevel: next })
-
-        // Why: mirror the editor's base font + clamping so the overlay percent matches the rendered size.
-        const baseFontSize = resolveEditorBaseFontSize(settings)
-        const actual = computeEditorFontSize(baseFontSize, next)
-        const percent = Math.round((actual / baseFontSize) * 100)
-        dispatchZoomLevelChanged('editor', percent)
+        writeEditorFontZoomLevel(nextEditorFontZoomLevel(editorFontZoomLevel, direction))
         return
       }
       // Why: viewer dialogs are portaled outside every pane, so only the editor branch above reached them.
