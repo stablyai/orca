@@ -34,6 +34,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { useIsListedInSpace } from '@/lib/spaces/space-scope'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
@@ -79,7 +80,10 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     setupDraftEdit?.repoHostIdentity === activeRepoHostIdentity ? setupDraftEdit.draft : null
 
   const waitingForWorktree = !hasSecondWorktree && editedSetupDraft === null
-  const isSuppressed = dismissed || !activeRepo || waitingForWorktree
+  // The open workspace can belong to a Space the sidebar is not showing.
+  const isListedInSpace = useIsListedInSpace()
+  const isSuppressed =
+    dismissed || !activeRepo || waitingForWorktree || !isListedInSpace({ repo: activeRepo })
 
   useSetupScriptPromptInspection({
     activeRepo,

@@ -24,6 +24,7 @@ import { loadTerminalWorkbench } from '../components/terminal/workbench/terminal
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import { StartPageSidebarTour } from '../components/contextual-tours/StartPageSidebarTour'
 import Sidebar from '../components/sidebar/index'
+import { SpaceFollower } from '../components/sidebar/spaces/space-switching'
 import { UnifiedThreads } from '../components/sidebar/threads/unified/sections'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { AppRail } from '../components/app-rail/AppRail'
@@ -291,6 +292,7 @@ export function AppWorkspaceShell(props: {
         'The app is still running. Retry the shell or use the menu to report the crash details.'
       )}
     >
+      <SpaceFollower />
       {/* With or without the rail, the frame draws one card around the panes (main.css [data-shell-card]) so tabs
           and sidebar look the same either way; the content column paints nothing of its own. */}
       <div

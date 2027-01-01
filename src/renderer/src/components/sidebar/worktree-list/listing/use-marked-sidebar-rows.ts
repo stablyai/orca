@@ -3,6 +3,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import { useIsListedInSpace } from '@/lib/spaces/space-scope'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
@@ -41,6 +42,7 @@ export function useMarkedSidebarRows(
     projectWindowScope
   } = args
   const ownershipIndex = useWindowOwnershipIndex()
+  const isListed = useIsListedInSpace()
   const thisWindowKey = currentWindowKey()
   const hostLabelById = useMemo(
     () => new Map(rowModel.hostOptions.map((host) => [host.id, host.label])),
@@ -61,6 +63,7 @@ export function useMarkedSidebarRows(
             ownership: ownershipIndex,
             repoMap,
             repos,
+            isListed,
             hostLabelById,
             collapsedGroups: rowModel.effectiveCollapsedGroups,
             hasFilters,
@@ -76,6 +79,7 @@ export function useMarkedSidebarRows(
       ownershipIndex,
       repoMap,
       repos,
+      isListed,
       hostLabelById,
       hasFilters,
       effectiveHidePoppedOut

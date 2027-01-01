@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { claimIfAdded } from '@/lib/spaces/claim-added-projects'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -128,6 +129,7 @@ export function useCreateRepo(
       setCreateError(null)
       try {
         const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
+        const claim = claimIfAdded(useAppStore.getState)
         const result =
           target.kind === 'environment'
             ? await callRuntimeRpc(
@@ -146,10 +148,10 @@ export function useCreateRepo(
                 name,
                 kind
               })
-        if (!isCurrent()) {
-          return
-        }
         if ('error' in result) {
+          if (!isCurrent()) {
+            return
+          }
           const refusal =
             'windowsDriveRefusal' in result
               ? readWslHostWindowsDriveRefusal(result.windowsDriveRefusal)
@@ -167,6 +169,10 @@ export function useCreateRepo(
             runtimeEnvironmentId: options.runtimeEnvironmentId
           }
         )
+        claim(repo.id)
+        if (!isCurrent()) {
+          return
+        }
         // Existing host-qualified store identity indicates path deduplication; do not claim a new project was created.
         if (wasDeduped) {
           toast.info(

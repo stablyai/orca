@@ -5,6 +5,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import { omitSparsePresetsForRepos } from '../slices/worktrees/create/sparse-presets'
 import { repoMatchesHostIdentity } from '../repos/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
+import { claimIfAdded } from '@/lib/spaces/claim-added-projects'
 import { translate } from '@/i18n/i18n'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RepoSlice } from '../repos/repo-state'
@@ -60,6 +61,7 @@ export function createProjectHostSetupActions(
           get().projects.find((project) => project.id === args.projectId)?.providerIdentity
         // Why: the target host may not have a project record yet; carry the selected source-host identity across the boundary.
         const setupArgs = projectProviderIdentity ? { ...args, projectProviderIdentity } : args
+        const claim = claimIfAdded(get)
         const result =
           target.kind === 'local'
             ? await window.api.projects.setupExistingFolder(setupArgs)
@@ -97,6 +99,7 @@ export function createProjectHostSetupActions(
             projectHostSetups: nextSetups
           }
         })
+        claim(repo.id)
         toast.success(translate('auto.store.slices.repos.8bb3ad7935', 'Project added'), {
           description: repo.displayName
         })
@@ -240,6 +243,7 @@ export function createProjectHostSetupActions(
         assertNotSshProjectHost(get(), args.hostId)
         const target = getProjectSetupRuntimeTarget(args.hostId)
         await assertProjectHostSetupMutationRuntimeCapabilities(target)
+        const claim = claimIfAdded(get)
         const repo =
           target.kind === 'local'
             ? await window.api.repos.clone({
@@ -262,7 +266,7 @@ export function createProjectHostSetupActions(
                   { timeoutMs: 10 * 60_000, wake: true }
                 )
               ).repo
-        return await get().setupProjectExistingFolder({
+        const added = await get().setupProjectExistingFolder({
           projectId: args.projectId,
           hostId: args.hostId,
           path: repo.path,
@@ -270,6 +274,9 @@ export function createProjectHostSetupActions(
           displayName: args.displayName,
           setupMethod: 'cloned'
         })
+        // A clone stays saved even when setting it up fails.
+        claim(added?.repo.id ?? repo.id)
+        return added
       } catch (err) {
         console.error('Failed to clone project on host:', err)
         toastProjectAddFailure(err)

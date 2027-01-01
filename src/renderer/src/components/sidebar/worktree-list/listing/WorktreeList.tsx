@@ -46,6 +46,7 @@ import { useSidebarWorktreeFilters } from './use-filters'
 import { useSidebarWorktreeSelection } from '../navigation/use-selection'
 import { useWindowSidebarListModel } from './use-window-list-model'
 import { useMainSidebarListModel } from './use-main-list-model'
+import { useReposHiddenOutsideSpace } from '@/lib/spaces/space-scope'
 import { useCurrentWindowProjectScope } from '@/lib/workspace/ownership/window-ownership-client'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -140,6 +141,7 @@ const WorktreeList = React.memo(function WorktreeList({
     [projectHostSetupProjection, groupingSettings]
   )
 
+  const listedRepos = useReposHiddenOutsideSpace(repos)
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()
   const projectWindowScope = useCurrentWindowProjectScope()
   const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
@@ -154,7 +156,7 @@ const WorktreeList = React.memo(function WorktreeList({
     workspaceStatuses: boardStatuses,
     settings,
     collapsedGroups,
-    repos,
+    repos: listedRepos,
     repoMap,
     allWorktrees,
     worktreeMap,

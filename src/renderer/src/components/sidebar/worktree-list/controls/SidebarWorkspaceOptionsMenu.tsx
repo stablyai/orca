@@ -7,6 +7,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { useLauncherIntro } from '../../unified-intro/launcher-intro'
+import { SpaceMenuItems } from '../../spaces/SpaceMenus'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { WorkspaceOptionsMenuItems } from './workspace-options-menu-items'
@@ -118,6 +119,7 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
           showClearProjectFilter={showClearProjectFilter}
           workspaceFilterCount={workspaceFilterCount}
         />
+        <SpaceMenuItems />
       </SidebarOptionsPopover>
       {threadsHintOpen ? (
         <Suspense fallback={null}>

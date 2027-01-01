@@ -35,6 +35,7 @@ import {
 import { getProjectGroupMoveTargetHosts } from '@/store/project-groups/project-group-owner-routing'
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
 import { ProjectGroupMoveTargetName } from './ProjectGroupMoveTargetName'
+import { MoveToSpaceMenu } from '../../spaces/SpaceMenus'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import {
@@ -151,6 +152,7 @@ export function RepoHeaderProjectActionsMenuContent({
           {t('auto.components.sidebar.WorktreeList.64e55f7f01', 'Remove from group')}
         </DropdownMenuItem>
       ) : null}
+      <MoveToSpaceMenu repos={[repo, ...(hostRepos?.values() ?? [])]} />
       <WslMoveProjectMenuItem repo={repo} />
       <RepoHeaderWindowMenuItems resolvedEntries={resolvedWindowEntries} />
       <DropdownMenuSeparator />

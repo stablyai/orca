@@ -8,6 +8,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { optionRowClass, OptionRowValue } from './OptionRowValue'
+import { useReposInSpace } from '@/lib/spaces/space-scope'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
 import {
   projectFilterEntrySelection,
@@ -65,7 +66,10 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   useUiLanguageRevision()
   const workspaceFilterRepoIds = useAppStoreKey('filterRepoIds')
   const { setFilterRepoIds: setWorkspaceFilterRepoIds } = appStoreActions
-  const allRepos = useUserManagedRepos()
+  const managedRepos = useUserManagedRepos()
+  const reposInSpace = useReposInSpace(managedRepos)
+  // Agents lists every Space.
+  const allRepos = setFilterRepoIdsProp ? managedRepos : reposInSpace
   const repos = useMemo(
     () => (includeHidden ? allRepos : withoutHiddenRepos(allRepos)),
     [allRepos, includeHidden]

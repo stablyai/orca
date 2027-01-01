@@ -40,6 +40,8 @@ import { LazySidebarViewExample } from './view-example/LazySidebarViewExample'
 import { WslSidebarAskSlot } from '../wsl-move/sidebar-prompts/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
+import { SpaceDialogHost } from './spaces/SpaceDialogHost'
+import { SpaceSwitcher, SpaceTitle } from './spaces/SpaceSwitcher'
 import { SidebarSectionDragArea } from './SidebarSectionDragOverlay'
 import { useSidebarSectionLayout } from './use-sidebar-section-layout'
 import { useWorktreeRefreshOnRepoCountChange } from './use-worktree-refresh-on-repo-count-change'
@@ -140,6 +142,10 @@ function Sidebar({
     popoutWindow: setScoped,
     showingAgents
   })
+  // Spaces do not split bots, so their name goes above the first list they do split.
+  const spaceSection = sections.order.find(
+    (section) => section !== 'bots' && !(section === 'threads' && !sections.threads.shown)
+  )
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       containerRef.current = node
@@ -345,9 +351,12 @@ function Sidebar({
                           }
                         />
                       )}
-                      {sections.order.map((section) =>
-                        rowsMounted || section === 'threads' ? sectionContent[section] : null
-                      )}
+                      {sections.order.map((section) => (
+                        <React.Fragment key={section}>
+                          {section === spaceSection ? <SpaceTitle /> : null}
+                          {rowsMounted || section === 'threads' ? sectionContent[section] : null}
+                        </React.Fragment>
+                      ))}
                     </>
                   )}
                 </SidebarContentViewport>
@@ -358,6 +367,7 @@ function Sidebar({
                 <div className="relative mt-auto shrink-0">
                   <LazySetupScriptPromptCard />
                   <SidebarUpdatePillGate />
+                  <SpaceSwitcher />
 
                   <SidebarToolbar
                     workspaceBoardAvailable={workspaceBoardAvailable}
@@ -386,6 +396,7 @@ function Sidebar({
         )}
       </div>
 
+      {!setScoped ? <SpaceDialogHost /> : null}
       {!setScoped ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}

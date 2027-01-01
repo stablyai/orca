@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { claimIfAdded } from '@/lib/spaces/claim-added-projects'
+import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -134,6 +136,7 @@ export function useRemoteRepo(
     await runWithFinally(
       async () => {
         try {
+          const claim = claimIfAdded(useAppStore.getState)
           const addedRepo = await addRuntimeSshRepo(serverEnvironmentId, {
             connectionId: selectedTargetId,
             remotePath: trimmedRemotePath
@@ -141,6 +144,7 @@ export function useRemoteRepo(
           const { alreadyPresent, repo } = upsertAddedRepoWithProjectHostSetup(addedRepo, {
             runtimeEnvironmentId: serverEnvironmentId
           })
+          claim(repo.id)
 
           const ownerOptions = worktreeRefreshOptions(serverEnvironmentId)
           if (alreadyPresent) {

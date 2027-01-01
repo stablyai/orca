@@ -7,6 +7,7 @@ import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { defaultCreationHost } from '@/runtime/hosts/selection/default-creation-host'
 import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-project-checklist'
+import { claimIfAdded } from '@/lib/spaces/claim-added-projects'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
@@ -47,6 +48,7 @@ export function createRepoAddActions(
             ? runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId ?? null)
             : defaultCreationHost(get().settings)
         const displayName = options?.displayName?.trim() || undefined
+        const claim = claimIfAdded(get)
         let repo: Repo
         try {
           if (target.kind === 'local') {
@@ -150,6 +152,7 @@ export function createRepoAddActions(
             folderWorkspacePathStatuses: {}
           }
         })
+        claim(repo.id)
         if (alreadyAdded) {
           toast.info(translate('auto.store.slices.repos.a8e4b3af5b', 'Project already added'), {
             description: repo.displayName

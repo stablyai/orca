@@ -6,6 +6,7 @@ import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-cr
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { toast } from 'sonner'
+import { showSpaceToReveal } from '@/components/sidebar/spaces/space-switching'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import { workspaceRenameUnsupportedReason } from '@/lib/app-commands/workspace-rename-target'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
@@ -230,6 +231,7 @@ export function createAppCommandHandlers(
             return
           }
           useAppStore.getState().setSidebarOpen(true)
+          showSpaceToReveal()
           requestScrollToCurrentWorkspaceRevealAndRename()
         })
       }

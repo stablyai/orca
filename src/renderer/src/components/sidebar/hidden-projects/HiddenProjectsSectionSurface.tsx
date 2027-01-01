@@ -17,6 +17,7 @@ import { isRepoHidden } from '#shared/project/catalog/hidden-projects'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { Repo } from '#shared/repository/repo-types'
 import { getRepoDisplayLabelsByPath } from '#shared/repository/appearance/repo-display-labels'
+import { useReposInSpace } from '@/lib/spaces/space-scope'
 import { hiddenProjectLabel } from './hidden-project-label'
 import { showHiddenProjectInSidebar } from './set-project-hidden'
 
@@ -35,7 +36,7 @@ function selectHiddenRepos(repos: readonly Repo[]): Repo[] {
 const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSurface() {
   const t = useTranslate()
   const listId = useId()
-  const repos = useUserManagedRepos()
+  const repos = useReposInSpace(useUserManagedRepos())
   const hiddenRepos = useMemo(() => selectHiddenRepos(repos), [repos])
   // Label over every project, so a hidden project keeps its parent folder once its twin is visible too.
   const repoLabels = useMemo(() => getRepoDisplayLabelsByPath(repos), [repos])

@@ -1,5 +1,6 @@
 import React, { useCallback } from 'react'
 import { toast } from 'sonner'
+import { claimIfAdded } from '@/lib/spaces/claim-added-projects'
 import {
   Dialog,
   DialogContent,
@@ -48,16 +49,19 @@ async function addSshFolderProject(args: {
       )
     )
   }
+  const claim = claimIfAdded(useAppStore.getState)
   const added = await addRuntimeSshRepo(args.runtimeEnvironmentId, {
     connectionId: args.connectionId,
     remotePath: args.remotePath,
     kind: 'folder',
     ...(args.displayName ? { displayName: args.displayName } : {})
   })
+  const { repo } = upsertAddedRepoWithProjectHostSetup(added, {
+    runtimeEnvironmentId: args.runtimeEnvironmentId
+  })
+  claim(repo.id)
   return {
-    repo: upsertAddedRepoWithProjectHostSetup(added, {
-      runtimeEnvironmentId: args.runtimeEnvironmentId
-    }).repo,
+    repo,
     ownerOptions: worktreeRefreshOptions(args.runtimeEnvironmentId)
   }
 }

@@ -49,6 +49,7 @@ import { useProjectFilterEntries } from './use-project-filter-entries'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useReposHiddenOutsideSpace } from '@/lib/spaces/space-scope'
 import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
@@ -88,7 +89,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const hidePoppedOutWorkspaces = useAppStoreKey('hidePoppedOutWorkspaces')
   const alwaysShowDefaultBranchWorkspace = useAppStoreKey('alwaysShowDefaultBranchWorkspace')
   const filterRepoIds = useAppStoreKey('filterRepoIds')
-  const allRepos = useAppStoreKey('repos')
+  const allRepos = useReposHiddenOutsideSpace(useAppStoreKey('repos'))
   const repos = useMemo(() => withoutHiddenRepos(allRepos), [allRepos])
   // Why: the sidebar lists one section per project, so this drawer's filter lists one row per project too.
   const entries = useProjectFilterEntries(repos)

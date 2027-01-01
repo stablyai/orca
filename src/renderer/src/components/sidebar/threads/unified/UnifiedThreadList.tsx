@@ -9,7 +9,6 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -47,6 +46,7 @@ import { SidebarLoadingStatus } from '../../SidebarLoadingStatus'
 import { finishCustomSnooze } from '../snooze/custom-snooze-request'
 import { CustomSnoozeDialogHost } from '../snooze/CustomSnoozeDialog'
 import { useAdvanceAfterSnooze } from '../snooze/use-advance-after-snooze'
+import { NoThreadsNote } from './NoThreadsNote'
 import { ThreadListMotion } from './ThreadListMotion'
 import { ThreadListProjectDrag, ThreadListProjectDropIndicator } from './ThreadListProjectDrag'
 import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
@@ -168,7 +168,6 @@ function Threads({
   actions: UnifiedThreadActions
   view: UnifiedSidebarView
 }): React.JSX.Element {
-  const t = useTranslate()
   const profile = useAppStoreKey('activeOrcaProfileId')
   useLayoutEffect(() => () => finishCustomSnooze(null), [profile])
   const byProject = view.threadGroupBy === 'repo'
@@ -488,14 +487,7 @@ function Threads({
               groupBy={view.threadGroupBy}
               frontKey={frontKey}
             >
-              {rows.length === 0 ? (
-                <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
-                  {t(
-                    'threads.none',
-                    'No threads yet. Start an agent in a workspace to see it here.'
-                  )}
-                </p>
-              ) : null}
+              {rows.length === 0 ? <NoThreadsNote repos={repos} /> : null}
               {renderRows(listed, scroller)}
             </ThreadListMotion>
           </div>
