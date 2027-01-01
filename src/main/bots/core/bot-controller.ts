@@ -58,7 +58,7 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { BotMoveIdentity } from '../../../shared/bots/move/bot-move'
+import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
