@@ -457,9 +457,9 @@ function limitedHandoff(ids: string[], target?: string) {
     withMailTurn: (turnId: string, mailIds: string[]) => {
       mailTurns.set(turnId, mail(`u-${turnId}`, mailIds))
     },
-    thirdAccount: (outcome?: string) => {
+    thirdAccount: (state: string, outcome?: string) => {
       ended = true
-      third = { state: outcome ? 'completed' : 'running', outcome }
+      third = { state, outcome }
     },
     setWaitingPerson: (value: unknown) => {
       waitingAnswer = value
@@ -736,35 +736,33 @@ it('settles deferred handoffs on an idle worker-report turn once remote work, wa
 })
 
 it.each([
-  ['b', 'failure'],
-  ['c', 'failure'],
-  ['c', 'success']
-])(
-  'keeps two handoffs open through account moves until turn %s ends: %s',
-  async (last, outcome) => {
-    const ids = ['msg_a', 'msg_b']
-    const { fail, finish, withMailTurn, thirdAccount } = limitedHandoff(['msg_a'])
-    await fail('held')
-    await fail('moved')
-    request('msg_b', OLD_HOME, 'handoff')
-    db.inbox.markAsReadAndDelivered(['msg_b'], { kind: 'session', sessionId: OLD_HOME })
-    withMailTurn('b', ['msg_b'])
-    if (last === 'c') {
-      await fail('moved', 'b')
-      thirdAccount()
-      await recheckBotHandoffs(runtime, db)
-    }
-    expect(askerTold()).toEqual([])
-    expect(outcomesOf(ids)).toEqual([null, null])
-    db.botRequestOutcomes.recordBotAnswer(ids[0]!)
-    if (last === 'c') {
-      thirdAccount(outcome)
-    }
-    await (outcome === 'success' ? finish(last) : fail(undefined, last))
-    expect(outcomesOf(ids)).toEqual(['answered', 'unanswered'])
-    expect(askerTold()).toHaveLength(outcome === 'success' ? 0 : 1)
+  ['b', 'completed', 'failure'],
+  ['c', 'completed', 'failure'],
+  ['c', 'interrupted', undefined],
+  ['c', 'completed', 'success']
+])('keeps two handoffs open until turn %s is %s: %s', async (last, state, outcome) => {
+  const ids = ['msg_a', 'msg_b']
+  const { fail, finish, withMailTurn, thirdAccount } = limitedHandoff(['msg_a'])
+  await fail('held')
+  await fail('moved')
+  request('msg_b', OLD_HOME, 'handoff')
+  db.inbox.markAsReadAndDelivered(['msg_b'], { kind: 'session', sessionId: OLD_HOME })
+  withMailTurn('b', ['msg_b'])
+  if (last === 'c') {
+    await fail('moved', 'b')
+    thirdAccount('running')
+    await recheckBotHandoffs(runtime, db)
   }
-)
+  expect(askerTold()).toEqual([])
+  expect(outcomesOf(ids)).toEqual([null, null])
+  db.botRequestOutcomes.recordBotAnswer(ids[0]!)
+  if (last === 'c') {
+    thirdAccount(state, outcome)
+  }
+  await (outcome === 'success' ? finish(last) : fail(undefined, last))
+  expect(outcomesOf(ids)).toEqual(['answered', 'unanswered'])
+  expect(askerTold()).toHaveLength(outcome === 'success' ? 0 : 1)
+})
 
 it('drops a superseded limit before it closes the handoff', async () => {
   const { fail } = limitedHandoff(['msg_old'])

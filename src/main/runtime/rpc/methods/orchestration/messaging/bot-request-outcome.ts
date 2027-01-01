@@ -135,7 +135,7 @@ export async function settleBotRequestFailure(
   const refusedSend = failure.kind === 'refused-send'
   await chat.settle(failure.id, { why, reason, refusedSend })
   if (!refusedSend) {
-    await recheckBotHandoffs(runtime, db, failure.sessionId)
+    await recheckBotHandoffs(runtime, db, failure.sessionId, failure.id)
   }
   await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
 }
@@ -214,7 +214,7 @@ class BotRequestChat {
   }
 
   // A newer prompt can clear the chat’s stop. Only an automatic send continues this turn.
-  async follow(heldTurn: string) {
+  async follow(heldTurn: string, failedTurn?: string) {
     const { host, sessionId } = this
     if (!host) {
       return
@@ -249,7 +249,8 @@ class BotRequestChat {
       const snapshot = await reads.automationRun(clientMessageId, [clientMessageId])
       const answer = structuredAgentSessionSendTurn(snapshot, { clientMessageId, fingerprint })
       const next = answer.kind === 'turn' ? answer : answer.kind === 'shared' ? answer.turn : null
-      if (!next || next.turn.state !== 'completed') {
+      // A crashed turn is stored as interrupted, which alone does not prove that it failed.
+      if (!next || (next.turn.state !== 'completed' && next.itemId !== failedTurn)) {
         return
       }
       if (next.turn.outcome === 'success') {
@@ -423,7 +424,8 @@ async function settleBotRequests(
 export async function recheckBotHandoffs(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  only?: string
+  only?: string,
+  failedTurn?: string
 ) {
   const host = getStructuredAgentSessionHost()
   if (!host || db.isClosed) {
@@ -431,7 +433,7 @@ export async function recheckBotHandoffs(
   }
   for (const { chat, turn } of db.botRequestOutcomes.listHeldBotHandoffs(only)) {
     await new BotRequestChat(runtime, chat, db, host)
-      .follow(turn)
+      .follow(turn, failedTurn)
       .catch((error: unknown) => console.warn('[bots] could not check a held handoff', error))
   }
 }
