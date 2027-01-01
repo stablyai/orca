@@ -218,6 +218,22 @@ describe('the items of a bot that moves', () => {
     expect(planned()).toEqual(before)
   })
 
+  it('leave a question of another bot its card, which an older Orca wrote here without one', () => {
+    const old = filled()
+    const { store, path } = computer()
+    const asks = add(store, scout('here'), 'Asked here')
+    store.set(asks, { status: 'needs_you', ask: ASK }, scout('here'), 2000)
+    const db = new SyncDatabase(path)
+    try {
+      db.exec(`DELETE FROM item_slack_intents WHERE item_uid != '';
+        UPDATE item_slack_intents SET desired_event = 1`)
+    } finally {
+      db.close()
+    }
+    store.writeMovedItems('move-1', sent(old.store), IDS)
+    expect(store.slackIntentsForItem(asks)).toMatchObject([{ state: 'open' }])
+  })
+
   it('are refused before the move when a newer Orca wrote them', () => {
     const { store } = filled()
     const here = computer().store
