@@ -17,7 +17,12 @@ import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
 import { botMoveTools } from '../../../bots/move/bot-move-tools'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botMoveFault } from '../../../bots/move/bot-move-fault'
-import { detectAgentCommandsOnHost } from '../../../preflight/agent-command-detection'
+import { findCommandsOnLocalPath } from '../../../command-path/command-path-resolver'
+import {
+  createWindowsAppPathSnapshot,
+  withWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
+import { mergePersistedWindowsPathAsync } from '../../../pty/environment/windows-environment-path'
 import { watchBotMoves } from './bot-move-runs'
 import { changedInMovingBot } from './bot-move-copy'
 
@@ -79,7 +84,10 @@ async function runBotStep(
     return { account: ctx.runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null }
   }
   if (step.action === 'programs') {
-    return { programs: [...(await detectAgentCommandsOnHost(step.programs))] }
+    const own = createWindowsAppPathSnapshot(process.env)
+    await mergePersistedWindowsPathAsync(own)
+    const env = withWindowsDiscoveryPath(own)
+    return { programs: [...(await findCommandsOnLocalPath(step.programs, { env }))] }
   }
   const botId = 'botId' in step ? step.botId : step.move.botId
   const findBot = () => {

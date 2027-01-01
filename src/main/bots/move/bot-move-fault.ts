@@ -9,3 +9,19 @@ export function botMoveFault(error: unknown): 'disk' | 'changed' | null {
   // Another account: the next try asks both computers first, and then says so.
   return message === 'bot_move_changed' || message === 'bot_move_other_account' ? 'changed' : null
 }
+
+/** What `work` failed with, or null. Any other fault is thrown. */
+export async function botMoveFaultOf(
+  work: Promise<void>
+): Promise<{ reason: 'disk' | 'changed' } | null> {
+  try {
+    await work
+    return null
+  } catch (error) {
+    const reason = botMoveFault(error)
+    if (!reason) {
+      throw error
+    }
+    return { reason }
+  }
+}
