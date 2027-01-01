@@ -98,7 +98,7 @@ export async function underLinearOwnName<T>(
 export async function botOwnNameIsOnFor(context: Context): Promise<Caller | null> {
   const cloud = context.runtime.parts.bots.getConnectorCloud()
   const isOn = () => cloud?.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE)
-  const caller = isOn() === false ? null : await callingBot(context)
+  const caller = !cloud || isOn() === false ? null : callingBot(context, isOn() === true)
   if (!caller) {
     return null
   }
@@ -129,20 +129,22 @@ export async function botOwnNameIsOnFor(context: Context): Promise<Caller | null
 }
 
 /** The bot a command works for: in its own chat, or for a worker while its task is open. */
-async function callingBot({
-  runtime,
-  orchestrationCompatibilityEvidence
-}: Context): Promise<Caller | null> {
+function callingBot(
+  { runtime, orchestrationCompatibilityEvidence }: Context,
+  isOn: boolean
+): Caller | null {
   const sessionId = getActiveRpcAgentSessionId()
-  // A paired client's terminals are not this computer's.
+  // A paired client's terminals are not this computer's. None is looked up before the cloud has it on.
   const terminal =
-    getActiveRpcCaller()?.kind === 'local-cli' ? orchestrationCompatibilityEvidence : undefined
+    isOn && getActiveRpcCaller()?.kind === 'local-cli'
+      ? orchestrationCompatibilityEvidence
+      : undefined
   if (!sessionId && !terminal) {
     return null
   }
   const { bots } = runtime.parts
   const own = botOfCaller(runtime, sessionId, undefined)
-  const worker = own ? null : await botOfWorker(runtime, sessionId, terminal)
+  const worker = own ? null : botOfWorker(runtime, sessionId, terminal)
   const bot = own ?? (worker?.working ? worker.bot : null)
   if (!bot) {
     return null
@@ -177,8 +179,15 @@ async function callingBot({
   return {
     ...caller,
     run: async () => {
+      const now = botOfWorker(runtime, sessionId, terminal)
+      if (!now?.working || now.taskId !== worker?.taskId) {
+        throw linearError(
+          'linear_permission_denied',
+          'The task this command ran for has ended or changed. Nothing was sent to Linear.'
+        )
+      }
       // Not by who asked alone: the turn that started it may have been held to somebody else too.
-      const { actsFor = [] } = (await botOfWorker(runtime, sessionId, terminal)) ?? {}
+      const { actsFor } = now
       // Each by themselves, as somebody Orca can't name beside the owner would pass for them.
       const isOwners = actsFor.every((one) => whomByAccess(runtime, bot.id, [one]).kind === 'owner')
       return { turnFor: isOwners && actsFor.length > 0 ? 'owner' : 'someone_else' }
