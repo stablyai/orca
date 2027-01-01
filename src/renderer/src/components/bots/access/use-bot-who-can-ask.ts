@@ -170,7 +170,8 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
           bot,
           connector: service.kind,
           workspaceId: service.stamp.workspaceId,
-          ownNameIn: service.ownNameIn
+          ownNameIn: service.ownNameIn,
+          gitHubAs: service.gitHubAs
         },
         people: picked.map((member) => ({
           id: member.id,

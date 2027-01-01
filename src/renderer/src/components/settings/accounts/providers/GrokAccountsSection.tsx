@@ -13,6 +13,7 @@ import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownC
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
+import { AccountUsagePercentage } from '../AccountUsagePercentage'
 import { ACCOUNTS_SECTION_IDS, getAccountsGrokSearchEntries } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
@@ -193,8 +194,8 @@ export function GrokAccountsSection(): React.JSX.Element {
           className="py-3"
         >
           <div className="flex items-center gap-2 text-xs">
-            <Badge variant="secondary" className="tabular-nums">
-              {Math.round(usageWindow.usedPercent)}%
+            <Badge variant="secondary">
+              <AccountUsagePercentage usedPercent={usageWindow.usedPercent} />
             </Badge>
             {usageWindow.resetDescription ? (
               <span className="text-muted-foreground">
