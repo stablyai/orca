@@ -4,7 +4,7 @@ import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { isFolderRepo } from '#shared/repository/repo-kind'
-import { composeWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
+import { worktreeIdentityKey } from '#shared/worktree/id'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
@@ -78,16 +78,8 @@ export async function readExplicitRemovalCandidates(args: {
       if (scan.ok) {
         adoptUnicodeVariantWorktreeMeta(store, repo, worktrees, { oneTarget: true })
       }
-      const metaById: ReturnType<RuntimeStore['getAllWorktreeMeta']> = {}
-      for (const { path } of worktrees) {
-        const id = composeWorktreeId(repo.id, path)
-        const meta = store.getWorktreeMeta(id)
-        if (meta) {
-          metaById[id] = meta
-        }
-      }
       const narrowedScan = { ...scan, worktrees }
-      return projectRepoWorktreeRows(deps, repo, narrowedScan, metaById, count)
+      return projectRepoWorktreeRows(deps, repo, narrowedScan, {}, count)
     })
   )
   return byRepo.flat()

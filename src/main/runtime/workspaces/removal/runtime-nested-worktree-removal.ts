@@ -69,7 +69,7 @@ async function previewRuntimeNestedWorktreeRemoval(
   store: RuntimeStore,
   target: RuntimeWorktreeRemovalTarget,
   hostId: ExecutionHostId | undefined
-): Promise<GitWorktreeInfo[]> {
+): Promise<{ plan: GitWorktreeInfo[]; hostId: ExecutionHostId }> {
   const [
     { repoPath, route, worktrees },
     { getNestedWorktreeRemovalPlan },
@@ -82,12 +82,15 @@ async function previewRuntimeNestedWorktreeRemoval(
     import('../../../workspaces/removal/other-project-inside-worktree')
   ])
   await assertNoOtherProjectInsideWorktree(store, target.repoId, target.path)
-  return getNestedWorktreeRemovalPlan({
-    repoPath,
-    worktreePath: target.path,
-    worktrees,
-    home: resolveWorktreeRemovalHome(route)
-  })
+  return {
+    hostId: route.hostId,
+    plan: getNestedWorktreeRemovalPlan({
+      repoPath,
+      worktreePath: target.path,
+      worktrees,
+      home: resolveWorktreeRemovalHome(route)
+    })
+  }
 }
 
 // Earlier deletions take time; refuse if this checkout's branch or HEAD moved since review.
@@ -125,7 +128,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   }
   await args.target.checkoutGuard?.verify()
   const [
-    plan,
+    { plan, hostId },
     {
       assertNestedWorktreeRemovalApproval,
       removeNestedWorktreePlanChildren,
@@ -136,14 +139,9 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     import('../../../workspaces/removal/nested-worktree-removal-plan')
   ])
   assertNestedWorktreeRemovalApproval(plan, args.approved)
-  const repo = args.hostId
-    ? undefined
-    : args.target.owner?.kind === 'resolved'
-      ? args.target.owner.repo
-      : args.store.getRepos().find((item) => item.id === args.target.repoId)
   args.assertNoLiveChildWorker(
     plan.map((entry) => composeWorktreeId(args.target.repoId, entry.path)),
-    args.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
+    hostId
   )
   await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.target)
   // Bind each approved nested child to its current checkout marker before deleting any sibling.
@@ -224,7 +222,13 @@ export class RuntimeNestedWorktreeRemoval {
     const target = await this.host.resolveRemovalTarget(worktreeSelector, cleanupHostId, {
       skipCheckoutGuard: true
     })
-    return previewRuntimeNestedWorktreeRemoval(this.host.requireStore(), target, cleanupHostId)
+    const resolvedHostId = worktreeRemovalTargetHost(target, cleanupHostId)
+    const { plan } = await previewRuntimeNestedWorktreeRemoval(
+      this.host.requireStore(),
+      target,
+      resolvedHostId
+    )
+    return plan
   }
 
   async remove(

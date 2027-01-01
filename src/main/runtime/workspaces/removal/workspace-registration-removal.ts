@@ -95,7 +95,10 @@ export async function removeOrphanOrFolderWorktree({
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
   if (!repo) {
     await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
-    const orphanHost = parseExecutionHostId(store.getWorktreeMeta(removalTarget.id)?.hostId)
+    const meta = cleanupHostId
+      ? store.peekWorktreeMetaForHost(removalTarget.id, cleanupHostId)
+      : store.getWorktreeMeta(removalTarget.id)
+    const orphanHost = parseExecutionHostId(meta?.hostId)
     if (cleanupHostId && orphanHost?.id !== cleanupHostId) {
       throw new Error(
         `Workspace identity for ${removalTarget.id} no longer belongs to ${cleanupHostId}. Refresh projects and try again.`
@@ -164,9 +167,7 @@ export async function removeOrphanOrFolderWorktree({
   if (removalTarget.id === getRuntimeFolderWorkspaceRootId(repo)) {
     throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
-  const existingMeta =
-    readWorktreeMetaForRepo(store, removalTarget.id, repo) ??
-    store.getWorktreeMeta(removalTarget.id)
+  const existingMeta = readWorktreeMetaForRepo(store, removalTarget.id, repo)
   if (existingMeta?.taskFolderRoot) {
     // A Task Folder rooted in an offline distro is read below even when forced.
     assertWslBridgePathOnline(existingMeta.taskFolderRoot)

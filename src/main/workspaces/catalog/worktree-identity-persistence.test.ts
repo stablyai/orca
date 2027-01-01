@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { composeWorktreeId } from '#shared/worktree/id'
@@ -20,6 +20,10 @@ import {
 } from '../../persistence/persistence-test-harness'
 import { removeWorktreeMetaRow } from '../../persistence/host-qualified-worktree-meta'
 import { recreateArchivedCheckout } from '../../runtime/workspaces/archive/workspace-archive-checkout'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../runtime/workspaces/catalog/workspace-selector-candidates'
+import { resolveRuntimeWorktreeRemovalTarget } from '../../runtime/workspaces/removal/runtime-worktree-removal-target'
+import { removeOrphanOrFolderWorktree } from '../../runtime/workspaces/removal/workspace-registration-removal'
+import { WorkspaceRemovalPart } from '../../runtime/workspaces/removal/workspace-removal-part'
 
 describe('host-qualified worktree metadata', () => {
   const worktreeId = 'repo-1::/workspace/feature'
@@ -99,6 +103,63 @@ describe('host-qualified worktree metadata', () => {
     expect(store.getWorktreeMetaForHost(worktreeId, 'ssh:build-box')).toBeUndefined()
     store.flush()
     expect(Object.keys(readDataFile().worktreeMetaByIdentity ?? {})).toHaveLength(1)
+  })
+
+  it('forgets the selected orphan without removing its SSH twin or the checkout', async () => {
+    const store = createStore()
+    const path = join(testState.dir, 'checkout')
+    mkdirSync(path)
+    const id = composeWorktreeId('repo-1', path)
+    store.addRepo(makeRepo({ id: 'repo-1', path: '/remote/repo', connectionId: 'build-box' }))
+    store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'ssh:build-box' }), {
+      displayName: 'SSH checkout'
+    })
+    store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), {
+      displayName: 'Local orphan'
+    })
+    const notFound = (): never => {
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+    }
+    const target = await resolveRuntimeWorktreeRemovalTarget({
+      selector: `id:${id}`,
+      store,
+      requiredHostId: 'local',
+      rowDeps: notFound,
+      validateSelector: () => id,
+      matchWorktree: notFound,
+      resolveWorktree: notFound
+    })
+    const removal = new WorkspaceRemovalPart(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: No live session or tab is attached to this fixture.
+      {
+        host: { inputs: {} },
+        tabs: { acceptedWindowSnapshots: new Map(), mobileSessionTabsByWorktree: new Map() }
+      } as never
+    )
+    await removeOrphanOrFolderWorktree({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the orphan removal ports are exercised.
+      runtime: {
+        parts: {
+          host: { getLocalProvider: () => null },
+          commands: { acquireFileWatcherRemoval: async () => ({ finish: async () => {} }) },
+          workspaces: { clearOptimisticReconcileToken: () => {} },
+          catalog: {
+            invalidateResolvedWorktreeCache: () => {},
+            invalidateWorktreeScanCacheForRepo: () => {}
+          },
+          events: { notifyWorktreesChanged: () => {} }
+        }
+      } as never,
+      removal,
+      store,
+      removalTarget: target,
+      cleanupHostId: 'local',
+      approvedArchiveHash: undefined,
+      archive: { runHooks: false, allowFailedArchiveHook: false }
+    })
+    expect(store.peekWorktreeMetaForHost(id, 'local')).toBeUndefined()
+    expect(store.peekWorktreeMetaForHost(id, 'ssh:build-box')?.displayName).toBe('SSH checkout')
+    expect(existsSync(path)).toBe(true)
   })
 
   it('drops every host identity row once each host removes its copy', () => {

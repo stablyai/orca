@@ -109,13 +109,17 @@ async function resolveSelectedWorktree(
     if (!isWorkspaceSelectorNotFound(error)) {
       throw error
     }
-    const meta = exact && store ? removalTargetMeta(store, exact.id, requiredHostId) : undefined
+    const hostId =
+      requiredHostId ??
+      (owner?.kind === 'resolved' ? getRepoExecutionHostId(owner.repo) : undefined)
+    const meta = exact && store ? removalTargetMeta(store, exact.id, hostId) : undefined
     if (!exact || !meta || (requiredHostId !== undefined && meta.hostId !== requiredHostId)) {
       throw error
     }
     return {
       ...exact,
       owner: owner ?? readOwner(exact.repoId, requiredHostId),
+      hostId: hostId ?? meta.hostId,
       instanceId: meta.instanceId,
       ...(meta.pushTarget ? { pushTarget: meta.pushTarget } : {})
     }
@@ -221,5 +225,5 @@ export function worktreeRemovalTargetFromKnownCheckout(
     hostId,
     owner?.kind === 'resolved' ? owner.ownerCount : undefined
   )
-  return { ...target, owner, instanceId: meta?.instanceId, pushTarget: meta?.pushTarget }
+  return { ...target, owner, hostId, instanceId: meta?.instanceId, pushTarget: meta?.pushTarget }
 }

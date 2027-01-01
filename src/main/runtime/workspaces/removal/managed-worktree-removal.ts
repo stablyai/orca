@@ -61,7 +61,7 @@ export class ManagedWorktreeRemoval {
       mods.resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, targetHostId)
     const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
     const fenceHostId = repo ? getRepoExecutionHostId(repo) : targetHostId
-    const cleanupHostId = requestedHostId ?? (repo && fenceHostId)
+    const cleanupHostId = targetHostId ?? fenceHostId
     if (isWslMoveSourceHost(fenceHostId)) {
       assertWslMoveWorkspaceWritable(store, removalTarget.id)
     }
@@ -69,7 +69,7 @@ export class ManagedWorktreeRemoval {
     const wait = options.waitForBackgroundRemoval
     const pending = waitForPendingWorktreeRemoval(
       removalTarget.id,
-      requestedHostId,
+      cleanupHostId,
       options.deleteBranch
     )
     if (pending) {

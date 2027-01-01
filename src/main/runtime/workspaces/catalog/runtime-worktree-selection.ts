@@ -18,6 +18,7 @@ export function worktreeRemovalTargetHost(
 ): ExecutionHostId | undefined {
   return (
     requestedHost ??
+    target.hostId ??
     (target.owner?.kind === 'resolved'
       ? getRepoExecutionHostId(target.owner.repo)
       : target.registered?.hostId)
@@ -28,6 +29,7 @@ export type RuntimeWorktreeRemovalTarget = {
   id: string
   repoId: string
   owner?: WorktreeRemovalRepoOwner
+  hostId?: ExecutionHostId
   path: string
   pushTarget?: GitPushTarget
   instanceId?: string

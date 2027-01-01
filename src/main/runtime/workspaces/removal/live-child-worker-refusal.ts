@@ -13,7 +13,8 @@ import {
   splitWorktreeId
 } from '#shared/worktree/id'
 import { canonicalWorktreePath } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-worktree-meta'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
@@ -65,7 +66,7 @@ const fenceFor = (hostId?: ExecutionHostId): WorktreePtyHostFence => {
 }
 
 const metaFor = (store: RuntimeStore, id: string, hostId?: ExecutionHostId) =>
-  hostId ? readWorktreeMetaForHost(store, id, hostId) : store.getWorktreeMeta(id)
+  hostId ? store.peekWorktreeMetaForHost(id, hostId) : undefined
 
 const labelOf = (store: RuntimeStore, id: string, hostId?: ExecutionHostId): string => {
   const p = parseWorkspaceKey(id)
@@ -90,9 +91,7 @@ export function assertNoLiveChildWorkerForRuntime(
   const byKey = new Map(
     (typeof targetIds === 'string' ? [targetIds] : targetIds).map((id) => {
       const isFolder = parseWorkspaceKey(id)?.type === 'folder'
-      const owner = isFolder
-        ? undefined
-        : (hostId ?? parseExecutionHostId(store.getWorktreeMeta(id)?.hostId)?.id)
+      const owner = isFolder ? undefined : (hostId ?? resolveWorktreeMetaOwner(store, id)?.hostId)
       // Folder UUIDs are unique across hosts and explicitly allow cross-host child checkouts.
       return [normKey(workspaceKeyOfRow(id)), { id, isFolder, owner, fence: fenceFor(owner) }]
     })
@@ -184,11 +183,12 @@ export function assertNoLiveChildWorkerForRuntime(
         (parent?.type === 'worktree'
           ? metaFor(store, parent.worktreeId, target.owner)?.instanceId
           : undefined))
-    const childOwner: ExecutionHostId | undefined = pty.connectionId
-      ? toSshExecutionHostId(pty.connectionId)
-      : pty.ptyId.startsWith('remote:')
+    const ptyOwner = getPtyExecutionHost(pty.ptyId)
+    const childOwner =
+      ptyOwner === 'foreign'
         ? undefined
-        : LOCAL_EXECUTION_HOST_ID
+        : (ptyOwner ??
+          (pty.connectionId ? toSshExecutionHostId(pty.connectionId) : LOCAL_EXECUTION_HOST_ID))
     const childInst = metaFor(store, lineage.childId, childOwner)?.instanceId
     if (
       (lineage.parentInstanceId && targetInst && lineage.parentInstanceId !== targetInst) ||

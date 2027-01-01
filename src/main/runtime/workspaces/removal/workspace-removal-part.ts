@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import {
@@ -144,11 +147,9 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
   ): Promise<void> {
     const persistedHostId = store.getWorktreeMeta(worktreeId)?.hostId
     const repoId = splitWorktreeId(worktreeId)?.repoId
-    const worktreeOwnedByOtherHost = Boolean(
-      hostId && persistedHostId && persistedHostId !== hostId
-    )
+    const removalHost = hostId ?? persistedHostId
     const preservesSameIdOwner =
-      worktreeOwnedByOtherHost ||
+      Boolean(hostId && persistedHostId && persistedHostId !== hostId) ||
       Boolean(hostId && repoId && hasWorktreeRemovalRepoOwnerOnOtherHost(store, repoId, hostId))
     const lastTabList =
       this.deps.tabs.acceptedWindowSnapshots.get(worktreeId) ??
@@ -157,11 +158,11 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       removeWorktreeMetaRow(store, worktreeId, hostId)
     }
     // Retire only this host's panes even when a same-id owner survives.
-    this.deps.host.inputs.dropAgentStatusForRemovedWorktree?.(worktreeId, hostId ?? persistedHostId)
+    this.deps.host.inputs.dropAgentStatusForRemovedWorktree?.(worktreeId, removalHost)
     // Why: path-derived ids are reused; a stale pretrust entry would pre-trust the next occupant.
     // Trust is keyed by this path in local files, so another host's repo copy doesn't keep it.
     const pretrustDrop =
-      options.dropAgentTrust && !worktreeOwnedByOtherHost
+      options.dropAgentTrust && (removalHost ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
         ? dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId)
         : undefined
     if (!preservesSameIdOwner) {
