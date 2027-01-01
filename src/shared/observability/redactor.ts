@@ -26,8 +26,8 @@ const MARKER = String.raw`\[redacted:[\w-]+\]`
 // those would then miss.
 export const bearerValue = (length: number): string =>
   String.raw`(?=(?:[A-Za-z._~+/-]|${MARKER}){0,200}\d)` +
-  String.raw`(?:[A-Za-z0-9._~+-]|(?<=[A-Za-z0-9./])\/(?!(?:Users|home)\/)|${MARKER}){${length},}=*` +
-  String.raw`(?<!(?:key|token|secret|pass(?:word|wd|phrase)?|pwd|bearer|authorization)=*)` +
+  String.raw`(?:[A-Za-z0-9._~+-]|(?<=[A-Za-z0-9./])\/(?!(?:Users|home)\/)|${MARKER}){${length},}` +
+  String.raw`(?<!(?:key|token|secret|pass(?:word|wd|phrase)?|pwd|bearer|authorization))=*` +
   String.raw`(?![A-Za-z0-9._~+/=-]|:\S|\\\/|(?<=~)\\|["']\w)`
 /** Keep group 1, the word and its space: the rules that run later then find the same text before the value. */
 export const bearerValueAfterEscape = (space: string, length: number): RegExp =>
