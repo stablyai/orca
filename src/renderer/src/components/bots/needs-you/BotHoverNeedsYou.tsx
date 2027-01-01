@@ -132,7 +132,9 @@ export function BotHoverNeedsYou({
             <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
               {ask.icon}
               <span className="min-w-0 truncate text-foreground">{ask.title}</span>
-              <span className="shrink-0 text-muted-foreground">· {ask.detail}</span>
+              <span className="max-w-[65%] shrink-0 truncate text-muted-foreground">
+                · {ask.detail}
+              </span>
             </div>
           </TooltipTrigger>
           <TooltipContent side="left" className="max-w-80 break-words">
