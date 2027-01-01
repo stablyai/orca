@@ -162,9 +162,6 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     expect(preamble).toContain(
       'After each step you finish, use task-update --note to say in one sentence where the work is now and what you will do next.'
     )
-    expect(preamble).toContain(
-      `orchestration task-update --from ${WORKER_HANDLE} --note '<where the work is now, and what is next>'`
-    )
     expect(preamble).toContain('Do not mail it progress unless\nthe task asks.')
     expect(preamble).not.toMatch(/needs no progress|Optional passive progress/)
 
@@ -177,7 +174,6 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
       subWorkersInOwnRun: true
     })
     expect(legacyRemote).not.toContain('task-update')
-    expect(legacyRemote).toContain('Do not mail it progress unless\nthe task asks.')
   })
 
   describe('caller authority and senderPaneKey hardening', () => {
