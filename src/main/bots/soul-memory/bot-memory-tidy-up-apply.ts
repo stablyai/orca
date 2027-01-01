@@ -68,7 +68,32 @@ export async function applyTidyUpDraft(
     : { refused: TIDY_UP_FAILURES.noDraft }
   return 'refused' in checked
     ? { error: checked.refused, alerted: false }
-    : applyTidyUpPlan(deps, run, checked.plan)
+    : applyTidyUpPlan(
+        deps,
+        run,
+        await withoutEmptyTopics(deps.fs, join(run.folder, 'memory'), checked.plan)
+      )
+}
+
+/** Without the topics that get no line and have no file yet, and the new pointers to only those: a fact
+ *  stated twice stays in MEMORY.md, each line with its source, so it can leave its new topic empty. */
+async function withoutEmptyTopics(
+  fs: Pick<BotHomeFilesystem, 'readText'>,
+  folder: string,
+  plan: TidyUpPlan
+): Promise<TidyUpPlan> {
+  const topics = new Map(plan.topics)
+  for (const [name, lines] of plan.topics) {
+    const filed = lines.some((line) => !line.startsWith('# '))
+    if (!filed && (await fs.readText(join(folder, `${name}.md`))) === null) {
+      topics.delete(name)
+    }
+  }
+  const added = plan.change.added.filter(({ line }) => {
+    const named = [...line.matchAll(/memory\/([a-z0-9-]+)\.md/g)].map(([, name]) => name)
+    return !named.length || named.some((name) => topics.has(name) || !plan.topics.has(name))
+  })
+  return { ...plan, topics, change: { ...plan.change, added } }
 }
 
 /** Ops on `memory` (MEMORY.md as the run's snapshot showed it, after `migration`), applied together

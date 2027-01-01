@@ -11,10 +11,11 @@ async function tidy(
   index: string,
   reply = `BEGIN MEMORY.md\n${index}END MEMORY.md`,
   /** The file as it is once the run replied. */
-  live = memory
+  live = memory,
+  topics: [string, string][] = []
 ) {
   const memoryPath = join('/home', 'MEMORY.md')
-  const all = new Map([[memoryPath, live]])
+  const all = new Map([[memoryPath, live], ...topics])
   const fs = {
     readText: async (path: string) => all.get(path) ?? null,
     writeText: async (path: string, text: string) => {
@@ -166,16 +167,26 @@ describe('lines with the same words, which are one fact', () => {
   const topic = (text: string) => `BEGIN memory/release.md\n${text}END memory/release.md\n`
 
   it.each([
-    ['one kept, one filed', index(`[L2]\n[L3]\n${pointer}`) + topic('[L1]\n'), pointer],
-    ['one filed, one left out', index(`[L3]\n${pointer}`) + topic('[L1]\n'), pointer],
-    ['both filed', index(`[L3]\n${pointer}`) + topic('[L1]\n[L2]\n'), pointer],
-    ['kept and filed', index(`[L1]\n[L2]\n[L3]\n${pointer}`) + topic(other), pointer],
-    ['one kept, one left out', index('[L1]\n[L3]\n'), '']
-  ])('all stay as they are: %s', async (_case, reply, added) => {
+    ['one kept, one filed', index(`[L2]\n[L3]\n${pointer}`) + topic('[L1]\n')],
+    ['one filed, one left out', index(`[L3]\n${pointer}`) + topic('[L1]\n')],
+    ['both filed', index(`[L3]\n${pointer}`) + topic('# Release\n[L1]\n[L2]\n')],
+    ['kept and filed', index(`[L1]\n[L2]\n[L3]\n${pointer}`) + topic(other)],
+    ['one kept, one left out', index('[L1]\n[L3]\n')]
+  ])('all stay as they are, with no pointer to a file never made: %s', async (_case, reply) => {
     const { file, files } = await tidy(a + b + other, '', reply)
-    expect(file.replace(pointer, '')).toBe(a + b + other)
-    expect(file.includes(pointer)).toBe(added !== '')
+    expect(file).toBe(a + b + other)
     expect(files.size).toBe(0)
+  })
+
+  it('keep the new pointer to a topic that has its file already', async () => {
+    const release = join('/home', 'memory', 'release.md')
+    const reply = index(`[L3]\n${pointer}`) + topic('[L1]\n[L2]\n')
+    const { file, files } = await tidy(a + b + other, '', reply, undefined, [
+      [release, '# Release\n']
+    ])
+    expect(file).toContain(pointer)
+    expect(file.replace(pointer, '')).toBe(a + b + other)
+    expect(files.get(release)).toBe('# Release\n')
   })
 
   it('are archived whole, each with its own source, when all are left out', async () => {
