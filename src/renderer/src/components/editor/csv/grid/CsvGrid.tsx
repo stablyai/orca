@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useId, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTranslate } from '@/i18n/use-translate'
 import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
@@ -7,10 +7,11 @@ import {
   useViewerPendingFocus,
   type ViewerFocusPane
 } from '@/components/editor/commands/use-viewer-pending-focus'
-import { csvSelectionBounds, type CsvCellPosition } from './csv-cell-selection'
+import { csvSelectionBounds } from './csv-cell-selection'
 import { CsvGridRowCells } from './CsvGridCell'
 import { CsvRowWindowControls } from './CsvRowWindowControls'
 import { CSV_ROW_HEIGHT, SCROLL_WINDOW_ROWS, useCsvRowWindow } from './useCsvRowWindow'
+import { useCsvFocusedCellScroll } from './useCsvFocusedCellScroll'
 import type { CsvGridInteraction } from './csv-grid-interaction'
 import {
   DEFAULT_COLUMN_WIDTH,
@@ -18,28 +19,6 @@ import {
   useCsvGridColumnWidths
 } from './columns/useCsvGridColumnWidths'
 import type { CsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
-
-function isCsvCellInViewport(
-  grid: HTMLDivElement | null,
-  position: CsvCellPosition,
-  viewport: DOMRect,
-  rowNumberWidth: number
-): boolean {
-  const cell = grid
-    ?.querySelector(`[data-csv-row="${position.row}"][data-csv-column="${position.column}"]`)
-    ?.getBoundingClientRect()
-  return Boolean(
-    cell &&
-    cell.bottom > viewport.top + (position.row ? CSV_ROW_HEIGHT : 0) &&
-    cell.top < viewport.bottom &&
-    cell.right > viewport.left + rowNumberWidth &&
-    cell.left < viewport.right
-  )
-}
-
-function isSameCellPosition(a: CsvCellPosition | null, b: CsvCellPosition): boolean {
-  return a !== null && a.row === b.row && a.column === b.column
-}
 
 export function CsvGrid({
   header,
@@ -75,8 +54,6 @@ export function CsvGrid({
   const gridRef = useRef<HTMLDivElement>(null)
   const gridId = useId()
   const dragging = useRef(false)
-  const scrolledFocusVersion = useRef(-1)
-  const pendingEditScroll = useRef<CsvCellPosition | null>(null)
   const focusGrid = useCallback(() => gridRef.current?.focus({ preventScroll: true }), [])
   useViewerPendingFocus(focusPane, gridRef)
   const { savedScroll, observeRect, windowStart, setWindowStart, saveScroll, moveWindow } =
@@ -132,7 +109,6 @@ export function CsvGrid({
   )
   const selection = interaction?.selection ?? null
   const active = selection?.focus
-  const editingPosition = interaction?.editing?.position ?? null
   const bounds = selection && csvSelectionBounds(selection)
   const renderCells = (row: number, values: string[] | undefined): React.JSX.Element => (
     <CsvGridRowCells
@@ -152,59 +128,17 @@ export function CsvGrid({
     active &&
     virtualColumns.some((column) => column.index === active.column) &&
     (active.row === 0 || virtualRows.some((row) => row.index + windowStart + 1 === active.row))
-  useLayoutEffect(() => {
-    if (!editingPosition) {
-      pendingEditScroll.current = null
-      return
-    }
-    const viewport = scrollRef.current?.getBoundingClientRect()
-    if (
-      isSameCellPosition(pendingEditScroll.current, editingPosition) &&
-      activeMounted &&
-      viewport &&
-      isCsvCellInViewport(gridRef.current, editingPosition, viewport, rowNumberWidth)
-    ) {
-      pendingEditScroll.current = null
-    }
-  }, [activeMounted, editingPosition, rowNumberWidth])
-  useLayoutEffect(() => {
-    if (!active || scrolledFocusVersion.current === interaction?.focusVersion) {
-      return
-    }
-    // The sticky header belongs to every row window. Only its column can be off screen.
-    const targetWindow =
-      active.row === 0
-        ? windowStart
-        : Math.floor((active.row - 1) / SCROLL_WINDOW_ROWS) * SCROLL_WINDOW_ROWS
-    if (targetWindow !== windowStart) {
-      if (editingPosition) {
-        pendingEditScroll.current = editingPosition
-      }
-      setWindowStart(targetWindow)
-      return
-    }
-    const viewport = scrollRef.current?.getBoundingClientRect()
-    if (
-      editingPosition &&
-      viewport &&
-      !isCsvCellInViewport(gridRef.current, editingPosition, viewport, rowNumberWidth)
-    ) {
-      pendingEditScroll.current = editingPosition
-    }
-    if (active.row > 0) {
-      rows.scrollToIndex(active.row - 1 - windowStart, { align: 'auto' })
-    }
-    columns.scrollToIndex(active.column, { align: 'auto' })
-    scrolledFocusVersion.current = interaction?.focusVersion ?? -1
-  }, [
-    active,
-    editingPosition,
-    interaction?.focusVersion,
+  const commitEditScrolledAway = useCsvFocusedCellScroll({
+    interaction,
+    activeMounted,
     rows,
     columns,
+    rowNumberWidth,
     windowStart,
-    rowNumberWidth
-  ])
+    setWindowStart,
+    scrollRef,
+    gridRef
+  })
   useEffect(() => {
     const finish = (): void => {
       dragging.current = false
@@ -244,27 +178,7 @@ export function CsvGrid({
         className="relative min-h-0 flex-1 overflow-auto scrollbar-editor font-mono text-xs"
         onScroll={(event) => {
           saveScroll(event.currentTarget, windowStart)
-          if (!interaction?.editing) {
-            return
-          }
-          const position = interaction.editing.position
-          const viewport = event.currentTarget.getBoundingClientRect()
-          if (isSameCellPosition(pendingEditScroll.current, position)) {
-            if (isCsvCellInViewport(gridRef.current, position, viewport, rowNumberWidth)) {
-              pendingEditScroll.current = null
-            }
-            return
-          }
-          // Caret visibility can scroll a clipped input while the user is still typing.
-          if (isCsvCellInViewport(gridRef.current, position, viewport, rowNumberWidth)) {
-            return
-          }
-          if (!interaction.commit()) {
-            if (position.row > 0) {
-              rows.scrollToIndex(position.row - 1 - windowStart, { align: 'auto' })
-            }
-            columns.scrollToIndex(position.column, { align: 'auto' })
-          }
+          commitEditScrolledAway(event.currentTarget)
         }}
       >
         <div
