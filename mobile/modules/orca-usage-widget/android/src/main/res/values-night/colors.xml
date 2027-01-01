@@ -15,7 +15,6 @@
   <color name="orca_usage_widget_opencode_core">#4B4646</color>
   <color name="orca_usage_widget_sheet">#171717</color>
   <color name="orca_usage_widget_sheet_group">#262626</color>
-  <color name="orca_usage_widget_sheet_border">#29FAFAFA</color>
   <color name="orca_usage_widget_separator">#12FFFFFF</color>
-  <color name="orca_usage_widget_on_primary">#0A0A0A</color>
+  <color name="orca_usage_widget_accent">#3276F2</color>
 </resources>

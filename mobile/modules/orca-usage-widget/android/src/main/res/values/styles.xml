@@ -2,10 +2,10 @@
 <resources>
   <style name="OrcaUsageWidgetConfigBase" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar" />
 
-  <!-- A card floating above the home screen's foot, in the app's sheet colors. -->
+  <!-- The app's floating sheet above the home screen's foot; the dim is bottom-drawer-styles.ts's without glass. -->
   <style name="OrcaUsageWidgetConfigTheme" parent="OrcaUsageWidgetConfigBase">
     <item name="android:windowBackground">@drawable/orca_usage_widget_sheet</item>
-    <item name="android:backgroundDimAmount">0.4</item>
+    <item name="android:backgroundDimAmount">0.55</item>
   </style>
 
   <!-- section-header-styles.ts: the label lines up with the row text below it. -->
@@ -13,12 +13,14 @@
     <item name="android:layout_width">match_parent</item>
     <item name="android:layout_height">wrap_content</item>
     <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:lineHeight">23sp</item>
     <item name="android:paddingStart">16dp</item>
     <item name="android:paddingTop">16dp</item>
     <item name="android:paddingEnd">16dp</item>
     <item name="android:paddingBottom">6dp</item>
     <item name="android:textColor">@color/orca_usage_widget_text_secondary</item>
-    <item name="android:textSize">13sp</item>
+    <item name="android:textFontWeight">600</item>
+    <item name="android:textSize">17sp</item>
   </style>
 
   <style name="OrcaUsageWidgetConfigGroup">

@@ -9,7 +9,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.Button
 import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.RadioButton
@@ -80,8 +79,8 @@ class OrcaUsageWidgetConfigActivity : Activity() {
     }
     showAgents()
 
-    findViewById<Button>(R.id.orca_usage_widget_config_done).apply {
-      text = labels.done
+    findViewById<View>(R.id.orca_usage_widget_config_done).apply {
+      contentDescription = labels.done
       setOnClickListener {
         // A widget removed while this was open has had its settings cleared; saving would bring them back for good.
         if (widgetId in OrcaUsageWidgetProvider.widgetIds(this@OrcaUsageWidgetConfigActivity)) {
@@ -202,7 +201,8 @@ class OrcaUsageWidgetConfigActivity : Activity() {
       R.id.orca_usage_widget_config_resets
     )
     const val AGENTS_SET = "agentsSet"
-    const val MAX_WIDTH_DP = 480
+    // MODAL_MAX_WIDTH, and orca_usage_widget_sheet's gap on each side.
+    const val MAX_WIDTH_DP = 480 + 2 * 8
     const val DISABLED_ALPHA = 0.3f
   }
 }

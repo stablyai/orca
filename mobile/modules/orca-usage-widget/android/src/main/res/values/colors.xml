@@ -15,10 +15,9 @@
   <!-- OpenCode's mark as its site draws it on a light page. -->
   <color name="orca_usage_widget_opencode_frame">#211E1E</color>
   <color name="orca_usage_widget_opencode_core">#CFCECD</color>
-  <!-- Edit widget: sheetSurface under sheetGroup rows, floatingCardBorder, and bgBase as the text on the primary button. -->
+  <!-- Edit widget: sheetSurface under sheetGroup rows, and accentBlue for Done. -->
   <color name="orca_usage_widget_sheet">#F5F5F5</color>
   <color name="orca_usage_widget_sheet_group">#FFFFFF</color>
-  <color name="orca_usage_widget_sheet_border">#240A0A0A</color>
   <color name="orca_usage_widget_separator">#D4D4D4</color>
-  <color name="orca_usage_widget_on_primary">#FFFFFF</color>
+  <color name="orca_usage_widget_accent">#225BE3</color>
 </resources>

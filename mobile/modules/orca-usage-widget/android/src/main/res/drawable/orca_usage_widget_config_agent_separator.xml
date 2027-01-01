@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ListGroup's hairline at LIST_LEADING_INSET, where text starts beside an agent's mark -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="52dp" android:insetRight="16dp">
+  <shape android:shape="rectangle">
+    <size android:height="1px" />
+    <solid android:color="@color/orca_usage_widget_separator" />
+  </shape>
+</inset>

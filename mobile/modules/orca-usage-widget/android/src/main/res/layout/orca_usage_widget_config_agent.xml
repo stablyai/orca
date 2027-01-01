@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One agent to choose: tapping the row checks it, and the arrows move a checked agent up or down the widget. -->
+<!-- One agent to choose, led by its mark as the app's agent rows are: tapping the row checks it, and the arrows move a checked agent up or down the widget. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="?android:attr/selectableItemBackground"
     android:gravity="center_vertical"
-    android:minHeight="48dp"
+    android:minHeight="56dp"
     android:orientation="horizontal"
     android:paddingStart="16dp"
     android:paddingEnd="16dp">
 
   <FrameLayout
-      android:layout_width="20dp"
-      android:layout_height="20dp">
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:padding="2dp">
 
     <ImageView
         android:id="@+id/orca_usage_widget_icon"
@@ -39,11 +40,12 @@
       android:layout_height="wrap_content"
       android:layout_marginStart="12dp"
       android:layout_weight="1"
-      android:ellipsize="end"
       android:importantForAccessibility="no"
-      android:singleLine="true"
+      android:lineHeight="22sp"
+      android:paddingTop="8dp"
+      android:paddingBottom="8dp"
       android:textColor="@color/orca_usage_widget_text_primary"
-      android:textSize="15sp" />
+      android:textSize="17sp" />
 
   <ImageButton
       android:id="@+id/orca_usage_widget_config_agent_up"
