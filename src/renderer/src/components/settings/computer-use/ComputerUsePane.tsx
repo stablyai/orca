@@ -65,9 +65,6 @@ function ComputerUseSetup(): React.JSX.Element {
   const [states, setStates] = useState<ComputerUsePermissionState[]>([])
   const [loading, setLoading] = useState(true)
   const [pendingId, setPendingId] = useState<ComputerUsePermissionId | null>(null)
-  const [resetting, setResetting] = useState(false)
-  // Permission resets invalidate older status probes.
-  const resettingRef = useRef(false)
   const permissionOperationSequence = useRef(0)
   const mountedRef = useRef(true)
   const [helperUnavailableReason, setHelperUnavailableReason] = useState<string | null>(null)
@@ -85,9 +82,6 @@ function ComputerUseSetup(): React.JSX.Element {
     allGranted ? 'sr-only' : 'block text-xs text-muted-foreground'
   )
   const checking = loading && states.length === 0
-  const setupUnavailable = helperUnavailableReason !== null
-  const resetAccessDisabled =
-    resetting || loading || states.length === 0 || pendingId !== null || setupUnavailable
   const summary = computerUseSetupSummary(
     { checking, helperUnavailableReason, missingCount: PERMISSIONS.length - grantedCount },
     t
@@ -102,10 +96,6 @@ function ComputerUseSetup(): React.JSX.Element {
   }, [])
 
   const refresh = useCallback(async (): Promise<void> => {
-    if (resettingRef.current) {
-      return
-    }
-
     const operationId = ++permissionOperationSequence.current
     setLoading(true)
     try {
@@ -163,7 +153,7 @@ function ComputerUseSetup(): React.JSX.Element {
             'Queued macOS Privacy & Security; a newer request or a reset may replace it'
           )
         )
-      } else if (result.launchedHelper) {
+      } else if (result.openedSettings || result.launchedHelper) {
         toast.message(
           t(
             'auto.components.settings.ComputerUsePane.697005758f',
@@ -200,51 +190,7 @@ function ComputerUseSetup(): React.JSX.Element {
     }
   }
 
-  const resetAccess = async (): Promise<void> => {
-    if (resettingRef.current) {
-      return
-    }
-
-    feedback.clear()
-    resettingRef.current = true
-    const operationId = ++permissionOperationSequence.current
-    setResetting(true)
-    try {
-      const result = await window.api.computerUsePermissions.reset()
-      if (operationId !== permissionOperationSequence.current) {
-        return
-      }
-      if (!mountedRef.current) {
-        return
-      }
-      setPlatform(result.platform)
-      setStates(result.permissions)
-      setHelperUnavailableReason(result.helperUnavailableReason)
-      feedback.announce(
-        t('auto.components.settings.ComputerUsePane.f189f448a3', 'Reset Computer Use access')
-      )
-    } catch (error) {
-      if (operationId !== permissionOperationSequence.current || !mountedRef.current) {
-        return
-      }
-      toast.error(
-        readIpcErrorDetail(error) ??
-          t(
-            'auto.components.settings.ComputerUsePane.3383ea1aab',
-            'Could not reset Computer Use permissions'
-          )
-      )
-    } finally {
-      if (operationId === permissionOperationSequence.current && mountedRef.current) {
-        resettingRef.current = false
-        setResetting(false)
-        setLoading(false)
-      }
-    }
-  }
-
   const isMac = platform === null || platform === 'darwin'
-
   return (
     <div className="space-y-10">
       {isMac ? (
@@ -270,7 +216,7 @@ function ComputerUseSetup(): React.JSX.Element {
               variant="outline"
               size="sm"
               className="shrink-0 gap-1.5"
-              disabled={resetting}
+              disabled={loading}
               onClick={() => void refresh()}
             >
               <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -288,25 +234,12 @@ function ComputerUseSetup(): React.JSX.Element {
                 permission={permission}
                 status={status}
                 disabled={
-                  resetting ||
-                  pending ||
-                  status === 'unsupported' ||
-                  helperUnavailableReason !== null
+                  loading || pending || status === 'unsupported' || helperUnavailableReason !== null
                 }
                 onOpen={() => void openPermission(permission.id)}
               />
             )
           })}
-          <button
-            type="button"
-            disabled={resetAccessDisabled}
-            onClick={() => void resetAccess()}
-            className="mb-3 ml-auto block w-28 text-right text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-          >
-            {resetting
-              ? t('auto.components.settings.ComputerUsePane.506f2acf7a', 'Resetting access...')
-              : t('auto.components.settings.ComputerUsePane.6b17602073', 'Reset access')}
-          </button>
         </SettingsGroup>
       ) : null}
 

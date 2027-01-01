@@ -115,6 +115,25 @@ final class Provider {
     }
 
     func handle(method: String, params: [String: JSONValue]) throws -> Any {
+        let admission: ComputerUseAdmission
+        do { admission = try ComputerUseAdmission.acquire(privileged: false) }
+        catch { throw ProviderError.coded("computer_use_paused", "Computer Use is paused for operator approval; retry after the privileged run ends") }
+        defer { admission.release() }
+        do {
+            try admission.validate()
+            try assertNoProtectedPrompt()
+            let result = try handleAdmitted(method: method, params: params)
+            try assertNoProtectedPrompt()
+            try admission.validate()
+            return result
+        } catch is PrivilegedCUAError {
+            throw ProviderError.coded("approval_required", "The target cannot be safely inspected by normal Computer Use")
+        } catch is ComputerUseAdmission.Failure {
+            throw ProviderError.coded("computer_use_paused", "Computer Use admission changed")
+        }
+    }
+
+    private func handleAdmitted(method: String, params: [String: JSONValue]) throws -> Any {
         switch method {
         case "handshake":
             return providerHandshake()
@@ -723,9 +742,17 @@ final class Provider {
     }
 
     private func rejectBlockedApp(_ app: AppDescriptor) throws {
+        if SensitiveSurfacePolicy.isProtected(bundle: app.bundleId) {
+            throw ProviderError.coded("approval_required", "This system surface requires a privileged operator-approved run")
+        }
         if let bundle = app.bundleId, blockedBundleIds.contains(bundle) {
             throw ProviderError.coded("app_blocked", "app '\(bundle)' is blocked for safety")
         }
+        let root = AXUIElementCreateApplication(app.pid)
+        for window in try NormalAccessibilityGuard.elements(root, attribute: kAXWindowsAttribute as String, required: true) {
+            try assertNormalWindowSafe(window, bundle: app.bundleId)
+        }
+        try assertNormalWindowSafe(root, bundle: app.bundleId)
     }
 
     private func launchApp(params: [String: JSONValue]) throws -> [String: Any] {
@@ -739,7 +766,9 @@ final class Provider {
         guard let url = installedApplicationURL(query) else {
             throw ProviderError.coded("app_not_found", "app '\(query)' is not running and no installed app has that name, bundle ID or path")
         }
-        if let bundleId = Bundle(url: url)?.bundleIdentifier {
+        let target = try NormalApplicationLaunch.validate(url)
+        do {
+            let bundleId = target.bundleID
             if blockedBundleIds.contains(bundleId) {
                 throw ProviderError.coded("app_blocked", "app '\(bundleId)' is blocked for safety")
             }
@@ -747,6 +776,7 @@ final class Provider {
             if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
                 .first(where: { !$0.isTerminated }),
                 let app = appByPid(running.processIdentifier) {
+                try rejectBlockedApp(app)
                 return renderLaunch(app, launched: false)
             }
         }
@@ -755,7 +785,8 @@ final class Provider {
             pid = try BlockingAsync.run(timeout: 30, timeoutMessage: "launching '\(query)' timed out") {
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = activate
-                return try await NSWorkspace.shared.openApplication(at: url, configuration: configuration).processIdentifier
+                let canonicalURL = try target.revalidate()
+                return try await NSWorkspace.shared.openApplication(at: canonicalURL, configuration: configuration).processIdentifier
             }
         } catch let error as ProviderError {
             throw error
@@ -773,6 +804,7 @@ final class Provider {
         if app.app.isTerminated {
             throw ProviderError.coded("app_launch_failed", "'\(query)' quit while it was starting")
         }
+        try rejectBlockedApp(app)
         return renderLaunch(app, launched: true)
     }
 
@@ -872,7 +904,7 @@ final class Provider {
             // Why: agents retry failed observations. Only the explicit setup flow
             // should open macOS privacy prompts/settings; runtime calls stay quiet.
             throw ProviderError.accessibilityUntrusted(
-                "Accessibility permission is required for Orca Computer Use. Run `orca computer permissions` or open Settings > Computer Use, grant Accessibility to Orca Computer Use, then retry."
+                "Accessibility permission is required for Orca Computer Use. Ask the operator to grant it directly in macOS; an enrolled local Mac can request computer privileged-run --pane accessibility for reviewed navigation only."
             )
         }
         let appElement = AXUIElementCreateApplication(app.pid)
@@ -890,12 +922,12 @@ final class Provider {
         let focused = try focusedWindow(appElement: appElement, app: app, inventory: inventory)
         let focusedTitle = stringAttribute(focused, kAXTitleAttribute as String) ?? app.name
         let canCaptureScreenshot = includeScreenshot && canCaptureScreen()
-        guard let capture = WindowCapture.resolve(
+        guard var capture = WindowCapture.resolve(
             candidates: observable.map(\.candidate),
             titleHint: focusedTitle,
             windowId: windowId,
             windowIndex: windowIndex,
-            captureImage: canCaptureScreenshot
+            captureImage: false
         ) else {
             if let windowId, inventory.unreadableOtherSpace.contains(windowId) {
                 throw unreadableOtherSpaceError(app)
@@ -908,6 +940,8 @@ final class Provider {
         guard let window = target?.element ?? matchingWindow(appElement: appElement, capture: capture, focused: focused, explicitTarget: windowId != nil || windowIndex != nil) else {
             throw ProviderError.coded("window_not_found", "could not match accessibility window to requested window; run get-app-state again or retry without a window selector")
         }
+        try assertNormalWindowSafe(window, bundle: app.bundleId)
+        capture.loadImage(enabled: canCaptureScreenshot)
         // Why: a window first read after a large tree walk gets a remote-token id past the lookup's range, so keep the element
         // for when the window moves to another Space.
         otherSpaceLookups = otherSpaceLookups.filter { pidIsLive($0.key) }
@@ -945,6 +979,7 @@ final class Provider {
             elementOrder = subtree.base.elementOrder.filter { kept[$0] != nil } + indexes.order
         }
         // Why: what CoreGraphics captures of an off-stage window is its Stage Manager thumbnail.
+        try assertNormalWindowSafe(window, bundle: app.bundleId)
         let screenshot = includeScreenshot && !visibility.isOffStage ? capture.screenshotPayload(screenshotOptions) : nil
         let screenshotStatus: ScreenshotStatus = if screenshot != nil {
             .captured
@@ -1517,7 +1552,7 @@ final class Provider {
     }
 }
 
-private let blockedBundleIds: Set<String> = [
+private let blockedBundleIds: Set<String> = Set([
     "com.1password.1password",
     "com.1password.safari",
     "com.bitwarden.desktop",
@@ -1526,7 +1561,44 @@ private let blockedBundleIds: Set<String> = [
     "com.nordsec.nordpass",
     "me.proton.pass.electron",
     "me.proton.pass.catalyst",
-]
+]).union(SensitiveSurfacePolicy.blockedBundles)
+
+private func assertNoProtectedPrompt() throws {
+    guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        throw ProviderError.coded("computer_use_paused", "Cannot verify protected-window exclusion")
+    }
+    for window in windows {
+        if SensitiveSurfacePolicy.visibleWindowIsProtected(window) {
+            throw ProviderError.coded("computer_use_paused", "Computer Use is paused while a protected system surface is visible")
+        }
+    }
+}
+
+private func assertNormalWindowSafe(_ root: AXUIElement, bundle: String?) throws {
+    var pending: [(AXUIElement, Int)] = [(root, 0)]
+    var visited = 0
+    var seen = Set<AXUIElement>()
+    while let (element, depth) = pending.popLast() {
+        if !seen.insert(element).inserted { continue }
+        visited += 1
+        guard visited <= 8192, depth <= 32 else {
+            throw ProviderError.coded("approval_required", "Cannot verify protected control exclusion")
+        }
+        if SensitiveSurfacePolicy.isProtected(bundle: bundle,
+            role: try NormalAccessibilityGuard.string(element, attribute: kAXRoleAttribute as String, required: true),
+            subrole: try NormalAccessibilityGuard.string(element, attribute: kAXSubroleAttribute as String)) {
+            throw ProviderError.coded("approval_required", "Protected dialogs and secure fields require operator handoff")
+        }
+        let children = try NormalAccessibilityGuard.elements(element, attribute: kAXChildrenAttribute as String)
+            + NormalAccessibilityGuard.elements(element, attribute: "AXSheets")
+        pending.append(contentsOf: children.map { ($0, depth + 1) })
+        for attribute in [kAXFocusedWindowAttribute as String, kAXFocusedUIElementAttribute as String] {
+            if let focused = try NormalAccessibilityGuard.element(element, attribute: attribute) {
+                pending.append((focused, depth + 1))
+            }
+        }
+    }
+}
 
 private func accessibilityTrusted() -> Bool {
     AXIsProcessTrusted()
@@ -1550,23 +1622,6 @@ private func permissionStatusSnapshotSettled() -> PermissionStatusSnapshot {
         accessibilityProbe: accessibilityTrustedSettled,
         screenshotsProbe: screenCaptureTrustedSettled
     )
-}
-
-private func requestScreenCaptureAccess() -> Bool {
-    CGRequestScreenCaptureAccess()
-}
-
-private func openAccessibilitySettings() {
-    openSystemSettings("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-}
-
-private func openScreenRecordingSettings() {
-    openSystemSettings("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-}
-
-private func openSystemSettings(_ value: String) {
-    guard let url = URL(string: value) else { return }
-    NSWorkspace.shared.open(url)
 }
 
 /// Returns whether it turned a mode on.
@@ -2584,7 +2639,11 @@ struct WindowCapture {
     let layer: Int
     let bounds: CGRect
     let title: String?
-    let image: CapturedImage?
+    private(set) var image: CapturedImage?
+
+    mutating func loadImage(enabled: Bool) {
+        if enabled { image = Self.captureImage(windowId: windowId, bounds: bounds) }
+    }
 
     static func resolve(
         pid: pid_t,
@@ -3173,986 +3232,6 @@ private final class AgentRuntime: NSObject, NSApplicationDelegate {
     }
 }
 
-private final class PermissionRuntime: NSObject, NSApplicationDelegate {
-    private let initialPermission: PermissionKind?
-    private let copy: PermissionWindowCopy
-    private var windowController: PermissionWindowController?
-
-    init(initialPermission: PermissionKind?, copy: PermissionWindowCopy) {
-        self.initialPermission = initialPermission
-        self.copy = copy
-    }
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        windowController = PermissionWindowController(
-            initialPermission: initialPermission,
-            copy: copy,
-            terminateWhenDragAssistantCloses: initialPermission != nil
-        )
-        if let initialPermission {
-            windowController?.openPermission(initialPermission)
-        } else {
-            windowController?.showWindow(nil)
-            windowController?.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-        }
-        windowController?.refreshPermissions()
-    }
-
-    func applicationDidBecomeActive(_ notification: Notification) {
-        windowController?.refreshPermissions()
-    }
-
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        initialPermission == nil
-    }
-}
-
-private final class PermissionWindowController: NSWindowController {
-    private var dragAssistant: PermissionDragAssistantController?
-    private var dragAssistantPermission: PermissionKind?
-    private let initialPermission: PermissionKind?
-    private let copy: PermissionWindowCopy
-    private let terminateWhenDragAssistantCloses: Bool
-    private var permissionStatusRefresh: PermissionStatusRefreshCoordinator?
-
-    convenience init(
-        initialPermission: PermissionKind? = nil,
-        copy: PermissionWindowCopy,
-        terminateWhenDragAssistantCloses: Bool = false
-    ) {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 315),
-            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = copy.windowTitle
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.backgroundColor = PermissionPalette.background
-        window.center()
-        window.isReleasedWhenClosed = false
-        self.init(
-            window: window,
-            initialPermission: initialPermission,
-            copy: copy,
-            terminateWhenDragAssistantCloses: terminateWhenDragAssistantCloses
-        )
-        window.contentView = PermissionView(
-            frame: window.contentView?.bounds ?? .zero,
-            copy: copy,
-            showDragAssistant: { [weak self] permission in
-                self?.showDragAssistant(for: permission)
-            },
-            close: { [weak self] in
-                self?.closePermissionWindow()
-            }
-        )
-    }
-
-    init(
-        window: NSWindow?,
-        initialPermission: PermissionKind?,
-        copy: PermissionWindowCopy,
-        terminateWhenDragAssistantCloses: Bool
-    ) {
-        self.initialPermission = initialPermission
-        self.copy = copy
-        self.terminateWhenDragAssistantCloses = terminateWhenDragAssistantCloses
-        super.init(window: window)
-        permissionStatusRefresh = PermissionStatusRefreshCoordinator(
-            probe: permissionStatusSnapshotSettled,
-            handler: { [weak self] snapshot in
-                Task { @MainActor in
-                    self?.applyPermissionStatus(snapshot)
-                }
-            }
-        )
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private func showDragAssistant(for permission: PermissionKind) {
-        dragAssistant?.close()
-        dragAssistantPermission = permission
-        dragAssistant = PermissionDragAssistantController(
-            permission: permission,
-            copy: copy,
-            fallbackVisibleFrame: window?.screen?.visibleFrame,
-            onRefreshPermissions: { [weak self] in
-                self?.refreshPermissions()
-            },
-            onClose: { [weak self] in
-                if self?.terminateWhenDragAssistantCloses == true {
-                    NSApp.terminate(nil)
-                }
-            }
-        )
-        dragAssistant?.showWhenReady()
-    }
-
-    private func closeDragAssistant() {
-        dragAssistant?.close()
-        dragAssistant = nil
-        dragAssistantPermission = nil
-    }
-
-    private func completeDragAssistant() {
-        guard let dragAssistant else {
-            dragAssistantPermission = nil
-            if terminateWhenDragAssistantCloses {
-                NSApp.terminate(nil)
-            }
-            return
-        }
-        self.dragAssistant = nil
-        dragAssistantPermission = nil
-        dragAssistant.complete()
-    }
-
-    private func closePermissionWindow() {
-        // Why: the floating assistant is a separate retained window controller and
-        // can keep the helper app alive after the main permission window closes.
-        closeDragAssistant()
-        window?.close()
-    }
-
-    func openPermission(_ permission: PermissionKind) {
-        permission.requestAndOpenSettings()
-        showDragAssistant(for: permission)
-    }
-
-    func refreshPermissions() {
-        permissionStatusRefresh?.refresh()
-    }
-
-    private func applyPermissionStatus(_ snapshot: PermissionStatusSnapshot) {
-        if let initialPermission, initialPermission.isGranted(in: snapshot) {
-            // Why: targeted permission helpers should finish once the requested
-            // grant lands, even if other Computer Use permissions remain unset.
-            completeDragAssistant()
-            return
-        }
-        if dragAssistantPermission?.isGranted(in: snapshot) == true {
-            // Why: after one grant in full setup, the remaining missing permission
-            // needs fresh guidance instead of the old assistant's instructions.
-            closeDragAssistant()
-        }
-        if PermissionKind.allCases.allSatisfy({ $0.isGranted(in: snapshot) }) {
-            closeDragAssistant()
-        }
-        (window?.contentView as? PermissionView)?.refreshPermissions(snapshot)
-    }
-}
-
-private enum PermissionKind: CaseIterable {
-    case accessibility
-    case screenshots
-
-    static func parse(_ value: String?) -> PermissionKind? {
-        switch value {
-        case "accessibility":
-            .accessibility
-        case "screenshots", "screen", "screen-recording":
-            .screenshots
-        default:
-            nil
-        }
-    }
-
-    func dragInstruction(copy: PermissionWindowCopy) -> String {
-        switch self {
-        case .accessibility:
-            copy.dragAccessibilityInstruction
-        case .screenshots:
-            copy.dragScreenshotsInstruction
-        }
-    }
-
-    func title(copy: PermissionWindowCopy) -> String {
-        switch self {
-        case .accessibility:
-            copy.accessibilityTitle
-        case .screenshots:
-            copy.screenshotsTitle
-        }
-    }
-
-    func detail(copy: PermissionWindowCopy) -> String {
-        switch self {
-        case .accessibility:
-            copy.accessibilityDetail
-        case .screenshots:
-            copy.screenshotsDetail
-        }
-    }
-
-    func icon(copy: PermissionWindowCopy) -> NSImage {
-        switch self {
-        case .accessibility:
-            NSImage(systemSymbolName: "figure", accessibilityDescription: copy.accessibilityTitle) ?? NSImage()
-        case .screenshots:
-            NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: copy.screenRecordingDescription) ?? NSImage()
-        }
-    }
-
-    func isGranted(in snapshot: PermissionStatusSnapshot) -> Bool {
-        switch self {
-        case .accessibility:
-            snapshot.accessibilityGranted
-        case .screenshots:
-            snapshot.screenshotsGranted
-        }
-    }
-
-    func requestAndOpenSettings() {
-        // Why: the screen can lock after the setup helper started.
-        guard !SessionLockProbe.isLocked() else {
-            return
-        }
-        switch self {
-        case .accessibility:
-            openAccessibilitySettings()
-        case .screenshots:
-            _ = requestScreenCaptureAccess()
-            openScreenRecordingSettings()
-        }
-    }
-}
-
-private final class PermissionView: NSView {
-    private let appURL = Bundle.main.bundleURL
-    private let copy: PermissionWindowCopy
-    private let showDragAssistant: (PermissionKind) -> Void
-    private let close: () -> Void
-    private var contentStack: NSStackView?
-    private var contentConstraints: [NSLayoutConstraint] = []
-    private var permissionStatus: PermissionStatusSnapshot?
-
-    init(
-        frame frameRect: NSRect,
-        copy: PermissionWindowCopy,
-        showDragAssistant: @escaping (PermissionKind) -> Void,
-        close: @escaping () -> Void
-    ) {
-        self.copy = copy
-        self.showDragAssistant = showDragAssistant
-        self.close = close
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.backgroundColor = PermissionPalette.background.cgColor
-        build()
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private func build() {
-        NSLayoutConstraint.deactivate(contentConstraints)
-        contentStack?.removeFromSuperview()
-        contentConstraints = []
-
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 10
-        stack.distribution = .gravityAreas
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        contentStack = stack
-
-        let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: appURL.path))
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 58),
-            icon.heightAnchor.constraint(equalToConstant: 58)
-        ])
-
-        let missingPermissions = permissionStatus.map { snapshot in
-            PermissionKind.allCases.filter { !$0.isGranted(in: snapshot) }
-        } ?? []
-        let checking = permissionStatus == nil
-        let ready = !checking && missingPermissions.isEmpty
-
-        let titleText = checking
-            ? copy.checkingTitle
-            : (ready ? copy.readyTitle : copy.enableTitle)
-        let title = label(titleText, size: 22, weight: .bold)
-        let subtitle = label(
-            checking
-                ? copy.checkingSubtitle
-                : (ready
-                    ? copy.readySubtitle
-                    : copy.permissionSubtitle),
-            size: 12,
-            weight: .regular
-        )
-        subtitle.textColor = PermissionPalette.secondaryText
-        subtitle.alignment = .center
-        subtitle.maximumNumberOfLines = 3
-
-        let header = NSStackView(views: [icon, title, subtitle])
-        header.orientation = .vertical
-        header.alignment = .centerX
-        header.spacing = 6
-        header.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(header)
-        header.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        subtitle.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -10).isActive = true
-
-        if checking {
-            let progress = NSProgressIndicator()
-            progress.style = .spinning
-            progress.controlSize = .small
-            progress.translatesAutoresizingMaskIntoConstraints = false
-            progress.startAnimation(nil)
-            stack.addArrangedSubview(progress)
-            progress.setContentHuggingPriority(.required, for: .horizontal)
-            progress.centerXAnchor.constraint(equalTo: stack.centerXAnchor).isActive = true
-        } else if ready {
-            stack.addArrangedSubview(doneButton())
-        } else {
-            for permission in missingPermissions {
-                stack.addArrangedSubview(permissionRow(permission: permission) { [weak self] in
-                    permission.requestAndOpenSettings()
-                    self?.showDragAssistant(permission)
-                })
-            }
-        }
-
-        contentConstraints = [
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 22),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -20)
-        ]
-        NSLayoutConstraint.activate(contentConstraints)
-    }
-
-    func refreshPermissions(_ snapshot: PermissionStatusSnapshot) {
-        guard permissionStatus != snapshot else { return }
-        permissionStatus = snapshot
-        build()
-    }
-
-    private func permissionRow(permission: PermissionKind, action: @escaping () -> Void) -> NSView {
-        let row = NSView()
-        row.wantsLayer = true
-        row.layer?.cornerRadius = 14
-        row.layer?.borderWidth = 1
-        row.layer?.borderColor = PermissionPalette.border.cgColor
-        row.layer?.backgroundColor = PermissionPalette.card.cgColor
-        row.translatesAutoresizingMaskIntoConstraints = false
-
-        let iconView = NSImageView(image: permission.icon(copy: copy))
-        iconView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 30, weight: .regular)
-        iconView.contentTintColor = .controlAccentColor
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-
-        let titleLabel = label(permission.title(copy: copy), size: 13, weight: .bold)
-        let detailLabel = label(permission.detail(copy: copy), size: 11, weight: .regular)
-        detailLabel.textColor = PermissionPalette.secondaryText
-        let textStack = NSStackView(views: [titleLabel, detailLabel])
-        textStack.orientation = .vertical
-        textStack.alignment = .leading
-        textStack.spacing = 4
-        textStack.translatesAutoresizingMaskIntoConstraints = false
-
-        let button = NSButton(title: copy.allowButton, target: nil, action: nil)
-        button.bezelStyle = .rounded
-        button.controlSize = .regular
-        button.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        button.contentTintColor = .white
-        button.bezelColor = .controlAccentColor
-        let buttonTitleAttributes: [NSAttributedString.Key: Any] = [
-            .foregroundColor: NSColor.white,
-            .font: NSFont.systemFont(ofSize: 13, weight: .semibold)
-        ]
-        button.attributedTitle = NSAttributedString(string: copy.allowButton, attributes: buttonTitleAttributes)
-        button.attributedAlternateTitle = NSAttributedString(string: copy.allowButton, attributes: buttonTitleAttributes)
-        let target = ButtonTarget(action)
-        button.target = target
-        button.action = #selector(ButtonTarget.run)
-        objc_setAssociatedObject(button, "orca-action", target, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        button.translatesAutoresizingMaskIntoConstraints = false
-
-        row.addSubview(iconView)
-        row.addSubview(textStack)
-        row.addSubview(button)
-        NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(equalToConstant: 62),
-            iconView.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 12),
-            iconView.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 34),
-            iconView.heightAnchor.constraint(equalToConstant: 34),
-            textStack.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 10),
-            textStack.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 52),
-            button.heightAnchor.constraint(equalToConstant: 30),
-            button.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -12),
-            button.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            textStack.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -12)
-        ])
-        return row
-    }
-
-    private func doneButton() -> NSView {
-        let button = NSButton(title: copy.doneButton, target: nil, action: nil)
-        button.bezelStyle = .rounded
-        button.controlSize = .regular
-        button.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        button.contentTintColor = .white
-        button.bezelColor = .controlAccentColor
-        let buttonTitleAttributes: [NSAttributedString.Key: Any] = [
-            .foregroundColor: NSColor.white,
-            .font: NSFont.systemFont(ofSize: 13, weight: .semibold)
-        ]
-        button.attributedTitle = NSAttributedString(string: copy.doneButton, attributes: buttonTitleAttributes)
-        button.attributedAlternateTitle = NSAttributedString(string: copy.doneButton, attributes: buttonTitleAttributes)
-        let target = ButtonTarget(close)
-        button.target = target
-        button.action = #selector(ButtonTarget.run)
-        objc_setAssociatedObject(button, "orca-action", target, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 82).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        return button
-    }
-
-    private func label(_ text: String, size: CGFloat, weight: NSFont.Weight) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = NSFont.systemFont(ofSize: size, weight: weight)
-        label.lineBreakMode = .byWordWrapping
-        label.textColor = PermissionPalette.primaryText
-        label.translatesAutoresizingMaskIntoConstraints = false
-        return label
-    }
-}
-
-private final class PermissionDragAssistantController: NSWindowController {
-    private struct SettingsWindowState {
-        let frame: NSRect
-        let isVisible: Bool
-    }
-
-    private static let systemSettingsBundleIdentifier = "com.apple.systempreferences"
-    private let fallbackVisibleFrame: NSRect?
-    private let onRefreshPermissions: () -> Void
-    private let onClose: () -> Void
-    private var hasSeenSettingsWindow = false
-    private var followTimer: Timer?
-    private var isDismissed = false
-    private var scheduledShowWorkItems: [DispatchWorkItem] = []
-
-    convenience init(
-        permission: PermissionKind,
-        copy: PermissionWindowCopy,
-        fallbackVisibleFrame: NSRect?,
-        onRefreshPermissions: @escaping () -> Void,
-        onClose: @escaping () -> Void
-    ) {
-        let window = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 390, height: 92),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = copy.dragWindowTitle
-        window.backgroundColor = .clear
-        window.isOpaque = false
-        window.isReleasedWhenClosed = false
-        window.level = .floating
-        window.hidesOnDeactivate = false
-        window.isFloatingPanel = true
-        window.becomesKeyOnlyIfNeeded = true
-        // Why: the assistant belongs to System Settings' position; user drags
-        // should either start the app-file drag or do nothing, not move the panel.
-        window.isMovable = false
-        window.isMovableByWindowBackground = false
-        window.hasShadow = true
-        self.init(
-            window: window,
-            fallbackVisibleFrame: fallbackVisibleFrame,
-            onRefreshPermissions: onRefreshPermissions,
-            onClose: onClose
-        )
-        window.contentView = PermissionDragAssistantView(
-            permission: permission,
-            copy: copy,
-            appURL: Bundle.main.bundleURL
-        ) { [weak self] in
-            self?.dismissFromCloseButton()
-        }
-    }
-
-    init(
-        window: NSWindow?,
-        fallbackVisibleFrame: NSRect?,
-        onRefreshPermissions: @escaping () -> Void,
-        onClose: @escaping () -> Void
-    ) {
-        self.fallbackVisibleFrame = fallbackVisibleFrame
-        self.onRefreshPermissions = onRefreshPermissions
-        self.onClose = onClose
-        super.init(window: window)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func showWhenReady() {
-        guard !isDismissed else { return }
-        startFollowingSettingsWindow()
-        schedulePositionAndShow()
-    }
-
-    override func close() {
-        isDismissed = true
-        scheduledShowWorkItems.forEach { $0.cancel() }
-        scheduledShowWorkItems.removeAll()
-        followTimer?.invalidate()
-        followTimer = nil
-        super.close()
-    }
-
-    private func dismissFromCloseButton() {
-        // Why: closing the NSWindow directly skips this controller's timer cleanup,
-        // letting the assistant reappear while System Settings remains visible.
-        complete()
-    }
-
-    func complete() {
-        close()
-        onClose()
-    }
-
-    private func schedulePositionAndShow() {
-        scheduledShowWorkItems.forEach { $0.cancel() }
-        scheduledShowWorkItems.removeAll()
-        let delays = [0.12, 0.25, 0.4, 0.65, 0.95, 1.35, 1.8, 2.5]
-        for (index, delay) in delays.enumerated() {
-            let workItem = DispatchWorkItem { [weak self] in
-                guard let self, !self.isDismissed, self.window?.isVisible != true else { return }
-                if let settingsWindow = self.systemSettingsWindowState(), settingsWindow.isVisible {
-                    self.positionNearSettingsWindow(settingsWindow.frame)
-                    guard !self.isDismissed else { return }
-                    self.showWindow(nil)
-                    self.window?.orderFrontRegardless()
-                } else if index == delays.count - 1 && self.systemSettingsIsFrontmost() {
-                    self.positionFallback()
-                    guard !self.isDismissed else { return }
-                    self.showWindow(nil)
-                    self.window?.orderFrontRegardless()
-                }
-            }
-            scheduledShowWorkItems.append(workItem)
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
-        }
-    }
-
-    private func startFollowingSettingsWindow() {
-        followTimer?.invalidate()
-        followTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, !self.isDismissed else { return }
-                self.syncVisibilityWithSettingsWindow()
-            }
-        }
-    }
-
-    private func syncVisibilityWithSettingsWindow() {
-        guard !isDismissed else {
-            followTimer?.invalidate()
-            followTimer = nil
-            return
-        }
-        guard let window else {
-            followTimer?.invalidate()
-            followTimer = nil
-            return
-        }
-        let settingsWindow = systemSettingsWindowState()
-        if settingsWindow != nil {
-            hasSeenSettingsWindow = true
-        } else if hasSeenSettingsWindow {
-            NSApp.terminate(nil)
-            return
-        }
-        // Why: System Settings can stay visible on one display while the user
-        // works on another; follow actual occlusion instead of app focus.
-        if let settingsWindow, settingsWindow.isVisible {
-            onRefreshPermissions()
-            guard !isDismissed else { return }
-            positionNearSettingsWindow(settingsWindow.frame)
-            guard !isDismissed else { return }
-            if !window.isVisible {
-                showWindow(nil)
-            }
-            guard !isDismissed else { return }
-            window.orderFrontRegardless()
-        } else if window.isVisible {
-            window.orderOut(nil)
-        }
-    }
-
-    private func systemSettingsIsFrontmost() -> Bool {
-        let bundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        return bundleId == Self.systemSettingsBundleIdentifier || bundleId == "com.apple.SystemSettings"
-    }
-
-    private func positionNearSettingsWindow(_ settingsFrame: NSRect) {
-        guard let window else { return }
-        let visibleFrame = visibleFrameContaining(settingsFrame)
-        let x = settingsFrame.maxX - window.frame.width - 18
-        let y = settingsFrame.minY + 18
-        window.setFrameOrigin(clampedOrigin(x: x, y: y, window: window, visibleFrame: visibleFrame))
-    }
-
-    private func positionFallback() {
-        guard let window else { return }
-        let visibleFrame = fallbackVisibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 700)
-        let origin = NSPoint(
-            x: visibleFrame.midX - window.frame.width / 2,
-            y: visibleFrame.minY + 24
-        )
-        window.setFrameOrigin(clampedOrigin(x: origin.x, y: origin.y, window: window, visibleFrame: visibleFrame))
-    }
-
-    private func clampedOrigin(x: CGFloat, y: CGFloat, window: NSWindow, visibleFrame: NSRect) -> NSPoint {
-        let inset: CGFloat = 10
-        let minX = visibleFrame.minX + inset
-        let maxX = visibleFrame.maxX - window.frame.width - inset
-        let minY = visibleFrame.minY + inset
-        let maxY = visibleFrame.maxY - window.frame.height - inset
-        return NSPoint(
-            x: min(max(x, minX), maxX),
-            y: min(max(y, minY), maxY)
-        )
-    }
-
-    private func systemSettingsWindowState() -> SettingsWindowState? {
-        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
-            return nil
-        }
-        let settingsProcessIdentifiers = Set(
-            NSRunningApplication.runningApplications(withBundleIdentifier: Self.systemSettingsBundleIdentifier)
-                .map(\.processIdentifier)
-        )
-        var occludingFrames: [NSRect] = []
-        for windowInfo in windows {
-            guard let frame = cgWindowFrame(windowInfo), isNormalWindow(windowInfo), frame.width > 0, frame.height > 0 else {
-                continue
-            }
-            // Why: kCGWindowOwnerName is UI-localized ("系统设置"), so match the Settings process by bundle id.
-            if let pid = windowInfo[kCGWindowOwnerPID as String] as? pid_t, settingsProcessIdentifiers.contains(pid),
-               frame.width > 520, frame.height > 360 {
-                return SettingsWindowState(
-                    frame: appKitFrameForCGWindowFrame(frame),
-                    isVisible: !isWindowFullyCovered(frame, by: occludingFrames)
-                )
-            }
-            occludingFrames.append(frame)
-        }
-        return nil
-    }
-
-    private func isNormalWindow(_ windowInfo: [String: Any]) -> Bool {
-        guard (windowInfo[kCGWindowLayer as String] as? Int) == 0 else {
-            return false
-        }
-        if let alpha = windowInfo[kCGWindowAlpha as String] as? CGFloat, alpha <= 0 {
-            return false
-        }
-        return true
-    }
-
-    private func cgWindowFrame(_ windowInfo: [String: Any]) -> NSRect? {
-        guard
-            let bounds = windowInfo[kCGWindowBounds as String] as? [String: CGFloat],
-            let x = bounds["X"],
-            let y = bounds["Y"],
-            let width = bounds["Width"],
-            let height = bounds["Height"]
-        else {
-            return nil
-        }
-        return NSRect(x: x, y: y, width: width, height: height)
-    }
-
-    private func isWindowFullyCovered(_ frame: NSRect, by occludingFrames: [NSRect]) -> Bool {
-        var uncoveredFrames = [frame]
-        for occludingFrame in occludingFrames {
-            uncoveredFrames = uncoveredFrames.flatMap { subtract(occludingFrame, from: $0) }
-            if uncoveredFrames.isEmpty {
-                return true
-            }
-        }
-        return false
-    }
-
-    private func subtract(_ coveringFrame: NSRect, from frame: NSRect) -> [NSRect] {
-        let overlap = frame.intersection(coveringFrame)
-        guard !overlap.isNull, overlap.width > 0, overlap.height > 0 else {
-            return [frame]
-        }
-
-        var remaining: [NSRect] = []
-        if overlap.minY > frame.minY {
-            remaining.append(NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: overlap.minY - frame.minY))
-        }
-        if overlap.maxY < frame.maxY {
-            remaining.append(NSRect(x: frame.minX, y: overlap.maxY, width: frame.width, height: frame.maxY - overlap.maxY))
-        }
-        if overlap.minX > frame.minX {
-            remaining.append(NSRect(x: frame.minX, y: overlap.minY, width: overlap.minX - frame.minX, height: overlap.height))
-        }
-        if overlap.maxX < frame.maxX {
-            remaining.append(NSRect(x: overlap.maxX, y: overlap.minY, width: frame.maxX - overlap.maxX, height: overlap.height))
-        }
-        return remaining.filter { $0.width > 0 && $0.height > 0 }
-    }
-
-    private func appKitFrameForCGWindowFrame(_ cgFrame: NSRect) -> NSRect {
-        guard let screen = screenContainingCGFrame(cgFrame),
-              let screenNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-        else {
-            return cgFrame
-        }
-
-        let displayBounds = CGDisplayBounds(CGDirectDisplayID(screenNumber.uint32Value))
-        return NSRect(
-            x: cgFrame.minX,
-            y: screen.frame.maxY - (cgFrame.minY - displayBounds.minY) - cgFrame.height,
-            width: cgFrame.width,
-            height: cgFrame.height
-        )
-    }
-
-    private func screenContainingCGFrame(_ frame: NSRect) -> NSScreen? {
-        NSScreen.screens.max { lhs, rhs in
-            cgDisplayBounds(for: lhs).intersection(frame).width * cgDisplayBounds(for: lhs).intersection(frame).height <
-                cgDisplayBounds(for: rhs).intersection(frame).width * cgDisplayBounds(for: rhs).intersection(frame).height
-        }
-    }
-
-    private func cgDisplayBounds(for screen: NSScreen) -> NSRect {
-        guard let screenNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
-            return screen.frame
-        }
-        return CGDisplayBounds(CGDirectDisplayID(screenNumber.uint32Value))
-    }
-
-    private func visibleFrameContaining(_ frame: NSRect) -> NSRect {
-        let screen = NSScreen.screens.max { lhs, rhs in
-            lhs.frame.intersection(frame).width * lhs.frame.intersection(frame).height <
-                rhs.frame.intersection(frame).width * rhs.frame.intersection(frame).height
-        }
-        return screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 700)
-    }
-}
-
-private final class PermissionDragAssistantView: NSView {
-    private let permission: PermissionKind
-    private let copy: PermissionWindowCopy
-    private let appURL: URL
-    private let close: () -> Void
-
-    init(
-        permission: PermissionKind,
-        copy: PermissionWindowCopy,
-        appURL: URL,
-        close: @escaping () -> Void
-    ) {
-        self.permission = permission
-        self.copy = copy
-        self.appURL = appURL
-        self.close = close
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.backgroundColor = PermissionPalette.background.cgColor
-        layer?.cornerRadius = 14
-        layer?.borderWidth = 1
-        layer?.borderColor = PermissionPalette.border.cgColor
-        layer?.masksToBounds = true
-        build()
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private func build() {
-        let closeButton = NSButton(title: "", target: nil, action: nil)
-        closeButton.bezelStyle = .shadowlessSquare
-        closeButton.isBordered = false
-        closeButton.image = NSImage(
-            systemSymbolName: "xmark",
-            accessibilityDescription: copy.closeButtonDescription
-        )
-        closeButton.imagePosition = .imageOnly
-        closeButton.contentTintColor = PermissionPalette.secondaryText
-        closeButton.controlSize = .small
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
-        let target = ButtonTarget(close)
-        closeButton.target = target
-        closeButton.action = #selector(ButtonTarget.run)
-        objc_setAssociatedObject(closeButton, "orca-action", target, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-
-        let instruction = label(permission.dragInstruction(copy: copy), size: 12, weight: .semibold)
-        instruction.textColor = PermissionPalette.primaryText
-        instruction.maximumNumberOfLines = 2
-
-        let dragTile = DraggableAppTile(appURL: appURL)
-        dragTile.translatesAutoresizingMaskIntoConstraints = false
-
-        addSubview(closeButton)
-        addSubview(instruction)
-        addSubview(dragTile)
-
-        NSLayoutConstraint.activate([
-            closeButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            closeButton.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            closeButton.widthAnchor.constraint(equalToConstant: 18),
-            closeButton.heightAnchor.constraint(equalToConstant: 18),
-            instruction.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 36),
-            instruction.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            instruction.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
-            dragTile.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            dragTile.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            dragTile.topAnchor.constraint(equalTo: instruction.bottomAnchor, constant: 8),
-            dragTile.heightAnchor.constraint(equalToConstant: 42)
-        ])
-    }
-
-    private func label(_ text: String, size: CGFloat, weight: NSFont.Weight) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = NSFont.systemFont(ofSize: size, weight: weight)
-        label.lineBreakMode = .byWordWrapping
-        label.textColor = PermissionPalette.primaryText
-        label.translatesAutoresizingMaskIntoConstraints = false
-        return label
-    }
-}
-
-private final class DraggableAppTile: NSView, NSDraggingSource {
-    private let appURL: URL
-
-    override var mouseDownCanMoveWindow: Bool { false }
-
-    init(appURL: URL) {
-        self.appURL = appURL
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 12
-        layer?.borderWidth = 1
-        layer?.borderColor = PermissionPalette.border.cgColor
-        layer?.backgroundColor = PermissionPalette.card.cgColor
-        build()
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        let item = NSPasteboardItem()
-        item.setString(appURL.absoluteString, forType: .fileURL)
-        item.setString(appURL.path, forType: .string)
-
-        let draggingItem = NSDraggingItem(pasteboardWriter: item)
-        let iconSize: CGFloat = 64
-        let location = convert(event.locationInWindow, from: nil)
-        let dragFrame = NSRect(
-            x: location.x - iconSize / 2,
-            y: location.y - iconSize / 2,
-            width: iconSize,
-            height: iconSize
-        )
-        draggingItem.setDraggingFrame(dragFrame, contents: appIcon(size: iconSize))
-        beginDraggingSession(with: [draggingItem], event: event, source: self)
-    }
-
-    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        .copy
-    }
-
-    private func build() {
-        let icon = NSImageView(image: appIcon(size: 34))
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.translatesAutoresizingMaskIntoConstraints = false
-
-        let title = NSTextField(labelWithString: "Orca Computer Use")
-        title.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
-        title.textColor = PermissionPalette.primaryText
-        title.translatesAutoresizingMaskIntoConstraints = false
-
-        addSubview(icon)
-        addSubview(title)
-        NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 34),
-            icon.heightAnchor.constraint(equalToConstant: 34),
-            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 14),
-            title.centerYAnchor.constraint(equalTo: centerYAnchor),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -20)
-        ])
-    }
-
-    private func appIcon(size: CGFloat) -> NSImage {
-        let icon = NSWorkspace.shared.icon(forFile: appURL.path)
-        icon.size = NSSize(width: size, height: size)
-        return icon
-    }
-}
-
-private enum PermissionPalette {
-    static let background = adaptiveColor(
-        light: NSColor(calibratedWhite: 0.94, alpha: 0.98),
-        dark: NSColor(calibratedWhite: 0.20, alpha: 0.98)
-    )
-    static let card = adaptiveColor(
-        light: NSColor(calibratedWhite: 0.99, alpha: 0.98),
-        dark: NSColor(calibratedWhite: 0.25, alpha: 0.98)
-    )
-    static let border = adaptiveColor(
-        light: NSColor(calibratedWhite: 0.0, alpha: 0.14),
-        dark: NSColor(calibratedWhite: 1.0, alpha: 0.22)
-    )
-    static let primaryText = NSColor.labelColor
-    static let secondaryText = NSColor.secondaryLabelColor
-
-    private static func adaptiveColor(light: NSColor, dark: NSColor) -> NSColor {
-        NSColor(name: nil) { appearance in
-            let bestMatch = appearance.bestMatch(from: [
-                .aqua,
-                .darkAqua,
-                .accessibilityHighContrastAqua,
-                .accessibilityHighContrastDarkAqua
-            ])
-            return bestMatch == .darkAqua || bestMatch == .accessibilityHighContrastDarkAqua ? dark : light
-        }
-    }
-}
-
-private final class ButtonTarget: NSObject {
-    private let actionBlock: () -> Void
-
-    init(_ actionBlock: @escaping () -> Void) {
-        self.actionBlock = actionBlock
-    }
-
-    @objc func run() {
-        actionBlock()
-    }
-}
-
 private final class SocketListener: @unchecked Sendable {
     private let socketPath: String
     private let token: String?
@@ -4546,24 +3625,6 @@ private func runAgent(socketPath: String, token: String?) {
     app.run()
 }
 
-@MainActor
-private func runPermissionCheck(
-    initialPermission: PermissionKind? = nil,
-    copy: PermissionWindowCopy
-) {
-    // Why: a queued or cached-denial launch can start after the screen locks; Settings would open for nothing.
-    if SessionLockProbe.isLocked() {
-        fputs("\(SessionLockProbe.lockedMessage)\n", stderr)
-        exit(0)
-    }
-    let app = NSApplication.shared
-    let delegate = PermissionRuntime(initialPermission: initialPermission, copy: copy)
-    app.delegate = delegate
-    // Why: setup must foreground reliably; the long-running agent path stays accessory-only.
-    app.setActivationPolicy(.regular)
-    app.run()
-}
-
 private func permissionStatusJSON() -> String {
     // Why: behind the lock screen macOS reports Accessibility as untrusted even when it is granted, so a lock at
     // either end of the probes marks the whole answer as read while locked.
@@ -4785,11 +3846,6 @@ private func writeAll(_ data: Data, to fd: Int32) -> Bool {
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-let permissionLocale = arguments.firstIndex(of: "--locale").flatMap { index -> String? in
-    let valueIndex = index + 1
-    return valueIndex < arguments.count ? arguments[valueIndex] : nil
-}
-let permissionCopy = PermissionWindowCopy(localeIdentifier: permissionLocale)
 if arguments.first == "--agent" {
     guard arguments.count >= 2 else {
         fputs("usage: orca-computer-use-macos --agent <socket-path> --token-file <token-path>\n", stderr)
@@ -4812,15 +3868,18 @@ if arguments.first == "--agent" {
     }
     runAgent(socketPath: arguments[1], token: token)
 } else if arguments.first == "--permissions" {
-    runPermissionCheck(copy: permissionCopy)
+    fputs("approval_required: Permission setup requires an operator-approved privileged run.\n", stderr)
+    exit(13)
 } else if arguments.first == "--permission" {
-    runPermissionCheck(
-        initialPermission: PermissionKind.parse(arguments.dropFirst().first),
-        copy: permissionCopy
-    )
+    fputs("approval_required: Permission setup requires an operator-approved privileged run.\n", stderr)
+    exit(13)
 } else if arguments.first == "--permission-status" {
+    let admission: ComputerUseAdmission
+    do { admission = try ComputerUseAdmission.acquire(privileged: false) }
+    catch { fputs("computer_use_paused\n", stderr); exit(13) }
     becomeSelfResponsible(required: true)
     printPermissionStatus()
+    admission.release()
 } else {
     runStdio()
 }

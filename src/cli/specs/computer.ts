@@ -20,6 +20,15 @@ const COMPUTER_ACTION_FLAGS = [...COMPUTER_OBSERVE_FLAGS, 'full-tree']
 
 export const COMPUTER_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['computer', 'privileged-run'],
+    summary: 'Request local biometric approval to open a permission pane',
+    usage: 'orca computer privileged-run --pane <accessibility|screenshots> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'pane'],
+    notes: [
+      'Requires prior enrollment in Orca Privileged CUA on this Mac. Open its Dock icon to review the pending request; each run requires a fresh physical biometric. macOS consent remains operator-only.'
+    ]
+  },
+  {
     path: ['computer', 'capabilities'],
     summary: 'Show computer-use provider capabilities',
     rootHelp: { section: 'Computer Use', order: -1 },
@@ -35,11 +44,13 @@ export const COMPUTER_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['computer', 'permissions'],
-    summary: 'Open computer-use permission setup',
+    summary:
+      'Legacy permission setup; denied on macOS (use computer privileged-run or manual Settings)',
     rootHelp: {
       section: 'Computer Use',
       order: -1,
-      summary: 'Show or open computer-use permission setup'
+      summary:
+        'Legacy permission setup; denied on macOS (use computer privileged-run or manual Settings)'
     },
     usage: 'orca computer permissions [--id <accessibility|screenshots>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id']

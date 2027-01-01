@@ -19,11 +19,27 @@ Check the runtime and permissions:
 
 ```
 orca status --json
-orca computer permissions --json
 orca computer capabilities --json
 ```
 
-If `permissions` reports anything missing, grant Accessibility (and Screen Recording on macOS) to **Orca Computer Use** in System Settings, then re-run `permissions --json` to confirm.
+On macOS, the operator grants Accessibility (or System & App Protection Override on macOS 27.3) and Screen Recording to **Orca Computer Use** directly in System Settings. Normal `computer.permissions` and permission reset cannot open or approve protected prompts.
+
+Local Orca Desktop permission setup buttons request the same native per-run biometric review as `computer privileged-run`. They require the provisioned, enrolled approval app; otherwise the operator must open macOS Settings manually. Normal CUA cannot drive Orca Desktop's permission controls or the native approval window.
+
+## Optional privileged permission navigation on macOS
+
+Privileged CUA is off until the operator enrolls a local biometric Mac in the separately signed **Orca Privileged CUA** application. That optional application requires a provisioning profile authorizing its exclusive keychain access group; it is omitted from builds without one. Headless `orcad` cannot use an unrelated desktop installation's helper.
+
+With operator agreement, request one of two fixed navigation operations:
+
+```sh
+orca computer privileged-run --pane accessibility --json
+orca computer privileged-run --pane screenshots --json
+```
+
+The operator opens the approval application's Dock icon, reviews the exact pane and foreground effect, and clicks the native biometric approval button. Every run requires fresh Touch ID (or supported local biometric hardware). Orca opens the fixed Settings pane and stops; the operator must handle all OS permission choices and authentication sheets. There is no shell, text entry, generic URL, permission toggle, or agent-callable approval API.
+
+Normal Computer Use is excluded while native approval is pending and denies protected targets and dialogs. Cancellation, focus changes, expiry, unsupported biometric presence, or unavailable optional governance deny the run. Never automatically retry an unknown outcome. Green Pass execution is reserved for a separately reviewed external provider integration; the upstream Phase 1 path always requires a new biometric.
 
 ## Snapshot → act → snapshot
 

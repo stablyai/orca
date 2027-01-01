@@ -25,6 +25,7 @@ export type ComputerRpcResults = {
   'computer.permissions': ComputerUsePermissionSetupResult
   'computer.permissionsStatus': ComputerUsePermissionStatusResult
   'computer.pressKey': ComputerActionResult
+  'computer.privilegedRun': { code: 'operator_action_required' }
   'computer.scroll': ComputerActionResult
   'computer.setValue': ComputerActionResult
   'computer.typeText': ComputerActionResult

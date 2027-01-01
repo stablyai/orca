@@ -11461,8 +11461,6 @@
           "45f8e22c2e": "Open",
           "d95d1cfab8": "Refresh",
           "0c29da5805": "Ready",
-          "3383ea1aab": "Could not reset Computer Use permissions",
-          "f189f448a3": "Reset Computer Use access",
           "5c45349665": "Could not open Computer Use permissions",
           "7801ac08ec": "Computer Use permissions are only required on macOS",
           "740766c291": "Computer Use setup is already complete",
@@ -11473,8 +11471,6 @@
           "07bbe4c4cb": "Screenshots",
           "4d03dec2d0": "Read app interface trees and perform requested actions.",
           "6b5a2cd3a5": "Accessibility",
-          "6b17602073": "Reset access",
-          "506f2acf7a": "Resetting access...",
           "statusGranted": "Granted",
           "statusUnsupported": "macOS only",
           "statusNotEnabled": "Not enabled"

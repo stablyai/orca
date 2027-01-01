@@ -1,4 +1,9 @@
 export const COMPUTER_ERROR_CODES = {
+  approval_required: 'approval_required',
+  operator_presence_unavailable: 'operator_presence_unavailable',
+  enrollment_recovery_required: 'enrollment_recovery_required',
+  computer_use_paused: 'computer_use_paused',
+  outcome_unknown: 'outcome_unknown',
   app_not_found: 'app_not_found',
   app_blocked: 'app_blocked',
   app_launch_failed: 'app_launch_failed',
@@ -24,10 +29,6 @@ export const COMPUTER_ERROR_CODES = {
 } as const
 
 export type ComputerErrorCode = keyof typeof COMPUTER_ERROR_CODES
-
-// Keep in sync with SessionLockProbe.lockedMessage in the macOS helper.
-export const COMPUTER_SCREEN_LOCKED_MESSAGE =
-  "The Mac's screen is locked or asleep, so Orca can't see or control windows. Wake and unlock the Mac, then retry."
 
 export type ComputerAppQuery = string
 

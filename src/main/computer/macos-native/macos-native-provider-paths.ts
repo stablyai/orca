@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   currentWorkerEntryLayout,
@@ -19,6 +20,20 @@ export function macOSComputerUseAppCandidates(): string[] {
 
 export function resolveMacOSComputerUseAppPath(): string | null {
   return macOSComputerUseAppCandidates().find((candidate) => existsSync(candidate)) ?? null
+}
+
+export async function resolveMacOSComputerUseAppPathAsync(): Promise<string | null> {
+  for (const candidate of macOSComputerUseAppCandidates()) {
+    if (
+      await access(candidate).then(
+        () => true,
+        () => false
+      )
+    ) {
+      return candidate
+    }
+  }
+  return null
 }
 
 export function resolveMacOSComputerUseExecutablePath(): string | null {

@@ -7,20 +7,30 @@ import type {
   ComputerUsePermissionStatusResult
 } from '#shared/computer/computer-use-permissions-types'
 import { computerUsePermissionStatusGate } from '../computer/macos-permissions/macos-computer-use-permission-status-gate'
-import { mainI18n } from '../i18n/main-i18n'
+import { isFullTrustWindowSender } from '../window/app-window-registry'
+import { RuntimeClientError } from '../computer/runtime-client-error'
+import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 
 export function registerComputerUsePermissionHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle(
     'computerUsePermissions:openSetup',
     async (
-      _event,
+      event,
       args?: { id?: ComputerUsePermissionId }
     ): Promise<ComputerUsePermissionSetupResult> => {
-      const { openComputerUsePermissions } =
-        await import('../computer/macos-permissions/macos-computer-use-permissions')
-      return openComputerUsePermissions(args?.id, {
-        locale: mainI18n.resolvedLanguage ?? mainI18n.language
-      })
+      if (event.senderFrame !== event.sender.mainFrame || !isFullTrustWindowSender(event.sender)) {
+        throw new RuntimeClientError(
+          'approval_required',
+          'Permission setup is available only to the local desktop operator.'
+        )
+      }
+      const { openDesktopComputerUseSetup } = await import('./desktop-computer-use-setup')
+      const lifetime = abortWhenRendererGone(event.sender)
+      try {
+        return await openDesktopComputerUseSetup(args?.id, lifetime.signal)
+      } finally {
+        lifetime.dispose()
+      }
     }
   )
   ipc.handle('computerUsePermissions:getStatus', (): Promise<ComputerUsePermissionStatusResult> =>

@@ -26,11 +26,24 @@ import {
 } from '#shared/rpc-contract/computer/computer-schemas-params'
 import {
   ComputerCapabilitiesParams,
+  ComputerPrivilegedRunParams,
   ComputerPermissionsStatusParams
 } from '#shared/rpc-contract/computer/computer-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const COMPUTER_METHODS = [
+  defineMethod({
+    name: 'computer.privilegedRun',
+    permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ComputerPrivilegedRunParams,
+    handler: async ({ pane }, context) => {
+      const { requestPrivilegedCuaRun } =
+        await import('../../../../computer/privileged/privileged-cua-client')
+      return requestPrivilegedCuaRun(pane, context.signal)
+    }
+  }),
   defineMethod({
     name: 'computer.capabilities',
     permission: 'workspace',

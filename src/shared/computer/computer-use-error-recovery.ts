@@ -11,6 +11,18 @@ export function computerUseErrorRecoveryData(
   message?: string
 ): ComputerUseErrorRecoveryData | undefined {
   switch (code) {
+    case 'enrollment_recovery_required':
+      return recoverWith(
+        'Stop privileged requests. Ask the local operator to open the signed approval app, revoke incomplete enrollment, and verify a new fingerprint before enrolling again.'
+      )
+    case 'approval_required':
+    case 'operator_presence_unavailable':
+    case 'computer_use_paused':
+    case 'outcome_unknown':
+      return recoverWith(
+        'Stop normal Computer Use and let the operator inspect the Mac directly. Never bypass the native biometric gate or retry an unknown outcome automatically.',
+        'Permission setup requires an enrolled local biometric Mac and an explicitly reviewed privileged run; macOS consent remains manual.'
+      )
     case 'app_not_found':
       return recoverWith(
         'Run `orca computer list-apps --json` and retry with the exact app name or bundle ID.',
@@ -82,7 +94,7 @@ export function computerUseErrorRecoveryData(
         )
       }
       return recoverWith(
-        'Run `orca computer permissions --json`, or `orca computer permissions --id accessibility --json` / `--id screenshots --json` when the message names one missing permission.',
+        'Ask the operator to grant the missing OS permission directly. On an enrolled Mac, request `orca computer privileged-run --pane accessibility` or `--pane screenshots` only with operator agreement; the operator must still approve macOS consent.',
         'For remote or SSH targets, verify the command is running inside an active graphical desktop session.'
       )
     case 'screen_locked':
@@ -152,7 +164,7 @@ export function computerUseErrorRecoveryData(
     case 'screenshot_failed':
       return recoverWith(
         'If the accessibility tree is sufficient, rerun the command with `--no-screenshot` instead of retrying the same screenshot capture.',
-        'If the message mentions Screen Recording or screenshots permission, run `orca computer permissions --id screenshots --json` and grant access before retrying.',
+        'If the message mentions Screen Recording or screenshots permission, ask the operator to grant it in macOS Settings; `orca computer privileged-run --pane screenshots --json` requests local biometric approval for navigation only.',
         'If the message mentions the payload cap, target a smaller/current window or use `--no-screenshot`.'
       )
     case 'accessibility_error':
@@ -165,7 +177,7 @@ export function computerUseErrorRecoveryData(
       }
       return recoverWith(
         'Run `orca computer capabilities --json` to confirm the provider is available before retrying.',
-        'If the message mentions permissions, run `orca computer permissions --id accessibility --json` and grant access.',
+        'If the message mentions permissions, ask the operator to grant it in macOS Settings; `orca computer privileged-run --pane accessibility --json` requests local biometric approval for navigation only.',
         'Do not loop on the same action if provider availability or permissions remain unchanged.'
       )
     default:

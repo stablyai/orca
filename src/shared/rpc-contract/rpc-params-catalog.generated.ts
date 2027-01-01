@@ -491,7 +491,8 @@ import {
 } from './clipboard/clipboard-params'
 import {
   ComputerCapabilitiesParams,
-  ComputerPermissionsStatusParams
+  ComputerPermissionsStatusParams,
+  ComputerPrivilegedRunParams
 } from './computer/computer-params'
 import {
   Click,
@@ -1950,6 +1951,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'computer.permissions': ComputerPermissions,
   'computer.permissionsStatus': ComputerPermissionsStatusParams,
   'computer.pressKey': PressKey,
+  'computer.privilegedRun': ComputerPrivilegedRunParams,
   'computer.scroll': ScrollOfComputerSchemasParams,
   'computer.setValue': SetValue,
   'computer.typeText': TypeText,

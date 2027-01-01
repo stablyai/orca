@@ -16,7 +16,7 @@ export function ComputerUseAccessButton(): React.JSX.Element {
     appStoreActions.recordFeatureInteraction('computer-use-setup')
     try {
       const result = await window.api.computerUsePermissions.openSetup()
-      if (result.launchedHelper) {
+      if (result.openedSettings || result.launchedHelper) {
         toast.message(
           t(
             'auto.components.feature.wall.AgentCapabilitiesSetupAction.e9eb197e12',
@@ -24,7 +24,7 @@ export function ComputerUseAccessButton(): React.JSX.Element {
           )
         )
       } else {
-        // Already granted: no helper opens to trigger a focus refresh.
+        // No navigation occurred; refresh permission status directly.
         window.dispatchEvent(new Event(COMPUTER_USE_PERMISSION_REFRESH_EVENT))
       }
     } catch (error) {

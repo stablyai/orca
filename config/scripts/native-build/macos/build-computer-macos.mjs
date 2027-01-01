@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { MACOS_DEPLOYMENT_TARGET } from '../posix/build-provider-exec.mjs'
+import { assertApprovalProvisioningProfile } from './approval-provisioning-profile.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '../../../..')
 const packagePath = path.join(repoRoot, 'native', 'computer-use-macos')
@@ -28,6 +29,7 @@ assertPackageMatchesDeploymentTarget()
 buildUniversalBinary()
 chmodSync(binaryPath, 0o755)
 createHelperApp()
+createApprovalApp()
 
 // Why: the binary's minos comes from Package.swift and the plist floor from
 // MACOS_DEPLOYMENT_TARGET; if they drift, Launch Services rejects the helper (#20418).
@@ -63,6 +65,99 @@ function buildUniversalBinary() {
   mkdirSync(path.dirname(binaryPath), { recursive: true })
   run('lipo', ['-create', ...builtBinaries, '-output', binaryPath])
   run('strip', ['-x', binaryPath])
+  const approvalBinary = path.join(packagePath, '.build', 'release', 'orca-privileged-cua')
+  run('lipo', [
+    '-create',
+    ...universalTriples.map((triple) =>
+      path.join(packagePath, '.build', triple, 'release', 'orca-privileged-cua')
+    ),
+    '-output',
+    approvalBinary
+  ])
+  run('strip', ['-x', approvalBinary])
+}
+
+function createApprovalApp() {
+  const approvalApp = path.join(packagePath, '.build', 'release', 'Orca Privileged CUA.app')
+  rmSync(approvalApp, { recursive: true, force: true })
+  const profile = process.env.ORCA_PRIVILEGED_CUA_PROVISIONING_PROFILE
+  if (!profile) {
+    console.log(
+      '[computer-use] privileged approval app omitted: an explicit keychain-group provisioning profile is required'
+    )
+    return
+  }
+  const executable = path.join(approvalApp, 'Contents', 'MacOS', 'orca-privileged-cua')
+  const identity = spawnSync('codesign', ['-dv', '--verbose=4', appPath], { encoding: 'utf8' })
+  const team = identity.stderr?.match(/^TeamIdentifier=([A-Z0-9]+)$/m)?.[1]
+  if (!team) {
+    throw new Error('A privileged CUA provisioning profile requires a team-signed identity')
+  }
+  const decoded = spawnSync('security', ['cms', '-D', '-i', profile], { encoding: 'utf8' })
+  if (decoded.status !== 0) {
+    throw new Error('Cannot decode privileged CUA provisioning profile')
+  }
+  const property = (key, format) => {
+    const result = spawnSync('plutil', ['-extract', key, format, '-o', '-', '-'], {
+      input: decoded.stdout,
+      encoding: 'utf8'
+    })
+    if (result.status !== 0) {
+      throw new Error('Privileged CUA profile is missing a required property')
+    }
+    return result.stdout.trim()
+  }
+  const teams = JSON.parse(property('TeamIdentifier', 'json'))
+  const entitlements = JSON.parse(property('Entitlements', 'json'))
+  const expires = Date.parse(property('ExpirationDate', 'raw'))
+  assertApprovalProvisioningProfile({ teams, entitlements, expires }, team, Date.now())
+  mkdirSync(path.dirname(executable), { recursive: true })
+  copyFileSync(profile, path.join(approvalApp, 'Contents', 'embedded.provisionprofile'))
+  copyFileSync(path.join(packagePath, '.build', 'release', 'orca-privileged-cua'), executable)
+  const approvalId = 'com.stablyai.orca.computer-use.approval'
+  writeFileSync(
+    path.join(approvalApp, 'Contents', 'Info.plist'),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>${approvalId}</string>
+<key>CFBundleExecutable</key><string>orca-privileged-cua</string>
+<key>CFBundleName</key><string>Orca Privileged CUA</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>${MACOS_DEPLOYMENT_TARGET}</string>
+<key>OrcaApprovalTeamIdentifier</key><string>${team}</string>
+<key>NSFaceIDUsageDescription</key><string>Approve one explicitly reviewed Computer Use run.</string>
+</dict></plist>`
+  )
+  const entitlementTemplate = readFileSync(
+    path.join(repoRoot, 'resources/build/entitlements.privileged-cua.mac.plist'),
+    'utf8'
+  )
+  const generatedEntitlements = path.join(
+    packagePath,
+    '.build',
+    'release',
+    'privileged-cua.entitlements.plist'
+  )
+  writeFileSync(
+    generatedEntitlements,
+    entitlementTemplate
+      .replaceAll('__APPROVAL_ACCESS_GROUP__', `${team}.${approvalId}`)
+      .replaceAll('__APPROVAL_TEAM__', team)
+  )
+  run('codesign', [
+    '--force',
+    '--sign',
+    signingIdentity,
+    '--options',
+    'runtime',
+    '--entitlements',
+    generatedEntitlements,
+    ...(process.env.ORCA_MAC_RELEASE === '1' ? ['--timestamp'] : []),
+    approvalApp
+  ])
+  run('codesign', ['--verify', '--strict', approvalApp])
 }
 
 function createHelperApp() {
