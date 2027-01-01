@@ -74,6 +74,7 @@ function useOpenableWorkspaces(): readonly Worktree[] {
   const threadHomes = useListedThreadHomes()
   const bots = useBots()
   const botGroups = useBotGroups()
+  const hideBotWorkspaces = useAppStoreKey('hideBotCreatedWorkspaces')
   return useMemo(
     () =>
       [
@@ -91,10 +92,10 @@ function useOpenableWorkspaces(): readonly Worktree[] {
         (worktree) =>
           !worktree.isArchived &&
           !worktree.isBare &&
-          !worktree.botOwner &&
+          (!worktree.botOwner || hideBotWorkspaces === false) &&
           !worktree.orchestrationProvenance
       ),
-    [worktreesByRepo, folderWorkspaces, threadHomes, bots, botGroups]
+    [worktreesByRepo, folderWorkspaces, threadHomes, bots, botGroups, hideBotWorkspaces]
   )
 }
 
@@ -264,15 +265,15 @@ export function useListedThreads(
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const hostIds = useAppStoreKey('visibleWorkspaceHostIds')
   const savedRepoIds = useAppStoreKey('filterRepoIds')
-  const spaceRepos = useReposHiddenOutsideSpace(repos)
+  const scoped = useReposHiddenOutsideSpace(repos)
   const isListedInSpace = useIsListedInSpace()
   const filterRepoIds = useMemo(
     () =>
       withoutHiddenFilterRepoIds(
         resolveActivityScopeRepoIds(savedRepoIds, repoMap),
-        indexHiddenProjects(spaceRepos, LOCAL_EXECUTION_HOST_ID)
+        indexHiddenProjects(scoped, LOCAL_EXECUTION_HOST_ID)
       ),
-    [savedRepoIds, repoMap, spaceRepos]
+    [savedRepoIds, repoMap, scoped]
   )
   const activeId = useAppStoreFields(
     ['activeWorkspaceKey', 'activeWorktreeId'],
@@ -474,9 +475,8 @@ export function useListedThreads(
     [activeWorkspaces, workspaces]
   )
   const visibleRepos = useMemo(
-    () =>
-      filterReposForVisibleHosts(spaceRepos, hostIds && new Set(hostIds), LOCAL_EXECUTION_HOST_ID),
-    [spaceRepos, hostIds]
+    () => filterReposForVisibleHosts(scoped, hostIds && new Set(hostIds), LOCAL_EXECUTION_HOST_ID),
+    [scoped, hostIds]
   )
   const emptyRepoIds = useShallow(
     (emptyRepos: ReadonlyMap<string, Repo>) => new Set(emptyRepos.keys())
