@@ -8,7 +8,7 @@ import {
   type BotRosterEntry,
   type BotRosterServer
 } from '../../../shared/bot-roster'
-import { BOT_AGENTS } from '../../../shared/bot-types'
+import { BotAgentSchema } from '../../../shared/bot-types'
 import { BotAvatarColorSchema } from '#shared/bots/avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '#shared/bots/avatars/bot-avatar-outfit'
 import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
@@ -35,7 +35,7 @@ const PairedRosterEntry = lazyZodSchema(() =>
   z.object({
     id: z.string().regex(PLAIN_BOT_ID_PATTERN),
     name: z.string().min(1).max(PAIRED_ROSTER_NAME_MAX_LENGTH),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     paused: z.boolean(),
     avatar: z.string().nullable().optional().catch(undefined),
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),

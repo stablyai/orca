@@ -21,7 +21,7 @@ import type { BotItemTransactions } from './bot-item-transactions'
 export class BotItemSteps {
   constructor(
     private readonly db: SyncDatabase,
-    private readonly tables: Pick<BotItemsTables, 'get' | 'links'>,
+    private readonly tables: Pick<BotItemsTables, 'byNumber' | 'get' | 'links'>,
     private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'waitingAsk'>
   ) {}
 
@@ -147,6 +147,17 @@ export class BotItemSteps {
     if (until > now) {
       this.transactions.appendEvent(uid, 'unsnoozed', actor, { early: true }, false, now)
     }
+  }
+
+  /** Says which linked items are closed already: no close is left to wait for. */
+  closedLinksAdvice(links: readonly BotItemLinkInput[]): Pick<BotItemWriteOutcome, 'advice'> {
+    const tip = links
+      .flatMap((link) =>
+        link.kind === 'item' ? (this.tables.byNumber(Number(link.ref)) ?? []) : []
+      )
+      .filter(({ status }) => !isOpenBotItemStatus(status))
+      .map(({ number, status }) => `Item ${number} is already ${status}.`)
+    return tip.length > 0 ? { advice: { codes: ['already_closed'], tip: tip.join('\n') } } : {}
   }
 
   /** Adds the links not there yet, each once, within the item's link bound. */

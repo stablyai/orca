@@ -12,6 +12,7 @@ import type {
 import type { AntigravityBackfillProgress } from './session-search-antigravity-workspace-cache'
 import {
   isCurrentSessionSearchAlias,
+  resolveSessionSearchIndexedFile,
   sessionSearchReadDecision
 } from './session-search-read-decision'
 
@@ -76,7 +77,7 @@ function pruneStaleBuffered(
 export function collectAdmittedAntigravityWindow(
   candidates: readonly SessionFileChoice[],
   rows: ReadonlyMap<string, SessionSearchFileRow>,
-  store: Pick<SessionSearchIndexStore, 'retentionCutoff' | 'indexedFile'>,
+  store: Pick<SessionSearchIndexStore, 'retentionCutoff' | 'indexedFile' | 'acceptingReads'>,
   state: AdmittedAntigravityPrefetchState,
   activeCandidateIndex: number,
   overdue?: () => boolean,
@@ -112,7 +113,7 @@ export function collectAdmittedAntigravityWindow(
       }
       const path = candidate.file.path
       const row = rows.get(path)
-      const cursor = row ? store.indexedFile(path, fileIdentity(candidate.file)) : null
+      const cursor = resolveSessionSearchIndexedFile(store, row, path, fileIdentity(candidate.file))
       const args = { candidate, row, cursor, cutoffMs }
       if (sessionSearchReadDecision(args) === 'skip') {
         // Like the index pass, stop at the kept alias so retired outranked siblings are not admitted.

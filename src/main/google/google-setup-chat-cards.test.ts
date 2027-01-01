@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -102,6 +102,53 @@ describe('writing the waiting card again', () => {
     const saved = new GoogleSetupRuns(() => file).get(id)
     expect(saved?.cardChats).toEqual({ progress: 'home', 'step:branding': 'home' })
     expect(saved?.cardWrites).toEqual({})
+  })
+
+  it('keeps an unsupported setup intact when another bot starts', async () => {
+    const file = join(dir, 'runs.json')
+    const future = JSON.stringify({ ...run(), state: 'future', extra: ['new'] }, null, 2)
+    writeFileSync(file, `{"runs":{"bot-1":${future}}}`)
+
+    runs.apply('bot-2', 'owner', { action: 'start', mode: 'unchosen' })
+    await runs.requireSaved('bot-2')
+    await expect(runs.forget('bot-1')).rejects.toThrow(/repair/)
+
+    expect(readFileSync(file, 'utf8')).toContain(future)
+    expect(new GoogleSetupRuns(() => file).get('bot-2')).toMatchObject({
+      state: 'running',
+      mode: 'unchosen'
+    })
+  })
+
+  it('persists removals through a failed write and keeps unfamiliar neighbors intact', async () => {
+    const file = join(dir, 'runs.json')
+    const other = run({ id: 'run-2', botId: 'bot-2' })
+    const kept = '{"botId":"bot-4","browserPageId":"page-4","future":9007199254740993}'
+    writeFileSync(
+      file,
+      `{"runs":{"bot-1":${JSON.stringify(run())},"bot-2":${JSON.stringify(other)},
+        "bot-3":{"botId":"bot-3","browserPageId":"page-3","state":"future"},"bot-4":${kept}}}`
+    )
+    let target = file
+    const profile = new GoogleSetupRuns(() => {
+      const next = target
+      target = file
+      return next
+    })
+    await profile.load()
+    try {
+      const removing = profile.forget('bot-1')
+      target = join(file, 'blocked')
+      await removing
+      await profile.forget('bot-3')
+      const restarted = new GoogleSetupRuns(() => file)
+      await restarted.load()
+      expect(restarted.list()).toEqual([other])
+      expect(restarted.unsupportedPages()).toEqual([{ botId: 'bot-4', browserPageId: 'page-4' }])
+      expect(readFileSync(file, 'utf8')).toContain(kept)
+    } finally {
+      await profile.settled()
+    }
   })
 
   it('preserves a large profile when a read fails before deleting one bot', async () => {

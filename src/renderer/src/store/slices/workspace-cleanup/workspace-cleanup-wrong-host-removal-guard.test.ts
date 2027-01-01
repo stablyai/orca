@@ -441,7 +441,7 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
     const unconfirmed = setupPairedScenario({ registerPairing: true })
     const unconfirmedResult = await unconfirmed.store
       .getState()
-      .removeWorktree({ id: WORKTREE_ID, executionHostId: null }, false)
+      .removeWorktree({ id: WORKTREE_ID, executionHostId: null, checkoutId: null }, false)
     expect(unconfirmed.rmCalls).toEqual([])
     expect(unconfirmedResult.ok).toBe(false)
     if (!unconfirmedResult.ok) {

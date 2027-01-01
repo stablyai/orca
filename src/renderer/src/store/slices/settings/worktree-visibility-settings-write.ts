@@ -2,7 +2,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { emitProviderAccountOrderChanged } from '@/lib/provider-accounts/provider-account-order-window-event'
 import { structuralValuesEqualInOrder } from '../../../../../shared/collections/structural-value-equality'
 import {
   LOCAL_EXECUTION_HOST_ID,
