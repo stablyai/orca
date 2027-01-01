@@ -17,19 +17,22 @@ const SECRET_LINE = new RegExp(
 const CJK_SECRET_WORD = String.raw`(?:\u5bc6[\u7801\u78bc\u94a5\u9470]|\u91d1\u9470|\u53e3\u4ee4|\u4ee4\u724c|\u6b0a\u6756|\u30d1\u30b9(?:\u30ef\u30fc\u30c9|\u30d5\u30ec\u30fc\u30ba)|\u30c8\u30fc\u30af\u30f3|\ube44\ubc00\ubc88\ud638|\uc554\ud638(?:\s?\ubb38\uad6c)?|\ud1a0\ud070|api ?(?:\u30ad\u30fc|\ud0a4))`
 // Only closing marks may sit between: these words also open ordinary titles ("password error: ...").
 const LABEL_END = String.raw`[\s*"'\x60\\\p{Pe}\p{Pf}]*`
-// Chinese and Japanese "is". With no colon, only an ASCII value counts: "the password is required" stays.
+// A title can follow the colon ("password: required"), so the value must start in ASCII or be missing.
+const CJK_VALUE = String.raw`(?:[^\p{L}]*[a-z0-9]|[^\p{L}\p{N}]*$)`
+// Chinese and Japanese "is". With no colon, the value needs a digit, but not a length ("is 8 characters").
 const CJK_IS = String.raw`[\u662f\u4e3a\u70ba\u306f]\s*`
 const CJK_SECRET_LINE = new RegExp(
   [
-    String.raw`${CJK_SECRET_WORD}${LABEL_END}(?:(?:${CJK_IS})?[:=\uff1a\uff1d]|${CJK_IS}[!-~\p{Ps}\p{Pi}]*\w)`,
-    String.raw`\b(?:${SECRET_WORD})\b${LABEL_END}(?:${CJK_IS})?[\uff1a\uff1d]`
+    String.raw`${CJK_SECRET_WORD}${LABEL_END}(?:${CJK_IS})?[:=\uff1a\uff1d]${CJK_VALUE}`,
+    String.raw`${CJK_SECRET_WORD}${LABEL_END}(?!${CJK_IS}\d{1,3}(?![!-~]))${CJK_IS}[!-~\p{Ps}\p{Pi}]*\d`,
+    String.raw`\b(?:${SECRET_WORD})\b${LABEL_END}(?:${CJK_IS})?[\uff1a\uff1d]${CJK_VALUE}`
   ].join('|'),
   'iu'
 )
 // A short number after the ja or ko word for token is a usage count, not a credential. Read on the raw
 // line: wordsOf would split "1200-demo" and make it look like one.
 const CJK_TOKEN_COUNT = new RegExp(
-  String.raw`(?:\u30c8\u30fc\u30af\u30f3|\ud1a0\ud070)${LABEL_END}(?:${CJK_IS}(?:[:=\uff1a\uff1d]\s*)?|[:=\uff1a\uff1d]\s*)(?:\d{1,5}|\d{1,3}(?:,\d{3})+)(?=[,;\uff0c\u3002\uff1b\u3001\uff01\uff1f\u2026\uff08\uff09\u201d\u2019\u300d\u300f]?(?:[\s\u3040-\u9fff\uac00-\ud7a3]|$))`,
+  String.raw`(?:\u30c8\u30fc\u30af\u30f3|\ud1a0\ud070)${LABEL_END}(?:${CJK_IS}(?:[:=\uff1a\uff1d]\s*)?|[:=\uff1a\uff1d]\s*)(?:\d{1,5}|\d{1,3}(?:,\d{3})+)(?:\.\d+)?[kKmM]?(?=[,;\uff0c\u3002\uff1b\u3001\uff01\uff1f\u2026\uff08\uff09\u201d\u2019\u300d\u300f]?(?:[\s\u3040-\u9fff\uac00-\ud7a3]|$))`,
   'gu'
 )
 // Shapes keys have even where no word names them, shorter than the shared list's: a share is only held back.
@@ -66,9 +69,12 @@ function matchesAsWords(pattern: RegExp, line: string): boolean {
 }
 
 function namesSecret(line: string): boolean {
+  const withoutCounts = line.replace(CJK_TOKEN_COUNT, '')
   return (
     matchesAsWords(SECRET_LINE, line) ||
-    matchesAsWords(CJK_SECRET_LINE, line.replace(CJK_TOKEN_COUNT, ''))
+    // Split into words, "123Abc" would read as the length 123.
+    CJK_SECRET_LINE.test(withoutCounts) ||
+    matchesAsWords(CJK_SECRET_LINE, withoutCounts)
   )
 }
 
