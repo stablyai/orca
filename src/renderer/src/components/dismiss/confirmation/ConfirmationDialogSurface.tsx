@@ -21,6 +21,7 @@ import { cn } from '@/lib/class-names'
 export type ConfirmationDialogRequest = {
   id: number
   opener?: Element | null
+  fromFloatingWorkspace?: boolean
   options: ConfirmationDialogOptions
   resolve: (confirmed: boolean) => void
 }
@@ -185,7 +186,12 @@ export function ConfirmationDialogSurface({
           }
         }}
         // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
-        onCloseAutoFocus={() => returnFocusAfterCancel(restoreTarget(displayedRequest?.opener))}
+        onCloseAutoFocus={() =>
+          returnFocusAfterCancel(
+            restoreTarget(displayedRequest?.opener),
+            displayedRequest?.fromFloatingWorkspace
+          )
+        }
       >
         {options?.media ? (
           <div className="flex min-w-0 items-center gap-3">
