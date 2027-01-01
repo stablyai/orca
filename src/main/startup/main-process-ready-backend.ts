@@ -205,7 +205,7 @@ export async function initializeBackendOwnedMainProcessReady(
   let liveSnapshotReceived = false
   const snapshot = Promise.withResolvers<void>()
   const backendCheckpoints = createBackendShutdownCheckpointService(backend, undefined, {
-    canSkipEmptyCheckpoint: () => isBackendNeverReady(backend)
+    canSkipNeverReadyCheckpoint: () => isBackendNeverReady(backend)
   })
   const nativeUiWrites = createBackendNativeUiWrites({ nativeSettings, backend })
   const windowHostBridge = createBackendWindowHostBridge({
