@@ -159,8 +159,15 @@ export async function applyBotOpenRequest(
     return runBotItemLinkOpen(
       [openKind, request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
-        const opened = await openRequestedBotTarget(request, signal, openPage, moved)
-        if (!opened && botWishIdOf(target.uid) && !signal.aborted && !moved()) {
+        let notified = false
+        const opened = await openRequestedBotTarget(
+          request,
+          signal,
+          (bot) => openPage(bot, () => void (notified = true)),
+          moved
+        )
+        const quiet = opened || notified || signal.aborted || moved()
+        if (!quiet && botWishIdOf(target.uid)) {
           showOpenRequestFailedToast()
         }
       },

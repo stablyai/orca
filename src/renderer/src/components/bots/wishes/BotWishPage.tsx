@@ -23,9 +23,6 @@ import { isBotWishGone, useBotWishPage } from './use-bot-wishes'
 
 const TEXT = 'text-[13px] leading-[19px]'
 
-// What was typed to the bot, by request, until its host has it, as on the phone.
-const unsentWords = new Map<string, string>()
-
 export function BotWishPage({
   bot,
   id,
@@ -40,11 +37,8 @@ export function BotWishPage({
   const offline = useBotItemOffline()
   const { page, error, refresh } = useBotWishPage(bot, id)
   const [sending, setSending] = useState(false)
-  const [typed, setTyped] = useState(() => unsentWords.get(id) ?? '')
-  const type = (words: string): void => {
-    unsentWords.set(id, words)
-    setTyped(words)
-  }
+  // Here, so that it stays when the request changes and its rows are drawn anew.
+  const [typed, setTyped] = useState('')
   const card = useMemo(() => page && botWishCard(page, bot.name, t), [page, bot.name, t])
   useEffect(() => {
     if (page) {
@@ -73,7 +67,6 @@ export function BotWishPage({
     }
     setSending(true)
     const params = { botId: bot.id, id, mark }
-    const sent = unsentWords.get(id)
     try {
       if (answer === 'yes' || answer === 'no') {
         await callBotRpc(bot, 'bots.wishes.decide', { ...params, yes: answer === 'yes' })
@@ -82,10 +75,7 @@ export function BotWishPage({
         await callBotRpc(bot, 'bots.wishes.say', { ...params, words })
       }
       // What was typed on while it was sent stays.
-      if (unsentWords.get(id) === sent) {
-        unsentWords.delete(id)
-        setTyped('')
-      }
+      setTyped((now) => (now === typed ? '' : now))
     } catch (failure) {
       toast.error(botErrorMessage(failure))
     }
@@ -168,7 +158,7 @@ export function BotWishPage({
                 }}
                 onOther={say}
                 other={typed}
-                onOtherChange={type}
+                onOtherChange={setTyped}
               />
             </div>
           ) : null}
