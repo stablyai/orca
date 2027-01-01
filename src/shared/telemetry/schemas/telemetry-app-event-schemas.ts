@@ -168,6 +168,7 @@ export const appUpdateOutcomeSchema = lazyZodSchema(() =>
         'metered_network',
         'externally_managed',
         'signature_check_blocked',
+        'signature_unverified',
         'blocked_by_process',
         'restart_required',
         'running_instances',

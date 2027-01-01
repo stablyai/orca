@@ -296,7 +296,7 @@ export class UpdateDownloads {
 
   private settleAttemptFailure(
     attempt: ActiveDownload,
-    reason: 'download_stalled' | 'download_error' | 'signature_check_blocked',
+    reason: 'download_stalled' | ReturnType<typeof classifyDownloadError>['reason'],
     message?: string,
     sourceError?: unknown
   ): void {

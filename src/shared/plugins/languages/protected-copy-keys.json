@@ -100,6 +100,7 @@
     "auto.components.UpdateCard.restarting",
     "auto.components.UpdateCard.updateCheckFailed",
     "auto.components.UpdateCard.updateIncomplete",
+    "auto.components.UpdateCard.windowsSignatureUnverified",
     "auto.components.agent-workspace-trust-decision.keyword-hooks",
     "auto.components.agent-workspace-trust-decision.keyword-trust",
     "auto.components.agent-workspace-trust-decision.let-agents-ask",

@@ -1,6 +1,9 @@
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
-import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
+import {
+  isWindowsSignatureCheckUnavailableFailure,
+  isWindowsSignatureUnverifiedFailure
+} from '#shared/updater/updater-windows-signature-check'
 import {
   createDownloadCancellationToken,
   recordUpdaterOutcome,
@@ -53,12 +56,14 @@ export function recordDownloadOutcome(
 
 export function classifyDownloadError(err: unknown): {
   message: string
-  reason: 'signature_check_blocked' | 'download_error'
+  reason: 'signature_check_blocked' | 'signature_unverified' | 'download_error'
 } {
   const message = errorMessage(err)
   const reason = isWindowsSignatureCheckUnavailableFailure(message)
     ? 'signature_check_blocked'
-    : 'download_error'
+    : isWindowsSignatureUnverifiedFailure(message)
+      ? 'signature_unverified'
+      : 'download_error'
   return { message, reason }
 }
 
