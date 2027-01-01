@@ -27,9 +27,11 @@ import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import {
+  remoteWorkerRole,
   recordRemoteStart,
   releaseRemotePlacement,
-  reserveRemotePlacement
+  reserveRemotePlacement,
+  type RemoteWorkerRole
 } from '../../db/remote-owned/remote-placements'
 import {
   markRemotePlacementNeverSent,
@@ -166,7 +168,6 @@ export async function startRemoteOwnedWorker(
     link,
     taskId,
     requestKey: forward.key,
-    taskKind: params.kind,
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
@@ -183,8 +184,7 @@ export async function startRemoteOwnedWorker(
           createdByRunGeneration: run.consumer_generation
         }
   })
-  const requestedKind =
-    params.kind ?? (task.kind === 'worker' || task.kind === 'reviewer' ? task.kind : undefined)
+  const requestedKind = remoteWorkerRole(params.kind ?? existingTask?.kind ?? task.kind)
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
@@ -238,16 +238,17 @@ export async function startRemoteOwnedWorker(
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    const neverSent = settleUnansweredStart(
+    const neverSent = settleUnansweredStart({
       runtime,
-      link.conversation_id,
+      conversationId: link.conversation_id,
       taskId,
-      forward.key,
+      key: forward.key,
       error,
-      !existingTask,
+      requestedKind,
+      createdByStart: !existingTask,
       nothingSent,
       sendAttempt
-    )
+    })
     throw nameRefusingComputer(
       inServerTerms(error, { server: server.name, forward, neverSent }),
       server.name
@@ -259,6 +260,7 @@ export async function startRemoteOwnedWorker(
   if (started.success) {
     // The server's receipt names the agent in its launch, as a local start's does.
     const agent = started.data.agent ?? workerLaunchAgent(started.data.launch)
+    const acceptedKind = remoteWorkerRole(started.data.kind) ?? requestedKind
     const recorded = recordRemoteStart(db, {
       conversationId: link.conversation_id,
       taskId,
@@ -268,7 +270,7 @@ export async function startRemoteOwnedWorker(
       answeredTaskId: started.data.taskId,
       agent,
       worktreeId: answeredWorktreeId(receipt),
-      ...(requestedKind ? { kind: requestedKind } : {}),
+      ...(acceptedKind ? { kind: acceptedKind } : {}),
       ...failedStartOutcome(receipt)
     })
     if (!recorded) {
@@ -310,24 +312,43 @@ export async function startRemoteOwnedWorker(
 
 /** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it.
  *  Returns whether it is now recorded as never sent. */
-function settleUnansweredStart(
-  runtime: OrcaRuntimeService,
-  conversationId: string,
-  taskId: string,
-  key: string,
-  error: unknown,
-  createdByStart: boolean,
-  nothingSent: boolean,
+function settleUnansweredStart(input: {
+  runtime: OrcaRuntimeService
+  conversationId: string
+  taskId: string
+  key: string
+  error: unknown
+  requestedKind: RemoteWorkerRole | undefined
+  createdByStart: boolean
+  nothingSent: boolean
   sendAttempt: number
-): boolean {
+}): boolean {
+  const {
+    runtime,
+    conversationId,
+    taskId,
+    key,
+    error,
+    requestedKind,
+    createdByStart,
+    nothingSent,
+    sendAttempt
+  } = input
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const data = errorData(error)
   const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
+  const kind = remoteWorkerRole(data?.kind) ?? requestedKind
   const outcomeUnknown =
     (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
     (serverNeverAnswered(error) && data?.effectsApplied !== false)
   if (named) {
-    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
+    recordRemoteStart(db, {
+      conversationId,
+      taskId,
+      dispatchId: named,
+      requestKey: key,
+      ...(kind ? { kind } : {})
+    })
   } else if (!outcomeUnknown) {
     releaseRemotePlacement(db, taskId, key, { createdByStart })
   } else if (nothingSent && failedBeforeSending(error)) {

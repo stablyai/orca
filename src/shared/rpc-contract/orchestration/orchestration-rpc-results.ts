@@ -119,6 +119,7 @@ export type OrchestrationRpcResults = {
   }
   'orchestration.dispatchShow': {
     dispatch: (DispatchSummary & { assignee_handle?: string | null }) | null
+    taskKind?: 'worker' | 'reviewer' | 'chat' | null
     preamble?: string
   }
   'orchestration.federationAck': { dispatchId: string; acknowledgedThrough: number }

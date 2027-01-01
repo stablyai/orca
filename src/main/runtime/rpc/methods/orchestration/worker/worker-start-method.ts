@@ -40,6 +40,7 @@ import { snapshotCoordinatorChatPermission } from './start/worker-chat-permissio
 import { prepareCodeWorkTip } from './start/worker-code-work-tip'
 import { handoffOfWorkerStart } from './start/worker-handoff-link'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
   Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
@@ -162,14 +163,23 @@ export async function startWorker(
     handoffMessageId,
     followUp
   })
-  await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
+  const acceptedReceipt = withAcceptedWorkerKind(receipt, db)
+  await stopHelperAfterStart(runtime, acceptedReceipt, orchestrationMutation)
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
-  void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
-  const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))
+  void noteTerminalFallbackOnItem(runtime, note, acceptedReceipt).catch(warnItemNote)
+  const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(acceptedReceipt))
   const started = withTerminalUsage(runtime.parts.records, withLink(withRun(next)))
   return checked && started && typeof started === 'object'
     ? { ...started, linkedItem: checked.linkedItem }
     : started
+}
+
+function withAcceptedWorkerKind(
+  receipt: WorkerStartReceipt,
+  db: OrchestrationDb
+): WorkerStartReceipt {
+  const kind = db.tasks.getTask(receipt.taskId)?.kind
+  return kind === 'worker' || kind === 'reviewer' ? { ...receipt, kind } : receipt
 }
 
 /** What every start checks and binds before it is placed, here or on a paired server. */

@@ -249,6 +249,7 @@ export class OrchestrationMutationExecutor {
             ? {
                 requestId,
                 dispatchId: recovery.dispatchId,
+                ...(recovery.kind ? { kind: recovery.kind } : {}),
                 recoveryCommand: `orca orchestration worker-show --dispatch ${recovery.dispatchId} --json`
               }
             : { requestId }

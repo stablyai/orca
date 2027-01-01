@@ -16,6 +16,8 @@ export type RemoteDispatchIdentity = {
   taskId: string
   agent?: string | null
   worktreeId?: string | null
+  /** The accepted agent role recorded on the Task; absent when the server or answer has none. */
+  kind?: 'worker' | 'reviewer' | null
   earlierDispatchId?: string | null
   /** Set only for a follow-up: it serves the room request of the Dispatch it continues. */
   followUpOf?: string | null

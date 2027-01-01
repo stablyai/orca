@@ -216,6 +216,8 @@ export class WorkerStartStore extends OrchestrationStore {
         }
         const accepting = params.mutationReceipt ?? params.acceptedBy
         if (accepting) {
+          const acceptedKind =
+            task.kind === 'worker' || task.kind === 'reviewer' ? task.kind : undefined
           this.db
             .prepare(
               `UPDATE mutation_receipts
@@ -223,7 +225,13 @@ export class WorkerStartStore extends OrchestrationStore {
            WHERE caller_fingerprint = ? AND request_id = ? AND state = 'pending'`
             )
             .run(
-              JSON.stringify({ accepted: { taskId: task.id, dispatchId: id } }),
+              JSON.stringify({
+                accepted: {
+                  taskId: task.id,
+                  dispatchId: id,
+                  ...(acceptedKind ? { kind: acceptedKind } : {})
+                }
+              }),
               accepting.callerFingerprint,
               accepting.requestId
             )

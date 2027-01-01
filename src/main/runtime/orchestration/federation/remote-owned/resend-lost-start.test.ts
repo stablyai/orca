@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -50,7 +51,12 @@ beforeEach(() => {
   vi.spyOn(home.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
     async (_server, method, params, _timeoutMs, envelope) => {
       if (method === 'status.get') {
-        return { capabilities: [ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY] }
+        return {
+          capabilities: [
+            ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+            ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
+          ]
+        }
       }
       const reply = replies.shift() ?? unreachable()
       if (reply instanceof Error) {
@@ -173,11 +179,11 @@ it.each([
 type Started = { taskId: string; dispatchId: string }
 
 /** A worker that ended on the server, and the retry of it that a test then loses. */
-async function endedAttempt(): Promise<
-  Started & { retry: (requestId: string) => Promise<unknown> }
-> {
+async function endedAttempt(
+  kind?: 'reviewer'
+): Promise<Started & { retry: (requestId: string) => Promise<unknown> }> {
   replies = ['answered']
-  const { taskId, dispatchId } = Object(await start())
+  const { taskId, dispatchId } = Object(await start(kind ? { kind } : {}))
   server.db.workerStops.beginWorkerStop(dispatchId, 'epoch')
   server.db.workerStops.settleWorkerStop(dispatchId)
   settleRemoteAttemptHere(home.db, dispatchId, 'stopped')
@@ -266,7 +272,8 @@ it.each([
   ['still holds', false],
   ['has pruned', true]
 ])('adopts a lost retry whose receipt the server %s', async (_receipt, pruned) => {
-  const { taskId, dispatchId, retry } = await endedAttempt()
+  const { taskId, dispatchId, retry } = await endedAttempt('reviewer')
+  home.db.tasks.setTaskKind(taskId, null)
   vi.mocked(server.runtime.parts.launches.createTerminal).mockClear()
   await loseRetry(retry('request_lost'), ['lost'])
   if (pruned) {
@@ -285,6 +292,7 @@ it.each([
     state: 'accepted',
     dispatch_id: running
   })
+  expect(home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
   await expect(retry('request_again')).rejects.toThrow('latest attempt')
 })
 

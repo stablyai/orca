@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { isTerminalPromptMutation } from '#shared/orchestration/orchestration-rpc-contract'
+import { isRecord } from '#shared/validation/record'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../../orchestration/addressing/orchestration-caller-identity'
@@ -224,16 +225,30 @@ export function attachMutationReceipt(
 export function getPendingWorkerStartRecovery(
   method: string,
   receipt: string | null
-): { dispatchId: string } | undefined {
+): { dispatchId: string; kind?: 'worker' | 'reviewer' } | undefined {
   // A send to a finished worker accepts a follow-up worker-start the same way.
   if ((method !== 'orchestration.workerStart' && method !== 'orchestration.send') || !receipt) {
     return undefined
   }
   try {
-    const parsed = JSON.parse(receipt) as { accepted?: { dispatchId?: unknown } }
-    return typeof parsed.accepted?.dispatchId === 'string'
-      ? { dispatchId: parsed.accepted.dispatchId }
-      : undefined
+    const parsed: unknown = JSON.parse(receipt)
+    if (!isRecord(parsed)) {
+      return undefined
+    }
+    const accepted = parsed.accepted
+    if (!isRecord(accepted)) {
+      return undefined
+    }
+    const dispatchId = accepted.dispatchId
+    if (typeof dispatchId !== 'string') {
+      return undefined
+    }
+    const kind =
+      accepted.kind === 'worker' || accepted.kind === 'reviewer' ? accepted.kind : undefined
+    return {
+      dispatchId,
+      ...(kind ? { kind } : {})
+    }
   } catch {
     return undefined
   }
