@@ -26,3 +26,10 @@ export function withoutPastedUrlWrapping(typed: string): string {
     !SECOND_WRAPPED_URL.test(inner)
   return wrapped ? inner : typed
 }
+
+/** Joins an address that was broken over lines where it was copied: the breaks go, with the indent around
+ *  them. Text with other spaces is words, so there each break becomes one space, as in Chrome. */
+export function withoutLineBreaks(pasted: string): string {
+  const lines = pasted.trim().split(/\s*[\r\n]\s*/)
+  return lines.join(lines.some((line) => /\s/.test(line)) ? ' ' : '')
+}
