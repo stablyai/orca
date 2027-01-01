@@ -3,7 +3,7 @@ import {
   type RuntimeRestartMarker
 } from '#shared/remote-runtime/bootstrap/runtime-restart-marker'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
-import { RuntimeClientError } from './types'
+import { RuntimeClientError, RuntimeNotRunningError } from './types'
 
 // Agents read this; it must not send them to `orca open` or make them abandon the CLI.
 export function runtimeRestartingError(
@@ -61,8 +61,8 @@ export function runtimeRestartedSincePreflightError(): RuntimeClientError {
 }
 
 /** No nextSteps, so the CLI adds its plain "Orca isn't running right now" guidance. */
-export function runtimeNotRunningError(): RuntimeClientError {
-  return new RuntimeClientError(
+export function runtimeNotRunningError(): RuntimeNotRunningError {
+  return new RuntimeNotRunningError(
     'runtime_unavailable',
     'Orca is not running: the process that last served this profile has exited.',
     { requestSent: false }

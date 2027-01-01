@@ -44,7 +44,6 @@ import { refuseConflictingSessionCallerFlags } from './orchestration/identity/se
 import { dropBorrowedPaneIdentity } from './runtime/claude-background-caller'
 import {
   adoptSessionToolCaller,
-  hasOnlyInheritedToolToken,
   isInertAntigravityMcpConnect,
   tradeSessionToolToken
 } from './runtime/session-tool-caller'
@@ -159,17 +158,15 @@ export async function runCliMain(
     }
     configureExecutable?.(parsed.commandPath)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
+    // A local client only: the token names a session on this host.
     const command = parsed.commandPath.join(' ')
-    const offlineRecovery =
-      (command === 'profile state exports' || command === 'profile state rollback') &&
-      hasOnlyInheritedToolToken(process.env) &&
-      (await isLocalRuntimeStopped())
-    if (!offlineRecovery) {
-      // A local client only: the token names a session on this host.
-      await adoptSessionToolCaller(process.env, async (token) =>
-        tradeSessionToolToken(await loadLocalRuntimeClient(), token)
-      )
-    }
+    await adoptSessionToolCaller(
+      process.env,
+      async (token) => tradeSessionToolToken(await loadLocalRuntimeClient(), token),
+      command === 'profile state exports' || command === 'profile state rollback'
+        ? isLocalRuntimeStopped
+        : undefined
+    )
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {
       const fence = await import('./runtime/connection/runtime-source-fence.js')

@@ -15,7 +15,7 @@ import {
 import type { RuntimeClient } from './client'
 import { resolveHermesActiveProfileHome } from '#shared/hermes/hermes-active-profile-home'
 import { errorMessage } from '#shared/errors/error-message'
-import { RuntimeClientError } from './connection/types'
+import { RuntimeClientError, RuntimeNotRunningError } from './connection/types'
 import { isRecord } from '#shared/validation/record'
 
 const SESSION_ID_RE = new RegExp(`^${SHARED_TOOL_PROCESS_SESSION_ID_PATTERN}$`)
@@ -202,25 +202,13 @@ export function isInertAntigravityMcpConnect(
   )
 }
 
-// A standalone terminal can outlive the chat that supplied its token. Shared tools always need the host.
-export function hasOnlyInheritedToolToken(env: NodeJS.ProcessEnv): boolean {
-  return Boolean(
-    env[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]?.trim() &&
-    !env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV] &&
-    !hasStructuredSessionMarker(env) &&
-    !CALLER_IDENTITY_ENV.some((key) => env[key]) &&
-    !SHARED_TOOL_PROCESS_SESSION_FILES.some(({ sessionIdEnvs }) =>
-      sessionIdEnvs.some((key) => env[key])
-    )
-  )
-}
-
 /** A chat whose tools run in a process other chats share carries a token in place of its identity:
- *  trade it with this host once, before anything reads the identity. Without an answer the command
- *  runs nothing: as no one it would pass as the owner, past a bot's own limits. */
+ *  trade it with this host once, before anything reads the identity. Only offline profile recovery can
+ *  proceed without an answer: other commands could pass as the owner, past a bot's own limits. */
 export async function adoptSessionToolCaller(
   env: NodeJS.ProcessEnv,
-  trade: (token: string) => Promise<unknown>
+  trade: (token: string) => Promise<unknown>,
+  canRecoverProfileOffline?: () => Promise<boolean>
 ): Promise<void> {
   let token = env[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]?.trim()
   let matched: Record<string, unknown> | undefined
@@ -255,12 +243,18 @@ export async function adoptSessionToolCaller(
   for (const key of CALLER_IDENTITY_ENV) {
     delete env[key]
   }
-  const answer = await trade(token).catch((error: unknown) => {
+  let answer: unknown
+  try {
+    answer = await trade(token)
+  } catch (error) {
+    if (error instanceof RuntimeNotRunningError && (await canRecoverProfileOffline?.())) {
+      return
+    }
     throw new RuntimeClientError(
       'session_tool_caller_unavailable',
       `Orca could not confirm which chat ran this command, so it ran nothing: ${errorMessage(error)}`
     )
-  })
+  }
   const caller = isRecord(answer) && isRecord(answer.env) ? answer.env : null
   if (!caller) {
     throw new RuntimeClientError(

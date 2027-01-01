@@ -1,7 +1,9 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sharedToolProcessSessionEnv } from '../../main/runtime/agent-session/environment/shared-tool-process-session-env'
+import { runCliMain } from '../cli-main'
 import { adoptSessionToolCaller } from './session-tool-caller'
 
 // A shared tool process keeps the identity of whichever chat started it.
@@ -231,22 +233,29 @@ describe('adoptSessionToolCaller', () => {
   })
 })
 
-it('allows an inherited token only for offline profile recovery outside a shared chat', async () => {
-  const { runCliMain } = await import('../cli-main.js')
-  const root = await mkdtemp(join(tmpdir(), 'orca-offline-caller-'))
+describe('profile recovery from a shared tool process', () => {
   const env = process.env
   const exitCode = process.exitCode
-  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
-  async function run(...args: string[]) {
-    output.mockClear()
-    await runCliMain([...args, '--json'], root)
-    return JSON.parse(String(output.mock.calls.at(-1)?.[0])) as unknown
-  }
-  try {
+  let root: string
+  let tools: Record<string, string | null>
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'orca-offline-caller-'))
+    tools = sharedToolProcessSessionEnv(
+      {
+        ORCA_AGENT_SESSION_ID: 'chat',
+        ORCA_STRUCTURED_SESSION: '1',
+        ORCA_USER_DATA_PATH: root
+      },
+      'session-token'
+    ).tools
     process.env = {
       ORCA_BACKGROUND_LAUNCH: '1',
-      ORCA_USER_DATA_PATH: root,
-      ORCA_AGENT_SESSION_TOOL_TOKEN: 'expired'
+      HERMES_HOME: root,
+      HERMES_SESSION_ID: 'chat',
+      ...Object.fromEntries(
+        Object.entries(tools).filter((entry): entry is [string, string] => entry[1] !== null)
+      )
     }
     await mkdir(join(root, 'profiles', 'demo'), { recursive: true })
     await writeFile(
@@ -256,8 +265,21 @@ it('allows an inherited token only for offline profile recovery outside a shared
         profiles: [{ id: 'demo' }]
       })
     )
-    const refused = { ok: false, error: { code: 'session_tool_caller_unavailable' } }
-    expect(await run('status')).toMatchObject(refused)
+  })
+
+  afterEach(async () => {
+    process.env = env
+    process.exitCode = exitCode
+    await rm(root, { recursive: true, force: true })
+  })
+
+  async function run(...args: string[]) {
+    using output = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await runCliMain([...args, '--json'], root)
+    return JSON.parse(String(output.mock.calls.at(-1)?.[0])) as unknown
+  }
+
+  it('lists and restores a profile after the chat runtime has stopped', async () => {
     expect(await run('profile', 'state', 'exports')).toMatchObject({
       ok: true,
       result: { profileId: 'demo' }
@@ -267,12 +289,22 @@ it('allows an inherited token only for offline profile recovery outside a shared
       ok: true,
       result: { profileId: 'demo', storage: 'json' }
     })
-    process.env.HERMES_SESSION_ID = 'shared'
-    expect(await run('profile', 'state', 'exports')).toMatchObject(refused)
-  } finally {
-    output.mockRestore()
-    process.env = env
-    process.exitCode = exitCode
-    await rm(root, { recursive: true, force: true })
-  }
+  })
+
+  it('still refuses ordinary commands without a confirmed caller', async () => {
+    expect(await run('status')).toMatchObject({
+      ok: false,
+      error: { code: 'session_tool_caller_unavailable' }
+    })
+  })
+
+  it('recovers the published profile even when the shared process inherited a different one', async () => {
+    await mkdir(join(root, 'orca-sessions'))
+    await writeFile(join(root, 'orca-sessions', 'chat.json'), JSON.stringify(tools))
+    process.env.ORCA_USER_DATA_PATH = join(root, 'other')
+    expect(await run('profile', 'state', 'exports')).toMatchObject({
+      ok: true,
+      result: { dataFile: join(root, 'profiles', 'demo', 'orca-data.json') }
+    })
+  })
 })
