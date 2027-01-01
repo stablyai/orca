@@ -175,13 +175,14 @@ export const BOT_METHODS = [
     params: BotSkillProjectsScan,
     handler: async (params, context) => {
       const { runtime } = context
-      const bot = params.botId
-        ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
-        : undefined
-      const teammate = botShareScopeOf(context) !== null
-      // A teammate hears only of the projects they are offered, and those the bot has.
-      const offered = teammate
-        ? teammateSkillRepoIds(teammateProjectChoices(runtime, bot ?? {}), bot)
+      const botOf = (id: string | undefined) =>
+        runtime.parts.bots.records.list().find((entry) => entry.id === id)
+      const bot = botOf(params.botId)
+      const share = botShareScopeOf(context)
+      // A teammate hears only of the projects they are offered, and those the shared bot has.
+      const shared = botOf(share?.botId)
+      const offered = share
+        ? teammateSkillRepoIds(teammateProjectChoices(runtime, shared ?? {}), shared)
         : null
       const repos = runtime.parts.catalog.listRepos()
       const [projects, own] = await Promise.all([
@@ -194,7 +195,7 @@ export const BOT_METHODS = [
       const scan: RpcResultByMethod['bots.skillProjects.scan'] = own
         ? { projects, own }
         : { projects }
-      return teammate ? skillScanWithoutPaths(scan) : scan
+      return share ? skillScanWithoutPaths(scan) : scan
     }
   }),
   defineMethod({

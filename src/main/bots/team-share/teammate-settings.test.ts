@@ -143,9 +143,10 @@ describe("a shared bot's settings", () => {
     const { records } = r.runtime.parts.bots
     await mkdir(botHomeFolder(records.list().find(({ id }) => id === botId)!), { recursive: true })
     const update = (updates: object) => mate.call('bots.update', { botId, updates })
+    // As the Skills page asks: without the bot.
     const scan = async () =>
       JSON.stringify(
-        await mate.call('bots.skillProjects.scan', { botId, repoIds: ['repo-1', 'repo-ssh'] })
+        await mate.call('bots.skillProjects.scan', { repoIds: ['repo-1', 'repo-ssh'] })
       )
     expect(JSON.stringify(await mate.call('bots.projectChoices', { botId }))).not.toMatch(/ssh/i)
     for (const updates of [
