@@ -116,8 +116,8 @@ export async function deliverPeerMailToBot(
         routing: { run: undefined },
         messageId: params.messageId,
         senderSnapshot,
-        carriedAskers: readPeerMailAskers(params.askers ?? []),
-        carriedIsFor: readPeerMailAskers(params.isFor ?? []),
+        carriedAskers: readPeerMailAskers(params.askers ?? [], !teammate),
+        carriedIsFor: readPeerMailAskers(params.isFor ?? [], !teammate),
         ...(teammate ? { teammate: { accountId: teammate.accountId } } : {}),
         // Who it is from, either side of the pairing: a server this computer pulls from by this
         // computer's catalog name for it, a client by its Orca's name for itself. It grants nothing here.

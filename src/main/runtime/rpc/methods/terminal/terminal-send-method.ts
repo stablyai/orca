@@ -26,7 +26,7 @@ import {
   ensureUnsupportedTerminalPromptReceipt,
   observeReplayedTerminalPrompt
 } from './terminal-prompt-receipt'
-import { answeredPromptAssertion } from './terminal-send-answered-prompt'
+import { answeredPromptAssertion, forgetTerminalAnswer } from './terminal-send-answered-prompt'
 import { observeQuestionAnswerSend } from './terminal-send-question-answered'
 import {
   TERMINAL_INPUT_SESSION_METHOD,
@@ -187,8 +187,8 @@ export const TERMINAL_SEND_METHODS = [
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
                 await assertChatAgentPresent?.()
+                await assertPromptCurrent?.(ptyId)
                 assertSequenceBinding?.(ptyId)
-                assertPromptCurrent?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
                 }
@@ -289,6 +289,9 @@ export const TERMINAL_SEND_METHODS = [
         }
         if (result.accepted !== true) {
           mobileFloorClaim.current?.rollback()
+        }
+        if (leaf?.ptyId && result.writeSettlement?.outcome === 'refused') {
+          forgetTerminalAnswer(leaf.ptyId, params)
         }
         if (
           result.accepted === true &&

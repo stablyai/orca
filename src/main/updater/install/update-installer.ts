@@ -170,6 +170,9 @@ export class UpdateInstaller {
           this.recordOutcome('failed', 'prepare_failed')
           return
         }
+        if (trigger === 'after-staging') {
+          await preparation.renewRenderer()
+        }
         if (!canProceed()) {
           return
         }

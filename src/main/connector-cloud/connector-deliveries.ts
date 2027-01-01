@@ -62,6 +62,7 @@ export type DispatchMachine = Pick<
   | 'webhookNotice'
   | 'turnAutomations'
   | 'prEvent'
+  | 'fileWanted'
   | 'threadMute'
   | 'shareResolved'
   | 'shareAccept'
@@ -119,6 +120,8 @@ export function dispatchDelivery(
       )
     case 'webhook_notice':
       return doneOnly(deliveryId, machine.webhookNotice, delivery, 'webhook_not_found')
+    case 'file_wanted':
+      return doneOnly(deliveryId, machine.fileWanted, delivery, 'file_gone')
     case 'share_resolved':
       return doneOnly(deliveryId, shares.shareResolved, delivery, UNKNOWN_SHARE_REFUSAL)
     case 'share_accept':

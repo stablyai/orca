@@ -168,6 +168,7 @@ export type MobileNativeChatController = {
   nativeChatUnresolvedFailureRows: ReadonlySet<string>
   /** Whether a terminal chat's agent still runs in its pane; absent where nothing reads it. */
   nativeChatAgentPresence?: MobileNativeChatAgentPresence
+  nativeChatStartFailureId: string | null
   /** Suggested next message for an empty, idle composer; null when unavailable. */
   nativeChatPromptSuggestion: string | null
   nativeChatPickedTargetSelection?: StructuredAgentSessionTargetSelection
