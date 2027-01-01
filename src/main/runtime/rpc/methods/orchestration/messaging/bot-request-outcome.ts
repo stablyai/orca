@@ -135,7 +135,7 @@ export async function settleBotRequestFailure(
   const refusedSend = failure.kind === 'refused-send'
   await chat.settle(failure.id, { why, reason, refusedSend })
   if (!refusedSend) {
-    await chat.settleHeldSiblings(failure.id, { why, reason })
+    await recheckBotHandoffs(runtime, db, failure.sessionId)
   }
   await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
 }
@@ -211,24 +211,6 @@ class BotRequestChat {
   private async openedBy(reads: JournalSqlReads, turn: string) {
     const { opener } = await reads.turnAttribution(turn, Number.MAX_SAFE_INTEGER)
     return opener ? await reads.acceptedSendOfRow(opener.itemId) : null
-  }
-
-  // Antigravity turns that continue the same limited turn don't link to each other, so they end together here.
-  async settleHeldSiblings(turnId: string, verdict: Parameters<typeof this.settle>[1]) {
-    if (!this.host || !this.current) {
-      return
-    }
-    const held = this.db.botRequestOutcomes.listHeldBotHandoffs(this.sessionId)
-    if (held.length === 0) {
-      return
-    }
-    const reads = await this.host.journalReads(this.sessionId)
-    const root = (await this.openedBy(reads, turnId))?.continuesTurnItemId
-    for (const { turn } of root ? held : []) {
-      if (turn !== turnId && (await this.openedBy(reads, turn))?.continuesTurnItemId === root) {
-        await this.settle(turn, verdict)
-      }
-    }
   }
 
   // A newer prompt can clear the chat’s stop. Only an automatic send continues this turn.
