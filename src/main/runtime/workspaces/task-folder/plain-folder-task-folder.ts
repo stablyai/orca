@@ -129,28 +129,23 @@ export async function materializePlainFolderTaskFolder(args: {
       await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
 
       if (companion.kind === 'folder') {
+        let folderPath = checkoutPath
         try {
           const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
           await fs.symlink(companion.sourcePath, checkoutPath, symlinkType)
           rollbacks.push({ kind: 'symlink', targetPath: checkoutPath })
-          members.push({
-            memberId: companion.memberId,
-            displayName: companion.displayName,
-            kind: 'folder',
-            sourcePath: companion.sourcePath,
-            checkoutPath,
-            relativePath
-          })
         } catch {
-          members.push({
-            memberId: companion.memberId,
-            displayName: companion.displayName,
-            kind: 'folder',
-            sourcePath: companion.sourcePath,
-            checkoutPath: companion.sourcePath,
-            relativePath
-          })
+          // Without a link the task uses the folder where it is.
+          folderPath = companion.sourcePath
         }
+        members.push({
+          memberId: companion.memberId,
+          displayName: companion.displayName,
+          kind: 'folder',
+          sourcePath: companion.sourcePath,
+          checkoutPath: folderPath,
+          relativePath
+        })
         extraRoots.push(companion.sourcePath)
         continue
       }
