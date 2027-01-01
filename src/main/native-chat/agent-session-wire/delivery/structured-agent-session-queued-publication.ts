@@ -264,9 +264,14 @@ async function publishedQueueRows(
   if (memo && memo.key === key && memo.floor === floor && (!memo.leftOut || leavesOut())) {
     return memo
   }
+  const leaves = leavesOut()
   // Both reads capture queue facts synchronously with the memo key.
   const [rows, pauses] = await Promise.all([queue.list(), queue.pauses()])
-  const published = leavesOut() ? publications.get(journal)?.queuedMessages : undefined
+  if (leaves && !leavesOut()) {
+    // The check ended meanwhile, so these rows may still hold mail it handed over.
+    return publishedQueueRows(journal, checking)
+  }
+  const published = leaves ? publications.get(journal)?.queuedMessages : undefined
   const known = published && new Set(published.map((card) => card.messageId))
   const listed = known
     ? rows.filter(
