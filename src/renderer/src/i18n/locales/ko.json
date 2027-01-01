@@ -24756,6 +24756,7 @@
         "showServer": "{{server}} 앱 표시"
       },
       "duration": {
+        "hoursMinutes": "{{hours}}시간 {{minutes}}분",
         "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
         "minutesSeconds": "{{minutes}}분 {{seconds}}초",
         "seconds": "{{seconds}}초"

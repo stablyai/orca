@@ -24653,6 +24653,7 @@
         "unread": "等待读取"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} 小时 {{minutes}} 分",
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "seconds": "{{seconds}} 秒"

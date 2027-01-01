@@ -79,7 +79,8 @@ export function NativeChatThreadGoalBanner(props: {
     return null
   }
   const elapsed = formatAgentSessionThreadGoalElapsed(
-    agentSessionThreadGoalElapsedSeconds(goal, now, runningTurn)
+    agentSessionThreadGoalElapsedSeconds(goal, now, runningTurn),
+    t
   )
   const expandLabel = expanded
     ? t('components.native-chat.goal.collapse', 'Hide full goal')

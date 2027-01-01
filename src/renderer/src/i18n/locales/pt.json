@@ -27447,6 +27447,7 @@
         "messageTrust": "Não perguntar novamente para este app neste chat"
       },
       "duration": {
+        "hoursMinutes": "{{hours}}h {{minutes}}m",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "seconds": "{{seconds}}s"
