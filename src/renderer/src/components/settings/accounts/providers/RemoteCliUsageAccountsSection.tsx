@@ -23,6 +23,7 @@ import { UsageUpdatedAge } from '../../../status-bar/usage/provider-usage-panel'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
+import { AccountUsagePercentage } from '../AccountUsagePercentage'
 import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
 import {
   REMOTE_CLI_PROVIDER_META,
@@ -295,7 +296,7 @@ export function RemoteCliUsageAccountsSection({
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs">
               <Badge variant="secondary">
-                <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
+                <AccountUsagePercentage usedPercent={grokWindow.usedPercent} />
               </Badge>
               {grokWindow.resetDescription ? (
                 <span className="text-muted-foreground">
@@ -331,7 +332,7 @@ export function RemoteCliUsageAccountsSection({
             {cursorPools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={pool.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">{pool.name}</span>
               </div>
@@ -339,7 +340,7 @@ export function RemoteCliUsageAccountsSection({
             {cursorMonthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(cursorMonthly.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={cursorMonthly.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}

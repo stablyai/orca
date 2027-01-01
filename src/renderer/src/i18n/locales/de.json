@@ -5070,6 +5070,7 @@
           "registerForWindowsShell": "{{path}} registrieren, um Orca aus der Eingabeaufforderung oder PowerShell zu verwenden.",
           "devLauncherOnly": "Der Entwicklungsmodus verwendet einen generierten Launcher nur zur Validierung.",
           "differentLauncher": "{{path}} verweist auf einen anderen Launcher.",
+          "failedUpdateCopy": "Orca läuft aus einem temporären Ordner, der von einem fehlgeschlagenen Update zurückgeblieben ist. Installiere Orca neu, um die CLI in anderen Terminals zu verwenden.",
           "launcherMissing": "Der gebündelte CLI-Launcher fehlt in diesem Orca-Build.",
           "noWslDistro": "Es ist keine WSL-Distribution verfügbar.",
           "notOrcaLauncherScript": "{{path}} existiert, ist aber kein Orca-Launcher-Skript.",
@@ -32470,6 +32471,13 @@
         "status": "gh auf {{host}} abgemeldet",
         "line": "gh ist auf {{host}} abgemeldet. Führe dort <code>gh auth login</code> aus.",
         "copy": "{{text}} kopieren"
+      },
+      "worksAs": {
+        "account": "Arbeitet als @{{name}}, über gh auf {{host}}.",
+        "app": "Arbeitet als orca-bots. Führe <code>gh auth login</code> auf {{host}} aus, um als du selbst zu arbeiten.",
+        "appNoGh": "Arbeitet als orca-bots. Um Pull Requests zu öffnen, wird gh auf {{host}} benötigt.",
+        "copy": "{{text}} kopieren",
+        "thisComputer": "diesem Computer"
       }
     },
     "upcoming": {
@@ -34288,7 +34296,10 @@
       "reachTeams": "Als {{name}} in Microsoft Teams posten",
       "controlBriefOwnName": "Sie können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
       "controlBriefIfAddedOwnName": "Alle, die du hinzufügst, können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
-      "reachOwnName": "Als {{name}} in {{service}} arbeiten"
+      "reachOwnName": "Als {{name}} in {{service}} arbeiten",
+      "controlBriefAsApp": "Sie können {{name}} auf GitHub als orca-bots arbeiten lassen.",
+      "controlBriefIfAddedAsApp": "Alle, die du hinzufügst, können {{name}} auf GitHub als orca-bots arbeiten lassen.",
+      "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",
@@ -34323,6 +34334,7 @@
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "credentialsUnreadable": "Anmeldedaten konnten nicht gelesen werden",
       "credentialsUnreadableOwner": "Die gespeicherten Anmeldedaten auf {{host}} konnten nicht gelesen werden. Der Eigentümer muss die Verbindung auf diesem Computer erneut einrichten.",
+      "ownerConnects": "Nur der Eigentümer dieses Bots kann diese App verbinden.",
       "failedToStart": "Start fehlgeschlagen"
     },
     "webhooks": {
@@ -35112,6 +35124,7 @@
         "ownChats": "Du bekommst eigene Chats auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "ownWorkspace": "Du bekommst eigene Chats, Terminals und Browser-Tabs auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "everyoneSeesChats": "Alle mit Zugriff sehen alle Chats von {{name}}.",
+        "membersSeeOwnChats": "Wer {{name}} ändern kann, sieht alle Chats. Alle anderen sehen nur ihre eigenen.",
         "pausesThere": "Er pausiert, solange dieser Computer aus ist."
       },
       "shareBot": "Bot teilen…",
@@ -35710,6 +35723,10 @@
       },
       "teammate": "Teammitglied",
       "everyone": {
+        "offTitle": "Zugriff für alle bei {{team}} ausschalten?",
+        "offTitleUnnamed": "Zugriff für alle in deinem Team ausschalten?",
+        "offBody": "Sie verlieren den Zugriff auf {{agent}}. Ihre Arbeitsbereiche auf deinem Computer werden geschlossen, und für sie erstellte Automatisierungen werden pausiert. Ihre Chats bleiben erhalten. Personen, die du einzeln hinzugefügt hast, behalten ihren Zugriff.",
+        "offConfirm": "Ausschalten",
         "title": "Alle im Team",
         "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "paused": "Pausiert, weil Orca gerade nicht prüfen kann, wer zu {{team}} gehört.",
@@ -35853,7 +35870,8 @@
       "tab": "Personen",
       "search": "Personen suchen",
       "youOwner": "Du · Eigentümer",
-      "viewTabs": "Tabs anzeigen",
+      "lastChat": "Letzter Chat {{when}}",
+      "notOpened": "Hat {{name}} noch nicht geöffnet",
       "removeAccess": "Zugriff entfernen…",
       "noMatch": "Niemand passt zur Suche.",
       "newSinceLooked": "Neu seit deinem letzten Besuch",
@@ -35862,7 +35880,11 @@
       "viewing": "Ansicht des Arbeitsbereichs von {{name}}",
       "back": "Zurück",
       "backTip": "Zurück (Esc)",
-      "title": "Personen"
+      "title": "Personen",
+      "workspaceFailed": "Der Arbeitsbereich von {{name}} konnte nicht geladen werden. Geh zurück und öffne ihn erneut.",
+      "workspaceLoading": "Arbeitsbereich von {{name}} wird geladen…",
+      "workspaceNoHome": "{{name}} hat noch keinen Home-Chat. Er beginnt, wenn diese Person {{bot}} öffnet.",
+      "workspaceNoTabs": "{{name}} hat keine offenen Tabs."
     },
     "offline": "Offline",
     "telegram": {
