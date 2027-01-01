@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { activateCyclableTab } from '../../../lib/workspace/tabs/ipc-tab-switch'
 import { getShortcutPlatform } from '../../../lib/keyboard/shortcut-platform'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
@@ -127,12 +128,25 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     if (pending?.released) {
       openGenerationRef.current += 1
       pendingRef.current = null
-      commitFallback(pending)
+      if (!isModalBackdropShown()) {
+        commitFallback(pending)
+      }
     }
   }, [])
 
+  const cancel = useCallback((): void => {
+    openGenerationRef.current += 1
+    pendingRef.current = null
+    setSwitcherState(null)
+  }, [setSwitcherState])
+
   const openOrAdvance = useCallback(
     (direction: 1 | -1): void => {
+      // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
+      if (isModalBackdropShown()) {
+        cancel()
+        return
+      }
       const current = switcherRef.current
       settleReleasedLookup()
       if (pendingRef.current) {
@@ -140,10 +154,6 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         if (!current) {
           return
         }
-      }
-      // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
-      if (!current && isModalBackdropShown()) {
-        return
       }
       const store = useAppStore.getState()
       const targetWorktreeId =
@@ -221,6 +231,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
               }
               return
             }
+            if (isModalBackdropShown()) {
+              cancel()
+              return
+            }
             const pending =
               pendingRef.current?.generation === generation ? pendingRef.current : null
             if (pending) {
@@ -281,17 +295,26 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
             if (pendingRef.current?.generation === generation) {
               const pending = pendingRef.current
               pendingRef.current = null
-              if (openGenerationRef.current === generation) {
-                commitFallback(pending)
+              if (openGenerationRef.current !== generation) {
+                return
               }
+              if (isModalBackdropShown()) {
+                cancel()
+                return
+              }
+              commitFallback(pending)
             }
           })
       }
     },
-    [setSwitcherState, settleReleasedLookup]
+    [cancel, setSwitcherState, settleReleasedLookup]
   )
 
   const commit = useCallback((): void => {
+    if (isModalBackdropShown()) {
+      cancel()
+      return
+    }
     const current = switcherRef.current
     const pending = pendingRef.current
     if (pending && (pending.wrapped || !current)) {
@@ -309,17 +332,11 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       pendingRef.current = null
       setSwitcherState(null)
       const selected = current.items[current.selectedIndex]
-      if (selected) {
+      if (selected && (!current.targetRef || isLiveWorkspaceRef(current.targetRef))) {
         commitSwitcherItem(selected, current.targetWorktreeId, current.targetRef)
       }
     }
-  }, [setSwitcherState])
-
-  const cancel = useCallback((): void => {
-    openGenerationRef.current += 1
-    pendingRef.current = null
-    setSwitcherState(null)
-  }, [setSwitcherState])
+  }, [cancel, setSwitcherState])
 
   useEffect(() => {
     const unsubscribeKeyDown = window.api.ui.onCtrlTabKeyDown(({ shiftKey }) => {
@@ -378,11 +395,21 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         cancel()
       }
     }
+    const unsubscribeWorkspace = subscribeAppStoreKeys(
+      ['activeView', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+      () => {
+        const targetRef = switcherRef.current?.targetRef ?? pendingRef.current?.targetRef
+        if (targetRef && !isLiveWorkspaceRef(targetRef)) {
+          cancel()
+        }
+      }
+    )
     addAppKeyListener('keydown', onKeyDown)
     addAppKeyListener('keyup', onKeyUp)
     window.addEventListener('pointerdown', onPointerDown, { capture: true })
     window.addEventListener('blur', cancel)
     return () => {
+      unsubscribeWorkspace()
       removeAppKeyListener('keydown', onKeyDown)
       removeAppKeyListener('keyup', onKeyUp)
       window.removeEventListener('pointerdown', onPointerDown, { capture: true })

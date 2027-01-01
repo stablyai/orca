@@ -44,6 +44,8 @@ export type ClaudeKeptAgentRelay = {
   confirmedMode: string | null | undefined
   /** It runs the user's own Claude settings, as launched: only then does that choice keep it. */
   ownSettings: boolean
+  /** False only when its last init, kept by the daemon, advertised no per-message states. */
+  reportsMessageStates?: boolean
   /** Its launch declared per-task stops, so a turn interrupt spares its background tasks. */
   sparesTasks: boolean
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */

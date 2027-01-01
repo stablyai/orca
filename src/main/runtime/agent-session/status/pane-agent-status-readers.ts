@@ -138,7 +138,7 @@ export function createPaneAgentStatusReaders(
     getPaneAgent: (ptyId) => identities.paneTuiAgent(ptyId),
     getFirstPartyAgentStatus: (ptyId) =>
       (ptyId ? getPty(ptyId)?.lastExplicitAgentStatus : null) ?? null,
-    getHookTurn: (ptyId, agent) => tuiIdleHookTurns.read(ptyId, agent),
+    getHookTurn: (ptyId, agent, options) => tuiIdleHookTurns.read(ptyId, agent, options),
     readScreenLines: (ptyId) => screens.terminalScreens.readLines(ptyId),
     readRuledScreen: (ptyId) => screens.terminalScreens.readRuled(ptyId),
     readCaughtUpRuledScreen: (ptyId) => screens.terminalScreens.readCaughtUpRuled(ptyId),

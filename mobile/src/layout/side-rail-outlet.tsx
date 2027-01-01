@@ -20,17 +20,17 @@ export function SideRailOutlet(props: { store: SideRailStore; strip: SideRailStr
   const ground = useSyncExternalStore(store.subscribe, store.readGround)
   // A tap in the strip leaves the field its focus, and so its keyboard, as the page's own bars do.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  const keysClaimed = claims.some((claim) => claim.slot === 'keys')
+  const claimed = SIDE_RAIL_SLOTS.filter((slot) => claims.some((one) => one.slot === slot)).join()
   const layout = useMemo(
-    () => (strip ? sideRailLayout(strip, keysClaimed) : null),
-    [strip, keysClaimed]
+    () => (strip ? sideRailLayout(strip, claimed.split(',')) : null),
+    [strip, claimed]
   )
   const slots = layout?.slots ?? NO_SLOTS
-  useLayoutEffect(() => store.setSlots(slots), [store, slots])
   const button = useMemo(
     () => ({ size: layout?.buttonSize ?? 0, gap: layout?.buttonGap ?? 0 }),
     [layout]
   )
+  useLayoutEffect(() => store.setLayout(slots, button), [store, slots, button])
   if (!strip || !layout) {
     return null
   }
@@ -90,7 +90,12 @@ function Slot({
     <View
       ref={slot === 'tools' ? undefined : host}
       pointerEvents="box-none"
-      style={[slot === 'keys' ? styles.keys : [styles.slot, margins], empty && styles.empty]}
+      style={[
+        slot === 'keys' ? styles.keys : styles.slot,
+        // The key column the app draws for older pages fills the strip.
+        (slot !== 'keys' || drawn.length === 0) && margins,
+        empty && styles.empty
+      ]}
     >
       {slot !== 'tools' ? (
         drawn

@@ -10,10 +10,38 @@ import {
 import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
+  it('offers both the prose boundary and a literal final ideographic full stop in a file URI', () => {
+    expect(
+      allReadings('請開啟 file:///demo/report.md。').map(({ displayText, pathText }) => [
+        displayText,
+        pathText
+      ])
+    ).toEqual([
+      ['file:///demo/report.md', '/demo/report.md'],
+      ['file:///demo/report.md。', '/demo/report.md。']
+    ])
+  })
+
   it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
     const text = '    at run (/work/R&D/start.cjs:2:9)'.padEnd(80)
     expect(readingsAt(text, text.indexOf('&'))).toEqual([
       { pathText: '/work/R&D/start.cjs', line: 2, column: 9 }
+    ])
+    const callback = '    at /shop/Online Store/routes/[id]/price.cjs:3:27'.padEnd(80)
+    expect(readingsAt(callback, callback.indexOf('price.cjs'))).toContainEqual({
+      pathText: '/shop/Online Store/routes/[id]/price.cjs',
+      line: 3,
+      column: 27
+    })
+    const marked = '    at / work/Some[link](foo.cjs)/a.cjs:3:27'
+    expect(readingsAt(marked, marked.indexOf('['))).toContainEqual({
+      pathText: '/ work/Some[link](foo.cjs)/a.cjs',
+      line: 3,
+      column: 27
+    })
+    const windows = '    at async D:\\R&D\\price.cjs:3:27'
+    expect(readingsAt(windows, windows.indexOf('&'), true)).toEqual([
+      { pathText: 'D:\\R&D\\price.cjs', line: 3, column: 27 }
     ])
     const literal = '    at run (/work/R&D/a?b.cjs:2:9)'
     expect(readingsAt(literal, literal.indexOf('?'))).toEqual([
@@ -71,6 +99,18 @@ describe('terminal path helpers', () => {
       { pathText: 'app.py', line: 2, column: null }
     ])
     expect(extractTerminalFileLinks('see (notes.txt, line 2)')).toMatchObject([{ line: null }])
+  })
+
+  it('reads the line Robot Framework prints after a quoted path', () => {
+    const text =
+      "[ ERROR ] Error in file '/home/dev/tests/login.robot' on line 3: Non-existing setting 'Suit Setup'."
+    expect(extractTerminalFileLinks(text)).toMatchObject([
+      { pathText: '/home/dev/tests/login.robot', line: 3, column: null }
+    ])
+    expect(extractTerminalFileLinks("see 'config.json' on line 42 of server.ts")).toMatchObject([
+      { pathText: 'config.json', line: null },
+      { pathText: 'server.ts', line: null }
+    ])
   })
 
   it('opens a pip requirement error at the line before the path', () => {
@@ -138,6 +178,18 @@ describe('terminal path helpers', () => {
       line: null,
       column: null
     })
+  })
+
+  it('keeps a spaced file name before the line and optional column in grep output', () => {
+    const text = 'docs/Release Notes.txt:3:Quickstart now works offline.'
+    expect(readingsAt(text, text.indexOf('Notes'))).toContainEqual({
+      pathText: 'docs/Release Notes.txt',
+      line: 3,
+      column: null
+    })
+    expect(readingsAt('Release Notes.txt:3:7:First start', 0)).toEqual([
+      { pathText: 'Release Notes.txt', line: 3, column: 7 }
+    ])
   })
 
   it('offers a grep context line of a file in the current directory next to the whole word', () => {
@@ -452,8 +504,17 @@ describe('terminal path helpers', () => {
     '\\\\attacker.example\\share\\file.txt',
     '//attacker.example/share/file.txt',
     '\\\\?\\UNC\\attacker.example\\share\\file.txt',
+    '\\\\?\\UNC\\\\attacker.example\\share\\file.txt',
+    '\\\\?\\GLOBALROOT\\Device\\Mup\\attacker.example\\share\\file.txt',
+    '\\\\?\\GLOBALROOT\\Device\\LanmanRedirector\\;Z:0\\attacker.example\\share\\file.txt',
+    '\\\\.\\pipe\\foo',
     'file://attacker.example/share/file.txt',
-    'file:////attacker.example/share/file.txt'
+    'file:////attacker.example/share/file.txt',
+    'file:///%5C%5Cattacker.example%5Cshare%5Cfile.txt',
+    'file:////?/GLOBALROOT/Device/Mup/attacker.example/share/file.txt',
+    'file:////%3F/GLOBALROOT/Device/Mup/attacker.example/share/file.txt',
+    'file:///%5C%5C%3F%5CGLOBALROOT%5CDevice%5CMup%5Cattacker.example%5Cshare%5Cfile.txt',
+    'file:////./pipe/foo'
   ])('rejects external UNC OSC hyperlink %s when not matching allowedUncHost', (target) => {
     expect(
       classifyTerminalOscLinkTarget(target, {
@@ -513,6 +574,10 @@ describe('terminal path helpers', () => {
     [
       'Node frame',
       '    at read (\x1b]8;;file:///C:/work/a.mjs#L4C1\x07file:///C:/work/a.mjs#test:2:9\x1b]8;;\x07)'
+    ],
+    [
+      'grep match',
+      '\x1b]8;;file:///C:/work/alt.txt#L2C7\x07C:/work/docs/Release Notes.txt:3:8\x1b]8;;\x07:status'
     ],
     [
       'plain compiler location',

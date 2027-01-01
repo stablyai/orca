@@ -81,6 +81,7 @@ async function readChat(
     source: 'chat',
     entries: page.entries,
     limited: page.limited,
+    ...(page.retry ? { retry: page.retry } : {}),
     ...(page.state ? { state: page.state } : {}),
     ...(page.conversationToken ? { conversationToken: page.conversationToken } : {})
   }

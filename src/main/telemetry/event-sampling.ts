@@ -18,6 +18,7 @@ import {
   PULL_REQUEST_SIDEBAR_SAMPLE_RATE
 } from '#shared/telemetry/schemas/telemetry-pull-request-sidebar-event-schemas'
 import type { Store } from '../persistence/loading-store/store'
+import { isRoutineLegacyRetirementFiltered } from './routine-cleanup-filter'
 
 export const HEALTH_SAMPLE_RATE = 0.05
 const INSTALL_SAMPLE_BUCKETS = 10_000
@@ -337,6 +338,9 @@ export function telemetryEventSampleRate(
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
 ): 0.1 | 0.05 | 0.01 | 0.001 | 0 | 1 {
+  if (isRoutineLegacyRetirementFiltered(name, props)) {
+    return 0
+  }
   const deliveryRule = resolveEventDeliveryRule(name)
   if (deliveryRule?.mode === 'single') {
     return singleDeliverySampleRate(name, deliveryRule.maxPerDay, now, savedTelemetry)

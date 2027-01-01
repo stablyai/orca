@@ -98,48 +98,71 @@ export function sideRailStripAboveKeyboard(
 const SIDE_RAIL_BUTTON_SIZE = 48
 const EDGE_SHARE = 2 / 3
 /** The last button ends this far above the edge, over the home indicator's own space. */
-const RAIL_BOTTOM_GAP = 24
+export const RAIL_BOTTOM_GAP = 24
 /** On a closed iPhone Duo held sideways the rail is this short, so its buttons close up to keep them all. */
 const RAIL_ROOMY_HEIGHT = 440
 const DENSE_BUTTON_SIZE = 44
 /** The least height for a list's tools and Home's tabs; under a keyboard only the ends of the rail show. */
 const RAIL_FULL_HEIGHT = 380
 
+type Buttons = { buttonSize: number; buttonGap: number; groupGap: number }
+const ROOMY: Buttons = { buttonSize: SIDE_RAIL_BUTTON_SIZE, buttonGap: 4, groupGap: 12 }
+const DENSE: Buttons = { buttonSize: DENSE_BUTTON_SIZE, buttonGap: 0, groupGap: 8 }
+
+const fits = (height: number, { buttonSize, groupGap }: Buttons): number =>
+  Math.floor((height + groupGap) / (buttonSize + groupGap))
+
+/** A strip cut short by the keyboard. */
+const endsAtKeyboard = (strip: SideRailStrip): boolean => strip.bottom > 2 * RAIL_BOTTOM_GAP
+
+// Over the keyboard the rail ends at the keyboard, not in the home indicator's space.
+const railBottom = (strip: SideRailStrip): number =>
+  endsAtKeyboard(strip) ? strip.bottom + 8 : RAIL_BOTTOM_GAP
+
+const railHeight = (strip: SideRailStrip): number => strip.height + strip.bottom - railBottom(strip)
+
+/** How many single buttons the rail holds over the keyboard; null while the keyboard is down. */
+export function sideRailRoomOverKeyboard(strip: SideRailStrip | null): number | null {
+  return strip && endsAtKeyboard(strip) ? fits(railHeight(strip), DENSE) : null
+}
+
 /** Where the rail's buttons stand in the strip, and which of its slots have room. */
 export function sideRailLayout(
   strip: SideRailStrip,
-  keysClaimed = false
-): {
+  claimed: readonly string[] = []
+): Buttons & {
   margins: { marginLeft: number; marginRight: number }
   bottom: number
-  /** Buttons without gaps in their capsules, and closer groups. */
-  buttonSize: number
-  buttonGap: number
-  groupGap: number
   slots: readonly SideRailSlot[]
 } {
   const free = strip.width - SIDE_RAIL_BUTTON_SIZE
   const outside = Math.round(free * EDGE_SHARE)
   const inside = free - outside
-  // A strip cut short by the keyboard ends at the keyboard, not in the home indicator's space.
-  const bottom = strip.bottom > 2 * RAIL_BOTTOM_GAP ? strip.bottom + 8 : RAIL_BOTTOM_GAP
-  const height = strip.height + strip.bottom - bottom
+  const height = railHeight(strip)
+  const has = (slot: SideRailSlot) => claimed.includes(slot)
+  const short = height < RAIL_FULL_HEIGHT
+  // Over the keyboard the terminal's keys, or the message being typed, need the room more than the screen's own buttons.
+  const slots: readonly SideRailSlot[] = !short
+    ? SIDE_RAIL_SLOTS
+    : has('keys')
+      ? ['top', 'keys']
+      : has('send') || has('stop')
+        ? ['top', 'stop', 'add', 'send']
+        : fits(height, DENSE) < 3
+          ? ['top']
+          : ['top', 'actions', 'main']
+  const typing = short && !has('keys') && slots.includes('send')
+  const roomy = typing
+    ? fits(height, ROOMY) >= slots.filter((slot) => slot === 'top' || has(slot)).length
+    : short || height >= RAIL_ROOMY_HEIGHT
   return {
     margins:
       strip.side === 'right'
         ? { marginLeft: inside, marginRight: outside }
         : { marginLeft: outside, marginRight: inside },
-    bottom,
-    ...(height >= RAIL_ROOMY_HEIGHT || height < RAIL_FULL_HEIGHT
-      ? { buttonSize: SIDE_RAIL_BUTTON_SIZE, buttonGap: 4, groupGap: 12 }
-      : { buttonSize: DENSE_BUTTON_SIZE, buttonGap: 0, groupGap: 8 }),
-    slots:
-      height >= RAIL_FULL_HEIGHT
-        ? SIDE_RAIL_SLOTS
-        : // Over the keyboard the terminal's keys need the room more than the screen's own buttons.
-          keysClaimed
-          ? ['top', 'keys']
-          : ['top', 'actions', 'main']
+    bottom: railBottom(strip),
+    ...(roomy ? ROOMY : DENSE),
+    slots
   }
 }
 
@@ -149,7 +172,6 @@ export function sideRailLayout(
  */
 export function sideRailInUse(strip: SideRailStrip | null): boolean {
   return (
-    strip !== null &&
-    (strip.bottom > 2 * RAIL_BOTTOM_GAP || sideRailLayout(strip).slots === SIDE_RAIL_SLOTS)
+    strip !== null && (endsAtKeyboard(strip) || sideRailLayout(strip).slots === SIDE_RAIL_SLOTS)
   )
 }

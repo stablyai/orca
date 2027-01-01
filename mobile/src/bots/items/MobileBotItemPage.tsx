@@ -5,6 +5,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ScrollView, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { usePageSurface } from '../../components/bottom-drawer/use-page-surface'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { Bot } from '../../../../src/shared/bot-types'
@@ -29,6 +30,7 @@ import { useRouteCapability } from '../../worktree/execution-hosts/use-route-cap
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useNavRailHasRoom } from '../../layout/nav-rail'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatFloatingControls } from '../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
@@ -279,6 +281,7 @@ export function MobileBotItemPage({
   const links = useMobileBotItemLinks({
     bot,
     links: view.item?.links,
+    showToast,
     onOpenWorker,
     onOpenFile: openLinkFile
   })
@@ -287,10 +290,11 @@ export function MobileBotItemPage({
   // The keyboard covers the row under the box, or in a sheet hides it; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0
   const [stepRowHeight, setStepRowHeight] = useState(0)
-  const covered = stepper ? stepRowHeight : 0
+  const inRail = useNavRailHasRoom()
+  const covered = stepper && !inRail ? stepRowHeight : 0
   const columnPad = rides ? Math.max(0, keyboardLift - covered) : undefined
   const stepRow =
-    stepper && (rides || !keyboardUp) ? (
+    stepper && !inRail && (rides || !keyboardUp) ? (
       <View onLayout={(event) => setStepRowHeight(event.nativeEvent.layout.height)}>
         <MobileBotItemStepRow stepper={stepper} online={online} />
       </View>
@@ -299,6 +303,11 @@ export function MobileBotItemPage({
     <MobileBotItemPageHeader
       item={shownItem}
       stepper={keyboardUp ? stepper : null}
+      steps={
+        inRail && stepper && !keyboardUp ? (
+          <MobileBotItemStepRow stepper={stepper} online={online} inRail />
+        ) : null
+      }
       titleScrolledAway={titleScroll.away}
       direct={direct}
       onBack={onBack}
@@ -350,6 +359,7 @@ export function MobileBotItemPage({
           below={(roomBelow ?? 0) + covered}
         >
           <View style={styles.scroll}>
+            <SheetTopFade list={titleScroll.list} />
             <ScrollView
               ref={titleScroll.ref}
               style={styles.scroll}

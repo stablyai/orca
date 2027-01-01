@@ -55,8 +55,8 @@ export function useBotItemsSearch({
       inputRef.current.select()
     } else {
       requestAnimationFrame(() => {
+        // Auto-focus can already have accepted typing before this frame.
         inputRef.current?.focus({ preventScroll: true })
-        inputRef.current?.select()
       })
     }
   }

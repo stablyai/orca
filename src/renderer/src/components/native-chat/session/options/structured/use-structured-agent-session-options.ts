@@ -14,6 +14,7 @@ import { reportOrcaOpenedChatUsed } from '@/store/native-chat/orca-opened-chats'
 import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import { codexBoundModelSnapshot } from '#shared/agent-session/options/view/model-menu-options'
 import {
   lockedStructuredAgentSessionOptionSnapshot,
   structuredAgentSessionOptionSnapshot
@@ -92,24 +93,32 @@ export function useStructuredAgentSessionOptions(
   const acceptsPicks = launch?.seedPending !== true
   // Published but not attached: picks queue and go out when the fence lands.
   const appliesOnAttach = acceptsPicks && transportEnabled && fence === null
+  const boundCodex =
+    agent === 'codex' &&
+    (args.hasTurn === true ||
+      args.providerRunning ||
+      !(optionState.sessionNeverStarted ?? newLaunch))
 
   const interactionReadyRef = useRef(acceptsPicks)
   const lockSnapshotRef = useRef(
     (snapshot: ReturnType<typeof structuredAgentSessionOptionSnapshot>) => snapshot
   )
   const limits = useChatMemberLimits(target, sessionId)
-  const lockSnapshot = (snapshot: ReturnType<typeof structuredAgentSessionOptionSnapshot>) =>
-    (acceptsPicks && !appliesOnAttach
-      ? snapshot
-      : snapshot.flatMap((row) =>
-          appliesOnAttach && PICKED_IDS.has(row.id)
-            ? row
-            : lockedStructuredAgentSessionOptionSnapshot([row])
-        )
+  const lockSnapshot = (snapshot: ReturnType<typeof structuredAgentSessionOptionSnapshot>) => {
+    const scoped = boundCodex ? codexBoundModelSnapshot(snapshot) : snapshot
+    return (
+      acceptsPicks && !appliesOnAttach
+        ? scoped
+        : scoped.flatMap((row) =>
+            appliesOnAttach && PICKED_IDS.has(row.id)
+              ? row
+              : lockedStructuredAgentSessionOptionSnapshot([row])
+          )
     ).map((row) => {
       const said = row.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID ? limits.bot : limits.chat
       return said ? { ...row, settable: false, disabledReason: { said } } : row
     })
+  }
   useLayoutEffect(() => {
     interactionReadyRef.current = acceptsPicks
     lockSnapshotRef.current = lockSnapshot

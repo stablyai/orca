@@ -11,7 +11,7 @@ import {
   readPendingDiscordInstall,
   refreshBotDiscord,
   stopAwaitingDiscord
-} from '@/lib/bot-discord-state'
+} from '@/lib/bots/connectors/bot-discord-state'
 import { useAppStore } from '@/store'
 import {
   drawTabsFromMain,

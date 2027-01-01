@@ -1,7 +1,8 @@
 // The bot's Settings list in the desktop's order: its name and picture, then Agent, Items, Schedule,
 // Soul and memory, Access and Notifications, then Delete. Each group is one list; a page is one row here.
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useSyncExternalStore, type ReactNode } from 'react'
 import { View } from 'react-native'
+import { subscribeCustomAgentLabels } from '#shared/agent-status/presentation/custom-agent-label-registry'
 import { BOT_ITEM_DEFAULT_STALE_DAYS } from '#shared/bots/items/bot-items'
 import {
   BOT_ITEMS_STALE_CHOICES,
@@ -10,9 +11,15 @@ import {
 } from '#shared/bot-types'
 import type { BotWorkChoices, BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
 import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
+import { unlistedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { useBotWorkChoiceRows } from './MobileBotWorkChoiceRows'
 import { mobilePermissionModeCopy } from './mobile-permission-mode-copy'
 import { botStartingPermission } from '#shared/bots/access/bot-access-reach'
+import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  savedChatPermissionMode,
+  structuredAgentPermissionModes
+} from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { ListRow } from '../../components/list/ListGroup'
 import {
   ChoiceRows,
@@ -63,9 +70,17 @@ export type BotSettingsTarget =
   | { kind: 'work-choice'; topic: BotWorkTopic }
 
 /** The mode new sessions start in, as the desktop shows it; an agent this phone doesn't know keeps its saved one. */
-export function botPermissionSetting(bot: SheetBot) {
+export function botPermissionSetting(
+  bot: SheetBot,
+  declaredModes: readonly AgentChatPermissionMode[] | undefined
+) {
   const permission = botStartingPermission(bot, null)
-  return { fixed: permission.fixed === true, mode: permission.mode ?? bot.permissionMode ?? null }
+  const support = structuredAgentPermissionModes(bot.agent, declaredModes)
+  const mode = permission.mode ?? bot.permissionMode ?? null
+  return {
+    fixed: permission.fixed === true,
+    mode: support && mode ? savedChatPermissionMode(support, mode) : mode
+  }
 }
 
 function staleLabel(t: ReturnType<typeof useMobileTranslation>, stale: BotItemsStale) {
@@ -116,6 +131,7 @@ export function MobileBotStalePage(props: {
 
 export function MobileBotSettingsRoot(props: {
   bot: SheetBot
+  declaredModes: readonly AgentChatPermissionMode[] | undefined
   avatar: MobileBotAvatarSource
   hostName: string
   online: boolean
@@ -135,11 +151,12 @@ export function MobileBotSettingsRoot(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { bot } = props
-  const agent = botAgentLabel(bot.agent)
+  const agent = useSyncExternalStore(subscribeCustomAgentLabels, () => botAgentLabel(bot.agent))
+  const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const state = bot.paused
     ? t('bots.settings.paused', 'Paused')
     : t('bots.settings.active', 'Active')
-  const permission = botPermissionSetting(bot)
+  const permission = botPermissionSetting(bot, props.declaredModes)
   const permissionCopy = permission.mode
     ? mobilePermissionModeCopy(bot.agent, permission.mode, t)
     : null
@@ -187,7 +204,7 @@ export function MobileBotSettingsRoot(props: {
         <Section title={t('bots.settings.agent', 'Agent')}>
           <DrillRow
             label={t('bots.settings.agentAndModel', 'Agent and model')}
-            value={`${agent} · ${bot.launch?.model ?? t('bots.settings.chatDefault', 'your chat default')}`}
+            value={`${agent} · ${model || t('bots.settings.chatDefault', 'your chat default')}`}
             detail
             onPress={() => props.open('agent')}
           />

@@ -4,8 +4,8 @@ export const OutsideNavRailContext = createContext(false)
 export const NavRailFrontContext = createContext(true)
 
 /** A list or panel beside the screen keeps its own buttons in its own bar. */
-export function OutsideNavRail({ children }: { children: ReactNode }) {
-  return <OutsideNavRailContext value>{children}</OutsideNavRailContext>
+export function OutsideNavRail({ when = true, children }: { when?: boolean; children: ReactNode }) {
+  return <OutsideNavRailContext value={when}>{children}</OutsideNavRailContext>
 }
 
 /** One of several views kept mounted, of which only the shown one owns the strip; never more than the view around it. */

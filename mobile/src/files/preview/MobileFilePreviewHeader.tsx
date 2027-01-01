@@ -5,6 +5,7 @@ import { useJustUncovered, usePressOnce } from '../../components/bottom-drawer/s
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useNavRail } from '../../layout/nav-rail'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { useThemedStyles } from '../../theme/themed-styles'
 import type { selectOpenedSessionFileTab } from '../../source-control/review/diff-state/select-opened-session-file-tab'
@@ -76,6 +77,26 @@ export function MobileFilePreviewHeader({
   const previewSwitch = previewSourceSwitchLabels(preview, editing, t, displayPath)
   const typing = useJustUncovered(useKeyboardOcclusion() > 0 && editing)
   const once = usePressOnce(editing ? 'save' : 'edit')
+  const inRail = useNavRail()
+  const main = editing ? (
+    <NavBarButton
+      icon={Check}
+      prominent
+      onPress={once(onSave)}
+      disabled={!canSave || saving || hasConflict}
+      accessibilityLabel={
+        isArtifact
+          ? t('files.filePreviewScreen.saveArtifact', 'Save terminal artifact')
+          : t('files.filePreviewScreen.saveFile', 'Save file')
+      }
+    />
+  ) : canEdit ? (
+    <NavBarButton
+      icon={Pencil}
+      onPress={once(onEdit)}
+      accessibilityLabel={t('files.filePreviewScreen.editFile', 'Edit file')}
+    />
+  ) : null
 
   return (
     <>
@@ -93,25 +114,7 @@ export function MobileFilePreviewHeader({
           subtitle={subtitle}
           trailing={
             <>
-              {editing ? (
-                <NavBarButton
-                  icon={Check}
-                  prominent
-                  onPress={once(onSave)}
-                  disabled={!canSave || saving || hasConflict}
-                  accessibilityLabel={
-                    isArtifact
-                      ? t('files.filePreviewScreen.saveArtifact', 'Save terminal artifact')
-                      : t('files.filePreviewScreen.saveFile', 'Save file')
-                  }
-                />
-              ) : canEdit ? (
-                <NavBarButton
-                  icon={Pencil}
-                  onPress={once(onEdit)}
-                  accessibilityLabel={t('files.filePreviewScreen.editFile', 'Edit file')}
-                />
-              ) : null}
+              {inRail ? null : main}
               {/* In the text a drag scrolls and selects, so the keyboard needs its own way out. */}
               {typing ? (
                 <NavBarButton
@@ -134,6 +137,7 @@ export function MobileFilePreviewHeader({
               ) : null}
             </>
           }
+          create={inRail ? main : null}
           accessory={
             previewSwitch ? (
               <MobilePreviewSourceTabs

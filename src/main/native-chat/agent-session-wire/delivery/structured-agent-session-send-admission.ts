@@ -57,6 +57,7 @@ export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
   delivery?: 'queue-if-active'
+  writtenBehindTurn?: true
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
@@ -245,7 +246,9 @@ export async function admitStructuredAgentSessionSend(
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(params.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
-        ...(params.queueBehindFailure ? { queueBehindFailure: true } : {}),
+        ...(params.queueBehindFailure || params.writtenBehindTurn
+          ? { queueBehindFailure: true as const }
+          : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(!fromPerson && !params.options && !params.selection ? { followsChatModel: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined

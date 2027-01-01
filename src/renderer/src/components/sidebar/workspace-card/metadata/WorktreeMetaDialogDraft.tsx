@@ -192,6 +192,11 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     [isOpen]
   )
 
+  const hasUnsavedEdits =
+    displayNameInput !== initial.displayName ||
+    commentInput !== initial.comment ||
+    attachmentEdits.linkedItems !== undefined
+
   return (
     <Dialog
       open={isOpen}
@@ -203,16 +208,14 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     >
       <DialogContent
         ref={setDialogElement}
+        data-unsaved-draft={hasUnsavedEdits || undefined}
         className="max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-[640px]"
-        onInteractOutside={preventOutsideDismissWhenDirty(
-          () =>
-            displayNameInput !== initial.displayName ||
-            commentInput !== initial.comment ||
-            attachmentEdits.linkedItems !== undefined
-        )}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedEdits)}
         onEscapeKeyDown={(event) => {
           const search = linkInputRef.current
+          // Esc in the link search clears it first; a held key must not close the dialog after it clears.
           if (
+            event.repeat ||
             isImeOwnedKeyboardEvent(event) ||
             textareaRef.current?.dataset.imeComposing === 'true' ||
             search?.dataset.imeComposing === 'true' ||

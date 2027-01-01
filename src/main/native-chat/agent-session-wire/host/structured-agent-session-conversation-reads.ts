@@ -7,6 +7,7 @@ import {
   structuredAgentSessionCatalogScopeOwned
 } from '../options/structured-agent-session-catalog-reads'
 import { revealStructuredAgentSession } from './structured-agent-session-reveal'
+import { stillLastProviderChild } from './structured-agent-session-provider-child'
 import { scheduleOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
 import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
@@ -122,7 +123,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     /** Opened at rest; pending prompts wait only while the conversation can answer them. */
     agentReadPage: async (sessionId: string, limit: number): Promise<AgentReadJournalPage> => {
       const journal = await journalOf(sessionId)
-      const { deps, sessions, runtimeState } = context()
+      const { deps, sessions, runtimeState, clientDelivery } = context()
       const work = await hostStructuredAgentSessionCurrentWork(
         { store: deps.store, sessions },
         sessionId
@@ -132,19 +133,23 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         journal,
         { sessionId, limit },
         (itemId) => actionable?.has(itemId) ?? true,
-        (readers) => runtimeState.currentEventSink(sessionId)?.liveText(readers) ?? []
+        (readers) => runtimeState.currentEventSink(sessionId)?.liveText(readers) ?? [],
+        clientDelivery.subscribers.activity
       )
       const record = deps.store.getRecord(sessionId)
       const session = sessions.get(sessionId)
+      const ended = session?.lastEndedChild
       // A dead owner cannot be working; a completion the snapshot proved stays proved.
       if (
         page.state === 'working' &&
-        record &&
-        (agentSessionLeaseOwnerVerdict(record.lease) === 'exited' ||
-          (!session?.child && session?.lastEndedChild?.rootGone))
+        ((record && agentSessionLeaseOwnerVerdict(record.lease) === 'exited') ||
+          (ended?.rootGone && stillLastProviderChild(session, ended)))
       ) {
-        const { state: _state, ...content } = page
-        return content
+        return {
+          entries: page.entries,
+          limited: page.limited,
+          ...(page.conversationToken ? { conversationToken: page.conversationToken } : {})
+        }
       }
       return page
     },

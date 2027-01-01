@@ -1,10 +1,7 @@
 import {
   formatCustomAcpArgsText,
   formatCustomAcpEnvText,
-  isReservedCustomAcpAgentId,
-  isValidCustomAcpAgentId,
-  parseCustomAcpArgsText,
-  parseCustomAcpEnvText
+  parseCustomAcpArgsText
 } from '#shared/acp/custom-acp-agents'
 import { isValidCustomAcpHttpsUrl } from '#shared/acp/custom-acp-agent-icon'
 import {
@@ -13,7 +10,9 @@ import {
   type CustomCliHookPreset,
   type CustomCliPromptInjectionMode
 } from '#shared/agent-launch/custom-cli-agents'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { Translate } from '@/i18n/use-translate'
+import { checkCustomAgentCoreFields } from './custom-agent-core-fields-check'
 
 export type CustomCliAgentFormState = {
   name: string
@@ -147,64 +146,12 @@ export function parseCustomCliAgentForm(
   const name = form.name.trim()
   const id = derivedId
   const command = form.command.trim()
-  if (!name) {
-    return {
-      ok: false,
-      error: t('settings.chat.customAcp.errorName', 'Enter a display name for this agent.')
-    }
+  const core = checkCustomAgentCoreFields({ name, id, command, envText: form.envText }, otherIds, t)
+  if (!core.ok) {
+    return core
   }
-  if (!id) {
-    return {
-      ok: false,
-      error: t('settings.chat.customAcp.errorIdRequired', 'Enter an identifier for this agent.')
-    }
-  }
-  if (isReservedCustomAcpAgentId(id)) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorIdReserved',
-        '“{{id}}” is reserved for a built-in agent. Choose another id.',
-        { id }
-      )
-    }
-  }
-  if (!isValidCustomAcpAgentId(id)) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorIdFormat',
-        'Id must start with a letter and use only letters, digits, hyphens, or underscores.'
-      )
-    }
-  }
-  if (otherIds.includes(id)) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorIdDuplicate',
-        'An agent with id “{{id}}” already exists.',
-        { id }
-      )
-    }
-  }
-  if (!command) {
-    return {
-      ok: false,
-      error: t('settings.chat.customAcp.errorCommand', 'Enter the executable or path to launch.')
-    }
-  }
-  const { env, invalidLines } = parseCustomAcpEnvText(form.envText)
-  if (invalidLines.length > 0) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorEnv',
-        'Invalid environment variable line: {{line}}. Use KEY=value.',
-        { line: invalidLines[0] }
-      )
-    }
-  }
+  const { env } = core
+
   const iconUrlInput = form.iconUrl.trim()
   if (iconUrlInput && !isValidCustomAcpHttpsUrl(iconUrlInput)) {
     return {
@@ -216,13 +163,16 @@ export function parseCustomCliAgentForm(
   const effectiveIconUrl = iconUrlInput || (preserveDataIcon ? initial?.iconUrl : undefined)
   const effectiveIconMonochrome =
     effectiveIconUrl && effectiveIconUrl === initial?.iconUrl ? initial.iconMonochrome : undefined
+  // Not in the schema: cleaned on load, a saved agent could take over the process another one is known by.
+  const detectCmd = withoutPastedWindowsPathWrapping(form.detectCmd).trim()
+  const expectedProcess = withoutPastedWindowsPathWrapping(form.expectedProcess).trim()
   const parsed = customCliAgentConfigSchema.safeParse({
     id,
     name,
     command,
     args: parseCustomAcpArgsText(form.argsText, platform),
-    ...(form.detectCmd.trim() ? { detectCmd: form.detectCmd.trim() } : {}),
-    ...(form.expectedProcess.trim() ? { expectedProcess: form.expectedProcess.trim() } : {}),
+    ...(detectCmd ? { detectCmd } : {}),
+    ...(expectedProcess ? { expectedProcess } : {}),
     ...(Object.keys(env).length > 0 ? { env } : {}),
     ...(form.promptInjectionMode !== 'stdin-after-start'
       ? { promptInjectionMode: form.promptInjectionMode }

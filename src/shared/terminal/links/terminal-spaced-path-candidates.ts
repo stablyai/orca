@@ -1,3 +1,4 @@
+import { parseFileLinkLocation } from '../../file-links/file-link-location'
 import {
   FILENAME_PATTERN,
   ROOTED_PATH_START_PATTERN,
@@ -193,17 +194,54 @@ const CURLY_SINGLE_QUOTED_TEXT_REGEX = /\u2018([^\u2018\r\n]*?)\u2019(?![\p{L}\p
 const NODE_STACK_FRAME_REGEX =
   /^\s*at [^(\r\n]+ \(((?:\/(?!\/)|[A-Za-z]:[\\/])[^:\r\n]+:\d+:\d+)\)(?=\s*$)/g
 
+// Without a function name V8 omits the parentheses, even around spaces and punctuation.
+const ANONYMOUS_NODE_FRAME_REGEX =
+  /^[ \t]*at (?:async )?((?:\/(?!\/)|[A-Za-z]:[\\/])[^:\r\n]+:[1-9]\d*:[1-9]\d*)(?=[ \t]*$)/
+
 // GCC and Clang print a literal file name, even when it contains a shell wildcard.
 const COMPILER_LOCATION_REGEX =
   /^[ \t]*((?:[A-Za-z]:[\\/])?[^\s:][^:\r\n]*:\d+:\d+)(?=: (?:fatal error|error|warning|note):(?: |$))/
 
-export function readCompilerLocation(lineText: string): DetectedTerminalFileLinkRange | null {
-  const match = lineText.includes(': ') ? COMPILER_LOCATION_REGEX.exec(lineText) : null
+// grep -n prints the match immediately after path:line: or path:line:column:.
+const GREP_LOCATION_REGEX = /^((?:[A-Za-z]:[\\/])?[^\s:][^:\r\n]*:\d+(?::\d+)?)(?=:)/
+
+type QuotedPathRange = DetectedTerminalFileLinkRange & { parsed?: ParsedTerminalFileLink }
+
+export function readLineStartLocation(
+  lineText: string,
+  original = lineText
+): QuotedPathRange | null {
+  if (!lineText.includes(':')) {
+    return null
+  }
+  // V8 writes literal paths, including Markdown-shaped names and a space after the root slash.
+  const frame = original.includes('at ') ? ANONYMOUS_NODE_FRAME_REGEX.exec(original) : null
+  if (frame) {
+    const text = frame[1]
+    const target = parseFileLinkLocation(text)
+    if (
+      !target ||
+      /[\\/]$/.test(target.pathText) ||
+      text.includes('://') ||
+      /^\/\s+$/.test(target.pathText)
+    ) {
+      return null
+    }
+    const endIndex = frame[0].length
+    const span = { startIndex: endIndex - text.length, endIndex }
+    return { text, ...span, parsed: { ...span, ...target, displayText: text } }
+  }
+  const diagnostic = lineText.includes(': ') ? COMPILER_LOCATION_REGEX.exec(lineText) : null
+  const match = diagnostic ?? (lineText.includes(' ') ? GREP_LOCATION_REGEX.exec(lineText) : null)
   if (!match) {
     return null
   }
   const text = match[1]
-  if (text.includes('://') || (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))) {
+  if (
+    text.includes('://') ||
+    (!diagnostic && !text.includes(' ')) ||
+    (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
+  ) {
     return null
   }
   const endIndex = match[0].length
@@ -242,8 +280,11 @@ function detectShellEscapedQuotedRanges(lineText: string): DetectedTerminalFileL
 }
 
 /** Quoted path text (`'my dir/a.txt'`, `"it's.md"`): the quotes mark where the path starts, which growth alone cannot see. */
-export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminalFileLinkRange[] {
-  const ranges: DetectedTerminalFileLinkRange[] = []
+export function detectQuotedSpacedPathRanges(
+  lineText: string,
+  original = lineText
+): QuotedPathRange[] {
+  const ranges: QuotedPathRange[] = []
   const patterns: RegExp[] = []
   if (lineText.includes('"') || lineText.includes("'")) {
     ranges.push(...detectShellEscapedQuotedRanges(lineText))
@@ -258,9 +299,9 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
   if (lineText.includes('at ')) {
     patterns.push(NODE_STACK_FRAME_REGEX)
   }
-  const diagnostic = readCompilerLocation(lineText)
-  if (diagnostic) {
-    ranges.push(diagnostic)
+  const location = readLineStartLocation(lineText, original)
+  if (location) {
+    ranges.push(location)
   }
   // Separate passes, so quoted prose (`“Can't open 'my dir/a.txt'”`, `“Can’t open ‘my dir/a.txt’”`) never hides a quoted path inside it.
   for (const pattern of patterns) {
@@ -280,7 +321,7 @@ type QuotedPathReading = Pick<DetectedTerminalFileLinkRange, 'startIndex' | 'end
 
 /** Local quoted path guesses whose span no existing reading already covers. */
 export function quotedPathLinks(
-  ranges: readonly DetectedTerminalFileLinkRange[],
+  ranges: readonly QuotedPathRange[],
   remoteRanges: readonly [number, number][],
   readings: {
     claimingLinks: readonly QuotedPathReading[]
@@ -301,6 +342,6 @@ export function quotedPathLinks(
     read.has(`${range.startIndex}:${range.endIndex}`) ||
     terminalFileLinkRangesOverlap(range, remoteRanges)
       ? []
-      : (toParsedTerminalFileLink(range) ?? [])
+      : (range.parsed ?? toParsedTerminalFileLink(range) ?? [])
   )
 }

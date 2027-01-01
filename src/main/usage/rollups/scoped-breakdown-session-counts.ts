@@ -3,6 +3,26 @@ type ScopedBreakdownSession = {
   locationModelBreakdown: readonly { modelKey: string; worktreeId: string | null }[]
 }
 
+/** Counts one session on each row it touched, however often a key repeats. */
+export function countSessionOnce<Entry>(
+  rows: ReadonlyMap<string, { sessions: number }>,
+  entries: readonly Entry[],
+  keyOf: (entry: Entry) => string
+): void {
+  const seen = new Set<string>()
+  for (const entry of entries) {
+    const key = keyOf(entry)
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    const row = rows.get(key)
+    if (row) {
+      row.sessions++
+    }
+  }
+}
+
 /** Counts each session once per breakdown row it touched within scope. */
 export function countScopedBreakdownSessions(
   rows: ReadonlyMap<string, { sessions: number }>,
@@ -19,11 +39,6 @@ export function countScopedBreakdownSessions(
         : session.locationBreakdown
             .filter((entry) => scope === 'all' || entry.worktreeId !== null)
             .map((entry) => entry.locationKey)
-    for (const key of new Set(keys)) {
-      const row = rows.get(key)
-      if (row) {
-        row.sessions++
-      }
-    }
+    countSessionOnce(rows, keys, (key) => key)
   }
 }

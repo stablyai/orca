@@ -52,13 +52,14 @@ orca telegram attach @sam --file report.pdf --text 'The weekly report.'
 ```
 
 - Only the claimed owner, seen people on **Who can ask**, and groups that both the bot and its owner are in are reachable, once the bot has seen a message there; anyone else is refused. The owner must be in the group because anyone on Telegram can add a bot to a group of their own. A group the owner put on **Who can ask** is reachable without the owner in it; the bot still has to be. A group that isn't on **Who can ask** takes the ref that `find` prints, not its name. A group on that list also takes the name it has there; if a person has the same name, nothing is sent and both refs are listed. `find` checks at most 50 groups, those on **Who can ask** first, then the newest. Posting to a group lets nobody there ask the bot. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
+- `orca bot reply --text 'Ship it?' --choice 'Yes' --choice 'Not yet'` puts buttons under the bot's reply. The owner and the people on **Who can ask** can press one, a group on that list doesn't count: the first press is the answer and comes back to the bot as that person's message. Buttons work for seven days, also after a restart; only the newest 500 questions keep theirs.
 - Posting to a printed message ref replies under that message. To answer the conversation that woke the bot, use `orca bot reply`.
-- `attach` sends a file of up to 50 MB to the same places. PNG, JPEG and WebP pictures up to 10 MB show inline; a picture Telegram refuses goes as a file. A GIF is sent as a file, which Telegram plays. Run it on the computer that runs the bot. A comment goes first, as its own message.
+- `attach` sends a file of up to 50 MB to the same places. PNG, JPEG and WebP pictures up to 10 MB show inline; a picture Telegram refuses goes as a file. A GIF is sent as a file, which Telegram plays. Run it on the computer that runs the bot. A comment of up to 1,024 characters goes with the file; a longer one goes first, as its own message.
 
 ## Troubleshooting
 
 - **No answer in a group**: Use the bot's `@<bot_username>`, or reply to one of its messages. Typing only its display name does not start a conversation, even with Group Privacy off.
-- **Polling conflict (`409 Conflict`)**: Another app or computer is polling the same bot token. Stop the other poller and click **Retry** on the connector card.
+- **Polling conflict (`409 Conflict`)**: Another app or computer is polling the same bot token. Orca tries again up to 3 times, 30 seconds apart, and then stops listening. Stop the other poller and click **Retry** on the connector card.
 - **Token rejected (`401 Unauthorized`)**: The bot token was revoked or deleted in `@BotFather`. Click **Reconnect** to pair again.
 - **Files over 20 MB**: Telegram's Bot API caps inbound bot file downloads at 20 MB; oversized attachments are skipped with a clear notice in chat.
 - **Export diagnostics**: Open the `⋯` menu on the Telegram connector card and click **Export diagnostics**. Exported JSON uses a strict allowlist and never includes bot tokens, chat IDs, usernames, or message contents.

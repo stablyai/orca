@@ -186,7 +186,7 @@ export function AutomationsPageListPanel({
             // Why: the list has no run history, so the host's acknowledgement releases its menus.
             (action !== 'run' || local.runNowPending[row.key]?.acknowledgedAt !== null)
           }
-          needsMigration={(row) => !!destination.rowRecoveryHost(row.key)?.servedBy}
+          needsMigration={list.needsMigration}
           externalActionKey={externalActionKey}
           selectAutomationRow={list.selectAutomationRow}
           selectExternalKey={local.selectExternalKey}
@@ -194,6 +194,10 @@ export function AutomationsPageListPanel({
           runNow={(row) => void runActions.runNow(row)}
           openEditDialog={(row) => void editorActions.openEditDialog(row)}
           toggleAutomation={(row) => void managementActions.toggleAutomation(row)}
+          setAutomationsEnabled={(rows, enabled) =>
+            void managementActions.setAutomationsEnabled(rows, enabled)
+          }
+          deleteAutomations={(rows) => void managementActions.deleteAutomations(rows)}
           reviewSkippedSetup={managementActions.reviewSkippedSetup}
           requestDeleteAutomation={managementActions.requestDeleteAutomation}
           requestExternalAction={externalActions.requestExternalAction}

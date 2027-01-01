@@ -177,6 +177,36 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     clearTsconfigPathsCache()
   })
 
+  it('follows compact imports through a star re-export for definition and hover', async () => {
+    const files: Record<string, string> = {
+      '/repo/src/index.ts': "export*from'./format'",
+      '/repo/src/format.ts':
+        '// shared utility\nexport function format(input: string) { return input }'
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      readFile: async (path) => (files[path] ? { content: files[path] } : null),
+      pathsExist: async (paths) => paths.map((path) => path in files)
+    }
+    const request = {
+      worktreePath: '/repo',
+      filePath: '/repo/src/app.ts',
+      relativePath: 'src/app.ts',
+      languageId: 'typescript',
+      sourceText: "import{format as show}from'./index'\nshow('ok')",
+      lineText: "show('ok')",
+      lineNumber: 2,
+      column: 2,
+      symbolName: 'show'
+    }
+    const definitions = await resolveSymbolDefinitions(request, host)
+    expect(definitions.map((target) => `${target.relativePath}:${target.line}`)).toEqual([
+      'src/format.ts:2'
+    ])
+    const hover = await resolveSymbolHoverPreview(request, host, () => 'typescript')
+    expect(hover?.signature).toContain('function format(')
+  })
+
   it('follows 2-hop export * and aliased named re-exports without workspace ripgrep and terminates on cycles', async () => {
     const files: Record<string, string> = {
       '/repo/src/index.ts': `export * from './sub'\n`,
@@ -475,6 +505,22 @@ use {
     expect(resolve(moduleAndItemAlias, 'entry')).toMatchObject({
       importedName: 'refund',
       candidates: expect.arrayContaining(['src/billing.rs'])
+    })
+
+    // Rust identifiers may be non-ASCII in module, item, and alias positions.
+    const nonAscii = 'mod 网络;\nuse 网络::{连接 as conn, 计数};\nuse crate::计费::退款 as 退回;'
+    expect(resolve(nonAscii, 'conn')).toMatchObject({
+      importedName: '连接',
+      candidates: expect.arrayContaining(['src/api/网络.rs'])
+    })
+    expect(resolve(nonAscii, '计数')?.candidates).toContain('src/api/网络.rs')
+    expect(resolve(nonAscii, '退回')).toMatchObject({
+      importedName: '退款',
+      candidates: expect.arrayContaining(['src/计费.rs'])
+    })
+    expect(resolve(nonAscii, '网络')).toMatchObject({
+      isModuleTarget: true,
+      candidates: expect.arrayContaining(['src/api/网络.rs'])
     })
   })
 })
