@@ -31,7 +31,7 @@ export function hasOrcaEnvVars(config: Record<string, unknown>): boolean {
   return Array.isArray(listed) && listed.some((name) => names.includes(name))
 }
 
-export type MuseSettingsSource = {
+type MuseSettingsSource = {
   text: string | null
   config: Record<string, unknown>
 }

@@ -9,6 +9,7 @@
 1 src/main/acp/process/acp-agent-connection.ts
 1 src/main/acp/shared-server/acp-shared-server-process.ts # one-shot: spawns one shared ACP server per account/launch key via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/acp/text-task/acp-text-task.ts
+1 src/main/acp/text-task/grok-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
 3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
@@ -515,7 +516,6 @@
 1 src/main/google/pdf/google-pdf-text-client.ts
 1 src/main/google/pdf/google-pdf-text-worker-entry.ts
 1 src/main/grok-accounts/status.ts
-1 src/main/grok/grok-text-task.ts
 16 src/main/grok/hook-service.ts
 1 src/main/hang-watchdog/hang-detection-marker.ts
 1 src/main/hang-watchdog/main-thread-hang-watchdog.ts

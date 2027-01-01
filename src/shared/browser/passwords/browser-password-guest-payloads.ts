@@ -1,3 +1,4 @@
+import { MAX_BROWSER_PASSWORD_CAPTURE_LENGTH as MAX_SECRET_TEXT } from './browser-passwords-types'
 import type {
   BrowserPasswordFillResult,
   BrowserPasswordFormKind,
@@ -6,7 +7,7 @@ import type {
   BrowserPasswordGuestFieldFocused,
   BrowserPasswordGuestRect,
   BrowserPasswordGuestSubmitted
-} from '../../shared/browser/passwords/browser-passwords-types'
+} from './browser-passwords-types'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { isFiniteNumber } from '#shared/validation/finite-number'
 
@@ -20,7 +21,6 @@ const FORM_KINDS: readonly string[] = [
   'username-only'
 ] satisfies BrowserPasswordFormKind[]
 const MAX_SHORT_TEXT = 2048
-const MAX_SECRET_TEXT = 1000
 const MAX_FORMS = 50
 
 function isText(value: unknown, max: number): value is string {
@@ -99,6 +99,18 @@ export function readBrowserPasswordCapture(value: unknown): BrowserPasswordGuest
   }
 }
 
+export function readBrowserPasswordNavigationInput(
+  value: unknown
+): { username: string | null; action: string | null } | null {
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  const { username, action } = value
+  return isOptionalText(username, MAX_SECRET_TEXT) && isOptionalText(action, MAX_SHORT_TEXT)
+    ? { username, action }
+    : null
+}
+
 export function readBrowserPasswordSubmitted(value: unknown): BrowserPasswordGuestSubmitted | null {
   const capture = readBrowserPasswordCapture(value)
   if (!capture || !isPlainRecord(value)) {
@@ -140,6 +152,15 @@ export function readBrowserPasswordToken(value: unknown, key: string): string | 
   }
   const token = value[key]
   return isText(token, MAX_SHORT_TEXT) ? token : null
+}
+
+export function readBrowserPasswordPickedUsername(
+  value: unknown
+): { requestId: string; matches: boolean } | null {
+  const requestId = readBrowserPasswordToken(value, 'requestId')
+  return requestId && isPlainRecord(value) && typeof value.matches === 'boolean'
+    ? { requestId, matches: value.matches }
+    : null
 }
 
 export function readBrowserPasswordFillResult(value: unknown): BrowserPasswordFillResult | null {

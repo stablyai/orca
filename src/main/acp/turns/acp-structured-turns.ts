@@ -14,6 +14,7 @@ import {
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { stoppedSteerMarker } from './acp-steer-group'
+import { AcpInputWait } from './acp-input-wait'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
 import {
   interruptAcpUnpromptedTurn,
@@ -33,6 +34,7 @@ export class AcpStructuredTurns {
   readonly steerCancel: AcpSteerCancel<Send>
   private readonly steers: AcpPendingSteers
   private readonly flight: AcpTurnFlight
+  private readonly inputWait: AcpInputWait
   /** Mail and a person's Steer join a running prompt via steering extension or concurrent prompt instead of cancelling. */
   get steersMail(): boolean {
     return this.deps.steering !== undefined || this.deps.dialect?.promptSteers === true
@@ -71,6 +73,7 @@ export class AcpStructuredTurns {
               ACP_PROMPT_REQUIRED_GRACE_MS
             )
           : 0,
+      waitsForInput: () => this.inputWait.waiting,
       onSettled: () => {
         this.flight.queueBoundary.sync()
         this.notifyIdle()
@@ -94,6 +97,17 @@ export class AcpStructuredTurns {
       advanceSteers: () => this.steers.advance(),
       notifyIdle: (promptsDone) => this.notifyIdle(promptsDone)
     })
+    this.inputWait = new AcpInputWait(
+      deps,
+      () => this.activePrompt,
+      () => {
+        this.steers.advance()
+        deps.onQueueBoundary?.()
+      }
+    )
+    if (deps.dialect?.inputWait) {
+      deps.lane.translator.beforeUpdate = (update) => this.inputWait.observe(update)
+    }
     if (deps.dialect?.promptSteers) {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
       deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
@@ -194,6 +208,10 @@ export class AcpStructuredTurns {
       this.deps.lane.translator.agentTurnCalls() !== null
     )
   }
+  /** The prompt only waits for input, so mail may end it; other messages keep their place. */
+  get takesMailNow(): boolean {
+    return this.inputWait.waiting && this.acceptsRequests && !this.holdsSteers()
+  }
   /** Queue-boundary state for queued follow-ups while `session/prompt` waits on background work or
    *  the agent runs rounds of its own. */
   get queueBoundaryState(): 'drain' | 'hold' | undefined {
@@ -201,6 +219,7 @@ export class AcpStructuredTurns {
   }
   syncQueueBoundary(): void {
     this.flight.queueBoundary.sync()
+    this.inputWait.sync()
   }
   /** Whether steers beyond the caller's own `ownHolds` preparing holds are held. */
   holdsSteers(ownHolds = 0): boolean {
@@ -328,6 +347,7 @@ export class AcpStructuredTurns {
   /** Teardown rejects held steers; unconfirmed in-flight sends remain unknown. */
   end(reason: string, cause?: Error): void {
     this.ended = true
+    this.inputWait.clear()
     const steerStop = stoppedSteerMarker(this.stopCancel, this.flight)
     this.flight.queueBoundary.clear()
     this.compaction.abort()
