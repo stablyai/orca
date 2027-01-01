@@ -82,11 +82,11 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
           </span>
         )}
         {/* The status drops below only when the name would get under 88px and less than its own width. */}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 [&>span]:max-w-full [&>span]:break-keep [&>span]:wrap-anywhere [&>span]:whitespace-normal">
           <div
             className={cn(
               'min-w-0 wrap-anywhere',
-              // A lone spinner stays beside the name, so rows don't shift once the check ends.
+              // A lone spinner stays beside the name rather than take a line until the check ends.
               props.checking && !props.notice
                 ? 'flex-1'
                 : 'grow basis-[calc-size(max-content,min(size,5.5rem))]'
