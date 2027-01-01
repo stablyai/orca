@@ -32,16 +32,25 @@ function ThemeWallpaperHintCard({
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [hovered, setHovered] = useState(false)
+  const [visible, setVisible] = useState(
+    () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+  )
   // Why: the opacity control stays editable while the toast is open; Undo must not clobber a newer value.
   const previewOwnsOpacity = preview !== null && currentOpacity === WALLPAPER_PREVIEW_OPACITY
-  // Why own timer: sonner's duration would dismiss mid-preview and strand the lowered opacity.
   useEffect(() => {
-    if (preview !== null || hovered) {
+    const onVisibilityChange = (): void => setVisible(document.visibilityState !== 'hidden')
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
+  }, [])
+  // Why own timer: sonner's duration would dismiss mid-preview and strand the lowered opacity.
+  // Hidden time does not count, so a minimized window never uses up the one-time hint.
+  useEffect(() => {
+    if (preview !== null || hovered || !visible) {
       return
     }
     const timer = setTimeout(onClose, HINT_DURATION_MS)
     return () => clearTimeout(timer)
-  }, [preview, hovered, onClose])
+  }, [preview, hovered, visible, onClose])
   const title = preview
     ? t('components.themeWallpaperHint.shownTitle', 'Wallpaper shown')
     : blockers.opacity && blockers.effects
@@ -167,7 +176,7 @@ function ThemeWallpaperHintCard({
           {t('components.themeWallpaperHint.openAppearanceSettings', 'Open appearance settings')}
         </Button>
         {preview ? (
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onClose}>
             {t('components.themeWallpaperHint.keep', 'Keep')}
           </Button>
         ) : (
