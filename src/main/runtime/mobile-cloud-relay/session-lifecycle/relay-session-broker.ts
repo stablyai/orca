@@ -69,6 +69,7 @@ export class RelaySessionBroker {
       onStatus: (status) => this.publishStatus(status),
       resolvePreferredRegion: options.resolvePreferredRegion,
       renewAuthorization: () => this.refreshAuthorization(),
+      onTeamChanged: () => this.closeForReconnect(),
       fetch: this.options.fetch,
       createControlSocket: options.createControlSocket,
       createDataSocket: options.createDataSocket,
@@ -338,8 +339,11 @@ export class RelaySessionBroker {
       }
       if (result.kind === 'deferred') {
         this.refreshTimer.schedule(0, retry)
-      } else {
+      } else if (result.hostCloseReason || !this.isCurrent()) {
         this.closeNow(result.hostCloseReason)
+      } else {
+        // The team may only have changed: connect again with what the account says now.
+        this.closeForReconnect()
       }
     } catch (error) {
       this.renewalOrigin.failed(error, authOrigin)
@@ -350,11 +354,15 @@ export class RelaySessionBroker {
       if (delay !== null) {
         this.refreshTimer.schedule(delay, retry)
       } else {
-        this.closeNow()
-        this.options.onSelfClose?.()
+        this.closeForReconnect()
       }
     }
     return false
+  }
+
+  private closeForReconnect(): void {
+    this.closeNow()
+    this.options.onSelfClose?.()
   }
 
   private assertCurrent(): void {

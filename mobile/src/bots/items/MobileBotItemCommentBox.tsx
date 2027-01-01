@@ -386,6 +386,7 @@ export function MobileBotItemCommentBox({
               ) : null}
             </MobileNativeChatDictationLeading>
             <ReadFirst
+              inBox
               style={chatStyles.trailingControls}
               onLayout={(event) => collapse.onSlotWidth(event.nativeEvent.layout.width)}
             >

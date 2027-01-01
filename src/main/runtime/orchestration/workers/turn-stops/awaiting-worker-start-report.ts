@@ -1,3 +1,4 @@
+import { parseDispatchBriefContext } from '../../db/dispatch-context/dispatch-brief'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat-host-contract'
@@ -142,6 +143,16 @@ export function settleRestartCutStart(
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   const runtimeId = runtime.parts.host.getRuntimeId()
   const cut = worker?.state === 'starting' && worker.runtime_epoch !== runtimeId
+  if (cut && worker.agent_terminal_handle) {
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+    if (
+      dispatch?.brief_fetched_at &&
+      dispatch.status === 'pending' &&
+      parseDispatchBriefContext(dispatch.brief_context)?.briefOnResume
+    ) {
+      return db.workerDispatches.markWorkerDispatchReady(dispatchId)
+    }
+  }
   // Older writers could submit while still at authority_attached.
   const chatBeforeBrief = cut && chatStartBeforeBrief(worker)
   if (
@@ -166,7 +177,7 @@ export function settleRestartCutStart(
     'agent_readiness',
     worker.setup_state === 'running'
       ? 'Orca restarted while its Setup was still running, so it never sent its brief.'
-      : 'Orca restarted while it waited for its agent, so it never typed its brief.'
+      : 'Orca restarted before the agent took its brief.'
   )
   closeCutStructuredWorkerSession(worker, runtime)
   reportNeverReadyWorkerStart(db, failed, undefined, (handle, type) =>

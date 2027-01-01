@@ -125,6 +125,95 @@ it.each([
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 
+it('keeps the latest MIME bytes and a Bcc missing from them when revising only the subject', async () => {
+  const content = [
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/related;',
+    ' boundary="related"; start="<body@example.net>"',
+    '',
+    '--related',
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-ID: <body@example.net>',
+    '',
+    '<b>Project update caf\xe9</b><img src="cid:chart@example.net">',
+    'Subject: a body line',
+    '--related',
+    'Content-Type: image/png',
+    'Content-ID: <chart@example.net>',
+    'Content-Disposition: inline; filename="chart.png"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    'iVBORw0KGgo=',
+    '--related--',
+    ''
+  ].join('\r\n')
+  const headers =
+    'From: alias@example.com\r\nTo: ada@example.net\r\nIn-Reply-To: <a@example.net>\r\nReferences: <b@example.net>\r\n <a@example.net>\r\n'
+  const raw = Buffer.from(`${headers}sUbJeCt: Old\r\n subject\r\n${content}`, 'latin1').toString(
+    'base64url'
+  )
+  const message = {
+    id: '1234567890abcdef',
+    threadId: 'fedcba0987654321',
+    payload: {
+      mimeType: 'multipart/related',
+      headers: [
+        { name: 'To', value: 'ada@example.net' },
+        { name: 'Bcc', value: 'hidden@example.net' },
+        { name: 'In-Reply-To', value: '<a@example.net>' },
+        { name: 'Subject', value: 'Old subject' }
+      ],
+      parts: [
+        {
+          partId: '0',
+          mimeType: 'text/html',
+          body: { data: Buffer.from('<b>Project update</b>').toString('base64url') }
+        },
+        { partId: '1', mimeType: 'image/png', filename: 'chart.png', body: { data: 'iVBORw0KGgo' } }
+      ]
+    }
+  }
+  const beforeLastEdit = { ...message, id: 'stale', payload: { headers: [] } }
+  const fullReads = [beforeLastEdit, message]
+  let upload = ''
+  const api: GoogleApi = {
+    email: 'reader@example.com',
+    get: async (_service, _url, read) =>
+      readOrThrow(read({ id: 'r-1', message: { ...message, raw } })),
+    find: async (_service, _url, read) =>
+      readOrThrow(read({ id: 'r-1', message: fullReads.shift() })),
+    send: async (_service, write, read) => {
+      upload = Buffer.from(write.raw?.body ?? '').toString('latin1')
+      return readOrThrow(read({ id: 'r-1', message: { ...message, id: 'revised' } }))
+    },
+    bytes: async () => new Uint8Array()
+  }
+
+  const result = await saveGmailDraft(api, {
+    draft: 'gmail:draft:r-1',
+    to: [],
+    cc: [],
+    bcc: [],
+    attachments: [],
+    subject: 'Plan revised'
+  })
+
+  expect(upload).toContain('{"id":"r-1","message":{"threadId":"fedcba0987654321"}}')
+  // `content` opens with the last headers, so the edited ones land between it and its blank line.
+  const [lastHeaders, ...body] = content.split('\r\n\r\n')
+  const edited = 'Bcc: hidden@example.net\r\nSubject: Plan revised'
+  expect(upload).toContain(
+    `message/rfc822\r\n\r\n${headers}${[`${lastHeaders}\r\n${edited}`, ...body].join('\r\n\r\n')}\r\n--orca-`
+  )
+  expect(result).toMatchObject({
+    subject: 'Plan revised',
+    bcc: ['hidden@example.net'],
+    kind: 'reply',
+    attachments: ['chart.png'],
+    threadRef: 'gmail:thread:fedcba0987654321'
+  })
+})
+
 it.each(['gmail:msg:1234567890abcdef', 'gmail:thread:1234567890abcdef'])(
   'takes %s out of Spam, and leaves Trash alone, with --add Inbox',
   async (ref) => {

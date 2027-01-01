@@ -267,6 +267,7 @@ export class TerminalCreation {
         }
         const { surface, warning } = await revealCreatedTerminal({
           notifier: this.host.getWindowNotifier(list),
+          isWindowStarting: () => this.host.isTabWindowStarting(list, tabId),
           workspace,
           ptyId: result.id,
           handle,

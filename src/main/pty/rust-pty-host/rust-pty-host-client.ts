@@ -110,6 +110,7 @@ export class RustPtyHostClient {
     claimController?: boolean
     handoverId?: string
     startBuffered?: boolean
+    retainReplayBuffers?: boolean
     timeoutMs?: number
     onClosed: () => void
   }): Promise<RustPtyHostClient> {
@@ -125,7 +126,10 @@ export class RustPtyHostClient {
           token,
           claimController: params.claimController === true,
           handoverId: params.handoverId,
-          startBuffered: params.startBuffered === true
+          startBuffered: params.startBuffered === true,
+          ...(params.retainReplayBuffers === undefined
+            ? {}
+            : { retainReplayBuffers: params.retainReplayBuffers })
         },
         params.timeoutMs ?? DEFAULT_DETACHED_HELLO_TIMEOUT_MS
       )

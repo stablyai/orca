@@ -3,7 +3,7 @@
 // Rows leave as soon as their need clears where Orca reads it, and only focus that leaves with a row moves.
 import { memo, useContext, useLayoutEffect, useMemo, useState } from 'react'
 import { Collapse } from '@/components/ui/collapse'
-import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { reviewAccessRequest } from '@/lib/bot-access-requests'
@@ -24,11 +24,13 @@ import type { BotNeedView } from './use-bot-now'
 import { NEEDS_YOU_CAP, needsYouFold } from '#shared/bots/needs-you/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
+import { WishNeedRow } from '../wishes/BotWishNeedRow'
 import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { permissionNeedText, SessionNeedRow, type ReportApproval } from './BotSessionNeedRow'
-import { connectorNeed } from '../connectors/bot-connector-need'
+import { useConnectorNeed } from '../connectors/bot-connector-need'
+import type { BotConnectorEntry } from '../connectors/bot-connector-entries'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from '../groups/bot-group-face-pictures'
 import { botItemGroupName } from '#shared/bots/items/bot-item-status-name'
 
@@ -47,9 +49,9 @@ export type BotNeedsYouAsks = {
 }
 
 /** A worker's terminal or a terminal run asks in its own pane. */
-const paneOpener = (row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null =>
+const paneOpener = (row: BotSessionActivityRow, bot: Bot): (() => void) | null =>
   row.kind === 'worker'
-    ? botWorkerRowOpener(row, botTarget(bot))
+    ? botWorkerRowOpener(row, bot)
     : row.kind === 'run'
       ? () => openBotAutomation(bot.hostId, row.automationId, row.runId)
       : null
@@ -99,12 +101,38 @@ function SessionRowNeed({
       number={item?.number ?? null}
       host={hostLabel ? <WorktreeHostContextBadge label={hostLabel} /> : null}
       detail={
-        open
+        // A Member can't open it anywhere.
+        open || botMemberReason(bot)
           ? asks
           : t('bots.needs.whereItRuns', '{{need}} · open it where it runs', { need: asks })
       }
       code={tool?.input ?? null}
       action={open ? { label: t('bots.needs.open', 'Open'), onOpen: open } : null}
+    />
+  )
+}
+
+function ConnectorNeedRow({
+  bot,
+  connector
+}: {
+  bot: Bot
+  connector: BotConnectorEntry
+}): React.JSX.Element {
+  const t = useTranslate()
+  const name = botConnectorTitleText(connector.title)
+  const status = useConnectorNeed(bot, connector)
+  return (
+    <NeedRow
+      kind="sign-in"
+      title={name}
+      detail={status}
+      status={status}
+      action={{
+        label: t('bots.needs.fixConnector', 'Open {{name}}', { name }),
+        onOpen: () => manageConnectors(bot, connector.key),
+        named: true
+      }}
     />
   )
 }
@@ -164,21 +192,8 @@ const NeedItem = memo(function NeedItem({
           onApproval={onApproval}
         />
       )
-    case 'connector': {
-      const name = botConnectorTitleText(need.connector.title)
-      return (
-        <NeedRow
-          kind="sign-in"
-          title={name}
-          detail={connectorNeed(need.connector, name, t)}
-          action={{
-            label: t('bots.needs.fixConnector', 'Open {{name}}', { name }),
-            onOpen: () => manageConnectors(bot, need.connector.key),
-            named: true
-          }}
-        />
-      )
-    }
+    case 'connector':
+      return <ConnectorNeedRow bot={bot} connector={need.connector} />
     case 'access': {
       const { request } = need
       return (
@@ -197,6 +212,8 @@ const NeedItem = memo(function NeedItem({
         />
       )
     }
+    case 'wish':
+      return <WishNeedRow bot={bot} wish={need.wish} />
     case 'paired-ask':
       return <PairedAskNeedRow bot={bot} card={need.card} />
   }

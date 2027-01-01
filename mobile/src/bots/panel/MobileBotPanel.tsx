@@ -2,7 +2,7 @@
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, View, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
@@ -30,15 +30,21 @@ import {
 } from '../items/use-bot-items-page-landing'
 import { useMobileSessionKeyboardLift } from '../../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { layout, spacing } from '../../theme/mobile-theme'
+import { NavRailGround, useNavRail } from '../../layout/nav-rail'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileGroupRoomTarget } from '../../session/native-chat/agent-session/mobile-group-member-room'
 import { BotHostConnectedContext } from './bot-host-connected'
 import { MobileBotChatsTab, homeChatAction } from './MobileBotChatsTab'
 import { MobileBotSettingsTab } from '../settings/MobileBotSettingsTab'
 import { useNavBarScrollDivider } from '../../components/nav-bar/NavBar'
+import { SheetHeaderInRailContext } from '../../components/nav-bar/RailSheetHeader'
 import { SheetPageScroll } from '../../components/nav-bar/sheet-page-scroll'
 import { MobileBotUpNext } from '../automations/MobileBotUpNext'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { subscribeCustomAgentLabels } from '#shared/agent-status/presentation/custom-agent-label-registry'
+import { useMobileRegisteredAgents } from '../../session/native-chat/agent-session/use-mobile-registered-agent'
 import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import type { BotChatTreeActions } from '../chat-tree/MobileBotChatTree'
 import { useBotAccessRequests } from '../access/use-bot-access-requests'
@@ -112,12 +118,19 @@ export function MobileBotPanel(props: {
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const inRail = useNavRail()
   const insets = useSafeAreaInsets()
   const panelRef = useRef<HostInstance>(null)
   const keyboardLift = useMobileSessionKeyboardLift(insets.bottom, panelRef)
   // An item's page rides the keyboard itself, so the panel stays put while the toast still has to clear it.
   const toastLift = useMobileSessionKeyboardLift(insets.bottom)
   const { bot } = props.routeBot
+  // Reads the computer's agents only for the name of one this build doesn't know.
+  useMobileRegisteredAgents(props.client, !isTuiAgent(bot.agent))
+  const agentLabel = useSyncExternalStore(subscribeCustomAgentLabels, () =>
+    botAgentLabel(bot.agent)
+  )
   const [tab, setTab] = useState<PanelTab>('items')
   const [visited, setVisited] = useState<ReadonlySet<PanelTab>>(new Set(['items']))
   const dividers = {
@@ -347,7 +360,7 @@ export function MobileBotPanel(props: {
     <View style={styles.root}>
       <MobileBotPanelHeader
         name={bot.name}
-        sub={`${botAgentLabel(bot.agent)} · ${props.hostName}`}
+        sub={`${agentLabel} · ${props.hostName}`}
         docked={props.docked}
         onBack={props.onClose}
         tab={tab}
@@ -452,7 +465,10 @@ export function MobileBotPanel(props: {
           { paddingTop: props.docked ? 0 : insets.top, paddingBottom: insets.bottom + keyboardLift }
         ]}
       >
-        {direct ? detail : <OptionPager pager={pager} main={main} page={detail} fill />}
+        {inRail ? <NavRailGround color={colors.panelPage} /> : null}
+        <SheetHeaderInRailContext value>
+          {direct ? detail : <OptionPager pager={pager} main={main} page={detail} fill />}
+        </SheetHeaderInRailContext>
         <TransientToast
           message={message}
           action={action}

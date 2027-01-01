@@ -257,6 +257,8 @@ export type TakePendingOutputRequest = {
   }
 }
 
+export type PendingOutputTail = { base: TerminalSnapshot; records: PendingOutputRecord[] }
+
 export type TakePendingOutputResult = {
   records: PendingOutputRecord[]
   /** Absent on older daemons; records stays held-only with includeSnapshot to avoid mixed-version duplicate replay. */
@@ -266,7 +268,7 @@ export type TakePendingOutputResult = {
   /** Lost pending records require a full snapshot checkpoint. */
   overflowed: boolean
   /** The newest output of an overflow and the screen it continues from; absent on older daemons and when it does not fit the reply. */
-  overflowTail?: { base: TerminalSnapshot; records: PendingOutputRecord[] }
+  overflowTail?: PendingOutputTail
   /** The last take whose output cleared the scrollback, 0 for none: older saved rows must not come back. Absent on older daemons. */
   lastClearSeq?: number
   snapshot: TerminalSnapshot | null

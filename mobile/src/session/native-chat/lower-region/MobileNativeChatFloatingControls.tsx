@@ -10,6 +10,7 @@ import { GLASS_ON } from '../../../components/glass/glass-surface'
 import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
 import { NavRailButton } from '../../../components/nav-bar/NavRailButton'
 import { useNavRail, useNavRailRoomOverKeyboard } from '../../../layout/nav-rail'
+import { useIsStepping } from '../../../navigation/open-beside'
 import { MobileEdgeFade } from '../../../components/list/MobileEdgeFade'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -31,7 +32,9 @@ export function MobileNativeChatFloatingControls({
   staysOver?: boolean
 }): React.JSX.Element {
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
-  const inRail = useNavRail() && !staysOver && !overKeyboard
+  // Feed's steps need its place in the strip, so it floats over the chat.
+  const stepping = useIsStepping()
+  const inRail = useNavRail() && !staysOver && !overKeyboard && !stepping
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()

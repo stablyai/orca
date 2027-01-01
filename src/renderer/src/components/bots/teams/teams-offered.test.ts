@@ -12,7 +12,7 @@ import {
   readTeamsOffer,
   refreshBotTeams,
   useTeamsOffer
-} from '@/lib/bot-teams-state'
+} from '@/lib/bots/connectors/bot-teams-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { setConnectorTrip, tripOf } from '@/lib/bots/connectors/connector-connect-store'
 import { connectorTripErrorMessage } from '../connectors/connector-trip-copy'

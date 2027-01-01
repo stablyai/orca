@@ -1,3 +1,8 @@
+import { TerminalAgentTurnNews } from '../../push/notifications/terminal-agent-turn-news'
+import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { normalizeClaudeEvent } from '#shared/agent-hook-listener/providers/claude/claude-events'
+import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { expect, vi } from 'vitest'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
@@ -349,4 +354,138 @@ export async function observeLimitThenMove(
   trigger.reconcileHydratedPane(row.paneKey)
   await trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
   await new Promise<void>((resolve) => setImmediate(resolve))
+}
+
+export function heldLimit(extra?: string) {
+  const state = createHookListenerState()
+  normalizeClaudeEvent(state, 'UserPromptSubmit', 'start', PANE_KEY, { prompt: 'start' })
+  const status = normalizeClaudeEvent(state, 'StopFailure', '', PANE_KEY, {
+    error: 'rate_limit',
+    last_assistant_message: "You've hit your limit · resets 8pm (UTC)",
+    background_tasks: [
+      { id: 'server', type: 'local_bash', command: 'serve', status: 'running' },
+      ...(extra && extra !== 'cron' ? [{ id: 'other', type: extra, status: 'running' }] : [])
+    ],
+    session_crons: extra === 'cron' ? [{ id: 'schedule' }] : []
+  })
+  if (!status?.mainAgent) {
+    throw new Error('Expected a lead turn verdict')
+  }
+  return makeRow({ ...status, mainAgent: { ...status.mainAgent, stateStartedAt: NOW - 1000 } })
+}
+
+export const heldEnd = {
+  kind: 'observed',
+  phase: 'working',
+  paneKey: PANE_KEY,
+  workspace: movedToDone().workspace,
+  at: NOW,
+  heldFailure: true
+} as const
+
+export function terminalLimitWorker(
+  db: OrchestrationDb,
+  h: { trigger: TerminalUsageLimit; currentPtyId: () => string },
+  readHookRow: () => AgentStatusIpcPayload | null,
+  attached: boolean
+) {
+  const run = db.runs.createRun({
+    objective: 'collect a report',
+    coordinatorHandle: 'coordinator',
+    coordinatorPaneKey: 'coordinator-tab:coordinator-leaf'
+  })
+  const task = db.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 10,
+    taskId: task.id,
+    startOptions: { topology: 'current', agent: 'claude' }
+  })
+  db.workerAuthority.prepareStartingWorkerAuthority({
+    dispatchId: dispatch.id,
+    handle: PTY_ID,
+    paneKey: PANE_KEY,
+    processIncarnation: `incarnation:${PTY_ID}`,
+    worktreeId: 'wt-1',
+    terminalOwnership: 'created',
+    effects: [],
+    setupState: 'not_applicable'
+  })
+  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+  const stops = new TerminalWorkerTurnStops({
+    getDb: () => (attached ? db : null),
+    getHandle: h.currentPtyId,
+    getProcessIncarnation: (handle) => `incarnation:${handle}`,
+    readHookRow,
+    awaitLimitSwitch: (key, startedAt) => h.trigger.awaitLimitSwitch(key, startedAt),
+    classifyLimit: (status, now) => h.trigger.classifyLimit(status, now),
+    readScreen: vi.fn().mockRejectedValue(new Error('No original stop screen')),
+    setTimer: startUnrefTimeout,
+    takeOpenApproval: async () => null,
+    markApprovalReported: () => {},
+    isWaitingForMail: () => false,
+    notify: () => {}
+  })
+  const reports = () => db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
+
+  return {
+    stops,
+    dispatch,
+    reports,
+    attach: () => {
+      attached = true
+    }
+  }
+}
+
+export function endHeldCommand(trigger: TerminalUsageLimit, row: AgentStatusIpcPayload) {
+  row.state = 'done'
+  row.stateStartedAt = NOW
+  trigger.observe(movedToDone(), row)
+  return trigger.awaitLimitSwitch(PANE_KEY, NOW)
+}
+
+export const workerStopCases = [
+  'early',
+  'refused',
+  'timeout',
+  'adopted',
+  'accepted',
+  'off',
+  'queued',
+  'hook',
+  'title',
+  'held accepted',
+  'held cold accepted',
+  'held refused',
+  'held exhausted'
+]
+
+export async function observeLimitAlerts(
+  trigger: TerminalUsageLimit,
+  row: AgentStatusIpcPayload,
+  pane: string
+) {
+  const alerts: number[] = []
+  let current = makeRow({ state: 'working', mainAgent: undefined })
+  const news = new TerminalAgentTurnNews({
+    readHookRow: () => trigger.withLimitSwitch(current),
+    prepare: () => null,
+    deliver: () => alerts.push(Date.now() - NOW),
+    setTimer: startUnrefTimeout
+  })
+  try {
+    news.observe({ ...heldEnd, heldFailure: undefined })
+    current = row
+    trigger.observe(heldEnd, row)
+    news.observe(heldEnd)
+    await vi.advanceTimersByTimeAsync(3_000)
+    await endHeldCommand(trigger, row)
+    news.observe(movedToDone(pane === 'closed' ? { to: 'rest', transition: null } : {}))
+    await vi.advanceTimersByTimeAsync(10_000)
+    return { alerts, finished: news['finishedTurnByPane'].size }
+  } finally {
+    news.dispose()
+    vi.useRealTimers()
+  }
 }

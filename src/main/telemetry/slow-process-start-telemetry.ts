@@ -2,7 +2,7 @@ import type { EventProps } from '#shared/telemetry/telemetry-event-classificatio
 import { track } from './client'
 import { registerEventSamplingSessionReset } from './event-sampling'
 
-export const SLOW_PROCESS_START_THRESHOLD_MS = 4_000
+const SLOW_PROCESS_START_THRESHOLD_MS = 4_000
 
 type SlowProcessStartProps = EventProps<'slow_process_start'>
 export type SlowProcessStartProgram = SlowProcessStartProps['program']
@@ -11,9 +11,7 @@ export type SlowProcessStartOutcome = SlowProcessStartProps['outcome']
 const reportedPrograms = new Set<SlowProcessStartProgram>()
 registerEventSamplingSessionReset(() => reportedPrograms.clear())
 
-export function slowProcessStartDurationBucket(
-  durationMs: number
-): SlowProcessStartProps['duration'] {
+function slowProcessStartDurationBucket(durationMs: number): SlowProcessStartProps['duration'] {
   return durationMs < 10_000
     ? '4s_10s'
     : durationMs < 30_000

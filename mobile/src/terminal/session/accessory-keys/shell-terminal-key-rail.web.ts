@@ -15,7 +15,6 @@ import type {
 import { usePageBridgeClient } from '../../../transport/connection/client-context.web'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { useSideRailStrip } from '../../../layout/side-rail'
-import { useOwnTerminalKeyRail } from './own-terminal-key-rail'
 
 let nextInputOwner = 0
 
@@ -33,9 +32,8 @@ export function useShellTerminalKeyRail(
   toolbar?: BridgeTerminalToolbar
 ): BridgeTerminalKeyRail {
   const client = usePageBridgeClient()
-  // A page laid out over the strip draws its own; one laid out clear of it asks the app to.
+  // A page laid out over the strip stands its own pill there; one laid out clear of it asks the app to.
   const ownsStrip = useSideRailStrip() !== null
-  const ownKeys = useOwnTerminalKeyRail(shown, onKey, focusedTerminal, toolbar)
   const keys = useSyncExternalStore(
     client.onTerminalKeyRailUpdate,
     () => client.getShellSession()?.terminalKeyRail ?? NO_RAIL_KEYS
@@ -84,5 +82,5 @@ export function useShellTerminalKeyRail(
   useLayoutEffect(() => {
     claimRef.current?.update(inputOwner, toolbar)
   }, [inputOwner, toolbar])
-  return ownsStrip ? ownKeys : claiming ? keys : NO_RAIL_KEYS
+  return claiming ? keys : NO_RAIL_KEYS
 }

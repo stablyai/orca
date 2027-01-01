@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { JsonlRpcAgentConnection } from '../../../jsonl-rpc/agent-connection'
+import { awaitProviderSpawn } from '../../../provider-process/provider-child'
 import { JsonlRpcResponseError } from '../../../jsonl-rpc/peer-reply'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { PI_BOT_TOOLS_ENV } from '../../../bots/tools/bot-tools-pi'
@@ -174,6 +175,7 @@ export async function runPiBackgroundCompactionHelper(input: {
       { command: launch.command, args, cwd: launch.cwd, ...helperEnvironment(launch) },
       { peer: PI_RPC_PEER_OPTIONS }
     )
+    await awaitProviderSpawn(helper, signal)
     const state = piRpcStateSchema.safeParse(
       await helper.request('get_state', {}, { timeoutMs: HELPER_STATE_TIMEOUT_MS })
     )

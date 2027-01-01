@@ -30,7 +30,7 @@ import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BotFolderNeedsYou } from '../../needs-you/BotFolderNeedsYou'
 import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
-import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
+import { BotRowMenuFooter, BotRowMenuItems, SharedBotRowMenuFooter } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from '../../needs-you/BotHoverNeedsYou'
@@ -123,7 +123,8 @@ export function BotRow({
   const pendingOpen = useSharedBotPendingOpen()
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
-  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const sharedHost = useSharedBotHostOf(bot.hostId)
+  const shared = sharedHost !== null
   const showsUpNext = upNextNew > 0 && !offline
   const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
@@ -196,11 +197,15 @@ export function BotRow({
           ) : null
         }
         line={
-          (
-            isMarker
-              ? bot.paused && !offline
-              : line || description || fold || upNextNew > 0 || hostPill || offline
-          ) ? (
+          sharedHost?.ended ? (
+            <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
+              {t('bots.row.noLongerShared', 'No longer shared')}
+            </span>
+          ) : (
+              isMarker
+                ? bot.paused && !offline
+                : line || description || fold || upNextNew > 0 || hostPill || offline
+            ) ? (
             <BotRowLineView
               line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
               fallback={description}
@@ -251,7 +256,13 @@ export function BotRow({
             />
           )
         }
-        menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
+        menuFooter={
+          shared ? (
+            <SharedBotRowMenuFooter bot={bot} />
+          ) : (
+            <BotRowMenuFooter bot={bot} offline={offline} />
+          )
+        }
         selection={selection}
       />
       {sharing === 'people' ? (

@@ -1,10 +1,11 @@
 import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
-import { GitBranch, MoreHorizontal } from 'lucide-react-native'
+import { Folder, GitBranch, MoreHorizontal } from 'lucide-react-native'
 import { CountBadge } from '../components/feedback/CountBadge'
 import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
 import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useIsStepping, useOpensBeside } from '../navigation/open-beside'
 import { prStateIcon } from '../source-control/review/status/pr-state-token'
 import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import type { MobileSessionHeaderController } from './MobileSessionHeader'
@@ -83,16 +84,30 @@ export function useSessionHeaderActions(
     setHeaderMoreActionsTarget({ scopeKey, tabId: activeSessionTab?.id ?? null })
   }
   // In the side strip one tab needs no switcher; what else it opened is in ⋯.
+  // Feed's steps take their room, and ⋯ opens the rest.
+  const stepping = useIsStepping()
+  // With Home's list folded away the work opens beside the chat, a tap for each.
+  const working = useOpensBeside() && inRail && canDockPanel && !botItems
   const showsTabs =
-    !inRail || tabs.length > 1 || pendingTab !== null || (sidebar.docked && sidebar.open)
+    !stepping &&
+    !working &&
+    (!inRail || tabs.length > 1 || pendingTab !== null || (sidebar.docked && sidebar.open))
   const trailing = (
     <>
-      {inRail && !botItems && !isFloatingWorkspaceRoute ? (
+      {inRail && !stepping && !botItems && !isFloatingWorkspaceRoute ? (
         <SourceControlButton
           hostId={hostId}
           worktreeId={worktreeId}
           active={canDockPanel && activePanel === 'sourceControl'}
           onPress={press(() => handlePanelTap('sourceControl'))}
+        />
+      ) : null}
+      {working && !stepping && !isFloatingWorkspaceRoute ? (
+        <NavBarButton
+          icon={Folder}
+          active={activePanel === 'files'}
+          accessibilityLabel={t('session.sidebar.files', 'Files')}
+          onPress={press(() => handlePanelTap('files'))}
         />
       ) : null}
       {botItems ? (
@@ -113,7 +128,8 @@ export function useSessionHeaderActions(
           )}
         />
       ) : null}
-      {!botItems || inRail ? (
+      {/* Beside Feed's steps a bot has no room for both; once its tab is known, its title opens the same menu. */}
+      {!botItems || (inRail && !(stepping && activeSessionTab)) ? (
         <NavBarButton
           ref={moreRef}
           accessibilityLabel={t('session.header.moreActions', 'More session actions')}
