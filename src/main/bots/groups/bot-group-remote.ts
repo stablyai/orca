@@ -20,7 +20,7 @@ import {
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { remoteQuestionSummary } from './bot-group-remote-question'
+import { remoteQuestionSummary, type RemoteAskBody } from './bot-group-remote-question'
 import { isRemoteServerUnreachable } from '../../runtime/orchestration/federation/remote-owned/remote-server-unreachable'
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -184,7 +184,7 @@ export async function deliverRemoteAsks(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
   /** The words of each ask of a post this call stored; null for a replayed send. */
-  bodies: ReadonlyMap<string, string> | null
+  bodies: ReadonlyMap<string, RemoteAskBody> | null
 ): Promise<void> {
   const asks = (message.remoteAsks ?? []).filter(
     (ask) => ask.state === 'sending' && bodies?.has(ask.requestId) && !sending.has(ask.requestId)
@@ -228,8 +228,8 @@ export async function deliverRemoteAsks(
                   chat: ask.chatSessionId,
                   homeOnceClosed: true,
                   senderLabel: `${group.name} on ${machine}`,
-                  subject: `In ${group.name}: ${remoteQuestionSummary(message)}`,
-                  body: bodies?.get(ask.requestId),
+                  subject: `In ${group.name}: ${await remoteQuestionSummary(message)}`,
+                  body: await bodies?.get(ask.requestId)?.(),
                   type: 'question',
                   sender: { name: group.name, computer: machine }
                 })
