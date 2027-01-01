@@ -65,7 +65,7 @@ export function releaseStructuredWorkerSession(
 }
 
 /** Bind a worker's session once; creation and reuse share it, so a worker given new work after abandon is released again. */
-function ensureStructuredWorkerSessionBinding(
+export function ensureStructuredWorkerSessionBinding(
   identity: Pick<StructuredWorkerIdentity, 'sessionId' | 'handle'>
 ): void {
   if (!handlesBySessionId.has(identity.sessionId)) {
@@ -83,7 +83,7 @@ export function rebindReusedStructuredWorker(handle: string, db: OrchestrationDb
 
 /** A chat lists a leveled id's family with a level picker, so seed that row while the chat is at
  *  rest (#46913); without a saved listing to prove the family, the id stays. */
-async function seedListedAntigravityFamily(
+export async function seedListedAntigravityFamily(
   host: StructuredAgentSessionHost,
   record: AgentSessionRecord
 ): Promise<Readonly<Record<string, string>> | undefined> {
@@ -111,7 +111,7 @@ async function seedListedAntigravityFamily(
 }
 
 /** Whom a new worker chat acts for, stamped before it is founded, once its host can tell it is new. */
-async function stampWorkerChat(
+export async function stampWorkerChat(
   runtime: OrcaRuntimeService,
   worktreeId: string,
   sessionId: string,
@@ -210,7 +210,7 @@ export async function createStructuredWorkerSession(args: {
 }
 
 /** Only definitive refusal proves no session exists. Unknown/throws after attach may leave a live child and tab, so attempt cleanup. */
-function structuredCreateMayHaveCommitted(
+export function structuredCreateMayHaveCommitted(
   created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
 ): boolean {
   return !created || created.ok || !isDefinitiveAgentSessionCreateRefusal(created.refusal.code)

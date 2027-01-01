@@ -17,16 +17,17 @@ export async function copyClaudeConversation(
   launchEnv: Record<string, string>
 ): ReturnType<NonNullable<StructuredAgentSessionAdapter['copyConversation']>> {
   const checkpoint = input.checkpoint
-  const sourceSessionId =
-    checkpoint?.beforeMessage?.sessionId ??
-    checkpoint?.rootMessage?.sessionId ??
-    checkpoint?.throughMessage?.sessionId
+  const sourceSessionId = checkpoint
+    ? (checkpoint.beforeMessage?.sessionId ??
+      checkpoint.rootMessage?.sessionId ??
+      checkpoint.throughMessage?.sessionId)
+    : input.providerSessionId.trim() || undefined
   const unavailable = () =>
     new AgentConversationNotCopiedError(
       'Claude could not find the saved context for this response. Open the source chat and try again.',
       'savedConversationMissing'
     )
-  if (!checkpoint || !sourceSessionId) {
+  if (!sourceSessionId) {
     throw unavailable()
   }
   const signal = AbortSignal.any([
@@ -64,7 +65,7 @@ export async function copyClaudeConversation(
       (await materializeClaudeConversationTranscript({
         sourcePath,
         sourceSessionId,
-        checkpoint,
+        ...(checkpoint ? { checkpoint } : { forkTip: true as const }),
         destinationDirectory: join(destinationHome, 'projects', basename(dirname(sourcePath))),
         title: input.title,
         signal

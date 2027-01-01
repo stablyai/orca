@@ -38,7 +38,7 @@ export async function prepareAdoptedTranscript(
   params: AgentSessionAttachParams,
   signal?: AbortSignal
 ): Promise<PreparedAdoptedTranscript> {
-  if (params.fork) {
+  if (params.fork || params.adopt?.skipTranscriptImport) {
     return { ok: true, items: null }
   }
   if (!params.adopt) {

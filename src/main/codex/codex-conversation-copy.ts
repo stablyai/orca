@@ -1,6 +1,7 @@
 import { TEXT_GENERATION_FAILURE_COPY } from '#shared/text-generation/text-generation-failure-copy'
 import { codexForkHistory } from './codex-fork-history'
 import { codexForkModelOverrides } from './codex-fork-model-overrides'
+import { forkCodexCurrentTipRpc } from './codex-current-tip-fork'
 import {
   AgentConversationCopyError,
   AgentConversationCopySourceMissingError,
@@ -110,13 +111,15 @@ export async function copyCodexConversation(
     ...(input.signal ? [input.signal] : [])
   ])
   try {
-    if (!input.record || !input.checkpoint || !invocation) {
+    if (!input.record || !invocation) {
       return unavailable()
     }
     const { record, checkpoint } = input
     const home = requireLegacyAgentSessionAccountHome(input.accountHome).path
     const stores = [join(home, 'sessions'), join(home, 'archived_sessions')]
-    const legacy = parseAgentJournalItemKey(checkpoint.selectedItemId)?.provider === 'legacy'
+    const legacy = checkpoint
+      ? parseAgentJournalItemKey(checkpoint.selectedItemId)?.provider === 'legacy'
+      : false
     const find = async (id: string) =>
       (await resolveSessionFilePath(
         'codex',
@@ -129,7 +132,7 @@ export async function copyCodexConversation(
       return codexForkHistory({
         path,
         roots: stores,
-        selectedItemId: checkpoint.selectedItemId,
+        selectedItemId: checkpoint!.selectedItemId,
         turnId,
         sessionId: input.providerSessionId,
         signal
@@ -147,7 +150,8 @@ export async function copyCodexConversation(
     if ((await isAbsent(home)) || (home !== foundingHome && (await isRemovedAccountHome(home)))) {
       return missing()
     }
-    let history = legacy && !checkpoint.turnId ? await physicalHistory(undefined) : undefined
+    let history =
+      checkpoint && legacy && !checkpoint.turnId ? await physicalHistory(undefined) : undefined
     starting = true
     return await runCodexProviderAppServer(
       record,
@@ -158,6 +162,18 @@ export async function copyCodexConversation(
       { timeoutMs: 60_000, signal, experimentalApi: true, codexHome: home },
       async (rpc, cwd) => {
         starting = false
+        if (!checkpoint) {
+          return await forkCodexCurrentTipRpc({
+            rpc,
+            cwd,
+            providerSessionId: input.providerSessionId,
+            model: record.options?.model,
+            signal,
+            onDispatched: () => {
+              dispatched = true
+            }
+          })
+        }
         let metadata
         try {
           metadata = asRecord(

@@ -20,10 +20,12 @@ import {
 } from '../../../../../../orchestration/db/worker-dispatch/same-name-worker-start'
 import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worker-worktree-creation'
 import {
+  createForkedWorkerChat,
   createWorkerChat,
   workerSurfaceFactory,
   type WorkerStructuredSession
 } from './worker-surface-factory'
+import type { ForkCurrentSource } from '../fork/worker-fork-current-source'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import {
   joinWorkerStartWarnings,
@@ -78,6 +80,8 @@ type WorkerAgentPlacementArgs = {
   agent: TuiAgent | undefined
   launch: ResolvedWorkerLaunch
   effects: WorkerEffect[]
+  /** Present when `--fork-current` forks the calling worker's active native session. */
+  forkSource?: ForkCurrentSource
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
   onStage: (stage: string) => void
   /** A follow-up continuing a worker; a closed one is brought back in place of a launch. */
@@ -150,6 +154,19 @@ async function launchWorkerAgent(
   existing: PlacedWorktree | undefined,
   startupPrompt: string | undefined
 ): Promise<WorkerAgentPlacement> {
+  if (args.forkSource) {
+    const worktree = requirePlacement(existing)
+    args.onStage('terminal_create')
+    const session = await createForkedWorkerChat(args, worktree.id, args.forkSource)
+    return {
+      mode: args.mode,
+      launch: chatWorkerReceipt(args, session.options),
+      worktree,
+      terminalHandle: session.identity.handle,
+      structuredSession: session,
+      setupReceipt: EXISTING_WORKTREE_SETUP
+    }
+  }
   if (args.launch.customAcpAgent) {
     const worktree = requirePlacement(existing)
     args.onStage('terminal_create')

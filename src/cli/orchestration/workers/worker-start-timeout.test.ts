@@ -7,8 +7,11 @@ import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_FORK_CURRENT_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { parseArgs } from '../../arguments/args'
+import { ORCHESTRATION_WORKER_COMMAND_SPECS } from '../../specs/orchestration-worker-specs'
 import { getRuntimeMetadataPath } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { RuntimeClient } from '../../runtime/client'
 import { attachMutationRecovery } from '../../runtime/connection/client-error-recovery'
@@ -374,6 +377,107 @@ test('worker-start refuses an empty or blank --item, --for or --agent before sen
         effort: 'high',
         setup: 'skip',
         name: 'worker-a'
+      })
+    )
+  } finally {
+    output.mockRestore()
+  }
+})
+
+test('worker-start --fork-current parses cleanly, gates on host capability, and forwards forkCurrent', async () => {
+  const parsed = parseArgs(
+    [
+      'orchestration',
+      'worker-start',
+      '--agent',
+      'codex',
+      '--worktree',
+      'current',
+      '--fork-current',
+      '--spec',
+      'Reproduce the failure'
+    ],
+    [['orchestration', 'worker-start']],
+    ORCHESTRATION_WORKER_COMMAND_SPECS
+  )
+  expect(parsed.commandPath).toEqual(['orchestration', 'worker-start'])
+  expect(parsed.flags.get('fork-current')).toBe(true)
+  expect(parsed.flags.get('spec')).toBe('Reproduce the failure')
+
+  const client = new RuntimeClient(tmpdir(), 1_000, null, null)
+  let capabilities: string[] = []
+  const call = vi.spyOn(client, 'call').mockImplementation(async (method) => {
+    if (method === 'status.get') {
+      return {
+        id: 'status',
+        ok: true,
+        result: { capabilities },
+        _meta: { runtimeId: 'r' }
+      }
+    }
+    return {
+      id: 'start',
+      ok: true,
+      result: RECEIPT,
+      _meta: { runtimeId: 'r' }
+    }
+  })
+  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    // Rejects a string value passed to boolean --fork-current before hitting the host.
+    await expect(
+      ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+        flags: new Map<string, string | boolean>([
+          ['from', 'orca_session_id:22222222-2222-4222-8222-222222222222'],
+          ['fork-current', 'other'],
+          ['spec', 'Reproduce']
+        ]),
+        client,
+        cwd: tmpdir(),
+        json: true
+      })
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(call).not.toHaveBeenCalled()
+
+    // Older host without the capability is refused before orchestration.workerStart is sent.
+    await expect(
+      ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+        flags: new Map<string, string | boolean>([
+          ['from', 'orca_session_id:22222222-2222-4222-8222-222222222222'],
+          ['agent', 'codex'],
+          ['worktree', 'current'],
+          ['fork-current', true],
+          ['spec', 'Reproduce']
+        ]),
+        client,
+        cwd: tmpdir(),
+        json: true
+      })
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+    expect(call.mock.calls.map(([method]) => method)).toEqual(['status.get'])
+
+    // Capable host receives forkCurrent: true.
+    call.mockClear()
+    capabilities = [ORCHESTRATION_WORKER_START_FORK_CURRENT_RUNTIME_CAPABILITY]
+    await ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+      flags: new Map<string, string | boolean>([
+        ['from', 'orca_session_id:22222222-2222-4222-8222-222222222222'],
+        ['agent', 'codex'],
+        ['worktree', 'current'],
+        ['fork-current', true],
+        ['spec', 'Reproduce']
+      ]),
+      client,
+      cwd: tmpdir(),
+      json: true
+    })
+    expect(call).toHaveBeenCalledWith(
+      'orchestration.workerStart',
+      expect.objectContaining({
+        agent: 'codex',
+        worktree: 'current',
+        forkCurrent: true,
+        spec: 'Reproduce'
       })
     )
   } finally {

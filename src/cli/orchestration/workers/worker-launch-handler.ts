@@ -8,7 +8,10 @@ import {
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_FORK_CURRENT_RUNTIME_CAPABILITY
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
@@ -34,6 +37,11 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const { flags, client, cwd, json } = ctx
     // Before any RPC; --spec-file may block on stdin, so it is read after the wake note.
     refuseWhitespaceOnlyText(flags, 'spec')
+    const forkCurrentValue = flags.get('fork-current')
+    if (forkCurrentValue !== undefined && forkCurrentValue !== true) {
+      throw new RuntimeClientError('invalid_argument', '--fork-current takes no value.')
+    }
+    const forkCurrent = forkCurrentValue === true
     // Read first, while the starting turn still runs, so a later turn this start wakes is told where
     // it came from.
     const wakeNote = await readWorkerStartWakeNote(client)
@@ -41,16 +49,25 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    if (model || effort || forkCurrent) {
       const status = await client.call('status.get')
+      const capabilities = status.result.capabilities
       if (
-        !status.result.capabilities?.includes(
-          ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-        )
+        (model || effort) &&
+        !capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
       ) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'The connected Orca runtime does not support worker model or effort overrides. Update or restart Orca and try again.'
+        )
+      }
+      if (
+        forkCurrent &&
+        !capabilities?.includes(ORCHESTRATION_WORKER_START_FORK_CURRENT_RUNTIME_CAPABILITY)
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'The connected Orca runtime does not support worker-start --fork-current. Update or restart Orca and try again.'
         )
       }
     }
@@ -93,6 +110,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       model,
       effort,
       terminal,
+      ...(forkCurrent ? { forkCurrent: true } : {}),
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
       run: getPresentNonBlankStringFlag(flags, 'run'),

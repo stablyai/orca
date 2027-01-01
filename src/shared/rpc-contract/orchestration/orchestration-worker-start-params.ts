@@ -36,6 +36,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       comment: OptionalString,
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
+      /** Active supervised worker only: fork the calling worker's own session into a nested helper. */
+      forkCurrent: z.boolean().optional(),
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,

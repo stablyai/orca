@@ -20,6 +20,8 @@ import {
   createStructuredWorkerSessionForWorktree,
   type WorkerEffect
 } from './worker-placement-topology'
+import { createForkedStructuredWorkerSession } from '../../../structured-workers/orchestration-forked-worker-session'
+import type { ForkCurrentSource } from '../fork/worker-fork-current-source'
 
 export type WorkerStructuredSession = Awaited<
   ReturnType<typeof createStructuredWorkerSessionForWorktree>
@@ -59,6 +61,25 @@ export async function createWorkerChat(
     worktreeId,
     agent,
     dispatchId: args.dispatchId,
+    parentPermission: args.parentPermission,
+    ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+    effects: args.effects,
+    person: workerTabPerson(args.runtime.parts.bots.records.list(), dispatch, worktreeId)
+  })
+}
+
+export async function createForkedWorkerChat(
+  args: WorkerSurfaceFactoryArgs,
+  worktreeId: string,
+  source: ForkCurrentSource
+) {
+  recordSurfaceStage(args, worktreeId)
+  const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
+  return createForkedStructuredWorkerSession({
+    runtime: args.runtime,
+    worktreeId,
+    dispatchId: args.dispatchId,
+    source,
     parentPermission: args.parentPermission,
     ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
     effects: args.effects,

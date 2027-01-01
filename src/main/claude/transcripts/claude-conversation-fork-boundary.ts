@@ -44,7 +44,7 @@ function savedContextMissing(): AgentConversationNotCopiedError {
 /** The rows that lead up to the checkpoint, or to the newest row, oldest first. */
 function conversationRows(
   entries: SessionStoreEntry[],
-  checkpoint: ClaudeForkCheckpoint
+  checkpoint?: ClaudeForkCheckpoint
 ): TranscriptRow[] {
   const byUuid = new Map<string, TranscriptRow>()
   let newest: TranscriptRow | undefined
@@ -62,7 +62,7 @@ function conversationRows(
     }
   }
   const rows: TranscriptRow[] = []
-  let row = checkpoint.beforeMessage ? byUuid.get(checkpoint.beforeMessage.uuid) : newest
+  let row = checkpoint?.beforeMessage ? byUuid.get(checkpoint.beforeMessage.uuid) : newest
   while (row) {
     rows.push(row)
     byUuid.delete(String(row.uuid))
@@ -202,4 +202,38 @@ export function claudeConversationForkBoundary(
     throw savedContextMissing()
   }
   return endpoint.uuid
+}
+
+/** Latest main-chain entry with no unpaired in-flight tool_use, safe for live worker forks. */
+export function claudeCurrentTipForkEntryId(entries: SessionStoreEntry[]): string | undefined {
+  const rows = conversationRows(entries)
+  const openToolUseIds = new Set<string>()
+  let lastBalancedUuid: string | undefined
+  for (const row of rows) {
+    if (typeof row.uuid !== 'string') {
+      continue
+    }
+    if (row.type === 'user' && isLocalCommandCaveatRow(row)) {
+      continue
+    }
+    if (row.type !== 'assistant' && row.type !== 'user' && !isUserAttachment(row)) {
+      continue
+    }
+    const envelope = readClaudeMessageEnvelope({ ...row, session_id: row.sessionId })
+    if (row.type === 'assistant') {
+      if (envelope?.role === 'assistant') {
+        for (const tool of claudeToolUses(envelope)) {
+          openToolUseIds.add(tool.id)
+        }
+      }
+    } else if (envelope) {
+      for (const result of claudeToolResults(envelope)) {
+        openToolUseIds.delete(result.toolUseId)
+      }
+    }
+    if (openToolUseIds.size === 0) {
+      lastBalancedUuid = row.uuid
+    }
+  }
+  return lastBalancedUuid
 }

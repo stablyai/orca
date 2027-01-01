@@ -41,7 +41,8 @@ export function createLocalWorkerStartDispatch(
     repoSelector,
     agent,
     launchReceipt,
-    isAway
+    isAway,
+    forkSourceSessionId
   }: {
     params: WorkerStartInput
     requestedWorktree: string
@@ -53,6 +54,7 @@ export function createLocalWorkerStartDispatch(
     launchReceipt: OrchestrationWorkerLaunchReceipt
     /** Its bot may not use this computer's GitHub sign-in. */
     isAway: boolean
+    forkSourceSessionId?: string
   }
 ) {
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
@@ -111,6 +113,7 @@ export function createLocalWorkerStartDispatch(
     repo: repoSelector ?? params.repo ?? null,
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
+    ...(forkSourceSessionId ? { forkCurrent: true, forkSourceSessionId } : {}),
     agent: agent ?? null,
     launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,

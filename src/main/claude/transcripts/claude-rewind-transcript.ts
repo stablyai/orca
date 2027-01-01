@@ -34,6 +34,7 @@ export async function materializeClaudeConversationTranscript(input: {
   sourceSessionId: string
   throughEntryId?: string
   checkpoint?: ClaudeForkCheckpoint
+  forkTip?: true
   rewind?: true
   destinationDirectory?: string
   title?: string
@@ -54,6 +55,7 @@ export async function materializeClaudeConversationTranscript(input: {
     sourceSessionId: input.sourceSessionId,
     throughEntryId: input.throughEntryId,
     checkpoint: input.checkpoint,
+    forkTip: input.forkTip,
     title: input.title,
     destinationDirectory,
     temporaryPath
