@@ -1,24 +1,24 @@
-import { isGlobalAiTextAction } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import { isGlobalAiTextAction } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import {
   agentPickerEffectiveChoices,
   type AgentPickerEntry,
   type AgentPickerDraft
-} from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { saveSourceControlAiActionModelChoice } from '../../../../../../shared/source-control/ai/settings/source-control-ai-action-model-choice'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import { saveSourceControlAiActionModelChoice } from '#shared/source-control/ai/settings/source-control-ai-action-model-choice'
 import {
   addSourceControlAiModelEdit,
   type SourceControlAiModelEdit,
   type SourceControlAiModelEdits
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-action-model-edits'
-import { textActionArgumentsOwnEffort } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
+} from '#shared/source-control/ai/settings/source-control-ai-action-model-edits'
+import { textActionArgumentsOwnEffort } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 import type {
   AiTextOperation,
   SourceControlAiSettings,
   SourceControlAiModelChoice,
   RepoSourceControlAiOverrides
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 export function saveSourceControlTextPickerDraft({
   source,

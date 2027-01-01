@@ -2,9 +2,9 @@ import type * as FsPromises from 'node:fs/promises'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { encodeClaudeProjectPath } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { createClaudeAtRestHistoryReconciler } from '../../../claude/transcripts/claude-at-rest-history'
 import {
@@ -63,9 +63,12 @@ afterEach(async () => {
 
 async function warmChat(hasOpenDispatch?: DispatchWorkCheck) {
   const history = createClaudeAtRestHistoryReconciler()
+  const prove = vi.fn(history.proveAdvance)
+  const awaitsSchedule = vi.fn(() => false)
   const agents = claudeAndCodexAgents({
     ...claudeAndCodexAgents().registration('claude')!.adapter,
-    proveExternalHistoryAdvance: history.proveAdvance,
+    awaitsSchedule,
+    proveExternalHistoryAdvance: prove,
     reconcileAtRestHistory: history.reconcile
   })
   const rig = await createRestTestRig({
@@ -146,7 +149,7 @@ async function warmChat(hasOpenDispatch?: DispatchWorkCheck) {
       },
       SESSION
     )
-  return { rig, session, refresh, write, send, settle }
+  return { rig, session, refresh, write, send, settle, prove, awaitsSchedule }
 }
 
 const outside = claudeTurn('1', 'd0', 10, 'Outside', 'Terminal reply')
@@ -214,6 +217,8 @@ it('lets a send win during idle confirmation and abandons a changed source', asy
     confirming.resolve()
     return confirmation.promise
   })
+  // The send's own check cannot prove the agent idle, so it goes to the running agent.
+  rig.adapter.confirmIdle.mockResolvedValueOnce('unknown')
   const flight = refresh()
   await confirming.promise
   await send('concurrent', 2)
@@ -225,7 +230,7 @@ it('lets a send win during idle confirmation and abandons a changed source', asy
     return 'idle' as const
   })
   await refresh()
-  expect(rig.adapter.confirmIdle).toHaveBeenCalledTimes(2)
+  expect(rig.adapter.confirmIdle).toHaveBeenCalledTimes(3)
   expect(session.child).not.toBeNull()
   expect(rig.adapter.closeSession).not.toHaveBeenCalled()
 })
@@ -246,4 +251,161 @@ it('keeps the same attachment when a terminal rewind removes the exchange during
   await write(outside)
   await refresh()
   expect(session.child).toBeNull()
+})
+
+const hostSend = (rig: RestTestRig, text: string) =>
+  rig.host.send(REST_TEST_CALLER, restTestSend(text))
+const sentTexts = (rig: RestTestRig) =>
+  rig.adapter.dispatch.mock.calls.map(([{ body }]) => body.blocks[0])
+
+// #100002: a message sent to an idle warm agent forked the conversation before the outside turn.
+it('imports an outside turn before admitting quick sends, in arrival order', async () => {
+  const { rig, session, write } = await warmChat()
+  const child = session.child
+  await write(outside)
+  const first = hostSend(rig, 'first')
+  const second = hostSend(rig, 'second')
+  expect((await Promise.all([first, second])).map(({ ok }) => ok)).toEqual([true, true])
+  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(SESSION)
+  expect(rig.adapter.closeSession).toHaveBeenCalledTimes(1)
+  expect(rig.adapter.acquire).toHaveBeenCalledTimes(2)
+  expect(session.child).not.toBe(child)
+  const { entries } = await rig.host.reads.agentReadPage(SESSION, 20)
+  expect(entries).toMatchObject(
+    ['Initial', 'Outside', 'Terminal reply', 'first', 'second'].map((text) => ({ text }))
+  )
+  expect(sentTexts(rig)).toEqual(
+    ['Initial', 'first', 'second'].map((text) => expect.objectContaining({ text }))
+  )
+})
+
+it('sends once on the same agent when the refresh fails, and never checks a busy chat', async () => {
+  const { rig, session, write, send, prove } = await warmChat()
+  const child = session.child
+  await write(outside)
+  prove.mockRejectedValueOnce(new Error('unreadable'))
+  await send('after failure', 2)
+  expect(prove).toHaveBeenCalledTimes(1)
+  await session.journal.appendItem(
+    { provider: 'orca', clientMessageId: 'running' },
+    { kind: 'turn', turnId: 'running', state: 'running' },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  expect((await hostSend(rig, 'busy')).ok).toBe(true)
+  expect(prove).toHaveBeenCalledTimes(1)
+  expect(session.child).toBe(child)
+})
+
+it('keeps an agent whose own wakeup is due when a message is sent', async () => {
+  const { rig, session, write, send, awaitsSchedule } = await warmChat()
+  const child = session.child
+  await write(outside)
+  awaitsSchedule.mockReturnValue(true)
+  await send('while a wakeup is due', 2)
+  expect(session.child).toBe(child)
+  expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+})
+
+it('answers a repeated operation id without checking outside history again', async () => {
+  const { rig, write, prove } = await warmChat()
+  const message = restTestSend('once')
+  expect((await rig.host.send(REST_TEST_CALLER, message)).ok).toBe(true)
+  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(SESSION)
+  await write(outside)
+  prove.mockClear()
+  expect(await rig.host.send(REST_TEST_CALLER, message)).toMatchObject({ ok: true, replayed: true })
+  expect(prove).not.toHaveBeenCalled()
+  expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2)
+})
+
+/** Holds the old agent's stop open, so a test can act while a send waits for it. */
+function holdStop(rig: RestTestRig) {
+  const started = Promise.withResolvers<void>()
+  const exited = Promise.withResolvers<boolean>()
+  rig.adapter.closeSession.mockImplementationOnce(() => {
+    started.resolve()
+    return exited.promise
+  })
+  return { started: started.promise, release: () => exited.resolve(true) }
+}
+
+const expectClosedWithoutNewAgent = async (rig: RestTestRig) => {
+  const { sessions, conversationDelivery } = rig.host.collaboratorsForTests()
+  await conversationDelivery.loop.wake(SESSION)
+  expect(sessions.get(SESSION)?.child ?? null).toBeNull()
+  expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
+  expect(rig.adapter.dispatch).toHaveBeenCalledTimes(1)
+}
+
+it('lets a close right behind a send end the chat', async () => {
+  const { rig } = await warmChat()
+  const sent = hostSend(rig, 'then closed')
+  await rig.host.close(SESSION, 'user-close')
+  expect((await sent).ok).toBe(true)
+  await expectClosedWithoutNewAgent(rig)
+})
+
+it.each([
+  ['close', (rig: RestTestRig) => rig.host.close(SESSION, 'user-close')],
+  [
+    'workspace sleep',
+    (rig: RestTestRig) =>
+      rig.host.sleepWorkspace(rig.store.getRecord(SESSION)!.location.workspaceId)
+  ]
+])('keeps a %s behind the send that is retiring the old agent', async (_name, end) => {
+  const { rig, write } = await warmChat()
+  await write(outside)
+  const stop = holdStop(rig)
+  const sent = hostSend(rig, 'then ended')
+  await stop.started
+  const ended = end(rig)
+  stop.release()
+  expect((await sent).ok).toBe(true)
+  await ended
+  await expectClosedWithoutNewAgent(rig)
+})
+
+it('accepts a send whose old agent is still stopping when the app quits', async () => {
+  const { rig, write } = await warmChat()
+  await write(outside)
+  const stop = holdStop(rig)
+  const sent = hostSend(rig, 'then quit')
+  await stop.started
+  const flushed = rig.host.flushAllStreamedEvents()
+  stop.release()
+  expect((await sent).ok).toBe(true)
+  await flushed
+})
+
+it('abandons a slow check at the deadline but never a started stop', async () => {
+  const { rig, session, write, settle } = await warmChat()
+  const child = session.child
+  await write(outside)
+  const deadlines = [new AbortController(), new AbortController()]
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadlines[0].signal)
+  rig.adapter.confirmIdle.mockImplementationOnce(() => {
+    deadlines[0].abort()
+    return new Promise(() => {})
+  })
+  expect((await hostSend(rig, 'slow check')).ok).toBe(true)
+  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(SESSION)
+  expect(session.child).toBe(child)
+  await settle('u0')
+
+  const stop = holdStop(rig)
+  const childAtAdmission: unknown[] = []
+  const writeNow = session.journal.write.bind(session.journal)
+  vi.spyOn(session.journal, 'write').mockImplementation((command, facts) => {
+    if (command.kind === 'send-admission') {
+      childAtAdmission.push(session.child)
+    }
+    return writeNow(command, facts)
+  })
+  vi.spyOn(rig.host.deps.logger, 'warn').mockImplementationOnce(stop.release)
+  timeout.mockReturnValueOnce(deadlines[1].signal)
+  const sent = hostSend(rig, 'slow stop')
+  await stop.started
+  deadlines[1].abort()
+  expect((await sent).ok).toBe(true)
+  expect(childAtAdmission).toEqual([null])
 })

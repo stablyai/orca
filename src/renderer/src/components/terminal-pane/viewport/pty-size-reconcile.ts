@@ -1,8 +1,8 @@
 // Correct late startup layout changes across frames, bypassing visibility until live onResize is authoritative and stable; verify applied PTY size before handoff when supported.
 
-export type PtySizeReconcileDimensions = { cols: number; rows: number }
+type PtySizeReconcileDimensions = { cols: number; rows: number }
 
-export type PtySizeReconcileOptions = {
+type PtySizeReconcileOptions = {
   /** Dimensions the PTY was spawned at — the size it currently believes it is. */
   spawnCols: number
   spawnRows: number

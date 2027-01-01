@@ -3,7 +3,7 @@ import type { RuntimeClient } from '../../runtime/client'
 import {
   ORCHESTRATION_RETAINED_RUN_BINDINGS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_START_IMPLICIT_RUN_RUNTIME_CAPABILITY
-} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import { renderCommand } from './orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from './orchestration-recovery-command'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'

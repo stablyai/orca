@@ -12,7 +12,7 @@ import {
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {

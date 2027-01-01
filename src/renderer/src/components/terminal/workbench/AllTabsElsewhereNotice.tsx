@@ -12,7 +12,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import type { WorkspaceSplitWindow } from '../../../../../shared/window-ownership/window-claims'
+import type { WorkspaceSplitWindow } from '#shared/window-ownership/window-claims'
 
 const NONE: readonly WorkspaceSplitWindow[] = []
 
@@ -37,7 +37,7 @@ export function useAllTabsElsewhere(
   return noTabHere ? windows : null
 }
 
-export function AllTabsElsewhereNoticeView({
+function AllTabsElsewhereNoticeView({
   windowLabel,
   movingBack,
   onShowWindow,

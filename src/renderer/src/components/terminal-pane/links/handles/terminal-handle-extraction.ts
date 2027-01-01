@@ -1,4 +1,4 @@
-export type ParsedTerminalHandleLink = {
+type ParsedTerminalHandleLink = {
   handle: string
   startIndex: number
   endIndex: number

@@ -11,8 +11,8 @@ import type { AppState } from '@/store/types'
 import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId
-} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 
 type TabLookup = Record<string, { id: string; ptyId?: string | null }[]>
 
@@ -184,7 +184,7 @@ type CodexRestartIndexState = Pick<
 >
 
 /** Single shared memoized snapshot over the notices, tabs, PTYs and host statuses. */
-export function getSharedCodexRestartIndex(state: CodexRestartIndexState): SharedCodexRestartIndex {
+function getSharedCodexRestartIndex(state: CodexRestartIndexState): SharedCodexRestartIndex {
   const notices = state.codexRestartNoticeByPtyId
   if (cachedNotices === notices && cachedTabs === undefined && cachedIndex) {
     return cachedIndex

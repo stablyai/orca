@@ -25,7 +25,7 @@ import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
 import type { PtyList } from '../../terminal/records/runtime-terminal-state-records'
 
 /** `home` is the workspace the caller named; `list` is the workspace whose tabs the call reads and writes. */
-export type TabListTarget = { home: string; list: string }
+type TabListTarget = { home: string; list: string }
 
 /** Whether this workspace's tabs are the owner's window's to show and write, if the host has a window;
  *  false for a teammate's own list, which is the host's alone. It never checks for a window: on a

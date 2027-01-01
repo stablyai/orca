@@ -22,7 +22,7 @@ import {
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 
-export type RemoteServerUpdateRuns = Pick<
+type RemoteServerUpdateRuns = Pick<
   RemoteServerUpdatesSlice,
   'refreshRemoteServerUpdates' | 'startRemoteServerUpdates'
 > & {

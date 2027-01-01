@@ -18,6 +18,7 @@ import { cn } from '@/lib/class-names'
 
 type FileExplorerToolbarProps = {
   repoName: string
+  repoTitle: string
   worktreePath: string
   connectionId?: string | null
   runtimeEnvironmentId?: string | null
@@ -59,6 +60,7 @@ function formatOpenInAppLabel(appName: string): string {
 
 export function FileExplorerToolbar({
   repoName,
+  repoTitle,
   worktreePath,
   hostOnly = false,
   connectionId,
@@ -93,7 +95,7 @@ export function FileExplorerToolbar({
     <div data-explorer-toolbar="" className="flex h-7 min-h-7 items-center gap-1.5 px-2">
       <span
         className="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
-        title={repoName}
+        title={repoTitle}
       >
         {repoName}
       </span>

@@ -15,6 +15,9 @@ export const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB
 export const LOCAL_PATH_FOLDER_MARK = String.raw`(?:(?<=[\\/]\[{1,2}\w+)=(?=\w+\]{1,2}[\\/])|(?<=[\\/])\{-\$\w+\}(?=[\\/.])|(?<=[\\/][CFJQ])#(?=[\\/]))`
 export const LOCAL_PATH_LOCATION = String.raw`(?::\d+(?::\d+)?(?:${PROSE_LINE_RANGE_END})?)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
 
+export const FILENAME_PATTERN =
+  /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
+
 export type DetectedTerminalFileLinkRange = {
   startIndex: number
   endIndex: number
@@ -154,11 +157,18 @@ export function terminalFileLinkRangesOverlap(
   return previous !== undefined && previous[1] > range.startIndex
 }
 
+// Why: roots and trailing dots (`/`, `~/`, `C:\`, `../`, `a/../`) resolve even when the text names no folder.
+export const NAMED_RELATIVE_FOLDER_PATTERN =
+  /^(?!~?[\\/]|[A-Za-z]:)(?:.*[\\/])?\.*[^.\\/][^\\/]*[\\/]$/s
+
 export function toParsedTerminalFileLink(
   range: DetectedTerminalFileLinkRange
 ): ParsedTerminalFileLink | null {
   const lineHash = splitPathLineHash(range.text)
-  const parsed = parseExplicitFileLinkTarget(lineHash?.pathText ?? range.text)
+  const target = lineHash?.pathText ?? range.text
+  const parsed = parseExplicitFileLinkTarget(target, {
+    allowRelativeDirectoryPath: lineHash?.line == null && NAMED_RELATIVE_FOLDER_PATTERN.test(target)
+  })
   if (!parsed) {
     return null
   }

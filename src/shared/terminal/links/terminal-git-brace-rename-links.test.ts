@@ -19,6 +19,19 @@ it('links the new file from a git numstat rename that shares a directory', () =>
   expect(renamed('12      3       src/{a => b}/app.ts')).toEqual([['src/b/app.ts', 16, 35]])
 })
 
+it.each([
+  [' rename notes.md | 1 +', [['rename notes.md', 1, 16]]],
+  [
+    ' copy report => final.txt | 1 +',
+    [
+      ['copy report => final.txt', 1, 25],
+      ['final.txt', 16, 25]
+    ]
+  ]
+])('links a git stat filename starting with a summary word in %s', (line, expected) => {
+  expect(renamed(line)).toEqual(expected)
+})
+
 it('keeps a literal stat filename alongside the possible rename destination', () => {
   expect(renamed('0       0       src/sub/old.ts => dst/new.ts')).toEqual([
     ['src/sub/old.ts => dst/new.ts', 16, 44],

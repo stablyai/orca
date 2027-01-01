@@ -1,13 +1,13 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { CodexManagedAccount } from '../../../../../shared/agent-accounts/managed-account-types'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type {
   InactiveAccountUsage,
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Toaster } from '@/components/ui/sonner'

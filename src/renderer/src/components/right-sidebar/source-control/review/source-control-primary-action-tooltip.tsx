@@ -5,7 +5,7 @@ import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-short
 import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
 
 // Show only useful tooltip context: blockers, counts, shortcuts, or the Create intent's hidden stage/commit/push steps.
-export function shouldShowPrimaryTooltip(
+function shouldShowPrimaryTooltip(
   primaryAction: Pick<PrimaryAction, 'kind' | 'disabled'>
 ): boolean {
   if (primaryAction.disabled) {

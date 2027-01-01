@@ -4,7 +4,7 @@
  * still starting, and knows only one window.
  */
 import { useAppStore } from '@/store/index'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   captureWorkspaceSelection,
   restoreWorkspaceSelection,
@@ -16,7 +16,7 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
 import { clearPaneSpawnDeferral } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import { markWorktreeTabsForActivationSpawn } from '@/store/slices/tabs/worktree-terminal-tab-respawn'
-import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { wasLastSleptByUser } from './workspace-sleep-cause'
 import { clearPaneSleepingInView, isPaneSleepingInView } from './worktree-sleep-intent'
 

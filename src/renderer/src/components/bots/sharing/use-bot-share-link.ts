@@ -6,8 +6,8 @@ import {
   botShareStatusOf,
   type BotOwnedShare,
   type BotShareStatus
-} from '../../../../../shared/bots/sharing/bot-share-status'
-import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-errors'
+} from '#shared/bots/sharing/bot-share-status'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
 import { botShareErrorCode, botShareErrorMessage } from './bot-share-error-copy'
 import { listBotShares } from './bot-share-rpc'
 
@@ -23,7 +23,7 @@ export type BotShareLink = {
 
 export type BotShareStart = 'open' | 'update' | 'stop'
 
-export function botShareLinkOf(status: BotShareStatus): BotShareLink | null {
+function botShareLinkOf(status: BotShareStatus): BotShareLink | null {
   return status.shared
     ? {
         shareId: status.shareId,

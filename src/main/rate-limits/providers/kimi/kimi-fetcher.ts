@@ -1,13 +1,13 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { readFile } from 'node:fs/promises'
 import { join, win32 as pathWin32 } from 'node:path'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
-import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { getHostKimiHome, type KimiHomeResolution } from '../../../kimi/kimi-runtime-home'
 import { resolveKimiCodeRuntimeAuth } from '../../../kimi/kimi-code-runtime-auth'
 import {
@@ -16,7 +16,7 @@ import {
 } from '../auth-filesystem-operation'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { mapKimiUsageResponse } from './kimi-usage-mapping'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const API_TIMEOUT_MS = 10_000
 const CREDENTIALS_READ_TIMEOUT_MS = 5_000
@@ -197,7 +197,7 @@ export async function fetchKimiRateLimits(options?: {
 
   try {
     const requestSignal = abortSignalWithTimeout(signal, API_TIMEOUT_MS)
-    const res = await getMainHttpClient().fetch(readResult.usageUrl, {
+    const res = await getRateLimitHttpClient().fetch(readResult.usageUrl, {
       // Match CLI fetchManagedUsage headers; this token-authenticated endpoint needs no custom User-Agent.
       headers: { Authorization: `Bearer ${creds.access_token}`, Accept: 'application/json' },
       signal: requestSignal

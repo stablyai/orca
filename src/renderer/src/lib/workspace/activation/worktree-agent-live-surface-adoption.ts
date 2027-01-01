@@ -40,7 +40,7 @@ function layoutContainsLeaf(
     : layoutContainsLeaf(root.first, leafId) || layoutContainsLeaf(root.second, leafId)
 }
 
-export function bindLivePtyToExactSurface(
+function bindLivePtyToExactSurface(
   store: LiveSurfaceAdoptionStore,
   worktreeId: string,
   terminal: { paneKey: string; ptyId: string; tabId: string }

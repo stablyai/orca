@@ -44,7 +44,7 @@ import {
 
 type WslOrcadReadyLaunch = Extract<WslOrcadLaunch, { outcome: 'ready' }>
 
-export type WslOrcadUpdateAdmission =
+type WslOrcadUpdateAdmission =
   | {
       action: 'serve'
       version: string
@@ -56,7 +56,7 @@ export type WslOrcadUpdateAdmission =
   /** Deploy this app's build on this record. */
   | { action: 'deploy'; record: OrcadActivationRecord }
 
-export async function admitWslOrcadUpdate(args: {
+async function admitWslOrcadUpdate(args: {
   slot: OrcadSlotOptions
   record: OrcadActivationRecord
   candidateVersion: string
@@ -198,7 +198,7 @@ export function wslOrcadDeferralFailure(deployed: {
 }
 
 /** A policy refusal over a host a newer Orca runs gets its own code: an Update cannot pass it. */
-export async function wslOrcadDeferralCode(
+async function wslOrcadDeferralCode(
   slot: OrcadSlotOptions,
   deployed: { code: string; fullVersion: string },
   appVersion: string

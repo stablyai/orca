@@ -37,7 +37,7 @@ export function compareLinearIssues(
   return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
 }
 
-export function getLinearIssueGroup(
+function getLinearIssueGroup(
   issue: LinearIssue,
   groupBy: LinearGroupBy,
   t: Translate = translate

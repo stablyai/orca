@@ -372,6 +372,10 @@ export class HeadlessEmulator {
     return buildHeadlessSnapshotMetadata(this.terminal, this.oscText.cwd, this.oscText.lastTitle)
   }
 
+  get takesBracketedPaste(): boolean {
+    return this.terminal.modes.bracketedPasteMode
+  }
+
   get isAlternateScreen(): boolean {
     return this.terminal.buffer.active.type === 'alternate'
   }
@@ -395,6 +399,12 @@ export class HeadlessEmulator {
 
   getVisibleRows(options?: TerminalGridReadOptions): emulatorRows.HeadlessTerminalRow[] {
     return emulatorRows.readHeadlessTerminalRows(this.terminal, undefined, options)
+  }
+
+  readPlaceholderPrefix(fromBottom: 0 | 1, expected: string): string | null {
+    return this.hasWriteGap
+      ? null
+      : emulatorRows.readHeadlessPlaceholderPrefix(this.terminal, fromBottom, expected)
   }
 
   getVisibleRowBesidePane(row: number, pane: TerminalPaneColumns, text: string): string {

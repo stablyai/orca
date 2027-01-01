@@ -53,7 +53,7 @@ export function museIdCreatedAt(id: string | undefined): number | undefined {
 }
 
 /** Locates a live session's log from its UUIDv7 id, whose timestamp names the date shard. */
-export function findMuseSessionLogPath(
+function findMuseSessionLogPath(
   sessionId: string,
   sessionsDir = resolveMuseSessionsDir()
 ): string | undefined {
@@ -77,9 +77,9 @@ export function findMuseSessionLogPath(
   return undefined
 }
 
-export type MuseUserInputQuestion = Record<string, unknown>
+type MuseUserInputQuestion = Record<string, unknown>
 
-export type MusePendingUserInput = {
+type MusePendingUserInput = {
   promptId: string
   /** Muse run that asked; equals the hook payload's `turn_id`. */
   runId?: string

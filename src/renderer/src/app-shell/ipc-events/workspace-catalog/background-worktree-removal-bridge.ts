@@ -1,5 +1,5 @@
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { useAppStore } from '@/store/index'
 import {
@@ -48,7 +48,7 @@ function showHostFailure(store: AppStoreApi, row: Worktree & { removalError: str
 }
 
 /** Mirror host removal markers into Deleting/error cards: disappearing rows finished, while unmarked returns did not; retain reported errors until retry. */
-export function reconcileHostWorktreeRemovals(store: AppStoreApi = useAppStore): void {
+function reconcileHostWorktreeRemovals(store: AppStoreApi = useAppStore): void {
   settleHostWorktreeRemovals()
   const worktreesByRepo = selectWorktreesByRepo(store.getState())
   let trackedIds: Set<string> | undefined

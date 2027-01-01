@@ -149,7 +149,8 @@ export class RuntimeLinearCommandBase {
         context: params.context
       },
       (context) => this.linearResolveCurrentIssue(context, signal),
-      signal
+      signal,
+      'write'
     )
     return { issue: result.issue, workspaceId: result.meta.resolved.workspaceId }
   }
@@ -221,7 +222,7 @@ export class RuntimeLinearCommandBase {
   }
 }
 
-export type LinearLinkedIssueUpdatedEvent = Extract<
+type LinearLinkedIssueUpdatedEvent = Extract<
   RuntimeClientEvent,
   { type: 'linearLinkedIssueUpdated' }
 >

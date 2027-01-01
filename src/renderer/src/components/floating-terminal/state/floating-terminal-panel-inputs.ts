@@ -3,7 +3,7 @@ import {
   type TabGroupBodyState
 } from '@/components/tab-group/TabGroupPanel'
 import type { AppState } from '@/store/types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
 const NO_FOCUSED_TAB: Partial<TabGroupBodyState> = {}
 

@@ -5,6 +5,7 @@ import type {
   WslMoveMissingWorkspaceReason,
   WslMovePauseReason
 } from '#shared/wsl-move/wsl-move-pause-reason'
+import type { WslMoveLiveTerminalKind } from '#shared/wsl-move/wsl-move-live-terminal'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
 import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { errorMessage } from '#shared/errors/error-message'
@@ -21,7 +22,7 @@ import {
   type WslMoveGateInputs
 } from './wsl-move-terminal-gate'
 
-export type WslMoveQuiesceScope = {
+type WslMoveQuiesceScope = {
   workspaceIds: readonly string[]
   workspaceKeys: ReadonlySet<string>
   /** Capture daemon session and distro before Sleep. */
@@ -46,6 +47,8 @@ export type WslMoveQuiesceDeps = {
     workspaceIds: readonly string[],
     pausedIds: readonly string[]
   ) => Promise<WslMoveSleepResult>
+  /** How many terminals of the workspace ended only after a Sleep was given up, for telemetry. */
+  lateSleepEnds?: (workspaceId: string) => number
   listPanes: () => readonly WslMoveRestoreHintPane[]
   /** Include degraded-mode PTYs absent from daemon censuses. */
   livePtyIds: (workspaceIds: readonly string[]) => readonly string[]
@@ -116,7 +119,7 @@ async function chatsBlockingWslMovePause(
   return wslMoveChatBlockers((await gateInputs()).chats)
 }
 
-export type WslMoveQuiesceRefusalReason =
+type WslMoveQuiesceRefusalReason =
   | 'terminals-blocked'
   | 'terminals-changed'
   | 'quiesce-in-progress'
@@ -145,6 +148,7 @@ export type WslMoveQuiesceResult =
       pauseReason?: WslMovePauseReason
       missingWorkspaceReason?: WslMoveMissingWorkspaceReason
       liveSessionIds?: string[]
+      liveTerminal?: WslMoveLiveTerminalKind
       terminalNames?: string[]
       windowTitle?: string
       otherDaemon?: WslMoveOtherDaemon
@@ -273,7 +277,12 @@ async function proveAndRecord(
     const terminalNames = [
       ...new Set(live.flatMap((id) => deps.terminalName?.(decodeSavedLocalPtyId(id)) ?? []))
     ]
-    return refuse({ reason: 'terminals-live', liveSessionIds: [...live], terminalNames })
+    return refuse({
+      reason: 'terminals-live',
+      liveSessionIds: [...live],
+      liveTerminal: 'moved_recorded',
+      terminalNames
+    })
   }
   const distro = fenced.manifest.source.distro
   const mappedDrives = fenced.mappedDrives ?? []
@@ -294,6 +303,7 @@ async function proveAndRecord(
     return refuse({
       reason: 'terminals-live',
       liveSessionIds: proof.sessionIds,
+      liveTerminal: proof.liveTerminal,
       terminalNames: proof.terminalNames
     })
   }

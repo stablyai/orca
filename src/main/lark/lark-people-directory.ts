@@ -1,8 +1,9 @@
 // People and groups an owner can add to a Feishu/Lark app: seen senders, chat members, and joined groups.
-import type {
-  ConnectorLarkGroup,
-  ConnectorLarkPerson,
-  ConnectorLarkPeopleResult
+import {
+  larkAppOfKey,
+  type ConnectorLarkGroup,
+  type ConnectorLarkPerson,
+  type ConnectorLarkPeopleResult
 } from '#shared/connector-bot-lark-contract'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { LarkHostService } from './lark-host-service'
@@ -157,7 +158,13 @@ export async function listLarkDirectory(
   now: number = Date.now()
 ): Promise<ConnectorLarkPeopleResult & { groupsComplete: boolean; groupsCutShort: boolean }> {
   // Never offered: a bot can't ask itself, through this app or another of its own.
-  const own = new Set([appId, ...ownApps.map((app) => app.appId)])
+  const { serverAddress } = larkAppOfKey(appId)
+  const own = new Set(
+    [appId, ...ownApps.map((app) => app.appId)]
+      .map(larkAppOfKey)
+      .filter((app) => app.serverAddress === serverAddress)
+      .map((app) => app.appId)
+  )
   const byId = new Map<string, Omit<ConnectorLarkPerson, 'openId'>>()
   for (const seen of host.stateStore.listSeenPeople(appId)) {
     byId.set(seen.openId, { name: seen.name || seen.openId })

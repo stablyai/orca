@@ -1,7 +1,7 @@
 import * as z from 'zod'
-import { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
-import type { BotAccessDecision } from '../../../../src/shared/connector-bot-access-contract'
-import { salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import type { BotAccessDecision } from '#shared/connector-bot-access-contract'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -10,7 +10,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 // The host answers as BotSlackResult; a request it can't read is dropped, not the whole list.
 const hostRefusal = z.looseObject({ ok: z.literal(false), error: z.string() })
 
-export const botAccessRequestsRead = bindDeferredRpcOperation(
+const botAccessRequestsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.access.list-or-skip',
     method: 'bots.access.list',

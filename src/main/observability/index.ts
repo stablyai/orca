@@ -8,9 +8,11 @@ import {
   getRotatedFamilySize,
   type LocalFileSink
 } from './local-file-sink'
-import { getDaemonLogFilePath, getTraceFilePath } from './logs-directory'
+import { getDaemonLogFilePath, getOrcadTraceFilePath, getTraceFilePath } from './logs-directory'
 import { DAEMON_LOG_MAX_FILES } from '../daemon/observability/daemon-file-log'
 import {
+  bundleCutoffMs,
+  collectCoreTraceLines,
   collectBundle as _collectBundle,
   type CollectBundleOptions,
   type CollectedBundle
@@ -25,6 +27,7 @@ import {
 import { flushRelayHistory, relayHistoryRecord } from './relay-history'
 import { setActiveSink, startSpan } from './tracer'
 import { setSecurePathHardeningReporter } from '../../shared/secure-storage/secure-path-hardening-report'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 
 const CI_ENV_VARS = [
@@ -164,6 +167,25 @@ export async function shutdownObservability(): Promise<void> {
   consent = null
 }
 
+export type CoreDiagnostics = {
+  history: Record<string, unknown> | null
+  traces: string[]
+}
+type CoreDiagnosticsReader = (cutoffMs: number, signal: AbortSignal) => Promise<CoreDiagnostics>
+let collectCore: CoreDiagnosticsReader | null = null
+
+export function setCoreDiagnosticsReader(reader: CoreDiagnosticsReader | null): void {
+  collectCore = reader
+}
+
+export async function flushCoreDiagnostics(cutoffMs: number): Promise<CoreDiagnostics> {
+  await sink?.flushAsync()
+  return {
+    history: relayHistoryRecord(),
+    traces: await collectCoreTraceLines(getOrcadTraceFilePath(), DEFAULT_MAX_FILES, cutoffMs)
+  }
+}
+
 export type DiagnosticsStatus = {
   readonly localFileEnabled: boolean
   readonly bundleEnabled: boolean
@@ -175,7 +197,10 @@ export type DiagnosticsStatus = {
 export function getDiagnosticsStatus(): DiagnosticsStatus {
   const c = consent ?? resolveObservabilityConsent()
   const traceFilePath = getTraceFilePath()
-  const traceFamilySize = c.localFileEnabled ? getRotatedFamilySize(traceFilePath) : 0
+  const paths = collectCore ? [traceFilePath, getOrcadTraceFilePath()] : [traceFilePath]
+  const traceFamilySize = c.localFileEnabled
+    ? paths.reduce((total, path) => total + getRotatedFamilySize(path), 0)
+    : 0
   return {
     localFileEnabled: c.localFileEnabled,
     bundleEnabled: c.bundleEnabled,
@@ -193,7 +218,15 @@ export async function collectDiagnosticBundle(
   > & { nativeHangCaptureId?: string }
 ): Promise<CollectedBundle> {
   // Flush before collection so the bundle includes the user’s latest action.
-  await sink?.flushAsync()
+  const core = collectCore
+  const signal = core ? AbortSignal.timeout(2000) : null
+  const cutoffMs = bundleCutoffMs(meta.lookbackMinutes)
+  const [diagnostics] = await Promise.all([
+    core && signal
+      ? waitForPromiseWithSignal(core(cutoffMs, signal), signal).catch(() => null)
+      : null,
+    sink?.flushAsync()
+  ])
   const { nativeHangCaptureId, ...bundleMeta } = meta
   let nativeHangRecord: Record<string, unknown> | undefined
   if (process.platform === 'darwin' && resolveObservabilityConsent().localFileEnabled) {
@@ -211,16 +244,23 @@ export async function collectDiagnosticBundle(
         ? { type: 'native-hang-capture', status: 'unavailable', captureId: nativeHangCaptureId }
         : undefined
   }
-  return _collectBundle({
+  const options: CollectBundleOptions = {
     traceFilePath: getTraceFilePath(),
+    // A core that ended or hangs cannot send its traces: read what it saved.
+    coreTraceLines:
+      diagnostics?.traces ??
+      (core
+        ? await collectCoreTraceLines(getOrcadTraceFilePath(), DEFAULT_MAX_FILES, cutoffMs)
+        : undefined),
     maxFiles: DEFAULT_MAX_FILES,
     // The daemon writes a separate file; collection does not glob the directory.
     daemonLogFilePath: getDaemonLogFilePath(),
     daemonLogMaxFiles: DAEMON_LOG_MAX_FILES,
     ...bundleMeta,
     nativeHangRecord,
-    relayHistoryRecord: relayHistoryRecord() ?? undefined
-  })
+    relayHistoryRecord: (core ? diagnostics?.history : relayHistoryRecord()) ?? undefined
+  }
+  return _collectBundle(options, cutoffMs)
 }
 
 export async function uploadDiagnosticBundle(

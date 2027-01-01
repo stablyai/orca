@@ -13,7 +13,7 @@ import { syncBrowserExtensionActiveTabs } from '../api-runtime/browser-extension
 import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 
 /** chrome.windows constants. */
-export const WINDOW_ID_NONE = -1
+const WINDOW_ID_NONE = -1
 export const WINDOW_ID_CURRENT = -2
 
 export type BrowserExtensionWindowEntry = {
@@ -212,7 +212,7 @@ export function describeBrowserExtensionWindow(
 }
 
 /** `whenAppActive`: an agent's window, shown without focus once the user is in Orca. */
-export type BrowserExtensionWindowPresentation = 'focused' | 'unfocused' | 'whenAppActive'
+type BrowserExtensionWindowPresentation = 'focused' | 'unfocused' | 'whenAppActive'
 
 /** Focus or reveal per Orca's launch policy; automated (background) runs never take the foreground. */
 export function presentBrowserExtensionWindow(
@@ -231,7 +231,7 @@ export function presentBrowserExtensionWindow(
   showWindowWithoutStealingFocus(window)
 }
 
-export type BrowserExtensionPopoutOptions = {
+type BrowserExtensionPopoutOptions = {
   url: string
   type: 'normal' | 'popup'
   left?: number

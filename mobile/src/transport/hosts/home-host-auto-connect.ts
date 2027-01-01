@@ -21,7 +21,7 @@ export type HomeAutoConnectClientSnapshot = {
 
 type OfflineAttemptBaseline = { attempts: number; onlineFailures: number; wasDialing: boolean }
 
-export type HomeAutoConnectStallState = {
+type HomeAutoConnectStallState = {
   stalledHostIds: ReadonlySet<string>
   offlineBaselines: ReadonlyMap<string, OfflineAttemptBaseline>
 }
