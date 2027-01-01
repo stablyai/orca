@@ -8,6 +8,7 @@ import {
   browserPopupPageId,
   browserPopupPageWebContentsId
 } from '../../popups/browser-popup-page-id'
+import { presentPopupWindow } from '../../popups/presentation/popup-origin-bar-window'
 import type { BrowserGuestLookup } from './browser-guest-directory'
 
 /** The pages agents and viewers can name: every tab's, and each live popup's beside its opener. */
@@ -117,6 +118,18 @@ export class BrowserListedPages {
       }
     }
     return pages
+  }
+
+  /** Shows a popup page's own window; one listed for paired viewers stays hidden here. */
+  presentPopupPage(browserPageId: string): void {
+    const webContentsId = this.popupPageGuestId(browserPageId)
+    if (webContentsId === null || this.guests.isListedAsServerPage(webContentsId)) {
+      return
+    }
+    const popup = webContents.fromId(webContentsId)
+    if (popup) {
+      presentPopupWindow(popup)
+    }
   }
 
   /** Closes a popup page as the page's own window.close() would; false when it is not a live popup. */

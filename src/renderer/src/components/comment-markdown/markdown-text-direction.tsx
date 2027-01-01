@@ -7,7 +7,7 @@ import {
   firstStrongTextDirection,
   RTL_LETTER_PATTERN,
   type TextDirection
-} from '../../../../shared/text/first-strong-text-direction'
+} from '#shared/text/first-strong-text-direction'
 import { WORD_GROUP_TAG } from './comment-markdown-word-fade'
 import { orderedListWideNumberIndent } from './markdown-ordered-list-indent'
 

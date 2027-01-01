@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { matchBotSearchText } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
-import { searchAgentPickerModels } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-search'
+import { matchBotSearchText } from '#shared/bots/sidebar/bot-sidebar-search'
+import { searchAgentPickerModels } from '#shared/agent-launch/picker/agent-launch-picker-search'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
@@ -64,6 +64,7 @@ export function useLauncherPickerRows(args: {
     kind: 'row',
     key: `model:${agent.id}:${id}:${effort ?? ''}`,
     title: label,
+    wrapTitle: true,
     icon: <MobileAgentIcon agentId={agent.id} size={20} />,
     selected:
       !pickedBotKey &&

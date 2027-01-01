@@ -98,7 +98,7 @@ export type AgentSessionMutationOperationDecision = {
 
 type EvaluatedOperationRows = { rows: OperationRows; decision: AgentSessionOperationDecision }
 
-export function evaluateAgentSessionOperationRow(
+function evaluateAgentSessionOperationRow(
   rows: OperationRows,
   args: AgentSessionOperationAdmission
 ): EvaluatedOperationRows {
@@ -107,7 +107,7 @@ export function evaluateAgentSessionOperationRow(
 }
 
 /** Send ids retain delivery identity across authenticated caller changes. */
-export function evaluateAgentSessionGlobalOperationRow(
+function evaluateAgentSessionGlobalOperationRow(
   rows: OperationRows,
   args: AgentSessionOperationAdmission
 ): EvaluatedOperationRows {
@@ -138,14 +138,14 @@ function placeAdmittedAgentSessionOperationRow(
   return evaluated
 }
 
-export function admitAgentSessionOperationRow(
+function admitAgentSessionOperationRow(
   rows: OperationRows,
   args: AgentSessionOperationAdmission
 ): EvaluatedOperationRows {
   return placeAdmittedAgentSessionOperationRow(evaluateAgentSessionOperationRow(rows, args), args)
 }
 
-export function admitAgentSessionGlobalOperationRow(
+function admitAgentSessionGlobalOperationRow(
   rows: OperationRows,
   args: AgentSessionOperationAdmission
 ): EvaluatedOperationRows {
@@ -241,7 +241,7 @@ export function claimAgentSessionOperationInto(
 }
 
 /** Whether an admission left the right to run open, so the same transaction should claim it. */
-export type ClaimAfterAdmission = (decision: AgentSessionOperationDecision) => boolean
+type ClaimAfterAdmission = (decision: AgentSessionOperationDecision) => boolean
 
 /** Combine admission and optional claim into one durable write before the effect. */
 export function admitAndClaimAgentSessionOperationInto(

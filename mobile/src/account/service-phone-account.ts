@@ -1,5 +1,5 @@
 import { AppState } from 'react-native'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { PhoneAccount, PhoneAccountState, PhoneToken, SignInResult } from './phone-account'
 import { phoneAccountDeletion } from './phone-account-deletion'
 import { PhoneAccountStore, type PhoneSession, type SignInAttempt } from './phone-account-store'
@@ -300,6 +300,17 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     },
     freshToken,
     heldSession: () => store.current.session,
+    computerKeys: async () => {
+      let token = await freshToken()
+      for (let tries = 0; tries < 2 && token.status === 'ok'; tries++) {
+        const answer = await service.computerKeys(token.accessToken)
+        if (answer !== 'refused') {
+          return answer
+        }
+        token = await freshToken(token.accessToken)
+      }
+      return null
+    },
     signOut: async () => {
       if (await store.load()) {
         // Only the person's own sign-out also gives up a sign-in that is under way.

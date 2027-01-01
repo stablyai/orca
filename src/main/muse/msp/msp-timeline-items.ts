@@ -21,17 +21,20 @@ import type {
 import { safeParseMspArgs } from './msp-subagent-stream'
 import { isMspRecord, mspGoalSchema, type MspItem, type MspTurnCompleted } from './msp-protocol'
 
-export function mapMspTodoStatus(raw: string): 'pending' | 'in_progress' | 'completed' {
+function mapMspTodoStatus(raw: string): 'pending' | 'in_progress' | 'completed' | 'skipped' {
   if (raw === 'inProgress' || raw === 'in_progress') {
     return 'in_progress'
   }
-  if (raw === 'completed' || raw === 'cancelled') {
+  if (raw === 'completed') {
     return 'completed'
+  }
+  if (raw === 'cancelled') {
+    return 'skipped'
   }
   return 'pending'
 }
 
-export function mapMspGoalStatus(raw: string): AgentJournalThreadGoalStatus {
+function mapMspGoalStatus(raw: string): AgentJournalThreadGoalStatus {
   switch (raw) {
     case 'active':
     case 'paused':
@@ -308,7 +311,7 @@ export function buildMspTurnFailureStatusEvent(
             })
   const words = agentSessionFailureWords(failureFact, {
     surface: 'row',
-    agentName: 'Muse Code'
+    agentName: 'Muse'
   })
   return {
     type: 'item.update',

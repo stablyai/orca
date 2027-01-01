@@ -4,15 +4,18 @@ import {
   type WslMoveLeftReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
+import { wslMovePathConflictsWith } from '#shared/wsl-move/wsl-move-unverifiable-reason'
+import { wslMoveCheckThrough } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
 import type { WslMoveNewHostRelease } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-new-host-release'
 import type { WslMoveScopeRefusal } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
+import { wslMoveLeavesProjects } from './wsl-move-leaves-projects'
 import {
   noteWslMoveFinished,
   noteWslMoveGivenBack,
   noteWslMoveLeftBehind,
   noteWslMoveOpenWorkGone,
   noteWslMoveReady
-} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+} from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 
 /** A missing folder loses nothing offline, a Windows drive opens at its own path, and the last isn't here. */
 const NEVER_HOLDS: ReadonlySet<string> = new Set<WslMoveScopeRefusal>([
@@ -26,12 +29,11 @@ function leftReason(reason: string): WslMoveLeftReason {
   return WSL_MOVE_LEFT_REASON_VALUES.find((known) => known === code) ?? 'left_other'
 }
 
-/** `whole`: the user picked no projects, so a result that leaves none proves none is left; else the project list tells. */
 export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
   distro: string,
-  result: T,
-  whole = true
+  result: T
 ): T {
+  const isAll = !wslMoveLeavesProjects(distro, result)
   const refused = 'refused' in result ? (result.refused ?? []) : []
   const held = 'heldByHost' in result ? (result.heldByHost ?? []) : []
   const left = new Set([
@@ -44,13 +46,14 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
     result.outcome === 'moved' ||
     (result.outcome === 'refused' && result.code === 'wsl_move_nothing_new')
   if (left.size > 0) {
-    void noteWslMoveLeftBehind(distro, [...left])
-    if (result.outcome === 'moved' && whole) {
+    const conflictWith = wslMovePathConflictsWith(refused)
+    void noteWslMoveLeftBehind(distro, [...left], { conflictWith }, isAll)
+    if (result.outcome === 'moved' && isAll) {
       void noteWslMoveOpenWorkGone(distro)
     }
-  } else if (ended) {
-    void noteWslMoveFinished(distro, whole)
-  } else if (result.outcome === 'ready' && whole) {
+  } else if (isAll && ended) {
+    void noteWslMoveFinished(distro)
+  } else if (isAll && wslMoveCheckThrough(result) === 'check') {
     void noteWslMoveReady(distro)
   }
   return result

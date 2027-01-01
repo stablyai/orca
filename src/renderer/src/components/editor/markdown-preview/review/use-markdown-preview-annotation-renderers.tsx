@@ -1,4 +1,7 @@
-import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
+import {
+  diffCommentEditKey,
+  diffCommentOwnerKey
+} from '@/store/slices/diff-comments/diff-comment-owner'
 import { cloneElement, isValidElement, useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import { Check, Copy, Plus } from 'lucide-react'
@@ -8,6 +11,7 @@ import {
   formatMarkdownReviewCardQuote,
   getMarkdownReviewCardQuote,
   getMarkdownReviewHighlightedText,
+  getMarkdownReviewCardText,
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import {
@@ -179,13 +183,13 @@ export function useMarkdownPreviewAnnotationRenderers({
                 } ${attentionReviewCommentId === comment.id ? 'is-attention' : ''}`.trim()}
               >
                 <DiffCommentCard
-                  editKey={`${diffCommentOwnerKey(commentOwner)}:${comment.id}`}
+                  editKey={diffCommentEditKey(commentOwner, comment.id)}
                   lineNumber={comment.lineNumber}
                   startLine={comment.startLine}
                   label={null}
                   quote={
                     (comment.selectedText === blockText ? annotationQuote?.cardText : undefined) ??
-                    formatMarkdownReviewCardQuote(comment.selectedText) ??
+                    formatMarkdownReviewCardQuote(getMarkdownReviewCardText(content, comment)) ??
                     annotationQuote?.cardText ??
                     getMarkdownReviewCardQuote(content, comment)
                   }

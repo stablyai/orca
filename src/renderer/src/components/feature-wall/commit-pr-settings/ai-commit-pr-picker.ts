@@ -1,23 +1,23 @@
 import { useMemo } from 'react'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { SourceControlTextActionId } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { SourceControlTextActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import { listedAgentIds } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { sourceControlModelLabel, sourceControlThinkingLabel } from './source-control-model-label'
-import type { CommitMessageAiSettings } from '../../../../../shared/source-control/ai/generation/commit-message-ai-types'
+import type { CommitMessageAiSettings } from '#shared/source-control/ai/generation/commit-message-ai-types'
 import {
   listCommitMessageAgentCapabilities,
   type CommitMessageAgentCapability
-} from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   agentPickerDraft,
   type AgentPickerEntry
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 import {
   commitMessageAgentLabel,
   resolveCommitMessageSelectedModel,

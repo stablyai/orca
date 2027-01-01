@@ -12,7 +12,7 @@ import { restoreRecentlyClosedTabPosition } from '@/store/slices/tabs/recently-c
 
 /** `gone`: its host no longer has the chat. `failed`: the user was told, with Retry where it may help.
  *  `superseded`: the user moved on first, so nothing was shown. */
-export type ClosedChatReopen = 'opened' | 'gone' | 'failed' | 'superseded'
+type ClosedChatReopen = 'opened' | 'gone' | 'failed' | 'superseded'
 
 /** Shows the same conversation again, as opening it from Session History does, where its tab was. */
 export async function reopenClosedChatTab(

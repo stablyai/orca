@@ -6,7 +6,7 @@ import type {
   BrowserTabListResult,
   BrowserTabShowResult,
   BrowserTabSwitchResult
-} from '../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { browserUnavailableError } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
   closeBrowserPageWithoutEngine,
@@ -31,7 +31,7 @@ import {
   findListedBrowserTab,
   readBrowserTabAnnotations
 } from '../../runtime/browser/tabs/browser-tab-annotations'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type Forward = (args: unknown[], name?: string) => unknown
 

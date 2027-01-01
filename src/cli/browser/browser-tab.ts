@@ -2,7 +2,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import type { CommandHandler } from '../dispatch/dispatch'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatTabAnnotations, formatTabList, formatTabShow } from './browser-format'
 import { printBrowserResult } from './browser-result-output'
 import {
@@ -15,8 +15,8 @@ import {
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
-import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
+import { isBrowserTabSplitDirection } from '#shared/browser/workspaces/browser-tab-split-direction'
 import {
   getBrowserWorktreeSelector,
   unlistedCallerWslFolder
@@ -33,7 +33,9 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     const url = getRequiredStringFlag(flags, 'url')
     let result: RuntimeRpcSuccess<RpcResultByMethod['browser.openUrl']>
     try {
-      const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
+      const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
+        withoutPage: true
+      })
       const fromTabId = process.env.ORCA_TAB_ID
       result = await client.call<RpcResultByMethod['browser.openUrl']>(
         'browser.openUrl',
@@ -73,7 +75,9 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     printBrowserResult(result, json, formatTabAnnotations)
   },
   'tab current': async ({ flags, client, cwd, json }) => {
-    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
+    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
+      withoutPage: true
+    })
     const result = await client.call('browser.tabCurrent', { worktree })
     printBrowserResult(result, json, formatTabShow)
   },
@@ -126,7 +130,8 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
-      unmatchedWslFolder: onThisDevice ? 'unset' : 'refuse'
+      unmatchedWslFolder: onThisDevice ? 'unset' : 'refuse',
+      withoutPage: true
     })
     // A moved project's workspace is on its WSL host, which only the window lists. As for any folder,
     // the workspace around it goes before the caller's own, which `worktree` then names.

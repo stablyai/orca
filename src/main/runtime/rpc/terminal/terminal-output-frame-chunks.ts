@@ -23,7 +23,7 @@ export type TerminalOutputFrameChunk = {
 }
 
 /** `span` only for subscribers that decode OutputSpan (the multiplex); `text` is the opcode-1 encoding every client reads. */
-export type TerminalOutputFrameEncoding = 'span' | 'text'
+type TerminalOutputFrameEncoding = 'span' | 'text'
 
 const MAX_UTF8_BYTES_PER_CODE_UNIT = 3
 

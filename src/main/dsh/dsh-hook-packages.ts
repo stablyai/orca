@@ -35,7 +35,7 @@ const DSH_ENGINE_PEER_PACKAGES = [
 ] as const
 
 /** Matches DSH's plugin loader semver semantics (`includePrerelease: true`) without importing plugin code. */
-export function isDshVersionCompatibleWithRange(runtimeVersion: string, range: string): boolean {
+function isDshVersionCompatibleWithRange(runtimeVersion: string, range: string): boolean {
   const trimmed = range.trim()
   if (!trimmed || trimmed === '*' || trimmed === 'workspace:*') {
     return true
@@ -98,7 +98,7 @@ function resolveProfileEngineVersion(
 }
 
 /** Returns why a hook package manifest cannot load in a profile running `engineVersion`, or null if compatible. */
-export function describeIncompatibleDshHookPackage(
+function describeIncompatibleDshHookPackage(
   pkg: string,
   manifest: PackageManifest,
   engineVersion: string | null

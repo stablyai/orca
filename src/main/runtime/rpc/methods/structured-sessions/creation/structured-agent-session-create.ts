@@ -283,6 +283,7 @@ export async function commitStructuredAgentSessionCreate(args: {
 
 export async function createStructuredAgentSessionForWorktree(args: {
   runtime: OrcaRuntimeService
+  seedSource?: 'chat' | 'configured'
   ensureHost: () => Promise<StructuredAgentSessionHost>
   caller: StructuredAgentSessionCaller
   envelope: AgentSessionMutationEnvelope
@@ -292,6 +293,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
   tabId?: string
+  tabPlacement?: ChatTabPlacement
   /** Create without starting the agent; its first message starts it. */
   atRest?: true
   /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */

@@ -1,5 +1,5 @@
 // Keep the screen awake while the mic is open: screen locking suspends capture.
-export type ScreenLockDevice = {
+type ScreenLockDevice = {
   readonly activate: (tag: string) => Promise<void>
   readonly deactivate: (tag: string) => Promise<void>
 }

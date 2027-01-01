@@ -32,7 +32,7 @@ type AnnouncedDetails = Pick<
   'worktreeId' | 'executionHost' | 'workspaceExecutionHostId' | 'viewedPrompt'
 >
 
-export type AnnouncedNotificationRegistry = {
+type AnnouncedNotificationRegistry = {
   record: (
     paneKey: string,
     notificationId: string,

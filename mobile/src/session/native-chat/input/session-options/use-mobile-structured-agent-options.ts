@@ -1,6 +1,5 @@
 import { useMobileStructuredOptionState } from './use-mobile-structured-option-state'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { isAgentSessionHandleProvider } from '../../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentAcceptsImages } from '../../../../../../src/shared/agent-session/options/structured-agent-image-support'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import {
@@ -9,7 +8,8 @@ import {
   structuredAgentSessionMessageSendControl,
   structuredAgentSessionShownSnapshot
 } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-view'
-import { agentChatPermissionModes } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-support'
+import { structuredAgentPermissionModes } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-support'
+import { useMobileRegisteredAgent } from '../../agent-session/use-mobile-registered-agent'
 import { legacyHostPermissionDescriptor } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
@@ -20,12 +20,13 @@ import {
   type HostModelCatalogCache
 } from './use-mobile-host-model-catalog-upgrade'
 import { mobileCreatedStructuredSession } from '../../agent-session/mobile-created-structured-sessions'
-import { useMobileRegisteredAgent } from '../../agent-session/use-mobile-registered-agent'
 import {
   structuredAgentSessionOptionAvailability,
   createStructuredAgentSessionOptionsWriteOwner
 } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
+import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
+import { codexBoundModelSnapshot } from '#shared/agent-session/options/view/model-menu-options'
 import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
 
 export function useMobileStructuredAgentOptions(args: {
@@ -41,7 +42,7 @@ export function useMobileStructuredAgentOptions(args: {
   hasTurn?: boolean
   unloadedTurnRevisions: number | undefined
   mutate: MobileStructuredAgentMutate
-  /** Shows a pick held before attach that the chat refused once attached. */
+  /** Shows a held pick the chat refused, or a pick not saved for new chats. */
   onOptionError?: (message: string) => void
   optionStamp?: string
   hostSupport: Pick<
@@ -109,7 +110,8 @@ export function useMobileStructuredAgentOptions(args: {
     sendSelection: hostSupport?.sendSelection === true,
     newLaunch: createdHere !== undefined,
     worktree: createdHere?.worktree,
-    coherentCatalog: hostSupport?.coherentModelCatalog === true
+    coherentCatalog: hostSupport?.coherentModelCatalog === true,
+    onOptionError: args.onOptionError
   })
 
   // The chat's own options read answers whether its agent takes images; until it does (again), the
@@ -118,17 +120,14 @@ export function useMobileStructuredAgentOptions(args: {
     imageSupport?.sessionId === sessionId ? imageSupport.acceptsImages : undefined
   const registeredAgent = useMobileRegisteredAgent(
     client,
-    enabled &&
-      agent !== null &&
-      !isAgentSessionHandleProvider(agent) &&
-      reportedImages === undefined &&
-      hostSupport?.registeredAgents === true,
+    enabled && agent !== null && hostSupport?.registeredAgents === true,
     agent
   )
+  const registeredPermissionModes = registeredAgent?.permissionModes
   // Pre-1.4.225 hosts lack per-chat modes; show their actual global agent mode.
   const legacyHostPermissions =
     agent !== null &&
-    agentChatPermissionModes(agent) !== null &&
+    structuredAgentPermissionModes(agent, registeredPermissionModes) !== null &&
     hostSupport?.permissionModes === false &&
     imageSupport?.sessionId === sessionId &&
     !imageSupport.statesPermissionMode &&
@@ -141,16 +140,21 @@ export function useMobileStructuredAgentOptions(args: {
           undefined,
           controller.overlay()
         ),
+        ...(registeredPermissionModes ? { permissionModes: registeredPermissionModes } : {}),
         permissionOwnSupported: hostSupport ? hostSupport.permissionOwn === true : null
       }),
-    [controller, projectRuntimeReports, hostSupport?.permissionOwn]
+    [controller, projectRuntimeReports, hostSupport?.permissionOwn, registeredPermissionModes]
   )
   // Before attach, picks are held and go out when the fence lands.
   const acceptsPicks = !!client && !!sessionId && enabled
   const appliesOnAttach = acceptsPicks && fence === null
+  const boundCodex =
+    agent === 'codex' &&
+    (args.hasTurn === true || !(optionState.sessionNeverStarted ?? createdHere !== undefined))
   const readBaseOptionSnapshot = useCallback(
     (view = readOptionState()) => {
-      const shown = structuredAgentSessionShownSnapshot(view)
+      const base = structuredAgentSessionShownSnapshot(view)
+      const shown = boundCodex ? codexBoundModelSnapshot(base) : base
       const snapshot = legacyHostPermissions ? [...shown, legacyHostPermissionDescriptor()] : shown
       if (!acceptsPicks) {
         return lockedStructuredAgentSessionOptionSnapshot(snapshot)
@@ -164,7 +168,7 @@ export function useMobileStructuredAgentOptions(args: {
           )
         : snapshot
     },
-    [acceptsPicks, appliesOnAttach, legacyHostPermissions, readOptionState]
+    [acceptsPicks, appliesOnAttach, boundCodex, legacyHostPermissions, readOptionState]
   )
   const readOptionSnapshot = useCallback(() => {
     const view = readOptionState()
@@ -228,6 +232,10 @@ export function useMobileStructuredAgentOptions(args: {
       record: optionStateRef.current.record,
       view,
       snapshot: readBaseOptionSnapshot(),
+      savedEffort: () =>
+        client && sessionId && hostSupport?.statusFeed
+          ? mobileStructuredSessionStatusFeed(client).getSnapshot().get(sessionId)?.effort
+          : undefined,
       ready: acceptsPicks,
       providerStarting,
       existingChat: createdHere === undefined || args.hasTurn === true,

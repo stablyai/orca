@@ -1,12 +1,12 @@
-import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { getVerifiedNativeChatCommands } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
-import { surfaceSkillInvocationUserTurns } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-command-envelope'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { getVerifiedNativeChatCommands } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
+import { surfaceSkillInvocationUserTurns } from '#shared/native-chat/transcript/messages/native-chat-command-envelope'
 import {
   nativeChatCommandName,
   nativeChatCommandOutputParentId,
   surfaceNativeChatCommandOutputs
-} from '../../../../../../src/shared/native-chat/tools/native-chat-command-output'
+} from '#shared/native-chat/tools/native-chat-command-output'
 import { isMobileNativeChatSource } from './mobile-native-chat-render-data'
 
 export type MobileNativeChatProjectionSource = {

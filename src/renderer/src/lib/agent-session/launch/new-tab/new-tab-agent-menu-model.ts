@@ -4,11 +4,11 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   NewTabAgentMenuRow,
   buildNewTabAgentMenuRows
-} from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import type { UseDetectedAgentsResult } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import type { AgentPickerDefaultSettings } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
+import type { AgentPickerDefaultSettings } from '#shared/agent-launch/picker/agent-launch-picker-defaults'
 
 export type NewTabAgentMenuModel =
   | { state: 'loading'; placeholderCount: number }
@@ -86,7 +86,8 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
         row.kind,
         row.executionHostId,
         'reason' in row ? row.reason : undefined,
-        'setup' in row ? row.setup : undefined
+        'setup' in row ? row.setup : undefined,
+        'chat' in row ? row.chat : undefined
       ])
     ],
     [
@@ -121,7 +122,8 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
         row.kind,
         row.executionHostId,
         'reason' in row ? row.reason : undefined,
-        'setup' in row ? row.setup : undefined
+        'setup' in row ? row.setup : undefined,
+        'chat' in row ? row.chat : undefined
       ])
     ]
   )

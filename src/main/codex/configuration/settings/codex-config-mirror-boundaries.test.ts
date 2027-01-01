@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { upsertHookTrustContent } from '../../trust/toml/config-toml-hook-trust-edit'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
+import { rewriteRelativePathConfigValues } from './codex-config-path-reference-rewrite'
 
 const block = (home: string, opening = '# example block begins\n') => `[projects."/example"]
 trust_level = "trusted"
@@ -167,4 +168,40 @@ it('settles byte-identical across repeated mirror and approval passes on Windows
   expect(pass3).toContain(`[hooks.state.'${runtimeHooks}:stop:0:0']`)
   expect(pass3).toContain(`[hooks.state.'${runtimeHooks.replaceAll('\\', '/')}:stop:0:0']`)
   expect(pass3).toContain('enabled = false')
+})
+
+it('does not rewrite commented-out relative path settings under wildcard TOML tables', () => {
+  const input = [
+    '[agents]',
+    '# reviewer.config_file = "reviewer.toml"',
+    '  # indented.config_file = "indented.toml"',
+    'active.config_file = "active.toml"',
+    '',
+    '[profiles]',
+    '# fast.model_instructions_file = "fast.md"',
+    'fast.model_instructions_file = "live-fast.md"',
+    '',
+    '[model_providers]',
+    '# custom.auth.cwd = "./auth"',
+    'custom.auth.cwd = "./live-auth"',
+    ''
+  ].join('\n')
+
+  const expected = [
+    '[agents]',
+    '# reviewer.config_file = "reviewer.toml"',
+    '  # indented.config_file = "indented.toml"',
+    "active.config_file = '/system/.codex/active.toml'",
+    '',
+    '[profiles]',
+    '# fast.model_instructions_file = "fast.md"',
+    "fast.model_instructions_file = '/system/.codex/live-fast.md'",
+    '',
+    '[model_providers]',
+    '# custom.auth.cwd = "./auth"',
+    "custom.auth.cwd = '/system/.codex/live-auth'",
+    ''
+  ].join('\n')
+
+  expect(rewriteRelativePathConfigValues(input, '/system/.codex')).toBe(expected)
 })

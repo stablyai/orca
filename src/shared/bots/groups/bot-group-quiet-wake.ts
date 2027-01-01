@@ -1,4 +1,5 @@
 import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-session-journal-types'
+import { isAgentSessionReplyBoundaryFrame } from '../../agent-session/journal/agent-session-reply-boundary'
 import { readAgentJournalTurnOutcome } from '../../agent-session/lifecycle/records/agent-session-turn-record'
 import { hasOnlyPlainTextBlocks } from '../../agent-session/requests/structured-agent-session-assistant-prose'
 import { structuredAgentSessionTurnReply } from '../../agent-session/requests/structured-agent-session-turn-reply'
@@ -45,6 +46,7 @@ export function isQuietBotGroupWake(
     }
     return (
       item === row ||
+      (body.kind === 'status' && isAgentSessionReplyBoundaryFrame(body.providerFrame)) ||
       (body.kind === 'tool-call' &&
         body.state === 'completed' &&
         !isAskUserQuestionTool(body.name) &&

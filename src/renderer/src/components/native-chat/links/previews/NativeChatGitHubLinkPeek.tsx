@@ -19,11 +19,11 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   parseGitHubIssueOrPRLink,
   type GitHubIssueOrPRLink
-} from '../../../../../../shared/github/repositories/links'
-import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
+} from '#shared/github/repositories/links'
+import { getGitHubLabelColor } from '#shared/github/work-items/label-colors'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HostAuthorityKey } from '#shared/execution-host/host-authority'
 import { NativeChatGitHubPeekChecksStatus } from './NativeChatGitHubPeekChecksStatus'
 import {
   githubLinkPreviewKey,
@@ -92,7 +92,7 @@ function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
 }
 
 /** Which lookup answers a card: the chat repo's, or one routed through another repo on the chat's host. */
-export type GitHubPeekSource =
+type GitHubPeekSource =
   | { kind: 'repo'; repo: Repo }
   | { kind: 'routed'; authorityKey: HostAuthorityKey; routing?: 'known' }
 

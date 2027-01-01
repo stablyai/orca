@@ -1,15 +1,16 @@
-import { useCallback, useMemo } from 'react'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { listedModelDescribing } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import { useCallback, useMemo, useState } from 'react'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import {
   agentPickerEntryOptions,
   agentPickerModels
-} from '../../../../../../src/shared/agent-launch/picker/agent-launch-picker-catalog'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import type {
+  ModelListDemand,
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -18,6 +19,10 @@ import {
 } from '../../../../bots/settings/use-bot-model-choices'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileAgentLaunchQueries } from '../../../agent-launch/mobile-agent-launch-queries'
+import {
+  buildMobileCustomChatAgentOptions,
+  type MobileNewTabAgentOption
+} from '../../../agent-launch/mobile-new-tab-agent-options'
 import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-agent-loader'
 import { useMobileNewTabChatAvailability } from '../../../agent-launch/mobile-workspace-chat-availability-query'
 import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
@@ -25,7 +30,10 @@ import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-s
 import { buildTargetSessionOptions, TARGET_IDS, targetEntry } from './target-session-options'
 import { useMobileRegisteredAgentsState } from '../../agent-session/use-mobile-registered-agent'
 
-export type MobileHarnessSwitchAgentOption = { agent: string; label: string }
+export type MobileHarnessSwitchAgentOption = Pick<
+  MobileNewTabAgentOption,
+  'agent' | 'label' | 'custom' | 'iconUrl' | 'iconMonochrome'
+>
 export type MobileHarnessSwitchPickerContext = {
   client: RpcClient | null
   hostId: string
@@ -40,9 +48,11 @@ export type MobileHarnessSwitchPickerData = {
   targetDescriptors: SessionOptionDescriptor[]
   targetModelLabel?: string
   setTargetOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+  /** Reads the picked agent's lists again. */
+  demandTargetCatalog: (demand?: ModelListDemand) => void
 }
 
-export function harnessSwitchTargetWorktree(worktreeId: string): string | undefined {
+function harnessSwitchTargetWorktree(worktreeId: string): string | undefined {
   if (
     !worktreeId ||
     isFloatingWorkspaceWorktreeId(worktreeId) ||
@@ -53,7 +63,7 @@ export function harnessSwitchTargetWorktree(worktreeId: string): string | undefi
   return worktreeId.startsWith('id:') ? worktreeId : `id:${worktreeId}`
 }
 
-export function buildTargetSwitchPatch(args: {
+function buildTargetSwitchPatch(args: {
   harnessSwitch: MobileStructuredHarnessSwitch
   host: HostModelChoices | null
   descriptorId: string
@@ -90,11 +100,21 @@ export function buildTargetSwitchPatch(args: {
     options[descriptorId] = typeof value === 'boolean' ? String(value) : value
   }
   const activeId = options.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
+  const listed = activeId ? listedModelDescribing(models, undefined, activeId) : undefined
+  // An omitted tier inherits the CLI's Fast default even when this model shows Standard.
+  if (
+    pending.agent === 'codex' &&
+    descriptorId === 'model' &&
+    !options.serviceTier &&
+    !options.fastMode &&
+    listed?.serviceTiers?.length &&
+    !listed.defaultFastMode &&
+    models.some((row) => row.defaultFastMode)
+  ) {
+    options.serviceTier = 'default'
+  }
   const keep = descriptorId === 'model' ? undefined : harnessSwitch
-  const modelLabel =
-    keep?.pickedModelLabel ??
-    (activeId ? listedModelDescribing(models, undefined, activeId)?.label : undefined) ??
-    keep?.targetModelLabel
+  const modelLabel = keep?.pickedModelLabel ?? listed?.label ?? keep?.targetModelLabel
   return { agent: pending.agent, options, ...(modelLabel && { modelLabel }) }
 }
 
@@ -117,7 +137,9 @@ export function useMobileHarnessSwitchPicker(args: {
     enabled: canQuery,
     observeLoaded: sheetOpen
   })
-  const registered = useMobileRegisteredAgentsState(client, canQuery)
+  const registered = useMobileRegisteredAgentsState(client, canQuery, {
+    refreshOnReopen: true
+  })
   const detected = detection.data?.kind === 'detected' ? detection.data : null
   const { availableChatAgents } = useMobileNewTabChatAvailability({
     client,
@@ -141,30 +163,29 @@ export function useMobileHarnessSwitchPicker(args: {
 
   const agents = useMemo<MobileHarnessSwitchAgentOption[]>(() => {
     const rows: MobileHarnessSwitchAgentOption[] = []
-    const seen = new Set<string>()
-    const add = (agent: string, label?: string) => {
-      if (agent && !seen.has(agent)) {
-        seen.add(agent)
-        rows.push({ agent, label: label ?? mobileTuiAgentLabel(agent) })
-      }
-    }
     if (registered.rows && detected && settings.data) {
       const chatAgents = new Set(registered.rows.map((r) => r.agent))
       const ids = availableChatAgents
         ? [...detected.detectedAgents, ...availableChatAgents]
         : detected.detectedAgents
-      for (const opt of newTabAgentOptionsFrom(settings.data.settings, ids)) {
-        if (chatAgents.has(opt.agent)) {
-          add(opt.agent, opt.label)
-        }
+      rows.push(
+        ...newTabAgentOptionsFrom(settings.data.settings, ids).filter((opt) =>
+          chatAgents.has(opt.agent)
+        ),
+        ...buildMobileCustomChatAgentOptions(availableChatAgents, registered.rows)
+      )
+    }
+    // The chat's own agents stay listed, named as the computer names them, while it can't offer them.
+    const named = (agent: string): MobileHarnessSwitchAgentOption =>
+      buildMobileCustomChatAgentOptions([agent], registered.rows)[0] ?? {
+        agent,
+        label: mobileTuiAgentLabel(agent)
       }
+    if (activeAgent && !rows.some((row) => row.agent === activeAgent)) {
+      rows.unshift(named(activeAgent))
     }
-    if (activeAgent && !seen.has(activeAgent)) {
-      rows.unshift({ agent: activeAgent, label: mobileTuiAgentLabel(activeAgent) })
-      seen.add(activeAgent)
-    }
-    if (selectedAgent) {
-      add(selectedAgent)
+    if (selectedAgent && !rows.some((row) => row.agent === selectedAgent)) {
+      rows.push(named(selectedAgent))
     }
     return rows
   }, [activeAgent, availableChatAgents, detected, registered.rows, selectedAgent, settings.data])
@@ -173,11 +194,15 @@ export function useMobileHarnessSwitchPicker(args: {
     pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent
       ? pendingSwitch.agent
       : null
+  const [demand, demandTargetCatalog] = useState<ModelListDemand>()
   const host = useHostTargetModelChoices(client, connected, {
     agent: targetAgent,
     worktree: harnessSwitchTargetWorktree(worktreeId),
     scopeKey: `${hostId}\n${worktreeId}\n${targetAgent ?? ''}`,
     pickedModel: pendingSwitch?.model,
+    demand,
+    // A model-less Codex switch uses the CLI default, not the new-chat seed.
+    catalogOnly: targetAgent === 'codex',
     supportsEffortDiscovery:
       hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
   })
@@ -211,7 +236,8 @@ export function useMobileHarnessSwitchPicker(args: {
       retryInventory,
       targetDescriptors,
       targetModelLabel,
-      setTargetOption
+      setTargetOption,
+      demandTargetCatalog
     }),
     [agents, inventoryFailed, retryInventory, setTargetOption, targetDescriptors, targetModelLabel]
   )

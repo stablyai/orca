@@ -3,14 +3,14 @@ import type {
   PredictiveEchoOverlayState,
   PredictiveEchoStyle,
   TerminalGridSnapshot
-} from '../../../../../src/shared/terminal/predictive-echo/contracts'
-import { PredictiveEchoEngine } from '../../../../../src/shared/terminal/predictive-echo/engine'
+} from '#shared/terminal/predictive-echo/contracts'
+import { PredictiveEchoEngine } from '#shared/terminal/predictive-echo/engine'
 import {
   DEFAULT_PREDICTIVE_ECHO_MODE,
   DEFAULT_PREDICTIVE_ECHO_STYLE,
   parsePredictiveEchoMode,
   parsePredictiveEchoStyle
-} from '../../../../../src/shared/terminal/predictive-echo/settings'
+} from '#shared/terminal/predictive-echo/settings'
 import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import {

@@ -4,7 +4,7 @@ import {
   MCP_APP_PROTOCOL_VERSION,
   type McpAppCsp,
   type McpAppToolResult
-} from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+} from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   answerMcpAppExtraRequest,
   mcpAppExtraCapabilities,

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import GitLabItemDialog from './GitLabItemDialog'
 
 const api = vi.hoisted(() => ({
@@ -62,6 +62,8 @@ it('sends only the edited fields after a failed save rereads a teammate change',
   await screen.findAllByText('urgent')
   expect(await save()).toEqual({
     body: 'New text',
+    baseBody: 'Old text',
+    unconfirmedBodies: ['New text'],
     addLabels: ['ready'],
     removeLabels: ['bug']
   })
@@ -71,6 +73,8 @@ it('sends only the edited fields after a failed save rereads a teammate change',
   fireEvent.change(screen.getByDisplayValue('ready'), { target: { value: 'bug' } })
   expect(await save()).toEqual({
     body: 'Old text',
+    baseBody: 'Old text',
+    unconfirmedBodies: ['New text'],
     addLabels: ['bug'],
     removeLabels: ['ready']
   })
@@ -113,3 +117,33 @@ it('adds and removes a reviewer without touching the ones a teammate changed mea
   await click('Remove reviewer dan')
   expect(api.updateMRReviewers).toHaveBeenCalledTimes(2)
 })
+
+it.each([
+  ['closing it', null],
+  ['opening another one', mergeRequest(2)]
+])(
+  'keeps a second draft when the first save answers after leaving the merge request by %s',
+  async (_way, away) => {
+    const shown = { item: mergeRequest(1), body: 'Old text', comments: [] }
+    api.workItemDetails.mockResolvedValue(shown)
+    const firstSave = Promise.withResolvers<{ ok: true }>()
+    api.updateMR.mockReturnValue(firstSave.promise)
+    const view = render(dialog(mergeRequest(1)))
+    const edit = async (from: string, to: string) => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+      fireEvent.change(screen.getByDisplayValue(from), { target: { value: to } })
+    }
+    await edit('Old text', 'First draft')
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })))
+
+    await act(async () => view.rerender(dialog(away)))
+    await act(async () => view.rerender(dialog(mergeRequest(1))))
+    await edit('Old text', 'Second draft')
+    const readsBefore = api.workItemDetails.mock.calls.length
+    api.workItemDetails.mockResolvedValue({ ...shown, body: 'First draft' })
+    await act(async () => firstSave.resolve({ ok: true }))
+
+    expect(screen.getByDisplayValue('Second draft')).toBeTruthy()
+    expect(api.workItemDetails).toHaveBeenCalledTimes(readsBefore + 1)
+  }
+)

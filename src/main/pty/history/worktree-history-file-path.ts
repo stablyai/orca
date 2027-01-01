@@ -18,7 +18,7 @@ const ORCA_MINTED_HISTFILE = new RegExp(
     ')$'
 )
 
-export function isOrcaMintedHistFile(value: string | undefined): boolean {
+function isOrcaMintedHistFile(value: string | undefined): boolean {
   return typeof value === 'string' && ORCA_MINTED_HISTFILE.test(value.replace(/\\/g, '/'))
 }
 

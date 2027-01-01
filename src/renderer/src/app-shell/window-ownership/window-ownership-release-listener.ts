@@ -7,10 +7,11 @@ import {
   flushNativeChatComposerDrafts,
   nativeChatComposerDraftWritesSettled
 } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import { editorFileWorkspaces } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
 import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
 import { useAppStore } from '@/store/index'
-import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   abortOwnershipReleaseHold,
   beginOwnershipReleaseHold,
@@ -21,10 +22,14 @@ import {
   settleOwnershipHeldInputAck,
   takeOwnershipHeldInput
 } from '@/runtime/window-ownership/pty-ownership-release-hold'
+import { noteFilesGivenAway, takeBackGivenFiles } from '@/runtime/window-ownership/files-given-away'
 import { releasingWorkspacesByTransferId } from '@/runtime/window-ownership/releasing-workspaces'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { createUnsavedDiffTextHandover } from './unsaved-diff-text-handover'
+import { handOverRemovedTexts } from './removed-window-text-handover'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
-export const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
+const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
 
 type ReleaseScope = {
   readonly groupIds?: readonly string[]
@@ -49,6 +54,24 @@ function terminalTabIdsInScope(wsKey: string, scope: ReleaseScope): ReadonlySet<
     }
   }
   return terminalTabIds
+}
+
+function filesOfMovingTabs(workspaces: readonly WorkspaceIdentity[], scope: ReleaseScope) {
+  const { openFiles, unifiedTabsByWorktree } = useAppStore.getState()
+  return workspaces.flatMap((workspace) => {
+    const key = getWorktreeIdFromHostIdentity(workspace)
+    const entityIds = new Set(
+      (unifiedTabsByWorktree[key] ?? []).flatMap((tab) =>
+        scope.tabIds?.includes(tab.id) || scope.groupIds?.includes(tab.groupId)
+          ? [tab.entityId]
+          : []
+      )
+    )
+    // A preview or diff moves without the text.
+    return openFiles.flatMap(({ id, worktreeId, filePath, mode }) =>
+      mode === 'edit' && worktreeId === key && entityIds.has(id) ? [{ workspace, filePath }] : []
+    )
+  })
 }
 
 function collectPtyWorkspaceMap(
@@ -87,7 +110,9 @@ function collectPtyWorkspaceMap(
  */
 function flushDraftsAndSessionForWorkspaces(
   workspaceKeys: ReadonlySet<string>,
-  flushPendingSessionWrite: () => Promise<void>
+  handOverDiffTexts: () => Promise<boolean>[],
+  flushPendingSessionWrite: () => Promise<void>,
+  flushSessionWriteOrThrow: () => Promise<void>
 ): {
   readonly promise: Promise<void>
   readonly pendingLabels: () => string[]
@@ -113,7 +138,11 @@ function flushDraftsAndSessionForWorkspaces(
 
   const state = useAppStore.getState()
   const fileIds = state.openFiles
-    .filter((file) => workspaceKeys.has(file.worktreeId))
+    .filter((file) =>
+      [...editorFileWorkspaces(state.unifiedTabsByWorktree, file.id, file.worktreeId)].some((key) =>
+        workspaceKeys.has(key)
+      )
+    )
     .map((file) => file.id)
   if (fileIds.length > 0) {
     flushClosingEditorBuffers(state, fileIds)
@@ -142,6 +171,16 @@ function flushDraftsAndSessionForWorkspaces(
         })
       )
     )
+  }
+
+  const diffTexts = handOverDiffTexts()
+  if (diffTexts.length > 0) {
+    const handedOver = Promise.all(diffTexts).then(async (results) => {
+      // The diff no longer holds its text, so an unsaved session would lose it in the move.
+      await flushSessionWriteOrThrow()
+      return results.every(Boolean)
+    })
+    lanes.push(track('diff-texts', handedOver))
   }
 
   lanes.push(track('chat-drafts', nativeChatComposerDraftWritesSettled()))
@@ -185,6 +224,8 @@ function waitWithBudget(
  */
 export function installWindowOwnershipReleaseListener(deps: {
   readonly flushPendingSessionWrite: () => Promise<void>
+  /** Rejects when the session was not saved. */
+  readonly flushSessionWriteOrThrow?: () => Promise<void>
   readonly flushBudgetMs?: number
 }): () => void {
   const ownership = window.api.ownership
@@ -193,15 +234,27 @@ export function installWindowOwnershipReleaseListener(deps: {
   }
   const budgetMs = deps.flushBudgetMs ?? RENDERER_DRAFT_FLUSH_BUDGET_MS
 
+  const diffTexts = createUnsavedDiffTextHandover()
+
   setOwnershipReleasePostReplyDrain((transferId, heldInput) => {
     ownership.replyReleased({ transferId, heldInput })
   })
 
   const unsubRelease = ownership.onRelease((request) => {
+    if (request.unsavedTextTo !== undefined) {
+      void handOverRemovedTexts(
+        request.workspaces.map(getWorktreeIdFromHostIdentity),
+        request.unsavedTextTo
+      )
+        .catch((error) => console.error('[editor] handing over unsaved edits failed', error))
+        .finally(() => ownership.replyReleased({ transferId: request.transferId, heldInput: {} }))
+      return
+    }
     // A group release keeps the workspace here, so agent launches for it must not wait on this move.
     if (!isGroupScopedRelease(request)) {
       releasingWorkspacesByTransferId.set(request.transferId, new Set(request.workspaces))
     }
+    noteFilesGivenAway(request.transferId, filesOfMovingTabs(request.workspaces, request))
     const workspaceKeys = new Set(
       request.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
@@ -213,10 +266,23 @@ export function installWindowOwnershipReleaseListener(deps: {
       promise: flushWork,
       pendingLabels,
       hasFailed
-    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, () => {
-      void flushPureClientDesktopOverlays()
-      return deps.flushPendingSessionWrite()
-    })
+    } = flushDraftsAndSessionForWorkspaces(
+      workspaceKeys,
+      () =>
+        diffTexts.handOver(
+          request.transferId,
+          request.workspaces,
+          (tab) =>
+            !isGroupScopedRelease(request) ||
+            request.tabIds?.includes(tab.id) === true ||
+            request.groupIds?.includes(tab.groupId) === true
+        ),
+      () => {
+        void flushPureClientDesktopOverlays()
+        return deps.flushPendingSessionWrite()
+      },
+      () => (deps.flushSessionWriteOrThrow ?? deps.flushPendingSessionWrite)()
+    )
 
     let flushIncomplete = false
     void waitWithBudget(flushWork, budgetMs, () => {
@@ -228,7 +294,7 @@ export function installWindowOwnershipReleaseListener(deps: {
         )
       }
     }).finally(() => {
-      if (hasFailed()) {
+      if (hasFailed() || diffTexts.hasNewText(request.transferId)) {
         flushIncomplete = true
       }
       const heldInput = takeOwnershipHeldInput(request.transferId)
@@ -242,6 +308,8 @@ export function installWindowOwnershipReleaseListener(deps: {
 
   const unsubAborted = ownership.onReleaseAborted(({ transferId }) => {
     releasingWorkspacesByTransferId.delete(transferId)
+    takeBackGivenFiles(transferId)
+    diffTexts.takeBack(transferId)
     abortOwnershipReleaseHold(transferId, (ptyId, segment) =>
       segment.ackId !== undefined
         ? window.api.pty.writeAccepted(ptyId, segment.data, segment.inputKind)
@@ -269,6 +337,7 @@ export function installWindowOwnershipReleaseListener(deps: {
     const workspaceKeys = new Set(
       notice.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
+    diffTexts.settle(notice.workspaces)
     for (const wsKey of workspaceKeys) {
       cancelPendingSimulatorPaneShutdown(wsKey)
     }

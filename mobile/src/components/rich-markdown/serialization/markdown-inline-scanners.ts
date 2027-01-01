@@ -1,5 +1,5 @@
-import type { MarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
-import { findProseUrlEnd } from '../../../../../src/shared/text/prose-url-boundary'
+import type { MarkdownCodeSpanScanner } from '#shared/markdown/markdown-code-span-runs'
+import { findProseUrlEnd } from '#shared/text/prose-url-boundary'
 import { entityStartBefore, isSafeUrlSlice } from './markdown-escaping'
 import { isSpaceCode } from './markdown-emphasis-boundaries'
 import { SPELLED_ANGLE } from './markdown-spelled-angles'

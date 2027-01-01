@@ -1,5 +1,7 @@
+import { isUserWslDistro } from '#shared/wsl-move/wsl-bridge-distro-registration'
+
 export function filterUserWslDistros(distros: string[]): string[] {
-  return distros.filter((distro) => !distro.toLowerCase().startsWith('docker-desktop'))
+  return distros.filter(isUserWslDistro)
 }
 
 export function parseWslDistros(output: string): string[] {

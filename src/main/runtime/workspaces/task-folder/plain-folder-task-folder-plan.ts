@@ -1,13 +1,13 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
 import {
   getBranchConflictKind,
   resolveBranchConflictOrFlatten
@@ -19,10 +19,8 @@ import {
   getWorktreeCreateCandidate,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
-import {
-  computeWorkspaceRoot,
-  getWorktreePathSettings
-} from '../../../workspaces/paths/worktree-logic'
+import { getWorktreePathSettings } from '../../../workspaces/paths/worktree-logic'
+import { resolveCreateWorkspaceRoot } from '../../../workspaces/creation/create-workspace-root'
 import {
   clampTaskNameSegment,
   finishWorktreeBranchSegment,
@@ -30,7 +28,7 @@ import {
   getWorktreeNameGitPlatform,
   sanitizeWorktreeBranchSegments
 } from '../../../workspaces/paths/worktree-name-sanitization'
-import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 import {
   resolveProjectPrimaryMembersForWorktree,
   type ProjectMultiMemberWorktreePlan,
@@ -103,6 +101,7 @@ export async function resolvePlainFolderTaskRootPath(
     gitUsername?: string
     companions?: readonly ResolvedWorktreeMember[]
     fallbackId: string
+    workspaceRoot?: string
   } & MemberBases
 ): Promise<{
   taskRootPath: string
@@ -111,7 +110,8 @@ export async function resolvePlainFolderTaskRootPath(
   memberBranchNames: Map<string, string>
 }> {
   const pathSettings = getWorktreePathSettings(args.repo, args.settings)
-  const workspaceRoot = computeWorkspaceRoot(args.repo.path, pathSettings)
+  const workspaceRoot =
+    args.workspaceRoot ?? (await resolveCreateWorkspaceRoot(args.repo, pathSettings))
   const shortId = args.fallbackId.replaceAll(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'task'
   const fallbackName = `workspace-${shortId}`
   const baseBranchName =
@@ -220,9 +220,11 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   if (!plan) {
     return null
   }
-  assertTaskFolderGitMembersShareRootFilesystem(plan, () =>
-    computeWorkspaceRoot(args.repo.path, getWorktreePathSettings(args.repo, args.settings))
+  const workspaceRoot = await resolveCreateWorkspaceRoot(
+    args.repo,
+    getWorktreePathSettings(args.repo, args.settings)
   )
+  assertTaskFolderGitMembersShareRootFilesystem(plan, () => workspaceRoot)
   await assertTaskFolderInitialCommits(plan, args)
   const gitUsername =
     !args.branchNameOverride && args.settings.branchPrefix === 'git-username'
@@ -237,7 +239,8 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     companions: plan.companions,
     baseBranch: args.baseBranch,
     memberBaseBranches: args.memberBaseBranches,
-    fallbackId: args.fallbackId
+    fallbackId: args.fallbackId,
+    workspaceRoot
   })
   return materializePlainFolderTaskFolder({
     plan,
