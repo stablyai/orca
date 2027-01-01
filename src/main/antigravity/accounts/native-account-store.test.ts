@@ -296,6 +296,7 @@ describe('protected Antigravity account snapshots', () => {
       const a = (await h.service.addCurrentAccount()).activeAccountId!
       h.setNative(login)
       const b = (await h.service.addCurrentAccount()).activeAccountId!
+      expect((await h.service.selectAccount(b)).selectedAccountId).toBe(b)
 
       expect(await h.service.removeAccount(b)).toMatchObject({
         activeAccountId: null,
