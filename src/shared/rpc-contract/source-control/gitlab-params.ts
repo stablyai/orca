@@ -140,6 +140,8 @@ export const MergeMr = lazyZodSchema(() =>
   RepoSelector.extend({
     iid: z.number().int().positive(),
     method: z.enum(['merge', 'squash', 'rebase']).optional(),
+    /** From a phone: the user picked `method`, it was not just preselected. */
+    methodChosen: z.boolean().optional(),
     projectRef: GitLabProjectRef,
     expectedHeadSha: FullGitObjectId.transform((sha) => sha.toLowerCase())
       .nullable()

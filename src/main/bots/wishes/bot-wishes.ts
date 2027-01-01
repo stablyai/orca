@@ -13,7 +13,7 @@ import { BotItemError } from '../items/bot-item-error'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
 import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotWishStore, StoredWish } from './bot-wish-store'
-import { readBotWish, type BotWishReading } from './bot-wish-text'
+import { readBotWish, readNewerLine, type BotWishReading } from './bot-wish-text'
 
 type BotWishWords = Pick<StoredWish, 'botId' | 'chatId' | 'file' | 'edits' | 'title' | 'why'>
 
@@ -327,7 +327,11 @@ export class BotWishes {
   private async read(wish: StoredWish): Promise<BotWishReading & { mark: string }> {
     const bot = this.botOf(wish.botId)
     const today = bot ? await this.deps.fs.readText(fileOf(bot, wish)) : null
-    const seen: BotWishReading = today === null ? { fit: 'unread' } : readBotWish(wish, today)
+    const read: BotWishReading = today === null ? { fit: 'unread' } : readBotWish(wish, today)
+    const seen =
+      today !== null && read.fit === 'changed'
+        ? { ...read, ...readNewerLine(wish, today, this.ofBot(wish.botId)) }
+        : read
     const { id, edits, title, why, told } = wish
     const shown = JSON.stringify([id, edits, title, why, told, today, seen])
     return { ...seen, mark: createHash('sha256').update(shown).digest('hex') }

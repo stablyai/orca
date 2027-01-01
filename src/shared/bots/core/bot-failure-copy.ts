@@ -135,7 +135,8 @@ export const BOT_FAILURE_COPY = {
     "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
   deleteSharedWorkspace: "Another bot uses this bot's workspace, so it can't be deleted.",
   deleteTrashFailed: "Couldn't move its files to the Trash, so nothing was deleted.",
-  deleteRecycleBinFailed: "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+  deleteRecycleBinFailed:
+    'A program may still have one of its files open, so nothing was deleted. Close it, then try again.',
   deleteUnfinished: "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
 } as const
 
