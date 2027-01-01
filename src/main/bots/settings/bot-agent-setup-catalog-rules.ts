@@ -39,6 +39,7 @@ export type CatalogContext =
   | { kind: 'uncatalogued'; catalogAgent: string }
 
 type LiveCtx = Extract<CatalogContext, { kind: 'live' }>
+type StaticCtx = Extract<CatalogContext, { kind: 'static' }>
 type LiveTarget = {
   kind: 'live'
   ctx: LiveCtx
@@ -218,6 +219,86 @@ export function reconcileCarriedOptions(
   )
 }
 
+/** What the launch's options are checked against; fails on a model this host can't start. */
+function launchOptionTarget(
+  agent: BotAgent,
+  model: string | undefined,
+  defaultId: string | undefined,
+  ctx: CatalogContext,
+  cliHints: boolean
+): OptionTarget {
+  if (ctx.kind === 'live') {
+    return listedModelTarget(agent, model, defaultId, ctx, cliHints)
+  }
+  if (ctx.kind === 'static') {
+    return builtInModelTarget(agent, model, defaultId, ctx, cliHints)
+  }
+  if (model?.toLowerCase() === 'default') {
+    fail(
+      cliHints
+        ? 'Use --model default (or launch: null) to reset to defaults instead of saving literal "default".'
+        : 'Reset the model setting to default instead of saving literal "default".'
+    )
+  }
+  return { kind: 'uncatalogued' }
+}
+
+function listedModelTarget(
+  agent: BotAgent,
+  model: string | undefined,
+  defaultId: string | undefined,
+  ctx: LiveCtx,
+  cliHints: boolean
+): OptionTarget {
+  const { catalogAgent, verifiedModels } = ctx
+  const match = (id: string) => matchListedModel(catalogAgent, id, verifiedModels)
+  if (model === undefined) {
+    const defaultRow = verifiedModels.find((m) => m.isDefault)
+    const matched =
+      (defaultId ? match(defaultId) : null) ?? (defaultRow ? { row: defaultRow } : null)
+    return { kind: 'live', ctx, matched, label: matched?.row.id ?? 'default' }
+  }
+  const matched = match(model)
+  if (matched || !model) {
+    return { kind: 'live', ctx, matched, label: model }
+  }
+  const builtIn = ctx.fallback ? findCatalogModel(ctx.fallback, model) : null
+  if (builtIn) {
+    return { kind: 'static', offered: builtIn.options, label: model }
+  }
+  return isKeptModel(model, ctx)
+    ? { kind: 'uncatalogued' }
+    : fail(unlistedError(agent, model, verifiedModels, true, cliHints))
+}
+
+function builtInModelTarget(
+  agent: BotAgent,
+  model: string | undefined,
+  defaultId: string | undefined,
+  ctx: StaticCtx,
+  cliHints: boolean
+): OptionTarget {
+  const { staticCatalog } = ctx
+  const matched =
+    model !== undefined
+      ? findCatalogModel(staticCatalog, model)
+      : ((defaultId ? findCatalogModel(staticCatalog, defaultId) : null) ??
+        staticCatalog.models.find((m) => m.isDefault) ??
+        staticCatalog.models[0])
+  if (model !== undefined && !matched && !isKeptModel(model, ctx)) {
+    fail(unlistedError(agent, model, staticCatalog.models, false, cliHints))
+  }
+  return {
+    kind: 'static',
+    offered: matched?.options ?? staticCatalog.unknownModelOptions ?? [],
+    label: model ?? matched?.id ?? 'default'
+  }
+}
+
+/** The model saved before this change stays allowed, though no catalog lists it. */
+const isKeptModel = (model: string, ctx: LiveCtx | StaticCtx): boolean =>
+  model === ctx.preservedModel && model.toLowerCase() !== 'default'
+
 export function validateBotLaunch(
   agent: BotAgent,
   launch: BotLaunch,
@@ -225,52 +306,8 @@ export function validateBotLaunch(
   settings: Parameters<typeof explicitStructuredLaunchSeedOptions>[0],
   cliHints = true
 ): void {
-  let target: OptionTarget
-  const { model } = launch
   const defaultId = explicitStructuredLaunchSeedOptions(settings, agent)?.model
-  if (ctx.kind === 'live') {
-    const { catalogAgent, verifiedModels } = ctx
-    const match = (id: string) => matchListedModel(catalogAgent, id, verifiedModels)
-    const defaultRow = verifiedModels.find((m) => m.isDefault)
-    const matched =
-      model !== undefined
-        ? match(model)
-        : ((defaultId ? match(defaultId) : null) ?? (defaultRow ? { row: defaultRow } : null))
-    const seed = !matched && model && ctx.fallback ? findCatalogModel(ctx.fallback, model) : null
-    const keep = !matched && !seed && Boolean(model && model === ctx.preservedModel)
-    if (model && !matched && !seed && (!keep || model.toLowerCase() === 'default')) {
-      fail(unlistedError(agent, model, verifiedModels, true, cliHints))
-    }
-    target = seed
-      ? { kind: 'static', offered: seed.options, label: model ?? seed.id }
-      : keep
-        ? { kind: 'uncatalogued' }
-        : { kind: 'live', ctx, matched, label: model ?? matched?.row.id ?? 'default' }
-  } else if (ctx.kind === 'static') {
-    const matched =
-      model !== undefined
-        ? (findCatalogModel(ctx.staticCatalog, model) ??
-          (model === ctx.preservedModel && model.toLowerCase() !== 'default'
-            ? undefined
-            : fail(unlistedError(agent, model, ctx.staticCatalog.models, false, cliHints))))
-        : ((defaultId ? findCatalogModel(ctx.staticCatalog, defaultId) : null) ??
-          ctx.staticCatalog.models.find((m) => m.isDefault) ??
-          ctx.staticCatalog.models[0])
-    target = {
-      kind: 'static',
-      offered: matched?.options ?? ctx.staticCatalog.unknownModelOptions ?? [],
-      label: model ?? matched?.id ?? 'default'
-    }
-  } else {
-    if (model?.toLowerCase() === 'default') {
-      fail(
-        cliHints
-          ? 'Use --model default (or launch: null) to reset to defaults instead of saving literal "default".'
-          : 'Reset the model setting to default instead of saving literal "default".'
-      )
-    }
-    target = { kind: 'uncatalogued' }
-  }
+  const target = launchOptionTarget(agent, launch.model, defaultId, ctx, cliHints)
   const opts = launch.options ?? {}
   const m = target.kind === 'live' ? target.matched : null
   const checks: [string, string][] = Object.entries(opts)
