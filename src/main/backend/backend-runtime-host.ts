@@ -1,3 +1,4 @@
+import { configureRemoteRuntimeE2EEV2HostLatch } from '#shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import { createHostedBrowserSockets } from './backend-hosted-browser'
 import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { setTerminalViewAttributes } from '../runtime/terminal/view/terminal-view-attribute-store'
@@ -101,6 +102,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
   restoreBackendSshHolds(config.sshHolds)
+  configureRemoteRuntimeE2EEV2HostLatch(config.paths.userData)
   await configureBackendWslHostsGate(config)
   if (config.orcaRootTrace) {
     adoptOrcaRootTraceAtEntry(config.orcaRootTrace)
