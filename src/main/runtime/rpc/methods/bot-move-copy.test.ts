@@ -70,6 +70,7 @@ it('knows the last copy of each of two bots that move at once', async () => {
 it('forgets a copy that ends only after a newer one began', async () => {
   const { ctx, homes, moves, pack } = twoBots()
   const hung = Promise.withResolvers<object>()
+  mocks.records.mockClear()
   mocks.records.mockImplementationOnce(() => hung.promise)
   const late = pack(moves[0]!)
   await vi.waitFor(() => expect(mocks.records).toHaveBeenCalled())
