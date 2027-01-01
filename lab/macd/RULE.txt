@@ -742,3 +742,7 @@ KILLED START  Added before its run, asked for by the coordinator. PR #102254 at 
 SLOWSTART HOURLY, changed before its run, asked for by the coordinator: the hourly must also contain the merge of #102254, so that the tested app has both changes. Every judged line stays.
           What that does not show: freeze.c stops Bun within ms of its start, before Bun writes its run file. So the misses here don't reach the case #102254 fixes; its proof stays KILLED START.
           Subject found, before the run: v1.4.330-hourly.202701012101, commit 3522ad50ca37. It contains 54678f21162a and 770cd8e695ed (#102254), and has both Bun files with their sha256.
+          RESULT  Run 53202200020 (f0a9a7eb0c2a), both results.txt read by the coordinator: every judged line held on macOS 15 arm64 and Intel, no script fault. So SLOWSTART HOURLY is met.
+          Recorded: Bun was frozen 14 to 49 ms after its start on arm64, 33 to 118 ms on Intel. A terminal answered about 7 to 11 s after the app was opened, 20 to 25 s on a missed start.
+          Limits: telemetry was off, so no row was seen here (after_slow_start, failure_counted and the rest: step 1 only, and not whether PostHog accepts them). The case #102254 fixes was not
+          exercised, as Bun was frozen before its run file; its proof is KILLED START. Not covered either: macOS 26, real slowness, a job that never runs. One round per chip.
