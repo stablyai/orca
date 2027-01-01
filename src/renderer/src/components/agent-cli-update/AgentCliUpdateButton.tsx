@@ -30,10 +30,15 @@ function updateHostKey(target: AgentDetectionTarget): string | null {
 /** Settings' Update for the user's own CLI on `target`; renders nothing while it is current. */
 export function AgentCliUpdateButton({
   detectionTarget,
-  agent
+  agent,
+  label,
+  size = 'xs'
 }: {
   detectionTarget: AgentDetectionTarget
   agent: string
+  /** Says what it updates where no name stands beside it. */
+  label?: string
+  size?: 'xs' | 'toolbar'
 }): React.JSX.Element | null {
   const t = useTranslate()
   const hostKey = updateHostKey(detectionTarget)
@@ -72,12 +77,14 @@ export function AgentCliUpdateButton({
       <Button
         type="button"
         variant="outline"
-        size="xs"
+        size={size}
         disabled={running}
         onClick={() => void start()}
       >
         {running ? <Loader2 className="animate-spin" /> : null}
-        {running ? t('agentCliUpdate.updating', 'Updating…') : t('agentCliUpdate.update', 'Update')}
+        {running
+          ? t('agentCliUpdate.updating', 'Updating…')
+          : (label ?? t('agentCliUpdate.update', 'Update'))}
       </Button>
     </AgentCliVersionsTooltip>
   )

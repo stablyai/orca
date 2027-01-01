@@ -3,7 +3,8 @@ import type { AntigravityAccountAction } from './AntigravityAgyAccountRows'
 import { documentShown } from '@/runtime/provider-accounts/sign-in/use-agy-login-change'
 
 type AccountAction = AntigravityAccountAction | 'Reorder'
-type AccountActionArgument = string | readonly string[]
+/** Null chooses the computer's own login. */
+type AccountActionArgument = string | readonly string[] | null
 type PerformAccountAction = (
   action: AccountAction,
   argument: AccountActionArgument | undefined,

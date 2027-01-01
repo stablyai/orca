@@ -10,6 +10,7 @@ export function antigravityAddDisabledReason(
     state,
     listFailed,
     agyInstalled,
+    oldAgy,
     expired,
     busy,
     signIn
@@ -19,6 +20,8 @@ export function antigravityAddDisabledReason(
     state: AntigravityAccountState | null
     listFailed: boolean
     agyInstalled: boolean | null
+    /** Too old to keep an added account's login apart. */
+    oldAgy: boolean
     expired: boolean
     busy: boolean
     signIn: AntigravityChatSignInControls
@@ -47,6 +50,9 @@ export function antigravityAddDisabledReason(
       'accounts.antigravity.addInstall',
       'Install the agy CLI on this host to add an account.'
     )
+  }
+  if (oldAgy) {
+    return t('accounts.antigravity.addUpdate', 'Update the agy CLI on this host to add an account.')
   }
   if (expired) {
     return t('accounts.antigravity.addExpired', 'Sign in again to the expired account first.')

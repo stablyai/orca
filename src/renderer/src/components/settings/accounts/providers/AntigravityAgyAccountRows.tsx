@@ -11,6 +11,8 @@ import { SignInAgainButton } from '../account-problem'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
 import { AgyFailedListFocus } from './agy-failed-list-focus'
+import { ANTIGRAVITY_CLI_LOGIN_ID } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
+import { AntigravityCliLoginRow, type AntigravityCliLoginView } from './AntigravityCliLoginRow'
 import { AntigravityAgySignedInCard } from './AntigravityAgySignedInCard'
 import {
   AntigravitySavedAccountCard,
@@ -29,6 +31,8 @@ export function AntigravityAgyAccountRows({
   view = agyAccountView(state),
   showSetup = true,
   showCurrent = true,
+  cli,
+  updateAgy,
   selectingId,
   error,
   busy,
@@ -44,11 +48,15 @@ export function AntigravityAgyAccountRows({
   view?: ReturnType<typeof agyAccountView>
   showSetup?: boolean
   showCurrent?: boolean
+  /** The computer's own login, on a host that keeps each saved one apart from it. */
+  cli?: AntigravityCliLoginView | null
+  /** Set while agy is too old for saved accounts. */
+  updateAgy?: React.ReactNode
   selectingId?: string | null
   error: AntigravityAccountError | null
   busy: boolean
   windowsHost: boolean
-  run: (action: AntigravityAccountAction, accountId?: string) => void
+  run: (action: AntigravityAccountAction, accountId?: string | null) => void
   reorder?: (accountIds: string[]) => void
   rename?: AntigravityAccountRename
   pause?: AccountsPanePaused
@@ -62,7 +70,8 @@ export function AntigravityAgyAccountRows({
   const signingIn = signIn?.ownFlow || signIn?.pending
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
   const unread = state?.currentAccount?.unread === true
-  const { currentExpiredAt, launchesUse, readings } = view
+  const { currentExpiredAt, launchesUse, readings, inUseId } = view
+  const signedOutIds = state?.signedOutAccountIds
   // agy started with AGY_ADC_AUTH signs in with gcloud; the Google logins below wait unused.
   const adc = state?.agyAdcAuth === true
   const signInVerification = !adc && !signingIn ? (signIn?.verification ?? null) : null
@@ -94,7 +103,10 @@ export function AntigravityAgyAccountRows({
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
   // An expired login shows a failed sign-in on its row; any other login, under the accounts.
   const alertBelow =
-    !adc && Boolean(state?.currentAccount) && !signingIn && currentExpiredAt === undefined
+    !adc &&
+    Boolean(state?.currentAccount || signedOutIds) &&
+    !signingIn &&
+    currentExpiredAt === undefined
   // An error about the current login shows on its card when there is one, else above the cards.
   const currentCard = Boolean(
     showCurrent &&
@@ -259,7 +271,7 @@ export function AntigravityAgyAccountRows({
                   identity={title}
                   problem={problem}
                   disabled={busy || signIn.signInDisabled}
-                  onSignIn={signIn.addAccount}
+                  onSignIn={() => signIn.addAccount()}
                 />
               ) : null}
             </>
@@ -283,13 +295,12 @@ export function AntigravityAgyAccountRows({
             move: reorder,
             saving: busy || signIn?.signingIn,
             label: (account) => getOptionalEmailAccountPrimaryLabel(account, savedAccountFallback),
-            paused: ({ id }) =>
-              id !== state?.activeAccountId && pause?.isPaused('antigravity', id) === true
+            paused: ({ id }) => id !== inUseId && pause?.isPaused('antigravity', id) === true
           }
         }
         getSearchText={(account) => agyAccountSearchText(account, savedAccountFallback)}
         renderAccount={(account, orderHandle) => {
-          const active = state?.activeAccountId === account.id
+          const active = inUseId === account.id
           const note =
             account.id === launchesUse
               ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
@@ -316,19 +327,23 @@ export function AntigravityAgyAccountRows({
                   ? agyExpiredOn(currentExpiredAt, locale, t)
                   : null
               }
-              cardError={errorOn(account.id) ?? (active ? currentError : null)}
+              cardError={errorOn(account.id) ?? (active && !signedOutIds ? currentError : null)}
               signInAlert={signInAlert}
               note={note}
               busy={busy}
               rename={rename}
               signInAgain={
                 !adc && signIn
-                  ? { disabled: signIn.signInDisabled, onClick: signIn.addAccount }
+                  ? {
+                      disabled: signIn.signInDisabled,
+                      onClick: () => signIn.addAccount(signedOutIds && account.id)
+                    }
                   : undefined
               }
               savedAccountFallback={savedAccountFallback}
               t={t}
-              onSelect={() => run('Select', account.id)}
+              updateAgy={active ? updateAgy : undefined}
+              onSelect={updateAgy ? undefined : () => run('Select', account.id)}
               onRemove={() => run('Remove', account.id)}
             />
           )
@@ -336,13 +351,26 @@ export function AntigravityAgyAccountRows({
       />
     )
   }
+  cards.push(
+    cli && (
+      <AntigravityCliLoginRow
+        key="cli-login"
+        cli={cli}
+        adc={adc}
+        busy={busy}
+        selecting={selectingId === ANTIGRAVITY_CLI_LOGIN_ID}
+        onShow={() => run('ReadCurrent')}
+        onSelect={() => run('Select', null)}
+      />
+    )
+  )
   if (showSetup && alertBelow && signInAlert) {
     cards.push(
       <p key="sign-in-alert" className="pb-3 text-xs">
         {signInAlert}
       </p>
     )
-  } else if (showSetup && !signIn && !adc && state?.currentAccount) {
+  } else if (showSetup && !signedOutIds && !signIn && !adc && state?.currentAccount) {
     // Where Orca can't run agy's sign-in (a WSL distro), adding an account takes these steps.
     cards.push(
       <p

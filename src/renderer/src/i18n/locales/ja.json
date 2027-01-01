@@ -28904,6 +28904,8 @@
       "dismissVerification": "閉じる",
       "addExpired": "先に期限切れのアカウントに再度サインインしてください。",
       "addInstall": "アカウントを追加するには、このホストに agy CLI をインストールしてください。",
+      "addUpdate": "アカウントを追加するには、このホストの agy CLI を更新してください。",
+      "updateAgy": "agy を更新",
       "addPlatform": "このホストでサインインするには、ターミナルで agy を使用してください。",
       "addWsl": "アカウントを追加するには、WSL ターミナルで agy を使ってサインインしてください。"
     },

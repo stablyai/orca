@@ -28894,6 +28894,8 @@
       "addCheck": "Antigravity 로그인 가능 여부를 확인하는 중…",
       "addExpired": "먼저 만료된 계정에 다시 로그인하세요.",
       "addInstall": "계정을 추가하려면 이 호스트에 agy CLI를 설치하세요.",
+      "addUpdate": "계정을 추가하려면 이 호스트의 agy CLI를 업데이트하세요.",
+      "updateAgy": "agy 업데이트",
       "addPlatform": "이 호스트에서 로그인하려면 터미널에서 agy를 사용하세요.",
       "addWsl": "계정을 추가하려면 WSL 터미널에서 agy로 로그인하세요.",
       "replaceKeyMenu": "키 교체…",

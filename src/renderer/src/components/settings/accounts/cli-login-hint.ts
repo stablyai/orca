@@ -16,10 +16,25 @@ export function cliLoginHint(
   signedOut: boolean | 'unread',
   t: Translate
 ): string {
-  const host = model.accountRuntimeSentenceLabel
-  const saved = signedOut === 'unread' ? null : cliLoginIsSaved(provider, model)
-  if (model.accountRuntime.runtime === 'host' && !model.isRemoteAccountScope) {
-    if (signedOut === true) {
+  return cliLoginHintText(
+    signedOut === 'unread' ? null : cliLoginIsSaved(provider, model),
+    signedOut === true,
+    model.accountRuntime.runtime === 'host' && !model.isRemoteAccountScope,
+    model.accountRuntimeSentenceLabel,
+    t
+  )
+}
+
+/** `saved`: null where that can't be told. */
+export function cliLoginHintText(
+  saved: boolean | null,
+  signedOut: boolean,
+  here: boolean,
+  host: string,
+  t: Translate
+): string {
+  if (here) {
+    if (signedOut) {
       return t('accounts.cliLogin.hereSignedOut', "This machine's login, signed out")
     }
     return saved === null
@@ -28,7 +43,7 @@ export function cliLoginHint(
         ? t('accounts.cliLogin.hereSaved', "This machine's login, also saved in Orca")
         : t('accounts.cliLogin.here', "This machine's login, not saved in Orca")
   }
-  if (signedOut === true) {
+  if (signedOut) {
     return t('accounts.cliLogin.onHostSignedOut', 'Login on {{host}}, signed out', { host })
   }
   return saved === null
