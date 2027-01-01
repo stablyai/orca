@@ -370,16 +370,23 @@ function IpynbSourceEditor({
       }
     })
     // Escape closes an open widget first; only a bare Escape leaves the cell.
-    // Monaco's commands fire in every editor and outlive this one, so match the editor too.
-    editorInstance.addCommand(
-      monaco.KeyCode.Escape,
-      () => callbacksRef.current.onEscape(),
-      `editorId == '${editorInstance.getId()}' && !suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible`
-    )
+    // editor.addCommand can't be removed and keeps the closed editor alive. These fire in every editor, so match this one.
+    const leaveCellCommandId = `orca.leaveNotebookCell.${editorInstance.getId()}`
+    const leaveCellCommand = monaco.editor.addCommand({
+      id: leaveCellCommandId,
+      run: () => callbacksRef.current.onEscape()
+    })
+    const leaveCellKeybinding = monaco.editor.addKeybindingRule({
+      keybinding: monaco.KeyCode.Escape,
+      command: leaveCellCommandId,
+      when: `editorId == '${editorInstance.getId()}' && !suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible`
+    })
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
     return () => {
       window.removeEventListener('focus', deactivateUnlessFocusReturned)
       cleanupFindShortcut()
+      leaveCellKeybinding.dispose()
+      leaveCellCommand.dispose()
       editorInstance.dispose()
       model.dispose()
       editorRef.current = null

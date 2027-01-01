@@ -25402,7 +25402,6 @@
       "noContext": "No hay contexto de sesión disponible para continuar en una sesión nueva.",
       "agentDisabled": "{{agent}} está deshabilitado en la configuración de agentes.",
       "agentUnavailable": "No se detectó {{agent}} en el host de este espacio de trabajo.",
-      "sent": "El contexto de la sesión se envió a {{agent}} en una sesión nueva.",
       "deliveryFailed": "La nueva sesión de {{agent}} se inició, pero no se pudo enviar su contexto.",
       "launchFailed": "No se pudo iniciar una sesión nueva de {{agent}}.",
       "deliveryUnconfirmed": "Orca no pudo confirmar que {{agent}} recibió el contexto de la sesión. Revisa la nueva sesión y pégalo tú mismo si su entrada está vacía.",
@@ -30508,6 +30507,12 @@
     "attachments": {
       "updateRuntime": "Actualiza el entorno de ejecución remoto para cambiar los enlaces del espacio de trabajo",
       "updateRuntimeSafely": "Actualiza el entorno de ejecución remoto para cambiar de forma segura los enlaces del espacio de trabajo"
+    },
+    "githubNumberChoice": {
+      "unchecked": "No se pudo comprobar #{{number}} en {{repos}}.",
+      "more": "{{count}} más",
+      "pickOne": "#{{number}} existe en {{repos}}. Elige uno.",
+      "pickFound": "Elige el resultado encontrado para usarlo."
     },
     "activity": {
       "active": "Activo",
@@ -36129,7 +36134,7 @@
       "deleteWorkerRunning": "En su carpeta sigue en ejecución un worker que no inició. Detenlo y luego elimina el bot.",
       "deleteSharedWorkspace": "Otro bot usa el espacio de trabajo de este bot, así que no se puede eliminar.",
       "deleteTrashFailed": "No se pudieron mover sus archivos a la Papelera, así que no se eliminó nada.",
-      "deleteRecycleBinFailed": "No se pudieron mover sus archivos a la Papelera de reciclaje, así que no se eliminó nada.",
+      "deleteRecycleBinFailed": "Puede que un programa aún tenga abierto uno de sus archivos, así que no se eliminó nada. Ciérralo e inténtalo de nuevo.",
       "deleteUnfinished": "No se pudo eliminar uno de los chats de este bot. Elimina el bot otra vez para terminar."
     },
     "templateSkills": {

@@ -390,6 +390,105 @@ describe('a wish for the soul or memory', () => {
     await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
   })
 
+  it('puts an approved conflict in the place of the newer line alone, never of one nobody approved', async () => {
+    const newer = { old: FRIDAY.old, next: 'Never deploy at night.' }
+    const first = await ask({ id: 'w2', edits: [newer], askedBy: 'Rosa Klein' })
+    const id = await ask()
+    const { mark } = await show(id)
+    vi.setSystemTime(NOW + 1)
+    await press(first)
+    // Seen before the newer line was there.
+    await expect(call(null, 'decide', { id, yes: true, mark })).rejects.toMatchObject({
+      code: 'item_changed'
+    })
+    const { fit, today } = await show(id)
+    expect({ fit, today }).toEqual({
+      fit: 'changed',
+      today: { line: newer.next, askedBy: 'Rosa Klein' }
+    })
+    const now = text()
+    writeFileSync(soul(), now.replace(newer.next, 'Deploy when you like.'))
+    expect(await show(id)).not.toHaveProperty('today')
+    await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+    // The named line is back twice, or the newer one stands twice: no telling which is meant.
+    for (const line of [`${FRIDAY.old}\n${FRIDAY.old}`, newer.next]) {
+      writeFileSync(soul(), `${now}${line}\n`)
+      expect(await show(id)).not.toHaveProperty('today')
+      await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+    }
+    writeFileSync(soul(), now)
+    const later = await ask({ id: 'w3', createdAt: Date.now() + 1 })
+    expect(await show(later)).not.toHaveProperty('today')
+    await press(id)
+    expect(text()).toBe(SOUL.replace(FRIDAY.old, FRIDAY.next))
+  })
+
+  it('names no newer memory line while a yes would take out a second one', async () => {
+    writeFileSync(memoryFile(), '- Keep red\n')
+    const [first, id] = [
+      await ask({ id: 'w2', file: 'memory', edits: [{ old: 'Keep red', next: 'Keep blue' }] }),
+      await ask({ file: 'memory', edits: [{ old: 'Keep red', next: 'Keep green' }] })
+    ]
+    vi.setSystemTime(NOW + 1)
+    await press(first)
+    expect(await show(id)).toHaveProperty('today')
+    writeFileSync(memoryFile(), `${text(memoryFile())}- Keep   blue\n`)
+    expect(await show(id)).not.toHaveProperty('today')
+    await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+  })
+
+  it.each([
+    ['a longer change', 'A\nX', [{ old: 'A\nX', next: 'B\nX' }]],
+    [
+      'one of several',
+      'A\nX',
+      [
+        { old: 'A', next: 'B' },
+        { old: 'X', next: 'Y' }
+      ]
+    ],
+    ['a line made two', 'A\nX', [{ old: 'A', next: 'B\nB2' }]]
+  ])('offers no yes over %s approved since', async (_name, was, edits) => {
+    writeFileSync(soul(), `${was}\n`)
+    const first = await ask({ id: 'w2', edits })
+    const id = await ask({ edits: [{ old: 'A', next: 'C' }] })
+    vi.setSystemTime(NOW + 1)
+    await press(first)
+    const now = text()
+    expect(await show(id)).not.toHaveProperty('today')
+    await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+    expect(text()).toBe(now)
+  })
+
+  it.each([
+    ['soul', soul, (line: string) => line],
+    ['memory', memoryFile, (line: string) => `- 2026-12-01 ${line}`]
+  ] as const)('changes nothing in the %s but the line a conflict shows', async (file, path, as) => {
+    const old = 'Keep red'
+    let offered = 0
+    for (const lines of [[old], ['One', old], [old, '', 'Two'], ['One', '', old, 'Two', 'Two']]) {
+      for (const next of ['Keep green', '', 'One', 'Two']) {
+        await wishes.forget(BOT.id)
+        vi.setSystemTime(NOW)
+        writeFileSync(path(), lines.map((line) => `${line && as(line)}\r\n`).join(''))
+        const first = await ask({ id: 'w2', file, edits: [{ old, next: 'Keep blue' }] })
+        const id = await ask({ file, edits: [{ old, next }] })
+        vi.setSystemTime(NOW + 1)
+        await press(first)
+        const before = text(path()).split('\n')
+        const at = before.findIndex((line) => line.includes('Keep blue'))
+        const { today } = await show(id)
+        offered += today ? 1 : 0
+        await press(id).catch(() => {})
+        const after = text(path()).split('\n')
+        const kept = before.toSpliced(at, 1)
+        expect(today ? after.toSpliced(at, next ? 1 : 0) : after).toEqual(today ? kept : before)
+        expect(!today || !next || after[at]!.includes(next)).toBe(true)
+      }
+    }
+    expect(offered).toBeGreaterThan(6)
+  })
+
   it('has no requests of a deleted bot, and follows the profile', async () => {
     const id = await ask()
     bots = []
