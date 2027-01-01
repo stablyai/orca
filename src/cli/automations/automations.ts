@@ -128,7 +128,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     }
     if (bot) {
       const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
-      printSavedAutomation(saved, json, on)
+      printSavedAutomation(saved, json, on, bot.bot.paused)
       return
     }
     const target = await resolveDefaultTarget(flags, cwd, client)
@@ -201,10 +201,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...schedule
     } satisfies AutomationUpdateParams
     await assertAutomationFieldsSupported(client, updates)
-    const { owner: expectedOwner, automation: current } = await resolveAutomationMutationState(
-      client,
-      id
-    )
+    const before = await resolveAutomationMutationState(client, id)
+    const { owner: expectedOwner, automation: current } = before
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
     const once = getOnceFlags(flags, current)
     assertAutomationSetupMode(
@@ -233,7 +231,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       },
       ...callerChat()
     })
-    printSavedAutomation(result, json, on, current)
+    printSavedAutomation(result, json, on, before.pausedBotAutomationIds !== undefined, current)
     const pinned = result.result.automation.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
     if (liveBot && pinned?.agent === liveBot.agent && !json) {
