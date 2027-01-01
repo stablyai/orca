@@ -3,7 +3,7 @@ import type { Components } from 'react-markdown'
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
-import { isPluginDeclarativeImagePath } from '../../../../../shared/plugins/declarative/plugin-declarative-content-props'
+import { isPluginDeclarativeImagePath } from '#shared/plugins/declarative/plugin-declarative-content-props'
 import {
   pluginDeclarativeGestureId,
   useGestureTrackRef
@@ -64,7 +64,7 @@ export function PluginDeclarativeMarkdown({ content }: { content: string }): Rea
           variant="document"
           extension={PLUGIN_MARKDOWN}
           renderMermaid={false}
-          unknownHtmlAsText
+          htmlAsText="unknown"
         />
       </div>
     </MarkdownGestureContext.Provider>

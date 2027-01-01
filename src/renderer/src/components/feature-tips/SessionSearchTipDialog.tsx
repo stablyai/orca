@@ -1,6 +1,6 @@
 import { useRef, type JSX } from 'react'
-import type { AiVaultSearchStatus } from '../../../../shared/ai-vault/search/ai-vault-search-types'
-import type { FeatureTip } from '../../../../shared/feature-education/feature-tips'
+import type { AiVaultSearchStatus } from '#shared/ai-vault/search/ai-vault-search-types'
+import type { FeatureTip } from '#shared/feature-education/feature-tips'
 import {
   sessionSearchStatusDetails,
   sessionSearchStatusMessage
@@ -70,7 +70,7 @@ function IndexProgress({
     <span className="block space-y-2" role="status" aria-live="polite">
       {indexing ? (
         // Why: the total grows as the pass discovers files, so this is indeterminate, never a percentage.
-        <span className="indeterminate-progress-track block h-1 overflow-hidden rounded-full bg-secondary">
+        <span className="block h-1 overflow-hidden rounded-full bg-secondary">
           <span className="block h-full w-2/5 animate-[skill-update-slide_1.35s_ease-in-out_infinite] rounded-full bg-primary motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-40" />
         </span>
       ) : null}

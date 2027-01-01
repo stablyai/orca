@@ -34,7 +34,7 @@ const sessionFileTabSchema = z.looseObject({
   diffSource: z.unknown().optional()
 })
 
-export type MobileSessionFileTabCandidate = z.output<typeof sessionFileTabSchema>
+type MobileSessionFileTabCandidate = z.output<typeof sessionFileTabSchema>
 
 // Unreadable lists mean not yet: preserve null so reveal keeps polling instead of failing.
 const sessionFileTabListSchema: z.ZodType<

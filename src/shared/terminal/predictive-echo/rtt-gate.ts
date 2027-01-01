@@ -8,7 +8,7 @@ import {
 const MAX_RTT_SAMPLE_MS = 3_000
 const SRTT_EWMA_ALPHA = 0.25
 
-export type AdaptiveRttGateOptions = {
+type AdaptiveRttGateOptions = {
   readonly enterRttMs?: number
   readonly exitRttMs?: number
   readonly singleKeyGlitchMs?: number

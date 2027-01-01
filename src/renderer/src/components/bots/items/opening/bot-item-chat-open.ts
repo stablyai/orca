@@ -3,8 +3,8 @@ import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { openBotSession } from '../../chats/bot-session-open'
 
 const OPEN_TARGET_TIMEOUT_MS = 2_000

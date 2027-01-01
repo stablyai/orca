@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import * as chatPane from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import * as chatPane from '#shared/agent-session/view/structured-agent-session-projection'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   collectRemovedAttention,
   type AttentionRemovalSnapshot

@@ -10,7 +10,7 @@ import {
   savedPairedPortForwards
 } from './paired-port-forward-saved'
 
-export type MirroredLinkCleanup = {
+type MirroredLinkCleanup = {
   sharesLoopback: (environmentId: string) => Promise<boolean>
   /** The paired server's host key digest, for a record started with nothing saved. */
   hostKey: (environmentId: string) => Promise<string>
@@ -18,7 +18,7 @@ export type MirroredLinkCleanup = {
 
 /** A saved forward a link click made, by its recorded source; `legacy` also matches the automatic
  *  ladder's shape on one saved before sources were kept. */
-export function isLinkMadeForward(forward: PairedSavedPortForward, legacy: boolean): boolean {
+function isLinkMadeForward(forward: PairedSavedPortForward, legacy: boolean): boolean {
   if (forward.source) {
     return forward.source === 'link'
   }

@@ -76,7 +76,11 @@ export function renderTable(
     <MobileMarkdownTable key={key} styles={styles}>
       <View style={styles.table}>
         {rows.map((cells, rowIndex) => (
-          <View key={rowIndex} style={styles.tableRow}>
+          <View
+            key={rowIndex}
+            ref={ctx.blockRef?.(node.children[rowIndex]!)}
+            style={styles.tableRow}
+          >
             {columnWidths.map((width, cellIndex) => {
               const cell = cells[cellIndex]
               const content = cell && imageCells.get(cell)

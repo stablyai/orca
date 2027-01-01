@@ -35,7 +35,7 @@ export const GitLabRateLimit = lazyZodSchema(() =>
 )
 
 // Callers normalize absent refs to null; optional alone would reject those payloads.
-export const GitLabProjectRef = lazyZodSchema(() =>
+const GitLabProjectRef = lazyZodSchema(() =>
   z
     .object({
       host: requiredString('Missing GitLab host'),
@@ -82,7 +82,7 @@ export const CreateIssue = lazyZodSchema(() =>
   })
 )
 
-export const IssueUpdate = lazyZodSchema(() =>
+const IssueUpdate = lazyZodSchema(() =>
   z.object({
     state: z.enum(['opened', 'closed']).optional(),
     title: z.string().optional(),
@@ -116,9 +116,12 @@ export const UpdateMr = lazyZodSchema(() =>
     updates: z.object({
       title: z.string().optional(),
       body: z.string().optional(),
+      baseBody: z.string().optional(),
+      unconfirmedBodies: z.array(z.string()).optional(),
       addLabels: z.array(z.string()).optional(),
       removeLabels: z.array(z.string()).optional(),
-      readyForReview: z.literal(true).optional()
+      readyForReview: z.literal(true).optional(),
+      draft: z.literal(true).optional()
     }),
     projectRef: GitLabProjectRef
   })
@@ -137,6 +140,8 @@ export const MergeMr = lazyZodSchema(() =>
   RepoSelector.extend({
     iid: z.number().int().positive(),
     method: z.enum(['merge', 'squash', 'rebase']).optional(),
+    /** From a phone: the user picked `method`, it was not just preselected. */
+    methodChosen: z.boolean().optional(),
     projectRef: GitLabProjectRef,
     expectedHeadSha: FullGitObjectId.transform((sha) => sha.toLowerCase())
       .nullable()
@@ -148,7 +153,8 @@ export const AddIssueComment = lazyZodSchema(() =>
   RepoSelector.extend({
     number: z.number().int().positive(),
     body: requiredString('Comment body is required'),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -156,7 +162,8 @@ export const AddMRComment = lazyZodSchema(() =>
   RepoSelector.extend({
     iid: z.number().int().positive(),
     body: requiredString('Comment body is required'),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -173,7 +180,8 @@ export const AddMRInlineComment = lazyZodSchema(() =>
       startSha: requiredString('Start SHA is required'),
       headSha: requiredString('Head SHA is required')
     }),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

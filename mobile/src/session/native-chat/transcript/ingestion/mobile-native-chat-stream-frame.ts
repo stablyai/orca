@@ -1,12 +1,12 @@
 import {
   applyAppend,
   replaceList
-} from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
+} from '#shared/native-chat/transcript/streaming/native-chat-merge'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { hostCopyMessageText } from '../../host-copy-text'
-import type { NativeChatMerger } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTranscriptFrame } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-transcript-frames'
+import type { NativeChatMerger } from '#shared/native-chat/transcript/streaming/native-chat-merge'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatTranscriptFrame } from '#shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 
 type SnapshotFrame = Extract<NativeChatTranscriptFrame, { type: 'snapshot' }>
 

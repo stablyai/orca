@@ -4,14 +4,14 @@ import {
   composeWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import {
   keptForCheckoutAtPath,
   type KeptForCheckoutAtPath,
   type RemoveWorktreeResult
-} from '../../../../../../shared/worktree/create-types'
+} from '#shared/worktree/create-types'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 type DeleteStateKeyState = Parameters<typeof findKnownWorktreeById>[0]

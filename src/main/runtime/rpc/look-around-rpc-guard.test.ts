@@ -6,9 +6,13 @@ const LOOK = '22222222-2222-4222-8222-222222222222'
 const TIDY = '33333333-3333-4333-8333-333333333333'
 
 const runtime = {
-  lookAround: {
-    botOfLook: (id: string) => (id === LOOK ? 'bot-1' : null),
-    botOfTidyUp: (id: string) => (id === TIDY ? 'bot-1' : null)
+  parts: {
+    bots: {
+      lookAround: {
+        botOfLook: (id: string) => (id === LOOK ? 'bot-1' : null),
+        botOfTidyUp: (id: string) => (id === TIDY ? 'bot-1' : null)
+      }
+    }
   }
 }
 
@@ -31,6 +35,7 @@ describe('assertLookAroundMayCall', () => {
     )
     expect(() => call('connector.reply', LOOK, { sessionId: CHAT })).toThrow(LOOK_REFUSED)
     expect(() => call('orchestration.send', LOOK, {})).toThrow(LOOK_REFUSED)
+    expect(() => call('automation.runNow', LOOK, {})).toThrow(LOOK_REFUSED)
   })
 
   it('refuses a tidy-up run every call', () => {
@@ -43,6 +48,7 @@ describe('assertLookAroundMayCall', () => {
     expect(() => call('connector.postOwner', CHAT, { callerSessionId: CHAT })).not.toThrow()
     expect(() => call('connector.reply', CHAT, { sessionId: CHAT })).not.toThrow()
     expect(() => call('orchestration.taskList', LOOK, {})).not.toThrow()
+    expect(() => call('automation.list', LOOK, {})).not.toThrow()
     // Its handler allows only the verbs that read.
     expect(() => call('connector.act', LOOK, { sessionId: LOOK, verb: 'read' })).not.toThrow()
   })

@@ -1,6 +1,6 @@
 import type { TerminalRecords } from '../records/terminal-records-contract'
 
-export type TerminalSendTarget = {
+type TerminalSendTarget = {
   ptyId: string
   /** Known only from a pane: its process may be long gone. */
   paneOnly: boolean

@@ -163,6 +163,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     smartNameMode,
     smartNameSelection,
     onClearSmartNameSelection: handleClearSmartNameSelection,
+    githubNumberChoice: groups.githubSubmitResolution.numberChoice,
     reuseEligibleBranch: isProjectGroupTarget ? null : reuseEligibleBranch,
     canReuseSelectedBranch:
       !isProjectGroupTarget &&
@@ -224,6 +225,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
       : selectedRepoIsGit && !selectedRepo?.connectionId,
     sparsePresets: isProjectGroupTarget ? [] : sparseCheckout.presets,
     sparseSelectedPresetId: isProjectGroupTarget ? null : sparseCheckout.selectedPresetId,
+    sparseSelectedPresetName: isProjectGroupTarget ? null : sparseCheckout.selectedPresetName,
     onSparseSelectPreset: isProjectGroupTarget ? () => {} : sparseCheckout.select,
     branchesEnabled: !isProjectGroupTarget,
     setupControlsEnabled: !isProjectGroupTarget || groupSetup.support === 'supported',

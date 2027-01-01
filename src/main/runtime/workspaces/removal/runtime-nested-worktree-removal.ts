@@ -1,18 +1,15 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import {
-  keptForCheckoutAtPath,
-  type RemoveWorktreeResult
-} from '../../../../shared/worktree/create-types'
-import type { NestedWorktreeRemovalApproval } from '../../../../shared/worktree/removal/nested-removal'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { NestedWorktreeRemovalApproval } from '#shared/worktree/removal/nested-removal'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { assertNoLiveChildWorkerForRuntime } from './live-child-worker-refusal'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
@@ -76,12 +73,15 @@ async function previewRuntimeNestedWorktreeRemoval(
   const [
     { repoPath, route, worktrees },
     { getNestedWorktreeRemovalPlan },
-    { resolveWorktreeRemovalHome }
+    { resolveWorktreeRemovalHome },
+    { assertNoOtherProjectInsideWorktree }
   ] = await Promise.all([
     listRuntimeRemovalWorktrees(store, target, hostId),
     import('../../../workspaces/removal/nested-worktree-removal-plan'),
-    import('../../../workspaces/removal/worktree-removal-execution-host-route')
+    import('../../../workspaces/removal/worktree-removal-execution-host-route'),
+    import('../../../workspaces/removal/other-project-inside-worktree')
   ])
+  await assertNoOtherProjectInsideWorktree(store, target.repoId, target.path)
   return getNestedWorktreeRemovalPlan({
     repoPath,
     worktreePath: target.path,
@@ -129,7 +129,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     {
       assertNestedWorktreeRemovalApproval,
       removeNestedWorktreePlanChildren,
-      withNestedPreservedBranches
+      withNestedBranchContext
     }
   ] = await Promise.all([
     previewRuntimeNestedWorktreeRemoval(args.store, args.target, args.hostId),
@@ -171,24 +171,21 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     }
   )
   if (children.replacementCheckoutAtPath) {
-    return children.preserved.length > 0
-      ? { ...keptForCheckoutAtPath(children), nestedPreservedBranches: children.preserved }
-      : keptForCheckoutAtPath(children)
+    return children
   }
-  const { preserved } = children
   try {
     const parentCheckout = plan.at(-1)
     if (parentCheckout) {
       await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, parentCheckout)
     }
     const result = await args.removeTarget()
-    return preserved.length > 0 ? { ...result, nestedPreservedBranches: preserved } : result
+    return { ...result, ...children }
   } catch (error) {
-    throw withNestedPreservedBranches(error, preserved)
+    throw withNestedBranchContext(error, children)
   }
 }
 
-export type RuntimeNestedWorktreeRemovalHost = {
+type RuntimeNestedWorktreeRemovalHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>

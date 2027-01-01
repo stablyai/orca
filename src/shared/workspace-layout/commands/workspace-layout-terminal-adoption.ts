@@ -24,7 +24,7 @@ export type LiveTerminalAdoption = {
   recordedPaneKey?: string
 }
 
-export function heldPaneOfTerminal(
+function heldPaneOfTerminal(
   workspace: WorkspaceLayout | undefined,
   { ptyId, recordedPaneKey }: LiveTerminalAdoption
 ): LayoutCommandResult | null {

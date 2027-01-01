@@ -121,11 +121,11 @@ const WRAPPED_CLAUSE_TAIL_PATTERN = /\s\([^()\s]*,$/
 // Why: Git Credential Manager prints this ahead of Git's own error.
 const CREDENTIAL_STORE_NOISE_LINE = 'fatal: No credential store has been selected.'
 // Why: ssh prints the cause unprefixed before this line, among follow-ups and notices (gitlab-shell banner, known-hosts, post-quantum).
-const REMOTE_READ_FAILURE_LINE = 'fatal: Could not read from remote repository.'
+export const REMOTE_READ_FAILURE_LINE = 'fatal: Could not read from remote repository.'
 export const REMOTE_READ_FAILURE_CAUSE_PATTERN =
-  /^(?:ERROR:|Received disconnect|(?:\S+: )?Permission denied|Host key verification failed)/
+  /^(?:ERROR:|FATAL:|Received disconnect|(?:\S+: )?Permission denied|Host key verification failed)/
 const REMOTE_READ_FAILURE_NOISE_LINE_PATTERN =
-  /^(?:(?:remote:)?[\s=]*|Warning: Permanently added .*|\*\* .*)$/
+  /^(?:(?:remote:)?[\s=]*|Warning: Permanently added .*|\*\* .*|Cloning into .*|warning: .*|error:)$/
 // Why: bound work and output against hostile multi-MB stderr.
 const DIAGNOSTIC_STDERR_TAIL_MAX_CHARS = 64 * 1024
 const DIAGNOSTIC_LINE_MAX_CHARS = 500
@@ -141,6 +141,24 @@ function boundDiagnosticLine(diagnostic: string): string {
   return line.length > DIAGNOSTIC_LINE_MAX_CHARS
     ? `${sliceAtCodeUnitLimit(line, DIAGNOSTIC_LINE_MAX_CHARS).trimEnd()}...`
     : line
+}
+
+// Git's rebase stop lines (merge and apply backends); rebase=merges can print one without `error:`.
+export const REBASE_STOP_LINE_PATTERN =
+  /^(?:error: )?(?:could not apply|Failed to merge in the changes).*/im
+
+// Why: Git prints merge conflicts on stdout, which error.message (stderr) never carries.
+function extractPullConflict(error: Error, stderr: string): string | null {
+  const stdout = 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : ''
+  const conflict = /^CONFLICT \(.*/m.exec(stdout)?.[0]
+  if (!conflict) {
+    return null
+  }
+  const line = boundDiagnosticLine(stripCredentialsFromMessage(stripAnsiEscapeSequences(conflict)))
+  // Why: a merge driver's own error can precede the stop line that marks a rebase.
+  const tail = stderrTail(stderr)
+  const stopLine = REBASE_STOP_LINE_PATTERN.exec(tail)?.[0] ?? findDiagnosticLine(tail)
+  return stopLine ? `${line}\n${boundDiagnosticLine(stopLine)}` : line
 }
 
 // Why: over HTTPS Git's closing fatal: line gives only a status; the server's refusal is on remote: lines.
@@ -181,7 +199,7 @@ function findDiagnosticLine(stderr: string): string | null {
   return credentialStoreLine
 }
 
-function findRemoteReadFailureCause(stderrBefore: string): string | null {
+export function findRemoteReadFailureCause(stderrBefore: string): string | null {
   let lastLine: string | null = null
   for (const rawLine of iterateLinesFromEnd(stderrBefore)) {
     const line = rawLine.trim()
@@ -271,6 +289,12 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
   const submodulePushFailureDetail = formatSubmodulePushFailureDetail(raw)
   if ((operation === 'push' || operation === undefined) && submodulePushFailureDetail) {
     return submodulePushFailureDetail
+  }
+
+  // Why: checked before the rest; a rebase's stderr quotes the commit subject that later checks scan.
+  const pullConflict = operation === 'pull' ? extractPullConflict(error, raw) : null
+  if (pullConflict) {
+    return pullConflict
   }
 
   // Why: `non-fast-forward`/`fetch first` also occur on fetch/pull, so gate this push-specific guidance to push.

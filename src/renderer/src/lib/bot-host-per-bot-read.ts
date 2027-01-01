@@ -5,22 +5,22 @@ import {
   botChangeBotIds,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../shared/bots/core/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost, type BotRef } from './bot-hosts'
 
 type ByBot<T> = Readonly<Record<string, T>>
 
-export type BotHostPerBotRead<T> = {
+type BotHostPerBotRead<T> = {
   /** Same last publication as useValue, including while refreshing. Use peek for confirmed data. */
   lastValue: (bot: BotRef) => T | undefined
   /** The bot's value; undefined when none, or from a host without the method. */
   useValue: (bot: BotRef | null) => T | undefined
   /** Null until confirmed, undefined for a confirmed empty answer. */
-  useCurrent: (bot: BotRef) => T | undefined | null
+  useCurrent: (bot: BotRef | null) => T | undefined | null
   /** Every host's values, by host then bot id. Passing enabled=false avoids starting reads. */
   useAll: <R>(enabled: boolean, select: (values: ReadonlyMap<ExecutionHostId, ByBot<T>>) => R) => R
   /** Outside React and never reading: the bot's value only while it is current, else undefined. */
@@ -292,7 +292,7 @@ export function createBotHostPerBotRead<T, Method extends PerBotMethod>(args: {
   }
 }
 
-export type BotHostUnseenCounts = {
+type BotHostUnseenCounts = {
   /** The bot's count; 0 when none, or from a host without the method. */
   useCount: (bot: BotRef | null) => number
   read: (hostId: ExecutionHostId) => Promise<void>

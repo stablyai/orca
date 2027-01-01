@@ -3,13 +3,13 @@ import { useCallback } from 'react'
 import { useCombinedDiffSectionSave } from './use-combined-diff-section-save'
 import type React from 'react'
 import { useAppStore } from '@/store'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { joinGitFilePath } from '@/lib/path'
 import { openFilePreviewToSide } from '@/lib/browser/documents/file-preview'
 import { openMarkdownPreviewToSide } from '@/lib/files/open/markdown-preview-to-side'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
 import { diffSectionPreviewTarget } from '../../diff/sections/diff-section-preview'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { DiffSectionItemProps } from '../../diff/sections/diff-section-item-props'
@@ -35,6 +35,7 @@ export function useCombinedDiffSectionActions({
   isBranchMode,
   isCommitMode,
   isVisible,
+  sections,
   sectionsRef,
   setSections
 }: {
@@ -61,6 +62,7 @@ export function useCombinedDiffSectionActions({
   const { handleSectionSaveRef, modifiedEditorsRef } = useCombinedDiffSectionSave({
     file,
     isVisible,
+    sections,
     sectionsRef,
     setSections
   })

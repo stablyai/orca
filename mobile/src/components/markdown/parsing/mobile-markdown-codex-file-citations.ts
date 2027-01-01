@@ -1,6 +1,6 @@
 import type MarkdownIt from 'markdown-it'
 import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs'
-import { parseCodexFileCitation } from '../../../../../src/shared/native-chat/file-access/codex-file-citation'
+import { parseCodexFileCitation } from '#shared/native-chat/file-access/codex-file-citation'
 
 function citationRule(state: StateInline, silent: boolean): boolean {
   if (!state.env.chatMath || state.src[state.pos] !== ':') {

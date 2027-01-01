@@ -133,6 +133,8 @@ function holdOlderReads(live: number): () => void {
   return () => reads.splice(0).forEach(({ read, resolve }) => resolve(beforePage(read, live)))
 }
 
+const SHOWN: { isVisible: boolean; fillsWhileWaiting?: boolean } = { isVisible: true }
+
 /** The transcript's own history hooks over a real read owner. */
 function showTranscript(owner: Owner) {
   const root = document.createElement('div')
@@ -141,7 +143,7 @@ function showTranscript(owner: Owner) {
   const sentinel = document.createElement('div')
   const work = { commits: 0 }
   const { result, rerender } = renderHook(
-    ({ isVisible }) => {
+    ({ isVisible, fillsWhileWaiting = false }) => {
       const scrollRef = useRef<HTMLElement | null>(root)
       const { state, ...snapshot } = useSyncExternalStore(owner.subscribe, owner.getSnapshot)
       const catchUp = nativeChatCatchUp({
@@ -160,6 +162,7 @@ function showTranscript(owner: Owner) {
       })
       const history = useNativeChatOlderHistoryAutoload({
         scrollRef,
+        fillsWhileWaiting,
         historyKey: `chat:${snapshot.olderHistoryGeneration}`,
         isVisible,
         hasMore: state.hasOlder,
@@ -185,7 +188,7 @@ function showTranscript(owner: Owner) {
       })
       return { history, jump, retention }
     },
-    { initialProps: { isVisible: true } }
+    { initialProps: SHOWN }
   )
   return { result, rerender, work }
 }
@@ -262,6 +265,65 @@ describe('older history on return to a chat', () => {
     answerOlderReads()
     await settle(0)
     expect(oldestRow(owner)).toBe(61)
+  })
+
+  it('fills a short page with four reads at most, even when none draws anything, over 300 rows and 10x', async () => {
+    const io = countIo()
+    try {
+      await expectIoAtScale(
+        async (size) => {
+          const newest = 2_000 + size
+          const { owner, leave } = await keptChat(2_001, newest)
+          leave()
+          host.history.mockClear()
+          const answerOlderReads = holdOlderReads(newest + 1)
+          const { result } = showTranscript(owner)
+          act(() => result.current.retention.returnToEnd())
+          return { owner, answerOlderReads, result }
+        },
+        async ({ owner, answerOlderReads, result }, size) => {
+          owner.activate(EFFECTS)
+          stream().deliver(missedRows(2_001 + size, 2_001 + size))
+          for (let read = 0; read < 8; read++) {
+            await settle(100)
+            expect(host.history.mock.calls.length).toBeLessThanOrEqual(read + 1)
+            answerOlderReads()
+          }
+          await settle(5000)
+          expect(host.history).toHaveBeenCalledTimes(4)
+          expect(result.current.history.isAutoLoadEnabled).toBe(false)
+        },
+        {
+          n: 300,
+          io,
+          ceiling: { fs: 0, rpc: 5, sql: 0 },
+          cleanup: () => {
+            cleanup()
+            resetStructuredAgentSessionReadOwnersForTests()
+          }
+        }
+      )
+    } finally {
+      io.restore()
+    }
+  })
+
+  it('fills a short page while the newest rows are slow, with four reads at most', async () => {
+    const { owner, leave } = await keptChat(2_001, 2_300)
+    leave()
+    const answerOlderReads = holdOlderReads(2_301)
+    const { rerender } = showTranscript(owner)
+    owner.activate(EFFECTS)
+    await settle(400)
+    expect(host.history).not.toHaveBeenCalled()
+    rerender({ isVisible: true, fillsWhileWaiting: true })
+    for (let read = 0; read < 8; read++) {
+      await settle(100)
+      answerOlderReads()
+    }
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(4)
+    expect(oldestRow(owner)).toBe(1_201)
   })
 
   it('offers a manual load only once catching up fails, and until it is current', async () => {

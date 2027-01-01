@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolveAppImageCacheKey } from '#shared/desktop-distribution/appimage/appimage-cache-identity'
-import { openAppImageDescriptor } from '../../updater/linux-package/appimage-descriptor'
+import { openAppImageDescriptor } from './appimage-descriptor'
 import {
   ensureAppImageExtractedRoot,
   isAppImageExtractionComplete,

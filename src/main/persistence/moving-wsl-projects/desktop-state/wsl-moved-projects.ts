@@ -26,7 +26,7 @@ type MovedFolderRow = Pick<
   'id' | 'name' | 'folderPath' | 'connectionId' | 'executionHostId'
 >
 
-export function listWslMovedProjects(
+function listWslMovedProjects(
   repos: readonly MovedRepoRow[],
   folderWorkspaces: readonly MovedFolderRow[]
 ): WslMovedProject[] {

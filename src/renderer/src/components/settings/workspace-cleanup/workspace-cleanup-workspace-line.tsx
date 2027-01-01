@@ -1,6 +1,6 @@
 import { Folder } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { WorkspaceCleanupWorkspaceRef } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import type { WorkspaceCleanupWorkspaceRef } from '#shared/workspace-cleanup/workspace-cleanup-run'
 
 /** A workspace's name and project in one line; spans only, so it can sit inside a row description. */
 export function WorkspaceCleanupWorkspaceLine({

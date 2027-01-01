@@ -7,11 +7,11 @@ import {
   type HookTrustApproval
 } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 import type { AutomationSaveContext } from './automation-save-context'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
-import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
-import type { SetupDecision, SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationUsageSummary } from '#shared/automations/history/automation-usage-summary'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import type { SetupDecision, SetupTrustMismatch } from '#shared/worktree/create-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 type SetupReviewSaveContext = {
   local: Pick<AutomationSaveContext['local'], 'targetEdited' | 'editingRowKey'>
@@ -19,7 +19,7 @@ type SetupReviewSaveContext = {
 }
 
 /** Runs create from the automation's base, so approve the orca.yaml there, not the project checkout's. */
-export function approveAutomationSetup(
+function approveAutomationSetup(
   repoId: string,
   hostId: ExecutionHostId | undefined,
   baseBranch: string | null | undefined,

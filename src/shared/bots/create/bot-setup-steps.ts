@@ -2,14 +2,14 @@
 // message. Read from the kickoff turn's own journal rows, so a network retry or a failure shows with
 // the agent's words instead of a step that looks done while nothing happens.
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
-import { agentSessionFailureDetailText } from '../../agent-session/failures/agent-session-failure-quoted-detail'
+import { agentSessionFailureDetails } from '../../agent-session/failures/agent-session-start-problem-words'
 import type { AgentSessionAccountKind } from '../../agent-session/failures/agent-session-availability'
 
 export type BotSetupStepState = 'pending' | 'running' | 'done' | 'failed'
 
 /** `detail`: the latest status line about the step (a retry, a failure), as the agent reported it.
  *  `providerDetail`: the agent's own words behind a failure, such as why its CLI exited. */
-export type BotSetupStep = { state: BotSetupStepState; detail?: string; providerDetail?: string }
+type BotSetupStep = { state: BotSetupStepState; detail?: string; providerDetail?: string }
 
 /** Why the host refused the kickoff before any turn opened, with the agent's own words when it has
  *  them; `notSignedIn` names the account a refusal for a missing sign-in is about. */
@@ -23,7 +23,7 @@ export type BotSetupRefusal = {
 
 type Problem = { detail?: string; providerDetail?: string }
 
-export type BotSetupSteps = { start: BotSetupStep; reply: BotSetupStep }
+type BotSetupSteps = { start: BotSetupStep; reply: BotSetupStep }
 
 const PROBLEM_TONES: ReadonlySet<string> = new Set(['warning', 'error', 'failed', 'failure'])
 
@@ -37,7 +37,7 @@ function problemOf(message: NativeChatMessage): Problem | null {
       block.text.trim() !== '' &&
       (block.failure !== undefined || (block.tone !== undefined && PROBLEM_TONES.has(block.tone)))
     ) {
-      return withProviderDetail(block.text, agentSessionFailureDetailText(block.failure))
+      return withProviderDetail(block.text, agentSessionFailureDetails(block.failure))
     }
   }
   return null

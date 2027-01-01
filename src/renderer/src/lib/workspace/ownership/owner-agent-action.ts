@@ -1,16 +1,16 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/chat-pane-address'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { ForegroundAgentAction } from '../../../../../shared/window-ownership/window-ownership-agent-launch'
+import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { ForegroundAgentAction } from '#shared/window-ownership/window-ownership-agent-launch'
 import * as windows from './window-ownership-client'
 
 /** Only local callers continue. Never replay a routed launch after a timeout. */
 export function agentActionSender(key: string, hostId?: ExecutionHostId, sessionId?: string) {
   const owner = windows.ownerWindowKeyOfWorkspace(key, hostId)
-  const tabId = sessionId ? structuredAgentSessionTabId(sessionId) : undefined
-  const target = tabId ? windows.ownerWindowKeyOfTab(key, tabId, hostId) : owner
+  const tabId = sessionId ? structuredAgentSessionHostTabId(sessionId) : undefined
+  const target = sessionId ? windows.ownerWindowKeyOfAgentSession(key, sessionId, hostId) : owner
   if (
     target === windows.currentWindowKey() ||
     (target === owner && windows.isCurrentTabWindowWorkspace(key, hostId))

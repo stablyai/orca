@@ -31,7 +31,7 @@ import {
 import {
   shouldClearBranchMismatchedLinkedOpenPR,
   shouldClearDivergedLinkedMergedPR
-} from '../../../../../shared/github/pull-requests/refresh/linked-pr-staleness'
+} from '#shared/github/pull-requests/refresh/linked-pr-staleness'
 
 export const createRefreshEventActions = (
   set: AppStoreSet,
@@ -85,7 +85,7 @@ export const createRefreshEventActions = (
           }
           continue
         }
-        // Why: delete-then-set re-orders this key last so capPrRefreshSequences evicts idle, not active, keys.
+        // Why: delete-then-set re-orders this key last so capRecordByInsertionOrder evicts idle, not active, keys.
         delete nextSequences[alias.cacheKey]
         nextSequences[alias.cacheKey] = event.sequence
         changed = true

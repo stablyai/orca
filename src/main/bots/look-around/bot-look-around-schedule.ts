@@ -2,28 +2,28 @@
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
-} from '../../../shared/automations/scheduling/automation-schedule-occurrences'
-import { idFraction } from '../../../shared/automations/scheduling/automation-schedule-spread'
-import { startOfLocalDay } from '../../../shared/automations/scheduling/automation-cron-occurrence'
-import type { Bot } from '../../../shared/bot-types'
+} from '#shared/automations/scheduling/automation-schedule-occurrences'
+import { idFraction } from '#shared/automations/scheduling/automation-schedule-spread'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
+import type { Bot } from '#shared/bot-types'
 import {
   botLookAround,
   lookAroundIntervalMs,
   lookAroundSchedule,
   type BotLookAround
-} from '../../../shared/bots/look-around/bot-look-around'
+} from '#shared/bots/look-around/bot-look-around'
 import { lastRunStartedAt, slotTaken, type BotLookState } from './bot-look-around-state'
 import { usageLimitedUntil } from './bot-look-around-failures'
 import { ASLEEP_RETRY_AFTER_MS } from '../automations/bot-background-run-history'
 
 /** A look started this soon before a slot, e.g. Look now, stands in for it. */
-export const LOOK_RECENT_MS = 60 * 60 * 1000
+const LOOK_RECENT_MS = 60 * 60 * 1000
 
 /** Look around hours fall on :00 for every bot at once; each bot starts up to this much later. */
 const MAX_LOOK_SPREAD_MINUTES = 20
 
 /** How long after each slot the bot's look starts, fixed by its id: whole minutes, as its time is shown. */
-export function lookAroundSpreadMs(botId: string): number {
+function lookAroundSpreadMs(botId: string): number {
   return Math.floor(idFraction(botId) * MAX_LOOK_SPREAD_MINUTES) * 60_000
 }
 

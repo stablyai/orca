@@ -24,6 +24,8 @@ import { LOOK_FAILURES_TO_TURN_OFF } from '../look-around/bot-look-around-failur
 import {
   chatsSpokenInSince,
   ownerChatLines,
+  teamMemberItems,
+  tidyUpChatTitle,
   TIDY_UP_ARCHIVE,
   TIDY_UP_CHATS,
   TIDY_UP_MEMORY_FILES,
@@ -114,14 +116,16 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
   if (existing) {
     return existing
   }
-  const store = runtime.lookAround
+  const store = runtime.parts.bots.lookAround
   const runner = new BotTidyUpRunner({
-    bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
-    unsettled: runtime.unsettledBotSessions,
+    bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
+    unsettled: runtime.parts.bots.unsettledBotSessions,
     store,
     newChats: async (bot, since) => {
       const reads = botChatReads(runtime)
+      const { shareRoles } = runtime.parts.bots.records
       const chats: TidyUpChat[] = []
+      let leftOut = false
       // Newest first, and no more than the prompt reads.
       for (const record of chatsSpokenInSince(botSessions(bot), since)) {
         if (chats.length === TIDY_UP_CHATS.max) {
@@ -131,10 +135,24 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
         if (isBotBackgroundRun(store, record)) {
           continue
         }
-        const lines = ownerChatLines(await reads.messagesSince(sessionId, since), since)
-        if (lines.some(({ by }) => by === 'owner')) {
-          chats.push({ title: record.conversationName ?? null, lines })
+        const journal = await reads.messagesSince(sessionId, since)
+        if (!journal) {
+          console.warn('[bots] tidy-up left out a chat too large to read', sessionId)
+          leftOut = true
+          continue
         }
+        const lines = ownerChatLines(
+          journal,
+          since,
+          teamMemberItems(journal, shareRoles, bot.id, since)
+        )
+        if (lines.some(({ by }) => by === 'owner')) {
+          chats.push({ title: tidyUpChatTitle(bot, record.conversationName, journal), lines })
+        }
+      }
+      // With nothing read the run fails, so its chats are read again instead of passed over.
+      if (leftOut && chats.length === 0) {
+        throw new Error('every new chat is too large to read')
       }
       return chats
     },
@@ -146,7 +164,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       )
     },
     busy: (bot) => botSessions(bot).some(({ sessionId }) => botTurns.running(sessionId)),
-    memory: runtime.bots.memory,
+    memory: runtime.parts.bots.records.memory,
     fs: localBotHomeFilesystem,
     salvage: hostSalvageStore(),
     ownerNames: hostOwnerNames,
@@ -163,7 +181,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),
     turnOff: async (bot, lastError, stillNeeded) => {
       let turnedOff = false
-      const off = await runtime.bots.update(bot.id, (current) => {
+      const off = await runtime.parts.bots.records.update(bot.id, (current) => {
         turnedOff = stillNeeded(current)
         return turnedOff ? { tidyUp: { on: false } } : null
       })
@@ -181,7 +199,8 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       }
     },
     power: systemBackgroundRunPower(),
-    changed: (botId) => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
+    changed: (botId) =>
+      runtime.parts.bots.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
     now: Date.now
   })
   runners.set(runtime, runner)

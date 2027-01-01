@@ -1,6 +1,6 @@
 import type { StoreApi } from 'zustand'
 import type { AppState } from '@/store/types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 /** The split group showing a bot's Home. `fallbackTabId` is what it showed once that tab left it;
  *  `closed` says the tab left the window rather than the group. */

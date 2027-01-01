@@ -66,6 +66,8 @@ export function stepQuickReplyOptionFocus({
     focusAtEnd(otherField, { preventScroll: true })
     otherField.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   } else {
+    // Chromium leaves :focus-visible off after a modifier chord, so the row carries its own mark.
+    target.dataset.chordFocus = ''
     target.focus({ preventScroll: true })
     target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
@@ -87,7 +89,7 @@ export function useQuickReplyPaneKeys({
   isMac: boolean
   replies: readonly BotItemQuickReply[]
   onPick: (reply: BotItemQuickReply) => void
-  onAnswerInBox: (words: string) => void
+  onAnswerInBox: ((words: string) => void) | undefined
 }): void {
   const onPaneKey = useEffectEvent((event: KeyboardEvent): void => {
     const node = rows.current
@@ -136,7 +138,7 @@ export function useQuickReplyPaneKeys({
       // Prevented, or the digit lands in the field it just focused.
       event.preventDefault()
       if (replies.length === 0) {
-        onAnswerInBox('')
+        onAnswerInBox?.('')
       } else {
         focusAtEnd(field.current)
       }

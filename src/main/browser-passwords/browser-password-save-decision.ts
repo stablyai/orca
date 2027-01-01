@@ -1,8 +1,8 @@
 import type { BrowserPasswordFormKind } from '#shared/browser/passwords/browser-passwords-types'
 
-export type BrowserPasswordSavedLogin = { id: string; username: string; password: string }
+type BrowserPasswordSavedLogin = { id: string; username: string; password: string }
 
-export type BrowserPasswordSaveDecision =
+type BrowserPasswordSaveDecision =
   | { kind: 'none'; usedEntryId: string | null }
   | { kind: 'save'; username: string; password: string }
   | { kind: 'update'; entryId: string; username: string; password: string }

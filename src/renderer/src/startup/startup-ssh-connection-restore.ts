@@ -1,5 +1,5 @@
-import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { allowsDirectSshRelay } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import { allowsDirectSshRelay } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import { timeRendererStartupStep } from './startup-diagnostics'
 import { reconnectSshTargetForRendererStartup } from './ssh-startup-reconnect'
 

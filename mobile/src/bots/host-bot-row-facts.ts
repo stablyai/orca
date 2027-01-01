@@ -1,32 +1,29 @@
-import { parseBotAvatar, type BotMascotId } from '../../../src/shared/bot-avatar'
-import type { Bot } from '../../../src/shared/bot-types'
-import {
-  wornBotOutfit,
-  type BotAvatarOutfit
-} from '../../../src/shared/bots/avatars/bot-avatar-outfit'
-import { botFallback } from '../../../src/shared/bots/avatars/bot-avatar-fallback'
-import type { BotRowStatus } from '../../../src/shared/bots/sidebar/bot-row-status'
-import { botGroupMemberBots } from '../../../src/shared/bots/groups/bot-group-roster'
-import { botHostKey } from '../../../src/shared/bots/hosts/bot-host-key'
+import { parseBotAvatar, type BotMascotId } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { wornBotOutfit, type BotAvatarOutfit } from '#shared/bots/avatars/bot-avatar-outfit'
+import { botFallback } from '#shared/bots/avatars/bot-avatar-fallback'
+import type { BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
+import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
-import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
+} from '#shared/execution-host/execution-host'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type {
   BotChatTranslate as Translate,
   BotChatTreeChat
-} from '../../../src/shared/bots/chat-tree/bot-chat-tree'
-import type { BotRowLineInput } from '../../../src/shared/bots/sidebar/bot-row-line'
-import type { BotOthersWork } from '../../../src/shared/bots/sharing/bot-others-work'
-import type { BotSearchRange } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
-import type { BotSidebarLineNote } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
+} from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotRowLineInput } from '#shared/bots/sidebar/bot-row-line'
+import type { BotOthersWork } from '#shared/bots/sharing/bot-others-work'
+import type { BotSearchRange } from '#shared/bots/sidebar/bot-sidebar-search'
+import type { BotSidebarLineNote } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
 import type {
   BotSidebarChatTrailing,
   BotSidebarWorkerPaging
-} from '../../../src/shared/bots/sidebar/bot-sidebar-tree'
-import type { botGroupStatusOf } from '../../../src/shared/bots/groups/bot-group-status'
-import type { botFoldLiveStatus } from '../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
+} from '#shared/bots/sidebar/bot-sidebar-tree'
+import type { botGroupStatusOf } from '#shared/bots/groups/bot-group-status'
+import type { botFoldLiveStatus } from '#shared/bots/sidebar/bot-sidebar-workspaces'
 import { hostKeyOfBot } from './core/host-bot-store'
 
 export type MobileBotAvatarSource =

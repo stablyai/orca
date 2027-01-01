@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ClockFading, CloudOff } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { loadErrorLine } from '../feedback/load-error-description'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { isHostRouteUnreachableError, type HostMutationPhase } from '../../query/host-mutation'
 import { readHostMutationDraft, setHostMutationDraft } from '../../query/host-mutation-drafts'
@@ -38,15 +39,20 @@ export function useDraftRenameSheet({
   const [value, setValue] = useState(
     () => (draftKey ? readHostMutationDraft(draftKey) : undefined) ?? currentName
   )
+  const [openingValue, setOpeningValue] = useState(value)
   const [attempt, setAttempt] = useState<RenameAttempt | null>(null)
   // Each opening starts from the current name, or the text the desktop never took; closing keeps the text for the exit animation.
   if (draftKey !== shownKey) {
     setShownKey(draftKey)
     if (draftKey) {
-      setValue(readHostMutationDraft(draftKey) ?? currentName)
+      const opening = readHostMutationDraft(draftKey) ?? currentName
+      setValue(opening)
+      setOpeningValue(opening)
       setAttempt(null)
     }
   }
+  // Typed text away from what the sheet opened with, so a backdrop tap or Back can keep it.
+  const dirty = value !== openingValue
 
   // Offline wins over an older refusal: Save is off, and the notice says why.
   const error = blockedOffline ? null : (attempt?.error ?? null)
@@ -144,10 +150,8 @@ export function useDraftRenameSheet({
         : failureMessage(
             isHostRouteUnreachableError(failure)
               ? t('hostMutation.serverUnreachable', "Its server can't be reached.")
-              : failure instanceof Error
-                ? failure.message
-                : ''
-          ).trim()
+              : loadErrorLine(failure, t)
+          )
       if (failed) {
         triggerError()
       }
@@ -159,6 +163,7 @@ export function useDraftRenameSheet({
 
   return {
     value,
+    dirty,
     submit,
     sheetProps: {
       value,

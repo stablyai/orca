@@ -41,9 +41,9 @@ async function historyView(
   listed: Promise<readonly BotMemoryHistoryRow[]>
 ): Promise<BotMemoryHistoryView[]> {
   const rows = await listed
-  const titles = new Map(
-    (await readBotChats(runtime, bot, null, true, 'sessions')).map((chat) => [chat.id, chat.title])
-  )
+  // Chats that can't be read cost the history only their titles.
+  const chats = await readBotChats(runtime, bot, null, true, 'sessions').catch(() => [])
+  const titles = new Map(chats.map((chat) => [chat.id, chat.title]))
   return rows.map((row) => ({
     ...row,
     chat: 'sessionId' in row.by ? (titles.get(row.by.sessionId) ?? null) : null
@@ -64,10 +64,10 @@ export const BOT_MEMORY_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotMemoryForget,
     handler: async (params, context) => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const { bot, caller } = namedOrCallerBot(params, context)
       return {
-        forgot: await context.runtime.bots.memory.forget(
+        forgot: await context.runtime.parts.bots.records.memory.forget(
           bot.id,
           botHomeFolder(bot),
           params.fact,
@@ -83,14 +83,14 @@ export const BOT_MEMORY_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotMemoryEdit,
     handler: async (params, context) => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const { bot } = namedOrCallerBot(params, context)
       if (params.fact === undefined && params.text.trim() === '') {
         throw new InvalidArgumentError('Missing text')
       }
       // A Quick add the file already states changes nothing and leaves nothing to undo.
       let stated = false
-      await context.runtime.bots.memory.change(
+      await context.runtime.parts.bots.records.memory.change(
         bot.id,
         botHomeFolder(bot),
         unnamedAuthor(context),
@@ -135,9 +135,9 @@ export const BOT_MEMORY_METHODS = [
     params: BotChat,
     handler: async (params, context) => {
       const { runtime } = context
-      runtime.bots.assertEnabled()
+      runtime.parts.bots.records.assertEnabled()
       const { bot } = namedOrCallerBot(params, context)
-      const listed = runtime.bots.memory.history(bot.id)
+      const listed = runtime.parts.bots.records.memory.history(bot.id)
       let view = historyViews.get(listed)
       if (!view) {
         view = historyView(runtime, bot, listed)
@@ -153,10 +153,14 @@ export const BOT_MEMORY_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotMemoryUndo,
     handler: async (params, context) => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const { bot } = namedOrCallerBot(params, context)
       return {
-        undone: await context.runtime.bots.memory.undo(bot.id, botHomeFolder(bot), params.id)
+        undone: await context.runtime.parts.bots.records.memory.undo(
+          bot.id,
+          botHomeFolder(bot),
+          params.id
+        )
       }
     }
   })

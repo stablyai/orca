@@ -10,10 +10,10 @@ import {
 import type { ReserveAttempt } from '../../assignment/reserve-placement/reserve-placement.js'
 
 // Batch bookings per cell for 5ms/64 items; unreadable replies mark the whole batch unreachable for one of the request’s three tries.
-export const CELL_RESERVE_FLUSH_MS = 5
-export const CELL_RESERVE_TIMEOUT_MS = 1_000
+const CELL_RESERVE_FLUSH_MS = 5
+const CELL_RESERVE_TIMEOUT_MS = 1_000
 
-export type ReserveTarget = { cellId: string; cellUrl: string }
+type ReserveTarget = { cellId: string; cellUrl: string }
 
 type Pending = { item: ReserveItem; resolve: (attempt: ReserveAttempt) => void }
 

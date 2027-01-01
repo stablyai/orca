@@ -1,17 +1,18 @@
 // A host's MCP server list (`mcpServers.*`), read and changed on the host Settings has picked.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { BotToolDetails, BotToolInput, BotToolProblem } from '../../../../shared/bot-tools'
-import type { BotToolSignInAttemptView } from '../../../../shared/bot-tool-sign-in'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { BotToolDetails, BotToolInput, BotToolProblem } from '#shared/bot-tools'
+import type { BotToolSignInAttemptView } from '#shared/bot-tool-sign-in'
 import type {
   DiscoveredMcpServer,
   McpAgentFiles,
   McpFileAgent,
   McpServer,
   McpServerWorkspaces
-} from '../../../../shared/mcp-servers/mcp-servers'
+} from '#shared/mcp-servers/mcp-servers'
 import {
   emitMcpServersChangedWindowEvent,
   onMcpServersChanged
@@ -38,8 +39,8 @@ export type McpServerDetails = BotToolDetails & { id: string }
 /** A method this host declares but doesn't serve yet, or one it doesn't know at all. */
 export function isMcpMethodMissing(error: unknown): boolean {
   return (
-    error instanceof RuntimeRpcCallError &&
-    (error.code === 'mcp_servers_not_yet' || error.code === 'method_not_found')
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_278) ||
+    (error instanceof RuntimeRpcCallError && error.code === 'mcp_servers_not_yet')
   )
 }
 
@@ -217,7 +218,7 @@ export async function readMcpServerProblems(
   scope: { agent?: string; ids?: readonly string[]; signal: AbortSignal }
 ): Promise<Record<string, BotToolProblem>> {
   const { agent, ids, signal } = scope
-  const params = {
+  const params: RpcSendParams<'mcpServers.problems'> = {
     ...(agent === 'claude' || agent === 'codex' ? { agent } : {}),
     ...(ids ? { ids } : {})
   }

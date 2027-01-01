@@ -29,9 +29,10 @@ export function MobileBotGroupItemsFilter({
         title={t('bots.items.filter.label', 'Filter items')}
         leading={{
           label: t('bots.items.filter.clearAll', 'Clear filters'),
+          symbol: 'reset',
           onPress: clearFilter
         }}
-        trailing={{ label: t('common.done', 'Done'), onPress: onDone }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onDone }}
       />
       <ScrollView style={styles.root} contentContainerStyle={styles.scrollContent}>
         <SectionHeader title={t('bots.groups.items.filterShow', 'Show items from')} first />

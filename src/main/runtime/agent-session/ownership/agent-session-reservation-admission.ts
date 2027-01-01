@@ -1,8 +1,8 @@
 /** Evaluate reservation identity/replay/CAS without I/O; commit applies the winning record and operation row in one store transaction. */
 
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionAdmissionModels } from '../records/agent-session-record-options'
-import { chatAgentsShareConversations } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import { chatAgentsShareConversations } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
   agentSessionOperationKey,
   evaluateAgentSessionOperation,
@@ -10,31 +10,29 @@ import {
   pruneAgentSessionOperationRows,
   type AgentSessionOperationDecision,
   type AgentSessionOperationRow
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+} from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import {
   agentSessionLeaseIsReleased,
   agentSessionLeaseOwnerVerdict,
   evaluateAgentSessionAcquisition,
   type AgentSessionOwnerProbe
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+} from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import {
   agentSessionExecutionLocationsEqual,
-  isAgentSessionLaunchEnv,
   isAgentSessionOptions,
   type AgentSessionExecutionLocation,
   type AgentSessionLaunchArgs,
-  type AgentSessionLaunchEnv,
   type AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isAgentSessionLaunchArgs } from '../../../../shared/agent-session/lifecycle/records/agent-session-launch-args'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import { isAgentSessionLaunchArgs } from '#shared/agent-session/lifecycle/records/agent-session-launch-args'
 import {
   agentSessionProviderHandleRoot,
   isCompatibleProviderHandleTransportMigration
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type {
   StructuredAgentId,
   AgentSessionProviderHandleLink
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   reserveAgentSessionOwner,
   type AgentSessionReservation
@@ -49,10 +47,11 @@ import { agentSessionRecordIdentityFields } from '../records/agent-session-recor
 import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { assertReservedTabUnheld } from '../records/agent-session-tab-table'
 
 export type AgentSessionReserveRequest = {
+  movedFrom?: AgentSessionRecord['movedFrom']
   forkedFrom?: AgentSessionRecord['forkedFrom']
   /** Host-resolved floating directory committed with the first owner reservation. */
   launchDirectory?: string
@@ -62,8 +61,6 @@ export type AgentSessionReserveRequest = {
   accountHome: AgentSessionAccountHome
   /** Arguments pinned on first reservation so owner replacement repeats the same launch. */
   launchArgs?: AgentSessionLaunchArgs
-  /** Current launch input validated here but never written to the durable record. */
-  launchEnv?: AgentSessionLaunchEnv
   /** Initial provider options persisted before the first process is acquired. */
   options?: Readonly<Record<string, string>>
   /** Saved catalog rows those options are admitted against; transient, never written. */
@@ -89,11 +86,7 @@ export type AgentSessionReserveRequest = {
   leaseTtlMs?: number
 }
 
-export type AgentSessionReserveDisposition =
-  | 'created'
-  | 'reserved'
-  | 'retry-reservation'
-  | 'replayed'
+type AgentSessionReserveDisposition = 'created' | 'reserved' | 'retry-reservation' | 'replayed'
 
 export type AgentSessionReserveResult = {
   record: AgentSessionRecord
@@ -128,7 +121,7 @@ export function requireAgentSessionRecordForReplay(
   return requireWritableAgentSessionRecord(state, replayedId)
 }
 
-export function admitPendingAgentSessionReservationReplay(
+function admitPendingAgentSessionReservationReplay(
   record: AgentSessionRecord,
   request: AgentSessionReserveRequest
 ): AgentSessionRecord {
@@ -151,9 +144,6 @@ export function admitPendingAgentSessionReservationReplay(
 }
 
 export function validateAgentSessionReservationInput(request: AgentSessionReserveRequest): void {
-  if (request.launchEnv && !isAgentSessionLaunchEnv(request.launchEnv)) {
-    throw new Error('agent_session_launch_env_invalid')
-  }
   if (request.launchArgs && !isAgentSessionLaunchArgs(request.launchArgs)) {
     throw new Error('agent_session_launch_args_invalid')
   }

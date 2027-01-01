@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** One drill-in of the view; the root has none. */
 export type BotSettingsPage =
@@ -88,11 +88,14 @@ export function registerBotSettingsPanelLeave(ask: () => Promise<boolean>): () =
   }
 }
 
-/** Runs `leave` once the panel's open page may go, such as Soul with an edit it would lose. */
-export async function leaveBotSettingsPanelThen(leave: () => void): Promise<void> {
-  if (!askPanel || (await askPanel())) {
-    leave()
+/** Runs `leave` once the panel's open page may go, such as Soul with an edit it would lose; false
+ *  when the person stays. */
+export async function leaveBotSettingsPanelThen(leave: () => void): Promise<boolean> {
+  if (askPanel && !(await askPanel())) {
+    return false
   }
+  leave()
+  return true
 }
 
 export function botSettingsPageTitle(page: BotSettingsPage): string {

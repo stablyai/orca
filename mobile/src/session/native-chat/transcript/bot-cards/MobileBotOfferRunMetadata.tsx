@@ -3,13 +3,10 @@ import { Server } from 'lucide-react-native'
 import {
   botCreateOfferAgent,
   type BotCreateOfferAgent
-} from '../../../../../../src/shared/bots/create/bot-create-offer-view'
-import type {
-  BotOfferDestination,
-  BotProposal
-} from '../../../../../../src/shared/bots/create/bot-proposal'
-import { botInitial } from '../../../../../../src/shared/bots/avatars/bot-avatar-fallback'
-import { BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
+} from '#shared/bots/create/bot-create-offer-view'
+import type { BotOfferDestination, BotProposal } from '#shared/bots/create/bot-proposal'
+import { botInitial } from '#shared/bots/avatars/bot-avatar-fallback'
+import { BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { botAgentLabel } from '../../../../bots/core/mobile-bot-sheet-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'

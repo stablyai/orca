@@ -13,7 +13,7 @@ import {
   PLUGIN_FRAME_CHECKED_MAX_BYTES,
   PLUGIN_PANEL_ENTRY_MAX_BYTES,
   PLUGIN_SOURCE_MODULE_MAX_BYTES
-} from '../../../shared/plugins/frames/plugin-frame-entry-limits'
+} from '#shared/plugins/frames/plugin-frame-entry-limits'
 import {
   isCheckedPluginFrameType,
   pluginFrameContentType
@@ -28,9 +28,9 @@ import {
   resolveImportMapSpecifier,
   type HtmlImportMap
 } from './plugin-editor-html-scripts'
-import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
-import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { isPluginSourceModulePath } from '#shared/plugins/frames/plugin-frame-source-modules'
+import { normalizePluginManifestEntryPath } from '#shared/plugins/installation/plugin-path-safety'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type PluginEditorCheckIssueCode =
   | 'editor_syntax'

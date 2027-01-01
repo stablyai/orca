@@ -1,11 +1,12 @@
-import { haveSameDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { haveSameDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   localAgentInventoryContextKey,
   localAgentInventoryHostScopeKey
 } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import {
   clearLocalAgentLifecycle,
   deleteLocalAgentLifecycleContexts,
@@ -29,7 +30,7 @@ import {
 import { readLocalAgentInventoryOutcome } from './local-agent-inventory-outcome'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 function haveSameCommandOverrides(
   a: Partial<Record<string, string>> | undefined,
@@ -201,15 +202,16 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
           ) {
             lifecycle.failedDetectContextKeys.add(contextKey)
             markLocalAgentRefusal(lifecycle, contextKey, error)
+            const kept = (isBackendUnavailableError(error) && existing) || []
             const exposeToLegacy = lifecycle.legacyDetectContextKey === contextKey
             if (exposeToLegacy) {
               lifecycle.legacyDetectContextKey = null
             }
             set((state) => ({
-              ...(exposeToLegacy ? { detectedAgentIds: [], isDetectingAgents: false } : {}),
+              ...(exposeToLegacy ? { detectedAgentIds: kept, isDetectingAgents: false } : {}),
               localDetectedAgentIdsByContext: {
                 ...state.localDetectedAgentIdsByContext,
-                [contextKey]: []
+                [contextKey]: kept
               },
               isDetectingLocalAgentsByContext: contextEviction.removeLocalAgentContextEntry(
                 state.isDetectingLocalAgentsByContext,
@@ -272,6 +274,25 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       set(createEmptyLocalDetectedAgentState())
     }
   }
+  let lastSearch = Promise.resolve()
+  let searchQueued = false
+  /** One search at a time; switches changed during it share the next one. */
+  const searchEnabledAgents = (): void => {
+    if (searchQueued) {
+      return
+    }
+    searchQueued = true
+    const search = async (): Promise<void> => {
+      searchQueued = false
+      const native = nativeInventoryRequested && actions.ensureNativeDetectedAgents()
+      // A settings change is no reason to run anything in a WSL distro.
+      const inDistro = isWslPreflightContext(getLocalAgentPreflightContext(get()))
+      await Promise.all([native, !inDistro && actions.ensureDetectedAgents()])
+    }
+    lastSearch = lastSearch
+      .then(search)
+      .catch((error) => console.warn('[agents] search after a switch failed', error))
+  }
   store.subscribe((state, previous) => {
     // Settings hydration is not an edit; detection already ran with the persisted overrides.
     const overridesChanged =
@@ -294,12 +315,13 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         previous.settings?.disabledTuiAgents
       )
     ) {
-      const reacquireNativeInventory = nativeInventoryRequested
-      if (overridesChanged) {
-        actions.clearLocalDetectedAgents()
-      } else {
+      if (!overridesChanged) {
         dropEnabledLocalAgentInventories(set, get, lifecycle)
+        searchEnabledAgents()
+        return
       }
+      const reacquireNativeInventory = nativeInventoryRequested
+      actions.clearLocalDetectedAgents()
       // Native consumers can remain mounted while workspace consumers reacquire only WSL.
       if (reacquireNativeInventory) {
         void actions.ensureNativeDetectedAgents()

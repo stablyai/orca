@@ -1,9 +1,9 @@
 /** Measure runtime writes that replace equal-valued references; lint cannot infer payload equality. Dev/exposed stores only, one flag check while disarmed; armed comparisons never resolve functional updaters, which remain Zustand-owned. */
 import type { StateCreator } from 'zustand'
 
-export const storeIdentityChurnProbe = { armed: false, captureSites: false }
+const storeIdentityChurnProbe = { armed: false, captureSites: false }
 
-export type StoreIdentityChurnRow = {
+type StoreIdentityChurnRow = {
   field: string
   /** Writes that replaced the reference while the value stayed equal. */
   churnedWrites: number

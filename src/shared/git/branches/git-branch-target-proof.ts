@@ -250,14 +250,14 @@ export async function branchLandsInTarget(
       return false
     }
   }
-  const tipParents = await readParentsOfNoOpMergeIntoTarget(
+  const tipParents = await readParentsOfNoOpMergeIntoTarget({
     runGit,
     targetOid,
-    branchOid,
+    branchRef: branchOid,
     mergeBases,
-    branchChanges ?? [],
+    branchChanges: branchChanges ?? [],
     capabilities
-  )
+  })
   if (tipParents?.length === 1 && mergeBases.includes(tipParents[0])) {
     return true
   }
@@ -283,7 +283,7 @@ export async function branchLandsInTarget(
   if (
     netMatches &&
     history !== null &&
-    (await repeatEditsLanded(runGit, targetOid, branchOid, capabilities, mergeCount, history))
+    (await repeatEditsLanded({ runGit, targetOid, branchOid, capabilities, mergeCount, history }))
   ) {
     return true
   }

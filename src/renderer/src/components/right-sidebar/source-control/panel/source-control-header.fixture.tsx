@@ -1,11 +1,8 @@
 import { useState } from 'react'
-import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type {
-  GitBranchLineTotal,
-  GitStatusEntry
-} from '../../../../../../shared/git/status/git-status-types'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import type { GitBranchCompareSummary } from '#shared/git/diff/git-diff-compare-types'
+import type { GitBranchLineTotal, GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { BranchPicker } from '../branches/BranchPicker'
 import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
