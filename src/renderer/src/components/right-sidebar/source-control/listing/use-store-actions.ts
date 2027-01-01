@@ -1,6 +1,8 @@
 import { basename, getRelativePathInsideRoot } from '@/lib/path'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import type { AppState } from '@/store/types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
@@ -73,28 +75,26 @@ const commands = {
 }
 
 /** Read fixed-identity actions via getState; key section wrappers on primitive routing so store writes never rebuild them. */
-export function useSourceControlStoreActions() {
-  const scope = useSourceControlScope()
-  const {
-    executionHostId: scopedHostId,
-    placementWorkspaceId,
-    runtimeEnvironmentId
-  } = sourceControlRouting(scope)
+export function useSourceControlStoreActions(activeRepo: Repo | null) {
+  const { executionHostId, placementWorkspaceId, runtimeEnvironmentId } =
+    sourceControlRouting(useSourceControlScope())
   // A folder section names its host; only the active panel falls back to the selected copy.
   const selectedHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
-  const executionHostId = scopedHostId ?? selectedHostId ?? undefined
+  const worktreeHostId = executionHostId ?? selectedHostId ?? undefined
+  // A paired server owns the repo of an SSH worktree, so the worktree's host would not find it.
+  const repoHostId = activeRepo ? getRepoExecutionHostId(activeRepo) : undefined
 
   return useMemo(() => {
     const options = { placementWorkspaceId, executionHostId, runtimeEnvironmentId }
     const createHostedReview: AppState['createHostedReview'] = (path, input) =>
       useAppStore.getState().createHostedReview(path, {
         ...input,
-        ...(executionHostId ? { repoOwnerExecutionHostId: executionHostId } : {})
+        ...(repoHostId ? { repoOwnerExecutionHostId: repoHostId } : {})
       })
     const createStackedHostedReview: AppState['createStackedHostedReview'] = (path, input) =>
       useAppStore.getState().createStackedHostedReview(path, {
         ...input,
-        ...(executionHostId ? { repoOwnerExecutionHostId: executionHostId } : {})
+        ...(repoHostId ? { repoOwnerExecutionHostId: repoHostId } : {})
       })
     const fetchHostedReviewForBranch: AppState['fetchHostedReviewForBranch'] = (
       path,
@@ -103,19 +103,19 @@ export function useSourceControlStoreActions() {
     ) =>
       useAppStore.getState().fetchHostedReviewForBranch(path, branch, {
         ...options,
-        ...(executionHostId ? { repoOwnerExecutionHostId: executionHostId } : {})
+        ...(repoHostId ? { repoOwnerExecutionHostId: repoHostId } : {})
       })
     const fetchPRForBranch: AppState['fetchPRForBranch'] = (path, branch, options) =>
       useAppStore.getState().fetchPRForBranch(path, branch, {
         ...options,
-        ...(executionHostId ? { repoOwnerExecutionHostId: executionHostId } : {})
+        ...(repoHostId ? { repoOwnerExecutionHostId: repoHostId } : {})
       })
     const getHostedReviewCreationEligibility: AppState['getHostedReviewCreationEligibility'] = (
       args
     ) =>
       useAppStore.getState().getHostedReviewCreationEligibility({
         ...args,
-        ...(executionHostId ? { repoOwnerExecutionHostId: executionHostId } : {})
+        ...(repoHostId ? { repoOwnerExecutionHostId: repoHostId } : {})
       })
     const openAllDiffs: AppState['openAllDiffs'] = (id, path, alternate, filter, entries, extra) =>
       useAppStore
@@ -128,12 +128,12 @@ export function useSourceControlStoreActions() {
     const updateRepo: AppState['updateRepo'] = (id, updates, options) =>
       useAppStore.getState().updateRepo(id, updates, {
         ...options,
-        ...(executionHostId ? { hostId: executionHostId } : {})
+        ...(repoHostId ? { hostId: repoHostId } : {})
       })
     const updateWorktreeMeta: AppState['updateWorktreeMeta'] = (id, updates, options) =>
       useAppStore.getState().updateWorktreeMeta(id, updates, {
         ...options,
-        ...(executionHostId ? { executionHostId } : {})
+        ...(worktreeHostId ? { executionHostId: worktreeHostId } : {})
       })
     const revealInExplorer: AppState['revealInExplorer'] = (id, path) => {
       if (!placementWorkspaceId) {
@@ -200,7 +200,7 @@ export function useSourceControlStoreActions() {
       updateWorktreeGitIdentity: commands.updateWorktreeGitIdentity,
       updateWorktreeMeta
     }
-  }, [executionHostId, placementWorkspaceId, runtimeEnvironmentId])
+  }, [executionHostId, placementWorkspaceId, repoHostId, runtimeEnvironmentId, worktreeHostId])
 }
 
 export type SourceControlStoreActions = ReturnType<typeof useSourceControlStoreActions>
