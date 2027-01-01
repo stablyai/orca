@@ -9,7 +9,7 @@ import { changedInMovingBot, packBot } from './bot-move-copy'
 
 const mocks = vi.hoisted(() => ({
   records: vi.fn(async () => ({})),
-  cleanUp: vi.fn(async () => {})
+  cleanUp: vi.fn(async () => ({}))
 }))
 vi.mock('../../../native-chat/agent-session-journal/forks/chat-move-file', async (load) => ({
   ...(await load<Record<string, unknown>>()),
