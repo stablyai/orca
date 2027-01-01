@@ -163,16 +163,15 @@ function buildTitleDerivedAgentRow(args: {
   }
   const paneKey = makePaneKey(args.tab.id, args.leafId)
   const orchestration = args.runtimeAgentOrchestrationByPaneKey?.[paneKey]
-  // Status frames prove activity, not ownership; a title-derived identity also needs an agent label.
-  const titleAgentType =
-    !titleStatus || !label
-      ? null
-      : isClaudeAgentsTitle
-        ? 'claude'
-        : resolveTitleDerivedAgentType(title, label, args.ownerAgentType)
+  // Status frames prove activity, not ownership; title-derived identity needs an explicit agent.
+  const titleAgentType = !titleStatus
+    ? null
+    : isClaudeAgentsTitle
+      ? 'claude'
+      : resolveTitleDerivedAgentType(title, label ?? '', args.ownerAgentType)
   const agentType = resolveTitleDerivedPaneAgent({
     title,
-    titleShowsActivity: Boolean(titleStatus && label),
+    titleShowsActivity: Boolean(titleStatus && (label || titleAgentType)),
     titleAgentType,
     launchAgentType: args.ownerAgentType,
     foreground: args.paneForegroundAgentByPaneKey[paneKey]
@@ -253,14 +252,14 @@ export function resolveAgentTypeFromTerminalTitle(
     return null
   }
   const normalizedTitle = normalizeCompatibleAgentTitleForOwner(title, ownerAgentType, options)
-  const label = getAgentLabel(normalizedTitle)
-  return label
-    ? (resolveCompatibleAgentTypeForOwner(
-        resolveTitleDerivedAgentType(normalizedTitle, label, ownerAgentType),
-        ownerAgentType,
-        options
-      ) ?? null)
-    : null
+  const label = getAgentLabel(normalizedTitle) ?? ''
+  return (
+    resolveCompatibleAgentTypeForOwner(
+      resolveTitleDerivedAgentType(normalizedTitle, label, ownerAgentType),
+      ownerAgentType,
+      options
+    ) ?? null
+  )
 }
 
 function titleStatusToRowState(
