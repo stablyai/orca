@@ -29145,9 +29145,6 @@
       "downloadFailed": "无法下载 {{agent}}",
       "downloadNeedsSpace": "{{agent}} 需要 {{size}} 可用磁盘空间",
       "downloadNetwork": "请检查网络连接或代理，然后重试。",
-      "installFailed": "无法安装 {{agent}} CLI",
-      "installing": "正在安装 {{agent}} CLI",
-      "installToContinue": "安装 {{agent}} CLI 以继续",
       "googleCode": "输入 Google 提供的代码"
     },
     "mistralVibe": {

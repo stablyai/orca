@@ -82,17 +82,16 @@ export function useAddAccount(
           () => next
         )
   }
-  /** Orca's copy and the maker's installer serve this computer, not a WSL distro on it. */
+  /** Orca's copy serves the chats of this computer, not a terminal or a WSL distro. */
   const withProgram = <T,>(
     { showProgram, signal }: Parameters<Parameters<typeof trackAccountAddition<T>>[3]>[0],
     copyLink: boolean,
     signIn: (missing?: { getsMissingProgram: true }) => Promise<T>
   ): Promise<T> =>
-    target.runtime === 'wsl'
+    target.runtime === 'wsl' || !nativeChatPreferenceFor(model.settings, provider)
       ? signIn()
       : signInGettingProgram({
           agent: provider,
-          opensAsChat: nativeChatPreferenceFor(model.settings, provider),
           isMissing: provider === 'codex' ? isCodexProgramMissing : isClaudeProgramMissing,
           way: copyLink ? 'copy_link' : 'browser',
           signIn: () => signIn({ getsMissingProgram: true }),
@@ -167,16 +166,13 @@ export function useAddAccount(
     !addition || !here ? null : remote ? (
       hostPrompt
     ) : linkSupported || program ? (
-      <>
-        <AccountSignInRow
-          title={title}
-          service={getAgentLabel(provider)}
-          url={url}
-          program={program}
-          onCancel={cancel}
-        />
-        {program?.below}
-      </>
+      <AccountSignInRow
+        title={title}
+        service={getAgentLabel(provider)}
+        url={url}
+        program={program}
+        onCancel={cancel}
+      />
     ) : null
   const button =
     pending && !row ? (

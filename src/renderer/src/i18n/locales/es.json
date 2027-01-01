@@ -28652,9 +28652,6 @@
       "downloadFailed": "No se pudo descargar {{agent}}",
       "downloadNeedsSpace": "{{agent}} necesita {{size}} de espacio libre en disco",
       "downloadNetwork": "Comprueba tu conexión de red o el proxy y vuelve a intentarlo.",
-      "installFailed": "No se pudo instalar {{agent}} CLI",
-      "installing": "Instalando {{agent}} CLI",
-      "installToContinue": "Instala {{agent}} CLI para continuar",
       "googleCode": "Introduce el código de Google"
     },
     "mistralVibe": {

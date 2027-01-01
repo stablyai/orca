@@ -32,7 +32,7 @@ const publish = (
   host.listeners.forEach((listener) => listener())
 }
 
-function start(opensAsChat: boolean, answers: ('missing' | 'ok')[]) {
+function start(answers: ('missing' | 'ok')[]) {
   const controller = new AbortController()
   const signIn = vi.fn(async () => {
     if (answers.shift() === 'missing') {
@@ -43,7 +43,6 @@ function start(opensAsChat: boolean, answers: ('missing' | 'ok')[]) {
   const shown: (MissingProgramRun | null)[] = []
   const result = signInGettingProgram({
     agent: 'claude',
-    opensAsChat,
     way: 'copy_link',
     isMissing: (error) => error === missing,
     signIn,
@@ -63,26 +62,13 @@ beforeEach(() => {
   counted.mockClear()
 })
 
-// Installs software on the person's computer, so it must wait for their press.
-it('runs no installer for a terminal agent before Install is pressed', async () => {
-  const flow = start(false, ['missing', 'ok'])
-  await vi.waitFor(() => expect(flow.last()?.step).toMatchObject({ phase: 'offered' }))
-  expect(host.install).not.toHaveBeenCalled()
-  flow.last()?.proceed()
-  await vi.waitFor(() => expect(flow.last()?.step).toMatchObject({ phase: 'running' }))
-  expect(flow.signIn).toHaveBeenCalledTimes(1)
-  flow.last()?.installerEnded()
-  await expect(flow.result).resolves.toBe('account')
-  expect(host.install).not.toHaveBeenCalled()
-})
-
 it('downloads for a chat agent, offers another try after a failure, then signs in once', async () => {
-  const flow = start(true, ['missing', 'ok'])
+  const flow = start(['missing', 'ok'])
   await vi.waitFor(() => expect(host.install).toHaveBeenCalledTimes(1))
   await vi.waitFor(() => expect(host.listeners.size).toBe(1))
   publish('run', 'failed', { code: 'network' })
   await vi.waitFor(() =>
-    expect(flow.last()?.step).toMatchObject({ failure: { cause: { code: 'network' } } })
+    expect(flow.last()).toMatchObject({ failure: { cause: { code: 'network' } } })
   )
   expect(flow.signIn).toHaveBeenCalledTimes(1)
   flow.last()?.proceed()
@@ -105,7 +91,7 @@ it.each([
   if (running) {
     publish(running, 'downloading')
   }
-  const flow = start(true, ['missing', 'ok'])
+  const flow = start(['missing', 'ok'])
   await vi.waitFor(() => expect(host.listeners.size).toBe(1))
   flow.controller.abort(new Error('cancelled'))
   await expect(flow.result).rejects.toThrow('cancelled')

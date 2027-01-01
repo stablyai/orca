@@ -33,10 +33,6 @@ type OnboardingInlineCommandTerminalProps = {
   worktreeId?: string
   shellOverride?: string
   forceHostRuntime?: boolean
-  /** The computer the command must run on, null for this one; without it, the focused runtime. */
-  hostEnvironmentId?: string | null
-  /** Runs the command as the terminal opens, with this environment, instead of only typing it in. */
-  runAtOnce?: { env?: Record<string, string> }
   onOpened?: () => void
   onInteracted?: (method: 'keyboard' | 'pointer', event?: KeyboardEvent<HTMLElement>) => void
   onTerminalExit?: () => void
@@ -58,8 +54,6 @@ export function OnboardingInlineCommandTerminal({
   worktreeId: worktreeIdProp = ONBOARDING_INLINE_TERMINAL_WORKTREE_ID,
   shellOverride,
   forceHostRuntime = false,
-  hostEnvironmentId,
-  runAtOnce,
   onOpened,
   onInteracted,
   onTerminalExit,
@@ -68,8 +62,8 @@ export function OnboardingInlineCommandTerminal({
   const t = useTranslate()
   // Brand synthetic IDs so remote runtimes recognize the floating terminal scope.
   const worktreeId = useMemo(
-    () => brandEphemeralSetupTerminalWorktreeId(worktreeIdProp, hostEnvironmentId),
-    [worktreeIdProp, hostEnvironmentId]
+    () => brandEphemeralSetupTerminalWorktreeId(worktreeIdProp),
+    [worktreeIdProp]
   )
   const createTab = appStoreActions.createTab
   const closeTab = appStoreActions.closeTab
@@ -91,8 +85,6 @@ export function OnboardingInlineCommandTerminal({
   // Reduced-motion users start entered; others need a collapsed first paint for interpolation.
   const [entered, setEntered] = useState(prefersReducedMotion)
   const terminalSectionRef = useRef<HTMLElement>(null)
-  // The first tab takes the command with it; a later change of it is a new terminal's business.
-  const startup = useRef(runAtOnce && { command, ...runAtOnce })
   const autoInsertedRef = useRef<{ tabId: string; command: string } | null>(null)
 
   useEffect(() => {
@@ -134,8 +126,7 @@ export function OnboardingInlineCommandTerminal({
     const tab = createTab(worktreeId, undefined, shellOverride, {
       activate: false,
       recordInteraction: false,
-      forceHostRuntime,
-      ...(startup.current && { pendingStartup: startup.current })
+      forceHostRuntime
     })
     setActiveTabForWorktree(worktreeId, tab.id)
     setTabCustomTitle(tab.id, title, { recordInteraction: false })
@@ -239,7 +230,7 @@ export function OnboardingInlineCommandTerminal({
   }, [autoScrollIntoView, command, createdTab, prepareCommandForShell])
 
   useEffect(() => {
-    if (!tabId || !cwd || startup.current) {
+    if (!tabId || !cwd) {
       return
     }
     let canceled = false

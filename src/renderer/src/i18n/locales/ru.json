@@ -30508,9 +30508,6 @@
       "downloadFailed": "Не удалось скачать {{agent}}",
       "downloadNeedsSpace": "Для {{agent}} нужно {{size}} свободного места на диске",
       "downloadNetwork": "Проверьте подключение к сети или прокси и повторите попытку.",
-      "installFailed": "Не удалось установить {{agent}} CLI",
-      "installing": "Установка {{agent}} CLI",
-      "installToContinue": "Установите {{agent}} CLI, чтобы продолжить",
       "googleCode": "Введите код от Google"
     },
     "mistralVibe": {

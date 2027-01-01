@@ -1,5 +1,4 @@
-import { lazy, Suspense, useSyncExternalStore, type ReactNode } from 'react'
-import { Download } from 'lucide-react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -16,14 +15,11 @@ import type { HostAccountSignInProvider } from '#shared/agent-accounts/host-acco
 import { formatFileSize } from '#shared/text/format-bytes'
 import { programSubject, type MissingProgramRun } from './missing-program-sign-in'
 
-const InstallerTerminal = lazy(() => import('./InstallerTerminal'))
-
 /** What the sign-in box shows instead of its sentence and button while the program is missing. */
 export type MissingProgramParts = {
   line: ReactNode
   /** Null keeps the sign-in's own button, which waits for its link. */
   button: ReactNode
-  below: ReactNode
   spoken: string
 }
 
@@ -80,100 +76,47 @@ function DownloadLine({ agent, label }: { agent: HostAccountSignInProvider; labe
   )
 }
 
-function ActionButton({ onClick, children }: { onClick?: () => void; children: ReactNode }) {
-  // As wide as the sign-in's button, so nothing jumps from step to step.
-  return (
-    <Button size="sm" className="w-full min-w-43" disabled={!onClick} onClick={onClick}>
-      {children}
-    </Button>
-  )
-}
-
 export function missingProgramParts(
-  { step, proceed, installerEnded }: MissingProgramRun,
+  { failure, proceed }: MissingProgramRun,
   agent: HostAccountSignInProvider,
   label: string,
   t: Translate
 ): MissingProgramParts {
-  const tryAgain = (
-    <ActionButton onClick={proceed}>
-      {t('components.managed-runtime.tryAgain', 'Try again')}
-    </ActionButton>
-  )
-  if (step.kind === 'download') {
-    if (!step.failure) {
-      return {
-        line: <DownloadLine agent={agent} label={label} />,
-        button: null,
-        below: null,
-        spoken: t('components.managed-runtime.progress', '{{agent}} download', { agent: label })
-      }
-    }
-    const { cause } = step.failure
-    const failed =
-      cause?.code === 'disk' && cause.neededBytes
-        ? t(
-            'accounts.directory.downloadNeedsSpace',
-            '{{agent}} needs {{size}} of free disk space',
-            {
-              agent: label,
-              size: formatFileSize(cause.neededBytes, 'up')
-            }
-          )
-        : t('accounts.directory.downloadFailed', "Couldn't download {{agent}}", { agent: label })
-    const reason =
-      cause?.code === 'network'
-        ? t(
-            'accounts.directory.downloadNetwork',
-            'Check your network connection or proxy, then try again.'
-          )
-        : cause?.code === 'disk'
-          ? t(
-              'components.native-chat.writeNotice.freeDiskSpace',
-              'Free up space on that disk, then try again.'
-            )
-          : undefined
+  if (!failure) {
     return {
-      line: <span title={reason}>{failed}</span>,
-      button: tryAgain,
-      below: null,
-      spoken: reason ? `${failed}. ${reason}` : failed
+      line: <DownloadLine agent={agent} label={label} />,
+      button: null,
+      spoken: t('components.managed-runtime.progress', '{{agent}} download', { agent: label })
     }
   }
-  const line =
-    step.phase === 'offered'
-      ? t('accounts.directory.installToContinue', 'Install {{agent}} CLI to continue', {
-          agent: label
+  const { cause } = failure
+  const failed =
+    cause?.code === 'disk' && cause.neededBytes
+      ? t('accounts.directory.downloadNeedsSpace', '{{agent}} needs {{size}} of free disk space', {
+          agent: label,
+          size: formatFileSize(cause.neededBytes, 'up')
         })
-      : step.phase === 'running'
-        ? t('accounts.directory.installing', 'Installing {{agent}} CLI', { agent: label })
-        : t('accounts.directory.installFailed', "Couldn't install {{agent}} CLI", { agent: label })
+      : t('accounts.directory.downloadFailed', "Couldn't download {{agent}}", { agent: label })
+  const reason =
+    cause?.code === 'network'
+      ? t(
+          'accounts.directory.downloadNetwork',
+          'Check your network connection or proxy, then try again.'
+        )
+      : cause?.code === 'disk'
+        ? t(
+            'components.native-chat.writeNotice.freeDiskSpace',
+            'Free up space on that disk, then try again.'
+          )
+        : undefined
   return {
-    line,
-    spoken: line,
-    button:
-      step.phase === 'failed' ? (
-        tryAgain
-      ) : (
-        <ActionButton onClick={step.phase === 'offered' ? proceed : undefined}>
-          {step.phase === 'running' ? <LoadingSpinner /> : <Download />}
-          {t('components.managed-runtime.installShort', 'Install')}
-        </ActionButton>
-      ),
-    below:
-      step.phase === 'offered' ? null : (
-        <div className="-mt-0.5 mb-3">
-          <Suspense fallback={null}>
-            <InstallerTerminal
-              key={step.attempt}
-              agent={agent}
-              label={label}
-              attempt={step.attempt}
-              running={step.phase === 'running'}
-              onEnded={installerEnded}
-            />
-          </Suspense>
-        </div>
-      )
+    line: <span title={reason}>{failed}</span>,
+    // As wide as the sign-in's button, so nothing jumps from step to step.
+    button: (
+      <Button size="sm" className="w-full min-w-43" onClick={proceed}>
+        {t('components.managed-runtime.tryAgain', 'Try again')}
+      </Button>
+    ),
+    spoken: reason ? `${failed}. ${reason}` : failed
   }
 }

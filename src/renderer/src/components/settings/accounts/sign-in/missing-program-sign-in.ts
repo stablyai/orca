@@ -15,23 +15,12 @@ import {
 
 type DownloadFailure = { cause?: ManagedRuntimeInstallFailure }
 
-/** What Add does about a program this computer lacks. `download`: Orca's own copy, for an agent
- *  opened as a chat. `install`: the maker's installer, for one opened in a terminal. */
-export type MissingProgramStep =
-  | { kind: 'download'; failure?: DownloadFailure }
-  /** `attempt` tells one run of the installer from the next. */
-  | { kind: 'install'; phase: 'offered' | 'running' | 'failed'; attempt: number }
-
+/** The download of the program an Add lacks; `failure` once it stopped without one. */
 export type MissingProgramRun = {
-  step: MissingProgramStep
-  /** Install, or Try again. */
+  failure?: DownloadFailure
+  /** Try again. */
   proceed: () => void
-  /** The installer's command ended; the next sign-in finds out whether it worked. */
-  installerEnded: () => void
 }
-
-// A sign-in without a link (Windows) never says it found the program; a miss says so well within this.
-const FOUND_AFTER_MS = 3_000
 
 const SETTLED = new Set(['succeeded', 'failed', 'cancelled'])
 
@@ -41,12 +30,10 @@ export const programSubject = (agent: HostAccountSignInProvider): ManagedRuntime
   agent
 })
 
-/** Signs in; when the program is missing, gets it the way the agent is opened and signs in again.
- *  Nothing outside Orca's data is installed before `proceed`. Aborting `signal` ends it with
- *  `signal.reason`, and no sign-in starts afterwards. */
+/** Signs in; when the program is missing, downloads Orca's own copy and signs in again. Aborting
+ *  `signal` ends it with `signal.reason`, and no sign-in starts afterwards. */
 export async function signInGettingProgram<T>(input: {
   agent: HostAccountSignInProvider
-  opensAsChat: boolean
   way: AccountSignInResultProps['way']
   isMissing: (error: unknown) => boolean
   signIn: () => Promise<T>
@@ -55,57 +42,37 @@ export async function signInGettingProgram<T>(input: {
 }): Promise<T> {
   const { agent, signal, show } = input
   const presses = createListenerSet()
-  const next = (listeners: typeof presses) =>
-    untilAborted<void>(signal, (done) => listeners.subscribe(() => done()))
   let working = true
-  const present = (step: MissingProgramStep, installerEnded = () => {}): void => {
-    working = step.kind === 'download' ? !step.failure : step.phase === 'running'
-    show({ step, proceed: presses.notify, installerEnded })
+  const present = (failure?: DownloadFailure): void => {
+    working = !failure
+    show({ failure, proceed: presses.notify })
   }
   const download = async (missedAgain: boolean): Promise<void> => {
     // Orca's copy is there and still not found, which another look at the disk may repair.
     let failure: DownloadFailure | null = missedAgain ? {} : await downloadProgram(agent, signal)
     while (failure) {
-      const pressed = next(presses)
-      present({ kind: 'download', failure })
+      const pressed = untilAborted<void>(signal, (done) => presses.subscribe(() => done()))
+      present(failure)
       await pressed
-      present({ kind: 'download' })
+      present()
       failure = await downloadProgram(agent, signal)
     }
     show(null)
   }
-  const install = async (attempt: number): Promise<void> => {
-    const pressed = next(presses)
-    present({ kind: 'install', phase: attempt > 1 ? 'failed' : 'offered', attempt: attempt - 1 })
-    await pressed
-    // Its own, so the end of an earlier terminal can't end this one.
-    const ends = createListenerSet()
-    const ended = next(ends)
-    present({ kind: 'install', phase: 'running', attempt }, ends.notify)
-    await ended
-  }
-  for (let attempt = 1; ; attempt += 1) {
-    const found =
-      attempt > 1 && !input.opensAsChat ? setTimeout(() => show(null), FOUND_AFTER_MS) : undefined
+  for (let missedBefore = false; ; missedBefore = true) {
     try {
       return await input.signIn()
     } catch (error) {
       if (!input.isMissing(error)) {
         throw error
       }
-    } finally {
-      clearTimeout(found)
     }
     try {
       signal.throwIfAborted()
-      if (input.opensAsChat) {
-        if (attempt === 1) {
-          present({ kind: 'download' })
-        }
-        await download(attempt > 1)
-      } else {
-        await install(attempt)
+      if (!missedBefore) {
+        present()
       }
+      await download(missedBefore)
       signal.throwIfAborted()
     } catch (error) {
       // Main leaves a miss uncounted because this goes on; it ends here instead.

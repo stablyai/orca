@@ -29126,9 +29126,6 @@
       "downloadFailed": "{{agent}} をダウンロードできませんでした",
       "downloadNeedsSpace": "{{agent}} には {{size}} の空きディスク容量が必要です",
       "downloadNetwork": "ネットワーク接続またはプロキシを確認してから、もう一度お試しください。",
-      "installFailed": "{{agent}} CLI をインストールできませんでした",
-      "installing": "{{agent}} CLI をインストール中",
-      "installToContinue": "続行するには {{agent}} CLI をインストールしてください",
       "googleCode": "Google のコードを入力"
     },
     "mistralVibe": {
