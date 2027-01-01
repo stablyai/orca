@@ -3,6 +3,7 @@ import type {
   DeviceCredentialInstalled,
   MobileRelayEndpoint
 } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { HostProfile } from '../host-catalog/host-profile'
 import type { savePairedHost } from '../host-catalog/host-store'
 import type { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
@@ -63,6 +64,12 @@ function recordWinnerDescriptor(
   }
 }
 
+/** With the name the computer gives itself, so a list read before its descriptor is stored never says "Host 1". */
+function named(host: HostProfile, status: HostStatusReply | null): HostProfile {
+  const machineName = status?.machineName?.trim()
+  return machineName ? { ...host, name: machineName, lastKnownMachineName: machineName } : host
+}
+
 export async function commitDirectPairingResult(args: {
   offer: PairingOffer
   hostId: string
@@ -94,7 +101,10 @@ export async function commitDirectPairingResult(args: {
   assertPairingActive(args.isDisposed)
   await commitPairedHostWithDeviceKey({
     host: {
-      ...directHost(args.offer, args.hostId, args.hostName, args.now, args.openedBy),
+      ...named(
+        directHost(args.offer, args.hostId, args.hostName, args.now, args.openedBy),
+        args.status
+      ),
       deviceToken
     },
     registeredKey,
@@ -145,7 +155,7 @@ export async function commitRelayPairingResult(args: {
     promotePairingJournalCredential({ journal: updatedJournal, installed: args.installed })
   )
   await commitPairedHostWithDeviceKey({
-    host: relayHost(updatedJournal, args.relay),
+    host: named(relayHost(updatedJournal, args.relay), args.status),
     registeredKey,
     activateDeviceKey: args.dependencies.activateDeviceKey,
     savePairedHost: args.dependencies.savePairedHost
