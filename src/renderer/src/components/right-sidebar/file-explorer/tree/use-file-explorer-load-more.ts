@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useCallback, useEffect } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
@@ -66,6 +67,7 @@ export function useFileExplorerLoadMore({
 export function useFileExplorerLoadMoreDir({
   activeWorktreeId,
   worktreePath,
+  hostId,
   dirCacheRef,
   loadingDirPathsRef,
   dirLoadTracker,
@@ -74,6 +76,7 @@ export function useFileExplorerLoadMoreDir({
 }: {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
+  hostId?: ExecutionHostId
   dirCacheRef: RefObject<Record<string, DirCache>>
   loadingDirPathsRef: RefObject<ReadonlySet<string>>
   dirLoadTracker: FileExplorerDirLoadTracker
@@ -86,6 +89,7 @@ export function useFileExplorerLoadMoreDir({
         dirPath,
         activeWorktreeId,
         worktreePath,
+        hostId,
         dirCache: dirCacheRef.current,
         loadingDirPaths: loadingDirPathsRef.current,
         dirLoadTracker,
@@ -95,6 +99,7 @@ export function useFileExplorerLoadMoreDir({
     [
       activeWorktreeId,
       worktreePath,
+      hostId,
       dirCacheRef,
       loadingDirPathsRef,
       dirLoadTracker,

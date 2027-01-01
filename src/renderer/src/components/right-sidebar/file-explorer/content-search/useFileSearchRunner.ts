@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { RuntimeRpcDeadlineError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connection-owner-resolution'
 import {
   createFileSearchResultOwner,
   type FileSearchResultOwner
@@ -14,12 +15,8 @@ import {
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
 import { useAppStore } from '@/store/index'
 import type { FileSearchError } from '@/store/slices/editor/types/file-search-worktree-state'
-import {
-  getExecutionHostIdForWorktree,
-  runtimeEnvironmentIdOrLocalUnlessTwin
-} from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
-import type { FileSearchTarget } from './useFileSearchScope'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { resolveFileSearchTargetFromState, type FileSearchTarget } from './useFileSearchScope'
 import type { SearchResult } from '#shared/file-search/code-search-types'
 import {
   isFileSearchRequestSnapshotCurrent,
@@ -85,7 +82,8 @@ export function useFileSearchRunner({
   /** Advances once per settled scan, so equal outcomes of two scans are still told apart. */
   settledGeneration: number
 } {
-  const { activeWorktreeId, runtimeEnvironmentId, executionHostId, ownerIsTwin } = target
+  const { activeWorktreeId, scopedHostId, runtimeEnvironmentId, executionHostId, ownerIsTwin } =
+    target
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Reject out-of-order completions so old searches cannot overwrite newer queries.
   const latestSearchIdRef = useRef(0)
@@ -142,16 +140,18 @@ export function useFileSearchRunner({
       searchTimerRef.current = setTimeout(async () => {
         searchTimerRef.current = null
         const stateAtDispatch = useAppStore.getState()
+        const targetAtDispatch = admittedWorktreeId
+          ? resolveFileSearchTargetFromState(stateAtDispatch, admittedWorktreeId, scopedHostId)
+          : null
         if (
           latestSearchIdRef.current !== searchId ||
           (admittedWorktreeId &&
+            targetAtDispatch &&
             (stateAtDispatch.fileSearchStateByWorktree[admittedWorktreeId]?.searchRevision !==
               admittedRevision ||
-              runtimeEnvironmentIdOrLocalUnlessTwin(stateAtDispatch, admittedWorktreeId) !==
-                runtimeEnvironmentId ||
-              getExecutionHostIdForWorktree(stateAtDispatch, admittedWorktreeId) !==
-                executionHostId ||
-              isTwinWorkspace(stateAtDispatch, admittedWorktreeId) !== ownerIsTwin))
+              targetAtDispatch.runtimeEnvironmentId !== runtimeEnvironmentId ||
+              targetAtDispatch.executionHostId !== executionHostId ||
+              targetAtDispatch.ownerIsTwin !== ownerIsTwin))
         ) {
           settle()
           return
@@ -224,12 +224,19 @@ export function useFileSearchRunner({
         const canPublish = (): boolean =>
           latestSearchIdRef.current === searchId &&
           isFileSearchRequestSnapshotCurrent(snapshot, activeWorktreeId) &&
-          getExecutionHostIdForWorktree(useAppStore.getState(), activeWorktreeId) ===
+          getExecutionHostIdForWorktree(useAppStore.getState(), activeWorktreeId, scopedHostId) ===
             executionHostId
         await runWithFinally(
           async () => {
             try {
-              const connectionId = getConnectionId(activeWorktreeId) ?? undefined
+              const connectionId =
+                (scopedHostId
+                  ? getConnectionIdForWorktreeCopy(
+                      useAppStore.getState(),
+                      activeWorktreeId,
+                      scopedHostId
+                    )
+                  : getConnectionId(activeWorktreeId)) ?? undefined
               const dispatchRejectedField = getRuntimeFileSearchRejectedField({
                 query,
                 includePattern: activeSearchState?.includePattern || undefined,
@@ -306,6 +313,7 @@ export function useFileSearchRunner({
     },
     [
       activeWorktreeId,
+      scopedHostId,
       updateActiveSearchState,
       worktreePath,
       executionHostId,
@@ -316,7 +324,14 @@ export function useFileSearchRunner({
 
   useEffect(
     () => cancelPendingSearch,
-    [cancelPendingSearch, worktreePath, executionHostId, runtimeEnvironmentId, ownerIsTwin]
+    [
+      cancelPendingSearch,
+      worktreePath,
+      scopedHostId,
+      executionHostId,
+      runtimeEnvironmentId,
+      ownerIsTwin
+    ]
   )
 
   return { executeSearch, cancelPendingSearch, pendingQuery, pendingQueryRef, settledGeneration }

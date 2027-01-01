@@ -19,6 +19,7 @@ import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import { appStoreActions } from '@/store/actions'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 
 type UseFileExplorerNodeCommandsParams = {
   activeWorktreeId: string | null
@@ -85,6 +86,10 @@ export function useFileExplorerNodeCommands({
   onOpenSearch,
   pathOwner
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedWorktreeId = explorerScope?.worktreeId
+  const scopedHostId = explorerScope?.hostId
+  const scopedPlacementId = explorerScope?.placementWorkspaceId
   const collapseDirSubtree = appStoreActions.collapseDirSubtree
   const openModal = appStoreActions.openModal
   const showRightSidebarSearch = appStoreActions.showRightSidebarSearch
@@ -140,7 +145,12 @@ export function useFileExplorerNodeCommands({
     [selectedPaths, selectedNodes, deleteRows]
   )
 
-  const handleDuplicate = useFileDuplicate({ activeWorktreeId, worktreePath, refreshDir })
+  const handleDuplicate = useFileDuplicate({
+    activeWorktreeId,
+    worktreePath,
+    refreshDir,
+    hostId: scopedHostId
+  })
   const handleRowClick = useCallback(
     (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => {
       if (!isClickOnRowMovedByOpenedLink(node, event.detail)) {
@@ -172,10 +182,11 @@ export function useFileExplorerNodeCommands({
         return
       }
       showRightSidebarSearch({
-        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath)
+        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath),
+        ...(scopedWorktreeId ? { worktreeId: scopedWorktreeId } : {})
       })
     },
-    [activeWorktreeId, showRightSidebarSearch, worktreePath]
+    [activeWorktreeId, scopedWorktreeId, showRightSidebarSearch, worktreePath]
   )
 
   const handleAddFolderAsProject = useCallback(
@@ -192,12 +203,19 @@ export function useFileExplorerNodeCommands({
   )
   const handleOpenInTerminal = useCallback(
     (node: TreeNode) => {
-      if (!activeWorktreeId || !node.isDirectory) {
+      if (
+        !activeWorktreeId ||
+        !node.isDirectory ||
+        (scopedPlacementId && scopedPlacementId !== activeWorktreeId)
+      ) {
         return
       }
-      createNewTerminalTab(activeWorktreeId, undefined, { startupCwd: node.path })
+      createNewTerminalTab(activeWorktreeId, undefined, {
+        startupCwd: node.path,
+        ...(scopedHostId ? { executionHostId: scopedHostId } : {})
+      })
     },
-    [activeWorktreeId]
+    [activeWorktreeId, scopedHostId, scopedPlacementId]
   )
 
   return {

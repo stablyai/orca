@@ -41,12 +41,12 @@ export function getDefaultRightSidebarActivityItems({
     {
       id: 'explorer',
       icon: Files,
-      title: isBot
+      title: showsHomeTab
         ? t('bots.files.tab', 'Files')
         : t('auto.components.right.sidebar.index.8bc2bbc3a0', 'Explorer'),
       shortcut: explorerShortcut,
       onBotPage: true,
-      labeledTab: isBot
+      labeledTab: showsHomeTab
     },
     {
       id: 'bot-activity',

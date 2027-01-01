@@ -28,6 +28,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
+import { resolveActivePageFilesWorktreeId } from '@/components/bots/groups/use-bot-group-linked-workspace'
 import { resolveActiveTabRenameTarget } from '@/lib/app-commands/active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from '@/lib/app-commands/plugin-settings-shortcut-handler'
 import type { KeybindingActionId, KeybindingContext } from '../../../../shared/keybindings/types'
@@ -277,14 +278,20 @@ export function createAppCommandHandlers(
       'sidebar.explorer.toggle',
       () =>
         rightSidebarRevealable
-          ? claim('sidebar.explorer.toggle', () => actions.showRightSidebarFiles())
+          ? claim('sidebar.explorer.toggle', () => {
+              const worktreeId = resolveActivePageFilesWorktreeId()
+              actions.showRightSidebarFiles(worktreeId ? { worktreeId } : undefined)
+            })
           : false
     ],
     [
       'sidebar.search.toggle',
       () =>
         rightSidebarRevealable
-          ? claim('sidebar.search.toggle', () => actions.showRightSidebarSearch())
+          ? claim('sidebar.search.toggle', () => {
+              const worktreeId = resolveActivePageFilesWorktreeId()
+              actions.showRightSidebarSearch(worktreeId ? { worktreeId } : undefined)
+            })
           : false
     ],
     [

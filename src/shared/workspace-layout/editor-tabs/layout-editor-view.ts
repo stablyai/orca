@@ -13,6 +13,7 @@ export type LayoutEditorView = {
     | 'language'
     | 'runtimeEnvironmentId'
     | 'externalSshTargetId'
+    | 'executionHostId'
     | 'readOnly'
   >
 }

@@ -1,5 +1,12 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { ownedEditorSshExecutionHostId } from './workspace-session-pane-ownership'
+
+const sshExecutionHostIdSchema = z
+  .string()
+  .trim()
+  .transform((value) => ownedEditorSshExecutionHostId(value))
+  .refine((value): value is `ssh:${string}` => value !== undefined, 'Expected ssh executionHostId')
 
 const persistedEditorFileSchema = lazyZodSchema(() =>
   z.object({
@@ -11,6 +18,7 @@ const persistedEditorFileSchema = lazyZodSchema(() =>
     runtimeEnvironmentId: z.string().nullable().optional(),
     mirroredFromRuntimeSession: z.literal(true).optional(),
     externalSshTargetId: z.string().trim().min(1).optional(),
+    executionHostId: sshExecutionHostIdSchema.optional(),
     dirtyDraftContent: z.string().optional(),
     lastKnownDiskSignature: z.string().optional(),
     fromProjectMove: z.literal(true).optional(),

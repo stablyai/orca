@@ -44,7 +44,8 @@ function getUnstampedExecutionHostId(state: WorktreeRuntimeOwnerState): Executio
 /** Null means no row/stronger evidence names an owner; an existing hostless row positively means local. getExecutionHostIdForWorktree defaults silence to local for operation routing, which is unsafe as ownership evidence. */
 export function getKnownExecutionHostIdForWorktree(
   state: WorktreeRuntimeOwnerState,
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): ExecutionHostId | null {
   if (!worktreeId) {
     return 'local'
@@ -53,7 +54,7 @@ export function getKnownExecutionHostIdForWorktree(
   if (fixedRoute) {
     return fixedRoute.executionHostId
   }
-  const activeHostId = getActiveWorkspaceExecutionHostId(state, worktreeId)
+  const activeHostId = hostId ?? getActiveWorkspaceExecutionHostId(state, worktreeId)
   if (activeHostId) {
     return activeHostId
   }
@@ -99,9 +100,10 @@ export function getKnownExecutionHostIdForWorktree(
 
 export function getExecutionHostIdForWorktree(
   state: WorktreeRuntimeOwnerState,
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): ExecutionHostId {
-  const known = getKnownExecutionHostIdForWorktree(state, worktreeId)
+  const known = getKnownExecutionHostIdForWorktree(state, worktreeId, hostId)
   if (known) {
     return known
   }
@@ -159,12 +161,13 @@ export function resolveOwnerOrLocal(
  */
 export function runtimeEnvironmentIdOrLocalUnlessTwin(
   state: WorktreeRuntimeOwnerState,
-  workspaceId: string | null | undefined
+  workspaceId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): string | null {
   if (!workspaceId) {
     return null
   }
-  const match = resolveOwnerOrLocal(state, { workspaceId })
+  const match = resolveOwnerOrLocal(state, { workspaceId, ...(hostId ? { hostId } : {}) })
   return match.kind === 'resolved' && match.owner.endpoint.kind === 'environment'
     ? match.owner.endpoint.environmentId
     : null

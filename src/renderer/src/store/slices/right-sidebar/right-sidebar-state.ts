@@ -47,10 +47,11 @@ export type RightSidebarState = {
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
   reconcileRightSidebarTab: (previous: ActiveRightSidebarTab, tab: ActiveRightSidebarTab) => void
   rememberRightSidebarTab: (workspaceKey: string, tab: ActiveRightSidebarTab | null) => void
-  showRightSidebarFiles: () => void
+  showRightSidebarFiles: (options?: { worktreeId?: string | null }) => void
   showRightSidebarSearch: (payload?: {
     query?: string | null
     includePattern?: string | null
+    worktreeId?: string | null
   }) => void
   showAiVaultSearch: () => void
   clearAiVaultSearchFocusRequest: () => void
@@ -112,9 +113,9 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
               ])
             }
       ),
-    showRightSidebarFiles: () =>
+    showRightSidebarFiles: (options) =>
       set((s) => {
-        const id = s.activeWorktreeId
+        const id = options?.worktreeId ?? s.activeWorktreeId
         const search = id ? s.fileSearchStateByWorktree[id] : undefined
         const revision = ++lastFileSearchRevision
         return {
@@ -154,26 +155,27 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
       }),
     showRightSidebarSearch: (payload) =>
       set((s) => {
+        const targetWorktreeId = payload?.worktreeId ?? s.activeWorktreeId
         const next = {
           rightSidebarOpen: true,
           rightSidebarTab: 'explorer' as const,
           rightSidebarExplorerView: 'files' as const,
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
           rightSidebarRouteWorktreeId: null,
-          ...(s.activeWorktreeId
+          ...(targetWorktreeId
             ? {
                 rightSidebarExplorerViewByWorktree: {
                   ...s.rightSidebarExplorerViewByWorktree,
-                  [s.activeWorktreeId]: 'files' as const
+                  [targetWorktreeId]: 'files' as const
                 }
               }
             : {})
         }
-        if (!s.activeWorktreeId) {
+        if (!targetWorktreeId) {
           return next
         }
 
-        const current = s.fileSearchStateByWorktree[s.activeWorktreeId] || defaultFileSearchState()
+        const current = s.fileSearchStateByWorktree[targetWorktreeId] || defaultFileSearchState()
         const seedText = payload?.query?.trim() ? payload.query : null
         // Why: seeds are selected text, which regex mode would read as a pattern (`items[0]`, `getTotal(`).
         const query = seedText && current.useRegex ? escapeRegex(seedText) : seedText
@@ -211,7 +213,7 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
           ...next,
           fileSearchStateByWorktree: {
             ...s.fileSearchStateByWorktree,
-            [s.activeWorktreeId]: nextSearchState
+            [targetWorktreeId]: nextSearchState
           }
         }
       }),

@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import type { DirEntry } from '#shared/file-listing/directory-entry'
@@ -185,9 +186,10 @@ export async function readFileExplorerDirectory(
     after?: DirEntryCursor
     minEntries?: number
     followProjectFolderLink?: boolean
+    hostId?: ExecutionHostId
   } = {}
 ): Promise<FileExplorerDirectoryListing> {
-  const operationOwner = getFileExplorerOperationOwner(activeWorktreeId)
+  const operationOwner = getFileExplorerOperationOwner(activeWorktreeId, options.hostId)
   const route = getFileExplorerOperationRoute(operationOwner)
   if (!route) {
     throw new Error(getFileExplorerOwnerUnresolvedMessage())

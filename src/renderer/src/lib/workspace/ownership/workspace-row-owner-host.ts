@@ -19,13 +19,22 @@ const MIN_INDEXED_ROWS = 8
  */
 export function workspaceOwnerHostId(
   state: Pick<AppState, (typeof workspaceRowOwnerKeys)[number]>,
-  workspaceId: string
+  workspaceId: string,
+  hostId?: ExecutionHostId
 ): ExecutionHostId | null {
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
     const folders = selectFolderWorkspaces(state)
-    const workspace =
-      folders.length < MIN_INDEXED_ROWS
+    const workspace = hostId
+      ? (folders.length < MIN_INDEXED_ROWS
+          ? folders
+          : selectFolderWorkspaceCopies(state, scope.folderWorkspaceId)
+        ).find(
+          (entry) =>
+            entry.id === scope.folderWorkspaceId &&
+            getFolderWorkspaceHostId(entry, state.projectGroups) === hostId
+        )
+      : folders.length < MIN_INDEXED_ROWS
         ? folders.find(({ id }) => id === scope.folderWorkspaceId)
         : selectFolderWorkspaceCopies(state, scope.folderWorkspaceId)[0]
     return workspace ? getFolderWorkspaceHostId(workspace, state.projectGroups) : null
@@ -33,9 +42,12 @@ export function workspaceOwnerHostId(
   const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
   const repoId = getRepoIdFromWorktreeId(worktreeId)
   const repos = state.repos
-  // Keep the first catalog row when multiple hosts share a repo id.
-  const repo =
-    repos.length < MIN_INDEXED_ROWS
+  // Keep the first catalog row when multiple hosts share a repo id and no host is named.
+  const repo = hostId
+    ? (repos.length < MIN_INDEXED_ROWS ? repos : getIndexedReposById(repos, repoId)).find(
+        (entry) => entry.id === repoId && getRepoExecutionHostId(entry) === hostId
+      )
+    : repos.length < MIN_INDEXED_ROWS
       ? repos.find(({ id }) => id === repoId)
       : getIndexedReposById(repos, repoId)[0]
   return repo ? getRepoExecutionHostId(repo) : null

@@ -1,3 +1,4 @@
+import { editorFileKey } from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { foldRepeatedEditorFile, holdsUnsavedText } from './repeated-editor-files'
 import type { PersistedOpenFile, WorkspaceSessionState } from './workspace-session-state-types'
 
@@ -13,17 +14,22 @@ export function keepUnsavedDrafts(next: WorkspaceSessionState, base: WorkspaceSe
     if (unsaved.length === 0) {
       continue
     }
-    const drafts = new Map(unsaved.map((f) => [f.filePath, f]))
-    // A host entry with its own draft wins; a clean one yields to the base's draft for that path.
-    const held = new Set(files.map((file) => file.filePath))
+    const drafts = new Map<string, PersistedOpenFile>()
+    for (const file of unsaved) {
+      const fileKey = editorFileKey(file)
+      const prior = drafts.get(fileKey)
+      drafts.set(fileKey, prior ? foldRepeatedEditorFile(prior, file) : file)
+    }
+    // A host entry with its own draft wins; a clean one yields to the base's draft for that owner and path.
+    const held = new Set(files.map(editorFileKey))
     const merged = [
       ...files.map((file) => {
-        const draft = drafts.get(file.filePath)
+        const draft = drafts.get(editorFileKey(file))
         return draft && file.dirtyDraftContent === undefined
           ? foldRepeatedEditorFile(file, draft)
           : file
       }),
-      ...[...drafts.values()].filter((file) => !held.has(file.filePath))
+      ...[...drafts.entries()].filter(([fileKey]) => !held.has(fileKey)).map(([, file]) => file)
     ]
     restored.push([key, merged])
   }

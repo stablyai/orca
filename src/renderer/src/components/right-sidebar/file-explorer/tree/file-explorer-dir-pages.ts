@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { sortDirEntries } from '#shared/file-listing/file-name-sort'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
@@ -87,6 +88,7 @@ type LoadMoreFileExplorerDirParams = {
   dirPath: string
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
+  hostId?: ExecutionHostId
   dirCache: Readonly<Record<string, DirCache>>
   loadingDirPaths: ReadonlySet<string>
   dirLoadTracker: FileExplorerDirLoadTracker
@@ -99,6 +101,7 @@ export async function loadMoreFileExplorerDir({
   dirPath,
   activeWorktreeId,
   worktreePath,
+  hostId,
   dirCache,
   loadingDirPaths,
   dirLoadTracker,
@@ -114,7 +117,8 @@ export async function loadMoreFileExplorerDir({
   try {
     const page = await readFileExplorerDirectory(activeWorktreeId, worktreePath, dirPath, {
       paged: true,
-      after: more.after
+      after: more.after,
+      ...(hostId ? { hostId } : {})
     })
     if (!dirLoadTracker.isCurrent(loadToken)) {
       return

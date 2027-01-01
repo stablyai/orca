@@ -16,14 +16,17 @@ export type StrandedEditorDrafts = Record<string, PersistedOpenFile[]>
 /** An editor tab names its file by the bare path or by an id whose last part is the path. */
 const isEditorEntityOfFile = (
   entityId: string,
-  { filePath, worktreeId, runtimeEnvironmentId }: PersistedOpenFile
+  { filePath, worktreeId, runtimeEnvironmentId, executionHostId }: PersistedOpenFile
 ): boolean =>
   // This computer's floating tab can show the same path as a server's floating text.
   isFloatingWorkspaceId(worktreeId) && runtimeEnvironmentId
     ? entityId === ownedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
-    : entityId === filePath ||
-      entityId.endsWith(`:${filePath}`) ||
-      entityId.endsWith(`:${encodeURIComponent(filePath)}`)
+    : executionHostId
+      ? entityId === filePath ||
+        entityId === ownedEditorFileId(filePath, worktreeId, runtimeEnvironmentId, executionHostId)
+      : entityId === filePath ||
+        entityId.endsWith(`:${filePath}`) ||
+        entityId.endsWith(`:${encodeURIComponent(filePath)}`)
 
 /**
  * A moved file no tab on its host shows would stay open but hidden, so its unsaved text is stranded
@@ -87,9 +90,18 @@ export function withSavedStrandedDrafts(
     const files = session.openFilesByWorktree?.[key] ?? []
     const { restoredFiles, drafts } = restorableEditorFiles(files, session.unifiedTabs?.[key])
     // A waiting text with no other record of its file is saved as that file's own text.
-    const isWaiting = ({ filePath, dirtyDraftContent }: PersistedOpenFile): boolean =>
+    const isWaiting = ({
+      filePath,
+      runtimeEnvironmentId,
+      executionHostId,
+      dirtyDraftContent
+    }: PersistedOpenFile): boolean =>
       stranded[key]?.some(
-        (held) => held.filePath === filePath && held.dirtyDraftContent === dirtyDraftContent
+        (held) =>
+          held.filePath === filePath &&
+          (held.runtimeEnvironmentId?.trim() || null) === (runtimeEnvironmentId?.trim() || null) &&
+          (held.executionHostId ?? undefined) === (executionHostId ?? undefined) &&
+          held.dirtyDraftContent === dirtyDraftContent
       ) ?? false
     for (const { strandedDrafts: _listed, ...file } of restoredFiles) {
       if (file.dirtyDraftContent !== undefined && isWaiting(file)) {
@@ -129,6 +141,7 @@ export function holdsText(texts: ReadonlySet<PersistedOpenFile>, file: Persisted
     [...texts].some(
       (text) =>
         (text.runtimeEnvironmentId ?? undefined) === (file.runtimeEnvironmentId ?? undefined) &&
+        (text.executionHostId ?? undefined) === (file.executionHostId ?? undefined) &&
         isSameUnsavedText(text, file)
     )
   )

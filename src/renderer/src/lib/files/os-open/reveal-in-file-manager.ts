@@ -42,13 +42,17 @@ export function getRevealInFileManagerLabel(t: Translate = translate): string {
 export function getWorkspaceFileRevealOwner(
   state: WorktreeRuntimeOwnerState,
   worktreeId: string | null | undefined,
-  route: { connectionId?: string | null; runtimeEnvironmentId?: string | null }
+  route: {
+    connectionId?: string | null
+    runtimeEnvironmentId?: string | null
+    hostId?: ExecutionHostId
+  }
 ): ExecutionHostId | 'unresolved' {
   const routeOwner = getLocalPathOpenOwnerForRoute(route)
   if (worktreeId && getWindowsPathAccess(routeOwner)) {
     return getLocalPathOpenOwnerForRoute(
       resolveRuntimeOpenInOwner(state, worktreeId, {
-        executionHostId: null,
+        executionHostId: route.hostId ?? null,
         runtimeEnvironmentId: route.runtimeEnvironmentId ?? null
       })
     )
@@ -56,7 +60,7 @@ export function getWorkspaceFileRevealOwner(
   if (routeOwner !== LOCAL_EXECUTION_HOST_ID || !worktreeId) {
     return routeOwner
   }
-  return getResolvedExecutionHostIdForWorktree(state, worktreeId) ?? 'unresolved'
+  return getResolvedExecutionHostIdForWorktree(state, worktreeId, route.hostId) ?? 'unresolved'
 }
 
 /** Owner of an open editor file, as the editor header resolves it for Reveal and Copy Path. */

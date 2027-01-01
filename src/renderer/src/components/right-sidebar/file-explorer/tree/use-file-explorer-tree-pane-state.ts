@@ -27,6 +27,7 @@ import type { useFileExplorerTree } from './useFileExplorerTree'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import { appStoreActions } from '@/store/actions'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 
 type UseFileExplorerTreePaneStateParams = {
   scrollRef: RefObject<HTMLDivElement | null>
@@ -119,8 +120,10 @@ export function useFileExplorerTreePaneState({
     selectedPaths
   } = selection
 
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedHostId = explorerScope?.hostId
   const ownerRuntimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
+    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId, scopedHostId)
   )
   const toggleDir = appStoreActions.toggleDir
   const openFile = appStoreActions.openFile

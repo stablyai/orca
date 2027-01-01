@@ -1,5 +1,6 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useMemo } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
 import {
   selectConnectingWslDistro,
@@ -33,15 +34,19 @@ export function selectStartableStoppedWslDistro(
 /** The workspace's WSL host when Start can boot it. */
 export function selectStoppedWslHostEnvironmentId(
   state: AppState,
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): string | null {
-  const environmentId = selectWorkspaceRuntimeEnvironmentId(state, worktreeId)
+  const environmentId = selectWorkspaceRuntimeEnvironmentId(state, worktreeId, hostId)
   return selectStartableStoppedWslDistro(state, environmentId) !== null ? environmentId : null
 }
 
-export function useStoppedWslHost(worktreeId: string | null | undefined): StoppedWslHost | null {
+export function useStoppedWslHost(
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
+): StoppedWslHost | null {
   const environmentId = useAppStateValue((state) =>
-    selectStoppedWslHostEnvironmentId(state, worktreeId)
+    selectStoppedWslHostEnvironmentId(state, worktreeId, hostId)
   )
   const distro = useAppStateValue((state) => selectStoppedWslDistro(state, environmentId))
   return useMemo(
@@ -55,11 +60,12 @@ export function useStoppedWslHost(worktreeId: string | null | undefined): Stoppe
  * until the host answers, so a connecting host keeps the notice up instead of that error.
  */
 export function useWslHostReadOutage(
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): WslHostReadOutage | null {
-  const stopped = useStoppedWslHost(worktreeId)
+  const stopped = useStoppedWslHost(worktreeId, hostId)
   const environmentId = useAppStateValue((state) =>
-    selectWorkspaceRuntimeEnvironmentId(state, worktreeId)
+    selectWorkspaceRuntimeEnvironmentId(state, worktreeId, hostId)
   )
   const connectingDistro = useAppStateValue((state) =>
     selectConnectingWslDistro(state, environmentId)

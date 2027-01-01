@@ -2,6 +2,13 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { EditorTabView } from '../../editor/views/editor-tab-view-types'
 import { isPlainRecord } from '../../validation/plain-record'
+import { ownedEditorSshExecutionHostId } from '../../workspace-session/workspace-session-pane-ownership'
+
+const sshExecutionHostIdSchema = z
+  .string()
+  .trim()
+  .transform((value) => ownedEditorSshExecutionHostId(value))
+  .refine((value): value is `ssh:${string}` => value !== undefined, 'Expected ssh executionHostId')
 
 function baseEditorFileFields() {
   return {
@@ -10,6 +17,7 @@ function baseEditorFileFields() {
     language: z.string(),
     runtimeEnvironmentId: z.string().nullable().optional(),
     externalSshTargetId: z.string().min(1).optional(),
+    executionHostId: sshExecutionHostIdSchema.optional(),
     readOnly: z.literal(true).optional()
   }
 }

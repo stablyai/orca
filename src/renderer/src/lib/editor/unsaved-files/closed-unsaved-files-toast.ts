@@ -132,7 +132,8 @@ export async function reopenClosedUnsavedFiles(
       const fileId = await store.openFile(fileInfo, {
         preview: false,
         focusEditor: !asDirtyDrafts,
-        newlyCreated: true
+        newlyCreated: true,
+        ...(ownerHostId ? { executionHostId: ownerHostId } : {})
       })
       if (!fileId) {
         throw new Error('The file did not open')
@@ -193,7 +194,11 @@ export function withdrawClosedUnsavedFiles(
   const isBack = ({ draft }: ClosedUnsavedFile): boolean =>
     draft !== undefined &&
     (draft.runtimeEnvironmentId ?? undefined) === environmentId &&
-    returned.some((file) => isSameUnsavedText(file, draft))
+    returned.some(
+      (file) =>
+        (file.executionHostId ?? undefined) === (draft.executionHostId ?? undefined) &&
+        isSameUnsavedText(file, draft)
+    )
   for (const [toastId, holder] of shownNotices) {
     const files = holder.files?.filter((file) => !isBack(file)) ?? []
     if (files.length === 0) {
@@ -216,6 +221,7 @@ function isOfferedAlready({ draft }: ClosedUnsavedFile): boolean {
           file.draft !== undefined &&
           (file.draft.runtimeEnvironmentId ?? undefined) ===
             (draft.runtimeEnvironmentId ?? undefined) &&
+          (file.draft.executionHostId ?? undefined) === (draft.executionHostId ?? undefined) &&
           isSameUnsavedText(file.draft, draft)
       )
     )

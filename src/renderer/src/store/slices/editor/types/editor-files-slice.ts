@@ -155,6 +155,7 @@ export type EditorFilesSlice = {
       targetGroupId?: string
       sourceFileId?: string
       placementWorkspaceId?: string
+      executionHostId?: ExecutionHostId
       /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */
       linkIntent?: EditorOpenLinkIntent | null
       focusEditor?: boolean

@@ -2,7 +2,7 @@ import { ownedEditorFileId } from '../../workspace-session/workspace-session-pan
 import { editorTabFile, sameEditorFile } from './workspace-layout-editor-tab-file'
 import type { LayoutEditorFile, WorkspaceLayout } from '../workspace-layout-model'
 
-type OpenedFile = Pick<LayoutEditorFile, 'filePath' | 'runtimeEnvironmentId'>
+type OpenedFile = Pick<LayoutEditorFile, 'filePath' | 'runtimeEnvironmentId' | 'executionHostId'>
 
 /** Reuse a displayed file ID, otherwise use its owned ID. Bare paths belong to one owner across hosts, beyond main’s partition-local view. */
 export function editorOpenFileId(
@@ -15,6 +15,11 @@ export function editorOpenFileId(
   })
   return (
     shown?.entityId ??
-    ownedEditorFileId(file.filePath, workspace.worktreeId, file.runtimeEnvironmentId)
+    ownedEditorFileId(
+      file.filePath,
+      workspace.worktreeId,
+      file.runtimeEnvironmentId,
+      file.executionHostId
+    )
   )
 }

@@ -74,9 +74,10 @@ function ownerTargetFor(
 
 /** Resolve the worktree owner, never mutable host focus; missing/disagreeing rows return null. */
 export function getWorktreeGitOwnerTarget(
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): RuntimeClientTarget | null {
-  return ownerTargetFor(useAppStore.getState(), worktreeId)
+  return ownerTargetFor(useAppStore.getState(), worktreeId, hostId)
 }
 
 /** {@link getWorktreeGitOwnerTarget} as a hook with a stable identity per owner. */

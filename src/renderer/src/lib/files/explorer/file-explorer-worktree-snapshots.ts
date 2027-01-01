@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { getFileExplorerOperationOwner } from './file-explorer-operation-owner'
 import type { DirCache, FileExplorerTreeRefreshOptions } from './file-explorer-types'
@@ -48,12 +49,13 @@ export function createFileExplorerWorktreeSnapshots<T>(
 // The operation owner keeps folder twins on different hosts apart, as FileExplorer's own key does.
 export function fileExplorerWorktreeSnapshotKey(
   worktreeId: string | null | undefined,
-  worktreePath: string
+  worktreePath: string,
+  hostId?: ExecutionHostId
 ): string {
   return JSON.stringify([
     worktreeId ?? null,
     worktreePath,
-    getFileExplorerOperationOwner(worktreeId)
+    getFileExplorerOperationOwner(worktreeId, hostId)
   ])
 }
 
@@ -68,12 +70,13 @@ export function fileExplorerTreeOwner(
   worktreeId: string | null | undefined,
   worktreePath: string | null,
   // Followed folder links survive rereads, so a tree listed under the other setting is not reused.
-  followSymlinks = useAppStore.getState().settings?.followSymlinkedDirectories ?? false
+  followSymlinks = useAppStore.getState().settings?.followSymlinkedDirectories ?? false,
+  hostId?: ExecutionHostId
 ): FileExplorerTreeOwner | null {
   if (!worktreePath) {
     return null
   }
-  const workspaceKey = fileExplorerWorktreeSnapshotKey(worktreeId, worktreePath)
+  const workspaceKey = fileExplorerWorktreeSnapshotKey(worktreeId, worktreePath, hostId)
   return {
     key: JSON.stringify([workspaceKey, followSymlinks]),
     rootPath: worktreePath,

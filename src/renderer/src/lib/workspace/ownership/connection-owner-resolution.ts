@@ -1,8 +1,17 @@
 import type { AppState } from '@/store/types'
-import { findIndexedRepoOwnerForHost, resolveIndexedRepoOwner } from './repo-owner-index'
-import { resolveIndexedWorktreeOwner } from './worktree-runtime-owner-index'
+import {
+  findIndexedRepoOwnerForHost,
+  getIndexedRepoExecutionHostLookup,
+  resolveIndexedRepoOwner,
+  resolveQualifiedIndexedRepoOwnerForHost
+} from './repo-owner-index'
+import {
+  findIndexedWorktreeOwnerForHost,
+  resolveIndexedWorktreeOwner
+} from './worktree-runtime-owner-index'
 import { resolveWorktreeExecutionHost } from '#shared/execution-host/worktree-execution-host-resolution'
 import {
+  canonicalExecutionHostId,
   getRepoExecutionHostId,
   getRepoSshConnectionId
 } from '#shared/execution-host/execution-host'
@@ -169,12 +178,35 @@ export function getConnectionIdForWorktreeCopy(
 ): string | null | undefined {
   const workspace = parseWorkspaceKey(worktreeId)
   if (workspace?.type !== 'folder') {
-    return resolveQualifiedWorktreeExecutionOwner(
-      selectWorktreesByRepo(state),
+    const worktreesByRepo = selectWorktreesByRepo(state)
+    const owner = resolveQualifiedWorktreeExecutionOwner(
+      worktreesByRepo,
       state.repos,
       worktreeId,
       hostId
-    )?.connectionId
+    )
+    if (owner) {
+      return owner.connectionId
+    }
+    if (findIndexedWorktreeOwnerForHost(worktreesByRepo, worktreeId, hostId)) {
+      return undefined
+    }
+    // Detected-only worktrees lack a registered row; fall back strictly to the host-qualified repo.
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    if (!repoId) {
+      return undefined
+    }
+    const canonicalHostId = canonicalExecutionHostId(hostId) ?? hostId
+    const qualifiedRepo = resolveQualifiedIndexedRepoOwnerForHost(
+      state.repos,
+      repoId,
+      canonicalHostId
+    )
+    if (qualifiedRepo.kind !== 'resolved') {
+      return undefined
+    }
+    const repo = getIndexedRepoExecutionHostLookup(state.repos).byHost(repoId, canonicalHostId)
+    return repo ? getRepoSshConnectionId(repo) : undefined
   }
   const folder = resolveQualifiedIndexedFolderWorkspace(state, workspace.folderWorkspaceId, hostId)
   return folder.kind === 'selected' ? folder.value.connectionId : undefined

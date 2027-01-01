@@ -15,6 +15,7 @@ export function refreshExistingOpenFile(args: {
   const { existing, file, options, runtimeEnvironmentId, operationProvenance } = args
   const updatedPreview = args.isPreview ? existing.isPreview : false
   const nextExternalSshTargetId = file.externalSshTargetId ?? existing.externalSshTargetId
+  const nextExecutionHostId = file.executionHostId ?? existing.executionHostId
   const refreshExternalSshProvenance = file.externalSshTargetId !== undefined
   const nextOperationProvenance = refreshExternalSshProvenance
     ? operationProvenance
@@ -48,6 +49,7 @@ export function refreshExistingOpenFile(args: {
     existing.worktreeId !== file.worktreeId ||
     existing.runtimeEnvironmentId !== runtimeEnvironmentId ||
     existing.externalSshTargetId !== nextExternalSshTargetId ||
+    existing.executionHostId !== nextExecutionHostId ||
     existing.terminalArtifactGrantId !== nextGrantId ||
     refreshExternalSshProvenance ||
     existing.operationProvenance !== nextOperationProvenance ||
@@ -64,6 +66,7 @@ export function refreshExistingOpenFile(args: {
     language: file.language,
     runtimeEnvironmentId,
     externalSshTargetId: nextExternalSshTargetId,
+    executionHostId: nextExecutionHostId,
     terminalArtifactGrantId: nextGrantId,
     operationProvenance: nextOperationProvenance,
     mode: file.mode,

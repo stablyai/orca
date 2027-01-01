@@ -117,7 +117,8 @@ export function createDesktopEditorEntityIdResolver(
           const owned = ownedEditorFileId(
             candidate.filePath,
             layout.worktreeId,
-            candidate.runtimeEnvironmentId
+            candidate.runtimeEnvironmentId,
+            candidate.executionHostId
           )
           if (!byOwnedId.has(owned)) {
             byOwnedId.set(owned, candidate.filePath)
@@ -141,7 +142,7 @@ export function serverEditorViewFile(file: LayoutEditorView['file']): LayoutEdit
 
 function desktopEditorFile(file: PublishedEditorFile, environmentId: string): PublishedEditorFile {
   // The server's SSH target names a host of the server's, never one of this desktop's.
-  const { externalSshTargetId: _serverTarget, ...rest } = file
+  const { externalSshTargetId: _serverTarget, executionHostId: _serverHost, ...rest } = file
   return { ...rest, runtimeEnvironmentId: environmentId }
 }
 
@@ -149,7 +150,7 @@ function desktopEditorViewFile(
   file: LayoutEditorView['file'],
   environmentId: string
 ): LayoutEditorView['file'] {
-  const { externalSshTargetId: _serverTarget, ...rest } = file
+  const { externalSshTargetId: _serverTarget, executionHostId: _serverHost, ...rest } = file
   return { ...rest, runtimeEnvironmentId: environmentId }
 }
 
@@ -158,14 +159,22 @@ function desktopEditorViewFile(
 export function serverEditorFileId(
   fileId: string,
   worktreeId: string,
-  files: readonly Pick<PublishedEditorFile, 'filePath' | 'runtimeEnvironmentId'>[]
+  files: readonly Pick<
+    PublishedEditorFile,
+    'filePath' | 'runtimeEnvironmentId' | 'executionHostId'
+  >[]
 ): string {
   if (!fileId.startsWith('editor:')) {
     return fileId
   }
   const file = files.find(
     (candidate) =>
-      ownedEditorFileId(candidate.filePath, worktreeId, candidate.runtimeEnvironmentId) === fileId
+      ownedEditorFileId(
+        candidate.filePath,
+        worktreeId,
+        candidate.runtimeEnvironmentId,
+        candidate.executionHostId
+      ) === fileId
   )
   return file ? ownedEditorFileId(file.filePath, worktreeId, undefined) : fileId
 }

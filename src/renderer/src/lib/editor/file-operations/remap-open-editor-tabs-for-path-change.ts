@@ -21,7 +21,9 @@ import {
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
 } from '#shared/file-access/cross-platform-path'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { markdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { executionHostKey } from '@/store/slices/editor/file-ids/windows-editor-path-aliases'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
@@ -239,29 +241,47 @@ export function remapOpenEditorTabsForPathChange({
     })
 
   // First owner gets the plain-path ID; others use owner-qualified IDs, honoring existing destinations. Same-owner collisions are rejected by rekey.
-  const ownerKeyOf = (file: { worktreeId: string; runtimeEnvironmentId?: string | null }): string =>
-    `${file.worktreeId}::${file.runtimeEnvironmentId?.trim() || ''}`
+  const ownerKeyOf = (file: {
+    id?: string
+    mode?: OpenFile['mode']
+    worktreeId: string
+    runtimeEnvironmentId?: string | null
+    externalSshTargetId?: string
+    operationProvenance?: OpenFile['operationProvenance']
+  }): string =>
+    `${file.worktreeId}::${file.runtimeEnvironmentId?.trim() || ''}::${executionHostKey(file) ?? ''}`
   const plainPathOwner = new Map<string, string>()
   const reservedSourceId = (file: {
+    id?: string
+    mode?: OpenFile['mode']
     filePath: string
     worktreeId: string
     runtimeEnvironmentId?: string | null
+    externalSshTargetId?: string
+    operationProvenance?: OpenFile['operationProvenance']
   }): string => {
     const updatedPath = updatedPathOf(file)
+    const hostKey = executionHostKey(file)
     const ownerKey = ownerKeyOf(file)
     const claimed = plainPathOwner.get(updatedPath)
     if (claimed === ownerKey) {
       return updatedPath
     }
     if (claimed !== undefined) {
-      return buildOwnedEditorFileId(updatedPath, file.worktreeId, file.runtimeEnvironmentId)
+      return buildOwnedEditorFileId(
+        updatedPath,
+        file.worktreeId,
+        file.runtimeEnvironmentId,
+        hostKey
+      )
     }
     const id = resolveEditorFileIdForOwner(
       state,
       updatedPath,
       file.worktreeId,
       file.runtimeEnvironmentId,
-      ['edit']
+      ['edit'],
+      hostKey
     )
     if (id === updatedPath) {
       plainPathOwner.set(updatedPath, ownerKey)
@@ -301,6 +321,7 @@ export function remapOpenEditorTabsForPathChange({
       oldFileId: file.id,
       newFileId: markdownPreviewFileId({
         ...file,
+        executionHostId: parseExecutionHostId(executionHostKey(file))?.id,
         filePath: updatedPathOf(file),
         relativePath: relativeOf(file)
       }),

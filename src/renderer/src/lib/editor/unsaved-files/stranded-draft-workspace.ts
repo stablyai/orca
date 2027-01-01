@@ -6,6 +6,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { ownedEditorSshExecutionHostId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { buildValidWorktreeIdsForSessionHydration } from '#shared/worktree/catalog/degraded-repo-worktree-validity'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -64,29 +65,49 @@ export function noteDraftsFromBeforeWindowChange(
   }
 }
 
+function draftExecutionHostId(
+  worktreeId: string,
+  draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId' | 'executionHostId'>
+): {
+  environmentId: string | undefined
+  sshHostId: `ssh:${string}` | undefined
+  draftHostId: ExecutionHostId | undefined
+} {
+  if (isFloatingWorkspaceId(worktreeId)) {
+    return { environmentId: undefined, sshHostId: undefined, draftHostId: undefined }
+  }
+  const environmentId = draft.runtimeEnvironmentId?.trim() || undefined
+  const sshHostId = environmentId ? undefined : ownedEditorSshExecutionHostId(draft.executionHostId)
+  return {
+    environmentId,
+    sshHostId,
+    draftHostId: environmentId ? toRuntimeExecutionHostId(environmentId) : sshHostId
+  }
+}
+
 export function strandedDraftWorkspace(
   state: AppState,
   worktreeId: string,
-  draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId'>,
+  draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId' | 'executionHostId'>,
   validWorktrees = () => buildValidWorktreeIdsForSessionHydration(state, [worktreeId])
 ): StrandedDraftWorkspace {
   if (fromBeforeWindowChange.has(draft) || awaitsListing(worktreeId, draft)) {
     return 'wait'
   }
   const isFloating = isFloatingWorkspaceId(worktreeId)
-  const environmentId = isFloating ? undefined : draft.runtimeEnvironmentId?.trim()
-  const draftHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
+  const { environmentId, sshHostId, draftHostId } = draftExecutionHostId(worktreeId, draft)
   if (!state.getKnownWorktreeById(worktreeId, draftHostId)) {
     if (isOfferedInNotice(draft) || isArchivedWorkspace(state, worktreeId)) {
       return 'wait'
     }
-    // A catalog still loading, or a paired server's while it is away, proves no workspace gone.
+    // A catalog still loading, or a paired server's or SSH host's while away, proves no workspace gone.
     const mayExist =
       environmentId && draftHostId
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
         : isFloating ||
+          (sshHostId !== undefined && !isReachable(state, sshHostId)) ||
           !startupListsConfirm(state, worktreeId) ||
           (!isKeptWorktree(state, worktreeId) && validWorktrees().has(worktreeId))
     if (mayExist) {
@@ -99,8 +120,12 @@ export function strandedDraftWorkspace(
   }
   const executionHostId = draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
   const host = parseExecutionHostId(executionHostId)
-  // Creating its file on a server that is not connected could start that server.
-  if (!host || (host.kind === 'runtime' && !isRuntimeConnected(state, host.environmentId))) {
+  // Creating its file on an offline paired server or SSH host could start that host or fail.
+  if (
+    !host ||
+    (host.kind === 'runtime' && !isRuntimeConnected(state, host.environmentId)) ||
+    (host.kind === 'ssh' && !isReachable(state, host.id))
+  ) {
     return 'wait'
   }
   // Two hosts list this workspace and the other one's is selected: the tab would go there.
@@ -124,10 +149,9 @@ export function strandedDraftWorkspace(
 export function serverDraftWaitsFor(
   state: AppState,
   worktreeId: string,
-  draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId'>
+  draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId' | 'executionHostId'>
 ): string | null {
-  const environmentId = draft.runtimeEnvironmentId?.trim()
-  const draftHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
+  const { draftHostId } = draftExecutionHostId(worktreeId, draft)
   if (
     isFloatingWorkspaceId(worktreeId) ||
     fromBeforeWindowChange.has(draft) ||
@@ -165,10 +189,10 @@ export function isServerOff(state: AppState, environmentId: string): boolean {
 /** Where a notice's Reopen tries a gone workspace's text, in turn; never a server it would have to start. */
 export function reopenPlaces(
   state: AppState,
-  { worktreeId, runtimeEnvironmentId }: PersistedOpenFile
+  draft: PersistedOpenFile
 ): ReturnType<typeof recoveredDraftPlace>[] {
-  const environmentId = runtimeEnvironmentId?.trim()
-  const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
+  const { worktreeId } = draft
+  const { draftHostId: hostId } = draftExecutionHostId(worktreeId, draft)
   const sibling = siblingOfGoneWorkspace(state, worktreeId, hostId)
   const activeHostId =
     state.activeWorkspaceExecutionHostId ??

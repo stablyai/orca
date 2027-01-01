@@ -37,7 +37,8 @@ const RECORD_KEYS: {
   paneTrees: (tree) => tree.tabId,
   bindings: (binding) => binding.leafId,
   // Path and owner, whatever the reader's build: a frame's order names records by these keys.
-  editorFiles: (file) => ownedEditorFileId(file.filePath, '', file.runtimeEnvironmentId),
+  editorFiles: (file) =>
+    ownedEditorFileId(file.filePath, '', file.runtimeEnvironmentId, file.executionHostId),
   editorDrafts: (draft) => draft.key,
   browserTabs: (tab) => tab.id
 }

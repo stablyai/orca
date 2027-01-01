@@ -12,6 +12,7 @@ import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explo
 import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
 import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 
 type UseFileExplorerMoveDropParams = {
   worktreePath: string | null
@@ -28,6 +29,8 @@ export function useFileExplorerMoveDrop({
   getOperationOwnerForPath,
   setDropTargetDir
 }: UseFileExplorerMoveDropParams): (sourcePath: string, destDir: string) => void {
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedHostId = explorerScope?.hostId
   return useCallback(
     (sourcePath: string, destDir: string) => {
       if (
@@ -60,7 +63,11 @@ export function useFileExplorerMoveDrop({
       awaitUndoAfterFileOperation()
       const run = async (): Promise<void> => {
         try {
-          const operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, operationOwner)
+          const operationGuard = captureFileExplorerOperationGuard(
+            activeWorktreeId,
+            operationOwner,
+            scopedHostId
+          )
           const operationRoute = operationGuard.route
           const fileContext = {
             target: operationRoute.target,
@@ -120,6 +127,13 @@ export function useFileExplorerMoveDrop({
       }
       void run()
     },
-    [worktreePath, activeWorktreeId, refreshDir, getOperationOwnerForPath, setDropTargetDir]
+    [
+      worktreePath,
+      activeWorktreeId,
+      refreshDir,
+      getOperationOwnerForPath,
+      setDropTargetDir,
+      scopedHostId
+    ]
   )
 }

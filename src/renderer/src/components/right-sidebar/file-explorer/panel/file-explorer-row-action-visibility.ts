@@ -9,8 +9,16 @@ export function shouldShowFindInFolderAction(node: TreeNode): boolean {
   return node.isDirectory
 }
 
-export function shouldShowOpenInTerminalAction(node: TreeNode): boolean {
-  return node.isDirectory
+export function shouldShowOpenInTerminalAction(
+  node: TreeNode,
+  placementWorkspaceId?: string | null,
+  worktreeId?: string | null
+): boolean {
+  if (!node.isDirectory) {
+    return false
+  }
+  // Hide Open in Terminal in cross-workspace explorers (e.g. bot groups) where the tab would land off-page.
+  return !placementWorkspaceId || !worktreeId || placementWorkspaceId === worktreeId
 }
 
 export function shouldShowViewFileAction(node: TreeNode): boolean {

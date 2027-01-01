@@ -36,28 +36,29 @@ function resolveRepoOnActiveWorkspaceHost(
 
 export function selectRepoByIdForActiveWorkspace(
   state: ActiveWorkspaceRepoState,
-  repoId: string | null
+  repoId: string | null,
+  hostId?: ExecutionHostId
 ): Repo | null {
   if (!repoId) {
     return null
   }
-  const repo = getCachedRepoMap(state.repos).get(repoId) ?? null
-  const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId
-  if (repoId !== state.activeRepoId || !activeWorkspaceExecutionHostId) {
-    return repo
+  const targetHostId =
+    hostId ?? (repoId === state.activeRepoId ? state.activeWorkspaceExecutionHostId : null)
+  if (!targetHostId) {
+    return getCachedRepoMap(state.repos).get(repoId) ?? null
   }
-  // The branch below only fires for the active repo, so the host id fully keys it.
+  // Key cache entries by (hostId, repoId) so distinct hosts with the same repo id never collide.
   let byHost = activeWorkspaceRepoCache.get(state.repos)
   if (!byHost) {
     byHost = new Map()
     activeWorkspaceRepoCache.set(state.repos, byHost)
   }
-  const cacheKey = `${activeWorkspaceExecutionHostId}\u0000${repoId}`
+  const cacheKey = `${targetHostId}\u0000${repoId}`
   const cached = byHost.get(cacheKey)
   if (cached !== undefined) {
     return cached
   }
-  const resolved = resolveRepoOnActiveWorkspaceHost(state, repoId, activeWorkspaceExecutionHostId)
+  const resolved = resolveRepoOnActiveWorkspaceHost(state, repoId, targetHostId)
   byHost.set(cacheKey, resolved)
   return resolved
 }

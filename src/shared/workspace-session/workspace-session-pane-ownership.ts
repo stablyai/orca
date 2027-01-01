@@ -1,5 +1,6 @@
 /** Share persisted-pane/editor ownership across source export, destination validation and profile transfer. */
 import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
+import { parseExecutionHostId, toSshExecutionHostId } from '../execution-host/execution-host'
 import type { TerminalPaneLayoutNode } from '../workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 
@@ -39,12 +40,25 @@ export function terminalLayoutContainsLeaf(
         terminalLayoutContainsLeaf(node.second, leafId)
 }
 
+/** Canonical workspace SSH execution host carried in an owned editor ID; local/runtime stay unqualified here. */
+export function ownedEditorSshExecutionHostId(
+  executionHostId: string | null | undefined
+): `ssh:${string}` | undefined {
+  if (!executionHostId) {
+    return undefined
+  }
+  const parsed = parseExecutionHostId(executionHostId)
+  return parsed?.kind === 'ssh' ? toSshExecutionHostId(parsed.targetId) : undefined
+}
+
 export function ownedEditorFileId(
   filePath: string,
   worktreeId: string,
-  runtimeEnvironmentId: string | null | undefined
+  runtimeEnvironmentId: string | null | undefined,
+  executionHostId?: string | null
 ): string {
-  const runtimeKey = runtimeEnvironmentId?.trim() || 'local'
+  const runtimeKey =
+    runtimeEnvironmentId?.trim() || ownedEditorSshExecutionHostId(executionHostId) || 'local'
   return `editor:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(filePath)}`
 }
 

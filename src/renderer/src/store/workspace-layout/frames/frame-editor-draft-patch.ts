@@ -64,14 +64,17 @@ function withTakenStrandedDrafts(
   takenFiles: readonly OpenFile[]
 ): AppState['strandedEditorDrafts'] {
   let next = held
-  for (const { worktreeId, filePath, runtimeEnvironmentId } of takenFiles) {
+  for (const { worktreeId, filePath, runtimeEnvironmentId, executionHostId } of takenFiles) {
     const here = next[worktreeId] ?? []
     const added = (arriving[worktreeId] ?? []).filter(
       (draft) =>
         draft.filePath === filePath &&
+        (draft.executionHostId ?? undefined) === (executionHostId ?? undefined) &&
         !here.some(
           (other) =>
-            other.filePath === filePath && other.dirtyDraftContent === draft.dirtyDraftContent
+            other.filePath === filePath &&
+            (other.executionHostId ?? undefined) === (draft.executionHostId ?? undefined) &&
+            other.dirtyDraftContent === draft.dirtyDraftContent
         )
     )
     if (added.length > 0) {
@@ -79,7 +82,12 @@ function withTakenStrandedDrafts(
         ...next,
         [worktreeId]: [
           ...here,
-          ...added.map((draft) => ({ ...draft, worktreeId, runtimeEnvironmentId }))
+          ...added.map((draft) => ({
+            ...draft,
+            worktreeId,
+            runtimeEnvironmentId,
+            ...(executionHostId ? { executionHostId } : {})
+          }))
         ]
       }
     }

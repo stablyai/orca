@@ -108,7 +108,8 @@ export function createOpenFileMutations(
             state,
             live.worktreeId,
             live.runtimeEnvironmentId,
-            live.runtimeEnvironmentId !== undefined
+            live.runtimeEnvironmentId !== undefined,
+            live.executionHostId
           )
         const accepted = { ...live, operationProvenance: provenance }
         captured = accepted

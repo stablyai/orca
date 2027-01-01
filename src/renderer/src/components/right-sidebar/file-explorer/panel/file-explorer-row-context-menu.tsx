@@ -57,9 +57,44 @@ import {
 } from './file-explorer-row-action-visibility'
 import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import {
+  resolveExplorerPlacementWorkspaceId,
+  useFileExplorerWorkspaceScope
+} from './file-explorer-workspace-context'
 import { appStoreActions } from '@/store/actions'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 const isMac = navigator.userAgent.includes('Mac')
+
+function openExplorerMarkdownPreview(args: {
+  node: FileExplorerRowProps['node']
+  worktreeId: string
+  scopedPlacementId: string | null | undefined
+  scopedHostId: ExecutionHostId | undefined
+}): void {
+  const { node, worktreeId, scopedPlacementId, scopedHostId } = args
+  const placementId = resolveExplorerPlacementWorkspaceId(worktreeId, scopedPlacementId)
+  appStoreActions.openMarkdownPreview(
+    {
+      filePath: node.path,
+      relativePath: fileExplorerNodeTabRelativePath(node),
+      worktreeId,
+      // Why never undefined: that would read the file from the default host.
+      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
+        useAppStore.getState(),
+        worktreeId,
+        scopedHostId
+      ),
+      language: 'markdown'
+    },
+    placementId || scopedHostId
+      ? {
+          ...(placementId ? { placementWorkspaceId: placementId } : {}),
+          ...(scopedHostId ? { executionHostId: scopedHostId } : {})
+        }
+      : undefined
+  )
+}
 
 type FileExplorerRowContextMenuProps = Pick<
   FileExplorerRowProps,
@@ -140,7 +175,6 @@ function FileExplorerRowActions({
   onPaneOpening: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const copyPathShortcutLabel = useOptionalShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useOptionalShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useOptionalShortcutLabel('sidebar.search.toggle')
@@ -150,19 +184,28 @@ function FileExplorerRowActions({
     runtimeDownloadContext
   )
   const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedWorktreeId = explorerScope?.worktreeId
+  const scopedHostId = explorerScope?.hostId
+  const scopedPlacementId = explorerScope?.placementWorkspaceId
   const { activeWorktreeId, canOpenInOrcaBrowser, revealOwner } = useAppStoreFields(
     filePreviewKeys,
     useShallow((state) => {
-      const { activeWorktreeId } = state
+      const worktreeId = scopedWorktreeId !== undefined ? scopedWorktreeId : state.activeWorktreeId
       return {
-        activeWorktreeId,
+        activeWorktreeId: worktreeId,
         canOpenInOrcaBrowser:
           !node.isDirectory &&
-          !!activeWorktreeId &&
-          canShowWorkspaceFileBrowserAction(state, activeWorktreeId, node.path),
-        revealOwner: getWorkspaceFileRevealOwner(state, activeWorktreeId, {
+          !!worktreeId &&
+          canShowWorkspaceFileBrowserAction(state, worktreeId, node.path, scopedHostId),
+        revealOwner: getWorkspaceFileRevealOwner(state, worktreeId, {
           connectionId,
-          runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, activeWorktreeId)
+          runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
+            state,
+            worktreeId,
+            scopedHostId
+          ),
+          hostId: scopedHostId
         })
       }
     })
@@ -175,13 +218,19 @@ function FileExplorerRowActions({
     if (!activeWorktreeId) {
       return
     }
-    const result = openFileInBrowserTab({ filePath: node.path, worktreeId: activeWorktreeId })
+    const placementId = resolveExplorerPlacementWorkspaceId(activeWorktreeId, scopedPlacementId)
+    const result = openFileInBrowserTab({
+      filePath: node.path,
+      worktreeId: activeWorktreeId,
+      ...(placementId ? { placementWorkspaceId: placementId } : {}),
+      ...(scopedHostId ? { fileExecutionHostId: scopedHostId } : {})
+    })
     if (result.status === 'unsupported') {
       toast.error(result.message)
       return
     }
     onPaneOpening()
-  }, [activeWorktreeId, node.path, onPaneOpening])
+  }, [activeWorktreeId, node.path, onPaneOpening, scopedHostId, scopedPlacementId])
   const handleDownload = useCallback(() => {
     // The runtime serves the bytes; a bare SSH connection id no longer has a route.
     const downloadTarget = runtimeDownloadContext ?? connectionId
@@ -241,17 +290,18 @@ function FileExplorerRowActions({
           {t('auto.components.right.sidebar.FileExplorerRow.1bb9be455c', 'Add as Project...')}
         </ContextMenuItem>
       )}
-      {shouldShowOpenInTerminalAction(node) && !memberReason && (
-        <ContextMenuItem
-          onSelect={() => {
-            onPaneOpening()
-            onOpenInTerminal()
-          }}
-        >
-          <SquareTerminal />
-          {t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal')}
-        </ContextMenuItem>
-      )}
+      {shouldShowOpenInTerminalAction(node, scopedPlacementId, activeWorktreeId) &&
+        !memberReason && (
+          <ContextMenuItem
+            onSelect={() => {
+              onPaneOpening()
+              onOpenInTerminal()
+            }}
+          >
+            <SquareTerminal />
+            {t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal')}
+          </ContextMenuItem>
+        )}
       {shouldShowViewFileAction(node) && (
         <ContextMenuItem onSelect={onViewFile}>
           <File />
@@ -267,16 +317,11 @@ function FileExplorerRowActions({
       {!node.isDirectory && activeWorktreeId && detectLanguage(node.path) === 'markdown' && (
         <ContextMenuItem
           onSelect={() =>
-            openMarkdownPreview({
-              filePath: node.path,
-              relativePath: fileExplorerNodeTabRelativePath(node),
+            openExplorerMarkdownPreview({
+              node,
               worktreeId: activeWorktreeId,
-              // Why never undefined: that would read the file from the default host.
-              runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
-                useAppStore.getState(),
-                activeWorktreeId
-              ),
-              language: 'markdown'
+              scopedPlacementId,
+              scopedHostId
             })
           }
         >

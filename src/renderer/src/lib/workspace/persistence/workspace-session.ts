@@ -4,6 +4,7 @@ import type {
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { isMarkdownPreviewFileId } from '../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { ownedEditorSshExecutionHostId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { pruneLocalTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
 import { normalizeBrowserHistoryEntries } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { normalizeWorkspaceDocHistoryEntries } from '../../../../../shared/workspace-session/workspace-doc-history'
@@ -156,6 +157,12 @@ export function buildEditorSessionData(
         f.isDirty && f.readOnly !== true && !isEditDroppedOnClose(f.id)
           ? editorDrafts[f.id]
           : undefined
+      const executionHostId =
+        !f.externalSshTargetId?.trim() && !f.runtimeEnvironmentId?.trim()
+          ? ownedEditorSshExecutionHostId(
+              f.executionHostId ?? f.operationProvenance?.generation.route.executionHostId
+            )
+          : undefined
       arr.push({
         filePath: f.filePath,
         relativePath: f.relativePath,
@@ -165,6 +172,7 @@ export function buildEditorSessionData(
         runtimeEnvironmentId: f.runtimeEnvironmentId,
         ...(f.mirroredFromRuntimeSession === true ? { mirroredFromRuntimeSession: true } : {}),
         externalSshTargetId: f.externalSshTargetId,
+        ...(executionHostId ? { executionHostId } : {}),
         isUntitled: f.isUntitled || undefined,
         deleteUntouchedOnClose: f.isUntitled ? f.deleteUntouchedOnClose : undefined,
         // Why: persist readOnly only when true; absence is the writable default on restore.
