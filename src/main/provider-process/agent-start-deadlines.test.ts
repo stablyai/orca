@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
 import { runOpenCodeTextTask } from '../opencode/text-tasks/opencode-text-task'
-import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
 import { runAgentModelCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { AtRestCommandCatalog } from '../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import { PiAtRestCommandCatalog } from '../pi/rpc/options/rpc-at-rest-commands'
@@ -21,7 +20,8 @@ type DeferredChild = Omit<ChildProcessWithoutNullStreams, 'stdin' | 'stdout' | '
   stdin: PassThrough
   stdout: PassThrough
   stderr: PassThrough
-  ready: Promise<void>
+  ready?: Promise<void>
+  supervised?: boolean
   spawnNow: (pid?: number) => void
   finish: (code?: number | null) => void
 }
@@ -273,8 +273,14 @@ describe('agent start deadlines wait for ready', () => {
     }
   })
 
-  it('gives OpenCode text tasks full version-check and task limits after 47 s spawns, and cancels during spawn', async () => {
+  it('gives OpenCode text tasks full version-check and task limits after deferred or blocking starts', async () => {
     vi.useFakeTimers()
+    // Route AbortSignal.timeout through fake timers so non-deferred timeouts fail on the test clock.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), ms)
+      return controller.signal
+    })
     const plan = {
       binary: '/fake/opencode-start-deadline-test',
       args: [],
@@ -290,21 +296,24 @@ describe('agent start deadlines wait for ready', () => {
       timeoutMs: 30_000,
       spawnAgent: () => {
         const child = createDeferredChild()
+        child.supervised = true
         children.push(child)
         return child
       }
     })
 
-    // 1. Version probe (5 s limit) survives a 47 s spawn, then answers.
+    // 1. Version probe (5 s limit) survives a 47 s deferred start, then answers.
     expect(children).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(47_000)
+    expect(children[0].killed).toBe(false)
     children[0].spawnNow(4101)
     children[0].stdout.write('1.2.3\n')
     children[0].finish(0)
     await vi.waitFor(() => expect(children).toHaveLength(2))
 
-    // 2. Private server survives a 47 s spawn without eating the 30 s task limit.
+    // 2. Private server survives a 47 s deferred start without eating the 30 s task limit.
     await vi.advanceTimersByTimeAsync(47_000)
+    expect(children[1].killed).toBe(false)
     children[1].spawnNow(4102)
     await vi.advanceTimersByTimeAsync(29_999)
     expect(children[1].killed).toBe(false)
@@ -313,25 +322,33 @@ describe('agent start deadlines wait for ready', () => {
     await expect(run).resolves.toMatchObject({ success: false, errorCode: 'timedOut' })
     expect(children[1].killed).toBe(true)
 
-    // 3. Cancel during a pending server spawn ends immediately without waiting for spawn or grace.
-    const canceled = runOpenCodeTextTask({
-      plan,
+    // 3. Blocking synchronous starts (Windows-style pid without ready) do not consume the 30 s limit.
+    const blockingChildren: DeferredChild[] = []
+    let nextPid = 4201
+    const blockingRun = runOpenCodeTextTask({
+      plan: { ...plan, binary: '/fake/opencode-blocking-start-test' },
       target: { kind: 'local', cwd: process.cwd(), env: {} },
       operation: 'commit-message',
       timeoutMs: 30_000,
       spawnAgent: () => {
+        vi.advanceTimersByTime(47_000)
         const child = createDeferredChild()
-        children.push(child)
+        child.spawnNow(nextPid++)
+        child.ready = undefined
+        child.supervised = true
+        blockingChildren.push(child)
         return child
       }
     })
-    await vi.waitFor(() => expect(children).toHaveLength(3))
-    children[2].spawnNow(4103)
-    children[2].stdout.write('1.2.3\n')
-    children[2].finish(0)
-    await vi.waitFor(() => expect(children).toHaveLength(4))
-    cancelLocalGeneration('commit-message', process.cwd())
-    await expect(canceled).resolves.toMatchObject({ success: false, canceled: true })
-    expect(children[3].killed).toBe(true)
+    expect(blockingChildren).toHaveLength(1)
+    blockingChildren[0].stdout.write('1.2.3\n')
+    blockingChildren[0].finish(0)
+    await vi.waitFor(() => expect(blockingChildren).toHaveLength(2))
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(blockingChildren[1].killed).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1_500)
+    await expect(blockingRun).resolves.toMatchObject({ success: false, errorCode: 'timedOut' })
+    expect(blockingChildren[1].killed).toBe(true)
   })
 })

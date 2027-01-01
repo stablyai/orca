@@ -13,7 +13,7 @@ import { resolveWslGuestPaths } from '../../../wsl/filesystem/wsl-guest-drive-pa
 import { spawnSourceControlAgent } from '../../../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../../../text-generation/execution/source-control-agent-termination'
 import { MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES } from '../../../text-generation/execution/source-control-generation-limits'
-import { armDeadlineAfterSpawn } from '../../../provider-process/provider-child'
+import { waitForProcessExitUntil } from '../../../provider-process/provider-process-exit-deadline'
 import type {
   TextGenerationOperation,
   SpawnedSourceControlAgentProcess,
@@ -162,6 +162,7 @@ export async function runOpenCodeWslTextTask(
     throw new OpenCodeTextTaskError('superseded')
   }
   const nonce = randomBytes(16).toString('hex')
+  const guestTimeoutMs = Math.max(1, input.timeoutMs - (Date.now() - startedAt))
   let child: SpawnedSourceControlAgentProcess
   try {
     child = (deps.spawnAgent ?? spawnSourceControlAgent)({
@@ -202,13 +203,9 @@ export async function runOpenCodeWslTextTask(
   child.stderr?.on('data', () => {})
   child.once('error', () => {})
   child.stdin?.on('error', () => {})
-  let stopWait: (() => void) | undefined
   // Ending stdin is the guest's cancel; it then stops its server before exiting.
   const cancel = (): void => {
     child.stdin?.end()
-    if (child.pid === undefined) {
-      stopWait?.()
-    }
   }
   signal.addEventListener('abort', cancel, { once: true })
   try {
@@ -222,36 +219,14 @@ export async function runOpenCodeWslTextTask(
         legacyVariantFlag: input.legacyVariantFlag,
         operation: input.operation,
         commandEnv: input.commandEnv,
-        timeoutMs: Math.max(1, input.timeoutMs - (Date.now() - startedAt))
+        timeoutMs: guestTimeoutMs
       })}\n`
     )
     if (signal.aborted) {
       cancel()
     }
     // Wait for the guest's own exit; force-stop the launcher only past the guest's cleanup bound.
-    const bound = Math.max(
-      0,
-      startedAt + input.timeoutMs + OPENCODE_WSL_TEXT_TASK_CLEANUP_MS - Date.now()
-    )
-    await new Promise<void>((resolve) => {
-      let done = false
-      const finish = (): void => {
-        if (done) {
-          return
-        }
-        done = true
-        stopWait = undefined
-        cancelBound()
-        resolve()
-      }
-      const cancelBound = armDeadlineAfterSpawn(child, bound, finish)
-      stopWait = finish
-      if (signal.aborted && child.pid === undefined) {
-        finish()
-        return
-      }
-      void exited.then(finish)
-    })
+    await waitForProcessExitUntil(exited, guestTimeoutMs + OPENCODE_WSL_TEXT_TASK_CLEANUP_MS)
     if (child.exitCode === null && child.signalCode === null) {
       await (deps.stop ?? killSourceControlAgentProcess)(child)
       await exited

@@ -11,7 +11,6 @@ import { readOpenCodeTextTaskServer } from './opencode-text-task-endpoint'
 import { prepareOpenCodeTextTaskInput, openCodeTextTaskEndpoint } from './opencode-text-task-input'
 import { waitForProcessExitUntil } from '../../provider-process/provider-process-exit-deadline'
 import { armDeadlineAfterSpawn } from '../../provider-process/provider-child'
-import { onHostShutdown } from '../../host/host-shutdown-state'
 import type {
   TextGenerationOperation,
   SpawnedSourceControlAgentProcess,
@@ -143,9 +142,6 @@ function probeVersion(input: OwnedOpenCodeTextTask): Promise<OpenCodeCliCapabili
       const cancelTimeout = armDeadlineAfterSpawn(child, VERSION_PROBE_TIMEOUT_MS, () =>
         timeout.abort(new Error('OpenCode version probe timed out'))
       )
-      const offShutdown = onHostShutdown(() =>
-        timeout.abort(new Error('OpenCode version probe stopped'))
-      )
       try {
         const code = await waitForPromiseWithSignal(ready.promise, timeout.signal)
         return {
@@ -157,7 +153,6 @@ function probeVersion(input: OwnedOpenCodeTextTask): Promise<OpenCodeCliCapabili
         return { code: null, stdout, timedOut: true }
       } finally {
         cancelTimeout()
-        offShutdown()
         await closeOwned(child, exited, input.stop)
       }
     }

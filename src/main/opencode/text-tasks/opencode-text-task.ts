@@ -14,7 +14,6 @@ import {
 import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
 import { createPausableDeadline } from '../../provider-process/provider-child'
-import { onHostShutdown } from '../../host/host-shutdown-state'
 import type {
   InternalTextGenerationResult,
   LocalGenerationTarget,
@@ -47,11 +46,16 @@ export async function runOpenCodeTextTask(input: {
   )
   const signal = AbortSignal.any([canceled.signal, deadline.signal])
   const cancel = () => canceled.abort()
-  const offShutdown = onHostShutdown(cancel)
   const spawnAgent: SpawnSourceControlAgent = (request) => {
-    const child = input.spawnAgent(request)
-    deadline.hold(child)
-    return child
+    const starting = Promise.withResolvers<void>()
+    deadline.hold({ ready: starting.promise })
+    try {
+      const child = input.spawnAgent(request)
+      deadline.hold(child)
+      return child
+    } finally {
+      starting.resolve()
+    }
   }
   const lane = localGenerationLaneKey(input.operation, input.target.cwd, input.target.laneId)
   setLocalGenerationCancelToken(lane, cancel)
@@ -122,7 +126,6 @@ export async function runOpenCodeTextTask(input: {
     }
   } finally {
     deadline.dispose()
-    offShutdown()
     clearLocalGenerationCancelToken(lane, cancel)
   }
 }
