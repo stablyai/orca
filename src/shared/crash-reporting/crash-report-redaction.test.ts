@@ -481,7 +481,14 @@ it('redacts a password after a Chinese, Japanese or Korean label or a fullwidth 
     ['비밀번호: demo-not-real x', '비밀번호=[redacted] x'],
     ['DB_PASSWORD：demo，not-real x', 'DB_PASSWORD=[redacted] x'],
     ['open /Users/ada/a.png，密码: demo-not-real x', 'open [redacted-path]password=[redacted] x'],
-    ['cwd C:/Users/ada/my_password： demo-not-real x', 'cwd [redacted-path]password=[redacted] x']
+    ['cwd C:/Users/ada/my_password： demo-not-real x', 'cwd [redacted-path]password=[redacted] x'],
+    ['SSH 키 암호 문구: "demo not real" x', 'SSH 키 암호 문구=[redacted] x'],
+    ['パスフレーズ：demo-not-real x', 'パスフレーズ=[redacted] x'],
+    ['액세스 토큰: 1200-demo x', '액세스 토큰=[redacted] x'],
+    ['入力トークン：1200、出力トークン：3,400。', '入力トークン：1200、出力トークン：3,400。'],
+    ['密码：“demo not real\nnext line', '密码=[redacted]\nnext line'],
+    ['密码：「demo’s not real」 x', '密码=[redacted] x'],
+    ['open /tmp/a，密码：「demo’s not real」 x', 'open [redacted-path]password=[redacted] x']
   ]) {
     expect(sanitizeCrashReportString(input)).toBe(expected)
   }

@@ -36,24 +36,26 @@ const SECRET_LABEL = new RegExp(
 )
 const BARE_SECRET_VALUE = new RegExp(String.raw`(?!${NEXT_SECRET}\s*[^=,;&\s])[^&\s,;]+`, 'iy')
 
-// Orca's own zh, zh-Hant, ja and ko words for password, passphrase, key and token.
-const CJK_SECRET_WORD = String.raw`(?:\u5bc6[\u7801\u78bc\u94a5\u9470]|\u91d1\u9470|\u53e3\u4ee4|\u4ee4\u724c|\u6b0a\u6756|\u30d1\u30b9\u30ef\u30fc\u30c9|\ube44\ubc00\ubc88\ud638)`
 const CJK_LABEL_QUOTE = String.raw`(?:\\?["']|[\u201d\u2019\u300d\u300f])?`
+const CJK_KEY_END = String.raw`${CJK_LABEL_QUOTE}(?:\s*[:=\uff1a\uff1d])+`
+// Fullwidth punctuation ends a value only before CJK text, a space or the end; a password may hold it.
+const CJK_VALUE_END = String.raw`[\uff0c\u3002\uff1b\u3001\uff01\uff1f\u2026\uff08\uff09\u201d\u2019\u300d\u300f](?:[\s\u3040-\u9fff\uac00-\ud7a3]|$)`
+// A short number after the ja or ko word for token is a usage count, not a credential.
+const CJK_TOKEN_COUNT = String.raw`\s*\d{1,5}(?:[\s,;\u3040-\u9fff\uac00-\ud7a3]|${CJK_VALUE_END}|$)`
+// Orca's own zh, zh-Hant, ja and ko words for password, passphrase, key and token.
+const CJK_SECRET_WORD = String.raw`(?:\u5bc6[\u7801\u78bc\u94a5\u9470]|\u91d1\u9470|\u53e3\u4ee4|\u4ee4\u724c|\u6b0a\u6756|\u30d1\u30b9(?:\u30ef\u30fc\u30c9|\u30d5\u30ec\u30fc\u30ba)|\ube44\ubc00\ubc88\ud638|\uc554\ud638(?:\s?\ubb38\uad6c)?|(?:\u30c8\u30fc\u30af\u30f3|\ud1a0\ud070)(?!${CJK_KEY_END}${CJK_TOKEN_COUNT}))`
 // Input methods type a fullwidth colon or equals sign, also after an English key.
 const CJK_SECRET_KEY = String.raw`(?:${CJK_SECRET_WORD}|\b${SECRET_KEY}(?=${CJK_LABEL_QUOTE}\s*[\uff1a\uff1d]))`
-const CJK_KEY_END = String.raw`${CJK_LABEL_QUOTE}(?:\s*[:=\uff1a\uff1d])+`
 const CJK_SECRET_LABEL = new RegExp(
   String.raw`(${CJK_SECRET_KEY})${CJK_KEY_END}(?!${NEXT_DIAGNOSTIC})\s*`,
   'gi'
 )
-// Fullwidth punctuation ends a value only before CJK text, a space or the end; a password may hold it.
-const CJK_VALUE_END = String.raw`[\uff0c\u3002\uff1b\u3001\uff01\uff1f\u2026\uff08\uff09\u201d\u2019\u300d\u300f](?:[\s\u3040-\u9fff\uac00-\ud7a3]|$)`
 const CJK_SECRET_VALUE = new RegExp(
-  String.raw`[\u201c\u2018\u300c\u300e][^\r\n\u2018-\u201d\u300c-\u300f]*[\u201d\u2019\u300d\u300f]|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;])+`,
+  String.raw`\u201c[^\r\n\u201d]*\u201d?|\u2018[^\r\n\u2019]*\u2019?|\u300c[^\r\n\u300d]*\u300d?|\u300e[^\r\n\u300f]*\u300f?|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;])+`,
   'iy'
 )
 const CJK_LABEL_AT_PATH_END = new RegExp(
-  String.raw`${CJK_SECRET_KEY}${CJK_KEY_END}(?:([\u201c\u2018\u300c\u300e])[^\u2018-\u201d\u300c-\u300f]*)?$`,
+  String.raw`${CJK_SECRET_KEY}${CJK_KEY_END}(?:([\u201c\u2018\u300c\u300e])(?:(?<=\u201c)[^\u201c\u201d]*|(?<=\u2018)[^\u2018\u2019]*|(?<=\u300c)[^\u300c\u300d]*|(?<=\u300e)[^\u300e\u300f]*))?$`,
   'i'
 )
 
