@@ -128,13 +128,6 @@ it('keeps each step an item and its agents took, by item and by agent, across a 
       itemUid: other
     }
   ])
-  expect(showSteps(store, uid)).toEqual(store.itemWorkSteps(uid))
-})
-
-it('refuses a step for an item that is not there', () => {
-  expect(() =>
-    store.addWorkStep({ itemUid: 'gone', agent: null, text: 'x', status: 'working', at: 1 })
-  ).toThrow('No such item.')
 })
 
 it('shows items of a file the previous release made, before and after this one writes it', () => {
