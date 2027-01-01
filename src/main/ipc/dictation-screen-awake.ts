@@ -1,4 +1,6 @@
 import { ipcMain, type IpcMainEvent, type WebContents } from 'electron'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
@@ -26,11 +28,19 @@ export function registerDictationScreenAwakeHandler(): () => void {
     holds.set(sender, release)
     lifetime.signal.addEventListener('abort', release, { once: true })
   }
-  ipcMain.on(CHANNEL, onChange)
-  return () => {
-    ipcMain.off(CHANNEL, onChange)
+  const releaseAll = (): void => {
     for (const release of holds.values()) {
       release()
     }
+  }
+  ipcMain.on(CHANNEL, onChange)
+  const stopPolicy = onTeamFeatureBlockChanged(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
+    (blocked) => blocked && releaseAll()
+  )
+  return () => {
+    ipcMain.off(CHANNEL, onChange)
+    stopPolicy()
+    releaseAll()
   }
 }
