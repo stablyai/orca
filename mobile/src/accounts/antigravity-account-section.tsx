@@ -4,6 +4,7 @@ import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
 } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   getOptionalEmailAccountInlineLabel,
@@ -142,13 +143,13 @@ export function AntigravityAccountSection({
   /** The account tapped last, while it is being switched to. */
   picked: string | null | undefined
   switchBlocked: boolean
-  onSelect: (accountId: string) => void
+  onSelect: (accountId: string | null) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const earlier = useContext(EarlierUsageContext)
-  if (view.rows.length === 0) {
+  if (view.rows.length === 0 && !view.cliLogin) {
     return null
   }
   const renderUsageDetail = (usage: AntigravityAccountRowUsage) => {
@@ -181,6 +182,24 @@ export function AntigravityAccountSection({
         icon={<MobileAgentIcon agentId="antigravity" size={14} />}
       />
       <ListGroup>
+        {view.cliLogin ? (
+          <ListRow
+            title={cliLoginLabel('antigravity', t)}
+            subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
+            detail={renderUsageDetail(view.cliLogin.usage)}
+            accessory={
+              picked === null ? (
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              ) : undefined
+            }
+            selected={view.cliLogin.active}
+            onPress={
+              switchBlocked || (picked === undefined ? view.cliLogin.active : picked === null)
+                ? undefined
+                : () => onSelect(null)
+            }
+          />
+        ) : null}
         {view.rows.map((row) => {
           const savedLabel = t('accounts.screen.antigravitySaved', 'Saved Google account')
           const title = getOptionalEmailAccountPrimaryLabel(row, savedLabel)

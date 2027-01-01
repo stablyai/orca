@@ -92,7 +92,7 @@ export function ProviderAccountSections({
       const pick = () => selectDataAccount.request(rpc, { provider, accountId })
       selectDataAccount.interpret(await sendAccountPick(rpc, provider, pick))
     })
-  const selectAntigravity = (accountId: string) =>
+  const selectAntigravity = (accountId: string | null) =>
     onPick(
       'antigravity',
       accountId,
