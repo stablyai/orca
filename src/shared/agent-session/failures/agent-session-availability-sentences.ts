@@ -23,6 +23,9 @@ export function notSignedInSentence(
   say: AgentSessionFailureSay,
   surface: AgentSessionFailureSurface = 'row'
 ): string {
+  if (fact.keptAccount === 'signed_out') {
+    return say('keptSignIn', { host: context.hostName ?? 'the computer running this chat' })
+  }
   const recordedAgent = fact.agent
   const agentName = recordedAgent
     ? (tuiAgentDisplayName(recordedAgent) ?? recordedAgent)

@@ -4700,7 +4700,8 @@
       "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
       "conversationHeldByOrcaServer": "Orca의 자체 Codex 서버가 아직 이 대화를 점유하고 있습니다. 다른 Codex 채팅을 닫고 약 2분 정도 기다린 후 다시 시도하세요.",
       "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
-      "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다."
+      "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다.",
+      "keptSignIn": "{{host}}에서 이 채팅에 저장된 계정으로 로그인한 후 다시 보내세요."
     },
     "fileReader": {
       "copyReviewNotes": "리뷰 메모 복사",

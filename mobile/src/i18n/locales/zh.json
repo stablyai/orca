@@ -4625,7 +4625,8 @@
       "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
       "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
       "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
-      "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
+      "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。",
+      "keptSignIn": "在 {{host}} 上登录此聊天保存的账号，然后重新发送。"
     },
     "fileReader": {
       "copyReviewNotes": "复制评审备注",

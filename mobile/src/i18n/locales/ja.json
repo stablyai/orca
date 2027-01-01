@@ -4694,7 +4694,8 @@
       "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
       "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
       "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
-      "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
+      "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。",
+      "keptSignIn": "{{host}} でこのチャットに保存されたアカウントにサインインし、もう一度送信してください。"
     },
     "fileReader": {
       "copyReviewNotes": "レビューメモをコピー",

@@ -4826,7 +4826,8 @@
       "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
       "conversationHeldByOrcaServer": "Le serveur Codex propre à Orca maintient encore cette conversation ouverte. Fermez vos autres chats Codex, attendez environ deux minutes, puis réessayez.",
       "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat.",
-      "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion."
+      "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion.",
+      "keptSignIn": "Connectez-vous sur {{host}} au compte enregistré pour cette discussion, puis renvoyez le message."
     },
     "fileReader": {
       "copyReviewNotes": "Copier les notes de revue",

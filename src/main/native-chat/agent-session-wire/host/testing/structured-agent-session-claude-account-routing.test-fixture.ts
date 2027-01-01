@@ -93,6 +93,7 @@ export function createClaudeAccountRouting() {
       hasTranscript: async ({ claudeConfigDir }) => transcripts.has(claudeConfigDir)
     })
     return {
+      settings,
       homeA,
       homeB,
       systemHome,

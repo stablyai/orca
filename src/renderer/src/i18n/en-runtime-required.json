@@ -2878,7 +2878,8 @@
         "usageLimitWindowSession": "session",
         "usageLimitWindowWeekly": "weekly",
         "usageLimitWindowWeeklyModel": "weekly model",
-        "writeFailed": "Orca couldn't hand this message to the agent, so it was not sent."
+        "writeFailed": "Orca couldn't hand this message to the agent, so it was not sent.",
+        "keptSignIn": "Sign in to this chat’s saved account on {{host}}, then send again."
       },
       "goal": {
         "checks_one": "{{count}} check",

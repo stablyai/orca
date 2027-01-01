@@ -25810,7 +25810,8 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} não pode pedir aprovação antes de agir, então este chat continua com {{agent}} enquanto ele solicita aprovação.",
         "agentSwitchFailed": "Não foi possível trocar de agente, então este chat continua com {{agent}}.",
         "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat.",
-        "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login."
+        "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login.",
+        "keptSignIn": "Entre na conta salva deste chat em {{host}} e envie a mensagem novamente."
       },
       "writeNotice": {
         "notDoneReadHistory": "Não foi possível carregar o histórico deste chat.",

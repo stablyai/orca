@@ -1,5 +1,6 @@
 // A not-signed-in notice's Sign in: a managed Claude or Codex account signs in again on its host through
 // the Accounts sheet; the agent's own login runs its login command in a host terminal.
+import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionSetupFor,
@@ -24,6 +25,12 @@ export function nativeChatNoticeSignIn(input: {
   signedIn: boolean
 } {
   const { failure, names, lineText, failureDetail, rowId, t } = input
+  if (failure?.keptAccount === 'signed_out') {
+    const shownText = names.hostName
+      ? mobileAgentSessionFailureSay(t)('keptSignIn', { host: names.hostName })
+      : lineText
+    return { signIn: null, shownText, detail: failureDetail, signedIn: false }
+  }
   const managedAgent =
     failure?.account === 'managed' ? agentSessionSetupFor(names.agentName)?.agent : undefined
   const accountSignIn = names.accountSignIn

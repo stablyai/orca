@@ -7,7 +7,11 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { isStructuredAgentSessionStartFailureRow } from '../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
-import type { NativeChatHostSetup, NativeChatSignIn } from './native-chat-host-setup'
+import type {
+  NativeChatHostSetup,
+  NativeChatSignIn,
+  NativeChatHostSetupInput
+} from './native-chat-host-setup'
 import {
   activeManagedSignInAccountId,
   activeSignInAccountLabel,
@@ -127,4 +131,17 @@ export function useNativeChatFailedTurnSetup(
           switchedToSignInAccount: false
         })
   }
+}
+
+export function useKeptSignIn(input: NativeChatHostSetupInput) {
+  const latest =
+    input.agent === 'claude' && input.hasSignInNotice
+      ? input.journalItems.findLast((item) => item.body.kind === 'status' && item.body.failure)
+      : undefined
+  const kept = latest?.body.kind === 'status' && latest.body.failure?.keptAccount === 'signed_out'
+  const saved = useFailedTurnAccountId(
+    input.sessionId,
+    kept && input.target.kind === 'local' ? latest.itemId : undefined
+  )
+  return { kept, saved }
 }
