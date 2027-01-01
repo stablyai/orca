@@ -1,6 +1,9 @@
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields'
+import {
+  SEAM_SCOPED_TAB_RECORD_FIELDS,
+  SEAM_TAB_MAP_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
 import type { AppState } from '@/store/types'
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -28,9 +31,9 @@ export const worktreeActivityFields = [
 ] as const
 
 const TAB_KEYED_ACTIVITY_FIELDS = [
-  'ptyIdsByTabId',
-  'terminalLayoutsByTabId',
-  'runtimePaneTitlesByTabId'
+  SEAM_SCOPED_TAB_RECORD_FIELDS[0],
+  SEAM_SCOPED_TAB_RECORD_FIELDS[1],
+  SEAM_SCOPED_TAB_RECORD_FIELDS[2]
 ] as const
 
 type ArchivedPanes = ReturnType<typeof useUnifiedThreads.getState>['archivedPanes']
