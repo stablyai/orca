@@ -262,13 +262,7 @@ export class AntigravityAccountService {
       if (!account) {
         throw new Error('Antigravity account was not found.')
       }
-      const resolved = current ? this.resolveLogin(initial.accounts, current) : null
-      if (
-        (resolved?.status === 'match' && resolved.account.id === id) ||
-        (resolved?.status === 'ambiguous' && resolved.matches.some((entry) => entry.id === id))
-      ) {
-        throw new Error('Switch agy to another account before removing the one it is signed in to.')
-      }
+      // Forget only Orca's saved copy. agy's native login remains available as an unsaved login.
       const vault = await this.withVaultWrite(() =>
         stateHelpers.removeAntigravityVaultAccount(this.store, id, this.backend.parse)
       )
