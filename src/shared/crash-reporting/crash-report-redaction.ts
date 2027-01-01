@@ -131,13 +131,16 @@ function redactPath(path: string, ...args: (string | number)[]): string {
   const offset = Number(args.at(-2))
   const label = LABEL_AT_PATH_END.exec(path)
   LABEL_WITH_VALUE.lastIndex = offset + (label?.index ?? 0)
-  const marker =
-    LABEL_LEFT_AT_END.test(path) || (label && LABEL_WITH_VALUE.test(input)) ? LABEL_AFTER_PATH : ''
-
   const rest = input.slice(offset + path.length)
-  const colon = /^(?:\s*[:=\uff1a\uff1d])?/.exec(rest)?.[0] ?? ''
   // Before a backslash the path goes on, and a later rule needs the marker next to it.
-  const cjkLabel = rest.startsWith('\\') ? null : CJK_LABEL_AT_PATH_END.exec(path + colon)
+  const pathGoesOn = rest.startsWith('\\')
+  const marker =
+    !pathGoesOn && (LABEL_LEFT_AT_END.test(path) || (label && LABEL_WITH_VALUE.test(input)))
+      ? LABEL_AFTER_PATH
+      : ''
+
+  const colon = /^(?:\s*[:=\uff1a\uff1d])?/.exec(rest)?.[0] ?? ''
+  const cjkLabel = pathGoesOn ? null : CJK_LABEL_AT_PATH_END.exec(path + colon)
   if (!cjkLabel) {
     return `[redacted-path]${marker}`
   }
@@ -226,7 +229,8 @@ export function sanitizeCrashReportString(
   value: string,
   maxLength = MAX_STRING_DETAIL_LENGTH
 ): string {
-  let sanitized = value
+  // A marker already in the text would be taken for ours.
+  let sanitized = value.replaceAll(LABEL_AFTER_PATH, '\ufffd')
   // Also before the path rules, which would take the BEGIN marker of a key that directly follows a path.
   for (const pattern of PRIVATE_KEY_PATTERNS) {
     sanitized = sanitized.replace(pattern, '[redacted-secret]')

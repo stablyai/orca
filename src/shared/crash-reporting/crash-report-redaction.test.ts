@@ -520,7 +520,9 @@ it('redacts a secret whose label directly follows a path', () => {
       'password=[redacted],password=[redacted],password=[redacted] x'
     ],
     ['令牌：/a/b,token: "demo not real" x', '令牌=[redacted],password=[redacted] x'],
-    ['open /Users/ada/password:\nnext line', 'open [redacted-path]\nnext line']
+    ['open /Users/ada/password:\nnext line', 'open [redacted-path]\nnext line'],
+    ['/Users/ada/password:\\\\ demo-not-real x', '[redacted-path] x'],
+    ['密码: \ue000demo-not-real x', '密码=[redacted] x']
   ]) {
     expect(sanitizeCrashReportString(input)).toBe(expected)
     expect(sanitizeCrashReportString(expected)).toBe(expected)
