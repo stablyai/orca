@@ -9,6 +9,7 @@ import type {
   InstalledTelegramHost,
   TelegramHostService
 } from '../../../telegram/telegram-host-install'
+import { dropOffers } from '../../../connector-cloud/offered-files'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { LazyBotShareServices } from '../../orca-runtime-bot-shares'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
@@ -52,6 +53,7 @@ export async function forgetDeletedBot(
   const pendingPicks = shares.picks()
   void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
   lookAround.forget(botId)
+  void dropOffers((offer) => offer.botId === botId).catch(() => undefined)
   unsettledSessions.forget(botId)
   void work.botWork.forgetBot(botId)
   await work.botItems.forgetBot(botId)

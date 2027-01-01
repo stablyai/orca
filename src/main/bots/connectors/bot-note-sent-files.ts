@@ -23,6 +23,16 @@ export async function sendingFile(path: string): Promise<SendingFile> {
   return { path, version: await versionOf(path) }
 }
 
+/** Whether a chat may send a file: not one that is stored for another chat. */
+export async function mayBeSentFrom(
+  sessionId: string,
+  path: string,
+  store = getAgentSessionAttachmentStore()
+): Promise<boolean> {
+  const isStored = isChatAttachmentStorePath(await realpath(path).catch(() => path))
+  return !isStored || (await store?.claimingSessions(path))?.includes(sessionId) === true
+}
+
 /** A copy of what was sent, or the chat's own stored file; null when the file is no longer that. */
 async function keptCopy(
   store: attachments.AgentSessionAttachmentStore,
@@ -33,7 +43,7 @@ async function keptCopy(
     return null
   }
   if (isChatAttachmentStorePath(await realpath(path))) {
-    return (await store.claimingSessions(path)).includes(sessionId) ? path : null
+    return (await mayBeSentFrom(sessionId, path, store)) ? path : null
   }
   const copy = await copyLocalAttachmentToStore(store, path, () => new Error('not kept'), true)
   if ((await versionOf(path)) === version) {

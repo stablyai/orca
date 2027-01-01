@@ -20,7 +20,7 @@ import {
   lookAroundConnectorVerbAllowed,
   REPLY_ONLY_REFUSAL
 } from '../../../../bots/bot-look-around-policy'
-import { rememberOfferedFile } from '../../../../connector-cloud/offered-files'
+import { keepOffer } from '../../../../connector-cloud/offered-files'
 import { postConnectorAction } from '../../../../connector-cloud/connector-actions'
 import {
   actionGoesToSlack,
@@ -287,13 +287,15 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       console.warn('[bots] could not note a post for a bot request', error)
     )
   }
-  if (verb === 'reply' && scoped.ok && request.localPath && args.upload) {
-    const { offered } = scoped.result
-    if (typeof offered === 'string') {
-      rememberOfferedFile(offered, { path: request.localPath, size: args.upload.size })
+  const offerId = verb === 'reply' && scoped.ok ? scoped.result.offered : undefined
+  if (typeof offerId === 'string' && request.localPath && args.upload) {
+    const offer = { offerId, botId: bot.id, sessionId }
+    const refusal = await keepOffer(offer, request.localPath, args.upload.size)
+    if (refusal) {
+      throw new ConnectorActError('connector_refused', refusal)
     }
-  }
-  if (verb === 'reply' && scoped.ok && verifiedSessionId === sessionId) {
+    // Not sent yet, so the chat doesn't show it as a file it sent.
+  } else if (verb === 'reply' && scoped.ok && verifiedSessionId === sessionId) {
     await noteReplyFiles(request, scoped.result.queued)
   }
   // A reply lands in the conversation that woke the run, which the bot names as Orca does.
