@@ -18,7 +18,7 @@ const UNIT = String.raw`[\p{Sc}%]|zł|kr|Kč|CHF|CNY|CN¥|EUR|GBP|USD|(?:R|US|CA
 const SPACE = '[ \\u00a0\\u2009\\u202f]'
 const GROUPED_DIGITS = String.raw`\d{1,3}(?:(?:${SPACE}\d{3})+|(?:'\d{3})+|(?:’\d{3})+)(?:[.,]\d+)?`
 const AMOUNT = new RegExp(
-  String.raw`^(\()?([-+−]?)${SPACE}*(?:(${UNIT})${SPACE}*)?(\()?([-+−]?)(${GROUPED_DIGITS}|[\d.,]*\d)${SPACE}*(${UNIT})?(\))?$`,
+  String.raw`^(\()?([-+−－]?)${SPACE}*(?:(${UNIT})${SPACE}*)?(\()?([-+−－]?)(${GROUPED_DIGITS}|[\d.,]*\d)${SPACE}*(${UNIT})?(\))?$`,
   'u'
 )
 // Skips a second parse of text such as `Smith, John`.

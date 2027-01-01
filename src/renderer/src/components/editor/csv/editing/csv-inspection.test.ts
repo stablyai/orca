@@ -41,6 +41,20 @@ it('sorts Brazilian real amounts by value when the currency symbol includes a le
   ])
 })
 
+it('sorts amounts with a fullwidth minus sign by value', () => {
+  // Why: CJK spreadsheet exports write negatives with U+FF0D, which once kept the column in text order.
+  const rows = [['amount'], ['－0.5'], ['－0.25'], ['－300'], ['300'], ['1200']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 1, 2, 4, 5])
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'descending' })).toEqual([
+    5, 4, 2, 1, 3
+  ])
+})
+
+it('sorts fullwidth-minus amounts before and after a currency symbol by value', () => {
+  const rows = [['amount'], ['－$5.00'], ['$－25.00'], ['－$10.00']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 3, 1])
+})
+
 it('sorts space-padded dollar amounts by value', () => {
   // Why: column-aligned reports pad `$  5.00`, and one padded cell made the whole column sort as text.
   const rows = [['amount'], ['$  5.00'], ['$-25.00'], ['$ 10.00']]
