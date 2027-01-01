@@ -1,8 +1,9 @@
 // The CodeBuddy CLI that ships inside Tencent's WorkBuddy desktop app.
 
 import { constants, type Dirent } from 'node:fs'
-import { access, readdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, readdir, readFile, readlink, realpath } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { isLocalWindowsDrivePath } from '#shared/shell/command-resolution/windows-codex-msix-parsing'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import type { StructuredAgentCommand } from '../native-chat/agent-launch/structured-agent-command-resolution'
@@ -118,7 +119,7 @@ async function windowsLaunch(root: string): Promise<StructuredAgentCommand | nul
   } catch (error) {
     // A versioned install's root executable is only a bootstrapper, so fall back to it only
     // when there is no `versions` folder, not when one can't be read.
-    const code = (error as NodeJS.ErrnoException).code
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
     return code === 'ENOENT' || code === 'ENOTDIR'
       ? launchInFolder(root, LEGACY_ELECTRON_NAMES)
       : null
@@ -188,10 +189,113 @@ export function isWorkBuddyBundledCodebuddyCommand(command: string, hostCommand?
   )
 }
 
-export function workBuddyDownloadUrl(command: string): string {
+function isWorkBuddyGlobalCommand(command: string): boolean {
   return /(?:^|\/)WorkBuddy ?AI(?:\.app)?(?:\/|$)|(?:^|\/)WorkBuddy ?AI(?:-app)?\.exe$/i.test(
     command.replaceAll('\\', '/')
   )
+}
+
+export function workBuddyDownloadUrl(command: string): string {
+  return isWorkBuddyGlobalCommand(command)
     ? 'https://www.workbuddy.ai/'
     : 'https://www.workbuddy.cn/'
+}
+
+/** The bundled CLI script this launch runs: its canonical path and every spelling of it. */
+async function findBundledScript(
+  command: string,
+  prefixArgs: readonly string[]
+): Promise<{ script: string; spellings: string[] } | null> {
+  const candidates = [command, ...prefixArgs.filter((arg) => !arg.startsWith('-'))]
+  for (const [index, candidate] of candidates.entries()) {
+    if (!isAbsolute(candidate) && !/[\\/]/.test(candidate)) {
+      continue
+    }
+    const script = await realpath(candidate).catch(() => candidate)
+    const hop = await readlink(candidate).then(
+      (link) => resolve(dirname(candidate), link),
+      () => candidate
+    )
+    const spellings = [script, hop, candidate]
+    const host = index === 0 ? undefined : command
+    if (spellings.some((path) => isWorkBuddyBundledCodebuddyCommand(path, host))) {
+      return { script, spellings }
+    }
+  }
+  return null
+}
+
+/** A value usable as one path segment. */
+function pathSegment(value: unknown): string | undefined {
+  const trimmed = typeof value === 'string' ? value.trim() : ''
+  return trimmed.length > 0 && !trimmed.includes('..') && !/[\\/:\0]/.test(trimmed)
+    ? trimmed
+    : undefined
+}
+
+/** Where the app's `product.json` says it keeps its sign-in. */
+async function readProductAuthNames(
+  path: string
+): Promise<{ dataFolderName?: string; authId?: string }> {
+  const parsed: unknown = await readFile(path, 'utf8')
+    .then((text): unknown => JSON.parse(text))
+    .catch(() => null)
+  if (typeof parsed !== 'object' || parsed === null) {
+    return {}
+  }
+  const authentication = 'authentication' in parsed ? parsed.authentication : undefined
+  return {
+    dataFolderName: pathSegment('dataFolderName' in parsed ? parsed.dataFolderName : undefined),
+    authId: pathSegment(
+      typeof authentication === 'object' && authentication !== null && 'id' in authentication
+        ? authentication.id
+        : undefined
+    )
+  }
+}
+
+/** Points the bundled CLI at the desktop app's sign-in file; alone it reads only the legacy one. */
+export async function resolveWorkBuddyAuthEnv({
+  command,
+  prefixArgs,
+  env,
+  homePath
+}: {
+  command: string
+  prefixArgs: readonly string[]
+  env: Readonly<Record<string, string>>
+  homePath?: string
+}): Promise<Readonly<Record<string, string>> | undefined> {
+  if (readEnvironmentVariable(env, 'CODEBUDDY_AUTH_FILE_PATH')?.trim()) {
+    return undefined
+  }
+  const bundled = await findBundledScript(command, prefixArgs)
+  if (!bundled) {
+    return undefined
+  }
+  const product = await readProductAuthNames(join(dirname(bundled.script), '..', 'product.json'))
+  const global = [command, ...bundled.spellings].some(isWorkBuddyGlobalCommand)
+  const dataFolderName = product.dataFolderName ?? (global ? '.workbuddy-ai' : '.workbuddy')
+  const authId = product.authId ?? (global ? 'workbuddy-desktop-ai' : 'workbuddy-desktop')
+  const home =
+    (process.platform === 'win32'
+      ? readEnvironmentVariable(env, 'USERPROFILE')?.trim() ||
+        readEnvironmentVariable(env, 'HOME')?.trim()
+      : readEnvironmentVariable(env, 'HOME')?.trim()) ||
+    homePath ||
+    homedir()
+  const configDir =
+    readEnvironmentVariable(env, 'WORKBUDDY_CONFIG_DIR')?.trim() || join(home, dataFolderName)
+  const primary = join(configDir, 'auth', `${authId}.info`)
+  // The CLI honors only an absolute path.
+  if (!isAbsolute(primary)) {
+    return undefined
+  }
+  // WorkBuddy's own rule: a sign-out or migration marker also retires the legacy file.
+  const found = await Promise.all(
+    [primary, `${primary}.logged-out`, `${primary}.migrated`].map((path) =>
+      allows(path, constants.F_OK)
+    )
+  )
+  return found.includes(true) ? { CODEBUDDY_AUTH_FILE_PATH: primary } : undefined
 }

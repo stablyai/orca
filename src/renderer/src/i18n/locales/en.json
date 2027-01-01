@@ -23791,6 +23791,7 @@
         "argumentsPositionalPrompt": "Saved Arguments include a prompt.",
         "editSavedArguments": "Edit them in Settings > Agents > Arguments.",
         "agentCommandNotSignedIn": "Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.",
+        "codebuddyBundledNotSignedIn": "CodeBuddy isn't signed in. Sign in through the WorkBuddy app on the computer running this chat.",
         "interactiveAgentNotSignedIn": "Sign in to {{agent}} by running `{{loginCommand}}` and using `{{slashCommand}}` on the computer running this chat.",
         "agentNotSignedIn": "Sign in to {{agent}}.",
         "thenSendAgain": "Then send your message again.",

@@ -22,6 +22,7 @@ type AvailabilityCopyId = Extract<
   | 'agentCommandNotSignedIn'
   | 'interactiveAgentNotSignedIn'
   | 'agentNotSignedIn'
+  | 'codebuddyBundledNotSignedIn'
   | 'thenSendAgain'
   | 'cliMissing'
   | 'cliMissingInWslDistro'
@@ -81,6 +82,12 @@ export const AVAILABILITY_PIECES: Record<
     translate(
       'components.native-chat.failureWords.interactiveAgentNotSignedIn',
       COPY.interactiveAgentNotSignedIn,
+      values
+    ),
+  codebuddyBundledNotSignedIn: (values) =>
+    translate(
+      'components.native-chat.failureWords.codebuddyBundledNotSignedIn',
+      COPY.codebuddyBundledNotSignedIn,
       values
     ),
   agentNotSignedIn: (values) =>

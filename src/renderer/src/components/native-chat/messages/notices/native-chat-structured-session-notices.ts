@@ -90,11 +90,12 @@ function nativeChatLaunchNotice(
     }
   }
   const details = failure?.details
+  const account = details && 'account' in details ? details.account : undefined
   const signIn = nativeChatSignInNoticeView(
     {
       kind: details?.reason,
       agent: agentLabel,
-      account: details && 'account' in details ? details.account : undefined,
+      account,
       setup
     },
     t
@@ -144,7 +145,7 @@ function nativeChatLaunchNotice(
     kind: 'error',
     text: cause ? (saysStartFailure ? cause : joinSentences([message, cause])) : message,
     action:
-      nativeChatSetupAction(failure?.details?.reason, setup, t) ??
+      nativeChatSetupAction(failure?.details?.reason, account === 'bundled' ? null : setup, t) ??
       nativeChatCliUpdateAction(cliTooOld, setup, t) ??
       (!retryable
         ? undefined

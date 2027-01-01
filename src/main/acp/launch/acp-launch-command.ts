@@ -1,7 +1,7 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
-import { realpath } from 'node:fs/promises'
-import { delimiter, isAbsolute } from 'node:path'
+import { readlink, realpath } from 'node:fs/promises'
+import { delimiter, dirname, isAbsolute, resolve as resolvePath } from 'node:path'
 import { resolveCliCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -127,12 +127,40 @@ export async function resolveAcpLaunchSpecForCommand(
   if (!spec.specForCommand) {
     return spec
   }
-  const real = async (path: string): Promise<string> =>
-    isAbsolute(path) ? realpath(path).catch(() => path) : path
-  const [target, ...args] = await Promise.all([command, ...prefixArgs].map(real))
-  return [target, ...args].some((path) => isAbsolute(path))
-    ? spec.specForCommand(target, args)
-    : spec
+  const hasPath = (value: string): boolean => isAbsolute(value) || /[\\/]/.test(value)
+  const isPathArg = (arg: string): boolean => !arg.startsWith('-') && hasPath(arg)
+  const real = (path: string): Promise<string> => realpath(path).catch(() => path)
+  const [target, args] = await Promise.all([
+    hasPath(command) ? real(command) : Promise.resolve(command),
+    Promise.all(prefixArgs.map((arg) => (isPathArg(arg) ? real(arg) : Promise.resolve(arg))))
+  ])
+  if (!hasPath(target) && !args.some(isPathArg)) {
+    return spec
+  }
+  const canonical = spec.specForCommand(target, args)
+  const moved = target !== command || args.some((arg, index) => arg !== prefixArgs[index])
+  if (canonical !== spec || !moved) {
+    return canonical
+  }
+  // A symlinked install folder can resolve to a name the bundle isn't known by.
+  const original = spec.specForCommand(command, prefixArgs)
+  if (original !== spec) {
+    return original
+  }
+  // A link to the program inside a linked install folder names the bundle only one hop along.
+  const hop = (path: string): Promise<string> =>
+    readlink(path).then(
+      (link) => resolvePath(dirname(path), link),
+      () => path
+    )
+  const [hopTarget, hopArgs] = await Promise.all([
+    hasPath(command) ? hop(command) : Promise.resolve(command),
+    Promise.all(prefixArgs.map((arg) => (isPathArg(arg) ? hop(arg) : Promise.resolve(arg))))
+  ])
+  const hopped =
+    (hopTarget !== command && hopTarget !== target) ||
+    hopArgs.some((arg, index) => arg !== prefixArgs[index] && arg !== args[index])
+  return hopped ? spec.specForCommand(hopTarget, hopArgs) : spec
 }
 
 /** Chats whose account home a host backend pins launch with its spec. */

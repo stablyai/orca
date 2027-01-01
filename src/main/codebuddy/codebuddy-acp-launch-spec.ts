@@ -14,6 +14,7 @@ import { parseClaudeResumeArgs } from '../claude/claude-cli-conversations'
 import {
   isWorkBuddyBundledCodebuddyCommand,
   isWorkBuddyElectronExecutable,
+  resolveWorkBuddyAuthEnv,
   resolveWorkBuddyLaunchCommand
 } from './workbuddy-bundled-cli'
 
@@ -119,6 +120,10 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
 const WORKBUDDY_BUNDLED_LAUNCH_SPEC: AcpLaunchSpec = {
   ...CODEBUDDY_LAUNCH_SPEC,
   args: () => ['--serve', '--acp', '--acp-transport', 'stdio'],
+  // The bundle has no `codebuddy` command or terminal UI, so its sign-in is the WorkBuddy app's.
+  dialect: { ...CODEBUDDY_ACP_DIALECT, signInAccount: 'bundled' },
+  loginCommand: [],
+  resolveEnv: resolveWorkBuddyAuthEnv,
   env: { ...CODEBUDDY_LAUNCH_SPEC.env, CODEBUDDY_FORCE_LITE_WB_BUNDLE: '1' }
 }
 

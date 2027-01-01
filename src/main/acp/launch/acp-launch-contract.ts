@@ -176,6 +176,14 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   launchesWithModel?: true
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
+  /** Per-launch environment resolved after the command is chosen (for example, an app-bundled
+   *  CLI's desktop auth file). Applied after `spec.env`; callbacks must preserve explicit user overrides. */
+  resolveEnv?(input: {
+    command: string
+    prefixArgs: readonly string[]
+    env: Readonly<Record<string, string>>
+    homePath?: string
+  }): Promise<Readonly<Record<string, string>> | undefined>
   /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */
   fullAccessEnv?: Readonly<Record<string, string>>
   /** Process spawn working directory when the agent process must not start in the session's `cwd`. */

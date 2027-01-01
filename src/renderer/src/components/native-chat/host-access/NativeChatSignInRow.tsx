@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { AlertCircle, CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -127,6 +128,11 @@ export function NativeChatTranscriptSignInNotice({
     settled,
     sent
   })
+  // The sentence says where a bundled CLI signs in, so its row offers no Sign in.
+  const fallbackSetup = useMemo(
+    () => (setup && account === 'bundled' ? { ...setup, signIn: null } : (setup ?? null)),
+    [setup, account]
+  )
   const plain = settled || setup === undefined
   const view = plain
     ? null
@@ -134,7 +140,7 @@ export function NativeChatTranscriptSignInNotice({
   if (!plain && !view) {
     // Its button reads the setup from context, so it too acts on this row's account.
     return (
-      <NativeChatHostSetupContext value={setup ?? null}>
+      <NativeChatHostSetupContext value={fallbackSetup}>
         {fallback(false)}
       </NativeChatHostSetupContext>
     )

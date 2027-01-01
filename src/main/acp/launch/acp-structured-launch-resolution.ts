@@ -144,12 +144,25 @@ async function readAcpLaunchInvocation(
   if (effectiveSpec !== spec) {
     inheritWindowsDiscoveryPath(env, effectiveResolved.env)
   }
+  const extraEnv = await effectiveSpec.resolveEnv?.({
+    command: invocation.command,
+    prefixArgs: invocation.prefixArgs,
+    env: effectiveResolved.env,
+    homePath: deps.homePath
+  })
+  assertStructuredAgentResolutionCurrent(deps.operation)
+  const finalResolved = extraEnv
+    ? overlayLaunchEnvironment(effectiveResolved, process.platform, extraEnv)
+    : effectiveResolved
+  if (extraEnv) {
+    inheritWindowsDiscoveryPath(env, finalResolved.env)
+  }
   const defaultEnv = isTuiAgent(spec.agent)
     ? commandSettings?.agentDefaultEnv?.[spec.agent]
     : undefined
   const baseInvocation = {
     ...invocation,
-    ...effectiveResolved,
+    ...finalResolved,
     ...(defaultEnv ? { defaultEnv } : {}),
     ...(auth ? { antigravityChatAuth: auth } : {}),
     ...(isSettingsCurrent ? { isSettingsCurrent } : {}),

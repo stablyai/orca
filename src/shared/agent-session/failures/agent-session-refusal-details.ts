@@ -1,6 +1,9 @@
 // Codes span situations with different next steps (cleared chat versus busy command). Name only a listed reason; otherwise omit it for the code fallback, as older hosts do.
 
-import type { AgentSessionAccountKind } from './agent-session-availability'
+import {
+  isAgentSessionAccountKind,
+  type AgentSessionAccountKind
+} from './agent-session-availability'
 import type { AgentJournalResolution } from '../journal/agent-session-journal-types'
 import {
   readAgentCliInstallationProblem,
@@ -337,7 +340,7 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
     ...(owner ? { owner } : {}),
     ...(code === 'agent_session_operation_invalid' &&
     value.reason === 'notSignedIn' &&
-    (value.account === 'managed' || value.account === 'system')
+    isAgentSessionAccountKind(value.account)
       ? { account: value.account }
       : {}),
     ...(argumentProblem ? { argumentProblem } : {}),

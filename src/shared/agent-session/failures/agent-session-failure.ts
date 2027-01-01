@@ -6,7 +6,10 @@ import {
   type AgentSessionAttachmentProblem,
   type AgentSessionCliTooOld
 } from './agent-session-failure-details'
-import type { AgentSessionAccountKind } from './agent-session-availability'
+import {
+  isAgentSessionAccountKind,
+  type AgentSessionAccountKind
+} from './agent-session-availability'
 import {
   readAgentSessionArgumentProblem,
   type AgentSessionArgumentProblem
@@ -356,9 +359,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
   const agent = readFailureAgent(value.agent)
   return agentSessionFailureFact(value.kind, {
     ...(agent ? { agent } : {}),
-    ...(value.account === 'managed' || value.account === 'system'
-      ? { account: value.account }
-      : {}),
+    ...(isAgentSessionAccountKind(value.account) ? { account: value.account } : {}),
     ...(isProviderDiagnostic(value.detail) ? { detail: value.detail } : {}),
     ...(refusal ? { refusal } : {}),
     ...(attachment ? { attachment } : {}),

@@ -90,6 +90,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     'Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.',
   interactiveAgentNotSignedIn:
     'Sign in to {{agent}} by running `{{loginCommand}}` and using `{{slashCommand}}` on the computer running this chat.',
+  codebuddyBundledNotSignedIn:
+    "CodeBuddy isn't signed in. Sign in through the WorkBuddy app on the computer running this chat.",
   agentNotSignedIn: 'Sign in to {{agent}}.',
   cliMissing:
     "{{agent}} wasn't found on the computer running this chat. Install it, or check its Command in Settings → Agents.",

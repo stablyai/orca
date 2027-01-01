@@ -133,7 +133,13 @@ export function useNativeChatAvailabilityNotice(input: {
   }
   return {
     key: 'availability',
-    action: nativeChatSetupAction(unavailable.reason, input.setup, t),
+    action: nativeChatSetupAction(
+      unavailable.reason,
+      unavailable.reason === 'notSignedIn' && unavailable.account === 'bundled'
+        ? null
+        : input.setup,
+      t
+    ),
     kind: 'error',
     text:
       unavailable.reason === 'cliMissing'
