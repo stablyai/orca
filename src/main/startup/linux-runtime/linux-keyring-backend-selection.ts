@@ -36,7 +36,7 @@ const DESKTOP_PRESENCE_VARS = [
   'KDE_SESSION_VERSION'
 ] as const
 
-export function identifiesResolvedDesktop(env: NodeJS.ProcessEnv): boolean {
+function identifiesResolvedDesktop(env: NodeJS.ProcessEnv): boolean {
   if (DESKTOP_PRESENCE_VARS.some((name) => (env[name]?.trim() ?? '') !== '')) {
     return true
   }
@@ -49,7 +49,7 @@ export function identifiesResolvedDesktop(env: NodeJS.ProcessEnv): boolean {
   return tokens.some((token) => RESOLVED_DESKTOP_TOKENS.has(token))
 }
 
-export type PasswordStoreDecision = {
+type PasswordStoreDecision = {
   /** The `--password-store` value to append, or null to leave Chromium's choice alone. */
   store: 'gnome-libsecret' | null
   /** Only startup-log evidence explaining this choice. */

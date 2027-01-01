@@ -3,11 +3,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '../../../../../shared/workspace/identity/workspace-scope'
-import { contestedPartitionHosts } from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
-import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/execution-host/execution-host'
+import { isWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '#shared/workspace/identity/workspace-scope'
+import { contestedPartitionHosts } from '#shared/workspace-session/workspace-session-contested-primary-host'
+import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
 import {
   buildHostSessionRouting,
   type HostPersistenceState,
@@ -22,14 +22,14 @@ import type {
   WorkspaceSessionFieldEntries
 } from './workspace-session-acknowledged-entries'
 import type { WorkspaceSessionKeyedWrite } from './workspace-session-keyed-write'
-import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
 import {
   hasWindowLayoutCopy,
   keyedEntriesWithMainOwnedView,
   mainOwnsLayoutOf
 } from './main-owned-session-saves'
 import { routingTeammateViews } from './workspace-session-view-routing'
-import { isTeammateViewHostId } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { isTeammateViewHostId } from '#shared/workspace/identity/teammate-view-owner-name'
 import {
   completeSecondarySelectionFields,
   isSkippedMainOwnedPartition

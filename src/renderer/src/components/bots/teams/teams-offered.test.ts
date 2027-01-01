@@ -14,7 +14,7 @@ import {
   useTeamsOffer
 } from '@/lib/bot-teams-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
-import { setConnectorTrip, tripOf } from '@/lib/connector-connect-store'
+import { setConnectorTrip, tripOf } from '@/lib/bots/connectors/connector-connect-store'
 import { connectorTripErrorMessage } from '../connectors/connector-trip-copy'
 import { useBotConnectorState } from '../connectors/bot-connectors'
 import { closeAccountLink, openAccountLink, useAccountLink } from '../connectors/account-link-open'
@@ -176,6 +176,30 @@ it('shows a link from Teams only to an account that surely has Teams', async () 
   await press('behind')
   setup.unmount()
   expect(result.current).toBeNull()
+})
+
+it('opens a link from Slack whatever else is open, unasked and signed out too', async () => {
+  const { orcaProfileAuthStatus: status } = useAppStore.getState()
+  const signIn = (userId: string | null) =>
+    act(async () =>
+      Reflect.apply(useAppStore.setState, null, [
+        { orcaProfileAuthStatus: { ...status, cloud: userId ? { userId } : undefined } }
+      ])
+    )
+  const { result } = renderHook(() => useAccountLink())
+  const setup = renderHook(() => useConnectorSetupOpen('github', true))
+  host.asked.length = 0
+  await signIn(null)
+  await act(() => openAccountLink('slack', 'mine'))
+  expect(result.current).toMatchObject({ pressed: 'mine', account: null })
+  expect(host.asked).toEqual([])
+  setup.unmount()
+  // It is for the first account that signs in, and for no other after it.
+  await signIn('maya')
+  expect(result.current).toMatchObject({ pressed: 'mine', account: 'maya' })
+  await signIn('ben')
+  expect(result.current).toBeNull()
+  await act(async () => useAppStore.setState({ orcaProfileAuthStatus: status }))
 })
 
 it('leaves a sign-in waiting in the browser alone, and a closed one closed', async () => {

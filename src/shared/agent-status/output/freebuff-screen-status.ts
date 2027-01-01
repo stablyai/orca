@@ -114,7 +114,7 @@ export function readFreebuffScreenStatus(
   return null
 }
 
-export type FreebuffScreenObserveOptions = {
+type FreebuffScreenObserveOptions = {
   /** Pre-extracted last OSC title for this chunk (`null` = scanned and none found); skips internal title scan. */
   preScannedOscTitle?: string | null
   /** Pre-computed synchronized-output and partial-escape state from the emulator; skips internal frame scan. */

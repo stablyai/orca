@@ -23,7 +23,7 @@ export const isExecutableFile = async (path: string): Promise<boolean> =>
   ))
 
 /** The executable a slot's (or the base tarball's) runtime marker names, when it is really there. */
-export async function pinnedNodeRuntime(
+async function pinnedNodeRuntime(
   options: { host: RemoteHostPlatform },
   dir: string
 ): Promise<{ runtime: string; nodeSha256: string } | null> {
@@ -38,7 +38,7 @@ export async function pinnedNodeRuntime(
   return (await isExecutableFile(runtime)) ? { runtime, nodeSha256 } : null
 }
 
-export type ResolvedSlotRuntime = {
+type ResolvedSlotRuntime = {
   isStandalone: boolean
   runtime: string
   /** The launcher, which verifies the server and enables the compile cache. */

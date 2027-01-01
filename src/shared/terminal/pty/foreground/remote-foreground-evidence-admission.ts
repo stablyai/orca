@@ -4,9 +4,9 @@ import {
 } from './foreground-process-evidence'
 
 /** Maximum host-observation age accepted by a renderer foreground sample. */
-export const REMOTE_FOREGROUND_EVIDENCE_MAX_AGE_MS = 2_000
+const REMOTE_FOREGROUND_EVIDENCE_MAX_AGE_MS = 2_000
 
-export type RemoteForegroundEvidenceAdmission = {
+type RemoteForegroundEvidenceAdmission = {
   expectedPtyId: string
   expectedIncarnationId: string | null
   requestStartedAtMonotonic: number

@@ -1,5 +1,5 @@
 import React from 'react'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import type { UsageSection } from './usage-headline-sections'
 import { UsageBar, UsageValue } from './usage-meter'
 import { UsageReadingTooltip } from './UsageReadingTooltip'

@@ -113,7 +113,7 @@ export function isBrowserPageFirstLoadHeld(contents: Electron.WebContents): bool
 }
 
 /** Loads `load` once `ready` settles, unless the page was navigated elsewhere meanwhile. */
-export function loadPageWhenReady(
+function loadPageWhenReady(
   contents: Electron.WebContents,
   ready: Promise<unknown>,
   load: () => Promise<void>

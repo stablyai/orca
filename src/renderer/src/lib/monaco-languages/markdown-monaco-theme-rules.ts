@@ -2,13 +2,13 @@ import type * as Monaco from 'monaco-editor'
 import type { Theme, ThemeSyntaxSettings } from '@pierre/highlights/core'
 import { MIN_SYNTAX_CONTRAST } from '../editor/appearance/plugin-monaco-theme'
 import { PIERRE_TOKEN_PREFIX } from '../editor/appearance/plugin-monaco-token-rules'
-import { contrastRatio, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { contrastRatio, type Rgba } from '#shared/color/rgba-contrast'
 
 type ThemeRule = Monaco.editor.ITokenThemeRule
 type ThemeBase = 'light' | 'dark'
 
 /** Dark+ / Light+ markdown rules, the colors the stock Dark and Light editors show. */
-export type BuiltInMarkdownRules = { rules: ThemeRule[]; plainForeground: string }
+type BuiltInMarkdownRules = { rules: ThemeRule[]; plainForeground: string }
 
 /**
  * TextMate scopes shared by Markdown, its fenced code blocks and editor syntax overlays.
@@ -165,7 +165,7 @@ export function buildMarkdownRulesFromPierreTheme(theme: Theme): BuiltInMarkdown
   return { rules, plainForeground }
 }
 
-export function loadBuiltInMarkdownRules(base: ThemeBase): Promise<BuiltInMarkdownRules> {
+function loadBuiltInMarkdownRules(base: ThemeBase): Promise<BuiltInMarkdownRules> {
   loaded[base] ??= (
     base === 'dark'
       ? import('@pierre/highlights/themes/dark-plus')

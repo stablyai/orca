@@ -12,7 +12,7 @@ import {
 import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
+import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
 import { orcaUserDir } from '../credentials/orca-user-directory'
 
 const MINIMAX_COOKIE_FILE = 'minimax-session-cookie.enc'

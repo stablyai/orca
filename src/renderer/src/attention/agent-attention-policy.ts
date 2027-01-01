@@ -36,7 +36,7 @@ export type AgentAttentionDeliveryRequest = {
   workspaceIsActive: boolean
 }
 
-export type AgentAttentionDecision =
+type AgentAttentionDecision =
   | {
       admitted: false
       cause:
@@ -53,7 +53,7 @@ export type AgentAttentionDecision =
       delivery: AgentAttentionDeliveryRequest
     }
 
-export type AgentAttentionSink = {
+type AgentAttentionSink = {
   /** The workspace-attention module's `markAgentAttentionUnread`. */
   unread: (write: AgentAttentionUnreadWrite) => void
   requestDelivery: (request: AgentAttentionDeliveryRequest) => void

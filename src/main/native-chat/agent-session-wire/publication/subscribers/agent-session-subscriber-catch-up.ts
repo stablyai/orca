@@ -1,7 +1,7 @@
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
   type AgentSessionTurnActivity
-} from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import { sameJournalCursor } from '../../../agent-session-journal/replay/journal-cursor'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
@@ -238,7 +238,8 @@ async function emitCaughtUp(
         fence: subscriber.fence,
         ...shared
       },
-      { currentWork: work, ...(queue ? { queuePublication: queue } : {}) }
+      // Older readers take a changed queue only with the journal it was read from.
+      { currentWork: work, journal, ...(queue ? { queuePublication: queue } : {}) }
     )
   }
 }

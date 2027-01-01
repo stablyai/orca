@@ -10,10 +10,10 @@ import {
   stubBotPanel
 } from '../../../component-fixtures/fixture-bot-panel'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
-import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { BotActivity } from '#shared/bots/work/bot-activity-model'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeAutomation, makeAutomationListRow } from '../../automations/automations-page-fixtures'
 import {
   AutomationListFilterMenu,

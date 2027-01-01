@@ -21,7 +21,7 @@ import { googleSetupRuns } from './google-setup-runs'
 
 type SavedKeyCandidate = GoogleSetupKeyCandidate
 
-export type SavedKeyImport = { found: true } | { found: false; candidates: SavedKeyCandidate[] }
+type SavedKeyImport = { found: true } | { found: false; candidates: SavedKeyCandidate[] }
 
 const MAX_CANDIDATES = 10
 

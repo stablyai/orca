@@ -181,7 +181,7 @@ export function isSafeBrowserProfileDirectory(directory: string): boolean {
   )
 }
 
-export type DiscoveredChromiumProfiles = {
+type DiscoveredChromiumProfiles = {
   profiles: BrowserProfile[]
   preferredDirectories: string[]
   privacyDenied?: true

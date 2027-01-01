@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 
-export type FeatureTipRotatingSlotItem = { key: string; label: string; icon: ReactNode }
+type FeatureTipRotatingSlotItem = { key: string; label: string; icon: ReactNode }
 
 /** Each name stays this long; slots on one card start together, so they change in step. */
-export const ROTATING_SLOT_STEP_MS = 3600
+const ROTATING_SLOT_STEP_MS = 3600
 const SLIDE_MS = 550
 
 /** One name at a time slides up into an inline slot whose width follows the name in view. */

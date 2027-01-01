@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../src/shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../../transport/rpc/rpc-operation-contract'
 import { connectionHostSettingsRead } from '../../../query/host-settings-query'

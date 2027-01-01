@@ -11,7 +11,7 @@ import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity
 import type { CreatedWorktreeTerminals } from '../startup/created-worktree-terminals'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
-export type GroupFolderCreationHost = {
+type GroupFolderCreationHost = {
   requireStore(): RuntimeStore
   toResolvedWorktree(workspace: FolderWorkspace): ResolvedWorktree
   resolveLaunchScope(

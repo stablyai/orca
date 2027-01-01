@@ -22,7 +22,7 @@ import {
 } from '#shared/workspace/status/workspace-statuses'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type WorkspaceNotificationMuteDeps = {
+type WorkspaceNotificationMuteDeps = {
   store: Pick<
     RuntimeStore,
     | 'getUI'

@@ -28,10 +28,13 @@ const OBJECT_TYPE_MEMBERS = `(object_type [
   (property_signature name: (property_identifier) @outline_name)
 ])`
 
-// `A & B & { c: 1 }` nests to the left, one level per `&`, so members are found up to four levels deep.
-const ALIASED_OBJECT_TYPES = [0, 1, 2, 3, 4]
-  .map((depth) => '(intersection_type '.repeat(depth) + OBJECT_TYPE_MEMBERS + ')'.repeat(depth))
-  .join('\n  ')
+// Unions and intersections nest to the left, so members are found up to four levels deep. Nesting the pattern keeps huge unions fast.
+const nestLeft = (type: string, branches: string, depth: number): string =>
+  depth === 0 ? branches : `${branches} (${type} [${nestLeft(type, branches, depth - 1)}])`
+
+const INTERSECTION_OBJECT_TYPES = nestLeft('intersection_type', OBJECT_TYPE_MEMBERS, 4)
+const UNION_OBJECT_BRANCHES = `${INTERSECTION_OBJECT_TYPES} (parenthesized_type [${INTERSECTION_OBJECT_TYPES}])`
+const ALIASED_OBJECT_TYPES = `${INTERSECTION_OBJECT_TYPES} (union_type [${nestLeft('union_type', UNION_OBJECT_BRANCHES, 3)}])`
 
 const OBJECT_FUNCTIONS = `(object (pair
   key: (property_identifier) @outline_name
@@ -48,6 +51,24 @@ const TS_OBJECT_FUNCTIONS = `[
   (as_expression ${OBJECT_FUNCTIONS})
   (satisfies_expression [${OBJECT_FUNCTIONS} (as_expression ${OBJECT_FUNCTIONS})])
 ]`
+
+const chainedFunction = (depth: number): string =>
+  `[(arrow_function) (function_expression) (generator_function) (class)${
+    depth === 0 ? '' : ` (assignment_expression right: ${chainedFunction(depth - 1)})`
+  }]`
+
+const FUNCTION_ASSIGNMENT = `(assignment_expression
+  left: (member_expression property: (property_identifier) @outline_name) @_target
+  right: ${chainedFunction(4)})`
+
+// `app.use = function () {}`, and each of up to five names in `res.set = res.header = function () {}`.
+const ASSIGNED_FUNCTIONS = [0, 1, 2, 3, 4]
+  .map((depth) => {
+    const assignment =
+      '(assignment_expression right: '.repeat(depth) + FUNCTION_ASSIGNMENT + ')'.repeat(depth)
+    return `(program (expression_statement ${assignment}) (#not-eq? @_target "module.exports"))`
+  })
+  .join('\n  ')
 
 export const TS_COMMON_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
@@ -73,6 +94,7 @@ export const TS_COMMON_DEFINITIONS = `
   (variable_declarator name: (identifier) @name)
   ${DESTRUCTURED_NAMES}
   ${fileScopeObjectFunctions(TS_OBJECT_FUNCTIONS)}
+  ${ASSIGNED_FUNCTIONS}
   (ambient_declaration (function_signature name: (identifier) @name))
   (ambient_declaration (statement_block (function_signature name: (identifier) @name)))
   (ambient_declaration (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
@@ -97,6 +119,7 @@ export const JS_DEFINITIONS = `
   (variable_declarator name: (identifier) @name)
   ${DESTRUCTURED_NAMES}
   ${fileScopeObjectFunctions(OBJECT_FUNCTIONS)}
+  ${ASSIGNED_FUNCTIONS}
   (assignment_expression
     left: (member_expression
       object: [(identifier) (member_expression)] @_exports

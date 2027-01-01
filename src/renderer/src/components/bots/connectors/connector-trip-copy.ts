@@ -1,8 +1,8 @@
 // What a connect trip (Connect Linear, Connect GitHub, Sign in with Slack) says when it ends, and
 // where its account shows afterwards, per source: every surface that runs or finishes one reads it here.
 import { translate } from '@/i18n/i18n'
-import { BOT_SLACK_SIGN_IN_OFF } from '../../../../../shared/connector-bot-slack-contract'
-import type { ConnectorConnectSource } from '../../../../../shared/connectors/connector-cloud-contract'
+import { BOT_SLACK_SIGN_IN_OFF } from '#shared/connector-bot-slack-contract'
+import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-contract'
 import { botDiscordErrorMessage } from '../discord/bot-discord-copy'
 import { botGitHubErrorMessage } from '../github/bot-github-copy'
 import { botLinearErrorMessage } from '../linear/bot-linear-copy'

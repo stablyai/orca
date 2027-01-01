@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
-import type { BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
 import {
   nativeChatAnswerGivenBack,
   nativeChatAnswerQueued,
   nativeChatAnswerRecorded,
   type NativeChatAnswerOperation
-} from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { useNativeChatViewState } from '../../native-chat/pane/ownership/native-chat-view-memory'
 import type { BotGroupSession } from './BotGroupSessionReader'
 

@@ -54,7 +54,7 @@ async function prefetchParent(
 }
 
 /** Reads off the main thread the rollouts this Codex hook's normalization would read, so it never opens a live rollout synchronously (#43539). */
-export async function prefetchCodexHookRolloutReads(
+async function prefetchCodexHookRolloutReads(
   state: HookListenerState,
   body: unknown,
   reads: PrefetchedRolloutReads = createPrefetchedRolloutReads()

@@ -1,4 +1,4 @@
-import type { BotWindowClaim } from '../../../../../shared/window-ownership/window-claims'
+import type { BotWindowClaim } from '#shared/window-ownership/window-claims'
 import { BotSidebarEntry } from './rows/BotSidebarEntry'
 import { SidebarBotsSectionContent } from './SidebarBotsSectionContent'
 

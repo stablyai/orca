@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { NativeChatLiveTurnIndicator } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import { isStructuredAgentSessionThinking } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
-import { selectStructuredAgentTurnActivity } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-activity'
-import { agentStopDisplayStatus } from '../../../../../../src/shared/agent-status/lifecycle/agent-stop-display-status'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { NativeChatLiveTurnIndicator } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import { isStructuredAgentSessionThinking } from '#shared/agent-session/view/structured-agent-session-live-turn'
+import { selectStructuredAgentTurnActivity } from '#shared/native-chat/transcript/turns/native-chat-turn-activity'
+import { agentStopDisplayStatus } from '#shared/agent-status/lifecycle/agent-stop-display-status'
 import { mobileStructuredSendQueues } from '../../composer/delivery/mobile-structured-send-queue-rule'
 import {
   nativeChatSendFollowUp,
   type NativeChatSendFollowUp
-} from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
+} from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
 
 export function useMobileStructuredTurnIndicator(input: {
   state: StructuredAgentSessionState

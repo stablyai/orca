@@ -1,12 +1,12 @@
 // @protected-copy scope=file
 import { getUpdateInstallBlockGuidance } from './update-install-block-guidance'
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdateErrorCardModel } from './UpdateErrorCardContent'
 import {
   isWindowsSignatureCheckUnavailableFailure,
   isWindowsSignatureMismatchFailure
-} from '../../../../../shared/updater/updater-windows-signature-check'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
+} from '#shared/updater/updater-windows-signature-check'
+import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'

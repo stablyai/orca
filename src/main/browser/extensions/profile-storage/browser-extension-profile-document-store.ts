@@ -17,6 +17,7 @@ import {
   type Sweep,
   type SweepScope
 } from './browser-extension-profile-document-sweeps'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const SYNC_STORAGE_DIRECTORY = 'sync-storage'
 
@@ -60,7 +61,7 @@ function pendingBytes(args: unknown[], remaining: number): number {
       for (const item of value) {
         count(item)
       }
-    } else if (isItems(value)) {
+    } else if (isPlainRecord(value)) {
       charge(32)
       for (const key in value) {
         charge(32 + key.length * 2)
@@ -79,10 +80,6 @@ type StorageDocument = {
   loading?: Promise<BrowserExtensionProfileDocumentItems>
   readFailed?: boolean
   queuedBytes?: number
-}
-
-function isItems(value: unknown): value is BrowserExtensionProfileDocumentItems {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 /** A forget after the final save didn't delete anything, so its caller must not record it as done. */
@@ -456,7 +453,7 @@ export class BrowserExtensionProfileDocumentStore {
       })
       if (buffer.length === stats.size) {
         const raw: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer))
-        if (isItems(raw)) {
+        if (isPlainRecord(raw)) {
           return raw
         }
       }
@@ -478,7 +475,7 @@ export class BrowserExtensionProfileDocumentStore {
       const raw: unknown = JSON.parse(
         readFileSync(join(this.profileDirectory(profileId), this.fileName(extensionId)), 'utf8')
       )
-      return isItems(raw) ? raw : {}
+      return isPlainRecord(raw) ? raw : {}
     } catch (error) {
       // The items are still in the file; starting empty would let the next write replace them.
       if (isUnreadableError(error)) {

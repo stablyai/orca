@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { splitFileNameFilterTokens } from '../../../../../../shared/file-listing/file-name-filter-tokens'
+import { splitFileNameFilterTokens } from '#shared/file-listing/file-name-filter-tokens'
 import { getNameMatchRanges } from './name-match-results'
 
 // Only rendered rows compute highlights, so Show all never pays for rows scrolled out of view.

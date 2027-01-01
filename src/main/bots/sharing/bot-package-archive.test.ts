@@ -2,11 +2,12 @@ import { mkdtemp, mkdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import type { BotSharePicks } from '#shared/bots/sharing/bot-share-picks'
-import { parseBotPackage, planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
+import { parseBotPackage, planBotFromPackage } from '#shared/bots/sharing/bot-package'
 import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
+import { unpackableSkills } from '#shared/bots/sharing/bot-share-skill-picks'
 import { reviewFlagSpots, reviewPartFiles } from '#shared/bots/sharing/bot-share-review-files'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
@@ -482,6 +483,48 @@ describe('what a bot export may read', () => {
       name: '.claude/skills',
       why: 'linked'
     })
+    expect(unpackableSkills(shareable.leftOut)).toContainEqual({
+      kind: 'skill',
+      name: '.claude/skills',
+      why: 'linked'
+    })
+  })
+
+  it('surfaces invalid-name and outside-home skills as unpackable without mixing in duplicates or memory', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const addSkill = async (dir: string, name: string) => {
+      await mkdir(dir, { recursive: true })
+      await writeFile(
+        join(dir, 'SKILL.md'),
+        `---\nname: ${name}\ndescription: Skill ${name}\n---\n`
+      )
+    }
+    await addSkill(join(home, 'skills/my-skill'), 'my-skill')
+    await addSkill(join(home, '.claude/skills/my-skill'), 'my-skill')
+    await addSkill(join(home, 'skills/AI-wiki'), 'AI-wiki')
+    await addSkill(join(home, 'skills/con-skill'), 'con')
+    await addSkill(join(home, 'skills/my_skill'), 'my_skill')
+    await writeFile(join(home, 'memory/Notes.md'), 'Uppercase topic.\n')
+    const outside = join(root, 'outside-skill')
+    await addSkill(outside, 'escape-skill')
+    await symlink(outside, join(home, '.claude/skills/escape-skill'), 'junction')
+
+    const shareable = await readBotShareable({ bot, home, automations: [] })
+    expect(shareable.skills.map((skill) => skill.name)).toEqual(['changelog-style', 'my-skill'])
+    expect(shareable.leftOut).toContainEqual({
+      kind: 'skill',
+      name: 'my-skill',
+      why: 'duplicate',
+      from: '.claude/skills/my-skill'
+    })
+    expect(shareable.leftOut).toContainEqual({ kind: 'memory', name: 'Notes', why: 'name' })
+    expect(unpackableSkills(shareable.leftOut)).toEqual([
+      { kind: 'skill', name: 'AI-wiki', why: 'name' },
+      { kind: 'skill', name: 'con', why: 'name' },
+      { kind: 'skill', name: 'my_skill', why: 'name' },
+      { kind: 'skill', name: 'escape-skill', why: 'outside-home' }
+    ])
   })
 
   // File links need the Windows symlink privilege, which stock hosts lack.

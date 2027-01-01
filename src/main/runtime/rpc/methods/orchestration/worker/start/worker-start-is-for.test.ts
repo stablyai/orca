@@ -50,7 +50,7 @@ it('keeps whom the turn is for on the worker it starts, here and on another comp
       { from: ADDRESS, spec: 'Read the guide', terminal: 'term_worker' },
       ctx
     )
-    expect(startedWorkIsFor).toHaveBeenCalledWith(runtime, SESSION)
+    expect(startedWorkIsFor).toHaveBeenCalledWith(runtime, SESSION, true)
     const { dispatchId } = isStartReceipt(receipt) ? receipt : { dispatchId: '' }
     expect(JSON.parse(db.dispatches.getDispatchContextById(dispatchId)!.acts_for!)).toEqual([DANA])
 

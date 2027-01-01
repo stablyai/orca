@@ -5,7 +5,7 @@ import type {
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-export type ProvisionedTabLayoutHost = {
+type ProvisionedTabLayoutHost = {
   applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   hasAuthoritativeWindow(): boolean
   applyHeadlessTabProps(

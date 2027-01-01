@@ -18,8 +18,8 @@ import {
   isAiVaultSessionResumableContent,
   type AiVaultSession,
   type AiVaultSubagentRunStatus
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { canOpenAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-path-actions'
 import { openAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-log-open'
 import { useTranslate } from '@/i18n/use-translate'
@@ -202,6 +202,11 @@ function SubagentSessionLine({
   const t = useTranslate()
   const resumeState =
     resume && isIndependentlyResumableSubagent(session) ? resume.getState(session) : null
+  const resumeLabel = resumeState ? aiVaultSessionResumeLabel(resumeState, t) : ''
+  const viewLogLabel = t(
+    'auto.components.right.sidebar.AiVaultSessionSubagents.viewLog',
+    'View Log'
+  )
   const dotState = session.subagent?.status ? SUBAGENT_DOT_STATES[session.subagent.status] : null
 
   return (
@@ -222,40 +227,53 @@ function SubagentSessionLine({
           {session.title}
         </span>
         {resumeState ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            draggable={false}
-            disabled={resumeState.blocked || !resumeState.worktreeId}
-            title={aiVaultSessionResumeLabel(resumeState, t)}
-            aria-label={aiVaultSessionResumeLabel(resumeState, t)}
-            onClick={(event) => {
-              event.stopPropagation()
-              if (resumeState.worktreeId && !resumeState.blocked) {
-                resume?.onResume(session, resumeState.worktreeId)
-              }
-            }}
-            className="shrink-0 text-muted-foreground"
-          >
-            <Play className="size-3.5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                draggable={false}
+                disabled={resumeState.blocked || !resumeState.worktreeId}
+                aria-label={resumeLabel}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  if (resumeState.worktreeId && !resumeState.blocked) {
+                    resume?.onResume(session, resumeState.worktreeId)
+                  }
+                }}
+                className="shrink-0 text-muted-foreground"
+              >
+                <Play className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {resumeLabel}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
         {resume !== null && canOpenAiVaultSessionLogInOrca(session) ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            draggable={false}
-            title={t('auto.components.right.sidebar.AiVaultSessionSubagents.viewLog', 'View Log')}
-            onClick={(event) => {
-              event.stopPropagation()
-              void openAiVaultSessionLogInOrca(session)
-            }}
-            className="shrink-0 text-muted-foreground"
-          >
-            <FileJson className="size-3.5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                draggable={false}
+                aria-label={viewLogLabel}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  void openAiVaultSessionLogInOrca(session)
+                }}
+                className="shrink-0 text-muted-foreground"
+              >
+                <FileJson className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {viewLogLabel}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
       </div>
       <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">

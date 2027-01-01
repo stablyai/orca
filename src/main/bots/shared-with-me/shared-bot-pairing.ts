@@ -51,7 +51,7 @@ export const ACCEPT_RETRY_BACKOFF_MS = [
 export const ACCEPT_RETRY_MS = ACCEPT_RETRY_BACKOFF_MS[0]
 
 /** Delay before the next accept retry after `attempts` consecutive unanswered accepts. */
-export function acceptRetryMs(attempts: number): number {
+function acceptRetryMs(attempts: number): number {
   const index = Math.min(Math.max(attempts - 1, 0), ACCEPT_RETRY_BACKOFF_MS.length - 1)
   return ACCEPT_RETRY_BACKOFF_MS[index]!
 }

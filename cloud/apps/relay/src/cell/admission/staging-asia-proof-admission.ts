@@ -1,8 +1,8 @@
 import type { CellAdmissionMembership } from './cell-admission-membership.js'
 
-export const STAGING_ASIA_PROOF_CELL_ID = 'staging-gce-c4'
+const STAGING_ASIA_PROOF_CELL_ID = 'staging-gce-c4'
 
-export type StagingAsiaProofAdmissionState = 'general' | 'migration-only'
+type StagingAsiaProofAdmissionState = 'general' | 'migration-only'
 
 export function stagingAsiaProofMembership(
   current: CellAdmissionMembership,

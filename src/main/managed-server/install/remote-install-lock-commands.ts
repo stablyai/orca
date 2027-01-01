@@ -43,7 +43,9 @@ export type InstallLockOwnerFile = { fileName: string; token: string }
 export function tryCreateInstallLockCommand(
   host: RemoteHostPlatform,
   lockDir: string,
-  owner?: InstallLockOwnerFile
+  owner?: InstallLockOwnerFile,
+  /** POSIX: a lock with exactly `owner`'s token is ours: an earlier create took it, its answer was lost. */
+  acceptOwn = false
 ): string {
   if (!isWindowsRemoteHost(host)) {
     if (isLocalInstallOwner(owner)) {
@@ -58,31 +60,32 @@ export function tryCreateInstallLockCommand(
         'echo OK'
       ].join(' ')
     }
-    return [
-      `if mkdir ${quotePosixShell(lockDir)} 2>/dev/null; then`,
-      posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
-      posixWriteBootIdentity(lockDir, 'current_boot_id'),
-      ...posixWriteOwner(lockDir, owner),
-      'echo OK;',
-      'else echo BUSY; fi'
-    ].join(' ')
+    return owner
+      ? posixCreateOwnedLock(host, lockDir, owner, acceptOwn)
+      : [
+          `if mkdir ${quotePosixShell(lockDir)} 2>/dev/null; then`,
+          posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
+          posixWriteBootIdentity(lockDir, 'current_boot_id'),
+          'echo OK; else echo BUSY; fi'
+        ].join(' ')
   }
   // Older clients need the directory marker; an atomic child file arbitrates PowerShell 5.1 races.
   return powerShellCommand(
     [
       `$lock = ${powerShellLiteral(lockDir)}`,
       '$stream = $null',
+      '$ownerError = $false',
       'try {',
       "if (Test-Path -LiteralPath $lock) { 'BUSY' } else {",
       '$null = New-Item -ItemType Directory -Path $lock -ErrorAction Stop',
       "$owner = Join-Path $lock '.owner'",
       '$stream = [System.IO.File]::Open($owner, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)',
+      windowsWriteOwner(owner, '$stream', '$owner'),
       ...windowsCurrentBootIdentityStatements('$currentBootId'),
       windowsWriteBootIdentityStatement('$lock', '$currentBootId'),
-      ...(owner ? [windowsWriteOwner(owner).replace(/; $/u, '')] : []),
       "'OK'",
       '}',
-      `} catch { 'BUSY' } finally { if ($null -ne $stream) { $stream.Dispose() } }`
+      `} catch { if ($ownerError -or ($_.Exception.HResult -in ${WINDOWS_DISK_FULL} -and -not (Test-Path -LiteralPath $lock))) { [Console]::Error.WriteLine($_.Exception.Message); exit ${INSTALL_LOCK_UNWRITABLE_EXIT_CODE} }; 'BUSY' } finally { if ($null -ne $stream) { $stream.Dispose() } }`
     ].join('; ')
   )
 }
@@ -170,6 +173,12 @@ export function posixStealInstallLockCommand(
     'done;',
     'if [ "$owns_steal" = 1 ]; then',
     `next_steal="$steal_root.$((steal_generation + 1))"; steal_id=${quotePosixShell(owner?.token ?? 'steal')}-"$$"; if ! printf '%s' "$steal_id" > "$steal/.holder" 2>/dev/null; then rm -rf -- "$steal" 2>/dev/null || true; echo BUSY; exit 0; fi;`,
+    // A token that cannot be written must not cost the stale lock its place.
+    ...(owner && !localOwner
+      ? [
+          `if ! { ${posixPrepareOwner('"$steal/.next-owner"', owner)}; } 2>/dev/null; then rm -rf -- "$steal" 2>/dev/null || true; echo BUSY; exit 0; fi;`
+        ]
+      : []),
     `held_mutation=; trap 'if [ "$(cat "$steal/.holder" 2>/dev/null)" = "$steal_id" ] && [ ! -e "$next_steal" ] && [ ! -L "$next_steal" ] && steal_em=$(stat -c %Y "$steal" 2>/dev/null || stat -f %m "$steal" 2>/dev/null) && steal_en=$(date +%s) && [ "$((steal_en - steal_em))" -le 100 ] 2>/dev/null; then rm -rf -- "$steal" 2>/dev/null || true; fi; rm -rf "$lock_tombstone" 2>/dev/null || true;${exitedOwnerSteal.posixRelease(exitedOwner)}' EXIT;`,
     `${posixLockIdentityAssignment(lockDir, 'current_key')} && current_mtime=\${current_key%%:*} && current_now=$(date +%s) && current_age=$((current_now - current_mtime)) || current_age=0;`,
     `${posixReadBootIdentity(lockDir, 'current_recorded_boot_id')}`,
@@ -183,9 +192,13 @@ export function posixStealInstallLockCommand(
     ...(localOwner
       ? [posixPublishLocalLock(lockDir, localOwner), replaced]
       : [
-          `if mkdir ${escapedLockDir} 2>/dev/null; then`,
+          `lock_made_at=$(date +%s); if mkdir ${escapedLockDir} 2>/dev/null; then`,
+          ...(owner
+            ? [
+                `if ${LOCK_STILL_OURS} && mv "$steal/.next-owner" ${posixOwnerPath(lockDir, owner)} 2>/dev/null; then :; else ${posixUndoEmptyLock(lockDir)} echo BUSY; exit 0; fi;`
+              ]
+            : []),
           posixWriteBootIdentity(lockDir, 'current_boot_id'),
-          ...posixWriteOwner(lockDir, owner),
           replaced,
           'else echo BUSY; fi;'
         ]),
@@ -275,7 +288,7 @@ export function windowsStealInstallLockScript(
     '$lockTombstone = "$lock.tombstone.$PID.$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"',
     'Move-Item -LiteralPath $lock -Destination $lockTombstone -ErrorAction Stop',
     '$successorStream = $null',
-    `try { $null = New-Item -ItemType Directory -Path $lock -ErrorAction Stop; $successorOwner = Join-Path $lock '.owner'; $successorStream = [System.IO.File]::Open($successorOwner, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None); ${windowsWriteBootIdentityStatement('$lock', '$currentBootId')}; ${windowsWriteOwner(owner)}if ($currentRebooted) { 'REBOOT_OK' } elseif ($currentExited) { 'EXITED_OWNER_OK' } else { 'OK' } } catch { 'BUSY' } finally { if ($null -ne $successorStream) { $successorStream.Dispose() } }`,
+    `try { $null = New-Item -ItemType Directory -Path $lock -ErrorAction Stop; $successorOwner = Join-Path $lock '.owner'; $successorStream = [System.IO.File]::Open($successorOwner, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None); ${windowsWriteOwner(owner, '$successorStream', '$successorOwner')}; ${windowsWriteBootIdentityStatement('$lock', '$currentBootId')}; if ($currentRebooted) { 'REBOOT_OK' } elseif ($currentExited) { 'EXITED_OWNER_OK' } else { 'OK' } } catch { 'BUSY' } finally { if ($null -ne $successorStream) { $successorStream.Dispose() } }`,
     "} else { 'BUSY' }",
     '}',
     "} catch { 'BUSY' } finally {",
@@ -306,16 +319,76 @@ function posixLockMtimeSecondsAssignment(lockDir: string, variableName: string):
   return `${variableName}=$(stat -c %Y ${escapedLockDir} 2>/dev/null || stat -f %m ${escapedLockDir} 2>/dev/null)`
 }
 
-function posixWriteOwner(lockDir: string, owner?: InstallLockOwnerFile): string[] {
-  if (!owner) {
-    return []
-  }
-  const ownerPath = `${lockDir.replace(/\/+$/u, '')}/${owner.fileName}`
-  return [`printf %s ${quotePosixShell(owner.token)} > ${quotePosixShell(ownerPath)};`]
+/** The host could not store our token, so no lock was taken; its own error is on stderr. */
+export const INSTALL_LOCK_UNWRITABLE_EXIT_CODE = 78
+
+/** Owned locks are taken over after 20 minutes at the earliest, so one made this recently is still ours. */
+const LOCK_STILL_OURS = '[ "$(($(date +%s) - lock_made_at))" -lt 600 ]'
+
+/** The token is stored before the lock exists: a full disk then leaves no lock that names nobody. */
+function posixCreateOwnedLock(
+  host: RemoteHostPlatform,
+  lockDir: string,
+  owner: InstallLockOwnerFile,
+  acceptOwn: boolean
+): string {
+  const lock = quotePosixShell(lockDir)
+  const next = quotePosixShell(`${lockDir}.owner-${owner.token}`)
+  const exists = `[ -e ${lock} ] || [ -L ${lock} ]`
+  const fail = `rm -f ${next}; exit ${INSTALL_LOCK_UNWRITABLE_EXIT_CODE};`
+  return [
+    'lock_made=; lock_error=;',
+    `if ${exists}; then :; else`,
+    `{ ${posixPrepareOwner(next, owner)}; } || { ${fail} };`,
+    `lock_made_at=$(date +%s); lock_error=$(LC_ALL=C mkdir ${lock} 2>&1) && lock_made=1; fi;`,
+    'if [ -n "$lock_made" ]; then',
+    `{ ${LOCK_STILL_OURS} && mv ${next} ${posixOwnerPath(lockDir, owner)}; } || { ${posixUndoEmptyLock(lockDir)} ${fail} };`,
+    posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
+    posixWriteBootIdentity(lockDir, 'current_boot_id'),
+    'echo OK;',
+    ...(acceptOwn ? posixAcceptOwn(lockDir, owner) : []),
+    `else case "$lock_error" in ''|*'File exists'*) ;; *) if ${exists}; then :; else printf '%s\\n' "$lock_error" >&2; ${fail} fi;; esac;`,
+    `rm -f ${next}; echo BUSY; fi`
+  ].join(' ')
 }
 
-function windowsWriteOwner(owner?: InstallLockOwnerFile): string {
+/** Read back, since a disk that fills up mid-write leaves a shorter file. `cat` names the reason; `printf` may not. */
+function posixPrepareOwner(path: string, owner: InstallLockOwnerFile): string {
+  const token = quotePosixShell(owner.token)
+  return `printf %s ${token} | LC_ALL=C cat > ${path} && [ "$(cat ${path})" = ${token} ]`
+}
+
+/** `rmdir` spares a lock that holds anything. */
+function posixUndoEmptyLock(lockDir: string): string {
+  return `if ${LOCK_STILL_OURS}; then rmdir ${quotePosixShell(lockDir)} 2>/dev/null; fi;`
+}
+
+function posixAcceptOwn(lockDir: string, owner: InstallLockOwnerFile): string[] {
+  const ours = `[ "$(cat ${posixOwnerPath(lockDir, owner)} 2>/dev/null)" = ${quotePosixShell(owner.token)} ]`
+  // Renewed, so its old age invites no takeover; read again, since one may have come first.
+  return [`elif ${ours} && touch -c -m ${quotePosixShell(lockDir)} && ${ours}; then echo OK;`]
+}
+
+function posixOwnerPath(lockDir: string, owner: InstallLockOwnerFile): string {
+  return quotePosixShell(`${lockDir.replace(/\/+$/u, '')}/${owner.fileName}`)
+}
+
+/** ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL as HRESULTs. */
+const WINDOWS_DISK_FULL = '@(-2147024784, -2147024857)'
+
+/**
+ * On failure, removes the lock and throws on. The open `.owner` handle still keeps every other
+ * process out while our token goes; the folder itself goes only once it is empty.
+ */
+function windowsWriteOwner(
+  owner: InstallLockOwnerFile | undefined,
+  stream: string,
+  marker: string
+): string {
   return owner
-    ? `[System.IO.File]::WriteAllText((Join-Path $lock ${powerShellLiteral(owner.fileName)}), ${powerShellLiteral(owner.token)}); `
-    : ''
+    ? [
+        `$token = Join-Path $lock ${powerShellLiteral(owner.fileName)}`,
+        `try { [System.IO.File]::WriteAllText($token, ${powerShellLiteral(owner.token)}) } catch { $ownerError = $true; try { [System.IO.File]::Delete($token) } catch {}; try { ${stream}.Dispose(); [System.IO.File]::Delete(${marker}); [System.IO.Directory]::Delete($lock) } catch {}; throw }`
+      ].join('; ')
+    : '$token = $null'
 }

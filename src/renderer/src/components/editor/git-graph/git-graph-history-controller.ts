@@ -14,11 +14,8 @@ import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-re
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { translate } from '@/i18n/i18n'
 import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
-import type {
-  GitHistoryRefs,
-  GitHistoryResult
-} from '../../../../../shared/git/history/git-history-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { GitHistoryRefs, GitHistoryResult } from '#shared/git/history/git-history-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export class GitGraphHistoryController {
   readonly actions = new GitGraphCommitActionsController(this)
@@ -279,7 +276,11 @@ export class GitGraphHistoryController {
             (!revealId &&
               items.length >= targetDepth &&
               (count >= targetDepth || ids.has(this.view.getState().selectedId ?? ''))) ||
-            (revealId && (navigation !== this.navigation || ids.has(revealId))) ||
+            (revealId &&
+              (ids.has(revealId) ||
+                navigation !== this.navigation ||
+                // A reload after an expired token first restores the depth that was shown.
+                (!this.visible && (!recovered || items.length >= targetDepth)))) ||
             !page.hasMore ||
             items.length === count
           ) {

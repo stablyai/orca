@@ -8,7 +8,7 @@ import type {
   AgentSenderAssociation,
   AgentSenderPublication,
   AgentSenderRevision
-} from '../../../shared/orchestration/mailbox/agent-sender-associations'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
 import { readLiveAgentSenderPanes, type AgentSenderPane } from './agent-sender-live-panes'
 import {
   withPreparedAgentSenderPrincipals,

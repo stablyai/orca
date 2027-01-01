@@ -30,7 +30,7 @@ import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 const SECTION_END = '__ORCA_CACHED_SLOT_PROBE_END__'
 
 /** `recordedRuntime` is the WSL opt-in that trusts a recorded stat signature; otherwise it hashes. */
-export function cachedOrcadSlotProbeCommand(
+function cachedOrcadSlotProbeCommand(
   host: RemoteHostPlatform,
   remoteDir: string,
   target: NodeRuntimeTarget,

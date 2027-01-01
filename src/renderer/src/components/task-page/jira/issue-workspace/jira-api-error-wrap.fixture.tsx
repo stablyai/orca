@@ -1,6 +1,6 @@
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { expectElementWraps } from '@/component-fixtures/expect-element-wraps'
-import type { JiraIssue, JiraStatus } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssue, JiraStatus } from '#shared/jira/jira-types'
 import { JiraBoardMoveDialog } from '../boards/task-page-jira-board-move-dialog'
 import { JIRA_SCOPE_ERROR } from '../jira-scope-error-fixture'
 import { JiraIssueTransitionControl } from './jira-issue-transition-control'

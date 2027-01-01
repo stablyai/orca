@@ -20,11 +20,11 @@ import type { HistoryManager } from '../../history/storage/history-manager'
 import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import type { GetSnapshotResult, TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
-import { TAKE_PENDING_OUTPUT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  DRAINED_RECORDS_PROTOCOL_VERSION,
+  TAKE_PENDING_OUTPUT_PROTOCOL_VERSION
+} from '../../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../../transport/client/daemon-client'
-
-// First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
-const DRAINED_RECORDS_PROTOCOL_VERSION = 34
 
 type CheckpointPersistenceParts = {
   client: Pick<DaemonClient, 'protocolVersion' | 'request'>
@@ -54,7 +54,7 @@ export class DaemonPtyCheckpointPersistence {
   // Defer without appending so cooldown preserves a consistent log prefix; keep the session dirty for retry.
   async writeSessionCheckpoint(
     sessionId: string,
-    opts: { final: boolean; teardown: boolean }
+    opts: { final: boolean; teardown: boolean; joinsUntil?: number }
   ): Promise<'done' | 'deferred'> {
     if (this.parts.client.protocolVersion < TAKE_PENDING_OUTPUT_PROTOCOL_VERSION) {
       const result = await this.parts.client.request<GetSnapshotResult>('getSnapshot', {
@@ -78,6 +78,7 @@ export class DaemonPtyCheckpointPersistence {
         periodic: !opts.final,
         // Quit tries all refused tabs again after one shared pause.
         tryOnce: opts.final && !opts.teardown,
+        joinsUntil: opts.joinsUntil,
         forceLiveSnapshot: this.parts.needs.live.has(sessionId),
         requireContinuityProof: this.parts.needs.continuity.has(sessionId)
       })
@@ -117,6 +118,7 @@ export class DaemonPtyCheckpointPersistence {
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
         teardown: false,
         tryOnce: opts.final,
+        joinsUntil: opts.joinsUntil,
         periodic: !opts.final,
         forceLiveSnapshot: true
       })
@@ -287,10 +289,14 @@ export class DaemonPtyCheckpointPersistence {
           })
         : this.parts.needs.sleptScreens.get(sessionId)
       const missesOutput = opts.forceLiveSnapshot === true || take.overflowed
-      // At the default depth the newest output alone nearly fills the files.
-      const joinsDeepFiles = missesOutput && isDeepHistory(historyDepthRows())
+      const depth = historyDepthRows()
+      // Short rows fill the default depth on their own; wide ones do not.
+      const joinsFiles =
+        missesOutput &&
+        (isDeepHistory(depth) ||
+          (live.scrollbackLines < depth && Date.now() <= (opts.joinsUntil ?? Infinity)))
       // An older daemon cannot say whether the lost output cleared the scrollback.
-      const lastClearSeq = take.lastClearSeq ?? (joinsDeepFiles ? Infinity : undefined)
+      const lastClearSeq = take.lastClearSeq ?? (joinsFiles ? Infinity : undefined)
       let durable: TerminalSnapshot | null
       try {
         durable = lacksFiles
@@ -298,7 +304,7 @@ export class DaemonPtyCheckpointPersistence {
           : held || this.parts.historyManager.keepsDamagedFiles(sessionId)
             ? await this.held.fold(sessionId, held, { ...take, snapshot: live })
             : take.drainedRecords === undefined || missesOutput
-              ? joinsDeepFiles
+              ? joinsFiles
                 ? await joinLiveOnFiles(
                     await this.held.readFiles(sessionId),
                     { ...take, snapshot: live, lastClearSeq },
@@ -327,7 +333,7 @@ export class DaemonPtyCheckpointPersistence {
           throw error
         }
         this.held.keepUntilUnlocked(sessionId, take, error, {
-          joining: joinsDeepFiles ? { snapshot: live, seq: take.seq, lastClearSeq } : null,
+          joining: joinsFiles ? { snapshot: live, seq: take.seq, lastClearSeq } : null,
           refusedBefore: wasUnsaved
         })
         this.parts.markSessionDirty(sessionId)
@@ -443,6 +449,7 @@ export class DaemonPtyCheckpointPersistence {
       return liveSnapshot
     }
     try {
+      const isLogCut = (await this.parts.historyManager?.isLogCut(sessionId)) === true
       const fold = {
         historyReader: this.parts.historyReader,
         sessionId,
@@ -450,7 +457,9 @@ export class DaemonPtyCheckpointPersistence {
         pendingRecords,
         isFirstTake: opts.isFirstTake,
         requiredPreviousPendingOutputSeq: opts.requiredPreviousPendingOutputSeq,
-        joinsOverGap: opts.joinsOverGap,
+        isLogCut,
+        // Compaction would otherwise put the live screen alone in place of a log that takes no more.
+        joinsOverGap: opts.joinsOverGap || isLogCut,
         lastClearSeq: opts.lastClearSeq,
         isOtherShell: this.parts.needs.otherShellFiles.has(sessionId),
         wslDistro: this.parts.sessions.wslDistros.get(sessionId),

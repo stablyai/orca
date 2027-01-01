@@ -1,12 +1,12 @@
 import {
   AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY,
   AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   isAiVaultTitleAgent,
   sameAiVaultSessionTitle
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type { AppState } from '@/store/types'
 import {
   runtimeHostStatusEntry,
@@ -17,7 +17,7 @@ import {
   readTabMapChanges
 } from '@/store/record-transitions/keyed-record-change-reads'
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { AiVaultTitleRequest } from './ai-vault-tab-title-requests'
 import { owningPaneId, titleKey } from './ai-vault-owning-pane-title'
 import { collectAgentPaneConversations } from '../../identity/pane-agent-conversations'

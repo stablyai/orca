@@ -12,7 +12,7 @@ const ENV_ASSIGNMENT_PATTERN =
 const EXECUTION_SUPPRESSING_SHORT_FLAGS = /[nt]/g
 const EXECUTION_SUPPRESSING_LONG_OPTIONS = new Set(['noexec', 'onecmd'])
 
-export type SetupScriptShebang = {
+type SetupScriptShebang = {
   /** Lowercased interpreter basename, e.g. `bash` for `#!/usr/bin/env -S bash -e`. */
   interpreter: string
   /** Variables `env` sets for a POSIX shell, quoted for `export`, e.g. `['LC_ALL="C"']`. */

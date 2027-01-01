@@ -1,15 +1,18 @@
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import { parseJiraIssueUrl } from '#shared/jira/jira-issue-url'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 import type { LinkedJiraIssueRef } from '@/lib/work-items/jira/jira-issue-workspace-attachment'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { readLinkedTaskIssuesWithLimit } from '../../linked-issues/read-linked-task-issues'
 import { createTaskPageJiraLoadFailureState } from './task-page-jira-load-state'
 import { translate } from '@/i18n/i18n'
 import {
   includesComposedSearchText,
+  NON_ASCII,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 export async function readLinkedJiraIssues(
   refs: readonly LinkedJiraIssueRef[],
@@ -58,6 +61,13 @@ export async function readLinkedJiraIssues(
   }
 }
 
+function foldIssueLetters(text: string): string {
+  // As in the project picker, keep spacing accents and ordinals like Nº literal.
+  return NON_ASCII.test(text)
+    ? text.replace(/(?:(?=\p{Script=Latin})\p{Cased_Letter}\p{M}*)+/gu, foldLatinAccents)
+    : text
+}
+
 export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: string): JiraIssue[] {
   const trimmed = query.trim()
   if (!trimmed) {
@@ -65,7 +75,7 @@ export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: stri
   }
   const needle = toComposedSearchQuery(foldSearchText(trimmed))
   const link = parseJiraIssueUrl(trimmed)
-  return issues.filter((issue) => {
+  const matches = issues.filter((issue) => {
     if (link && issue.key.toUpperCase() === link.issueKey) {
       const own = parseJiraIssueUrl(issue.url)
       if (own?.origin === link.origin && own.sitePath === link.sitePath) {
@@ -76,4 +86,18 @@ export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: stri
       (value) => includesComposedSearchText(foldSearchText(value), needle)
     )
   })
+  if (matches.length > 0 || link || isClipboardTextByteLengthOverLimit(trimmed, 2 * 1024)) {
+    return matches
+  }
+
+  const plainQuery = toComposedSearchQuery(foldSearchText(foldIssueLetters(trimmed)))
+  return issues.filter((issue) =>
+    [issue.title, issue.project.name, issue.assignee?.displayName ?? ''].some((value) => {
+      const plain = foldIssueLetters(value)
+      return (
+        (plain !== value || plainQuery.lower !== needle.lower) &&
+        includesComposedSearchText(foldSearchText(plain), plainQuery)
+      )
+    })
+  )
 }

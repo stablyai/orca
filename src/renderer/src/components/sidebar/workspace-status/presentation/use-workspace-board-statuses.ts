@@ -12,7 +12,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 
 /** The local and paired hosts' columns, for resolving each row's status. */
 export function useWorkspaceStatusColumns(): HostStatusColumnInputs {

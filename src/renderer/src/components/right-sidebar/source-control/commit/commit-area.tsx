@@ -18,7 +18,7 @@ import { cn } from '@/lib/class-names'
 import {
   isCommitGloballyBusy,
   isCommitMessageFieldDisabled
-} from '../../../../../../shared/source-control/decisions/source-control-commit-eligibility'
+} from '#shared/source-control/decisions/source-control-commit-eligibility'
 import { CommitActionMenu } from './commit-action-menu'
 import type { CommitAreaProps } from './commit-area-types'
 import { CommitMessageComposer } from './commit-message-composer'

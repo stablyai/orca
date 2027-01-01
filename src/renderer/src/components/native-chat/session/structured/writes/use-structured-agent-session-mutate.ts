@@ -1,21 +1,21 @@
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 // Give each press its own operation ID; join pending targeted Stops only for older hosts. Command settlement survives provider changes; late pane presentation does not.
 
-import { AGENT_SESSION_GOAL_CONTROL_COPY as GOAL_COPY } from '../../../../../../../shared/agent-session/view/agent-session-goal-control-copy'
+import { AGENT_SESSION_GOAL_CONTROL_COPY as GOAL_COPY } from '#shared/agent-session/view/agent-session-goal-control-copy'
 import { agentSessionGoalControlWords } from '../../goals/agent-session-goal-control-words'
 import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { AgentSessionMutationResult } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionMutationResult } from '#shared/agent-session/agent-session-wire'
 import {
   agentSessionRefusalFailure,
   agentSessionThrownFailure,
   agentSessionWriteKindForMethod as writeKind,
   type AgentSessionWriteFailure
-} from '../../../../../../../shared/agent-session/failures/agent-session-write-failure'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+} from '#shared/agent-session/failures/agent-session-write-failure'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredSessionOperationId } from './structured-agent-session-operation-id'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { supportsStructuredAgentSessionQuietRepeatedStop } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
@@ -24,10 +24,10 @@ import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/a
 import {
   joinStructuredAgentSessionStop,
   structuredAgentSessionStopIsJoinable
-} from '../../../../../../../shared/agent-session/requests/structured-agent-session-stop-join'
+} from '#shared/agent-session/requests/structured-agent-session-stop-join'
 import { useNativeChatViewRef } from '../../../pane/ownership/native-chat-view-memory'
-import { queueBatchBlockText } from '../../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { QUEUE_BATCH_METHOD } from '../../../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { queueBatchBlockText } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { QUEUE_BATCH_METHOD } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import type {
   StructuredAgentSessionWriteFields,
   StructuredAgentSessionWriteMethod,

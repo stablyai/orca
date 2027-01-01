@@ -1,6 +1,6 @@
 // A frame-drawn host tab has no stored handle, but its row id is the host's page id.
 
-import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import type { RemoteBrowserPageSessionDeps } from './remote-browser-page-session'

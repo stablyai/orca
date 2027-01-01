@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { connectorReplyTurnOutcome } from '../../../../shared/agent-session/journal/journal-connector-reply-turn'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { botGroupCompletedText } from '../../../../shared/bots/groups/bot-group'
-import { botGroupTurnItems } from '../../../../shared/bots/groups/bot-group-journal'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { botGroupCompletedText } from '#shared/bots/groups/bot-group'
+import { botGroupTurnItems } from '#shared/bots/groups/bot-group-journal'
 import { openClaudeSessionHarness } from './claude-steer-handoff.test-support'
 import { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 
@@ -669,4 +669,22 @@ it('ends a held compact when Claude drops it and sends no further idle', async (
       state
     ).toEqual(['completed'])
   }
+})
+
+it('ends a compact as cancelled when Stop names no turn', async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  await h.adapter.cancelTurn({ sessionId: 'chat-1', fence: 1 })
+  h.emit(9, { ...result, uuid: 'own', user_message_uuid: uuid })
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['cancellation'])
+  expect(statusTexts(h)).toEqual([])
+})
+
+it("keeps a compact's failure when a stale Stop is turned away", async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  await h.adapter.cancelTurn({ sessionId: 'chat-1', fence: 0 })
+  h.emit(9, { ...result, uuid: 'own', user_message_uuid: uuid })
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['failure'])
+  expect(statusTexts(h)).toEqual(['Compaction completion is unconfirmed.'])
 })

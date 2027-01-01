@@ -1,6 +1,6 @@
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** Removes a project on the host that owns it, always host-scoped (#13071). */
 export async function removeRepoOnOwner(

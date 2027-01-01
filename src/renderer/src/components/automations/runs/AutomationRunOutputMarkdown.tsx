@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef, type CSSProperties } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { resolveNativeChatFontSizes } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { withWindowNativeChatFontSize } from '../../native-chat/appearance/native-chat-appearance-style'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'

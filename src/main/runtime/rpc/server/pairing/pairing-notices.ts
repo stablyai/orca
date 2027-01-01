@@ -17,11 +17,16 @@ export class PairingNotices {
     this.pairedDevicesListener = listener
   }
 
-  notifyDesktop(notification: DesktopPairingNotification): void {
+  notifyDesktop(notification: DesktopPairingNotification): boolean {
+    if (!this.desktopListener) {
+      return false
+    }
     try {
-      this.desktopListener?.(notification)
+      this.desktopListener(notification)
+      return true
     } catch (error) {
       console.error('[runtime] Failed to report desktop pairing notification:', error)
+      return false
     }
   }
 

@@ -1,7 +1,7 @@
 import { gitLabJobTraceToLogExcerpt } from './gitlab-job-log-excerpt'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../github/checks/check-types'
 
-export type GitLabJobTraceCheckDetailsStrings = {
+type GitLabJobTraceCheckDetailsStrings = {
   /** Shown for a job with no log: never ran, waiting on a human, or log erased/expired. */
   emptyTrace: string
 }

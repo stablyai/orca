@@ -69,7 +69,7 @@ export function withBotOfferAnswer(
 }
 
 /** How one press on an offer card ended. */
-export type BotOfferAnswerOutcome = 'sent' | 'already_answered' | 'refused'
+type BotOfferAnswerOutcome = 'sent' | 'already_answered' | 'refused'
 
 /** One press on an offer card, on any client: claim the answer on the host, so only one window, device or press
  *  tells the bot, then send it. A refused send gives the claim back, so the card can be pressed again. */

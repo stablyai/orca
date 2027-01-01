@@ -5,7 +5,7 @@ import { isWhitespaceCode } from '../text/whitespace-code'
 
 /** Explorer name-filter matching, shared so the host can filter a scan exactly like the renderer. */
 
-export const FILE_NAME_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const FILE_NAME_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
 export function isFileNameFilterQueryTooLarge(
   query: string,

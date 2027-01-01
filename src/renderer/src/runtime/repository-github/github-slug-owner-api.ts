@@ -1,5 +1,5 @@
 import type { PreloadApi } from '../../../../preload/api-types'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { GITHUB_WEB_RPC_METHODS } from '@/web/preload-api/github/web-github-routes'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
@@ -10,7 +10,7 @@ import {
 
 type GitHubApi = PreloadApi['gh']
 
-export type GitHubSlugApi = Pick<
+type GitHubSlugApi = Pick<
   GitHubApi,
   | 'projectWorkItemDetailsBySlug'
   | 'updateIssueBySlug'

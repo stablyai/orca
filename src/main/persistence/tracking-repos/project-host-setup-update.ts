@@ -1,17 +1,14 @@
 import {
   getProjectIdentityKey,
   isRepoKeyedProjectId
-} from '../../../shared/project/host-setup/project-host-setup-projection'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type {
-  ProjectHostSetup,
-  ProjectHostSetupUpdateArgs
-} from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { ProjectHostSetup, ProjectHostSetupUpdateArgs } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RepoUpdatePersistenceOperations } from './repo-update-operations'
 
 export type ProjectHostSetupUpdateOperations = {
-  state: PersistedState
+  runtime: { readonly state: PersistedState }
   updateRepo: RepoUpdatePersistenceOperations['updateRepo']
   scheduleSave: () => void
 }
@@ -20,7 +17,7 @@ export class ProjectHostSetupPersistenceOperations {
   constructor(private readonly operations: ProjectHostSetupUpdateOperations) {}
 
   private get state(): PersistedState {
-    return this.operations.state
+    return this.operations.runtime.state
   }
 
   private updateRepo(

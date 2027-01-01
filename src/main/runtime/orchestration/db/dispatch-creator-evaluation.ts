@@ -7,7 +7,7 @@ import {
   NESTED_WORKER_DEPTH_EXCEEDED_NEXT_STEPS,
   ROOT_DISPATCH_DEPTH,
   nestedWorkerDepthExceededMessage
-} from '../../../../shared/orchestration/workers/nested-worker-depth'
+} from '#shared/orchestration/workers/nested-worker-depth'
 import { OrchestrationError } from '../orchestration-error'
 import { POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES } from './federation/remote-attachment-liveness'
 
@@ -25,18 +25,18 @@ export function isSelfCreatedDispatch(
 }
 
 /** Unknown start/stop outcomes cannot prove exit; count them as parents (docs/agents-md-refs/ssh-execution-boundary.md). */
-export class AmbiguousDispatchParentError extends Error {
+class AmbiguousDispatchParentError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'AmbiguousDispatchParentError'
   }
 }
 
-export type CreatorRole = Pick<
+type CreatorRole = Pick<
   DispatchContextRow,
   'id' | 'depth' | 'creator_pane_key' | 'assignee_pane_key' | 'creator_handle' | 'assignee_handle'
 >
-export type RemoteCreatorRole = Pick<
+type RemoteCreatorRole = Pick<
   RemoteDispatchAttachmentRow,
   'dispatch_id' | 'depth' | 'pane_key' | 'process_incarnation' | 'state'
 >

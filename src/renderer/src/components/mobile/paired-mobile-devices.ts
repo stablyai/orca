@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { onPairedServerChanged } from '@/lib/remote-pairing/paired-server-change'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type PairedMobileDevice = {
   deviceId: string

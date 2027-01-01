@@ -1,11 +1,12 @@
 import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createHash } from 'node:crypto'
-import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
+  isSystemNote,
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorFilledReply,
   type JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 import {
   isLocalChatAppSource,
   type ConnectorSource,
@@ -17,11 +18,12 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
-import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
+import { connectorFailureSentence } from '#shared/connectors/connector-failure-copy'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
-import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
+import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
+import type { SentPost } from './external-conversation-types'
 import { parseTelegramRef } from '../telegram/telegram-action-refs'
 import {
   parseTelegramConversationExternalId,
@@ -152,6 +154,11 @@ const LOCAL_REPLY_ACCOUNTS: Record<LocalChatAppSource, (externalId: string) => s
   plugin: (id) => (PLUGIN_CHAT_APPS_ENABLED ? `plugin:${pluginAccountOfConversation(id)}` : null)
 }
 
+/** Led by the turn's start: the same row across restarts, and before the turn's final report. */
+export const localReplyDeliveryId = (
+  reply: Pick<LocalReply, 'paneKey' | 'replyId' | 'turnId'>
+): string => reportDeliveryId(reply.turnId, reply.paneKey, reply.replyId)
+
 // Replies being written, by pane and reply id.
 const queueing = new Map<string, Promise<void>>()
 
@@ -198,8 +205,7 @@ export async function queueLocalReply(
   }
   const run = enqueueLocalFilledReply(journal, {
     account,
-    // Led by the turn's start: the same row across restarts, and before the turn's final report.
-    deliveryId: reportDeliveryId(turnId, paneKey, replyId),
+    deliveryId: localReplyDeliveryId({ paneKey, replyId, turnId }),
     conversation: key,
     sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,
     prose: capAnswer(text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
@@ -287,7 +293,7 @@ export function localReplyText(
     return null
   }
   const trimmed = prose?.trim()
-  if (outcome === 'answered' && trimmed) {
+  if ((outcome === 'answered' || isSystemNote(fill)) && trimmed) {
     return redactPostText(unwrapLocalLinks(trimmed))
   }
   const sentence = localFailureText(fill, botName) ?? outcomeSentence(outcome, hostName, toolsRan)
@@ -327,6 +333,18 @@ export async function drainLocalReplies(
       onFailure(error, group[0])
     }
   }
+}
+
+/** A proactive post the app took, as `text` says it; every other row is its own chat's answer. */
+export function sentOutboxPost(
+  row: JournalConnectorReplyRow,
+  botId: string,
+  text: string
+): SentPost | null {
+  const { deliveryId: id, sessionId: from } = row
+  return id.startsWith(LOCAL_POST_DELIVERY_PREFIX) && !isLocalLeaveLineDeliveryId(id)
+    ? { id, botId, text, at: Date.now(), from }
+    : null
 }
 
 type LeaveLineLink = { source: ConnectorSource; externalId: string; sessionId: string }

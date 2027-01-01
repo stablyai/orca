@@ -1,5 +1,5 @@
 import type { ProviderAccountRuntimeView } from '../../provider-accounts/provider-account-visibility'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A multi-lane update that failed after earlier lanes applied; the runner still applies their result. */
 export class PartialAccountUpdateError<T> extends Error {

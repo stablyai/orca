@@ -1,7 +1,7 @@
 import type { RuntimeRpcKeepaliveFrame, RuntimeRpcResponse } from './runtime-rpc-envelope'
 import { isPlainRecord } from '../../validation/plain-record'
 
-export type ParsedRuntimeRpcEnvelope = RuntimeRpcResponse<unknown> | RuntimeRpcKeepaliveFrame
+type ParsedRuntimeRpcEnvelope = RuntimeRpcResponse<unknown> | RuntimeRpcKeepaliveFrame
 
 export function isKeepaliveFrame(frame: unknown): frame is RuntimeRpcKeepaliveFrame {
   return (

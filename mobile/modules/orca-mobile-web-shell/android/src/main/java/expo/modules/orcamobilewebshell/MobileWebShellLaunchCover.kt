@@ -89,7 +89,7 @@ internal object MobileWebShellLaunchCover {
     decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     val shown = WeakReference<View>(view)
     cover = shown
-    if (coldStart && Build.VERSION.SDK_INT >= 37) {
+    if (coldStart && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
       // The two logos match. Fading the system one over our cover costs a second full-screen layer.
       activity.splashScreen.setOnExitAnimationListener { it.remove() }
     }
