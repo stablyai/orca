@@ -36,6 +36,7 @@ export const BotChatTreeRead = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
     chatId: z.string().optional(),
+    workerHistory: z.literal(true).optional(),
     /** The last finished worker shown (its settledAt and key); absent reads from the newest. */
     finishedAfter: z.object({ at: z.number(), key: z.string() }).optional()
   })

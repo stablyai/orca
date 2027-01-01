@@ -1,3 +1,4 @@
+import { BotChatHistoryTabs } from '../BotWorkerHistory'
 // A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, Search, X } from 'lucide-react'
@@ -77,13 +78,17 @@ export default function BotChatsPanel(): React.JSX.Element | null {
   ) : null
 }
 
-export function BotChatsTab({
-  bot,
-  workspaceId
-}: {
-  bot: Bot
-  workspaceId?: string
-}): React.JSX.Element {
+type BotChatsProps = { bot: Bot; workspaceId?: string }
+
+export function BotChatsTab(props: BotChatsProps): React.JSX.Element {
+  return (
+    <BotChatHistoryTabs bot={props.bot}>
+      <BotChatList {...props} />
+    </BotChatHistoryTabs>
+  )
+}
+
+function BotChatList({ bot, workspaceId }: BotChatsProps): React.JSX.Element {
   const t = useTranslate()
   const tree = useBotOwnChatTree(bot)
   // Its server is down: the last read shows with its actions off until it's back.
