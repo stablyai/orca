@@ -488,7 +488,6 @@ export function NativeChatMessageList({
                 key={transcriptKey}
                 mounted={isVisible && catchUp === 'waiting' && slots.length > 0}
                 shown={latestWait}
-                inSheet={scope.inSheet}
               />
             </div>
           </NativeChatTranscriptViewport>
