@@ -5,8 +5,8 @@ import { expect, it } from 'vitest'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../shared/orca-profiles/constants'
-import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/orca-profiles/constants'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { Store } from '../loading-store/store'
 
 const APP = 'repo-a::/w/app'

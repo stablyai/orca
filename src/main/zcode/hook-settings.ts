@@ -12,7 +12,7 @@ import {
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const ZCODE_SCRIPT_BASE = 'zcode-hook'
 

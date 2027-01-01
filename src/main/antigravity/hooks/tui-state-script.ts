@@ -1,5 +1,5 @@
-import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-event-rules'
-import { AGENT_HOOK_METADATA_CACHE_DIR } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from '#shared/agent-hook-listener/providers/antigravity/antigravity-event-rules'
+import { AGENT_HOOK_METADATA_CACHE_DIR } from '#shared/agent-hook-listener/transport/agent-hook-spool'
 import { buildWindowsNativeHookRunLines } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { buildPosixFormHookPostCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/hook-process-capture'

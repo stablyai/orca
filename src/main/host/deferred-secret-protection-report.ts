@@ -1,5 +1,11 @@
+import { isBrowserEngineSidecarLaunch } from '../runtime/rpc/callers/browser-engine-sidecar-launch'
 import { runAfterFirstWindowShown } from '../startup/main-window/first-window-deferral'
-import { reportSecretProtectionGap } from './secret-protection-report'
+import { probeSecretServiceCollectionAsync } from '../startup/linux-runtime/linux-secret-service-probe'
+import { readLinuxBackend } from './electron-secret-store'
+import {
+  markSecretProtectionReportSkipped,
+  reportSecretProtectionGap
+} from './secret-protection-report'
 
 /** Defer diagnostic keyring probes: locked Linux keyrings can block startup for 76s (STA-5765). */
 
@@ -22,26 +28,40 @@ export function scheduleSecretProtectionGapReport({
   if (skipInDevelopment && !options.force) {
     return
   }
-
-  if (!deferUntilFirstWindow) {
-    reportSecretProtectionGap(options)
+  const reportFailure = (error: unknown): void => {
+    try {
+      ;(options.log ?? console.warn)(
+        `[secrets] could not run the deferred protection report: ${String(error)}`
+      )
+    } catch {
+      // Diagnostics must survive a throwing log sink.
+    }
+  }
+  // The headless browser cannot answer a GNOME unlock prompt.
+  if (
+    !options.force &&
+    isBrowserEngineSidecarLaunch() &&
+    readLinuxBackend() === 'gnome_libsecret'
+  ) {
+    void markSecretProtectionReportSkipped(options).catch(reportFailure)
     return
   }
 
-  // Deferred throws become fatal uncaught exceptions instead of promise rejections (#9441).
-  const report = (): void => {
-    try {
-      reportSecretProtectionGap(options)
-    } catch (error) {
-      try {
-        ;(options.log ?? console.warn)(
-          `[secrets] could not run the deferred protection report: ${String(error)}`
-        )
-      } catch {
-        // Diagnostics must survive a throwing log sink.
-      }
+  const report = async (): Promise<void> => {
+    if (
+      deferUntilFirstWindow &&
+      readLinuxBackend() === 'gnome_libsecret' &&
+      (await probeSecretServiceCollectionAsync()) !== 'unlocked'
+    ) {
+      await markSecretProtectionReportSkipped(options)
+      return
     }
+    await reportSecretProtectionGap(options)
   }
 
-  runAfterFirstWindowShown(report, REPORT_FALLBACK_MS)
+  if (deferUntilFirstWindow) {
+    runAfterFirstWindowShown(() => void report().catch(reportFailure), REPORT_FALLBACK_MS)
+  } else {
+    void report().catch(reportFailure)
+  }
 }

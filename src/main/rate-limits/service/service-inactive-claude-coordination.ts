@@ -6,12 +6,19 @@ export type ActivePass = {
   promise: Promise<void>
   generation: number
   nativeChatPreview: boolean
+  /** The accounts a switch asked for; the menu cannot join such a pass. */
+  only?: ReadonlySet<string>
   /** Set when a forced request joins, so the running pass still retries held 400s. */
   force: boolean
   isAborted: () => boolean
   abort: () => void
 }
-type QueuedPass = { nativeChatPreview: boolean; force: boolean; deferred: Def }
+type QueuedPass = {
+  nativeChatPreview: boolean
+  force: boolean
+  only?: ReadonlySet<string>
+  deferred: Def
+}
 
 export type InactiveClaudeCoordinatorState = {
   activePass: ActivePass | null
@@ -20,6 +27,8 @@ export type InactiveClaudeCoordinatorState = {
   sweepRetryAtMs: number
   explicitRunId: number
   explicitFreshDenial: { runId: number; at: number } | null
+  /** The account whose own answer last ended a menu pass. */
+  lastDeniedId: string | null
   lastDeniedRetryId: string | null
   /** Held 400s the last pass skipped because nobody asked; a Refresh may retry them inside the debounce. */
   unretriedIds: ReadonlySet<string>
@@ -31,6 +40,7 @@ export const createInactiveClaudeCoord = (): InactiveClaudeCoordinatorState => (
   sweepRetryAtMs: 0,
   explicitRunId: 0,
   explicitFreshDenial: null,
+  lastDeniedId: null,
   lastDeniedRetryId: null,
   unretriedIds: new Set()
 })
@@ -56,11 +66,11 @@ export function bindActiveClaudeOutcome(c: Coord, explicit: boolean, isCurrent =
   return { onFreshDenial: deny, onAdmissionOutcome }
 }
 
-/** A denied retry ends the pass, so logins held on a 400 take turns, starting after the last one denied. */
-export function rotateHeldBadRequests(
-  c: Coord,
-  held: readonly InactiveClaudeAccount[]
+/** A denial ends the pass, so accounts take turns, starting after the last one denied. */
+export function rotateAfter(
+  accounts: readonly InactiveClaudeAccount[],
+  deniedId: string | null
 ): InactiveClaudeAccount[] {
-  const next = held.findIndex((a) => a.id === c.lastDeniedRetryId) + 1
-  return [...held.slice(next), ...held.slice(0, next)]
+  const next = accounts.findIndex((a) => a.id === deniedId) + 1
+  return [...accounts.slice(next), ...accounts.slice(0, next)]
 }

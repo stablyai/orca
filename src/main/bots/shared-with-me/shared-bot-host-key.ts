@@ -4,16 +4,16 @@ import nacl from 'tweetnacl'
 import type {
   SharedHost,
   SharedHostRegistry
-} from '../../../shared/remote-runtime/pairing/shared-host-keys'
+} from '#shared/remote-runtime/pairing/shared-host-keys'
 import type { SharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
 import { nextPairingStep } from './shared-bot-pairing'
-import { teammateViewKeyOf } from '../../../shared/workspace/identity/teammate-view-owner-name'
-import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { parseSharedFolderWorkspaceId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
-import { pairedTeammateViewHost } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
+import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
+import { parsePersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { parseSharedFolderWorkspaceId } from '#shared/workspace/identity/shared-folder-workspace-id'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 
 /** Null before the host's offer: until then there is nothing to dial or sign in to. */
-export function sharedHostOfEntry(
+function sharedHostOfEntry(
   store: SharedBotHostStore,
   entry: SharedBotHostEntry
 ): SharedHost | null {
@@ -25,6 +25,7 @@ export function sharedHostOfEntry(
   return {
     name: entry.botName,
     ownerName: entry.ownerName,
+    ...(entry.botPurpose ? { purpose: entry.botPurpose } : {}),
     offer,
     credential: {
       kind: 'device-key',
@@ -63,9 +64,9 @@ function sharedHostViewOf(store: SharedBotHostStore, environmentId: string): Sha
   if (!scoped && pairedTeammateViewHost(environmentId)) {
     return null
   }
-  const entry = scoped
-    ? store.get(scoped.shareId)
-    : store.list().find((kept) => kept.botId === ref.botId)
+  const entry = store
+    .readable()
+    .find((kept) => (scoped ? kept.shareId === scoped.shareId : kept.botId === ref.botId))
   const host = entry && sharedHostOfEntry(store, entry)
   return host
     ? { ...host, credential: { ...host.credential, teammateView: { accountId: ref.accountId } } }

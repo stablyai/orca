@@ -1,10 +1,11 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import type { PushNotification, PushSendResult } from '@orca-cloud/push-contract/send-messages'
 import type {
   CloudDatabase as PushDatabase,
   SqlRow
 } from '@orca-cloud/cloud-database/cloud-database'
+import { withoutText, type AlertTextMemory } from './alert-text-memory.js'
 import { reconcileQueuedDismissal } from './push-queued-dismissal.js'
 import {
   PLACE_COLUMNS,
@@ -17,27 +18,39 @@ import {
 } from './push-queue-heads.js'
 
 type Queued = {
+  batchId: string
   host: string
   registrationId: string
   notification: PushNotification
   hint?: string
   now: number
+  texts?: AlertTextMemory | undefined
 }
 
 // A host's saves run one at a time, so each round trip here delays every send behind it in a burst.
 // Reads that one lock protects therefore share a statement, and so do the inserts.
 export async function acceptNotification(tx: PushDatabase, input: Queued): Promise<PushSendResult> {
-  const { host, registrationId, notification, hint, now } = input
+  const { batchId, host, registrationId, notification, hint, now } = input
   const kind = notification.kind ?? 'alert'
-  const eventId = sha256([host, kind, notification.notificationEpoch, notification.notificationSeq])
-  const { sound: _sound, kind: _kind, ...content } = notification
+  const identity = [host, kind, notification.notificationEpoch, notification.notificationSeq]
+  const recipientEventId = sha256(identity)
+  // Not the ID the previous revision uses: it hashes the text too, and would refuse this event's next
+  // phone over the different fingerprint. Recipients keep the shared ID, so no phone is alerted twice.
+  const eventId = sha256(['without-text', ...identity])
+  const { sound: _sound, kind: _kind, title: _title, body: _body, ...content } = notification
   const fingerprint = sha256({ kind, ...content })
   await tx.lockQuotaScope(`push-events:${host}`)
   const newExpiry = Math.min(
     notification.expiresAt ?? Infinity,
     now + PUSH_LIMITS.notificationTtlSeconds * 1000
   )
-  const saved = await readEvent(tx, input, { kind, eventId, fingerprint, newExpiry })
+  const saved = await readEvent(tx, input, {
+    kind,
+    eventId,
+    recipientEventId,
+    fingerprint,
+    newExpiry
+  })
   const isNew = saved?.fingerprint == null
   if (!isNew && saved.fingerprint !== fingerprint) {
     return { registrationId, status: 'error' }
@@ -46,7 +59,11 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
   if (expiresAt <= now) {
     return { registrationId, status: 'error' }
   }
-  if (isNew && Number(saved?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow) {
+  if (
+    isNew &&
+    !Number(saved?.received) &&
+    Number(saved?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow
+  ) {
     return { registrationId, status: 'rate_limited' }
   }
   const event = isNew ? [eventId, host, kind, fingerprint, now, expiresAt] : null
@@ -70,24 +87,25 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
     }
     return { registrationId, status: 'queued' }
   }
-  const batchId = randomUUID()
   const receipt =
     kind === 'alert' && notification.source === 'agent-task-complete' ? hint : undefined
   const receiptId = receipt === 'request' ? batchId : null
+  const stored = withoutText(notification)
   const batch = [
     batchId,
     host,
     registrationId,
     kind,
-    JSON.stringify(receipt ? { ...notification, receipt } : notification),
+    JSON.stringify(receipt ? { ...stored, receipt } : stored),
     now,
     expiresAt,
+    input.texts?.hold(batchId, notification, expiresAt, now) ?? null,
     now,
     place === 'alone' ? now : null
   ]
   await insertTogether(tx, [
     ...(event ? [{ sql: INSERT_EVENT, params: event }] : []),
-    { sql: INSERT_RECIPIENT, params: [eventId, registrationId, now, receiptId] },
+    { sql: INSERT_RECIPIENT, params: [recipientEventId, registrationId, now, receiptId] },
     { sql: INSERT_BATCH, params: batch }
   ])
   if (place === 'undecided') {
@@ -100,8 +118,8 @@ const INSERT_EVENT =
   'INSERT INTO push_events(event_id, host_fingerprint, kind, fingerprint, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)'
 const INSERT_RECIPIENT =
   'INSERT INTO push_event_recipients(event_id, registration_id, created_at, receipt_id) VALUES (?, ?, ?, ?)'
-const INSERT_BATCH = `INSERT INTO push_delivery_batches(batch_id, host_fingerprint, registration_id, kind, payload_json, state, due_at, expires_at, lease_until, attempts, created_at, runnable_at)
-  VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, 0, 0, ?, ?)`
+const INSERT_BATCH = `INSERT INTO push_delivery_batches(batch_id, host_fingerprint, registration_id, kind, payload_json, state, due_at, expires_at, lease_token, lease_until, attempts, created_at, runnable_at)
+  VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, 0, 0, ?, ?)`
 
 function sha256(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -113,7 +131,13 @@ function sha256(value: unknown): string {
 async function readEvent(
   tx: PushDatabase,
   { host, registrationId, now }: Queued,
-  event: { kind: string; eventId: string; fingerprint: string; newExpiry: number }
+  event: {
+    kind: string
+    eventId: string
+    recipientEventId: string
+    fingerprint: string
+    newExpiry: number
+  }
 ): Promise<SqlRow | undefined> {
   const lock =
     tx.dialect === 'postgres'
@@ -143,7 +167,7 @@ async function readEvent(
       PUSH_LIMITS.hostEventsPerWindow,
       event.fingerprint,
       registrationId,
-      event.eventId,
+      event.recipientEventId,
       registrationId
     ]
   )

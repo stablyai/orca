@@ -1,7 +1,7 @@
 import {
   SIMULATOR_INSTALL_TIMEOUT_MS,
   SIMULATOR_LAUNCH_TIMEOUT_MS
-} from '../../shared/emulator/simulator-app-timeouts'
+} from '#shared/emulator/simulator-app-timeouts'
 import { EmulatorError } from './emulator-errors'
 import { runSimctl } from './simctl-command'
 

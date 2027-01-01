@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER
@@ -16,6 +16,7 @@ import {
   HOST_TEST_THREAD,
   hostTestMessage
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { structuredAgentSessionHandingOver } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-handing-over'
 import { watchAgentSend } from './agent-conversation-wait'
 
 // PR #52814: each output burst used to rescan the growing turn for every waiter.
@@ -32,6 +33,9 @@ it(
       const operationId = await rig.workingSend()
       const turnId = 'live-turn'
       await rig.settleAccepted(operationId, turnId)
+      // The send's own handover end rightly wakes a wait, so it must land before the bursts.
+      await structuredAgentSessionHandingOver(rig.journal()).get(operationId)?.input?.finalization
+        .completion
       const sink = rig.providerEvents()
       const identity = {
         provider: 'codex',
@@ -150,12 +154,25 @@ it('keyed turn-completion feed and commit cache avoid host-wide visits and repea
     workspaceId: 'w1'
   } as const
   const sessions = new Map([
-    ['target', { journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }) }, params: { location } }],
-    ['other', { journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }) }, params: { location } }]
+    [
+      'target',
+      {
+        journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }), isClosed: false },
+        params: { location }
+      }
+    ],
+    [
+      'other',
+      {
+        journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }), isClosed: false },
+        params: { location }
+      }
+    ]
   ])
   const feed = new StructuredAgentSessionTurnCompletionFeed({
     sessions,
     now: () => 1_000,
+    reobserve: () => {},
     readStatusState: async () => null,
     readChildWork: () => undefined
   })

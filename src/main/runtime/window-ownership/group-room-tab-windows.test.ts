@@ -1,21 +1,18 @@
 // Main's side of opening a bot group's room while other windows hold its tab or its home: the real
 // ownership service and the real `layout.apply` routing over an in-memory layout.
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { wt } from '#shared/window-ownership/window-ownership.test-fixture'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   build,
   testContext
-} from '../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
-import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
-import type { LayoutContext } from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayoutModel } from '../../../shared/workspace-layout/workspace-layout-model'
-import '../../../shared/workspace-layout/persistence/workspace-layout-save'
+} from '#shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { applyLayoutCommand } from '#shared/workspace-layout/workspace-layout-commands'
+import type { LayoutContext } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
+import '#shared/workspace-layout/persistence/workspace-layout-save'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'

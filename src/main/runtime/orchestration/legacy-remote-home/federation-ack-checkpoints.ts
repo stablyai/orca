@@ -1,4 +1,4 @@
-export type FederationAckIdentity = {
+type FederationAckIdentity = {
   environmentId: string
   peerFingerprint: string
   remoteRuntimeEpoch: string
@@ -8,7 +8,7 @@ type FederationAckCheckpoint = FederationAckIdentity & { throughSequence: number
 type FederationAckDispatchState = { checkpoint: FederationAckCheckpoint | null }
 type FederationAckRuntimeState = { byDispatch: Map<string, FederationAckDispatchState> }
 
-export type FederationAckLease = {
+type FederationAckLease = {
   runtimeState: FederationAckRuntimeState
   dispatchState: FederationAckDispatchState
 }

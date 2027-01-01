@@ -3,6 +3,7 @@ import { clearBrowserAddressBarEditSession } from '@/lib/browser/navigation/brow
 import { clearBrowserFindQuery } from '@/lib/browser/navigation/browser-find-session'
 import { clearBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import { clearRemoteBrowserPendingInitialOpen } from '@/lib/browser/navigation/remote-browser-initial-open'
+import { clearRemoteBrowserFirstAddressFailure } from '@/lib/browser/navigation/remote-browser-failed-first-address'
 import { destroyWorkspaceWebviews } from '@/store/slices/browser/cleanup/browser-webview-cleanup'
 import { closeRemoteBrowserPageInOwningEnvironment } from '@/store/slices/browser/hosts/browser-remote-close'
 import { useAppStore } from '@/store/index'
@@ -51,6 +52,7 @@ export function closeBrowserWorkspaceTabOnHosts({
     clearBrowserFindQuery(page.id)
     clearBrowserPageDeferredNavigation(page.id)
     clearRemoteBrowserPendingInitialOpen(page.id)
+    clearRemoteBrowserFirstAddressFailure(state.remoteBrowserPageHandlesByPageId[page.id])
   }
   // Capture owners before teardown drops their handles or the durable close intent loses its targets.
   const pending = collectPendingClientHostedBrowserCloses(state, {

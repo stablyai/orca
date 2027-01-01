@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -9,18 +10,19 @@ import {
 
 /** Root keys precede the first table header, so the scan stops there without parsing the rest. */
 export function readCodexTopLevelString(config: string, key: string): string | null {
+  const { text } = splitByteOrderMark(config)
   let state = createTomlLineScanState()
   let lineOffset = 0
-  while (lineOffset <= config.length) {
-    const lineEnd = config.indexOf('\n', lineOffset)
-    const line = config.slice(lineOffset, lineEnd === -1 ? config.length : lineEnd)
+  while (lineOffset <= text.length) {
+    const lineEnd = text.indexOf('\n', lineOffset)
+    const line = text.slice(lineOffset, lineEnd === -1 ? text.length : lineEnd)
     if (isTomlStructuralLine(state)) {
       if (getTomlTableHeader(line)) {
         return null
       }
       const valueOffset = getTopLevelValueOffset(line, key)
       if (valueOffset !== null) {
-        return parseTomlStringValue(config, lineOffset + valueOffset)?.value ?? null
+        return parseTomlStringValue(text, lineOffset + valueOffset)?.value ?? null
       }
     }
     state = updateTomlLineScanState(state, line)

@@ -15,7 +15,9 @@ type NativeChatEffortSliderProps = {
   /** Shown as the level when there are no stops. */
   emptyReason?: string
   /** The level column fits the widest of these, so the track starts at one place for every agent and level. */
-  labelSizers: readonly string[]
+  labelSizers?: readonly string[]
+  /** Goes over the track with the level at its other end, rather than the level beside it. */
+  heading?: string
   /** Announced when the value is not one of the stops (unknown yet, or set elsewhere). */
   unsetLabel?: string
   /** Shown as the level, and announced unless `unsetLabel` says otherwise, when the value is no stop. */
@@ -30,6 +32,7 @@ type NativeChatEffortSliderProps = {
 
 /** Why 22px: the thumb's width; the first and last stops sit under its centre at each end. */
 const THUMB_PX = 22
+const NO_SIZERS: readonly string[] = []
 const KEY_STEPS: Readonly<Record<string, number>> = {
   ArrowRight: 1,
   ArrowUp: 1,
@@ -53,7 +56,8 @@ export function NativeChatEffortSlider({
   onValueChange,
   ariaLabel,
   emptyReason,
-  labelSizers,
+  labelSizers = NO_SIZERS,
+  heading,
   unsetLabel,
   unsetText,
   disabled,
@@ -80,7 +84,7 @@ export function NativeChatEffortSlider({
   // -1: the current value is no stop, so no thumb or fill claims a level until one is picked.
   const valueIndex = stops.findIndex((stop) => stop.value === value)
   const restIndex = picked && picked.from === value && busy ? picked.index : valueIndex
-  // The held stop is found by value, so preview and release agree even if the stops change.
+  // Track the preview by value when the available levels change mid-drag.
   const dragIndex = drag ? stops.findIndex((stop) => stop.value === drag.value) : -1
   const index = dragIndex !== -1 ? dragIndex : restIndex
   const f =
@@ -108,6 +112,8 @@ export function NativeChatEffortSlider({
     setPicked({ index: next, from: value })
     onValueChange(stop.value)
   }
+  const isDragging = (clientX: number): boolean =>
+    drag !== null && (drag.moved || Math.abs(clientX - drag.x) >= 3)
   const pointAt = (clientX: number): { f: number; index: number } => {
     const rect = track.current?.getBoundingClientRect()
     if (!rect || rect.width <= THUMB_PX) {
@@ -118,28 +124,40 @@ export function NativeChatEffortSlider({
     return { f: fraction, index: Math.round(fraction * (count - 1)) }
   }
 
+  const levelText = current?.label ?? (empty ? undefined : unsetText) ?? '—'
   return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-2', className)}>
-      {/* Capped so a very long reported name truncates instead of squeezing the track away. */}
-      <span aria-hidden className="relative grid max-w-24 shrink-0 text-xs font-medium">
-        {labelSizers.map((label, sizer) => (
-          <span key={sizer} className="invisible col-start-1 row-start-1 whitespace-nowrap">
-            {label}
-          </span>
-        ))}
-        <span
-          className={cn(
-            'col-start-1 row-start-1 truncate transition-opacity duration-180 ease-out motion-reduce:transition-none',
-            // Overlaid on the sizers so a longer unknown name truncates instead of moving the track.
-            labelSizers.length > 0 && 'absolute inset-0',
-            off ? 'text-muted-foreground' : 'text-foreground',
-            dimmed && !off && 'opacity-50'
-          )}
-          title={current?.label}
-        >
-          {current?.label ?? (empty ? undefined : unsetText) ?? '—'}
+    <div
+      className={cn('flex min-w-0 flex-1', heading ? 'flex-col' : 'items-center gap-2', className)}
+    >
+      {heading ? (
+        <span aria-hidden className="flex items-baseline justify-between gap-3 text-xs">
+          <span className="font-medium">{heading}</span>
+          <span className="truncate text-muted-foreground">{levelText}</span>
         </span>
-      </span>
+      ) : (
+        <>
+          {/* Capped so a very long reported name truncates instead of squeezing the track away. */}
+          <span aria-hidden className="relative grid max-w-24 shrink-0 text-xs font-medium">
+            {labelSizers.map((label, sizer) => (
+              <span key={sizer} className="invisible col-start-1 row-start-1 whitespace-nowrap">
+                {label}
+              </span>
+            ))}
+            <span
+              className={cn(
+                'col-start-1 row-start-1 truncate transition-opacity duration-180 ease-out motion-reduce:transition-none',
+                // Overlaid on the sizers so a longer unknown name truncates instead of moving the track.
+                labelSizers.length > 0 && 'absolute inset-0',
+                off ? 'text-muted-foreground' : 'text-foreground',
+                dimmed && !off && 'opacity-50'
+              )}
+              title={current?.label}
+            >
+              {levelText}
+            </span>
+          </span>
+        </>
+      )}
       <div
         ref={track}
         role="slider"
@@ -156,7 +174,7 @@ export function NativeChatEffortSlider({
         tabIndex={off ? undefined : 0}
         data-dragging={drag?.moved || undefined}
         // Growing by less than 1 takes that share of the free space.
-        style={{ flex: `${reach} 1 ${THUMB_PX}px` }}
+        style={heading ? undefined : { flex: `${reach} 1 ${THUMB_PX}px` }}
         className={cn(
           'group/effort relative h-7 min-w-0 touch-none select-none outline-none',
           off ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
@@ -185,10 +203,7 @@ export function NativeChatEffortSlider({
           })
         }}
         onPointerMove={(event) => {
-          if (
-            drag?.pointerId !== event.pointerId ||
-            (!drag.moved && Math.abs(event.clientX - drag.x) < 3)
-          ) {
+          if (drag?.pointerId !== event.pointerId || !isDragging(event.clientX)) {
             return
           }
           const at = pointAt(event.clientX)
@@ -199,10 +214,15 @@ export function NativeChatEffortSlider({
             return
           }
           setDrag(null)
-          // Commit the level the user saw, by value: the stops may have changed under a held drag.
-          // A disabled slider writes nothing, and a level applied by key mid-drag is still landing.
-          const next = stops.findIndex((stop) => stop.value === drag.value)
-          if (!off && !busy && next !== -1) {
+          if (off || busy) {
+            return
+          }
+          // A fast release can outrun the last move. Keep the preview by value if the stops changed.
+          const next =
+            drag.stopsKey === stopsKey && isDragging(event.clientX)
+              ? pointAt(event.clientX).index
+              : dragIndex
+          if (next !== -1) {
             commit(next)
           }
         }}
@@ -248,7 +268,7 @@ export function NativeChatEffortSlider({
         <span
           aria-hidden
           className={cn(
-            'absolute inset-x-0 top-1.5 h-4 overflow-hidden rounded-full bg-primary/20 transition-colors duration-150 ease-out',
+            'absolute inset-x-0 top-1.5 h-4 overflow-hidden rounded-full bg-primary/20 transition-colors duration-150 ease-out forced-colors:border forced-colors:border-[ButtonText]',
             !off && 'group-hover/effort:bg-primary/28',
             // With no thumb to carry the focus ring, the track carries the same one.
             unplaced &&
@@ -258,7 +278,7 @@ export function NativeChatEffortSlider({
         >
           <span className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
             {/* Ends under the thumb's centre; the track clips its far-left overhang. */}
-            <span className="absolute inset-y-0 right-[calc(100%-11px)] w-[1000%] rounded-full bg-primary" />
+            <span className="absolute inset-y-0 right-[calc(100%-11px)] w-[1000%] rounded-full bg-primary forced-colors:bg-[Highlight]" />
           </span>
         </span>
         {stops.map((stop, stopIndex) => (
@@ -275,7 +295,7 @@ export function NativeChatEffortSlider({
           <span
             data-effort-thumb=""
             className={cn(
-              'absolute left-0 top-0.75 size-5.5 rounded-full bg-primary-foreground shadow-sm ring-1 ring-primary/40 outline-ring/50 outline-offset-1',
+              'absolute left-0 top-0.75 size-5.5 rounded-full bg-primary-foreground shadow-sm ring-1 ring-primary/40 outline-ring/50 outline-offset-1 forced-colors:border-2 forced-colors:border-[ButtonText]',
               'transition-[box-shadow,outline-color] duration-180 ease-out motion-reduce:transition-none',
               !off &&
                 'group-hover/effort:shadow-md group-hover/effort:ring-primary/65 group-data-[dragging]/effort:shadow-md group-data-[dragging]/effort:ring-primary/65 group-focus-visible/effort:outline-3 group-focus-visible/effort:ring-primary/65'

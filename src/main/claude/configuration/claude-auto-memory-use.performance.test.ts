@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { countIo, expectIoAtScale } from '../../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { claudeAutoMemoryInUse } from './claude-auto-memory-use'
 
 // STA-34811 (#72280) listed every agent directory even when settings already chose memory.

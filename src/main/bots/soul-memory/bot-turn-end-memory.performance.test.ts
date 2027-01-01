@@ -2,7 +2,7 @@
 // not fan out O(N) journal worker reads (`turnRanSince` / `sourcesAfter`), whether peers settled,
 // never ended a turn, or are running concurrently.
 import { describe, expect, it } from 'vitest'
-import { parseBotMemoryFacts } from '../../../shared/bot-memory-lines'
+import { parseBotMemoryFacts } from '#shared/bot-memory-lines'
 import { asker, bot, edits, said } from './bot-memory-provenance.test-fixture'
 
 const DANA = 'Slack, Dana <https://app.slack.com/client/T1/C1>'

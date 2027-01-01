@@ -10,6 +10,7 @@ import {
   scopeWorktreesForProjectWindow,
   shouldSkipBotHiddenFilter
 } from '../../../../../../shared/sidebar-list/project-window-scope'
+import { sweepsSleepingMainWorktrees } from '#shared/workspace-view/workspace-row-filters'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Repo } from '#shared/repository/repo-types'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
@@ -185,6 +186,13 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     importedWorktreesByRepo: externalWorktreeCards.importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: externalWorktreeCards.newExternalWorktreesInboxByRepo,
     filterRepoIds: effectiveFilterState.filterRepoIds,
+    sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees({
+      hideSleepingWorkspaces: !effectiveFilterState.showSleepingWorkspaces,
+      alwaysShowDefaultBranchWorkspace: effectiveFilterState.alwaysShowDefaultBranchWorkspace
+    }),
+    // A project's own window needs no stand-in header.
+    hideDefaultBranchWorkspace:
+      !projectWindowScope && effectiveFilterState.hideDefaultBranchWorkspace,
     visibleWorkspaceHostIds: effectiveFilterState.visibleWorkspaceHostIds,
     workspaceHostScope: effectiveFilterState.workspaceHostScope,
     ignoreHiddenProjects: isTabScope,

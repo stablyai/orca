@@ -1,8 +1,8 @@
-import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+import { resolveTerminalTitlePolicyAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 import {
   isAntigravityComposerRule,
   isAntigravityIdleComposerBody
-} from '../../../../shared/terminal/input/antigravity-composer'
+} from '#shared/terminal/input/antigravity-composer'
 import { hasAntigravityInteractiveDialog } from './antigravity-permission-prompt'
 import type { RuledScreen } from './screen-input-veto'
 import { askingText, type AskWaitText } from './wait-text-questions'
@@ -78,7 +78,7 @@ export function isAntigravitySigningInScreen(lines: readonly string[]): boolean 
 }
 
 /** Tail fallback for `Signing in...` when no caught-up screen model is available. */
-export function isAntigravitySigningInTail(tail: string): boolean {
+function isAntigravitySigningInTail(tail: string): boolean {
   const normalized = tail.toLowerCase()
   // agy spinner ticks (`\r ⣯ `) overwrite the partial `Signing in...` line in the tail buffer, leaving the banner above it.
   const bannerAt = normalized.lastIndexOf(NOT_SIGNED_IN_SPLASH_BANNER)
@@ -104,7 +104,7 @@ export function isAntigravitySigningInTail(tail: string): boolean {
 }
 
 /** True once Antigravity's composer rule or shortcuts footer has appeared in tail output. */
-export function hasAntigravityComposerInTail(tail: string): boolean {
+function hasAntigravityComposerInTail(tail: string): boolean {
   return COMPOSER_TAIL_RE.test(tail)
 }
 

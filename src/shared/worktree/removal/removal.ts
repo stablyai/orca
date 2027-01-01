@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import type { GitWorktreeInfo, Worktree } from '../types'
+import type { GitWorktreeInfo } from '../types'
 import {
   ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
   isArchiveHookRemovalError
@@ -27,6 +27,8 @@ export function unconfirmedCheckoutAtPathError(worktreePath: string): Error {
   )
 }
 
+export const PARTIAL_WORKTREE_REMOVAL_WARNING =
+  'Orca moved this checkout aside and may already have deleted some files.'
 export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
 const GIT_WORKTREE_LOCK_MESSAGE = 'cannot remove a locked working tree'
 
@@ -125,8 +127,21 @@ export const DIRTY_WORKTREE_REMOVAL_DETAIL = 'Worktree has uncommitted or untrac
 export const SUBMODULE_DIRTY_REMOVAL_DETAIL =
   'Worktree has uncommitted or untracked changes, and it contains submodules.'
 
+export const UNCHECKED_REMOVAL_PREFIX =
+  'Orca could not check this workspace for uncommitted changes or submodules, so it deleted nothing.'
+
+// Quotes Git's submodule rule because older clients offer Force Delete only for that text.
+export const UNCHECKED_REMOVAL_REFUSAL = `${UNCHECKED_REMOVAL_PREFIX} Force deletes everything in its folder, including uncommitted changes and submodule work that was never pushed. If it has submodules, Git needs force too (working trees containing submodules cannot be moved or removed).`
+
+export function isUncheckedWorktreeRemovalRefusal(message: string): boolean {
+  return worktreeRemovalDiagnostic(message).includes(UNCHECKED_REMOVAL_PREFIX)
+}
+
 // Hook output, status lines and paths can quote other refusals. Only the leading verdict selects recovery.
 export function worktreeRemovalDiagnostic(message: string): string {
+  if (message.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
+    return PARTIAL_WORKTREE_REMOVAL_WARNING
+  }
   if (message.startsWith(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)) {
     return ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX
   }
@@ -135,6 +150,9 @@ export function worktreeRemovalDiagnostic(message: string): string {
     message.startsWith(`fatal: ${GIT_WORKTREE_LOCK_MESSAGE}`)
   ) {
     return LOCKED_WORKTREE_REMOVAL_PREFIX
+  }
+  if (message.startsWith(UNCHECKED_REMOVAL_PREFIX)) {
+    return UNCHECKED_REMOVAL_REFUSAL
   }
   if (message.startsWith(DIRTY_WORKTREE_REMOVAL_DETAIL)) {
     return DIRTY_WORKTREE_REMOVAL_DETAIL
@@ -246,13 +264,12 @@ export function isStructuredSessionForceDeleteReason(
 // The same repoId::path can exist on several hosts. Route destructive removals to the confirmed row’s required host, never the active workspace’s host (STA-4343).
 
 /** Require an explicit host claim for destructive removal. null deliberately means the confirmed legacy row declares no host. */
-export type WorktreeRemovalTarget = {
+export type WorktreeOnHost = {
   id: string
   executionHostId: ExecutionHostId | null
 }
 
-export function toWorktreeRemovalTarget(
-  worktree: Pick<Worktree, 'id' | 'hostId'>
-): WorktreeRemovalTarget {
-  return { id: worktree.id, executionHostId: worktree.hostId ?? null }
+export type WorktreeRemovalTarget = WorktreeOnHost & {
+  /** The checkout the person was shown; null when its host gave none. */
+  checkoutId: string | null
 }

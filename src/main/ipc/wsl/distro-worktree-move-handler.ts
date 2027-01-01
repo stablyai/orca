@@ -23,7 +23,6 @@ import {
   wslAutomountRootFor
 } from '../../wsl/filesystem/wsl-automount-roots'
 import {
-  alignWslDriveProjectLineEndings,
   previewWslDriveProjectWindowsGit,
   type WslDriveProjectDeps
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
@@ -32,6 +31,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
 import { restartToFinishMove } from './restart-to-finish-move'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
+import { wslMoveMainPorts } from './wsl-move-main-ports'
 
 export function registerDistroWorktreeMoveHandler(
   store: Store,
@@ -60,7 +60,13 @@ export function registerDistroWorktreeMoveHandler(
       const plan = distroWorktreeMovePlanDeps(store, driveDeps)
       const request = parseRequest(args)
       const { activeProfileId } = getOrcaProfileListState()
-      const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
+      const pauseDeps = createWslMoveDriverDeps(
+        store,
+        runtime,
+        'user',
+        'pause-only',
+        wslMoveMainPorts()
+      )
       let restarting = false
       let distro: string | null = null
       return runAsWslBridgeMove(() =>
@@ -70,14 +76,17 @@ export function registerDistroWorktreeMoveHandler(
             profileId: activeProfileId,
             plan,
             previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
-            alignLineEndings: (projectId) => alignWslDriveProjectLineEndings(driveDeps, projectId),
-            inDistro: (name, windowsPath) => {
+            planDriveLinks: plan.planDriveLinks,
+            inDistro: async (name, windowsPath) => {
               distro = name
               const mounted = windowsDrivePathToLinux(windowsPath)
               if (mounted === null) {
                 throw new Error('distro_worktree_target_not_on_drive')
               }
-              return `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
+              return (
+                (await plan.linuxPathOf(name, windowsPath)) ??
+                `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
+              )
             },
             readProfileState: async () => {
               await store.flushPendingOrThrowAsync()

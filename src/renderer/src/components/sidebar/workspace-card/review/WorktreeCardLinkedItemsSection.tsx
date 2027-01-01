@@ -63,6 +63,7 @@ export function WorktreeCardLinkedItemsSection({
   issue,
   linearIssue,
   jiraIssue,
+  stale = false,
   showItems,
   filter,
   onManage,
@@ -76,6 +77,8 @@ export function WorktreeCardLinkedItemsSection({
   issue?: WorktreeCardIssueDisplay | null
   linearIssue?: WorktreeCardLinearIssueDisplay | null
   jiraIssue?: WorktreeCardJiraIssueDisplay | null
+  /** Every state is the last known one, not only those read from an old cache. */
+  stale?: boolean
   showItems: boolean
   filter?: 'reviews' | 'tasks'
   onManage?: (event: React.MouseEvent) => void
@@ -159,7 +162,7 @@ export function WorktreeCardLinkedItemsSection({
                         label={label}
                         provider={workspaceAttachmentProviderLabel(item)}
                         source={source}
-                        stale={detail?.stale}
+                        stale={stale || detail?.stale}
                         taskState={
                           item.type === 'issue' ? getLinkedTaskState(detail, liveTask, t) : null
                         }

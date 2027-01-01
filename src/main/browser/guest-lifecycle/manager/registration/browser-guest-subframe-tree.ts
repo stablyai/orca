@@ -1,4 +1,4 @@
-import type { BrowserGuestDiscardProtection } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserGuestDiscardProtection } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
 export type SubframeProtection = {
   generation: string | null
@@ -17,7 +17,7 @@ function isWebFrameMain(value: unknown): value is Electron.WebFrameMain {
   return typeof value === 'object' && value !== null && 'send' in value
 }
 
-export function frameKey(processId: number, routingId: number): string {
+function frameKey(processId: number, routingId: number): string {
   return `${processId}:${routingId}`
 }
 

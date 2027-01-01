@@ -1,3 +1,6 @@
+import { botRequestsTurnAnswered } from '../../../bots/requests/bot-turn-answered-requests'
+import { readJournalDomainAcceptedSendOfRow } from '../chat-reads/journal-domain-send-and-prompt-reads'
+import { readJournalDomainTurnAttribution } from '../chat-reads/journal-domain-turn-attribution'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,10 +14,14 @@ import { applyJournalDomainItem } from '../items/journal-domain-item'
 import { readJournalDomainOperationWindow } from './journal-domain-operation-window'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { codexTurnLifecycleIdentity } from '../../../codex/structured/journal/codex-structured-journal-translation-turns'
-import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentTurnAnchors } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 // #47529: opening one ended turn of a bot group room reads it through the operation window. Guards
 // the bounded read: the rows and sends it returns stay fixed however many turns the chat ran after
@@ -46,7 +53,7 @@ function chat(
   turns: number,
   linkedAt: (index: number) => boolean = () => true,
   /** This send is handed over and never answered: no dispatch, no turn. */
-  unansweredAt?: number,
+  unansweredAt?: number | readonly number[],
   /** Sends before this index were recovered in doubt after a crash: unknown, never unanswered. */
   recoveredBelow = 0,
   /** Tool calls the last turn ran, as a long agent turn does. */
@@ -119,7 +126,7 @@ function chat(
         now++
       )
     }
-    if (index === unansweredAt) {
+    if (typeof unansweredAt === 'number' ? index === unansweredAt : unansweredAt?.includes(index)) {
       continue
     }
     transaction(() =>
@@ -266,4 +273,109 @@ it('reads the latest Bot reply without scanning every earlier send', () => {
   db.close()
   expect(snapshot.submissions.map((send) => send.clientMessageId)).toEqual(['m418', 'm419'])
   expect(scope.work.rows).toBeLessThanOrEqual(18)
+})
+
+// #47878: an unanswered send must still place its turn without pulling in the whole chat.
+it('keeps an old prompt and its next turn without the intervening history', () => {
+  for (const turns of [20, 200]) {
+    const db = chat(turns, undefined, 0)
+    try {
+      const { snapshot, complete } = readJournalDomainOperationWindow(
+        new JournalSqlScope(db, 'chat', 'epoch'),
+        { latestTurns: 2 }
+      )
+      expect(complete).toBe(false)
+      expect(snapshot.items).toHaveLength(8)
+      expect(snapshot.items[0]?.itemId).toBe(agentJournalSubmissionKey('m0'))
+      expect(snapshot.items[1]?.body).toMatchObject({ turnId: 'turn-1' })
+      expect(snapshot.submissions[0]?.dispatchState).toBe('pending')
+    } finally {
+      db.close()
+    }
+  }
+})
+
+it('credits the request before nine reports even after another turn opens', async () => {
+  const db = chat(16, undefined, 0, 0, 0, 0, 'handover')
+  try {
+    const mail = db.prepare(`UPDATE journal_items SET payload_json=json_set(payload_json,
+      '$.body.from',json_object('kind','agent','senders',json_array(),'orchestration',
+      json_object('message','mail-notice','messages',json_array(json_object('messageId',?)))))
+      WHERE item_id=?`)
+    for (let i = 0; i < 16; i++) {
+      mail.run(
+        i === 0 || i === 5 ? `request-${i}` : `report-${i}`,
+        agentJournalSubmissionKey(`m${i}`)
+      )
+    }
+    const scope = new JournalSqlScope(db, 'chat', 'epoch')
+    const answered = await botRequestsTurnAnswered(
+      {
+        acceptedSendOfRow: async (id) => readJournalDomainAcceptedSendOfRow(scope, id),
+        operationWindow: async (anchors) => readJournalDomainOperationWindow(scope, anchors),
+        turnAttribution: async (id, through) => readJournalDomainTurnAttribution(scope, id, through)
+      },
+      'turn-14',
+      (id) => (id.startsWith('request-') ? [id] : []),
+      { reportFallback: true }
+    )
+    expect(answered).toEqual(['request-5'])
+  } finally {
+    db.close()
+  }
+})
+
+it.each(['provider', 'canonical'])('keeps the late %s opener over a waiting prompt', (form) => {
+  const db = chat(16, undefined, [0, 1, 15], 0, 0, 0, 'handover')
+  try {
+    db.exec('BEGIN IMMEDIATE')
+    const providerIdentity = {
+      provider: 'codex',
+      threadId: 'thread',
+      turnId: 'late',
+      ordinal: 0
+    } as const
+    applyJournalDomainDispatch(
+      db,
+      target,
+      {
+        kind: 'accept-late',
+        input: { clientMessageId: 'm1', state: 'accepted', fence: 1, providerIdentity }
+      },
+      1_800_000_000_100
+    )
+    const identity = codexTurnLifecycleIdentity('chat', 'late')
+    applyJournalDomainItem(
+      db,
+      target,
+      {
+        kind: 'item',
+        identity,
+        body: {
+          kind: 'turn',
+          turnId: 'late',
+          state: 'completed',
+          outcome: 'success',
+          userItemId:
+            form === 'canonical'
+              ? agentJournalSubmissionKey('m1')
+              : agentJournalItemKey(providerIdentity)
+        },
+        options: { turnScope: { kind: 'thread' }, fence: 1 }
+      },
+      1_800_000_000_101
+    )
+    db.exec('COMMIT')
+    const { snapshot } = readJournalDomainOperationWindow(
+      new JournalSqlScope(db, 'chat', 'epoch'),
+      {
+        latestTurns: 8,
+        turnShape: true
+      }
+    )
+    const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+    expect(anchors.get(agentJournalItemKey(identity))).toBe(agentJournalSubmissionKey('m1'))
+  } finally {
+    db.close()
+  }
 })

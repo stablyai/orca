@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   closeTestStores,
   createStore,

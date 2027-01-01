@@ -1,12 +1,12 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { listRepoWorktreesForDetectedScan } from './repo-worktrees'
 import {
@@ -60,6 +60,7 @@ export type DetectedWorktreeMetadataPrune = Readonly<{
 
 export type DetectedWorktreeScanResult = {
   gitWorktrees: GitWorktreeInfo[]
+  selectedCheckoutCanonicalPath?: string
   fresh: boolean
   /** Mutation overtook this scan; publishing its missing rows as authoritative would falsely delete new worktrees. */
   superseded: boolean
@@ -139,6 +140,9 @@ export async function listDetectedGitWorktrees(
   const authorityCurrent = (): boolean => isCurrentWorktreeCatalogObservation(observation)
   return {
     gitWorktrees,
+    ...(observation.selectedCheckoutCanonicalPath
+      ? { selectedCheckoutCanonicalPath: observation.selectedCheckoutCanonicalPath }
+      : {}),
     authorityCurrent,
     fresh: claim !== null,
     superseded: superseded || !generationCurrent,

@@ -1,11 +1,17 @@
-import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
+import { shouldContainCoverThumbnail } from '#shared/file-preview/image-thumbnail-fit'
+import {
+  readRasterImageDimensions,
+  type RasterImageDimensions
+} from '#shared/file-preview/raster-image-dimensions'
 import {
   isKnownRasterImageMimeType,
   isRasterImagePreviewDimensions,
   RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
-} from '../../../../../../shared/file-preview/raster-image-preview-limits'
+} from '#shared/file-preview/raster-image-preview-limits'
 
-export type ThumbnailCropMode = 'cover-center' | 'cover-top-left' | 'contain'
+export { shouldContainCoverThumbnail }
+
+type ThumbnailCropMode = 'cover-center' | 'cover-top-left' | 'contain'
 
 export type ThumbnailGeometry = {
   targetWidth: number
@@ -13,7 +19,7 @@ export type ThumbnailGeometry = {
   crop: ThumbnailCropMode
 }
 
-export type ThumbnailDrawPlan = {
+type ThumbnailDrawPlan = {
   sx: number
   sy: number
   sw: number
@@ -23,6 +29,17 @@ export type ThumbnailDrawPlan = {
 }
 
 const THUMBNAIL_WEBP_QUALITY = 0.92
+
+export function resolveThumbnailImageClassName(imageClassName: string, contain: boolean): string {
+  if (!contain) {
+    return imageClassName
+  }
+  return imageClassName
+    .replace(/\bobject-cover\b/g, 'object-contain')
+    .replace(/\bobject-left-top\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
 
 function readAscii(bytes: Uint8Array, start: number, length: number): string {
   let out = ''
@@ -65,16 +82,16 @@ export async function computeCompactThumbnailCacheKey(
   return hex ? `data:${src.length}:${hex}\0${geomKey}` : null
 }
 
-export function isConfirmedStaticJpeg(bytes: Uint8Array): boolean {
+function isConfirmedStaticJpeg(bytes: Uint8Array): boolean {
   return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 }
 
-export function isConfirmedStaticBmp(bytes: Uint8Array): boolean {
+function isConfirmedStaticBmp(bytes: Uint8Array): boolean {
   return bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d
 }
 
 /** Positively proves static WebP (VP8/VP8L or VP8X without animation bit); fails closed otherwise. */
-export function isConfirmedStaticWebp(bytes: Uint8Array): boolean {
+function isConfirmedStaticWebp(bytes: Uint8Array): boolean {
   if (bytes.length < 16 || readAscii(bytes, 0, 4) !== 'RIFF' || readAscii(bytes, 8, 4) !== 'WEBP') {
     return false
   }
@@ -86,7 +103,7 @@ export function isConfirmedStaticWebp(bytes: Uint8Array): boolean {
 }
 
 /** Positively proves static PNG by observing IDAT before any acTL chunk; fails closed if truncated. */
-export function isConfirmedStaticPng(bytes: Uint8Array): boolean {
+function isConfirmedStaticPng(bytes: Uint8Array): boolean {
   if (
     bytes.length < 16 ||
     bytes[0] !== 0x89 ||
@@ -123,14 +140,21 @@ export function isConfirmedStaticPng(bytes: Uint8Array): boolean {
   return false
 }
 
-export type RasterBlobInspection = 'static' | 'skip' | 'blocked'
+type RasterBlobInspection = 'static' | 'skip' | 'blocked'
+
+type RasterBlobInspectionDetails = {
+  status: RasterBlobInspection
+  dimensions?: RasterImageDimensions
+}
 
 async function readBlobHead(blob: Blob, limit: number): Promise<Uint8Array> {
   return new Uint8Array(await blob.slice(0, Math.min(blob.size, limit)).arrayBuffer())
 }
 
 /** Animation changes thumbnail eligibility only. Every known raster needs safe dimensions. */
-export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterBlobInspection> {
+export async function inspectRasterBlobForThumbnailDetails(
+  blob: Blob
+): Promise<RasterBlobInspectionDetails> {
   const mime = blob.type.split(';', 1)[0]?.trim().toLowerCase() ?? ''
   let bytes = await readBlobHead(blob, 65_536)
   let dimensions = readRasterImageDimensions(bytes)
@@ -141,10 +165,10 @@ export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterB
     dimensions = readRasterImageDimensions(bytes)
   }
   if (!dimensions) {
-    return known ? 'blocked' : 'skip'
+    return { status: known ? 'blocked' : 'skip' }
   }
   if (!isRasterImagePreviewDimensions(dimensions)) {
-    return 'blocked'
+    return { status: 'blocked' }
   }
   const isStatic =
     mime === 'image/jpeg' || mime === 'image/jpg'
@@ -156,7 +180,11 @@ export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterB
           : mime === 'image/png'
             ? isConfirmedStaticPng(bytes)
             : false
-  return isStatic ? 'static' : 'skip'
+  return { status: isStatic ? 'static' : 'skip', dimensions }
+}
+
+async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterBlobInspection> {
+  return (await inspectRasterBlobForThumbnailDetails(blob)).status
 }
 
 export async function isConfirmedStaticRasterBlob(blob: Blob): Promise<boolean> {
@@ -203,6 +231,10 @@ export function resolveNativeChatTileGeometry(
     }
   }
   // Fixed DPR-scaled bounds for contain tiles so auto-sized images never oscillate on ResizeObserver.
+  if (isSmallSquare) {
+    const edge = quantizeDimension(Math.ceil(80 * dpr), 64, 192, 1024)
+    return { targetWidth: edge, targetHeight: edge, crop: 'contain' }
+  }
   return {
     targetWidth: quantizeDimension(Math.ceil(640 * dpr), 128, 768, 1280),
     targetHeight: quantizeDimension(Math.ceil(320 * dpr), 128, 512, 1024),
@@ -219,7 +251,15 @@ export function computeThumbnailDrawPlan(
   if (bitmapWidth <= 0 || bitmapHeight <= 0) {
     return null
   }
-  if (geometry.crop === 'contain') {
+  if (
+    geometry.crop === 'contain' ||
+    shouldContainCoverThumbnail(
+      bitmapWidth,
+      bitmapHeight,
+      geometry.targetWidth,
+      geometry.targetHeight
+    )
+  ) {
     if (bitmapWidth <= geometry.targetWidth && bitmapHeight <= geometry.targetHeight) {
       return null
     }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { JournalEpochRow } from '../durable-rows/journal-row-schema'
 
 const text = lazyZodSchema(() => z.string().min(1))
@@ -24,7 +24,7 @@ const nativeCopyOrigin = lazyZodSchema(() =>
     version: z.literal(1),
     kind: z.literal('native_copy'),
     providerHandle: handle,
-    unit: z.enum(['codex-turn', 'claude-entry', 'acp-user-message']),
+    unit: z.enum(['codex-turn', 'claude-entry', 'acp-user-message', 'zcode-message']),
     agent: text,
     ids: z.array(text)
   })

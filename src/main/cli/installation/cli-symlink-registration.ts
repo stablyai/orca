@@ -1,5 +1,5 @@
 import { symlink } from 'node:fs/promises'
-import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
 import { isPermissionError } from '../../filesystem/permission-errors'
 import {
   buildMacPrivilegedSymlinkReadableCommand,

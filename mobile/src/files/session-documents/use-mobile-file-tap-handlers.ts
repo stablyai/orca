@@ -1,8 +1,9 @@
-import { isChatAttachmentStorePath } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { decodeNativeChatLiteralFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
+import { isChatAttachmentStorePath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { useCallback, useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
-import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
 import type { TerminalFileTapFallback } from '../../terminal/webview/terminal-webview-contract'
 import { hostStackRouteHref } from '../../navigation/host-stack-navigation'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
@@ -202,14 +203,15 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
 
   const handleNativeChatFileTap = useCallback((pathText: string, cwd?: string) => {
     const current = optionsRef.current
-    if (current.structuredAttachments && isChatAttachmentStorePath(pathText)) {
+    const path = decodeNativeChatLiteralFileHref(pathText) ?? pathText
+    if (current.structuredAttachments && isChatAttachmentStorePath(path)) {
       ++activationSeqRef.current
       routerRef.current.push(
         createMobileFilePreviewHref({
           hostId: current.hostId,
           worktreeId: current.worktreeId,
           source: 'chatAttachment',
-          absolutePath: pathText
+          absolutePath: path
         })
       )
       return
@@ -265,7 +267,7 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
         current.reportChatTapFailure(
           message?.trim() ||
             translate('files.markdownFileLink.openFailed', "Couldn't open {{path}}", {
-              path: pathText
+              path
             })
         )
     })

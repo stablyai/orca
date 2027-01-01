@@ -29,6 +29,15 @@ describe('getProxyUrlFromEnvironment', () => {
     })
     expect(getProxyUrlFromEnvironment({ HTTPS_PROXY: '   ' })).toEqual({ ok: true, value: '' })
   })
+
+  it('hands Chromium a socks5h proxy as socks5, the only spelling it can use', () => {
+    for (const [raw, expected] of [
+      ['socks5h://127.0.0.1:1080', 'socks5://127.0.0.1:1080'],
+      ['SOCKS5H://user:pw@proxy.corp:1080', 'socks5://user:pw@proxy.corp:1080']
+    ]) {
+      expect(getProxyUrlFromEnvironment({ ALL_PROXY: raw })).toEqual({ ok: true, value: expected })
+    }
+  })
 })
 
 describe('buildConfiguredProxyEnv', () => {
@@ -42,6 +51,15 @@ describe('buildConfiguredProxyEnv', () => {
     ]) {
       expect(buildConfiguredProxyEnv({ httpProxyUrl: saved }).https_proxy).toBe(expected)
     }
+  })
+
+  it('writes a subdomain rule the way curl, git and Python read it', () => {
+    expect(
+      buildConfiguredProxyEnv({
+        httpProxyUrl: 'http://proxy.corp:3128',
+        httpProxyBypassRules: 'localhost, *.corp.example, *.app.example:8443, *'
+      }).NO_PROXY
+    ).toBe('localhost,.corp.example,.app.example:8443,*')
   })
 })
 

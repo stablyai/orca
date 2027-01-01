@@ -6,22 +6,23 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  canMoveBetweenWindows,
   claimWindowItems,
   currentWindowKey,
   focusWindowByKey,
   releaseWindowItems,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
 import { resolveWorkspaceBatchWindowMenuPlan } from './workspace-batch-window-policy'
 import { formatClaimRefusal } from './WorktreeWindowMenuItems'
 import {
   landsOnlyInMain,
   releaseDestinationsOf
-} from '../../../../../../shared/window-ownership/window-release-destinations'
+} from '#shared/window-ownership/window-release-destinations'
 
 export function WorktreeBatchWindowMenuItems({
   worktrees,
@@ -31,10 +32,7 @@ export function WorktreeBatchWindowMenuItems({
   disabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const supportsWindows =
-    typeof window !== 'undefined' &&
-    Boolean(window.api?.ownership) &&
-    typeof window.api?.runtime?.call === 'function'
+  const supportsWindows = canMoveBetweenWindows()
   const repos = useAppStoreKey('repos')
   const repoMap = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const defaultHostId = LOCAL_EXECUTION_HOST_ID

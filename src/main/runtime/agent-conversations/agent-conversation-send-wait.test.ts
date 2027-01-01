@@ -66,7 +66,7 @@ async function start(
   rig = current
   setStructuredAgentSessionHost(current.host)
   const state = h.setup(false, null, join(directory, 'orchestration.sqlite'))
-  vi.spyOn(state.runtime.bots, 'list').mockReturnValue([])
+  vi.spyOn(state.runtime.parts.bots.records, 'list').mockReturnValue([])
   vi.spyOn(state.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
     undefined
   )
@@ -127,11 +127,20 @@ function receiptOf(response: RpcResponse): AgentSendReceipt {
   return result.receipt
 }
 
-/** The submission the chat handed the card over as, once it has. */
+/** The journal records a handoff before the provider actually receives it. */
 async function handoffOf(current: QueuedMessageTestRig, draftId: string): Promise<string> {
   let id = ''
   await eventually(async () => {
-    id = await current.handoffId(draftId)
+    const handoff = await current.handoff(draftId)
+    if (
+      handoff?.handedOverAt === undefined ||
+      !current.dispatch.mock.calls.some(
+        ([send]) => send.clientMessageId === handoff.clientMessageId
+      )
+    ) {
+      throw new Error(`Waiting for the provider to receive draft ${draftId}`)
+    }
+    id = handoff.clientMessageId
   })
   return id
 }
@@ -226,6 +235,19 @@ it('two same-text sends behind a live turn each end with their own turn', async 
   expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
 })
 
+it('a plain send stays behind messages held by a failed turn', async () => {
+  const { send, rig: current } = await start()
+  const person = await liveTurn(current, 'person-turn')
+  const held = receiptOf(await send(REQUEST_A, '/compact'))
+  await writeTurn(current, person, 'person-turn', 'completed', 'failure')
+
+  const later = receiptOf(await send(REQUEST_B, 'continue'))
+  expect((await current.drafts()).map((card) => card.messageId)).toEqual([
+    held.chat.operationId,
+    later.chat.operationId
+  ])
+})
+
 it('an edited card never completes as the message that was sent', async () => {
   const { send, agentWait, rig: current } = await start()
   await liveTurn(current, 'person-turn')
@@ -250,9 +272,13 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
   const person = await liveTurn(current, 'person-turn')
   const planned = receiptOf(await send(REQUEST_A, 'steer one', { now: true }))
   const plannedHandoff = await handoffOf(current, planned.chat.operationId)
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'timed_out', stage: 'submitted' })
   // Accepted with no record of the turn it joined: its planned scope alone is no proof.
   await current.settleAccepted(plannedHandoff, 'steer-one-echo')
-  expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
+  expect(await agentWait(REQUEST_A)).toMatchObject({
+    status: 'unproven',
+    reason: 'shared_unattributed'
+  })
 
   const joined = receiptOf(await send(REQUEST_B, 'steer two', { now: true }))
   const joinedHandoff = await handoffOf(current, joined.chat.operationId)
@@ -278,7 +304,10 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
     turn: 'shared',
     outcome: 'success'
   })
-  expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
+  expect(await agentWait(REQUEST_A)).toMatchObject({
+    status: 'unproven',
+    reason: 'shared_unattributed'
+  })
 })
 
 /** Picks settings for the chat's next turn while one runs. */
@@ -533,12 +562,12 @@ it('evicts only completed receipts, oldest completion first, and a wait after sa
 })
 
 it('epoch fencing refuses an unadmitted retry after rewind, but replays an admitted send whose reply was lost', async () => {
-  const { send, restart, runtime, rig: current } = await start()
+  const { send, restart, runtime, rig: current } = await start('codex', undefined, true)
 
   // Case 1: Crash after checkpoint, before chat admission -> rewind changes epoch -> retry must refuse and send nothing.
   vi.spyOn(current.host, 'send').mockRejectedValueOnce(new Error('crash before admission'))
   expect((await send(REQUEST_A, 'never enter rewound chat')).ok).toBe(false)
-  const db1 = runtime.getOrchestrationDb()
+  const db1 = runtime.parts.orchestration.getOrchestrationDb()
   const pendingA = db1.mutationReceipts.getMutationReceipt(
     db1.mutationReceipts.getOrCreateLocalMutationCallerFingerprint(),
     REQUEST_A
@@ -576,7 +605,7 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
     throw new Error('reply lost after admission')
   })
   expect((await send(REQUEST_B, 'already admitted before rewind')).ok).toBe(false)
-  const db2 = runtime.getOrchestrationDb()
+  const db2 = runtime.parts.orchestration.getOrchestrationDb()
   const pendingB = db2.mutationReceipts.getMutationReceipt(
     db2.mutationReceipts.getOrCreateLocalMutationCallerFingerprint(),
     REQUEST_B
@@ -667,10 +696,6 @@ it('agent.read skips a refused send returned to a waiting card after a restart w
 
   expect(await current.resume()).toMatchObject({ ok: true })
   const handoff = await handoffOf(current, recovered.chat.operationId)
-  // The handoff is saved before the new agent starts; only a handed-over one can be answered.
-  await eventually(async () =>
-    expect((await current.submission(handoff))?.handedOverAt).toBeDefined()
-  )
   await answer(handoff, 'turn-2', 'two')
   expect(await read(4)).toMatchObject({
     entries: [

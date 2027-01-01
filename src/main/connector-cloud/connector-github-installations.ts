@@ -3,22 +3,20 @@ import {
   BOT_GITHUB_OFF,
   gitHubOn,
   type ConnectorGitHubState
-} from '../../shared/connector-bot-github-contract'
-import {
-  BOT_SLACK_DESKTOP_ERRORS,
-  type BotSlackResult
-} from '../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-github-contract'
+import type { GitHubAppUser } from '#shared/bots/connectors/bot-github-sign-in'
+import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
 
 // New installs and unlinks reach the hello within this, or at once when a GitHub surface reads the state.
 const STALE_MS = 10 * 60_000
 
 const LIST_CHANGING_ERRORS = new Set([BOT_GITHUB_OFF, BOT_SLACK_DESKTOP_ERRORS.signedOut])
 
-type Known = { account: string; ids: string[]; at: number }
+type Known = { account: string; ids: string[]; app: GitHubAppUser | null; at: number }
 
 export class ConnectorGitHubInstallations {
   private known: Known | null = null
-  private asking: Promise<unknown> | null = null
+  private asking: { account: string; done: Promise<unknown> } | null = null
   // Reads are numbered when sent, so an older answer never replaces a newer one.
   private sent = 0
   private applied = 0
@@ -51,15 +49,25 @@ export class ConnectorGitHubInstallations {
 
   /** For a hello: the signed-in account's installation ids, or none until the cloud has answered for it. */
   ids(): string[] {
+    return this.lastAnswer()?.ids ?? []
+  }
+
+  /** The app's own user, as the cloud last named it to the signed-in account. */
+  appUser(): GitHubAppUser | null {
+    return this.lastAnswer()?.app ?? null
+  }
+
+  /** What is known of the signed-in account now; asks again, without waiting, once it is old. */
+  private lastAnswer(): Known | null {
     const account = this.deps.account()
     if (!account) {
-      return []
+      return null
     }
     const known = this.known?.account === account ? this.known : null
     if (!known || this.now() - known.at >= STALE_MS) {
       void this.ask(account)
     }
-    return known?.ids ?? []
+    return known
   }
 
   /**
@@ -72,9 +80,10 @@ export class ConnectorGitHubInstallations {
       return
     }
     this.ids()
+    const asking = this.asking?.account === account ? this.asking.done : null
     let timer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([
-      this.asking,
+      asking,
       new Promise<void>((resolve) => {
         timer = setTimeout(resolve, timeoutMs)
       })
@@ -106,7 +115,7 @@ export class ConnectorGitHubInstallations {
       result.ok && gitHubOn(result.value)
         ? result.value.installations.map((installation) => installation.installationId)
         : []
-    this.known = { account, ids, at: this.now() }
+    this.known = { account, ids, app: (result.ok && result.value.app) || null, at: this.now() }
     if (ids.join(',') !== before.join(',')) {
       this.listeners.forEach((listener) => listener())
     }
@@ -117,9 +126,16 @@ export class ConnectorGitHubInstallations {
   }
 
   private ask(account: string): void {
-    this.asking ??= this.track(account, this.deps.fetchState).finally(() => {
-      this.asking = null
+    // Another account's read never stands in for this one's; `track` orders overlapping reads.
+    if (this.asking?.account === account) {
+      return
+    }
+    const done = this.track(account, this.deps.fetchState).finally(() => {
+      if (this.asking?.done === done) {
+        this.asking = null
+      }
     })
+    this.asking = { account, done }
   }
 
   private now(): number {

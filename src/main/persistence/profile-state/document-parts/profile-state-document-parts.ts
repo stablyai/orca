@@ -14,7 +14,7 @@ import {
   PROFILE_STATE_DOCUMENT_PARTS_META_TABLE,
   PROFILE_STATE_DOCUMENT_PARTS_TABLE
 } from '../database/profile-state-database-schema'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
 
@@ -44,7 +44,7 @@ export type ProfileStateDocumentPart = {
   payload: string
 }
 
-export type ProfileStateDocumentSplitPart = ProfileStateDocumentPart & {
+type ProfileStateDocumentSplitPart = ProfileStateDocumentPart & {
   readonly path: readonly string[]
 }
 
@@ -75,17 +75,6 @@ export function splitProfileStateDomainPathParts(
   }
   visit(value, [], depth)
   return parts
-}
-
-/** Depth-first parts whose concatenation reproduces JSON.stringify(value) exactly. */
-export function splitProfileStateDomainValue(
-  value: unknown,
-  depth: number
-): ProfileStateDocumentPart[] {
-  return splitProfileStateDomainPathParts(value, depth).map(({ key, payload }) => ({
-    key,
-    payload
-  }))
 }
 
 /** A stored part with its key already parsed into the object path it sits at. */

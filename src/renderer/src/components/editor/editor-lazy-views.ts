@@ -1,9 +1,10 @@
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 
 // Share lazy component identities across surfaces; a second lazy wrapper over the same module causes separate boundaries and remounts.
-export const MonacoEditor = lazy(() =>
-  loadAfterMonacoUiLocale(() => import('./monaco/MonacoEditor'))
+export const MonacoEditor = lazyWithLocalRetry(
+  () => loadAfterMonacoUiLocale(() => import('./monaco/MonacoEditor')),
+  { reloadKey: 'editor.monaco', keepRecoveryOnUnmount: true }
 )
 export const DiffViewer = lazy(() =>
   loadAfterMonacoUiLocale(() => import('./diff/monaco-view/DiffViewer'))

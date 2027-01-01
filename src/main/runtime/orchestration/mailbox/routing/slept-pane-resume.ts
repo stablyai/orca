@@ -1,4 +1,4 @@
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RuntimeNotifier } from '../../../client/events/runtime-notifier-contract'
 import type {
   RestoredPane,
@@ -12,7 +12,7 @@ export type SleptPaneResume = {
   launchToken?: string
 }
 
-export type SleptPaneResumerHost = {
+type SleptPaneResumerHost = {
   mainHoldsPane(worktreeId: string, paneKey: string): boolean
   isGraphReady(): boolean
   getNotifier(): Pick<RuntimeNotifier, 'resumeSleepingAgents'> | null
@@ -34,7 +34,7 @@ export class SleptPaneResumer {
       }
       const resumed = this.host
         .getNotifier()
-        ?.resumeSleepingAgents?.(worktreeId, paneKey, opts.prepareOnly, opts.launchToken)
+        ?.resumeSleepingAgents(worktreeId, paneKey, opts.prepareOnly, opts.launchToken)
       return (await resumed) === true
     }
     if (opts.prepareOnly) {

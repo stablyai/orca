@@ -1,7 +1,7 @@
 import { parse } from 'es-module-lexer'
 import { transformPluginSourceWithMappings } from '../../source-loading/plugin-source-sucrase-transform'
 import type { PluginSourceTranspiled } from './plugin-source-transpile-protocol'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Types and JSX removed with lines kept (sucrase), plus the module's static import specifiers. */
 export function transpilePluginSource(

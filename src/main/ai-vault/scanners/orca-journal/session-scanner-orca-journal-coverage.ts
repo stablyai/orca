@@ -1,11 +1,11 @@
 import { basename } from 'node:path'
-import { splitOpenCodeSqliteCandidate } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import type { AiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { isCursorAcpSessionStorePath } from '../../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 import type { SessionFileDiscovery } from '../../session-scanner-types'
 import { antigravityConversationIdFromTranscriptPath } from '../antigravity/session-scanner-antigravity-paths'
 
-export type NativePathIndex = {
+type NativePathIndex = {
   hashIds: Set<string>
   segments: Set<string>
   basenames: string[]

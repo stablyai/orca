@@ -1,5 +1,5 @@
 import { ipcMain, webContents, type WebContents } from 'electron'
-import { BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import { BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { registerRendererDocumentNavigation } from '../../../window/security/renderer-document-navigation'
 import { browserRouteWebContentsRegistry } from '../../routing/sessions/browser-route-session-runtime'
 import type { BrowserClientPageRenderer } from './browser-client-page-renderer-contract'

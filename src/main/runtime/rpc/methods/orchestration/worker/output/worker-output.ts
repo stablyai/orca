@@ -1,9 +1,11 @@
+import { liveCodexRolloutPath } from '../../../../../../codex/history/resume/codex-rollout-layout'
 import type {
+  ExactWorkerProviderSession,
   OrchestrationWorkerReadFallbackReason,
   OrchestrationWorkerReadResult,
   OrchestrationWorkerReadSource
-} from '../../../../../../../shared/orchestration/workers/orchestration-worker-output'
-import type { RuntimeTerminalState } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/orchestration/workers/orchestration-worker-output'
+import type { RuntimeTerminalState } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
@@ -13,8 +15,8 @@ import {
 } from '../../../../../orchestration/workers/transcripts/worker-output-cursor'
 import { redactWorkerTerminalView } from '../../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 import type { WorkerTranscriptReadSuccess } from '../../../../../orchestration/workers/transcripts/worker-transcript-read'
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import { isWslHookRelayConnectionId } from '../../../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { isWslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
 export async function readExactWorkerOutput(args: {
   runtime: OrcaRuntimeService
@@ -80,16 +82,7 @@ export async function readExactWorkerOutput(args: {
     }
     return fallbackOrThrow(args, transcript.reason, transcript.warnings)
   }
-  const sourceIdentity = createWorkerOutputSourceIdentity([
-    'transcript',
-    session.processIncarnation,
-    session.agent,
-    session.providerSession.key,
-    session.providerSession.id,
-    session.connectionId ?? 'local',
-    transcript.filePath,
-    transcript.sourceFingerprint
-  ])
+  const sourceIdentity = liveWorkerTranscriptIdentity(session, transcript)
   if (cursor?.source === 'transcript' && cursor.sourceIdentity !== sourceIdentity) {
     throw sourceChanged()
   }
@@ -120,6 +113,26 @@ export async function readExactWorkerOutput(args: {
       ...(args.terminalLiveness ? { liveness: args.terminalLiveness } : {})
     }
   })
+}
+
+export function liveWorkerTranscriptIdentity(
+  session: Pick<
+    ExactWorkerProviderSession,
+    'processIncarnation' | 'agent' | 'providerSession' | 'connectionId'
+  >,
+  transcript: WorkerTranscriptReadSuccess
+): string {
+  return createWorkerOutputSourceIdentity([
+    'transcript',
+    session.processIncarnation,
+    session.agent,
+    session.providerSession.key,
+    session.providerSession.id,
+    session.connectionId ?? 'local',
+    // Archiving moves the rollout without changing it, so cursors must outlive the move.
+    liveCodexRolloutPath(transcript.filePath),
+    transcript.sourceFingerprint
+  ])
 }
 
 /** A transcript page in the shape worker-read serves, with a cursor pinned to its source. */
@@ -163,8 +176,10 @@ async function readTerminalOutput(
   args: Parameters<typeof readExactWorkerOutput>[0],
   cursor: ReturnType<typeof decodeWorkerOutputCursor>
 ): Promise<OrchestrationWorkerReadResult> {
-  const processIncarnation = args.runtime.getTerminalProcessIncarnation(args.terminalHandle)
-  const paneKey = args.runtime.getTerminalPaneKey(args.terminalHandle)
+  const processIncarnation = args.runtime.parts.records.getTerminalProcessIncarnation(
+    args.terminalHandle
+  )
+  const paneKey = args.runtime.parts.records.getTerminalPaneKey(args.terminalHandle)
   if (!processIncarnation || !paneKey) {
     throw new OrchestrationError(
       'worker_identity_changed',
@@ -179,7 +194,7 @@ async function readTerminalOutput(
   ) {
     throw sourceChanged()
   }
-  const terminal = await args.runtime.readTerminal(args.terminalHandle, {
+  const terminal = await args.runtime.parts.queries.readTerminal(args.terminalHandle, {
     cursor: cursor?.source === 'terminal' ? cursor.position : undefined,
     limit: args.limit
   })
@@ -269,7 +284,7 @@ function transcriptRequired(
 ): OrchestrationError {
   return new OrchestrationError(
     'transcript_required',
-    `Structured output is unavailable for Dispatch ${dispatchId}: ${reason}.`,
+    `Structured output is unavailable for Dispatch ${dispatchId}: ${reason}. Retry worker-read without --cursor using --source auto or --source terminal. If terminal output is unavailable, check the worker_done report or Task result.`,
     { reason }
   )
 }

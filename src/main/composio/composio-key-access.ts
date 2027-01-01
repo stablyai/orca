@@ -1,4 +1,4 @@
-import type { ComposioKey, ComposioKeyState } from '../../shared/composio/composio-apps'
+import type { ComposioKey, ComposioKeyState } from '#shared/composio/composio-apps'
 import type { ComposioApi } from './composio-api'
 import { composioProjectOf } from './composio-cleanup'
 import { ComposioKeyHealth } from './composio-key-health'

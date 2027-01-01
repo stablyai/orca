@@ -1,4 +1,6 @@
 // The measured windows. Each drives the app the way a user or agent does, then the probes read the counters.
+import { timeInput, prepareChats } from './fleet-gate-clocks.mjs'
+import { percentile } from './fleet-gate-combined-load-typing.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { measureCombinedLoadWindow, runCombinedLoad } from './fleet-gate-combined-load.mjs'
@@ -280,28 +282,50 @@ async function typeIntoComposer({ page, windowMs }) {
     return { note: `focus held by ${focusHolder}`, undriven: `focus held by ${focusHolder}` }
   }
   const lengthBefore = await textLength()
+  const ptyEchoInstalled = target.terminal
+    ? await page.evaluate(() => Boolean(globalThis.__fleetGateRenderer?.startTypingEcho?.()))
+    : false
   const typingStarted = Date.now()
   const deadline = typingStarted + windowMs
   let typed = 0
-  while (Date.now() < deadline) {
-    await page.keyboard.type(typed % 20 === 19 ? ' ' : 'a')
-    typed += 1
-    await sleep(Math.max(0, typingStarted + (typed * 1_000) / TYPING_CHARS_PER_SECOND - Date.now()))
+  let ptyEchoed = 0
+  try {
+    while (Date.now() < deadline) {
+      await page.keyboard.type(typed % 20 === 19 ? ' ' : 'a')
+      typed += 1
+      await sleep(
+        Math.max(0, typingStarted + (typed * 1_000) / TYPING_CHARS_PER_SECOND - Date.now())
+      )
+    }
+    if (ptyEchoInstalled) {
+      const drainUntil = Date.now() + 500
+      while (Date.now() < drainUntil) {
+        const snap = await page.evaluate(() =>
+          globalThis.__fleetGateRenderer?.snapshotTypingEcho?.()
+        )
+        ptyEchoed = Math.min(typed, snap?.echoed ?? ptyEchoed)
+        if (ptyEchoed >= typed) {
+          break
+        }
+        await sleep(50)
+      }
+    }
+  } finally {
+    if (ptyEchoInstalled) {
+      await page.evaluate(() => globalThis.__fleetGateRenderer?.stopTypingEcho?.()).catch(() => {})
+    }
   }
   const grew = (await textLength()) - lengthBefore
   const planned = Math.floor((windowMs / 1_000) * TYPING_CHARS_PER_SECOND)
   // Delivery is judged against the plan, not just the keys sent, so the two allowances can't compound.
   const enough = planned * (1 - MAX_MISSED_SHARE)
-  // Receipts: a terminal's keys reach main as pty:write (checked by the runner); a composer's land in its text.
+  const delivered = target.terminal ? ptyEchoed : grew
   return {
-    note: `${String(typed)} keys into ${target.label}`,
-    ptyWritesNeeded: target.terminal ? Math.ceil(enough) : 0,
+    note: `${String(delivered)}/${String(typed)} keys into ${target.label}`,
     undriven:
-      typed < planned * (1 - MAX_MISSED_SHARE)
-        ? `${String(typed)} of ${String(planned)} planned keys typed`
-        : !target.terminal && grew < enough
-          ? `${String(grew)} of ${String(planned)} planned keys reached the input`
-          : null,
+      delivered < enough
+        ? `${String(delivered)} of ${String(planned)} planned keys reached the input`
+        : null,
     // Run by the runner after its snapshot: leave the draft empty so the next window starts the same way.
     cleanup: async () => {
       for (let index = 0; index < typed; index += 1) {
@@ -381,12 +405,28 @@ async function dismissOverlays(page) {
 // Two workspace cards whose centres a tip or notice doesn't cover: the click must land on the card itself.
 function uncoveredCardPair(page) {
   return page.evaluate(() => {
-    const active = window.__store.getState().activeWorktreeId
+    const state = window.__store.getState()
+    const active = state.activeWorktreeId
     const ids = []
     for (const card of document.querySelectorAll('[data-worktree-id]')) {
       const id = card.getAttribute('data-worktree-id')
       const rect = card.getBoundingClientRect()
       if (id && id !== active && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight) {
+        const groups = state.groupsByWorktree[id] ?? []
+        const group =
+          groups.length === 1
+            ? groups[0]
+            : groups.find((entry) => entry.id === state.activeGroupIdByWorktree[id])
+        const tab = state.unifiedTabsByWorktree[id]?.find(
+          (entry) => entry.id === group?.activeTabId
+        )
+        if (
+          group?.activeTabId &&
+          tab?.contentType !== 'terminal' &&
+          tab?.contentType !== 'agent-session'
+        ) {
+          continue
+        }
         const surface =
           card.querySelector('[data-worktree-title-inline-rename]') ??
           card.querySelector('[data-worktree-card-surface]')
@@ -430,18 +470,17 @@ async function switchWorkspaces({ page, windowMs }) {
   }
   if (pair.length < 2) {
     const why = await cardBlocker(page)
-    return { note: `no two clickable cards: ${why}`, undriven: `no two clickable cards (${why})` }
+    return {
+      note: `no two clickable cards with supported tabs: ${why}`,
+      undriven: `no two clickable cards with supported tabs (${why})`
+    }
   }
   const started = Date.now()
   const deadline = started + windowMs
+  const samples = []
   let switches = 0
   let missed = 0
   let firstError = null
-  const spentMs = { clear: 0, click: 0, confirm: 0 }
-  const lap = (phase, since) => {
-    spentMs[phase] += Date.now() - since
-    return Date.now()
-  }
   while (Date.now() < deadline) {
     let id = pair[switches % 2]
     // A click on the card that is already active proves nothing; aim at the other one.
@@ -449,7 +488,6 @@ async function switchWorkspaces({ page, windowMs }) {
       id = pair[(switches + 1) % 2]
     }
     let landed = false
-    let mark = Date.now()
     // Tips and notices appear after a delay, so check before every click, not just the first.
     let spot = null
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -463,22 +501,13 @@ async function switchWorkspaces({ page, windowMs }) {
       }
       await sleep(100)
     }
-    mark = lap('clear', mark)
     try {
       if (spot.path !== 'clear' || spot.x === undefined) {
         throw new Error(`card ${spot.path === 'covered' ? 'covered' : 'not on screen'}`)
       }
       // A raw pointer click at the hit-tested centre: locator.click's actionability waits cost ~2 s per click here.
-      await page.mouse.click(spot.x, spot.y)
-      mark = lap('click', mark)
-      landed = await page
-        .waitForFunction((target) => window.__store.getState().activeWorktreeId === target, id, {
-          polling: 100,
-          timeout: 2_000
-        })
-        .then(() => true)
-        .catch(() => false)
-      lap('confirm', mark)
+      samples.push(await timeInput(page, { id }, () => page.mouse.click(spot.x, spot.y)))
+      landed = true
       firstError ??= landed ? null : 'clicked, but the workspace did not become active'
     } catch (error) {
       const lines = String(error?.message ?? error).split('\n')
@@ -503,7 +532,9 @@ async function switchWorkspaces({ page, windowMs }) {
   const planned = Math.floor(windowMs / SWITCH_INTERVAL_MS)
   const landedCount = switches - missed
   return {
-    note: `${landedCount} switches between 2 cards (per switch: ${['clear', 'click', 'confirm'].map((phase) => `${phase} ${String(Math.round(spentMs[phase] / Math.max(1, switches)))} ms`).join(', ')})${firstError ? ` (first miss: ${firstError})` : ''}`,
+    note: `${landedCount} switches between 2 cards ${firstError ?? ''}`,
+    actionMs: percentile(samples, 50),
+    samples,
     missed,
     undriven:
       landedCount < planned * (1 - MAX_MISSED_SHARE)
@@ -523,6 +554,31 @@ export const SCENARIOS = {
   typing: typeIntoComposer,
   streaming: streamAgentStatus,
   switch: switchWorkspaces,
+  'chat-open': async ({ page, windowMs, chats }) => {
+    const samples = []
+    const start = Date.now()
+    let attempts = 0
+    while (Date.now() < start + windowMs) {
+      const target = chats[++attempts % chats.length]
+      const tab = page.locator(`[data-tab-id="${target.id}"]`).first()
+      try {
+        samples.push(await timeInput(page, target, () => tab.click({ timeout: 2000 })))
+      } catch {
+        // Missed opens count against the planned workload.
+      }
+      await sleep(Math.max(0, start + attempts * SWITCH_INTERVAL_MS - Date.now()))
+    }
+    const note = `${samples.length} chat opens`
+    return {
+      note,
+      samples,
+      actionMs: percentile(samples, 50),
+      undriven:
+        samples.length < Math.floor(windowMs / SWITCH_INTERVAL_MS) * (1 - MAX_MISSED_SHARE)
+          ? note
+          : null
+    }
+  },
   'combined-load': runCombinedLoad
 }
 
@@ -536,7 +592,6 @@ export async function measureScenarioWindow({
   runDir,
   stub,
   renderer,
-  storeMeasured,
   resetMainProbe,
   snapshotMainProbe
 }) {
@@ -561,37 +616,25 @@ export async function measureScenarioWindow({
     rendererSnapshot = outcome.renderer
   } else {
     await SCENARIO_SETUP[name]?.(page)
+    const chats = name === 'chat-open' ? await prepareChats(page, stub) : null
     await resetMainProbe(app)
     await renderer.reset()
     const started = Date.now()
-    driven = await SCENARIOS[name]({ page, userDataDir, windowMs })
+    driven = await SCENARIOS[name]({ page, userDataDir, windowMs, chats })
     elapsed = Date.now() - started
     main = await snapshotMainProbe(app)
     rendererSnapshot = await renderer.snapshot()
     // After the snapshot, so a scenario's cleanup (e.g. typing's backspaces) is never measured or counted.
     await driven.cleanup?.()
   }
-  const ptyWrites = main?.inByChannel?.['pty:write']?.n ?? 0
-  const undriven =
-    driven.undriven ??
-    (ptyWrites < (driven.ptyWritesNeeded ?? 0)
-      ? `${String(ptyWrites)} of ${String(driven.ptyWritesNeeded)} needed keys reached the terminal`
-      : null)
-  const rendererForMetrics = storeMeasured
-    ? rendererSnapshot
-    : rendererSnapshot && {
-        ...rendererSnapshot,
-        pubs: Number.NaN,
-        noop: Number.NaN,
-        wakeups: Number.NaN
-      }
+  const undriven = driven.undriven ?? null
   return {
     driven: { ...driven, cleanup: undefined },
     undriven,
     elapsedMs: elapsed,
     metrics:
-      main && rendererForMetrics && elapsed > 0
-        ? windowMetrics(main, rendererForMetrics, elapsed)
+      main && rendererSnapshot && elapsed > 0
+        ? { ...windowMetrics(main, rendererSnapshot, elapsed), actionMs: driven.actionMs }
         : null,
     topOut: Object.entries(main?.outByChannel ?? {})
       .slice(0, 3)

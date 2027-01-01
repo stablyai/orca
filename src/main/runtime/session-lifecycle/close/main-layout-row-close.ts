@@ -13,12 +13,13 @@ import {
 } from '../../session-tabs/layout/main-layout-close-command'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
-export type MainLayoutRowCloseHost = {
+type MainLayoutRowCloseHost = {
   getMainSurfaces(): Pick<MainSurfacePublisher, 'ownsWorkspace' | 'panesOfTab'> | null
   applyLayoutCommand: MainLayoutCloseHost['applyLayoutCommand']
   stop: MainLayoutCloseHost['stop']
   whileClosing: MainLayoutCloseHost['whileClosing']
   getSession(worktreeId: string): WorkspaceSessionState | null
+  shouldEqualizeSplits(): boolean
   getRows(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   storeRows(worktreeId: string, rows: RuntimeMobileSessionTabsSnapshot): void
   notifyRowsChanged(worktreeId: string): void
@@ -47,10 +48,14 @@ export class MainLayoutRowClose {
     if (!surfaces?.ownsWorkspace(worktreeId)) {
       return null
     }
+    const equalize = row.id === tabId && this.host.shouldEqualizeSplits()
     const close = await closeInMainLayout(
       {
         panesOfTab: (id) => surfaces.panesOfTab(id),
-        applyLayoutCommand: (command) => this.host.applyLayoutCommand(command),
+        applyLayoutCommand: (command) =>
+          this.host.applyLayoutCommand(
+            command.type === 'closePane' ? { ...command, equalize } : command
+          ),
         stop: (ptyIds, addressed) => this.host.stop(ptyIds, addressed),
         whileClosing: this.host.whileClosing,
         remoteSessionIdOf: (id) => this.host.getSession(worktreeId)?.remoteSessionIdsByTabId?.[id]
@@ -69,13 +74,18 @@ export class MainLayoutRowClose {
       }
     )
     if (close) {
-      this.retireRows(worktreeId, row.parentTabId, close.closesTab ? null : row.leafId)
+      this.retireRows(worktreeId, row.parentTabId, close.closesTab ? null : row.leafId, equalize)
     }
     return close
   }
 
   /** Retire rows immediately: window snapshots and exiting SSH registrations lag main's close. leafId=null retires the tab. Interim until main merges layout per commit. */
-  private retireRows(worktreeId: string, tabId: string, leafId: string | null): void {
+  private retireRows(
+    worktreeId: string,
+    tabId: string,
+    leafId: string | null,
+    equalize: boolean
+  ): void {
     let snapshot = this.host.getRows(worktreeId)
     const rows = (snapshot?.tabs ?? []).filter(
       (candidate): candidate is RuntimeMobileSessionTerminalTab =>
@@ -89,6 +99,7 @@ export class MainLayoutRowClose {
         snapshot &&
         retireTerminalSurfacesFromSnapshot({
           snapshot,
+          equalize: leafId !== null && equalize,
           ptyId: row.ptyId ?? row.parentLayout?.ptyIdsByLeafId?.[row.leafId] ?? '',
           exactSurfaces: [{ parentTabId: tabId, leafId: row.leafId }],
           exactOnly: true,

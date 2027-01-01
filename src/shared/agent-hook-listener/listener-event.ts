@@ -1,4 +1,7 @@
-import type { AgentProcessPresence } from '../agent-status/process/agent-process-presence'
+import type {
+  AgentProcessIdentity,
+  AgentProcessPresence
+} from '../agent-status/process/agent-process-presence'
 import type {
   ParsedAgentStatusPayload,
   TurnEndDisposition
@@ -131,4 +134,7 @@ export type AntigravityChildWork = {
   swarmWaitParkedChildren?: Set<string>
   /** Open feedback tool calls (`ask_question` / `ask_permission`) awaiting their own PostToolUse. */
   openFeedbackTools?: Map<string, { toolName: string; stepIdx?: number; toolInput?: string }>
+  /** The replaced row under which this fresh child work started. */
+  replacedStatus?: AgentHookEventPayload
+  replacedProcess?: AgentProcessIdentity
 }

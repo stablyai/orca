@@ -1,6 +1,6 @@
 // `orca worktree ps`: every workspace with its agents, or with --since only the recently active ones.
-import type { RuntimeWorktreePsResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { BotRosterEntry } from '../../shared/bot-roster'
+import type { RuntimeWorktreePsResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { BotRosterEntry } from '#shared/bot-roster'
 import type { CommandHandler } from '../dispatch/dispatch'
 import type { RuntimeClient } from '../runtime/client'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -26,6 +26,7 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
   const params = {
     // --since filters here, so it reads every row and caps after.
     limit: since === undefined ? limit : WORKTREE_PS_SINCE_READ_LIMIT,
+    ...(!json ? { includeAgentObservation: true as const } : {}),
     ...(json && flags.has('agent-wait') ? { includeAgentWait: true as const } : {})
   }
   // The recent view is where a bot looks for work, so it reaches paired servers too.
@@ -55,7 +56,7 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
 async function otherBotsOf(client: RuntimeClient, json: boolean): Promise<BotRosterEntry[]> {
   // Text prints only names and purposes, so it skips reading every bot's chats; JSON keeps them.
   const roster = await client
-    .call<{ bots: BotRosterEntry[] }>('bots.roster', { ...callerChat(), withoutChats: !json })
+    .call('bots.roster', { ...callerChat(), withoutChats: !json })
     .catch(() => null)
   return roster?.result.bots.filter((bot) => !bot.self) ?? []
 }

@@ -1,7 +1,7 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { listLinkedWorktreePaths } from '#shared/git/worktrees/git-worktree-admin'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,
@@ -23,6 +23,18 @@ function parentPaths(path: string): string[] {
     parents.push(path.slice(0, slash))
   }
   return parents
+}
+
+function excludeArguments(patterns: readonly string[]): string[] {
+  return patterns.map((pattern) => `--exclude=${pattern}`)
+}
+
+function remainingArgumentChars(excludeArgs: readonly string[]): number {
+  return MAX_ARGUMENT_CHARS - excludeArgs.reduce((sum, arg) => sum + arg.length + 3, 0)
+}
+
+export function patternArgumentsFit(patterns: readonly string[]): boolean {
+  return remainingArgumentChars(excludeArguments(patterns)) >= 0
 }
 
 async function listUntracked(
@@ -171,12 +183,13 @@ function intersect(
 async function expandAroundLiterals(
   repoPath: string,
   entry: IgnoredEntry,
-  literals: ReadonlySet<string>
+  literals: ReadonlySet<string>,
+  literalParents: ReadonlySet<string>
 ): Promise<IgnoredEntry[]> {
   if (literals.has(entry.path)) {
     return []
   }
-  if (!entry.isDirectory || ![...literals].some((path) => path.startsWith(`${entry.path}/`))) {
+  if (!entry.isDirectory || !literalParents.has(entry.path)) {
     return [entry]
   }
   const children = await readdir(join(repoPath, entry.path), { withFileTypes: true }).catch(
@@ -187,7 +200,8 @@ async function expandAroundLiterals(
       expandAroundLiterals(
         repoPath,
         { path: `${entry.path}/${child.name}`, isDirectory: child.isDirectory() },
-        literals
+        literals,
+        literalParents
       )
     )
   )
@@ -297,10 +311,11 @@ export async function listWorktreeIncludePatternCandidates(
   repoPath: string,
   patterns: readonly string[],
   literalPaths: readonly string[] = [],
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  scopePatterns: readonly string[] = patterns
 ): Promise<string[]> {
-  const excludeArgs = patterns.map((pattern) => `--exclude=${pattern}`)
-  const budget = MAX_ARGUMENT_CHARS - excludeArgs.reduce((sum, arg) => sum + arg.length + 3, 0)
+  const excludeArgs = excludeArguments(patterns)
+  const budget = remainingArgumentChars(excludeArgs)
   if (budget < 0) {
     console.warn('[worktree-include] Skipping patterns: they are too long to pass to git')
     return []
@@ -309,7 +324,7 @@ export async function listWorktreeIncludePatternCandidates(
   if (ignored.length === 0) {
     return []
   }
-  const matchArgs = [...excludeArgs, ...searchScope(ignored, patterns, budget)]
+  const matchArgs = [...excludeArgs, ...searchScope(ignored, scopePatterns, budget)]
   const matches = await listUntracked(repoPath, ['--directory', ...matchArgs], options)
   // Before about Git 2.30, --directory misses matches inside ignored folders; this check's 2.36 floor covers that.
   if (!(await supportsGitHookRun(repoPath, options))) {
@@ -323,8 +338,9 @@ export async function listWorktreeIncludePatternCandidates(
     )
   }
   const literals = new Set(literalPaths)
+  const literalParents = new Set(literalPaths.flatMap(parentPaths))
   const entries = await mapWithConcurrency(intersect(matches, ignored), PATH_CONCURRENCY, (entry) =>
-    expandAroundLiterals(repoPath, entry, literals)
+    expandAroundLiterals(repoPath, entry, literals, literalParents)
   )
   return entries.flat().map((entry) => entry.path)
 }

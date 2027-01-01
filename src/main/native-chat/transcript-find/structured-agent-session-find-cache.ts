@@ -1,7 +1,8 @@
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { unrefTimer } from '../../../shared/timers/unref-timer'
+import type { FindFoldMode } from '#shared/locale-lowercase-index'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import type {
   JournalFindRow,
   JournalSqlFindReads
@@ -95,7 +96,7 @@ export function findCounts(cache: FindCache, query: string): QueryCounts {
   return counts
 }
 
-export const findRowKey = (epoch: string, row: JournalFindRow, variants: boolean): string =>
+export const findRowKey = (epoch: string, row: JournalFindRow, variants: FindFoldMode): string =>
   JSON.stringify([epoch, row.itemId, row.revision, variants])
 
 async function readRows(
@@ -130,7 +131,7 @@ type FindRows = {
   epoch: string
   snapshotKey: string | undefined
   rows: JournalFindRow[]
-  readTexts: (chunk: FindChunkRow[], foldedQuery: string, variants: boolean) => TextBatch
+  readTexts: (chunk: FindChunkRow[], foldedQuery: string, variants: FindFoldMode) => TextBatch
   release: () => void
 }
 
@@ -197,7 +198,7 @@ async function readChunkTexts(
   epoch: string,
   chunk: FindChunkRow[],
   foldedQuery: string,
-  variants: boolean,
+  variants: FindFoldMode,
   signal?: AbortSignal
 ): TextBatch {
   signal?.throwIfAborted()
@@ -241,7 +242,7 @@ async function loadChunkTexts(
   epoch: string,
   missing: FindChunkRow[],
   foldedQuery: string,
-  variants: boolean
+  variants: FindFoldMode
 ): TextBatch {
   const { signal } = reading.controller
   try {

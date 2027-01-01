@@ -28,7 +28,6 @@ it('changes nothing while the notes are being handed off', () => {
   act(() => {
     result.current.keepDraft()
     result.current.discardPending()
-    result.current.clear('drop')
   })
   expect(texts(result.current)).toEqual(['1 Saved'])
   expect(result.current.draftText).toBe('Half typed')

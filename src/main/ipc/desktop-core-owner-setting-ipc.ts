@@ -3,7 +3,7 @@ import { ipcMain } from 'electron'
 import {
   DESKTOP_CORE_OWNER_GET_STATUS_CHANNEL,
   DESKTOP_CORE_OWNER_SET_ENABLED_CHANNEL
-} from '../../shared/backend/desktop-core-owner-contract'
+} from '#shared/backend/desktop-core-owner-contract'
 import {
   getDesktopCoreOwnerStatus,
   setDesktopCoreOwnerEnabled

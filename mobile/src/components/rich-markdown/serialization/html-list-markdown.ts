@@ -2,6 +2,7 @@ import { endsSourceBreak } from './html-emphasis-delimiter'
 import { inlineNodesMarkdown, LINE_BREAK_TAG, trailingLineBreaks } from './html-inline-markdown'
 import { escapeFenceLikeLines } from './markdown-paragraph-escape'
 import {
+  BARE_MARKER_ATTRIBUTE,
   BLANK_BEFORE_ATTRIBUTE,
   ITEM_BLOCKS_ATTRIBUTE,
   WRAP_INDENT_ATTRIBUTE
@@ -33,7 +34,7 @@ function itemInlineMarkdown(
 }
 
 // Remove checkbox label/nested lists on clone only: live checkbox must remain, nested lists serialize at own indentation.
-export function listItemText(item: Element, isTask = false, wrapOffset?: () => number): string {
+function listItemText(item: Element, isTask = false, wrapOffset?: () => number): string {
   const clone = item.cloneNode(true)
   // `cloneNode` is typed as returning a `Node`; an element's deep copy is an element.
   if (!(clone instanceof Element)) {
@@ -216,7 +217,7 @@ function listItemBlockMarkdown(
 }
 
 /** An item's own lists, and any that Enter or a paste left right after it under the outer list. */
-export function directNestedLists(item: Element): Element[] {
+function directNestedLists(item: Element): Element[] {
   const lists = Array.from(item.querySelectorAll('ul, ol')).filter(
     (list) =>
       list.closest('ul > li, ol > li, blockquote, table') === item &&
@@ -233,8 +234,8 @@ export function directNestedLists(item: Element): Element[] {
 }
 
 // An empty task saves as a bare `- [ ]` rather than leaving trailing whitespace on its line.
-function itemLine(prefix: string, text: string, isTask: boolean): string {
-  return isTask && !text ? prefix.trimEnd() : prefix + text
+function itemLine(prefix: string, text: string, trim: boolean): string {
+  return trim && !text ? prefix.trimEnd() : prefix + text
 }
 
 // Blank separator lines stay empty; every other line after the first takes the indent.
@@ -275,7 +276,7 @@ export function listMarkdown(
           : ''
       }
       // `||` rather than `??`: an empty attribute is no number, and the next source answers.
-      const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
+      const listNumber = item.getAttribute('value') || item.getAttribute('data-list-number')
       const itemNumber = isTask
         ? listNumber
         : tag === 'ol'
@@ -295,7 +296,8 @@ export function listMarkdown(
       const text = escapeRuleText(marker, itemText, indent)
       // Outside a code block only a wrap break writes a newline, so a one-line item skips the lookup.
       const followingIndent = !blockMarkdown && text.includes('\n') ? wrappedIndent() : continuation
-      const line = itemLine(indent + marker, indentFollowingLines(text, followingIndent), isTask)
+      const trim = isTask || item.hasAttribute(BARE_MARKER_ATTRIBUTE)
+      const line = itemLine(indent + marker, indentFollowingLines(text, followingIndent), trim)
       const childIndent =
         legacyChildIndent && tag === 'ol' && !blockMarkdown ? `${indent}  ` : continuation
       const nested = directNestedLists(item)

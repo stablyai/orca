@@ -1,7 +1,7 @@
 /** Resolve roots for Linux symlink watches; rewrite canonical macOS/Windows event paths back to caller spelling. */
 import { realpathSync } from 'node:fs'
 
-export type WatcherEventPathRewriter = (eventPath: string) => string
+type WatcherEventPathRewriter = (eventPath: string) => string
 
 const CASE_INSENSITIVE_PLATFORMS = new Set<NodeJS.Platform>(['darwin', 'win32'])
 
@@ -148,7 +148,7 @@ export function createRootPathRewriter(
   }
 }
 
-export type WatcherRootPaths = {
+type WatcherRootPaths = {
   watchRoot: string
   rewriteEventPath: WatcherEventPathRewriter
 }

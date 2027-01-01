@@ -2,7 +2,7 @@
 import { createPublicKey, verify, type KeyObject } from 'node:crypto'
 import * as z from 'zod'
 import { PhonePassClaimsSchema } from '../../../cloud/packages/connector-contract/src/phone-pass'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const REFRESH_MS = 60 * 60_000
 // A pass that fails may be newer than the keys or the clock held; asked again at most this often.
@@ -15,7 +15,7 @@ const MAX_LIFE_S = 3 * 60 * 60
 
 /** `until`: when it stops counting, on this computer's clock. */
 export type PhonePass = { accountId: string; sessionId: string; phoneKey: string; until: number }
-export type PhonePassProblem = 'bad_pass' | 'pass_expired' | 'try_again'
+type PhonePassProblem = 'bad_pass' | 'pass_expired' | 'try_again'
 
 const Header = lazyZodSchema(() => z.object({ alg: z.literal('ES256'), kid: z.string() }))
 const Key = lazyZodSchema(() =>

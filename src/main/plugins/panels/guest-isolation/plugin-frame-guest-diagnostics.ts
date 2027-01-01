@@ -1,10 +1,10 @@
 import type { WebContents } from 'electron'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   parsePluginFrameUrl,
   PLUGIN_FRAME_RESERVED_SEGMENT,
   pluginFrameOrigin
-} from '../../../../shared/plugins/frames/plugin-frame-guest'
+} from '#shared/plugins/frames/plugin-frame-guest'
 import {
   createPluginFrameBlockedTally,
   isPluginFrameCancelledRequestEcho,

@@ -1,21 +1,22 @@
 import {
   ptySessionIdentity,
   type PtyListedSession
-} from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+} from '#shared/terminal/pty/lifecycle/pty-listed-session'
+import type { Worktree } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/execution-host/execution-host'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { getTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'
 // oxfmt-ignore
 import { readLiveRuntimePaneTitle, readLiveTerminalTabTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { recentStamp } from '../../../../../../shared/sidebar-list/sorting/stamp-order'
+import { recentStamp } from '#shared/sidebar-list/sorting/stamp-order'
+import { compareNumericLocaleText } from '#shared/i18n/locale-text-collators'
 import {
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt,
@@ -123,8 +124,11 @@ export function buildResourcePtyRows(args: {
       )
       .map((workspace) => workspace.id)
   )
+  // Why: another host can hold the same workspace id; this computer's tabs must stay bound.
   const tabsByWorktree = Object.fromEntries(
-    Object.entries(args.bindings.tabsByWorktree).filter(([id]) => !remoteIds.has(id))
+    Object.entries(args.bindings.tabsByWorktree).filter(
+      ([id]) => worktrees.has(id) || !remoteIds.has(id)
+    )
   )
   const localTabIds = new Set(
     Object.values(tabsByWorktree).flatMap((tabs) => tabs.map((tab) => tab.id))
@@ -213,7 +217,7 @@ export function buildResourcePtyRows(args: {
 
 const NO_RUNTIME_TITLES = { runtimePaneTitlesByTabId: {} }
 
-export const UNBOUND_RESOURCE_PTY_GROUP_KEY = 'unbound'
+const UNBOUND_RESOURCE_PTY_GROUP_KEY = 'unbound'
 
 export function resourcePtyGroupKey(row: ResourcePtyRow): string {
   return row.binding === 'unbound'
@@ -255,11 +259,11 @@ export function groupResourcePtyRows(rows: readonly ResourcePtyRow[]): ResourceP
     workspace.lastActivityAt = Math.max(workspace.lastActivityAt, row.lastActivityAt)
   }
   const byName = (a: ResourcePtyRow, b: ResourcePtyRow): number =>
-    a.sortName.localeCompare(b.sortName) || a.session.id.localeCompare(b.session.id)
+    compareNumericLocaleText(a.sortName, b.sortName) || a.session.id.localeCompare(b.session.id)
   const groups: ResourcePtyGroup[] = [...workspaces.values()].sort(
     (a, b) =>
       b.lastActivityAt - a.lastActivityAt ||
-      a.sortName.localeCompare(b.sortName) ||
+      compareNumericLocaleText(a.sortName, b.sortName) ||
       a.id.localeCompare(b.id)
   )
   for (const group of groups) {

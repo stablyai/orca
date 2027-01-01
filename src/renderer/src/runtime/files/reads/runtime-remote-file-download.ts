@@ -1,13 +1,12 @@
-import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
+import { showDownloadProgressToast } from '@/lib/files/download/download-progress-toast'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
 import type { getRemoteFileArgs } from '../runtime-file-routing'
 import type { TerminalArtifactGrantTarget } from '../grants/runtime-terminal-artifact-grant'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
-import { translate } from '@/i18n/i18n'
-import { showDownloadProgressToast } from '@/lib/files/download/download-progress-toast'
 
 const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
 
@@ -29,39 +28,7 @@ function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileV
     : current.size < previous.size || current.fileIdentity !== previous.fileIdentity
 }
 
-function remoteDownloadUpdateRequiredMessage(): string {
-  return translate(
-    'auto.runtime.errors.remoteDownloadUpdateRequired',
-    'Remote file download requires a newer Orca server. Update the headless server and try again.'
-  )
-}
-
-export type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>>
-
-export async function remoteChunkedDownloadAvailable(
-  remoteArgs: RemoteFileDownloadArgs
-): Promise<boolean> {
-  try {
-    await callRuntimeRpc(
-      remoteArgs.target,
-      'files.readChunk',
-      {
-        worktree: remoteArgs.worktreeSelector,
-        relativePath: remoteArgs.relativePath,
-        offset: 0,
-        length: 1
-      },
-      { timeoutMs: 60_000 }
-    )
-    return true
-  } catch (error) {
-    // Older hosts may lack chunk downloads but still satisfy preview-sized reads.
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-      return false
-    }
-    throw error
-  }
-}
+type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>>
 
 export async function readRemoteDownloadChunk(
   remoteArgs: RemoteFileDownloadArgs,
@@ -81,14 +48,23 @@ export async function readRemoteDownloadChunk(
   )
 }
 
-/** A workspace file on a paired host, streamed in pages, or in one reply from hosts that can't page. */
+/** A workspace file on a paired host, streamed in pages. */
 export async function downloadRemoteRuntimeFile(
   remoteArgs: RemoteFileDownloadArgs,
   suggestedName: string
 ): Promise<RuntimeFileDownloadResult> {
-  if (!(await remoteChunkedDownloadAvailable(remoteArgs))) {
-    return downloadRemoteFileViaPreview(remoteArgs, suggestedName)
-  }
+  // Before the save dialog: a file that can't be read says so first, and the click can still wake a sleeping host.
+  await callRuntimeRpc(
+    remoteArgs.target,
+    'files.readChunk',
+    {
+      worktree: remoteArgs.worktreeSelector,
+      relativePath: remoteArgs.relativePath,
+      offset: 0,
+      length: 1
+    },
+    { timeoutMs: 60_000 }
+  )
   // Why: every chunk must come from the pairing that was current when the download started.
   const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
     remoteArgs.target.environmentId
@@ -96,13 +72,12 @@ export async function downloadRemoteRuntimeFile(
   return streamDownloadedFile(
     suggestedName,
     (offset) => readRemoteDownloadChunk(remoteArgs, offset, expectedEnvironmentPairingRevision),
-    () =>
-      callRuntimeRpc(
-        remoteArgs.target,
-        'files.stat',
-        { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
-        { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
-      ).then((stat) => stat.size)
+    callRuntimeRpc(
+      remoteArgs.target,
+      'files.stat',
+      { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
+      { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
+    )
   )
 }
 
@@ -130,11 +105,10 @@ export function downloadGrantedRuntimeFile(
         { ...file, offset, length: REMOTE_DOWNLOAD_CHUNK_BYTES },
         { timeoutMs: 60_000, expectedEnvironmentPairingRevision }
       ),
-    () =>
-      callRuntimeRpc(grant.target, 'files.statTerminalArtifact', file, {
-        timeoutMs: 15_000,
-        expectedEnvironmentPairingRevision
-      }).then((stat) => stat.size)
+    callRuntimeRpc(grant.target, 'files.statTerminalArtifact', file, {
+      timeoutMs: 15_000,
+      expectedEnvironmentPairingRevision
+    })
   )
 }
 
@@ -142,15 +116,13 @@ export function downloadGrantedRuntimeFile(
 export async function streamDownloadedFile(
   suggestedName: string,
   readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>,
-  readSize?: () => Promise<number>
+  stat?: Promise<{ size: number }>
 ): Promise<RuntimeFileDownloadResult> {
-  // Why: stat overlaps the save dialog; a failed stat only hides the total, never blocks the download.
-  const totalBytes = readSize
-    ? readSize().then(
-        (size) => size,
-        () => null
-      )
-    : Promise.resolve(null)
+  // Why: a failed stat only hides the total; it must never fail the download.
+  const totalBytes = Promise.resolve(stat).then(
+    (result) => result?.size ?? null,
+    () => null
+  )
   const download = await window.api.fs.startDownloadedFile({ suggestedName })
   if (download.canceled) {
     return download
@@ -162,8 +134,8 @@ export async function streamDownloadedFile(
     let offset = 0
     let previous: RemoteFileVersion | undefined
     for (;;) {
-      progress.signal.throwIfAborted()
-      const chunk = await readChunk(offset)
+      // Why: a signal on the RPC itself would open a new socket for every chunk.
+      const chunk = await waitForPromiseWithSignal(readChunk(offset), progress.signal)
       // Each page can reopen the path. Keep only the metadata, never the previous page's payload.
       const { size, mtime, ctime, fileIdentity } = chunk
       const current = { size, mtime, ctime, fileIdentity }
@@ -181,6 +153,8 @@ export async function streamDownloadedFile(
           contentBase64: chunk.contentBase64
         })
       }
+      // Why: checked after every write, so a cancel during the last one never saves the file.
+      progress.signal.throwIfAborted()
       offset = end
       progress.update(offset)
       if (chunk.eof) {
@@ -190,9 +164,7 @@ export async function streamDownloadedFile(
         throw new Error('Remote download stalled before reaching EOF')
       }
     }
-    // Why: a cancel during the last append would otherwise still commit the file.
-    progress.signal.throwIfAborted()
-    // Why: once the file commits, Cancel can no longer discard it, so stop offering it.
+    // Why: once the file is saved, Cancel can no longer discard it.
     progress.close()
     const result = await window.api.fs.finishDownloadedFile({ transferId: download.transferId })
     finished = true
@@ -208,43 +180,4 @@ export async function streamDownloadedFile(
       await window.api.fs.cancelDownloadedFile({ transferId: download.transferId }).catch(() => {})
     }
   }
-}
-
-export async function downloadRemoteFileViaPreview(
-  remoteArgs: RemoteFileDownloadArgs,
-  suggestedName: string
-): Promise<RuntimeFileDownloadResult> {
-  try {
-    const result = await callRuntimeRpc(
-      remoteArgs.target,
-      'files.readPreview',
-      { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
-      { timeoutMs: 15_000 }
-    )
-    // Legacy empty metadata-free binary means unsupported; recognized zero-byte previews remain valid.
-    if (result.isBinary && !result.content && !result.isImage && !result.mimeType) {
-      throw new Error(remoteDownloadUpdateRequiredMessage())
-    }
-    return await window.api.fs.saveDownloadedFile({
-      suggestedName,
-      content: result.content,
-      encoding: result.isBinary ? 'base64' : 'utf8'
-    })
-  } catch (error) {
-    if (isUnsupportedRemotePreviewDownload(error)) {
-      throw new Error(remoteDownloadUpdateRequiredMessage())
-    }
-    throw error
-  }
-}
-
-function isUnsupportedRemotePreviewDownload(error: unknown): boolean {
-  if (!(error instanceof RuntimeRpcCallError)) {
-    return false
-  }
-  return (
-    error.code === 'method_not_found' ||
-    (error.code === 'runtime_error' &&
-      (error.message === 'file_too_large' || error.message === 'binary_file'))
-  )
 }

@@ -2,29 +2,29 @@ import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,
   type AgentSessionInteractionCommand
-} from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+} from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   isStructuredAgentSessionHostCommand,
   type StructuredAgentSessionCommandOutcome
-} from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
-import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/view/structured-agent-session-composer'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   MAX_SKILL_REFS,
   structuredAgentSessionBlocksTooLarge
-} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   SkillRefLimitError,
   structuredAgentSessionSendBody
-} from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { nativeChatNoticeFromError } from '../controls/native-chat-composer-notice'
-import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
+import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '#shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { translate } from '@/i18n/i18n'
-import { imageReferencesToPromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { imageReferencesToPromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
@@ -94,7 +94,7 @@ export async function dispatchNativeChatStructuredComposerText(
   intent: Pick<
     StructuredAgentSessionSendRequest,
     'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
-  > & { interactionModeCommand?: string } = {},
+  > & { interactionModeCommand?: string; onLaunchAbandoned?: () => void } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)

@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { RawData } from 'ws'
 import {
   DeviceCredentialInstalledSchema,
   DeviceResumeConfirmedSchema
-} from '../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 
 const OpaqueIdSchema = lazyZodSchema(() => z.string().min(1).max(128))
 const Base64Url32ByteSchema = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{43}$/))
@@ -205,7 +205,7 @@ export function parseRelayControlMessage(raw: RawData): Record<string, unknown> 
   }
 }
 
-export type RelayHostHello = {
+type RelayHostHello = {
   relayHostId: string
   assignmentEpoch: number
   hostPublicKeyB64: string

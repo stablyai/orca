@@ -1,7 +1,7 @@
 import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { errorMessage } from '../../shared/errors/error-message'
-import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
+import { errorMessage } from '#shared/errors/error-message'
+import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
 
 /** Where simulator copies go on a host that has a clipboard. */
 export type SimulatorHostClipboard = {
@@ -11,7 +11,8 @@ export type SimulatorHostClipboard = {
   write: (
     text: string,
     shouldWrite: () => Promise<boolean>,
-    afterWrite: () => Promise<unknown>
+    afterWrite: (changeCount?: number | null) => Promise<unknown>,
+    watch: { expectedChangeCount: number; signal: AbortSignal }
   ) => Promise<unknown>
 }
 
@@ -132,7 +133,10 @@ async function readHostClipboard(): Promise<HostClipboardState | null> {
 }
 
 // Count only: this runs in the shared clipboard queue, so it must not copy the host text.
-async function readHostChangeCount(): Promise<number | null> {
+export async function readHostChangeCount(): Promise<number | null> {
+  if (process.platform !== 'darwin') {
+    return null
+  }
   const stdout = (await runHostScript(HOST_CHANGE_COUNT_SCRIPT))?.trim()
   return stdout && /^\d+$/.test(stdout) ? Number(stdout) : null
 }
@@ -140,11 +144,11 @@ async function readHostChangeCount(): Promise<number | null> {
 async function copyToHost(
   udid: string,
   clipboard: SimulatorHostClipboard,
-  watching: () => boolean,
+  signal: AbortSignal,
   countAtChange: Promise<number | null>,
   ownWrite: OwnWrite
 ): Promise<void> {
-  const allowed = (): boolean => watching() && clipboard.enabled()
+  const allowed = (): boolean => !signal.aborted && clipboard.enabled()
   if (!allowed()) {
     return
   }
@@ -174,14 +178,16 @@ async function copyToHost(
   await clipboard.write(
     text,
     async () => allowed() && unchanged(await readHostChangeCount()) && allowed(),
-    async () => {
-      ownWrite.changeCount = await readHostChangeCount()
-    }
+    async (count) => {
+      ownWrite.changeCount = count === undefined ? await readHostChangeCount() : count
+    },
+    { expectedChangeCount: host.changeCount, signal }
   )
 }
 
 function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void {
-  let stopped = false
+  const watch = new AbortController()
+  const { signal } = watch
   let child: ChildProcessWithoutNullStreams | null = null
   let respawnTimer: ReturnType<typeof setTimeout> | null = null
   let respawnDelay = RESPAWN_MIN_MS
@@ -205,7 +211,7 @@ function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void
   }
 
   const onChanged = (): void => {
-    if (stopped || !clipboard.enabled()) {
+    if (signal.aborted || !clipboard.enabled()) {
       return
     }
     // The latest change's snapshot, so a host copy made after it wins and one made before it does not.
@@ -215,10 +221,10 @@ function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void
     }
     reading = true
     void (async () => {
-      while (hostAtLatestChange && !stopped) {
+      while (hostAtLatestChange && !signal.aborted) {
         const hostAtChange = hostAtLatestChange
         hostAtLatestChange = null
-        await copyToHost(udid, clipboard, () => !stopped, hostAtChange, ownWrite).catch(() => {
+        await copyToHost(udid, clipboard, signal, hostAtChange, ownWrite).catch(() => {
           // The cause can name platform state, and the copied text must never reach a log.
           console.warn('[emulator] could not copy the simulator pasteboard to this computer')
         })
@@ -259,7 +265,7 @@ function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void
       console.warn('[emulator] could not watch the simulator pasteboard:', error.message)
     })
     next.on('close', () => {
-      if (!stopped && child === next) {
+      if (!signal.aborted && child === next) {
         respawnLater(startedAt)
       }
     })
@@ -267,7 +273,7 @@ function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void
   spawnWatcher()
 
   return () => {
-    stopped = true
+    watch.abort()
     if (respawnTimer !== null) {
       clearTimeout(respawnTimer)
     }

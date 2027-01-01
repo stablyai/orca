@@ -26,7 +26,7 @@ export function agentSkillSharingDisabledError(server: string | null): {
   }
 }
 
-export class AgentSkillSharingDisabledError extends Error {
+class AgentSkillSharingDisabledError extends Error {
   readonly code = AGENT_SKILL_SHARING_DISABLED_CODE
   readonly data: { nextSteps: string[] }
 

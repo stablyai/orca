@@ -1,9 +1,9 @@
-import { buildProcessBoundaryGround } from '../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildProcessBoundaryGround } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import {
   closesAppOsc133Zone,
   withOsc133Output
-} from '../../../shared/terminal/output/terminal-osc133-command-finished'
-import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
+} from '#shared/terminal/output/terminal-osc133-command-finished'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
 import { TerminalArmedInputModes } from './terminal-armed-input-modes'
 import { TerminalShellPromptPhase } from './terminal-shell-prompt-phase'
 
@@ -256,7 +256,8 @@ export class TerminalShellLifecycleScanner {
     this.ownerState = undefined
   }
 
-  private extractScanTail(input: string): string {
+  private extractScanTail(chunk: string): string {
+    const input = retainableTailWindow(chunk)
     const oscStart = input.lastIndexOf('\x1b]')
     if (oscStart !== -1 && isIncompleteLifecycleOsc(input.slice(oscStart))) {
       return boundTail(input.slice(oscStart))
@@ -276,6 +277,16 @@ export class TerminalShellLifecycleScanner {
         : undefined
     return params !== undefined && /^[?<>=][0-9;]*$/.test(params) ? tail : ''
   }
+}
+
+/** Only the last bytes can be carried. An escape inside them also rules out an OSC left open before them. */
+function retainableTailWindow(chunk: string): string {
+  if (chunk.length <= SCAN_TAIL_LIMIT) {
+    return chunk
+  }
+  const window = chunk.slice(-SCAN_TAIL_LIMIT)
+  const escape = window.indexOf('\x1b')
+  return escape === -1 || escape === window.length - 1 ? chunk : window
 }
 
 function boundTail(tail: string): string {

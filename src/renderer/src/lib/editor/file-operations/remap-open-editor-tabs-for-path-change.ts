@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { basename } from '@/lib/path'
 import {
   isOpenFileOnMoveOwner,
@@ -11,6 +11,7 @@ import {
   resolveEditorFileIdForOwner
 } from '@/store/slices/editor/file-ids/editor-file-ids'
 import type {
+  EditorFilePlacement,
   OpenFilePathRekey,
   RekeyOpenFilesResult
 } from '@/store/slices/editor/types/open-file-path-rekey'
@@ -19,9 +20,9 @@ import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
-} from '../../../../../shared/file-access/cross-platform-path'
-import { markdownPreviewFileId } from '../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+} from '#shared/file-access/cross-platform-path'
+import { markdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
 // Share flavor-aware containment so Windows/UNC/WSL case/separator variants retarget instead of stranding tabs on renamed paths.
@@ -194,7 +195,8 @@ export function remapOpenEditorTabsForPathChange({
   worktreePath,
   worktreeId,
   owner,
-  moveOperationId
+  moveOperationId,
+  renamedInOtherWindows
 }: {
   fromPath: string
   toPath: string
@@ -205,6 +207,7 @@ export function remapOpenEditorTabsForPathChange({
   /** Passed by the move coordinator so dirty destinations get a content-verify
    * gate + provenance installed atomically with the re-home. */
   moveOperationId?: string
+  renamedInOtherWindows?: readonly EditorFilePlacement[]
 }): RekeyOpenFilesResult {
   const state = useAppStore.getState()
   // Rename affects its own host only; same-path tabs on SSH/runtime/local twins are distinct files.
@@ -328,5 +331,9 @@ export function remapOpenEditorTabsForPathChange({
   if (rekeys.length === 0) {
     return { ok: true }
   }
-  return useAppStore.getState().rekeyOpenFilesForPathChange({ rekeys, moveOperationId })
+  return useAppStore.getState().rekeyOpenFilesForPathChange({
+    rekeys,
+    moveOperationId,
+    renamedInOtherWindows
+  })
 }

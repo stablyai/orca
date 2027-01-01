@@ -1,9 +1,9 @@
 import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, posix, win32 } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeTrustConfigTarget, ClaudeTrustPathStyle } from './claude-folder-trust-file'
 
@@ -12,7 +12,7 @@ type ClaudeConfigEnv = {
   CLAUDE_CODE_CUSTOM_OAUTH_URL?: string
 } & Record<string, string | undefined>
 
-export type ClaudeConfigFileStat = {
+type ClaudeConfigFileStat = {
   isFile: () => boolean
   size: number | bigint
   mode: number | bigint

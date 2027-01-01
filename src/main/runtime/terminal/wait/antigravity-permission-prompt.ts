@@ -1,7 +1,7 @@
 /** Parses Antigravity CLI's interactive tool confirmation dialog from a caught-up terminal screen. */
 import { createHash } from 'node:crypto'
-import { isAntigravityComposerRule } from '../../../../shared/terminal/input/antigravity-composer'
-import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { isAntigravityComposerRule } from '#shared/terminal/input/antigravity-composer'
+import type { RuntimeTerminalRowMetadata } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { replaceWrappedDispatchCapabilities } from '../../orchestration/terminal-authority/views/worker-terminal-redaction'
 import {
   extractAntigravityPromptContext,
@@ -56,7 +56,7 @@ const REFUSE_ONCE_LABELS = new Set([
   'no, reject this change'
 ])
 
-export type AntigravityPermissionOption = {
+type AntigravityPermissionOption = {
   /** Single digit key ('1'..'9') that selects and submits this option in agy. */
   key: string
   /** Visible option label without cursor or number prefix. */

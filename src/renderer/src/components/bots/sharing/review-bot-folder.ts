@@ -11,19 +11,19 @@ import { movedRoomFeed, readBotRoomStatus } from '../home-chat/bot-feed-home-sta
 import type { FolderReview } from '../folders/bot-folder-attention'
 import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
 import { deliver } from '@/lib/workspace/ownership/review-bot-open'
-import { currentBotNeedsYouItems } from '../../activity/inbox/use-bot-needs-you-items'
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+import { currentBotNeedsYouItems } from '@/components/bots/hosts/use-bot-needs-you-items'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
-import { botRefKey, botTarget, callBotRpc } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import {
   readBotHostState,
   readBotItemsNeedingOwner,
   readBotPairedServerAsk
 } from '@/lib/bot-catalog-snapshot'
-import { botItemActivityAt, isBotItemSnoozed } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
-import type { Bot } from '../../../../../shared/bot-types'
+import { botItemActivityAt, isBotItemSnoozed } from '#shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
 import { revealBotHome } from '../needs-you/BotHoverNeedsYou'
+import { beginItemChatFollow } from '../items/opening/bot-item-beside-chat-open'
 import { openBotItem } from '../items/opening/bot-item-open'
 import { openReviewedBotChat } from '../chats/bot-session-open'
 import { botWorkerRowOpener } from '../work/bot-worker-open'
@@ -37,7 +37,7 @@ async function pendingItems(bot: Bot, signal: AbortSignal) {
   }
   const { items } =
     currentBotNeedsYouItems(bot) ??
-    (await callBotRpc<BotItemsListRead>(
+    (await callBotRpc(
       bot,
       'bots.items.owner.list',
       {
@@ -55,16 +55,21 @@ async function pendingItems(bot: Bot, signal: AbortSignal) {
 }
 
 async function openPanel(bot: Bot, signal: AbortSignal, uid?: string) {
-  return deliver(bot, uid ? { kind: 'item', uid } : { kind: 'needsYou' }, signal, async () => {
+  const target = uid
+    ? ({ kind: 'item', uid, followChat: true } as const)
+    : ({ kind: 'needsYou' } as const)
+  return deliver(bot, target, signal, async () => {
+    const follow = uid ? beginItemChatFollow(bot, uid, true) : undefined
     if (
       isSharedBotPlaceholder(bot) ||
       !(await openBotWorkspace(bot, { current: () => !signal.aborted })) ||
       signal.aborted
     ) {
+      follow?.cancel()
       return false
     }
     if (uid) {
-      openBotItem(bot, uid)
+      openBotItem(bot, uid, undefined, follow)
     } else {
       revealBotHome(bot)
     }
@@ -86,7 +91,7 @@ async function openNeed(
     return deliver(bot, { kind: 'chat', sessionId }, signal, home)
   }
   if (need?.kind === 'session' && need.row.kind === 'worker') {
-    const open = botWorkerRowOpener(need.row, botTarget(bot), signal)
+    const open = botWorkerRowOpener(need.row, bot, signal)
     if (open) {
       return open()
     }
@@ -143,7 +148,8 @@ type Decision = { key: string; open: () => Promise<boolean> }
 export async function folderDecisions(
   { bots, permissions, rooms }: FolderReview,
   view: AppStateView,
-  signal: AbortSignal
+  signal: AbortSignal,
+  singleBot = false
 ) {
   const live = bots.filter((bot) => readBotHostState(bot.hostId) === 'live')
   const results = await mapWithConcurrency(live, 4, async (bot) => {
@@ -181,7 +187,8 @@ export async function folderDecisions(
       missingAsk ||
       publishedAsks > needs.length ||
       missingPermission ||
-      (results[i] !== null && !results[i]?.length && itemCount > 0)
+      // In a folder, a bot whose items cannot load must not stop the other bots' decisions.
+      ((singleBot || results[i] !== null) && !results[i]?.length && itemCount > 0)
     ) {
       decisions.push({ key, open: () => openNeed(bot, undefined, signal) })
     }

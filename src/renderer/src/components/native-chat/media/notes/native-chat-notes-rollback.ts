@@ -10,14 +10,14 @@ import {
   slicePromptDocument,
   withoutImageReferenceNodes
 } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
-import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
+import { imageReferenceToken } from '#shared/native-chat/attachments/native-chat-image-reference'
 
 /** What one hand-off put in the draft: its marked images and the notes text after the message. */
 export type NativeChatNotesAdded = { ids: readonly string[]; text: string }
 
 type DraftSnap = Pick<ReturnType<typeof readNativeChatComposerDraft>, 'text' | 'document'>
 
-export type OwnChip = {
+type OwnChip = {
   id: string
   before: DraftSnap
   replacedWhitespaceOnly: boolean

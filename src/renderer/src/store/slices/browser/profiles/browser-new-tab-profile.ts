@@ -11,20 +11,20 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getManagedBrowserProfileOwner,
   type ManagedBrowserProfileOwner
-} from '../../../../../../shared/browser/profiles/browser-profile-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+} from '#shared/browser/profiles/browser-profile-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 /** What a new tab's profile would be, without creating anything: a known profile (null = Default) or a repo's/workspace's own. */
-export type NewBrowserTabProfilePlan =
+type NewBrowserTabProfilePlan =
   | { kind: 'profile'; profileId: string | null; fromRepoPick: boolean }
   | { kind: 'managed'; owner: ManagedBrowserProfileOwner }
 

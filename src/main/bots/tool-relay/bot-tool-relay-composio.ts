@@ -1,5 +1,5 @@
 // The relay's header source for Composio apps: the owner's own Composio key.
-import { COMPOSIO_SESSION_MCP_URL } from '../../../shared/composio/composio-apps'
+import { COMPOSIO_SESSION_MCP_URL } from '#shared/composio/composio-apps'
 import type { BotToolHeaderSource } from '../tool-oauth/bot-tool-credential-source'
 
 /** The owner's current Composio key, read per call so a changed or removed key applies to the next

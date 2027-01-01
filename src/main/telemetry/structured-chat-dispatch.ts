@@ -1,15 +1,15 @@
 import { recordAgentStartTelemetry } from '../ipc/pty/pane/spawn-telemetry'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   StructuredChatStartTelemetryEvent,
   StructuredChatPromptTelemetryEvent,
   StructuredChatTelemetryEvent
-} from '../../shared/agent-session/requests/structured-chat-dispatch-telemetry'
-import { agentKindSchema } from '../../shared/telemetry/schemas/telemetry-property-schemas'
+} from '#shared/agent-session/requests/structured-chat-dispatch-telemetry'
+import { agentKindSchema } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { isTelemetryInitialized, track } from './client'
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 
 type TelemetryListener = (event: StructuredChatTelemetryEvent, callerKey: string) => void
 const remoteListeners = new Set<TelemetryListener>()

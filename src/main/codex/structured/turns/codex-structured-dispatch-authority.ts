@@ -2,7 +2,7 @@ import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { isBoundProviderChildExitedError } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-acquire-aborts'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 
 export function checkDispatchAuthority(
   host: CodexTurnHost,

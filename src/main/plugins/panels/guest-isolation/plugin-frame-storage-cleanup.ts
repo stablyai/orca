@@ -1,8 +1,8 @@
 import { access, mkdir, unlink, writeFile } from 'node:fs/promises'
 import { createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
-import { pluginFrameKey } from '../../../../shared/plugins/frames/plugin-frame-guest'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { pluginFrameKey } from '#shared/plugins/frames/plugin-frame-guest'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 /** A loopback listener that drops every connection: the proxy for traffic webRequest cannot see. */

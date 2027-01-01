@@ -6,6 +6,68 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('saved login reads at selection entry', () => {
+  it.each(['manual', 'automatic', 'chat'])(
+    'protects the selected login before %s starts',
+    async (mode) => {
+      const h = harness()
+      h.backend.automaticSelection = async () => true
+      const a = (await h.service.addCurrentAccount()).activeAccountId!
+      const renewed = credential('b', 2)
+      h.setNative(renewed)
+      const b = (await h.service.addCurrentAccount()).activeAccountId!
+      if (mode === 'chat') {
+        await h.service.selectAccount(b)
+        h.setNative(credential('a'))
+      } else {
+        await h.service.selectAccount(a)
+      }
+      const service = new AntigravityAccountService(
+        h.store,
+        h.backend,
+        Date.now,
+        {
+          current: () => h.getVault().selectedAccountId,
+          signInHoldsLogin: () => false,
+          mayHaveDrifted: (id) => id === a
+        },
+        () => true
+      )
+      const guard = mode === 'automatic' ? { source: a, prepare: async () => () => {} } : undefined
+      const switching =
+        mode === 'chat'
+          ? service.prepareForLaunch({ mayPrompt: false })
+          : service.selectAccount(b, undefined, guard)
+      let valid = renewed
+      const read = service.readSavedLogin(b, async () => {
+        valid = credential('b', 3)
+        return valid
+      })
+      const other = service.readSavedLogin(a, async () => true)
+      await Promise.all([switching, read, other])
+      expect(h.getNative() === valid).toBe(true)
+      expect(read).toBeNull()
+      expect(other).not.toBeNull()
+      await expect(service.readSavedLogin(b, async () => true)).resolves.toBe(true)
+    }
+  )
+
+  it('recovers the holder when the launch wait cannot read the vault', async () => {
+    const h = harness()
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    h.backend.readWithoutPrompt = async () => ({ credential: await h.backend.read() })
+    const reading = h.service.readSavedLogin(a, async () => true)
+    const cause = new Error('transient vault read')
+    vi.mocked(h.store.read).mockRejectedValueOnce(cause)
+    await expect(h.service.prepareForLaunch({ mayPrompt: false })).rejects.toMatchObject({
+      name: 'AntigravityLaunchRestoreError',
+      cause,
+      holder: a
+    })
+    await reading
+  })
+})
+
 describe('prepareForLaunch unsaved native login handling', () => {
   it('auto-saves an identified unsaved native login and launches as it without overwriting credentials, while blocking unknown, signed-out, and ambiguous states', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -170,6 +232,45 @@ describe('prepareForLaunch unsaved native login handling', () => {
         outcome: 'blocked-ambiguous'
       })
     )
+  })
+
+  it('keeps the selected account and leaves external native writes in place when an untracked process refreshes another saved account', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const h = harness(credential('a', 1))
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    h.setNative(credential('b', 2))
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(b)
+    vi.mocked(h.backend.write).mockClear()
+
+    const refreshedA = refreshedWithoutIdToken(3, 'refresh-1', 'a@example.invalid')
+    h.setNative(refreshedA)
+    await expect(h.service.prepareForLaunch({ mayPrompt: false })).rejects.toThrow(
+      'native Antigravity account changed'
+    )
+    expect(h.backend.write).not.toHaveBeenCalled()
+    expect(h.getNative()).toBe(refreshedA)
+    expect(h.getVault().selectedAccountId).toBe(b)
+    expect(warn).toHaveBeenCalledWith(
+      '[antigravity] launch native account mismatch:',
+      expect.objectContaining({
+        selected: 'b@example.invalid',
+        native: 'a@example.invalid',
+        savedMatches: 1,
+        outcome: 'kept-selection-external-native'
+      })
+    )
+
+    warn.mockClear()
+    await expect(h.service.prepareForLaunch({ mayPrompt: false, quiet: true })).resolves.toBeNull()
+    expect(h.backend.write).not.toHaveBeenCalled()
+    expect(h.getNative()).toBe(refreshedA)
+    expect(h.getVault().selectedAccountId).toBe(b)
+
+    h.setDriftingAccounts([a])
+    expect(await h.service.prepareForLaunch({ mayPrompt: false })).toBe(b)
+    expect(h.getNative()).toBe(h.getVault().accounts.find((entry) => entry.id === b)?.credentials)
+    expect(h.getVault().selectedAccountId).toBe(b)
   })
 
   it('preserves existing vault and native login if auto-save fails mid-write', async () => {

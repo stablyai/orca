@@ -23,7 +23,7 @@ export function askAcpContextReport(
 
 function ask(child: AcpStructuredChild, lane: AcpStructuredLane, now: () => number): void {
   const { connection, options, turns } = child
-  const command = options.dialect.contextReport
+  const command = options.contextReport
   const { context, providerSessionId } = lane.translator
   const { hidden } = context
   if (

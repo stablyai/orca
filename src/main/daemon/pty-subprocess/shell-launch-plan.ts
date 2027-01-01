@@ -22,7 +22,7 @@ import {
   ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV,
   resolveWindowsShellLaunchArgs
 } from '../../providers/shell-launch/windows/shell-args'
-import { resolveUnixShellPath } from '../../providers/local-pty/local-pty-executable-spawn'
+import { resolveUnixShell } from '../../providers/local-pty/local-pty-executable-spawn'
 import { selectShellStartupFeatures } from '../../pty/shell-startup/shell-startup-features'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { addTerminalHandleToWslEnv, addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
@@ -133,7 +133,10 @@ export function createPtyShellLaunchPlan(
     if (pathWin32.basename(shellPath).toLowerCase() === 'wsl.exe') {
       if (codexHomeWslInfo) {
         const launchWslDistro = resolvedWslContext?.distro
-        if (launchWslDistro && launchWslDistro !== codexHomeWslInfo.distro) {
+        if (
+          launchWslDistro &&
+          launchWslDistro.toLowerCase() !== codexHomeWslInfo.distro.toLowerCase()
+        ) {
           delete env.CODEX_HOME
           delete env.ORCA_CODEX_HOME
         } else {
@@ -186,8 +189,9 @@ export function createPtyShellLaunchPlan(
   } else {
     rescrubDaemonPtyEnvironment(env, opts)
     const preferredShellPath = shellPath
-    shellPath = resolveUnixShellPath(shellPath)
-    if (shellPath !== preferredShellPath) {
+    const shell = resolveUnixShell(shellPath, env.PATH)
+    shellPath = shell.path
+    if (shell.isFallback) {
       env.SHELL = shellPath
       console.warn(
         `[daemon/pty] Preferred shell "${preferredShellPath}" is unavailable, fell back to "${shellPath}"`
@@ -195,7 +199,9 @@ export function createPtyShellLaunchPlan(
     }
     const waitsForShellReady = Boolean(opts.command)
     delete env.ORCA_SHELL_FEATURES
-    const userShellArgs = !opts.command && !opts.launchAgent ? opts.terminalShellArgs : undefined
+    // Why: custom args belong to the chosen shell; a fallback shell may reject them (e.g. bash's `--rcfile` in zsh).
+    const userShellArgs =
+      !opts.command && !opts.launchAgent && !shell.isFallback ? opts.terminalShellArgs : undefined
     const shellLaunch = getShellLaunchConfig(
       shellPath,
       selectShellStartupFeatures({

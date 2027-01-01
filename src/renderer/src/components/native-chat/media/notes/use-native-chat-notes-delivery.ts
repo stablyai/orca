@@ -25,6 +25,7 @@ import {
   type NativeChatMediaLoaded,
   type NativeChatNotesDestination
 } from './native-chat-notes-handoff'
+import { focusAfterNativeChatMediaViewer } from './use-native-chat-media-viewer-focus'
 
 const NOTES_ROOT = '[data-native-chat-notes-root], [data-native-chat-root]'
 
@@ -256,6 +257,12 @@ export function useNativeChatNotesDelivery({
       }
       if (!destination || !(await handOff(destination))) {
         return
+      }
+      if (!afterClose.current && !gone.current) {
+        focusAfterNativeChatMediaViewer(() => {
+          const box = nativeChatNotesDestinationStatus(destination)
+          return box.ok && box.handle.focus({ caretAtEnd: true })
+        })
       }
     }
     closeViewer()

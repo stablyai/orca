@@ -4,7 +4,7 @@ import {
   getCalendarEvent,
   listCalendarEvents,
   listCalendars
-} from '../../../../google/google-calendar-read'
+} from '../../../../google/calendar/google-calendar-read'
 import { findContacts } from '../../../../google/google-contacts-read'
 import {
   downloadGmailAttachment,
@@ -20,7 +20,7 @@ import {
   GmailReadParams,
   GmailSearchParams,
   GoogleDownloadPartParams
-} from '../../../../../shared/rpc-contract/google-read-params'
+} from '#shared/rpc-contract/google-read-params'
 import { defineMethod } from '../../core'
 import { googleApiForCaller } from '../../google-caller-api'
 import {

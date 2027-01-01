@@ -6,17 +6,17 @@ import type {
   TerminalPaneResumeOutcome,
   TerminalPaneStart
 } from '@/store/terminals/terminal-state'
-import { paneKeyOf } from '../../../../../shared/workspace-layout/workspace-layout-model'
+import { paneKeyOf } from '#shared/workspace-layout/workspace-layout-model'
 import type {
   PublishedPane,
   PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
 type PaneStarts = AppState['terminalPaneStartsByPaneKey']
 type ShownByKey = Map<string, ReadonlySet<string>>
 
 /** The pane keys each workspace last showed, per map, so a fact that ended drops from it. */
-export type FramePaneFactsShown = {
+type FramePaneFactsShown = {
   starts: ShownByKey
   resumeOutcomes: ShownByKey
   launchStatuses: ShownByKey
@@ -107,7 +107,7 @@ function paneFactsWithFrames<T>(
 }
 
 /** Return current on no-op; update shownByKey in place so ended/bound/removed starts leave the map. */
-export function paneStartsWithFrames(
+function paneStartsWithFrames(
   current: PaneStarts,
   keys: Iterable<string>,
   frames: Readonly<Record<string, PublishedWorkspaceLayout | undefined>>,

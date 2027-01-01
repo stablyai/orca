@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { getHeapSpaceStatistics, getHeapStatistics } from 'node:v8'
 import type { Worker } from 'node:worker_threads'
 import { crashReporter } from 'electron'
-import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import {
   recordCoalescedDurableCrashBreadcrumb,
   recordDurableCrashBreadcrumb

@@ -1,8 +1,8 @@
-import type { TerminalLeafMoveRequest } from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
-import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { isRecoverableRemoteRuntimeConnectionError } from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { TerminalLeafMoveRequest } from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import { toHostSessionTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import { errorMessage } from '#shared/errors/error-message'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -10,7 +10,7 @@ import { captureRuntimeEnvironmentCall } from '../../web-session-tabs-sync/ident
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 
 /** The host's answer to a move; `unknown` when the reply was lost, so the host may have committed. */
-export type HostPaneMoveOutcome = 'moved' | 'refused' | 'unknown'
+type HostPaneMoveOutcome = 'moved' | 'refused' | 'unknown'
 
 // Why: leaf-to-tab membership is host-authoritative for remote tabs; a local-only move reverts on the next snapshot.
 export async function moveWebRuntimeLeafToNewTab(

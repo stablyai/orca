@@ -4,14 +4,14 @@ import {
   selectWslBridgeOfflineRepoDistro,
   selectWslBridgeOfflineWorkspaceDistro,
   wslBridgeOfflineMappedDistro
-} from '@/components/wsl-move/wsl-bridge-offline'
+} from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
 import { readWslMappedDriveShare } from '@/components/wsl-move/wsl-mapped-drive-share-store'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { toWorktreeDeleteIdentities } from './worktree-delete-request'
+} from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import { toWorktreeDeleteIdentities, type WorktreeDeleteSource } from './worktree-delete-request'
 
 /**
  * The distro an offline workspace sits in: its project's (a WSL or mapped-drive project), or its
@@ -46,7 +46,7 @@ export function wslOfflineWorkspaceDistro(
 /** Offers Remove from Orca: an offline workspace's files can't be reached, so Orca only forgets it. */
 export function openWslOfflineWorkspaceForget(
   state: Pick<AppState, 'openModal'>,
-  target: Pick<Worktree, 'id' | 'instanceId' | 'hostId' | 'displayName'>,
+  target: WorktreeDeleteSource & Pick<Worktree, 'displayName'>,
   distro: string
 ): void {
   state.openModal('forget-ssh-workspace', {

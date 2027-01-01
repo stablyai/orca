@@ -1,53 +1,101 @@
 import { translate } from '../../i18n/mobile-i18n'
-import { triggerError } from '../../platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { useTransientToast } from '../../components/feedback/TransientToast'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
-import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
-import type { ProjectFileMergeActionsModel } from '../project-board/use-mobile-tasks-project-file-merge-actions'
-import { useCallback } from 'react'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import { requireGitHubTaskTarget, taskItemResultKey } from './github-task-identity'
+import { taskReference } from '../task-list/task-row-lines'
+import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
+import { useCallback, useEffect, useState } from 'react'
+import type { HostedReviewItem } from '../mobile-tasks-project-workspace-types'
+import { withHostedItemState } from './mobile-tasks-item-mapping'
 import {
   githubIssueUpdate,
+  githubPullRequestStateUpdate,
   gitlabIssueUpdate,
   gitlabMergeRequestStateUpdate
 } from './mobile-task-item-state-operations'
 
-export function useMobileTasksGitlabGithubStatusActions<
-  Model extends Pick<
-    ProjectFileMergeActionsModel,
-    | 'claimPublication'
-    | 'client'
-    | 'detailPayload'
-    | 'isOtherItemOpen'
-    | 'captureTaskListRefresh'
-    | 'tryBeginMutation'
-    | 'setActionItem'
-    | 'setDetailPayload'
-    | 'setError'
-    | 'setItemAddAssigneesDraft'
-    | 'setItemAddLabelsDraft'
-    | 'setItemRemoveAssigneesDraft'
-    | 'setItemRemoveLabelsDraft'
-    | 'setItems'
-  >
->(model: Model) {
+type StatusActionsInput = Pick<
+  ListAndDetailEffectsModel,
+  | 'actionItem'
+  | 'claimItemResult'
+  | 'client'
+  | 'captureTaskListRefresh'
+  | 'hydrateActionItem'
+  | 'mutatingStatus'
+  | 'savingItems'
+  | 'tryBeginMutation'
+  | 'setError'
+  | 'clearErrors'
+>
+
+async function writeHostedState(
+  client: NonNullable<StatusActionsInput['client']>,
+  item: HostedReviewItem,
+  closing: boolean
+) {
+  const { number } = item.source
+  const repo = `id:${item.source.repoId}`
+  if (item.provider === 'gitlab') {
+    const state = closing ? 'closed' : 'opened'
+    const { projectRef } = item.source
+    return item.source.type === 'issue'
+      ? gitlabIssueUpdate.interpret(
+          await gitlabIssueUpdate.request(client, { repo, number, updates: { state }, projectRef })
+        )
+      : gitlabMergeRequestStateUpdate.interpret(
+          await gitlabMergeRequestStateUpdate.request(client, {
+            repo,
+            iid: number,
+            state,
+            projectRef
+          })
+        )
+  }
+  const updates = { state: closing ? ('closed' as const) : ('open' as const) }
+  const target = requireGitHubTaskTarget(item.source)
+  return item.source.type === 'issue'
+    ? githubIssueUpdate.interpret(
+        await withGitHubTargetOperation({
+          client,
+          params: { repo },
+          ownerRepo: target.repository,
+          issueTarget: target,
+          send: (selected, exact, options) =>
+            githubIssueUpdate.request(selected, { repo, number, updates, ...exact }, options)
+        })
+      )
+    : githubPullRequestStateUpdate.interpret(
+        await githubPullRequestStateUpdate.request(client, {
+          repo,
+          prNumber: number,
+          prRepo: target.repository,
+          updates
+        })
+      )
+}
+
+export function useMobileTasksGitlabGithubStatusActions<Model extends StatusActionsInput>(
+  model: Model
+) {
   const {
-    claimPublication,
+    actionItem,
+    claimItemResult,
     client,
-    detailPayload,
-    isOtherItemOpen,
     captureTaskListRefresh,
+    hydrateActionItem,
+    mutatingStatus,
+    savingItems,
     tryBeginMutation,
-    setActionItem,
-    setDetailPayload,
     setError,
-    setItemAddAssigneesDraft,
-    setItemAddLabelsDraft,
-    setItemRemoveAssigneesDraft,
-    setItemRemoveLabelsDraft,
-    setItems
+    clearErrors
   } = model
-  const toggleGitLabStatus = useCallback(
-    async (item: Extract<TaskItem, { provider: 'gitlab' }>): Promise<void> => {
+  const itemToast = useTransientToast()
+  const { showActionToast } = itemToast
+  const [undoing, setUndoing] = useState<HostedReviewItem | null>(null)
+  /** Closes or reopens it: the page says so at once, and is put back if the computer refuses. */
+  const toggleHostedState = useCallback(
+    async (item: HostedReviewItem): Promise<void> => {
       if (!client || item.source.state === 'merged') {
         return
       }
@@ -56,191 +104,92 @@ export function useMobileTasksGitlabGithubStatusActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
-      const nextState = item.source.state === 'closed' ? 'opened' : 'closed'
+      clearErrors(item)
+      const closing = item.source.state !== 'closed'
+      const nextState = closing ? 'closed' : 'open'
+      const changed = withHostedItemState(item, nextState)
+      const result = claimItemResult(item)
+      const key = taskItemResultKey(item)
+      const show = (shown: HostedReviewItem) =>
+        hydrateActionItem((current) =>
+          current && taskItemResultKey(current) === key ? shown : current
+        )
+      savingItems.current.add(key)
+      show(changed)
       try {
-        const updated =
-          item.source.type === 'issue'
-            ? gitlabIssueUpdate.interpret(
-                await gitlabIssueUpdate.request(client, {
-                  repo: `id:${item.source.repoId}`,
-                  number: item.source.number,
-                  updates: { state: nextState },
-                  projectRef: item.source.projectRef
-                })
-              )
-            : gitlabMergeRequestStateUpdate.interpret(
-                await gitlabMergeRequestStateUpdate.request(client, {
-                  repo: `id:${item.source.repoId}`,
-                  iid: item.source.number,
-                  state: nextState,
-                  projectRef: item.source.projectRef
-                })
-              )
+        const updated = await writeHostedState(client, item, closing)
         if (updated.ok === false) {
           throw new Error(
             updated.error ??
-              translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item')
+              translate('tasks.projectBoard.updateStatusFailed', 'Failed to update status')
           )
         }
-        if (!isOtherItemOpen(item)) {
-          setActionItem(null)
-        }
+        savingItems.current.delete(key)
         refreshList(item)
-      } catch (err) {
-        if (!isOtherItemOpen(item)) {
-          triggerError()
-          setError(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'tasks.itemActions.updateGitLabItemFailed',
-                  'Failed to update GitLab item'
-                )
-          )
-        }
-      } finally {
-        finish()
-      }
-    },
-    [client, captureTaskListRefresh, isOtherItemOpen, tryBeginMutation]
-  )
-
-  const updateGitHubIssueMetadata = useCallback(
-    async (
-      item: Extract<TaskItem, { provider: 'github' }>,
-      updates: {
-        title?: string
-        body?: string
-        addLabels?: string[]
-        removeLabels?: string[]
-        addAssignees?: string[]
-        removeAssignees?: string[]
-      }
-    ): Promise<void> => {
-      if (!client) {
-        return
-      }
-      const finish = tryBeginMutation()
-      if (!finish) {
-        return
-      }
-      const refreshList = captureTaskListRefresh()
-      setError('')
-      const isCurrent = claimPublication(item)
-      try {
-        const target = requireGitHubTaskTarget(item.source)
-        const params = { repo: `id:${item.source.repoId}`, number: item.source.number, updates }
-        const reply = await withGitHubTargetOperation({
-          client,
-          params,
-          ownerRepo: target.repository,
-          issueTarget: target,
-          send: (selected, exact, options) =>
-            githubIssueUpdate.request(selected, { ...params, ...exact }, options)
-        })
-        const result = githubIssueUpdate.interpret(reply)
-        if (result.ok === false) {
-          throw new Error(
-            result.error ??
-              translate(
-                'tasks.itemActions.updateGitHubIssueFailed',
-                'Failed to update GitHub issue'
-              )
-          )
-        }
-
-        refreshList(undefined, 'github', item)
-        if (!isCurrent()) {
+        if (!result.isSameHost()) {
           return
         }
-        const nextLabels = [
-          ...new Set([
-            ...(detailPayload?.provider === 'github'
-              ? detailPayload.labels.filter(
-                  (label) => !(updates.removeLabels ?? []).includes(label)
-                )
-              : item.source.labels.filter(
-                  (label) => !(updates.removeLabels ?? []).includes(label)
-                )),
-            ...(updates.addLabels ?? [])
-          ])
-        ]
-        const nextAssignees =
-          detailPayload?.provider === 'github'
-            ? [
-                ...new Set([
-                  ...detailPayload.assignees.filter(
-                    (login) => !(updates.removeAssignees ?? []).includes(login)
-                  ),
-                  ...(updates.addAssignees ?? [])
-                ])
-              ]
-            : undefined
-        const nextTitle = updates.title?.trim()
-        setActionItem((current) =>
-          sameGitHubTask(current, item)
-            ? {
-                ...current,
-                ...(nextTitle ? { title: nextTitle } : {}),
-                source: {
-                  ...current.source,
-                  ...(nextTitle ? { title: nextTitle } : {}),
-                  labels: nextLabels
-                }
-              }
-            : current
-        )
-        setItems((current) =>
-          current.map((candidate) =>
-            sameGitHubTask(candidate, item)
-              ? {
-                  ...candidate,
-                  ...(nextTitle ? { title: nextTitle } : {}),
-                  source: {
-                    ...candidate.source,
-                    ...(nextTitle ? { title: nextTitle } : {}),
-                    labels: nextLabels
-                  }
-                }
-              : candidate
-          )
-        )
-        setDetailPayload((current) =>
-          current?.provider === 'github' && current.targetKey === githubTaskKey(item.source)
-            ? {
-                ...current,
-                labels: nextLabels,
-                ...(updates.body !== undefined ? { body: updates.body } : {}),
-                ...(nextAssignees ? { assignees: nextAssignees } : {})
-              }
-            : current
-        )
-        setItemAddLabelsDraft('')
-        setItemRemoveLabelsDraft('')
-        setItemAddAssigneesDraft('')
-        setItemRemoveAssigneesDraft('')
+        triggerSuccess()
+        result.publishSuccess(nextState)
+        const name = { item: taskReference(item) }
+        if (closing) {
+          showActionToast(translate('tasks.itemActions.closed', 'Closed {{item}}', name), {
+            label: translate('bots.access.undo', 'Undo'),
+            onPress: () => setUndoing(changed)
+          })
+        } else {
+          showActionToast(translate('tasks.itemActions.reopened', 'Reopened {{item}}', name))
+        }
       } catch (err) {
-        if (!isCurrent()) {
+        savingItems.current.delete(key)
+        show(item)
+        if (!result.isSameHost()) {
           return
         }
         triggerError()
         setError(
           err instanceof Error
             ? err.message
-            : translate(
-                'tasks.itemActions.updateGitHubIssueFailed',
-                'Failed to update GitHub issue'
-              )
+            : translate('tasks.projectBoard.updateStatusFailed', 'Failed to update status'),
+          item,
+          undefined,
+          changed.status
         )
       } finally {
         finish()
       }
     },
-    [claimPublication, client, detailPayload, captureTaskListRefresh, tryBeginMutation]
+    [
+      captureTaskListRefresh,
+      claimItemResult,
+      clearErrors,
+      client,
+      hydrateActionItem,
+      savingItems,
+      setError,
+      showActionToast,
+      tryBeginMutation
+    ]
   )
-  return { ...model, toggleGitLabStatus, updateGitHubIssueMetadata }
+  // Undo waits for a change still on its way, such as a comment.
+  useEffect(() => {
+    if (!undoing || mutatingStatus) {
+      return
+    }
+    setUndoing(null)
+    const isOpen =
+      actionItem !== null &&
+      actionItem.provider === undoing.provider &&
+      taskItemResultKey(actionItem) === taskItemResultKey(undoing)
+    const closed = isOpen ? actionItem : undoing
+    // Someone may have reopened it already.
+    if (closed.source.state === 'closed') {
+      void toggleHostedState(closed)
+    }
+  }, [actionItem, mutatingStatus, toggleHostedState, undoing])
+
+  return { ...model, itemToast, toggleHostedState }
 }
 
-export type GitlabGithubStatusActionsModel = ProjectFileMergeActionsModel &
+export type GitlabGithubStatusActionsModel = ListAndDetailEffectsModel &
   ReturnType<typeof useMobileTasksGitlabGithubStatusActions>

@@ -1,19 +1,19 @@
 // Journal row construction, guarded turn-scoped writes, and durable lookup for deferred permission notices.
 
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
   agentPermissionNextMessageText,
   readAgentPermissionNextMessageFrame,
   type AgentPermissionNextMessageNotice
-} from '../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
+} from '#shared/native-chat/transcript/notices/agent-permission-next-message-notice'
 import {
   boundPayload,
   PROVIDER_FRAME_PAYLOAD_LIMITS
@@ -29,7 +29,7 @@ export type ActivePermissionTurn = { item: AgentJournalRenderItem; turnId: strin
 export const turnPermissionNoticeId = (turnItemId: string): string =>
   `permission-next-message:${turnItemId}`
 
-export function permissionNextMessageRow(
+function permissionNextMessageRow(
   notice: AgentPermissionNextMessageNotice
 ): AgentJournalPlainStatusItem {
   return {

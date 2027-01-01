@@ -1,7 +1,7 @@
 /** Probe this endpoint only: unlinking a refusing live socket strands its relay/PTYs (#8585). Exit requires refused connect, complete no-holder evidence and local storage; shared-home sockets may live on another kernel. Missing tools or ambiguous failures stay unverifiable and never authorize cleanup (docs/agents-md-refs/ssh-execution-boundary.md). */
 import { RELAY_LSOF_PROBE_JS } from '@orca/process-host/posix-lsof-probe'
 import type { SshConnection } from '../../connection/ssh-connection'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   RELAY_CHILD_COUNT_VAR,
   RELAY_UNRECOGNIZED_CHILD_COUNT_VAR,
@@ -76,7 +76,7 @@ class RelayProbeCleanupUnconfirmedError extends Error {
 }
 
 /** Keep every unknown explicit; missing tools must never imply absence. */
-export function relayEndpointIncumbentProbeCommand(nodePath: string, sockPath: string): string {
+function relayEndpointIncumbentProbeCommand(nodePath: string, sockPath: string): string {
   const sock = quotePosixShell(sockPath)
   const node = quotePosixShell(nodePath)
   return [
@@ -134,7 +134,7 @@ export function relayEndpointIncumbentProbeCommand(nodePath: string, sockPath: s
   ].join('\n')
 }
 
-export function parseRelayEndpointIncumbentProbe(
+function parseRelayEndpointIncumbentProbe(
   sockPath: string,
   output: string
 ): RelayEndpointIncumbent {

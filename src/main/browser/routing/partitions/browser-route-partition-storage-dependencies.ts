@@ -19,7 +19,7 @@ import {
   browserRoutePartitionPendingDeletesPath,
   queueBrowserRoutePartitionDirectoryDelete
 } from './browser-route-partition-pending-deletes'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /**
  * `live`: this run may have loaded the session, so its data is cleared through Chromium and the

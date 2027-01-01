@@ -1,8 +1,8 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { MOBILE_RELAY_STATUSES } from '../../shared/remote-runtime/relay/mobile-relay-status'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { MOBILE_RELAY_STATUSES } from '#shared/remote-runtime/relay/mobile-relay-status'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // This computer's own view of its Relay link, for "the phone says my computer is not connected". The
 // trace bundle only looks back 30 minutes, and people report a drop hours later, often after a restart.
@@ -71,6 +71,16 @@ const RelayHistoryEntrySchema = lazyZodSchema(() =>
   })
 )
 type RelayHistoryEntry = z.infer<typeof RelayHistoryEntrySchema>
+
+export const RelayHistoryRecordSchema = lazyZodSchema(() =>
+  z.object({
+    type: z.literal('relay-history'),
+    status: z
+      .object({ code: z.string().transform(knownCode).optional(), since: z.iso.datetime() })
+      .nullable(),
+    entries: z.array(RelayHistoryEntrySchema).max(MAX_ENTRIES)
+  })
+)
 
 let entries: RelayHistoryEntry[] = []
 let filePath: string | null = null

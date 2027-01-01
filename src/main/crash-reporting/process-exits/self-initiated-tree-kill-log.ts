@@ -1,4 +1,4 @@
-import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 import type { ProcessTreeKillScope } from '@orca/process-host/process-tree-kill-gate'
 import { recordCoalescedDurableCrashBreadcrumb } from '../breadcrumbs/durable-crash-breadcrumb'
 
@@ -7,7 +7,7 @@ import { recordCoalescedDurableCrashBreadcrumb } from '../breadcrumbs/durable-cr
 
 export type SelfInitiatedTreeKillScope = ProcessTreeKillScope | 'win-pty-job'
 
-export type SelfInitiatedTreeKill = {
+type SelfInitiatedTreeKill = {
   pid: number
   site: string
   scope: SelfInitiatedTreeKillScope
@@ -18,8 +18,8 @@ export type SelfInitiatedTreeKill = {
 const MAX_TRACKED_SELF_KILLS = 32
 
 // Allow recent causes more lookback; later kills may be teardown reacting to the death.
-export const SELF_TREE_KILL_LOOKBACK_MS = 5_000
-export const SELF_TREE_KILL_LOOKAHEAD_MS = 250
+const SELF_TREE_KILL_LOOKBACK_MS = 5_000
+const SELF_TREE_KILL_LOOKAHEAD_MS = 250
 
 // Coalesce routine group/job teardown so bursts cannot flood breadcrumbs and forced disk flushes.
 const GROUP_KILL_COALESCE_MS = 60_000
@@ -87,7 +87,7 @@ export function recordRefusedOwnChromiumTreeKill(target: {
   })
 }
 
-export function findSelfInitiatedTreeKills(at: number): SelfInitiatedTreeKill[] {
+function findSelfInitiatedTreeKills(at: number): SelfInitiatedTreeKill[] {
   return selfInitiatedKills.filter((kill) => {
     const offsetMs = kill.at - at
     return offsetMs >= -SELF_TREE_KILL_LOOKBACK_MS && offsetMs <= SELF_TREE_KILL_LOOKAHEAD_MS

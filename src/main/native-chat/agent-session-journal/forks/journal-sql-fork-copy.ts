@@ -1,7 +1,11 @@
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
-import { collectNativeChatVisualFiles } from '../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import { isNativeChatAgentProse } from '#shared/native-chat/transcript/row-content/native-chat-narration'
+import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import type { JournalSqlReaderPool, JournalSqlForkReader } from '../journal-sql-reader-pool'
-import type { JournalForkPreparationInput } from './journal-fork-preparation'
+import type {
+  JournalForkPreparationInput,
+  JournalForkPreparationResult
+} from './journal-fork-preparation'
 import type { JournalForkStageBegin, JournalForkInstall } from './journal-fork-stages'
 import type { JournalSqlOwner } from '../journal-sql-owner'
 
@@ -19,6 +23,11 @@ export class JournalSqlForkCopy {
     private readonly releaseSource: () => Promise<void>,
     private readonly requestSweep: () => void
   ) {}
+
+  position?: { epoch: string; sequence: number; proof: string; cleared: boolean }
+  next(): Promise<JournalForkPreparationResult> {
+    return this.reader.next()
+  }
 
   static async capture(
     readers: JournalSqlReaderPool,
@@ -43,6 +52,7 @@ export class JournalSqlForkCopy {
           throw new Error('fork capture emitted rows before source release')
         }
         if (step.sourceReleased) {
+          copy.position = step.position
           return copy
         }
       }
@@ -76,7 +86,7 @@ export class JournalSqlForkCopy {
         }
         if (step.kind === 'page') {
           for (const item of step.items) {
-            if (item.body.kind !== 'message' || item.body.role !== 'assistant') {
+            if (item.body.kind !== 'message' || !isNativeChatAgentProse(item.body)) {
               continue
             }
             const text = item.body.blocks

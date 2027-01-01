@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { lstatBigInt, rename } from '../../filesystem/asar-transparent-fs'
 import { removeHostTree, toHostRemovalPath } from '../../filesystem/host-tree-removal'
 import { describeRemovalFailure } from '../../filesystem/host-tree-removal-failure'
-import { differentCheckoutAtPathError } from '../../../shared/worktree/removal/removal'
+import {
+  differentCheckoutAtPathError,
+  PARTIAL_WORKTREE_REMOVAL_WARNING
+} from '#shared/worktree/removal/removal'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
+import { startSpan } from '../../observability/tracer'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { getPathOps } from './worktree-removal-home-guard'
 import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
@@ -22,6 +28,22 @@ export function isWorktreeTrashPath(targetPath: string): boolean {
   return WORKTREE_TRASH_SIBLING_PATTERN.test(pathOps.basename(targetPath))
 }
 
+export function movedCheckoutMessage(message: string): string {
+  return message.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)
+    ? message
+    : `${PARTIAL_WORKTREE_REMOVAL_WARNING} ${message}`
+}
+
+export function movedCheckoutError(error: unknown): Error {
+  const message = movedCheckoutMessage(errorMessage(error))
+  if (error instanceof Error && message === error.message) {
+    return error
+  }
+  return Object.assign(new Error(message, { cause: error }), {
+    code: getErrorCode(error)
+  })
+}
+
 export async function removeWorktreeTrashPath(
   trashPath: string,
   signal?: AbortSignal
@@ -29,7 +51,11 @@ export async function removeWorktreeTrashPath(
   if (!isWorktreeTrashPath(trashPath)) {
     throw new Error(`Refusing to delete non-trash worktree path: ${trashPath}`)
   }
-  await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
+  try {
+    await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
+  } catch (error) {
+    throw signal?.aborted ? error : movedCheckoutError(error)
+  }
 }
 
 export function createWorktreeTrashSiblingPath(worktreePath: string): string {
@@ -116,18 +142,23 @@ export async function renameDirectoryToWorktreeTrash(
       }
     } catch (error) {
       // A replacement slipped in right before rename; move it back or out of `.orca-trash-*` so sweep can never delete it.
-      const restored = await rename(hostTrash, hostSource).then(
-        () => true,
-        () => false
-      )
-      if (!restored) {
+      const restoreError = await rename(hostTrash, hostSource).then(() => null, errnoCodeOrUnknown)
+      if (restoreError !== null) {
         const pathOps = getPathOps(worktreePath)
         const normalized = pathOps.resolve(worktreePath)
+        const rescuedSuffix = `${WORKTREE_TRASH_ROLLBACK_MARKER}${randomUUID()}`
         const rescuedPath = pathOps.join(
           pathOps.dirname(normalized),
-          `${pathOps.basename(normalized)}${WORKTREE_TRASH_ROLLBACK_MARKER}${randomUUID()}`
+          `${pathOps.basename(normalized)}${rescuedSuffix}`
         )
-        await rename(hostTrash, toHostRemovalPath(rescuedPath)).catch(() => {})
+        const rescued = await rename(hostTrash, toHostRemovalPath(rescuedPath)).then(
+          () => true,
+          () => false
+        )
+        // Without the folder's own name, which is the person's.
+        startSpan('worktree.trash.restore', {
+          attributes: { keptAs: rescued ? rescuedSuffix : pathOps.basename(trashPath) }
+        }).fail(restoreError)
       }
       throw error
     }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createNdjsonParser,
   createIncrementalNdjsonFramer
-} from '../../../../../shared/json-stream/main-process-ndjson-framer'
+} from '#shared/json-stream/main-process-ndjson-framer'
 
 describe('createNdjsonParser', () => {
   it('recovers after malformed JSON and parses next line', () => {

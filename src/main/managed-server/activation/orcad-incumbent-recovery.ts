@@ -4,7 +4,7 @@ import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import { ORCAD_STATE_SNAPSHOT_DIR, type OrcadActivationRecord } from './orcad-activation-record'
-import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
+import type { OrcadActivateTransaction, OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type {
   OrcadCandidateProcess,
   OrcadCandidateStop
@@ -17,7 +17,7 @@ import {
   restoreOrcadStateSnapshotCommand
 } from '../host-state/orcad-state-snapshot'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
-import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
+import type { OrcadSlotProcess } from '../install/launch/orcad-never-ready-process'
 import {
   dataRootOwnerAdmission,
   ensureOrcadSlotServing,
@@ -27,7 +27,7 @@ import {
   type OrcadSlotOptions
 } from './orcad-recovery-slot'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
-import { ORCAD_RECOVERY_CHANGED_STATE_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { ORCAD_RECOVERY_CHANGED_STATE_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 
 export type OrcadIncumbentRecoveryOptions = OrcadSlotOptions & {
   /** The operator accepted restoring the snapshot over state a launched build changed. */
@@ -40,6 +40,8 @@ export type OrcadIncumbentRecoveryOptions = OrcadSlotOptions & {
   stopForegroundCandidate?: (candidate: OrcadCandidateProcess) => Promise<OrcadCandidateStop>
   /** True only while that journaled foreground candidate is the last owner the state had: nothing but its start can have changed it. */
   changedOnlyByCandidate?: (candidate: OrcadCandidateProcess) => Promise<boolean>
+  /** Told of an undone activation while its journal still exists, so a crash repeats the report instead of losing it. */
+  onActivationUndone?: (transaction: OrcadActivateTransaction) => Promise<void>
   /** Excludes every other reader and writer of the state while it is checked and replaced. */
   holdExclusiveState?: <T>(run: () => Promise<T>) => Promise<T>
 }

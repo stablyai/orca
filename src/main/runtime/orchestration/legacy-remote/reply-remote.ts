@@ -3,7 +3,7 @@ import type { MessageRow } from '../db/orchestration-records'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { remoteRunHomeUnreachable } from '../../rpc/methods/orchestration/routing'
 import { sendRemoteMessage } from './send-remote'
-import { replySubject } from '../../../../shared/orchestration/mailbox/reply-subject'
+import { replySubject } from '#shared/orchestration/mailbox/reply-subject'
 
 /** Reply to mirrored remote-Run mail only at its home, through this pane's own Dispatch link. */
 export async function replyToRemoteRunHome(args: {
@@ -12,10 +12,10 @@ export async function replyToRemoteRunHome(args: {
   original: MessageRow
   params: { body: string; from?: string; run?: string }
   signal?: AbortSignal
-}): Promise<unknown> {
+}) {
   const { runtime, db, original, params } = args
   const from = params.from ?? original.to_handle
-  const paneKey = runtime.getTerminalPaneKey(from)
+  const paneKey = runtime.parts.records.getTerminalPaneKey(from)
   const attachment = paneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey) : undefined
   if (
     !paneKey ||
@@ -40,7 +40,7 @@ export async function replyToRemoteRunHome(args: {
     from,
     senderPaneKey: paneKey,
     remoteAttachment: attachment,
-    processIncarnation: runtime.getTerminalProcessIncarnation(from) ?? undefined,
+    processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(from) ?? undefined,
     signal: args.signal,
     replyTo: original.id
   })

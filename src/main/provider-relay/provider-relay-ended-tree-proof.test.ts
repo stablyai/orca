@@ -3,8 +3,8 @@ import { once } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type * as WindowsProcessTable from '../windows/windows-process-table'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { ORCAD_WSL_HOST_ENV } from '../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { isWslGuestProcess } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
@@ -14,7 +14,7 @@ type Row = { pid: number; ppid: number; name: string; creationTimeMs?: number }
 const os = vi.hoisted((): { table: Row[] | null } => ({ table: null }))
 const MAC_DAEMON_START_SEC = vi.hoisted(() => 1_700_000_000)
 
-vi.mock('../../shared/process-observation/darwin/libproc-addon', async (importOriginal) => ({
+vi.mock('#shared/process-observation/darwin/libproc-addon', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   // Vitest deliberately disables the native addon.
   loadLibprocAddon: () => ({

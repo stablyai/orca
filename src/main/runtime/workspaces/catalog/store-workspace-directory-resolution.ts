@@ -2,15 +2,15 @@ import {
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   repoCatalogCoversWorktree,
   worktreeIdentityKey,
   type ParsedWorktreeId
-} from '../../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+} from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { readScopedRepoOwners, type ScopedWorktreeReads } from './scoped-worktree-row-resolution'
 

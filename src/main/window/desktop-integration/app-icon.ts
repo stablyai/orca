@@ -17,7 +17,7 @@ import {
   CUSTOM_APP_ICON_ID,
   normalizeAppIconId,
   type BuiltInAppIconId
-} from '../../../shared/app-lifecycle/identity/app-icon'
+} from '#shared/app-lifecycle/identity/app-icon'
 import { getCustomAppIconPath, getCustomAppIconRevision, hasCustomAppIcon } from './custom-app-icon'
 import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
 import { toError } from '#shared/errors/to-error'

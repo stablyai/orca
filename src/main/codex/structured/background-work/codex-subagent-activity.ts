@@ -8,13 +8,13 @@ import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread
 import {
   codexSubagentPathLabel,
   codexSubagentPathSegments
-} from '../../../../shared/agent-hook-listener/providers/codex/codex-agent-path'
+} from '#shared/agent-hook-listener/providers/codex/codex-agent-path'
 import { asPlainRecord } from '#shared/validation/plain-record'
 
 export const CODEX_SUBAGENT_ITEM_TYPE = 'subAgentActivity'
 export const CODEX_TOKEN_USAGE_METHOD = 'thread/tokenUsage/updated'
 
-export type CodexSubagentActivity = {
+type CodexSubagentActivity = {
   kind: string
   agentThreadId: string
   agentPath: string | null
@@ -52,16 +52,16 @@ function codexChildLaunch(model: string | null, effort: string | null): CodexChi
 const CODEX_ROOT_AGENT_SEGMENT = 'root'
 
 /** Normalize root paths like labels; missing paths remain children to avoid losing a real spawn. */
-export function isCodexRootAgentActivity(activity: CodexSubagentActivity): boolean {
+function isCodexRootAgentActivity(activity: CodexSubagentActivity): boolean {
   const segments = codexSubagentPathSegments(activity.agentPath)
   return segments.length === 1 && segments[0] === CODEX_ROOT_AGENT_SEGMENT
 }
 
-export function codexSubagentLabel(activity: CodexSubagentActivity): string | null {
+function codexSubagentLabel(activity: CodexSubagentActivity): string | null {
   return codexSubagentPathLabel(activity.agentPath)
 }
 
-export type CodexSubagentAnnouncement = {
+type CodexSubagentAnnouncement = {
   agentThreadId: string
   label: string | null
   /** Only spawn items establish the carrying thread as the parent. */
@@ -121,7 +121,7 @@ function readAnnouncements(item: CodexThreadItem): CodexSubagentAnnouncement[] {
   return call.helperThreadIds.map((agentThreadId) => ({ agentThreadId, label, spawned, launch }))
 }
 
-export type CodexThreadTokenTotal = { threadId: string; totalTokens: number }
+type CodexThreadTokenTotal = { threadId: string; totalTokens: number }
 
 /** Totals are cumulative per thread; accept nested and legacy envelope fields. */
 export function readCodexThreadTokenTotal(params: unknown): CodexThreadTokenTotal | null {

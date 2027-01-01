@@ -3,10 +3,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import type * as InstallLockModule from '../install/remote-install-lock'
-import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
+import type * as InstallLockModule from '../install/install-lock/remote-install-lock'
+import { RemoteInstallLockBusyError } from '../install/install-lock/remote-install-lock'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { FakeOrcadHost, NEW, OLD } from './orcad-activation-host-test-harness'
+import { noteOrcadFailedStart, readOrcadHeldBuild } from './orcad-failed-starts'
 import { finishAnsweringOrcadUpdate } from './orcad-answering-update-finish'
 import { recoverInterruptedOrcadActivation } from './orcad-activation-recovery'
 import { serializeOrcadActivationTransaction } from './orcad-activation-transaction'
@@ -38,7 +39,7 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
     return transport.host?.exec(command)
   }
 }))
-vi.mock('../install/remote-install-lock', async (original) => ({
+vi.mock('../install/install-lock/remote-install-lock', async (original) => ({
   ...(await original<typeof InstallLockModule>()),
   acquireInstallLock: async (...args: Parameters<typeof InstallLockModule.acquireInstallLock>) => {
     if (!transport.host?.acquireFence(args[3])) {
@@ -175,6 +176,7 @@ it.each([
     expect(now - START).toBe(observed)
     expect([...host.alive]).toEqual([OLD])
     expect(JSON.parse(host.runtimeFallback ?? '')).toMatchObject({ failed: { bun: HUNG } })
+    expect(host.failedStarts).toBeNull()
     expect(host.fence).toBe(false)
   }
 )
@@ -256,4 +258,27 @@ it('still finishes after the link drops at any step of finishing', async () => {
       ])
     }
   }
+})
+
+it('holds a Node build back after two updates it never became ready in, and keeps an older rollback mark', async () => {
+  const older = '0.1.9+dd01dd01dd01'
+  const first = interruptedStart()
+  first.processAge = 400
+  first.record = JSON.stringify({ ...JSON.parse(first.record ?? ''), rolledBackFrom: older })
+  await recoverInterruptedOrcadActivation(slot)
+  expect(JSON.parse(first.failedStarts ?? '')).toMatchObject({ build: HUNG, count: 1 })
+  // An update already counted is not counted again.
+  const [transactionId, reason] = ['8410e076-1e4d-4010-ac88-a366563df21d', 'never ready']
+  await noteOrcadFailedStart(slot, { transactionId, build: HUNG, reason })
+  expect(await readOrcadHeldBuild(slot, HUNG)).toBeNull()
+  expect(JSON.parse(first.record ?? '')).toMatchObject({ active: OLD, rolledBackFrom: older })
+
+  await noteOrcadFailedStart(slot, { transactionId: 'second', build: HUNG, reason })
+  expect(await readOrcadHeldBuild(slot, HUNG)).toEqual({ held: 'start-failed', reason })
+  expect(await readOrcadHeldBuild(slot, older)).toEqual({ held: 'rolled-back' })
+  expect(JSON.parse(first.record ?? '')).toMatchObject({ active: OLD, rolledBackFrom: HUNG })
+
+  await noteOrcadFailedStart(slot, { transactionId: 'third', build: NEW, reason })
+  expect(await readOrcadHeldBuild(slot, NEW)).toBeNull()
+  expect(await readOrcadHeldBuild(slot, HUNG)).toEqual({ held: 'rolled-back' })
 })

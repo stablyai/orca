@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   openLocalRegularFile,
   readLocalFileBounded
@@ -279,9 +279,11 @@ export async function agentModelCatalogInputStamp(input: {
   env: NodeJS.ProcessEnv
   configFiles?: readonly string[]
   configDigest?: (bytes: Buffer) => string
+  onCommandStamp?: (stamp: string) => void
   referencedFileFor?: (bytes: Buffer, file: string) => string | undefined
   credentialFiles?: readonly string[]
   onConfigFileRead?: (file: string, bytes: Buffer) => void
+  onExecutable?: (identity: FileIdentity | null) => void
   /** Follow static wrapper scripts, JS launcher stubs, and owning package.json (opt-in to preserve persisted stamps). */
   inspectInstallPackage?: boolean
 }): Promise<string> {
@@ -290,17 +292,26 @@ export async function agentModelCatalogInputStamp(input: {
     .filter(([key]) => CATALOG_ENV.test(key))
     .sort(([left], [right]) => left.localeCompare(right))
   const executableIdentity = await fileIdentity(executable)
+  input.onExecutable?.(executableIdentity)
   const scriptIdentity = script ? await fileIdentity(script) : null
   const entryIdentity = script ? scriptIdentity : executableIdentity
   const installPackage =
     input.inspectInstallPackage && entryIdentity
       ? ((await installPackageStamps(entryIdentity)) ?? [])
       : []
-  const payload: unknown[] = [
+  const invocation = [
     executableIdentity?.stamp ?? [executable, 'unknown'],
     script ? (scriptIdentity?.stamp ?? [script, 'unknown']) : null,
     input.prefixArgs ?? [],
-    env,
+    env
+  ]
+  input.onCommandStamp?.(
+    createHash('sha256')
+      .update(JSON.stringify([...invocation, [], []]))
+      .digest('hex')
+  )
+  const payload: unknown[] = [
+    ...invocation,
     await Promise.all(
       (input.configFiles ?? []).map(async (file) => {
         let referenced: string | undefined

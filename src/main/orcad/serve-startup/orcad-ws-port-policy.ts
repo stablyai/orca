@@ -1,4 +1,4 @@
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { DEFAULT_WS_PORT } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
 import {
   clearWsFallbackPort,
@@ -13,8 +13,7 @@ type OrcadWsPortOptions = {
 }
 
 /** First port past the desktop runtime's default and its whole fallback ladder. */
-export const MANAGED_ORCAD_PREFERRED_WS_PORT =
-  Math.max(...wsFallbackPortLadder(DEFAULT_WS_PORT)) + 1
+const MANAGED_ORCAD_PREFERRED_WS_PORT = Math.max(...wsFallbackPortLadder(DEFAULT_WS_PORT)) + 1
 
 const isDesktopRuntimePort = (port: number): boolean =>
   port >= DEFAULT_WS_PORT && port < MANAGED_ORCAD_PREFERRED_WS_PORT

@@ -1,10 +1,10 @@
 import type {
   DeviceCredentialInstalled,
   MobileRelayEndpoint
-} from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { MobileRelayPairingJournal } from './mobile-relay-pairing-journal'
 import type { HostProfile } from '../host-catalog/host-profile'
-import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 
 export function directHost(
   offer: PairingOffer,

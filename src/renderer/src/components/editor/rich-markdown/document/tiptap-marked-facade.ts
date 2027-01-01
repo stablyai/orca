@@ -17,27 +17,17 @@ import {
   type TokensList,
   marked
 } from 'marked'
-import { ORDERED_LIST_MARKER_PATTERN } from '../lists/rich-markdown-ordered-list-lines'
+import {
+  expandColumns,
+  getItemContentIndent,
+  ORDERED_LIST_MARKER_PATTERN
+} from '../lists/rich-markdown-ordered-list-lines'
+import { paragraphInlineTokens } from '../schema/rich-markdown-paragraph-tokens'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
-import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
+import { findProseUrlEnd } from '#shared/text/prose-url-boundary'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
-
-function expandColumns(text: string, startColumn = 0): number {
-  let column = startColumn
-  for (const char of text) {
-    column = char === '\t' ? column + 4 - (column % 4) : column + 1
-  }
-  return column
-}
-
-// Marked's rule: tabs expand to 4-column stops; a gap wider than 4 means marker + 1.
-function getItemContentIndent(item: RegExpExecArray): number {
-  const markerEnd = expandColumns(item[1])
-  const contentStart = expandColumns(item[2], markerEnd)
-  return contentStart - markerEnd > 4 ? markerEnd + 1 : contentStart
-}
 
 // Stop before shallower quote lines or Tiptap incorrectly nests the outer quote in the current list item.
 function sliceBeforeOuterQuote(source: string): string {
@@ -48,7 +38,7 @@ function sliceBeforeOuterQuote(source: string): string {
     const item = TIPTAP_LIST_ITEM.exec(line)
     const lineIndent = expandColumns(/^\s*/.exec(line)?.[0] ?? '')
     if (item && (index === 0 || lineIndent < contentIndent)) {
-      contentIndent = getItemContentIndent(item)
+      contentIndent = getItemContentIndent(item[1], item[2])
       outerQuoteLine = new RegExp(`^ {0,${Math.max(0, Math.min(3, contentIndent - 1))}}>`)
     } else if (index > 0 && outerQuoteLine.test(line)) {
       return lines.slice(0, index).join('\n')
@@ -69,8 +59,19 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
 
+// The preview's email shape; its domain may not end in a digit, `-` or `_`, so react@18.2.0 is a package version.
+const EMAIL_AUTOLINK = /^[-.\w+]+@([-\w]+(?:\.[-\w]+)+)/
+
+function isEmailAutolink(source: string): boolean {
+  const domain = EMAIL_AUTOLINK.exec(source)?.[1]
+  return domain !== undefined && !/[-\d_]$/.test(domain)
+}
+
 // Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
 const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX]\][\r\n])/
+
+// Tiptap forgets whether a blank line followed a task's first line, so RichMarkdownTaskItem reads the key added here.
+const WRAPPED_TASK_LINE = /^[^\S\n]*[-+*][^\S\n]+\[[ xX]\][^\S\n]+\S.*(?=\n.*\S)/
 
 // A paragraph ends at a blank line, or becomes a heading at an underline.
 const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
@@ -96,7 +97,7 @@ class RichMarkdownTokenizer extends Tokenizer {
   private readonly targetEnvelope: RegExp
   private readonly urlBeforeEnvelope: RegExp
 
-  constructor(transportKey: string) {
+  constructor(private readonly transportKey: string) {
     super()
     this.envelopePrefix = `[[ORCA_RICH_MD:${transportKey}:`
     this.targetEnvelope = new RegExp(
@@ -135,11 +136,21 @@ class RichMarkdownTokenizer extends Tokenizer {
       : super.lheading(source.slice(0, source.length - headingFromTail))
   }
 
+  paragraph(source: string): Tokens.Paragraph | undefined {
+    const token = super.paragraph(source)
+    if (token?.tokens) {
+      paragraphInlineTokens.add(token.tokens)
+    }
+    return token
+  }
+
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
     for (const item of token?.items ?? []) {
-      item.raw = item.raw.replace(BARE_CHECKBOX_BULLET, '')
+      item.raw = item.raw
+        .replace(BARE_CHECKBOX_BULLET, '')
+        .replace(WRAPPED_TASK_LINE, `$&${this.transportKey}`)
     }
     if (token || !TIPTAP_LIST_ITEM.test(source)) {
       return token
@@ -165,6 +176,10 @@ class RichMarkdownTokenizer extends Tokenizer {
   // Marked nests brackets in a link label one level deep, so the [[…]] envelope of inline HTML unlinked
   // it. Escaped outer brackets fit, and marked unescapes them before it lexes the link text.
   link(source: string): Tokens.Link | Tokens.Image | undefined {
+    // A `!` right before inline HTML or a doc link is text; an image would swallow the envelope as its alt.
+    if (source.startsWith(`!${this.envelopePrefix}`)) {
+      return undefined
+    }
     const token = super.link(source)
     const label = token ? undefined : INLINE_HTML_LINK_LABEL.exec(source)?.[0]
     if (!label?.includes('[[')) {
@@ -229,6 +244,9 @@ class RichMarkdownTokenizer extends Tokenizer {
   // GFM ends a bare url at whitespace or `<`; end it at an envelope, and at CJK prose punctuation as chat does.
   url(source: string): Tokens.Link | undefined {
     const token = super.url(this.urlBeforeEnvelope.exec(source)?.[0] ?? source)
+    if (token?.href.startsWith('mailto:') && !isEmailAutolink(source)) {
+      return undefined
+    }
     const end = token ? findProseUrlEnd(token.raw) : -1
     return end === -1 ? token : super.url(source.slice(0, end))
   }
@@ -240,6 +258,41 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
     private readonly registeredExtensions = this.options.extensions
+    private insideParagraph = false
+
+    inlineTokens(source: string, tokens: Token[] = []): Token[] {
+      const outer = this.insideParagraph
+      // Emphasis and links lex their text into a list of their own.
+      if (outer) {
+        paragraphInlineTokens.add(tokens)
+      }
+      this.insideParagraph = paragraphInlineTokens.has(tokens)
+      try {
+        return this.inlineTokensWithCursors(source, tokens)
+      } finally {
+        this.insideParagraph = outer
+      }
+    }
+
+    private inlineTokensWithCursors(source: string, tokens: Token[]): Token[] {
+      const previous = this.options.extensions
+      // Nested links and marks parse a new string, even when the parent has active cursors.
+      const starts = this.registeredExtensions?.startInline
+      const startInline =
+        source.length > 4096
+          ? starts?.map((start) => createMarkdownTokenizerStartCursor(start, source))
+          : starts
+      if (!previous || !startInline || startInline === previous.startInline) {
+        return super.inlineTokens(source, tokens)
+      }
+      this.options.extensions = { ...previous, startInline }
+      try {
+        return super.inlineTokens(source, tokens)
+      } finally {
+        this.options.extensions = previous
+      }
+    }
+
     blockTokens(source: string, tokens?: TokensList, lastParagraphClipped?: boolean): TokensList
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[]
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[] {
@@ -265,7 +318,7 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
           const marker = getMarkdownTokenizerStartMarker(start)
           return !marker || source.includes(marker)
         })
-        .map(createMarkdownTokenizerStartCursor)
+        .map((start) => createMarkdownTokenizerStartCursor(start, source))
       this.options.extensions = { ...extensions, startBlock }
       try {
         return super.blockTokens(source, tokens, lastParagraphClipped)

@@ -1,7 +1,7 @@
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** One named input-evidence population; each answer is a plain record of the same kind. */
 export type JournalInputSingleRead =
@@ -11,6 +11,7 @@ export type JournalInputSingleRead =
   | { kind: 'sending-submissions' }
   | { kind: 'recoverable-submissions' }
   | { kind: 'pending-submissions' }
+  | { kind: 'waiting-person' }
   | { kind: 'accepted-submissions' }
   | { kind: 'capture-keys'; present: readonly string[] }
   | { kind: 'unsettled-submissions' }
@@ -67,7 +68,7 @@ export type JournalInputSingleReadResult =
   /** Infinity for an input this chat never recorded, as the ordinal index answers. */
   | { kind: 'input-ordinal'; ordinal: number }
   | { kind: 'input-count'; count: number }
-  | { kind: 'sent-after' | 'accepted-after' | 'signed-out-at'; answer: boolean }
+  | { kind: 'sent-after' | 'accepted-after' | 'signed-out-at' | 'waiting-person'; answer: boolean }
   | { kind: 'newest-turn'; turn: AgentJournalTurnLifecycle | null }
   | { kind: 'earlier-operations'; earliestSequence: number | null }
 

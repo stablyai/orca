@@ -1,6 +1,6 @@
 // What runs around a server pairing's removal: just before a person removes it, while it still holds
 // its credential, and after any path has removed it from the store.
-import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isKeptRuntimeHost } from './runtime-known-host-ids'
 
 type RemovalHook = (environmentId: string) => Promise<void> | void

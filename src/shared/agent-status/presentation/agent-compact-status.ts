@@ -1,3 +1,4 @@
+import { agentShownMessage } from './agent-shown-message'
 import type { AgentStatusEntry } from '../contracts/agent-status-types'
 import { agentStopDisplayStatus } from '../lifecycle/agent-stop-display-status'
 import {
@@ -8,7 +9,7 @@ import { agentNoUpdateLabel, type AgentRowState } from './agent-row-decay-state'
 import { formatAgentToolPreview } from './agent-row-tool-preview'
 import { agentVerdictStatusLine } from './agent-verdict-status-line'
 
-export type CompactAgentStatusEntry = Parameters<typeof agentVerdictStatusLine>[0] &
+type CompactAgentStatusEntry = Parameters<typeof agentVerdictStatusLine>[0] &
   Parameters<typeof formatAgentToolPreview>[0] &
   Pick<AgentStatusEntry, 'updatedAt'> &
   Partial<Pick<AgentStatusEntry, 'evidenceObservedAt' | 'mainAgent' | 'workingMode'>>
@@ -55,5 +56,5 @@ export function compactAgentStatusLine(args: {
   if (presentation.message) {
     return presentation.message
   }
-  return (args.lastAssistantMessage ?? entry.lastAssistantMessage?.trim()) || null
+  return (args.lastAssistantMessage ?? agentShownMessage(entry.lastAssistantMessage).trim()) || null
 }

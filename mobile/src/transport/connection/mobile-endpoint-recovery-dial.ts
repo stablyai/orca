@@ -10,7 +10,7 @@ import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-sup
 import type { MobileEndpointHysteresis } from './mobile-endpoint-hysteresis'
 import type { RelayLeaseRotationTimer } from '../relay/mobile-relay-lease-rotation-timer'
 import type { DirectReturnProbe } from '../relay/mobile-direct-return-probe'
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { RelayRecoveryLog } from '../../diagnostics/connection/mobile-relay-recovery-log'
 
@@ -62,7 +62,9 @@ export function createSupervisorSessionEstablisher(args: {
     onBookkeepingError: (error) =>
       args.logRelay('relay bookkeeping failed after migration', error.message.slice(0, 80)),
     onDialFailure: (error) => relayDiagnosticLog.logRelayDialFailure(args.logRelay, error),
-    subscribeAbort: args.subscribeAbort
+    subscribeAbort: args.subscribeAbort,
+    setTimer: args.dependencies.setTimer,
+    clearTimer: args.dependencies.clearTimer
   })
 }
 
@@ -93,7 +95,7 @@ export function createSupervisorCredentialRotator(args: {
   })
 }
 
-export type RelayRecoveryDialOutcome = {
+type RelayRecoveryDialOutcome = {
   clearPendingReplace: boolean
   setPendingReplace: boolean
   retryAfterOperation: boolean

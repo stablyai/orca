@@ -145,9 +145,9 @@ export abstract class SessionProcessInspection {
     this._lastActivityAt = Date.now()
   }
 
-  protected writeInput(data: string): void {
+  protected writeInput(data: string): void | false {
     this.noteInputWritten()
-    this.subprocess.write(data)
+    return this.subprocess.write(data)
   }
 
   /** Set by the shell-ready barrier: a held startup command counts as pending input. */

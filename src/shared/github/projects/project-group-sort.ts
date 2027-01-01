@@ -6,6 +6,7 @@ import type {
   GitHubProjectTable
 } from './project-types'
 
+import { compareDisplayName } from '../../worktree/display-name-order'
 import {
   projectContentField,
   projectContentFieldLabel,
@@ -88,6 +89,19 @@ function singleSelectOrder(
   return order.ids.get(value.optionId) ?? order.names.get(value.name)
 }
 
+// Issue-field values join the project option of the same name.
+function singleSelectGroupKey(
+  field: Extract<GitHubProjectField, { kind: 'single-select' }>,
+  order: FieldOrderIndex,
+  value: Extract<ProjectFieldValue, { kind: 'single-select' }>
+): string {
+  const options = field.options ?? []
+  if (!value.name || options.some(({ id }) => id === value.optionId)) {
+    return value.optionId
+  }
+  return options[order.names.get(value.name) ?? -1]?.id ?? `name:${value.name}`
+}
+
 // Preserve the mobile mirror's fallback for partial ordering metadata.
 function getFieldValueForGrouping(
   row: GitHubProjectRow,
@@ -129,7 +143,7 @@ function getFieldValueForGrouping(
   }
   if (field.kind === 'single-select' && value.kind === 'single-select') {
     return {
-      key: value.optionId,
+      key: singleSelectGroupKey(field, orderIndex, value),
       label: value.name,
       orderHint: singleSelectOrder(orderIndex, value) ?? UNKNOWN_INDEX_SENTINEL - 1,
       iteration: null
@@ -139,7 +153,7 @@ function getFieldValueForGrouping(
   return {
     key: `raw:${label}`,
     label,
-    // Why: number labels sort as text (10 before 2, -10 between -1 and -2).
+    // Why: text collation misorders negative and decimal number labels.
     orderHint: value.kind === 'number' ? value.number : UNKNOWN_INDEX_SENTINEL - 1,
     iteration: null
   }
@@ -205,6 +219,7 @@ export function groupRowsByField(
       bucket = { label, orderHint, iteration, rows: [] }
       buckets.set(key, bucket)
     }
+    bucket.orderHint = Math.min(bucket.orderHint, orderHint)
     bucket.rows.push(row)
   }
   const entries = Array.from(buckets.entries())
@@ -223,9 +238,9 @@ export function groupRowsByField(
       groupField.dataType === 'PARENT_ISSUE' ||
       groupField.dataType === 'SUB_ISSUES_PROGRESS'
     ) {
-      return a[1].orderHint - b[1].orderHint || a[1].label.localeCompare(b[1].label)
+      return a[1].orderHint - b[1].orderHint || compareDisplayName(a[1].label, b[1].label)
     }
-    return a[1].label.localeCompare(b[1].label)
+    return compareDisplayName(a[1].label, b[1].label)
   })
   return entries.map(([key, v]) => ({
     key,
@@ -235,6 +250,21 @@ export function groupRowsByField(
   }))
 }
 
+/** Orca's own Type column, which has no field on GitHub. */
+export const TYPE_FIELD_DATA_TYPE = '__TYPE__'
+
+// What the Type column shows for an item without an Issue Type.
+const ITEM_TYPE_NAMES: Record<GitHubProjectRow['itemType'], string> = {
+  ISSUE: 'Issue',
+  PULL_REQUEST: 'PR',
+  DRAFT_ISSUE: 'Draft',
+  REDACTED: 'Restricted'
+}
+
+function typeColumnName(row: GitHubProjectRow): string {
+  return row.content.issueType?.name ?? ITEM_TYPE_NAMES[row.itemType]
+}
+
 function compareSort(
   a: GitHubProjectRow,
   b: GitHubProjectRow,
@@ -242,6 +272,10 @@ function compareSort(
   orderIndex: FieldOrderIndex
 ): number {
   const field = sort.field
+  if (field.dataType === TYPE_FIELD_DATA_TYPE) {
+    const cmp = compareDisplayName(typeColumnName(a), typeColumnName(b))
+    return sort.direction === 'DESC' ? -cmp : cmp
+  }
   const aContent = projectContentField(a.content, field.dataType)
   if (aContent !== undefined) {
     const bContent = projectContentField(b.content, field.dataType)
@@ -253,7 +287,7 @@ function compareSort(
     const cmp =
       typeof aOrder === 'number' && typeof bOrder === 'number'
         ? aOrder - bOrder
-        : String(aOrder).localeCompare(String(bOrder))
+        : compareDisplayName(String(aOrder), String(bOrder))
     return sort.direction === 'DESC' ? -cmp : cmp
   }
   const aValue = a.fieldValuesByFieldId[field.id]
@@ -288,11 +322,11 @@ function compareSort(
   } else if (aValue.kind === 'date' && bValue.kind === 'date') {
     cmp = aValue.date.localeCompare(bValue.date)
   } else if (aValue.kind === 'text' && bValue.kind === 'text') {
-    cmp = aValue.text.localeCompare(bValue.text)
+    cmp = compareDisplayName(aValue.text, bValue.text)
   } else if (aValue.kind === 'users' && bValue.kind === 'users') {
-    cmp = (aValue.users[0]?.login ?? '').localeCompare(bValue.users[0]?.login ?? '')
+    cmp = compareDisplayName(aValue.users[0]?.login, bValue.users[0]?.login)
   } else if (aValue.kind === 'labels' && bValue.kind === 'labels') {
-    cmp = (aValue.labels[0]?.name ?? '').localeCompare(bValue.labels[0]?.name ?? '')
+    cmp = compareDisplayName(aValue.labels[0]?.name, bValue.labels[0]?.name)
   } else {
     // Ignore unknown sort kinds and continue tie-breaks, ending at row.position.
     return 0

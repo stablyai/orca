@@ -1,5 +1,5 @@
 import { ptyWorkspaceOf } from '../../terminal/records/pty-audience'
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 
@@ -11,7 +11,7 @@ type RuntimeClientEventBusDeps = {
 /** Which workspaces' terminal events a listener hears: the host's (the owner's window, sidebar,
  *  notifications and devices; the default), every workspace's, or those a predicate names. A
  *  teammate's own terminal's events name their own workspace (`person:`). */
-export type ClientEventTabLists = 'host' | 'every' | ((list: string) => boolean)
+type ClientEventTabLists = 'host' | 'every' | ((list: string) => boolean)
 
 export class RuntimeClientEventBus {
   private readonly listeners = new Set<(event: RuntimeClientEvent) => void>()
@@ -122,7 +122,9 @@ function terminalEventWorkspace(event: RuntimeClientEvent): string | null | unde
   if (event.type === 'terminalSideEffects') {
     return event.batch.worktreeId ?? ptyWorkspaceOf(event.batch.ptyId)
   }
-  return event.type === 'worktreeTerminalSleepState' || event.type === 'terminalAgentAttention'
+  return event.type === 'worktreeTerminalSleepState' ||
+    event.type === 'terminalAgentAttention' ||
+    event.type === 'agentHeldForUnsentText'
     ? event.worktreeId
     : undefined
 }

@@ -1,7 +1,7 @@
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import { answerAgentCliAutoUpdateCard } from '../../agent-cli-update/agent-cli-consent'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { AGENT_CLI_AUTO_UPDATE_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { AGENT_CLI_AUTO_UPDATE_IPC_CHANNELS } from '#shared/backend/backend-local-tools-ipc-channels'
 import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
@@ -12,13 +12,13 @@ import {
   AGENT_CLI_AUTO_UPDATE_FIRST_DAY_MS,
   nextAgentCliAutoUpdateDefault,
   pendingAgentCliAutoUpdateDefault
-} from '../../../shared/updater/agent-cli-update-mode'
+} from '#shared/updater/agent-cli-update-mode'
 
 type DefaultStore = Pick<Store, 'getSettings' | 'updateSettings'> &
   StorePartsPick<{ preferences: 'getOnboarding' }>
 
 /** Turns auto-update on by default when it is due, holding one timer only during a first day. */
-export function followAgentCliAutoUpdateDefault(store: DefaultStore, installedVersion: string) {
+function followAgentCliAutoUpdateDefault(store: DefaultStore, installedVersion: string) {
   let timer: NodeJS.Timeout | undefined
   let stopResume: (() => void) | undefined
   const dispose = () => {

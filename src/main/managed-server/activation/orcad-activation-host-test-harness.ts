@@ -40,6 +40,7 @@ export class FakeOrcadHost {
   /** Process age the host reports; null when it cannot tell. */
   processAge: number | null = null
   runtimeFallback: string | null = null
+  failedStarts: string | null = null
   data = 'profiles-v1'
   readonly snapshots = new Map<string, string>()
   readonly commands: string[] = []
@@ -120,6 +121,8 @@ export class FakeOrcadHost {
         this.record = contents
       } else if (path.endsWith('orcad-runtime-fallback.json')) {
         this.runtimeFallback = contents
+      } else if (path.endsWith('orcad-failed-starts.json')) {
+        this.failedStarts = contents
       }
     })
   }
@@ -188,8 +191,14 @@ export class FakeOrcadHost {
         ? this.journal
         : command.includes('orcad-runtime-fallback.json')
           ? this.runtimeFallback
-          : this.record
+          : command.includes('orcad-failed-starts.json')
+            ? this.failedStarts
+            : this.record
       return value === null ? '__ORCAD_RECORD_ABSENT__\n' : `__ORCAD_RECORD_PRESENT__\n${value}`
+    }
+    if (command.startsWith('rm -f') && command.includes('orcad-failed-starts.json')) {
+      this.failedStarts = null
+      return ''
     }
     if (command.includes('echo LOCKED || echo OPEN')) {
       return this.fence ? 'LOCKED' : 'OPEN'
