@@ -59,21 +59,43 @@ function fileNameFromTarget(target: string): string {
   return (slash !== -1 ? normalized.slice(slash + 1) : normalized) || normalized
 }
 
-function isPathLikeLabel(label: string, target: string): boolean {
+function shortenedPathLabel(label: string, target: string): string | undefined {
   const trimmed = trimOuterBackticks(label.trim()).trim()
-  if (!trimmed) {
-    return true
-  }
-  if (FILE_SCHEME_RE.test(trimmed)) {
-    return true
+  if (!trimmed || FILE_SCHEME_RE.test(trimmed)) {
+    return fileNameFromTarget(target)
   }
   const normalizedLabel = canonicalizeWindowsDrive(normalizePath(trimmed))
+  if (!normalizedLabel.includes('/')) {
+    return undefined
+  }
   const normalizedTarget = canonicalizeWindowsDrive(normalizePath(target))
-  return (
-    normalizedLabel.includes('/') &&
-    (normalizedLabel === normalizedTarget ||
-      normalizedLabel === parseFileLinkLocation(normalizedTarget)?.pathText)
-  )
+  if (normalizedLabel === normalizedTarget) {
+    return fileNameFromTarget(target)
+  }
+  const destination = parseFileLinkLocation(normalizedTarget)
+  if (normalizedLabel === destination?.pathText) {
+    return fileNameFromTarget(target)
+  }
+  if (!destination || !/^(?:[a-z]:)?\//.test(normalizedLabel)) {
+    return undefined
+  }
+  const source = parseFileLinkLocation(normalizedLabel)
+  if (source?.pathText !== destination.pathText) {
+    return undefined
+  }
+  // Keep the label's location for a fragment or a plain path. Only supplement a
+  // line-only destination when the label supplies a column on that same line.
+  if (normalizedTarget === destination.pathText) {
+    return fileNameFromTarget(trimmed)
+  }
+  if (
+    source.column !== null &&
+    source.line === destination.line &&
+    /^:\d+$/.test(normalizedTarget.slice(destination.pathText.length))
+  ) {
+    return `${fileNameFromTarget(target)}:${source.column}`
+  }
+  return fileNameFromTarget(target)
 }
 
 /** Bare Markdown destinations break on whitespace or unbalanced parens; keep `<...>` when needed. */
@@ -119,7 +141,7 @@ function unwrapOutsideFences(segment: string): string {
           return isImage ? stash(restore(raw)) : raw
         }
         const restoredLabel = restore(label)
-        return isPathLikeLabel(restoredLabel, url) ? fileNameFromTarget(url) : label
+        return shortenedPathLabel(restoredLabel, url) ?? label
       },
       { includeImages: true, allowEmptyLabel: true, allowSpacedFileDestinations: true }
     )
