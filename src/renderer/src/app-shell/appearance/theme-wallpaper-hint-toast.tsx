@@ -27,9 +27,12 @@ function ThemeWallpaperHintCard({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const currentOpacity = useAppStore((s) => s.settings?.terminalBackgroundOpacity ?? 1)
   const [preview, setPreview] = useState<{ previous: number | undefined } | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  // Why: the opacity control stays editable while the toast is open; Undo must not clobber a newer value.
+  const previewOwnsOpacity = preview !== null && currentOpacity === WALLPAPER_PREVIEW_OPACITY
   const title = preview
     ? t('components.themeWallpaperHint.shownTitle', 'Wallpaper shown')
     : blockers.opacity && blockers.effects
@@ -87,6 +90,10 @@ function ThemeWallpaperHintCard({
     if (busy) {
       return
     }
+    if (!previewOwnsOpacity) {
+      onClose()
+      return
+    }
     const previous = preview?.previous
     setBusy(true)
     setFailed(false)
@@ -101,7 +108,7 @@ function ThemeWallpaperHintCard({
   const openAppearanceSettings = (): void => {
     const store = useAppStore.getState()
     store.openSettingsPage()
-    store.openSettingsTarget({ pane: 'terminal', repoId: null })
+    store.openSettingsTarget({ pane: 'appearance', repoId: null })
     onClose()
   }
 
@@ -130,7 +137,13 @@ function ThemeWallpaperHintCard({
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {preview ? (
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={undo}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy || !previewOwnsOpacity}
+            onClick={undo}
+          >
             {t('components.themeWallpaperHint.undo', 'Undo')}
           </Button>
         ) : blockers.opacity && !blockers.effects ? (
