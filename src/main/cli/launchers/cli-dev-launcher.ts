@@ -125,15 +125,31 @@ ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$CLI" "$@"
 
 // cmd.exe decodes UTF-8 batch files in the active OEM code page and requires CRLF after chcp 65001.
 const NON_ASCII_PATTERN = /[\u0080-\uffff]/
-const WINDOWS_UTF8_ENTER_LINES = [
-  `if not defined ORCA_RESTORE_CODE_PAGE for /f "tokens=2 delims=:." %%c in ('chcp 2^>nul') do set /a ORCA_RESTORE_CODE_PAGE=%%c`,
-  'if defined ORCA_RESTORE_CODE_PAGE if not "%ORCA_RESTORE_CODE_PAGE%"=="65001" chcp 65001 >nul 2>nul'
-] as const
+const WINDOWS_BATCH_TARGET_PATTERN = /\.(?:cmd|bat)$/i
+// Qualify chcp.com to avoid CWD/PATH hijacking (cmd.exe searches CWD before PATH for bare commands).
+const WINDOWS_CHCP_EXE = '"%SystemRoot%\\System32\\chcp.com"'
 
-function windowsUtf8ExitLines(codePageVar: 'ORCA_CODE_PAGE' | 'ORCA_RESTORE_CODE_PAGE'): string[] {
+function windowsSanitizeInheritedCodePageLines(): string[] {
+  return [
+    'set "ORCA_CODE_PAGE=0"',
+    'if defined ORCA_RESTORE_CODE_PAGE set /a "ORCA_CODE_PAGE=ORCA_RESTORE_CODE_PAGE" >nul 2>nul',
+    'if %ORCA_CODE_PAGE% leq 0 set "ORCA_CODE_PAGE="'
+  ]
+}
+
+function windowsSwitchToUtf8Lines(preserveInherited: boolean): string[] {
+  const readPrefix = preserveInherited ? 'if not defined ORCA_CODE_PAGE ' : ''
+  return [
+    ...(preserveInherited ? windowsSanitizeInheritedCodePageLines() : ['set "ORCA_CODE_PAGE="']),
+    `${readPrefix}for /f "tokens=2 delims=:." %%c in ('${WINDOWS_CHCP_EXE} 2^>nul') do set /a ORCA_CODE_PAGE=%%c 2>nul`,
+    `if defined ORCA_CODE_PAGE if not "%ORCA_CODE_PAGE%"=="65001" ${WINDOWS_CHCP_EXE} 65001 >nul 2>nul`
+  ]
+}
+
+function windowsRestoreCodePageExitLines(): string[] {
   return [
     'set "ORCA_EXIT=%errorlevel%"',
-    `if defined ${codePageVar} if not "%${codePageVar}%"=="65001" chcp %${codePageVar}% >nul 2>nul`,
+    `if defined ORCA_CODE_PAGE if not "%ORCA_CODE_PAGE%"=="65001" ${WINDOWS_CHCP_EXE} %ORCA_CODE_PAGE% >nul 2>nul`,
     'exit /b %ORCA_EXIT%'
   ]
 }
@@ -146,31 +162,11 @@ export function buildWindowsDevLauncher(
   const escapedElectron = escapeWindowsBatchValue(execPathValue)
   const escapedCli = escapeWindowsBatchValue(cliEntryPath)
   const escapedUserData = escapeWindowsBatchValue(userDataPath)
-  if (!NON_ASCII_PATTERN.test(`${execPathValue}\0${cliEntryPath}\0${userDataPath}`)) {
-    return `@echo off
-setlocal DisableDelayedExpansion
-set "ELECTRON=${escapedElectron}"
-set "CLI=${escapedCli}"
-set "ORCA_USER_DATA_PATH=${escapedUserData}"
-setlocal EnableDelayedExpansion
-if not defined ORCA_APP_EXECUTABLE (
-  set "ORCA_APP_EXECUTABLE=!ELECTRON!"
-  set "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"
-)
-set "ORCA_NODE_OPTIONS=!NODE_OPTIONS!"
-set "ORCA_NODE_REPL_EXTERNAL_MODULE=!NODE_REPL_EXTERNAL_MODULE!"
-setlocal DisableDelayedExpansion
-set NODE_OPTIONS=
-set NODE_REPL_EXTERNAL_MODULE=
-set ELECTRON_RUN_AS_NODE=1
-"%ELECTRON%" "%CLI%" %*
-`
-  }
+  const nonAscii = NON_ASCII_PATTERN.test(`${execPathValue}\0${cliEntryPath}\0${userDataPath}`)
   return [
     '@echo off',
     'setlocal DisableDelayedExpansion',
-    ...WINDOWS_UTF8_ENTER_LINES,
-    'set "ORCA_CODE_PAGE=%ORCA_RESTORE_CODE_PAGE%"',
+    ...(nonAscii ? windowsSwitchToUtf8Lines(true) : windowsSanitizeInheritedCodePageLines()),
     'set "ORCA_RESTORE_CODE_PAGE="',
     `set "ELECTRON=${escapedElectron}"`,
     `set "CLI=${escapedCli}"`,
@@ -187,7 +183,7 @@ set ELECTRON_RUN_AS_NODE=1
     'set NODE_REPL_EXTERNAL_MODULE=',
     'set ELECTRON_RUN_AS_NODE=1',
     '"%ELECTRON%" "%CLI%" %*',
-    ...windowsUtf8ExitLines('ORCA_CODE_PAGE'),
+    ...windowsRestoreCodePageExitLines(),
     ''
   ].join('\r\n')
 }
@@ -201,13 +197,17 @@ set "ORCA_LAUNCHER=${escapedLauncher}"
 "%ORCA_LAUNCHER%" %*
 `
   }
+  const forwardsToBatch = WINDOWS_BATCH_TARGET_PATTERN.test(launcherPath)
   return [
     '@echo off',
     'setlocal DisableDelayedExpansion',
-    ...WINDOWS_UTF8_ENTER_LINES,
+    ...windowsSwitchToUtf8Lines(forwardsToBatch),
+    ...(forwardsToBatch
+      ? ['set "ORCA_RESTORE_CODE_PAGE=%ORCA_CODE_PAGE%"', 'set "ORCA_CODE_PAGE="']
+      : []),
     `set "ORCA_LAUNCHER=${escapedLauncher}"`,
     '"%ORCA_LAUNCHER%" %*',
-    ...windowsUtf8ExitLines('ORCA_RESTORE_CODE_PAGE'),
+    ...(forwardsToBatch ? [] : windowsRestoreCodePageExitLines()),
     ''
   ].join('\r\n')
 }

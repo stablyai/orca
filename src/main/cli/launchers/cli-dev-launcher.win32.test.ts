@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -115,6 +115,8 @@ process.exit(42)
       )
       const forwarder = join(root, 'orca.cmd')
       await writeFile(forwarder, buildWindowsForwarder(devLauncher), 'utf8')
+      // Decoy in cwd verifies the launcher invokes System32 chcp.com instead of bare chcp (CWE-426).
+      await writeFile(join(root, 'chcp.cmd'), '@echo CWD_CHCP_HIJACKED\r\n@exit /b 99\r\n', 'utf8')
 
       const result = spawnSync(
         'cmd.exe',
@@ -122,16 +124,23 @@ process.exit(42)
           '/d',
           '/v:on',
           '/c',
-          `chcp 437 >nul & call "${forwarder}" "arg!USER!" "100%" & set "E=!errorlevel!" & echo. & echo AFTER_EXIT=!E! & chcp`
+          `""%SystemRoot%\\System32\\chcp.com" 437 >nul & call "${forwarder}" "arg!USER!" "100%" & set "E=!errorlevel!" & echo. & echo AFTER_EXIT=!E! & "%SystemRoot%\\System32\\chcp.com""`
         ],
         {
+          cwd: root,
           encoding: 'utf8',
-          env: { ...process.env, USER: 'EXPANDED' },
+          env: {
+            ...process.env,
+            USER: 'EXPANDED',
+            ORCA_RESTORE_CODE_PAGE: '" & echo CMD_INJECTED_MARKER & "'
+          },
           windowsHide: true,
           windowsVerbatimArguments: true
         }
       )
       expect(result.stderr).toBe('')
+      expect(result.stdout).not.toContain('CMD_INJECTED_MARKER')
+      expect(result.stdout).not.toContain('CWD_CHCP_HIJACKED')
       const [payloadLine, ...rest] = result.stdout.split(/\r?\n/)
       expect(JSON.parse(payloadLine!)).toEqual({
         userData: targetDir,
@@ -141,6 +150,37 @@ process.exit(42)
       const trailer = rest.join('\n')
       expect(trailer).toMatch(/AFTER_EXIT=42\b/)
       expect(trailer).toMatch(/:\s*437\b/)
+
+      // Forwarding to a native .exe at a non-ASCII path must also switch to UTF-8 and restore the caller code page.
+      const nativeTarget = join(targetDir, 'orca-native.exe')
+      await copyFile(process.env.COMSPEC ?? 'C:\\Windows\\System32\\cmd.exe', nativeTarget)
+      const nativeForwarder = join(root, 'orca-native.cmd')
+      await writeFile(nativeForwarder, buildWindowsForwarder(nativeTarget), 'utf8')
+      const nativeResult = spawnSync(
+        'cmd.exe',
+        [
+          '/d',
+          '/v:on',
+          '/c',
+          `""%SystemRoot%\\System32\\chcp.com" 437 >nul & call "${nativeForwarder}" /d /c "echo NATIVE_OK & exit /b 7" & set "E=!errorlevel!" & echo AFTER_EXIT=!E! & "%SystemRoot%\\System32\\chcp.com""`
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            ORCA_CODE_PAGE: '" & echo CMD_INJECTED_MARKER & "'
+          },
+          windowsHide: true,
+          windowsVerbatimArguments: true
+        }
+      )
+      expect(nativeResult.stderr).toBe('')
+      expect(nativeResult.stdout).not.toContain('CMD_INJECTED_MARKER')
+      expect(nativeResult.stdout).not.toContain('CWD_CHCP_HIJACKED')
+      expect(nativeResult.stdout).toContain('NATIVE_OK')
+      expect(nativeResult.stdout).toMatch(/AFTER_EXIT=7\b/)
+      expect(nativeResult.stdout).toMatch(/:\s*437\b/)
     } finally {
       await rm(root, { recursive: true, force: true })
     }

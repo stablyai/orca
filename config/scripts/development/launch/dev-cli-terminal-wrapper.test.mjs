@@ -158,6 +158,11 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
         electronExecutable: nodeExecutable
       })
       const wrapper = path.join(userDataBinDir, 'orca.cmd')
+      writeFileSync(
+        path.join(unicodeCheckout, 'chcp.cmd'),
+        '@echo CWD_CHCP_HIJACKED\r\n@exit /b 99\r\n',
+        'utf8'
+      )
       const runWithCp437 = () =>
         spawnSync(
           'cmd.exe',
@@ -165,13 +170,15 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
             '/d',
             '/v:on',
             '/c',
-            `chcp 437 >nul & call "${wrapper}" status --json & set "E=!errorlevel!" & echo. & echo AFTER_EXIT=!E! & chcp`
+            `""%SystemRoot%\\System32\\chcp.com" 437 >nul & call "${wrapper}" status --json & set "E=!errorlevel!" & echo. & echo AFTER_EXIT=!E! & "%SystemRoot%\\System32\\chcp.com""`
           ],
           {
+            cwd: unicodeCheckout,
             encoding: 'utf8',
             env: {
               ...homeEnv,
-              PATH: `${path.dirname(nodeExecutable)}${path.delimiter}${process.env.PATH ?? ''}`
+              PATH: `${path.dirname(nodeExecutable)}${path.delimiter}${process.env.PATH ?? ''}`,
+              ORCA_RESTORE_CODE_PAGE: '" & echo CMD_INJECTED_MARKER & "'
             },
             windowsHide: true,
             windowsVerbatimArguments: true
@@ -180,6 +187,8 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
 
       const ok = runWithCp437()
       expect(ok.stderr).toBe('')
+      expect(ok.stdout).not.toContain('CMD_INJECTED_MARKER')
+      expect(ok.stdout).not.toContain('CWD_CHCP_HIJACKED')
       const [payloadLine, ...okRest] = ok.stdout.split(/\r?\n/)
       expect(JSON.parse(payloadLine)).toEqual({
         argv: ['status', '--json'],
