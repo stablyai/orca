@@ -62,7 +62,8 @@ it('adds no row for a worker whose record is gone, and keeps the events around i
 it('counts time only for a worker known to be working', () => {
   const running = worker('w', { state: 'working', settledAt: null })
   expect([botItemWorkerMs(running, 1_100), botItemWorkerMs(running, 2_100)]).toEqual([1_000, 2_000])
-  const unreadable = { ...running, state: 'unknown' as const }
+  // A recorded end must not stand in for one that can't be confirmed.
+  const unreadable = worker('w', { state: 'unknown', settledAt: 400 })
   expect(botItemWorkerStatus(unreadable)).toBe('unknown')
   expect([botItemWorkerMs(unreadable, 1_100), botItemWorkerMs(unreadable, 2_100)]).toEqual([
     null,
