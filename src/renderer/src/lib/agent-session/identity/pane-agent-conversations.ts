@@ -36,153 +36,119 @@ function sharedSources(state: AppState): TabConversationRecordSources {
   }
 }
 
+type ConversationScope = {
+  /** Skip sleeping records: those remember a conversation after its agent exited. */
+  runningAgentsOnly?: boolean
+  includeLastReported?: boolean
+  pane?: { worktreeId: string; paneKey: string }
+  tab?: { worktreeId: string; tabId: string }
+  worktreeId?: string
+}
+
+function findPaneTab(
+  state: AppState,
+  { worktreeId, paneKey }: { worktreeId: string; paneKey: string }
+): TerminalTab | undefined {
+  const tabId = tabIdFromPaneKey(
+    paneKey,
+    state.agentStatusByPaneKey.get(paneKey)?.tabId ??
+      state.sleepingAgentSessionsByPaneKey[paneKey]?.tabId
+  )
+  return tabId ? findLastTabWithId(state.tabsByWorktree, worktreeId, tabId) : undefined
+}
+
+/** The worktree's tabs; of tabs that share an id, the last one. */
+function tabsOfWorktree(state: AppState, worktreeId: string): Iterable<TerminalTab> {
+  const tabs = Object.hasOwn(state.tabsByWorktree, worktreeId)
+    ? state.tabsByWorktree[worktreeId]
+    : undefined
+  if (!tabs || tabs.length === 0) {
+    return []
+  }
+  const lastTabById = new Map<string, TerminalTab>()
+  for (const tab of tabs) {
+    lastTabById.set(tab.id, tab)
+  }
+  return lastTabById.values()
+}
+
+/** Ids of all tabs that a last-reported, sleeping or live record names, in that order. */
+function tabIdsWithRecords(state: AppState, scope: ConversationScope): Set<string> {
+  const tabIds = new Set<string>()
+  if (!scope.runningAgentsOnly || scope.includeLastReported) {
+    for (const tabId of sharedConversationIndex.tabIds(state.agentConversationsByPaneKey)) {
+      tabIds.add(tabId)
+    }
+  }
+  if (!scope.runningAgentsOnly) {
+    for (const tabId of sharedSleepingIndex.tabIds(state.sleepingAgentSessionsByPaneKey)) {
+      tabIds.add(tabId)
+    }
+  }
+  for (const tabId of state.agentStatusByPaneKey.sessionTabIds()) {
+    tabIds.add(tabId)
+  }
+  return tabIds
+}
+
 /** Each tab's conversation: live, sleeping, then its last reported identity. */
 export function collectAgentPaneConversations<Agent extends AgentType>(
   state: AppState,
   isAgent: (agent: AgentType | null | undefined) => agent is Agent,
-  options: {
-    /** Skip sleeping records: those remember a conversation after its agent exited. */
-    runningAgentsOnly?: boolean
-    includeLastReported?: boolean
-    pane?: { worktreeId: string; paneKey: string }
-    tab?: { worktreeId: string; tabId: string }
-    worktreeId?: string
+  options: ConversationScope & {
     /** A paired host that publishes a tab's session name is its only writer; an in-flight result rechecks this. */
     skipHostNamedTabs?: boolean
   } = {}
 ): AgentPaneConversation<Agent>[] {
+  const { pane, tab, worktreeId } = options
   // A viewed teammate's panes are theirs: this window names and titles none of them.
-  const addressedWorkspace =
-    options.pane?.worktreeId ?? options.tab?.worktreeId ?? options.worktreeId
+  const addressedWorkspace = pane?.worktreeId ?? tab?.worktreeId ?? worktreeId
   if (addressedWorkspace !== undefined && isPersonWorkspaceKey(addressedWorkspace)) {
     return []
   }
   const sources = sharedSources(state)
-
-  if (options.pane) {
-    const tabId = tabIdFromPaneKey(
-      options.pane.paneKey,
-      state.agentStatusByPaneKey.get(options.pane.paneKey)?.tabId ??
-        state.sleepingAgentSessionsByPaneKey[options.pane.paneKey]?.tabId
-    )
-    if (!tabId) {
-      return []
-    }
-    const tab = findLastTabWithId(state.tabsByWorktree, options.pane.worktreeId, tabId)
-    if (!tab) {
-      return []
-    }
-    const resolved = resolveTabAgentPaneConversation(
-      state,
-      tab,
-      options.pane.worktreeId,
-      isAgent,
-      {
-        runningAgentsOnly: options.runningAgentsOnly,
-        includeLastReported: options.includeLastReported,
-        skipHostNamedTabs: options.skipHostNamedTabs,
-        paneKey: options.pane.paneKey
-      },
-      sources
-    )
-    return resolved ? [resolved] : []
-  }
-
-  if (options.tab) {
-    const tab = findLastTabWithId(state.tabsByWorktree, options.tab.worktreeId, options.tab.tabId)
-    if (!tab) {
-      return []
-    }
-    const resolved = resolveTabAgentPaneConversation(
-      state,
-      tab,
-      options.tab.worktreeId,
-      isAgent,
-      {
-        runningAgentsOnly: options.runningAgentsOnly,
-        includeLastReported: options.includeLastReported,
-        skipHostNamedTabs: options.skipHostNamedTabs
-      },
-      sources
-    )
-    return resolved ? [resolved] : []
-  }
-
-  if (options.worktreeId !== undefined) {
-    const tabs = Object.hasOwn(state.tabsByWorktree, options.worktreeId)
-      ? state.tabsByWorktree[options.worktreeId]
-      : undefined
-    if (!tabs || tabs.length === 0) {
-      return []
-    }
-    const lastTabById = new Map<string, TerminalTab>()
-    for (const tab of tabs) {
-      lastTabById.set(tab.id, tab)
-    }
-    const results: AgentPaneConversation<Agent>[] = []
-    for (const tab of lastTabById.values()) {
-      const resolved = resolveTabAgentPaneConversation(
+  const conversations: AgentPaneConversation<Agent>[] = []
+  const addConversation = (found: TerminalTab | undefined, ownerWorktreeId: string): void => {
+    const conversation =
+      found &&
+      resolveTabAgentPaneConversation(
         state,
-        tab,
-        options.worktreeId,
+        found,
+        ownerWorktreeId,
         isAgent,
         {
           runningAgentsOnly: options.runningAgentsOnly,
           includeLastReported: options.includeLastReported,
-          skipHostNamedTabs: options.skipHostNamedTabs
+          skipHostNamedTabs: options.skipHostNamedTabs,
+          paneKey: pane?.paneKey
         },
         sources
       )
-      if (resolved) {
-        results.push(resolved)
+    if (conversation) {
+      conversations.push(conversation)
+    }
+  }
+
+  if (pane) {
+    addConversation(findPaneTab(state, pane), pane.worktreeId)
+  } else if (tab) {
+    addConversation(
+      findLastTabWithId(state.tabsByWorktree, tab.worktreeId, tab.tabId),
+      tab.worktreeId
+    )
+  } else if (worktreeId !== undefined) {
+    for (const worktreeTab of tabsOfWorktree(state, worktreeId)) {
+      addConversation(worktreeTab, worktreeId)
+    }
+  } else {
+    for (const tabId of tabIdsWithRecords(state, options)) {
+      const ownerId = getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId)
+      if (ownerId && !isPersonWorkspaceKey(ownerId)) {
+        addConversation(findLastTabWithId(state.tabsByWorktree, ownerId, tabId), ownerId)
       }
     }
-    return results
   }
-
-  // Preserve base candidate order: last-reported, then sleeping, then live.
-  const candidateTabIds = new Set<string>()
-  if (!options.runningAgentsOnly || options.includeLastReported) {
-    for (const tabId of sharedConversationIndex.tabIds(state.agentConversationsByPaneKey)) {
-      candidateTabIds.add(tabId)
-    }
-  }
-  if (!options.runningAgentsOnly) {
-    for (const tabId of sharedSleepingIndex.tabIds(state.sleepingAgentSessionsByPaneKey)) {
-      candidateTabIds.add(tabId)
-    }
-  }
-  for (const tabId of state.agentStatusByPaneKey.sessionTabIds()) {
-    candidateTabIds.add(tabId)
-  }
-
-  const results: AgentPaneConversation<Agent>[] = []
-  for (const tabId of candidateTabIds) {
-    const worktreeId = getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId)
-    if (!worktreeId || isPersonWorkspaceKey(worktreeId)) {
-      continue
-    }
-    const tab = findLastTabWithId(state.tabsByWorktree, worktreeId, tabId)
-    if (!tab) {
-      continue
-    }
-    const resolved = resolveTabAgentPaneConversation(
-      state,
-      tab,
-      worktreeId,
-      isAgent,
-      {
-        runningAgentsOnly: options.runningAgentsOnly,
-        includeLastReported: options.includeLastReported,
-        skipHostNamedTabs: options.skipHostNamedTabs
-      },
-      sources
-    )
-    if (resolved) {
-      results.push(resolved)
-    }
-  }
-  return results
+  return conversations
 }
 
 export function resolvePaneAgentConversation<Agent extends AgentType>(

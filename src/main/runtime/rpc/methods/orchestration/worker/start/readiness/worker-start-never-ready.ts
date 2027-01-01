@@ -54,12 +54,19 @@ export function isAgentExitedBeforeReady(error: unknown): boolean {
 export async function failNeverReady(
   start: AwaitingWorkerStart,
   unresponsive: boolean,
-  why: string
+  why: string,
+  exited = false
 ): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
   const screen = await readWorkerStartScreen(runtime.parts.queries, terminalHandle)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker?.state !== 'starting' || worker.stage !== WORKER_AWAITING_AGENT_STAGE) {
+    return
+  }
+  const carried = start.readiness.carriedPrompt
+  // The worker may have taken the brief while its final screen was being read.
+  if (!exited && carried?.hasFetchedBrief()) {
+    await start.handOver()
     return
   }
   // The terminal stays open, so worker-release must find it as this worker's to close it.
@@ -71,7 +78,7 @@ export async function failNeverReady(
   const failed = db.workerDispatches.failWorkerStart(
     dispatchId,
     'agent_readiness',
-    `${why}, so Orca never typed its brief.`
+    carried ? `${why}.` : `${why}, so Orca never typed its brief.`
   )
   reportNeverReadyWorkerStart(
     db,

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { syncCustomAcpAgents } from '../../../../../../acp/launch/custom-acp-launch-registry'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import {
   presenceReportId,
@@ -36,6 +37,7 @@ describe('worker fallback agents', () => {
   afterEach(() => {
     db?.close()
     db = null
+    syncCustomAcpAgents([])
     vi.restoreAllMocks()
   })
 
@@ -275,17 +277,18 @@ describe('worker fallback agents', () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
     workerHandles(fixture)
-    const task = fixture.db.tasks.createTask({ spec: 'fallback task', runId: fixture.activeRunId })
-    await expect(
-      fixture.call('orchestration.workerStart', {
-        task: task.id,
-        from: 'term_coord',
-        agent: 'codex',
-        fallbackAgents: ['gemini', 'claude'],
-        fallbackEntries: [{ agent: 'gemini', model: 'gemini-2.5-pro' }, { agent: 'claude' }]
-      })
-    ).rejects.toThrow('Fallback agent "gemini:gemini-2.5-pro" cannot start')
-    expect(fixture.db.dispatches.getDispatchContext(task.id)).toBeUndefined()
+    syncCustomAcpAgents([{ id: 'my-acp', name: 'My ACP', command: 'my-acp', args: [] }])
+    for (const entry of [
+      { agent: 'gemini', model: 'gemini-2.5-pro' },
+      { agent: 'my-acp', model: 'opus' }
+    ]) {
+      const fallbackEntries = [entry, { agent: 'claude' }]
+      const fallbackAgents = [entry.agent, 'claude']
+      const start = startWithFallback(fixture, { fallbackAgents, fallbackEntries })
+      await expect(start).rejects.toThrow(`"${entry.agent}:${entry.model}" cannot start`)
+    }
+    const tasks = fixture.db.tasks.listTasks({ runId: fixture.activeRunId })
+    expect(tasks.filter(({ id }) => fixture.db.dispatches.getDispatchContext(id))).toEqual([])
   })
 
   it('leaves a worker someone else stopped before the move began where it is', async () => {

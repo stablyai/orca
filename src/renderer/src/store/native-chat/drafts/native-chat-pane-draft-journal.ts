@@ -123,6 +123,16 @@ export function expiredPaneDraftReceipts(
 
 type TransferEntry = { scopeKey: string; at: number; draft: Draft | null }
 
+type Replay = {
+  transfer: PaneTransfer
+  destination: string
+  at: number
+  drafts: ReadonlyMap<string, Draft | null>
+  receipts: ReadonlyMap<string, number>
+  applied: (scope: string) => boolean
+  write: (scope: string, next: Draft | null) => void
+}
+
 /** A live move commits all addresses at once. Recovery can commit each address separately. */
 export function replayPaneTransfer(
   entry: TransferEntry,
@@ -158,18 +168,9 @@ export function replayPaneTransfer(
     changed.add(scope)
     pending = true
   }
+  const replay: Replay = { transfer, destination, at, drafts, receipts, applied, write }
   if (!entry.draft) {
-    for (const scope of [...transfer.from, destination]) {
-      if (!applied(scope)) {
-        const before = drafts.get(scope)
-        write(
-          scope,
-          before && !transfer.inputs?.[scope]?.includes(before.savedAt)
-            ? rebasePaneDraft(transfer.shown, null, before)
-            : null
-        )
-      }
-    }
+    clearTransferredDrafts(replay)
     return pending
   }
   const previous = Object.entries(transfer.previous ?? {}).find(
@@ -177,63 +178,119 @@ export function replayPaneTransfer(
   )
   const moved = target && !transfer.from.some((scope) => drafts.get(scope))
   if (!previous) {
-    if (
-      transfer.compact &&
-      !target &&
-      !transfer.from.some((key) => drafts.get(key)) &&
-      !transfer.compact.some((id) => !receipts.has(id))
-    ) {
+    if (compactedDraftIsGone(replay, target)) {
       return false
     }
-    // A replacement can span both halves of the combined input.
     const inputs = Object.entries(transfer.inputs ?? {})
-    if (
-      (inputs.length > 1 || transfer.compact) &&
-      transfer.from[0] &&
-      transfer.inputs?.[transfer.from[0]] &&
-      inputs.every(
-        ([scope, versions]) =>
-          applied(scope) || versions.includes(drafts.get(scope)?.savedAt ?? -Infinity)
-      )
-    ) {
-      for (const [scope] of inputs) {
-        if (!applied(scope)) {
-          write(scope, scope === transfer.from[0] ? entry.draft : null)
-        }
-      }
+    if (combinedInputIsUnchanged(replay, inputs)) {
+      replaceCombinedInput(replay, inputs, entry.draft)
       return pending
     }
-    for (const edit of transfer.edits ?? []) {
-      const scope = moved && !transfer.hadDestination ? destination : edit.scope
-      if (applied(scope)) {
-        continue
-      }
-      const original = drafts.get(scope) ?? null
-      if (edit.submitted) {
-        // The save either committed first or gave way to a later write or clear.
-        if (
-          edit.submitted.includes(original?.savedAt ?? null) &&
-          (original || !edit.creation || !receipts.has(edit.creation))
-        ) {
-          write(scope, edit.draft)
-        }
-        continue
-      }
-      const { before, fallback } = edit
-      const base =
-        fallback !== undefined && original?.savedAt !== before?.savedAt ? fallback : before
-      write(scope, rebasePaneDraft(base, edit.draft, original))
+    replayEdits(replay, Boolean(moved))
+  }
+  replayShownDraft(replay, previous, entry.draft)
+  return pending
+}
+
+/** Clears every address, but keeps what was typed after the transfer read it. */
+function clearTransferredDrafts({ transfer, destination, drafts, applied, write }: Replay): void {
+  for (const scope of [...transfer.from, destination]) {
+    if (!applied(scope)) {
+      const before = drafts.get(scope)
+      write(
+        scope,
+        before && !transfer.inputs?.[scope]?.includes(before.savedAt)
+          ? rebasePaneDraft(transfer.shown, null, before)
+          : null
+      )
     }
   }
-  const scope = transfer.from.find((key) => drafts.get(key) || applied(key)) ?? destination
-  if (!applied(scope)) {
-    const current = drafts.get(scope) ?? null
-    const shown =
-      transfer.compact && current && transfer.inputs?.[scope]?.includes(current.savedAt)
-        ? current
-        : transfer.shown
-    const result = rebasePrevious(previous, shown, current, entry.draft)
-    write(scope, result && { ...result, savedAt: at })
+}
+
+/** Every compacted transfer was saved, yet no address still holds a draft. */
+function compactedDraftIsGone(
+  { transfer, drafts, receipts }: Replay,
+  target: Draft | null | undefined
+): boolean {
+  return (
+    !!transfer.compact &&
+    !target &&
+    !transfer.from.some((key) => drafts.get(key)) &&
+    !transfer.compact.some((id) => !receipts.has(id))
+  )
+}
+
+type TransferInput = [scope: string, versions: number[]]
+
+/** A replacement can span both halves of the combined input. */
+function combinedInputIsUnchanged(
+  { transfer, drafts, applied }: Replay,
+  inputs: readonly TransferInput[]
+): boolean {
+  return (
+    (inputs.length > 1 || !!transfer.compact) &&
+    !!transfer.from[0] &&
+    !!transfer.inputs?.[transfer.from[0]] &&
+    inputs.every(
+      ([scope, versions]) =>
+        applied(scope) || versions.includes(drafts.get(scope)?.savedAt ?? -Infinity)
+    )
+  )
+}
+
+function replaceCombinedInput(
+  { transfer, applied, write }: Replay,
+  inputs: readonly TransferInput[],
+  draft: Draft
+): void {
+  for (const [scope] of inputs) {
+    if (!applied(scope)) {
+      write(scope, scope === transfer.from[0] ? draft : null)
+    }
   }
-  return pending
+}
+
+function replayEdits(
+  { transfer, destination, drafts, receipts, applied, write }: Replay,
+  moved: boolean
+): void {
+  for (const edit of transfer.edits ?? []) {
+    const scope = moved && !transfer.hadDestination ? destination : edit.scope
+    if (applied(scope)) {
+      continue
+    }
+    const original = drafts.get(scope) ?? null
+    if (edit.submitted) {
+      // The save either committed first or gave way to a later write or clear.
+      if (
+        edit.submitted.includes(original?.savedAt ?? null) &&
+        (original || !edit.creation || !receipts.has(edit.creation))
+      ) {
+        write(scope, edit.draft)
+      }
+      continue
+    }
+    const { before, fallback } = edit
+    const base = fallback !== undefined && original?.savedAt !== before?.savedAt ? fallback : before
+    write(scope, rebasePaneDraft(base, edit.draft, original))
+  }
+}
+
+/** Puts the transferred draft at the first address that still has one, over any newer typing. */
+function replayShownDraft(
+  { transfer, destination, at, drafts, applied, write }: Replay,
+  previous: Parameters<typeof rebasePrevious>[0],
+  draft: Draft
+): void {
+  const scope = transfer.from.find((key) => drafts.get(key) || applied(key)) ?? destination
+  if (applied(scope)) {
+    return
+  }
+  const current = drafts.get(scope) ?? null
+  const shown =
+    transfer.compact && current && transfer.inputs?.[scope]?.includes(current.savedAt)
+      ? current
+      : transfer.shown
+  const result = rebasePrevious(previous, shown, current, draft)
+  write(scope, result && { ...result, savedAt: at })
 }

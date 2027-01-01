@@ -65,6 +65,10 @@ export function reportedWorkerOutcome(
 
 function settledWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartReceipt | undefined {
   const worker = args.db.workerDispatches.getWorkerDispatch(args.dispatchId)
+  // A launch carrying a brief binds early. Its exit can settle and report before readiness fails.
+  if (!args.structuredSession && worker?.state === 'failed' && worker.stage === 'process_exited') {
+    return failedWorkerStartReceipt(args, null, worker)
+  }
   const workerOutcome = reportedWorkerOutcome(worker)
   if (!worker || !workerOutcome) {
     return undefined
@@ -142,7 +146,8 @@ function agentStartFailureKind(args: WorkerStartFailureArgs): string | undefined
 
 function failedWorkerStartReceipt(
   args: WorkerStartFailureArgs,
-  exitScreen: { screen: string | undefined } | null = null
+  exitScreen: { screen: string | undefined } | null = null,
+  exited?: WorkerDispatchRow
 ): WorkerStartReceipt {
   const hostCap = readTerminalHostCapRefusal(args.error)
   // A launch's printed output can echo its injected capability or other secrets; the receipt must never carry them.
@@ -153,17 +158,18 @@ function failedWorkerStartReceipt(
         readableWslDistroHoldText(errorMessage(args.error))
     ).value
   )
-  const unknown = isUnknownWorkerStartOutcome(args.error)
+  const unknown = !exited && isUnknownWorkerStartOutcome(args.error)
   const worker = unknown
     ? args.db.workerDispatches.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason)
-    : args.db.workerDispatches.failWorkerStart(
+    : (exited ??
+      args.db.workerDispatches.failWorkerStart(
         args.dispatchId,
         args.failedStage,
         reason,
         isOperatorClosedTerminalError(args.error)
           ? { terminationReason: OPERATOR_CLOSE_EXIT_CAUSE.kind }
           : undefined
-      )
+      ))
   const circuitBroken =
     !unknown &&
     args.db.dispatches.getDispatchContextById(args.dispatchId)?.status === 'circuit_broken'
@@ -183,7 +189,7 @@ function failedWorkerStartReceipt(
       .catch((error: unknown) => {
         console.warn('[orchestration] reporting an unconfirmed worker start failed', error)
       })
-  } else if (!unknown && exitScreen) {
+  } else if (!unknown && !exited && exitScreen) {
     reportNeverReadyWorkerStart(
       args.db,
       worker,
@@ -191,7 +197,7 @@ function failedWorkerStartReceipt(
       (handle, type) => args.runtime.parts.mail.notifyMessageArrived(handle, type),
       workerAgentFallbackHandOff(args.runtime)
     )
-  } else if (!unknown) {
+  } else if (!unknown && !exited) {
     const startFailureKind = agentStartFailureKind(args)
     reportFailedWorkerStart(
       args.db,

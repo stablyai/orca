@@ -91,7 +91,9 @@ export type AwaitingWorkerStart = {
   /** Settles the start from the wait's verdict as a start ready in time does: types the brief, or
    *  fails on a Setup that did not succeed or could not be watched. Throws, with nothing typed, when
    *  a reused terminal's composer turns out to hold a draft. */
-  handOver: (ready: RuntimeTerminalWait | Awaited<ReturnType<StructuredSetupWait>>) => Promise<void>
+  handOver: (
+    ready?: RuntimeTerminalWait | Awaited<ReturnType<StructuredSetupWait>>
+  ) => Promise<void>
   /** Records the terminal as this worker's own, as a hand-over does before it types. */
   bindTerminal: () => void
   /** Fails the start as the caller's own failure would. */
@@ -168,7 +170,10 @@ async function watch(
     }
     const hold = await readReusedTerminalPersonHold(start, shown)
     if (!hold) {
-      await failNeverReady(start, !screenUp, `Its agent wasn't ready within ${deadlineText()}`)
+      const late = start.readiness.carriedPrompt
+        ? "The worker didn't read its brief"
+        : "Its agent wasn't ready"
+      await failNeverReady(start, !screenUp, `${late} within ${deadlineText()}`)
       return undefined
     }
     clock.restart()
@@ -179,10 +184,14 @@ async function watch(
     return hold
   }
   // An agent that exited before it was ready fails its start as one that never got ready.
-  const exited = () => failNeverReady(start, true, 'Its agent exited before it was ready')
+  const exited = () => failNeverReady(start, true, 'Its agent exited before it was ready', true)
   // A reused terminal's agent was not launched by this start, so its exit is an ordinary failure.
   const launchExited = (outcome: Parameters<typeof agentExitedBeforeReady>[0]) =>
     !start.reusedProcess && agentExitedBeforeReady(outcome)
+  // A carried brief can be read before the answered dialog clears from the terminal's tail.
+  const carried = start.readiness.carriedPrompt
+  const fetched = new AbortController()
+  const unsubscribeBrief = carried?.onBriefFetched(() => fetched.abort())
   try {
     if (setupEnd) {
       try {
@@ -205,14 +214,15 @@ async function watch(
       await reportBlocked(blocked)
     }
     for (;;) {
-      if (blocked) {
+      if (blocked && !carried?.hasFetchedBrief()) {
+        const waiting = AbortSignal.any([signal, clock.expired, fetched.signal])
         // A screen only a person answers changes only when they do: each repaint gets one tail read,
         // and the full wait starts again only once that screen is gone. Armed before each check, so
         // a repaint during the check (or the report before it) is not missed. An answered screen
         // reads as gone only once the pane is quiet, so the last repaint (or one during the report
         // above) is read once more then.
         let quietReadOwed = true
-        while (awaiting() && !clock.expired.aborted) {
+        while (awaiting() && !waiting.aborted) {
           const checked = new AbortController()
           const quiet = new AbortController()
           const quietTimer = quietReadOwed
@@ -222,7 +232,7 @@ async function watch(
             runtime,
             terminalHandle,
             ptyId(),
-            AbortSignal.any([signal, checked.signal, clock.expired, quiet.signal])
+            AbortSignal.any([waiting, checked.signal, quiet.signal])
           )
           const shown: RuntimeTerminalWaitBlockedReason | null = (await readLeftOpenHold(start))
             ? blocked
@@ -304,6 +314,7 @@ async function watch(
       screenUp = true
     }
   } finally {
+    unsubscribeBrief?.()
     clock.dispose()
   }
 }
