@@ -15,7 +15,11 @@ import { getVisibleSidebarHostIdSet } from '#shared/sidebar-list/hosts/host-filt
 import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { startThread } from '../threads/start-thread'
 import { deleteStandaloneChatFolder } from './standalone-chat-delete'
-import { createStandaloneChatOpenDeps, executeStandaloneChatOpen } from './standalone-chat-open'
+import {
+  abortPendingStandaloneChatOpen,
+  createStandaloneChatOpenDeps,
+  executeStandaloneChatOpen
+} from './standalone-chat-open'
 import {
   resolveNewStandaloneChatHostId,
   resolveStandaloneChatActionTarget
@@ -181,30 +185,26 @@ export function useStandaloneChatActions({
   const deleteOrcaChat = useDeleteOrcaChat()
   const [creating, setCreating] = useState(false)
   const createAbortRef = useRef<AbortController | null>(null)
-  const reopenAbortRef = useRef<AbortController | null>(null)
   const profileId = useAppStoreKey('activeOrcaProfileId')
 
   useEffect(
     () => () => {
       createAbortRef.current?.abort()
       createAbortRef.current = null
-      reopenAbortRef.current?.abort()
-      reopenAbortRef.current = null
+      abortPendingStandaloneChatOpen()
     },
     [profileId]
   )
 
   const openChat = useCallback(
-    (chat: StandaloneSidebarChat) => {
-      reopenAbortRef.current?.abort()
-      return executeStandaloneChatOpen({
+    (chat: StandaloneSidebarChat) =>
+      executeStandaloneChatOpen({
         chat,
         onOpenChat,
         confirm,
         t,
-        deps: createStandaloneChatOpenDeps(reopenAbortRef)
-      })
-    },
+        deps: createStandaloneChatOpenDeps()
+      }),
     [confirm, onOpenChat, t]
   )
 
@@ -212,7 +212,7 @@ export function useStandaloneChatActions({
     if (createAbortRef.current) {
       return
     }
-    reopenAbortRef.current?.abort()
+    abortPendingStandaloneChatOpen()
     const controller = new AbortController()
     createAbortRef.current = controller
     setCreating(true)

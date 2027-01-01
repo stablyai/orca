@@ -38,6 +38,7 @@ import {
 } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { useRowKeyboardPreview } from '../worktree-list/navigation/sidebar-keyboard-cycle-state'
 import {
   resolveStandaloneChatActionTarget,
   shouldRestoreRowFocusAfterRename,
@@ -229,6 +230,12 @@ export const StandaloneChatRow = memo(function StandaloneChatRow({
   }, [renaming])
   const showHostLabel = showHostContext || chat.hostId !== LOCAL_EXECUTION_HOST_ID
   const hostLabel = useStandaloneChatHostLabel(chat.hostId, showHostLabel)
+  const keyboardPreview = useRowKeyboardPreview(
+    (preview) => preview.standaloneChatEntryKey === chat.key
+  )
+  const isHighlighted = keyboardPreview
+    ? keyboardPreview.standaloneChatEntryKey === chat.key
+    : chat.isActive
   const showTime = chat.lastActivityAt > 0
   const timestamp = useNowSnapshot(
     30_000,
@@ -264,10 +271,10 @@ export const StandaloneChatRow = memo(function StandaloneChatRow({
         <div
           data-standalone-chat-key={chat.key}
           data-standalone-chat-host={chat.hostId}
-          data-current={chat.isActive || undefined}
+          data-current={isHighlighted || undefined}
           className={cn(
             'group/standalone-chat worktree-agent-row-hover relative rounded-md text-[13px]',
-            chat.isActive && 'bg-worktree-sidebar-accent',
+            isHighlighted && 'bg-worktree-sidebar-accent',
             chat.isArchived && 'opacity-75'
           )}
         >

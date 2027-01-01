@@ -63,6 +63,8 @@ import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-
 export type VisibleWorktreeShortcutTarget = {
   id: string
   executionHostId?: Worktree['hostId']
+  /** Optional unique key when multiple targets share one workspace id (e.g. legacy shared Home tabs). */
+  entryKey?: string
   lineageGroupKey?: string
   /** Present for collapsed popped-out project marker rows; selecting focuses that window. */
   focusWindowKey?: string

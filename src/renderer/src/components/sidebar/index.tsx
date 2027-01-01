@@ -124,7 +124,7 @@ function Sidebar({
   } = useWorkspaceBoardPanel()
 
   useWorktreeRefreshOnRepoCountChange()
-  useRegisterUnmountedStandaloneChatShortcutTargets(!setScoped)
+  useRegisterUnmountedStandaloneChatShortcutTargets(!setScoped, closeWorkspaceBoard)
 
   useEffect(() => {
     if (!showAgentDashboard && agentDashboardDrawerOpen) {

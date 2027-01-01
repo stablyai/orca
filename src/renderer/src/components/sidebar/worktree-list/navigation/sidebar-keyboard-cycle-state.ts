@@ -78,6 +78,7 @@ export type SidebarKeyboardPreview = {
   worktreeId: string
   executionHostId: ExecutionHostId
   botEntryKey?: string
+  standaloneChatEntryKey?: string
   from: SidebarCycleOrigin
 }
 
@@ -93,7 +94,12 @@ export function setSidebarKeyboardPreview(next: SidebarKeyboardPreview | null): 
 }
 
 // A valid preview elsewhere suppresses the open row without changing on every repeat.
-const elsewhere = Object.freeze({ worktreeId: null, executionHostId: null, botEntryKey: undefined })
+const elsewhere = Object.freeze({
+  worktreeId: null,
+  executionHostId: null,
+  botEntryKey: undefined,
+  standaloneChatEntryKey: undefined
+})
 
 export function useSidebarKeyboardPreview(
   origin: SidebarCycleOrigin

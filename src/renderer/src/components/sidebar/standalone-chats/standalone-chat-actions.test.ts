@@ -113,14 +113,15 @@ describe('standalone chat open and reopen routing', () => {
           calls.push('acknowledgeUnread')
         },
         isOwnerStale: () => () => false,
+        watchNavigationIntent: () => ({ moved: () => false, stop: () => {} }),
         cancelPendingBotOpen: () => calls.push('cancelPendingBotOpen'),
         reopenSavedThread: async (row) => {
           reopenedWith = row
           calls.push(`reopen:${row.host}:${row.chat}`)
         },
         notifyError: (message) => calls.push(`error:${message}`),
-        beginReopenController: () => new AbortController(),
-        clearReopenController: () => {}
+        beginOpenController: () => new AbortController(),
+        clearOpenController: () => {}
       }
     })
 
@@ -157,17 +158,203 @@ describe('standalone chat open and reopen routing', () => {
         activateTab: () => calls.push('activateTab'),
         acknowledgeUnread: () => calls.push('acknowledgeUnread'),
         isOwnerStale: () => () => false,
+        watchNavigationIntent: () => ({ moved: () => false, stop: () => {} }),
         cancelPendingBotOpen: () => calls.push('cancelPendingBotOpen'),
         reopenSavedThread: async () => {
           calls.push('reopen')
         },
         notifyError: (message) => calls.push(`error:${message}`),
-        beginReopenController: () => new AbortController(),
-        clearReopenController: () => {}
+        beginOpenController: () => new AbortController(),
+        clearOpenController: () => {}
       }
     })
 
     expect(calls).toEqual(['onOpenChat', `activateFolder:local:${folderId}`])
+  })
+
+  it('cancels a pending archived chat open when another chat opens before unarchiveFolder resolves', async () => {
+    const folderA = '74000000-0000-4000-8000-000000000001'
+    const folderB = '74000000-0000-4000-8000-000000000002'
+    const savedA: SavedThread = {
+      key: `saved-${folderA}`,
+      host: 'local',
+      workspace: folderWorkspaceKey(folderA),
+      agent: 'claude',
+      title: 'Archived reopenable A',
+      at: 500,
+      chat: 'sess-archived-a',
+      provider: null,
+      pane: chatPaneKey('sess-archived-a')
+    }
+    const archivedReopenableA = makeStandaloneChat({
+      folderWorkspaceId: folderA,
+      hostId: 'local',
+      isOpen: false,
+      isArchived: true,
+      reopenableThread: savedA
+    })
+    const archivedFolderOnlyA = makeStandaloneChat({
+      folderWorkspaceId: folderA,
+      hostId: 'local',
+      isOpen: false,
+      isArchived: true,
+      reopenableThread: null
+    })
+    const chatB = makeStandaloneChat({
+      folderWorkspaceId: folderB,
+      hostId: 'local',
+      isOpen: true,
+      tabId: 'tab-b',
+      sessionId: 'sess-b'
+    })
+
+    for (const archivedA of [archivedReopenableA, archivedFolderOnlyA]) {
+      const calls: string[] = []
+      let resolveUnarchiveA: ((value: boolean) => void) | undefined
+      let activeController: AbortController | null = null
+      const sharedDeps = {
+        unarchiveFolder: () =>
+          new Promise<boolean>((resolve) => {
+            resolveUnarchiveA = resolve
+          }),
+        activateFolder: (id: string) => {
+          calls.push(`activateFolder:${id}`)
+          return { opened: true as const }
+        },
+        activateTab: ({ sessionId }: { sessionId: string }) => {
+          calls.push(`activateTab:${sessionId}`)
+        },
+        acknowledgeUnread: () => {},
+        isOwnerStale: () => () => false,
+        watchNavigationIntent: () => ({ moved: () => false, stop: () => {} }),
+        cancelPendingBotOpen: () => {},
+        reopenSavedThread: async (row: SavedThread) => {
+          calls.push(`reopen:${row.chat}`)
+        },
+        notifyError: (message: string) => calls.push(`error:${message}`),
+        beginOpenController: () => {
+          activeController?.abort()
+          const next = new AbortController()
+          activeController = next
+          return next
+        },
+        clearOpenController: (controller: AbortController) => {
+          if (activeController === controller) {
+            activeController = null
+          }
+        }
+      }
+
+      const openAPromise = executeStandaloneChatOpen({
+        chat: archivedA,
+        onOpenChat: () => calls.push('onOpenChat:A'),
+        confirm: vi.fn(async () => true),
+        t: identityTranslate,
+        deps: sharedDeps
+      })
+      await executeStandaloneChatOpen({
+        chat: chatB,
+        onOpenChat: () => calls.push('onOpenChat:B'),
+        confirm: vi.fn(async () => true),
+        t: identityTranslate,
+        deps: sharedDeps
+      })
+      resolveUnarchiveA?.(true)
+      await openAPromise
+
+      expect(calls).toEqual([
+        'onOpenChat:A',
+        'onOpenChat:B',
+        `activateFolder:${folderB}`,
+        'activateTab:sess-b'
+      ])
+    }
+  })
+
+  it('reconciles saved history and recentlyClosedChatTabsByWorktree by real close recency without using folder clocks', () => {
+    const folderId = '75000000-0000-4000-8000-000000000001'
+    const workspaceKey = folderWorkspaceKey(folderId)
+    const folder = makeFolderWorkspace({
+      id: folderId,
+      projectGroupId: THREAD_HOME_GROUP,
+      name: 'Multi-session standalone chat',
+      folderPath: `/local/threads/${folderId}`,
+      executionHostId: 'local',
+      lastActivityAt: 50_000,
+      updatedAt: 50_000
+    })
+    const savedOlder: SavedThread = {
+      key: `saved-older-${folderId}`,
+      host: 'local',
+      workspace: workspaceKey,
+      agent: 'claude',
+      title: 'Older conversation A',
+      at: 400,
+      chat: 'sess-a',
+      provider: null,
+      pane: chatPaneKey('sess-a')
+    }
+    const savedNewer: SavedThread = {
+      ...savedOlder,
+      key: `saved-newer-${folderId}`,
+      at: 900
+    }
+
+    // Newer closed chat B overrides older saved history A.
+    const newerRecent = selectStandaloneSidebarChats({
+      folders: [folder],
+      unifiedTabsByWorktree: {},
+      savedThreadsByWorkspaceHost: new Map([[`local|${workspaceKey}`, savedOlder]]),
+      recentlyClosedChatTabsByWorktree: {
+        [workspaceKey]: [
+          {
+            sessionId: 'sess-b',
+            executionHostId: 'local',
+            agent: 'codex',
+            closedAt: 900
+          }
+        ]
+      },
+      untitledLabel: 'New chat'
+    })
+    expect(newerRecent.chats[0]?.reopenableThread?.chat).toBe('sess-b')
+
+    // Genuinely newer saved history A beats older closed chat B.
+    const newerSaved = selectStandaloneSidebarChats({
+      folders: [folder],
+      unifiedTabsByWorktree: {},
+      savedThreadsByWorkspaceHost: new Map([[`local|${workspaceKey}`, savedNewer]]),
+      recentlyClosedChatTabsByWorktree: {
+        [workspaceKey]: [
+          {
+            sessionId: 'sess-b',
+            executionHostId: 'local',
+            agent: 'codex',
+            closedAt: 400
+          }
+        ]
+      },
+      untitledLabel: 'New chat'
+    })
+    expect(newerSaved.chats[0]?.reopenableThread?.chat).toBe('sess-a')
+
+    // Undated fallback B must not inherit folder.lastActivityAt (50_000) to override saved A (400).
+    const undatedFallback = selectStandaloneSidebarChats({
+      folders: [folder],
+      unifiedTabsByWorktree: {},
+      savedThreadsByWorkspaceHost: new Map([[`local|${workspaceKey}`, savedOlder]]),
+      recentlyClosedChatTabsByWorktree: {
+        [workspaceKey]: [
+          {
+            sessionId: 'sess-b',
+            executionHostId: 'local',
+            agent: 'codex'
+          }
+        ]
+      },
+      untitledLabel: 'New chat'
+    })
+    expect(undatedFallback.chats[0]?.reopenableThread?.chat).toBe('sess-a')
   })
 
   it('indexes only non-deleted resumable saved threads per host-qualified workspace keeping the newest record', () => {

@@ -137,30 +137,66 @@ function tabActivityTimestamp(tab: Tab, entry: AgentStatusEntry | undefined): nu
   return Math.max(tab.createdAt || 0, entry?.updatedAt || 0, entry?.stateStartedAt || 0)
 }
 
+function savedThreadRecencyTimestamp(saved: SavedThread): number {
+  return Math.max(saved.turn ?? 0, saved.sentAt ?? 0, saved.at || 0)
+}
+
+function recentClosedChatRecencyTimestamp(
+  snapshot: ClosedChatTabSnapshot,
+  agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry> | undefined
+): number {
+  const entry = agentStatusByPaneKey?.get(chatPaneKey(snapshot.sessionId))
+  return Math.max(
+    snapshot.closedAt ?? 0,
+    entry?.turnEndedAt ?? 0,
+    entry?.updatedAt ?? 0,
+    entry?.stateStartedAt ?? 0
+  )
+}
+
 function resolveReopenableThreadForClosedFolder(
   folder: FolderWorkspace,
   hostId: ExecutionHostId,
   workspaceKey: string,
   title: string,
-  input: Pick<RowBuilderInput, 'savedThreadsByWorkspaceHost' | 'recentlyClosedChatTabsByWorktree'>
+  input: Pick<
+    RowBuilderInput,
+    'savedThreadsByWorkspaceHost' | 'recentlyClosedChatTabsByWorktree' | 'agentStatusByPaneKey'
+  >
 ): SavedThread | null {
   const hostIdentity = composeWorktreeHostIdentity(hostId, workspaceKey)
-  const saved = input.savedThreadsByWorkspaceHost?.get(hostIdentity)
-  if (
-    saved &&
-    !saved.deleted &&
-    saved.host === hostId &&
-    saved.workspace === workspaceKey &&
-    canReopenThread(saved)
-  ) {
-    return saved
-  }
+  const rawSaved = input.savedThreadsByWorkspaceHost?.get(hostIdentity)
+  const validSaved =
+    rawSaved &&
+    !rawSaved.deleted &&
+    rawSaved.host === hostId &&
+    rawSaved.workspace === workspaceKey &&
+    canReopenThread(rawSaved)
+      ? rawSaved
+      : null
   const recent = input.recentlyClosedChatTabsByWorktree?.[workspaceKey]?.find(
     (snapshot) => snapshot.executionHostId === hostId
   )
-  return recent
-    ? savedThreadFromClosedChatSnapshot(recent, folder, hostId, workspaceKey, title)
-    : null
+  if (!recent) {
+    return validSaved
+  }
+  const recentRecency = recentClosedChatRecencyTimestamp(recent, input.agentStatusByPaneKey)
+  if (validSaved) {
+    if (validSaved.chat === recent.sessionId) {
+      return validSaved
+    }
+    if (recentRecency <= savedThreadRecencyTimestamp(validSaved)) {
+      return validSaved
+    }
+  }
+  return savedThreadFromClosedChatSnapshot(
+    recent,
+    folder,
+    hostId,
+    workspaceKey,
+    title,
+    recentRecency
+  )
 }
 
 export function buildSharedHomeTabChats(

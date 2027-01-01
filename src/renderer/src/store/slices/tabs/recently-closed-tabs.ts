@@ -126,10 +126,10 @@ export const createRecentlyClosedTabsSlice: StateCreator<
     set((s) => ({
       recentlyClosedChatTabsByWorktree: {
         ...s.recentlyClosedChatTabsByWorktree,
-        [worktreeId]: [chat, ...(s.recentlyClosedChatTabsByWorktree[worktreeId] ?? [])].slice(
-          0,
-          MAX_RECENT_CLOSED_TAB_KINDS
-        )
+        [worktreeId]: [
+          chat.closedAt === undefined ? { ...chat, closedAt: Date.now() } : chat,
+          ...(s.recentlyClosedChatTabsByWorktree[worktreeId] ?? [])
+        ].slice(0, MAX_RECENT_CLOSED_TAB_KINDS)
       },
       recentlyClosedTabKindsByWorktree: pushRecentlyClosedTabKind(
         s.recentlyClosedTabKindsByWorktree,

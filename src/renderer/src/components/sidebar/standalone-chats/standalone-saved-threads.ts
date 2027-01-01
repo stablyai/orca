@@ -12,6 +12,16 @@ import { useUnifiedThreads, type UnifiedThreads } from '../threads/unified/unifi
 
 const EMPTY_SAVED_THREADS: ReadonlyMap<string, SavedThread> = new Map()
 
+let cachedProfileHistory: {
+  readonly profileId: string
+  readonly threads: ReadonlyMap<string, SavedThread>
+} | null = null
+
+let inFlightProfileLoad: {
+  readonly profileId: string
+  readonly promise: Promise<ReadonlyMap<string, SavedThread>>
+} | null = null
+
 function savedThreadRecency(row: SavedThread): number {
   return Math.max(row.turn ?? 0, row.sentAt ?? 0, row.at || 0)
 }
@@ -99,7 +109,8 @@ export function savedThreadFromClosedChatSnapshot(
   folder: FolderWorkspace,
   hostId: ExecutionHostId,
   workspaceKey: string,
-  title: string
+  title: string,
+  closedAt = 0
 ): SavedThread {
   const agent = snapshot.agent ?? folder.createdWithAgent ?? 'claude'
   const pane = chatPaneKey(snapshot.sessionId)
@@ -116,7 +127,7 @@ export function savedThreadFromClosedChatSnapshot(
     workspace: workspaceKey,
     agent,
     title,
-    at: Math.max(folder.lastActivityAt || 0, folder.updatedAt || 0, folder.createdAt || 0),
+    at: closedAt,
     chat: snapshot.sessionId,
     provider: null,
     pane
@@ -140,12 +151,63 @@ function createUnifiedSavedThreadsSelector(): (
   }
 }
 
-export function readUnifiedSavedThreads(): ReadonlyMap<string, SavedThread> {
+function readUnifiedSavedThreads(): ReadonlyMap<string, SavedThread> {
   const state = useUnifiedThreads.getState()
   if (state.actions === null) {
     return EMPTY_SAVED_THREADS
   }
   return indexResumableSavedThreads(collectSavedThreadsFromUnifiedStore(state))
+}
+
+/** Loads and caches Classic-mode saved thread history scoped to one profile so unmounted shortcuts retain it. */
+export async function loadStandaloneProfileSavedThreads(
+  profileId: string,
+  reader: (profile: string) => Promise<SavedThread[]> = readHistory
+): Promise<ReadonlyMap<string, SavedThread>> {
+  if (reader === readHistory && inFlightProfileLoad?.profileId === profileId) {
+    return inFlightProfileLoad.promise
+  }
+  const promise = reader(profileId)
+    .then((rows) => {
+      const next = indexResumableSavedThreads(rows)
+      const stable =
+        cachedProfileHistory?.profileId === profileId &&
+        sameSavedThreadMap(cachedProfileHistory.threads, next)
+          ? cachedProfileHistory.threads
+          : next
+      cachedProfileHistory = { profileId, threads: stable }
+      return stable
+    })
+    .catch(() => {
+      if (cachedProfileHistory?.profileId === profileId) {
+        return cachedProfileHistory.threads
+      }
+      cachedProfileHistory = { profileId, threads: EMPTY_SAVED_THREADS }
+      return EMPTY_SAVED_THREADS
+    })
+  if (reader === readHistory) {
+    const entry = { profileId, promise }
+    inFlightProfileLoad = entry
+    void promise.finally(() => {
+      if (inFlightProfileLoad === entry) {
+        inFlightProfileLoad = null
+      }
+    })
+  }
+  return promise
+}
+
+/** Reads resumable saved threads for either Unified mode or the cached Classic profile history. */
+export function readStandaloneSavedThreadsForProfile(
+  profileId: string | null
+): ReadonlyMap<string, SavedThread> {
+  if (useUnifiedThreads.getState().actions !== null) {
+    return readUnifiedSavedThreads()
+  }
+  if (!profileId || cachedProfileHistory?.profileId !== profileId) {
+    return EMPTY_SAVED_THREADS
+  }
+  return cachedProfileHistory.threads
 }
 
 export function useStandaloneSavedThreads(): ReadonlyMap<string, SavedThread> {
@@ -156,24 +218,20 @@ export function useStandaloneSavedThreads(): ReadonlyMap<string, SavedThread> {
   const [loadedHistory, setLoadedHistory] = useState<{
     profileId: string
     threads: ReadonlyMap<string, SavedThread>
-  } | null>(null)
+  } | null>(() =>
+    profileId && cachedProfileHistory?.profileId === profileId ? cachedProfileHistory : null
+  )
 
   useEffect(() => {
     if (unifiedActive || !profileId || typeof indexedDB === 'undefined') {
       return
     }
     let disposed = false
-    void readHistory(profileId)
-      .then((rows) => {
-        if (!disposed) {
-          setLoadedHistory({ profileId, threads: indexResumableSavedThreads(rows) })
-        }
-      })
-      .catch(() => {
-        if (!disposed) {
-          setLoadedHistory({ profileId, threads: EMPTY_SAVED_THREADS })
-        }
-      })
+    void loadStandaloneProfileSavedThreads(profileId).then((threads) => {
+      if (!disposed) {
+        setLoadedHistory({ profileId, threads })
+      }
+    })
     return () => {
       disposed = true
     }
@@ -182,5 +240,10 @@ export function useStandaloneSavedThreads(): ReadonlyMap<string, SavedThread> {
   if (unifiedActive) {
     return unifiedIndex
   }
-  return loadedHistory?.profileId === profileId ? loadedHistory.threads : EMPTY_SAVED_THREADS
+  if (loadedHistory?.profileId === profileId) {
+    return loadedHistory.threads
+  }
+  return profileId && cachedProfileHistory?.profileId === profileId
+    ? cachedProfileHistory.threads
+    : EMPTY_SAVED_THREADS
 }

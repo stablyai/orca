@@ -19,6 +19,7 @@ import {
 import type { LastActiveCycleWorkspace } from './worktree-keyboard-cycle'
 import { getRenderedWorkspaceRowsInSidebarOrder } from './worktree-sidebar-row-preference'
 import { readBotsKeyboardCycleEntries } from './bots-keyboard-cycle-entries'
+import { readStandaloneChatsKeyboardCycleEntries } from './standalone-chats-keyboard-cycle-entries'
 import { stepSidebarWorkspace, type SidebarStepTarget } from './sidebar-shortcut-step'
 import {
   isSidebarCycleOriginCurrent,
@@ -132,7 +133,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       return
     }
     // Catalog hydration or a fold can remove the previewed row before key release.
-    const { row, worktreeId, executionHostId, botEntryKey } = preview.target
+    const { row, worktreeId, executionHostId, botEntryKey, standaloneChatEntryKey } = preview.target
     const viewport = viewportRef.current
     const stillListed = row
       ? selectSidebarProjectsShown(state) &&
@@ -145,12 +146,19 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
             current.worktree.id === worktreeId &&
             getWorktreeExecutionHostId(current.worktree, current.repo) === executionHostId
         )
-      : readBotsKeyboardCycleEntries().some(
-          (entry) =>
-            entry.entryKey === botEntryKey &&
-            entry.worktreeId === worktreeId &&
-            entry.executionHostId === executionHostId
-        )
+      : standaloneChatEntryKey
+        ? readStandaloneChatsKeyboardCycleEntries().some(
+            (entry) =>
+              entry.entryKey === standaloneChatEntryKey &&
+              entry.worktreeId === worktreeId &&
+              entry.executionHostId === executionHostId
+          )
+        : readBotsKeyboardCycleEntries().some(
+            (entry) =>
+              entry.entryKey === botEntryKey &&
+              entry.worktreeId === worktreeId &&
+              entry.executionHostId === executionHostId
+          )
     if (stillListed) {
       preview.target.activate()
     }
@@ -171,6 +179,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       // The shortcut also crosses into the Bots section's rows; arrows in the focused list stay in it.
       const next = stepSidebarWorkspace({
         withBots: !selectInList,
+        activeStandaloneChatKey: preview?.standaloneChatEntryKey ?? null,
         onFocusProjectWindow: dropPreview,
         rows: viewport?.rows ?? (onPendingFocus ? computeUnmountedSidebarRows() : []),
         pinnedDisplayPolicy:
@@ -197,8 +206,14 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       }
       if (isRepeat) {
         previewRef.current = { target: next, from }
-        const { worktreeId, executionHostId, botEntryKey } = next
-        setSidebarKeyboardPreview({ worktreeId, executionHostId, botEntryKey, from })
+        const { worktreeId, executionHostId, botEntryKey, standaloneChatEntryKey } = next
+        setSidebarKeyboardPreview({
+          worktreeId,
+          executionHostId,
+          botEntryKey,
+          standaloneChatEntryKey,
+          from
+        })
         const now = performance.now()
         const delay = sidebarPreviewCommitDelay(lastRepeatAtRef.current, now)
         lastRepeatAtRef.current = now

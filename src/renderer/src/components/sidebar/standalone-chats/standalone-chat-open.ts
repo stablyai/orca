@@ -1,4 +1,3 @@
-import type React from 'react'
 import { toast } from 'sonner'
 import type { Translate } from '@/i18n/use-translate'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
@@ -22,7 +21,32 @@ import type { StandaloneSidebarChat } from './standalone-sidebar-chats'
 
 const loadReopener = () => import('../threads/reopen-thread')
 
-type StandaloneChatOpenDeps = {
+let activeOpenController: AbortController | null = null
+
+export function abortPendingStandaloneChatOpen(): void {
+  activeOpenController?.abort()
+  activeOpenController = null
+}
+
+function beginSharedStandaloneChatOpenController(): AbortController {
+  activeOpenController?.abort()
+  const controller = new AbortController()
+  activeOpenController = controller
+  return controller
+}
+
+function clearSharedStandaloneChatOpenController(controller: AbortController): void {
+  if (activeOpenController === controller) {
+    activeOpenController = null
+  }
+}
+
+type NavigationIntentWatch = {
+  readonly moved: () => boolean
+  readonly stop: () => void
+}
+
+export type StandaloneChatOpenDeps = {
   readonly unarchiveFolder: (folderWorkspaceId: string, hostId: ExecutionHostId) => Promise<boolean>
   readonly activateFolder: (
     folderWorkspaceId: string,
@@ -36,6 +60,7 @@ type StandaloneChatOpenDeps = {
   }) => void
   readonly acknowledgeUnread: (paneKey: string) => void
   readonly isOwnerStale: (hostId: ExecutionHostId) => () => boolean
+  readonly watchNavigationIntent: () => NavigationIntentWatch
   readonly cancelPendingBotOpen: () => void
   readonly reopenSavedThread: (
     saved: SavedThread,
@@ -44,40 +69,8 @@ type StandaloneChatOpenDeps = {
     confirm: ConfirmationDialogContextValue
   ) => Promise<void>
   readonly notifyError: (message: string) => void
-  readonly beginReopenController: () => AbortController
-  readonly clearReopenController: (controller: AbortController) => void
-}
-
-async function reopenSavedStandaloneChat({
-  saved,
-  confirm,
-  t,
-  deps
-}: {
-  saved: SavedThread
-  confirm: ConfirmationDialogContextValue
-  t: Translate
-  deps: StandaloneChatOpenDeps
-}): Promise<void> {
-  const stale = deps.isOwnerStale(saved.host)
-  if (stale()) {
-    deps.notifyError(t('threads.hostPending', 'Wait for Orca to verify this host, then try again.'))
-    return
-  }
-  deps.cancelPendingBotOpen()
-  const controller = deps.beginReopenController()
-  const cancelled = () => controller.signal.aborted || stale()
-  try {
-    await deps.reopenSavedThread(saved, cancelled, controller.signal, confirm)
-  } catch (error) {
-    if (!cancelled()) {
-      deps.notifyError(
-        error instanceof Error ? error.message : t('threads.reopenError', 'Could not reopen thread')
-      )
-    }
-  } finally {
-    deps.clearReopenController(controller)
-  }
+  readonly beginOpenController: () => AbortController
+  readonly clearOpenController: (controller: AbortController) => void
 }
 
 export async function executeStandaloneChatOpen({
@@ -94,35 +87,83 @@ export async function executeStandaloneChatOpen({
   deps: StandaloneChatOpenDeps
 }): Promise<void> {
   const target = resolveStandaloneChatActionTarget(chat)
+  const controller = deps.beginOpenController()
+  const stale = deps.isOwnerStale(target.hostId)
+  const intent = deps.watchNavigationIntent()
+  const superseded = (): boolean => controller.signal.aborted || stale() || intent.moved()
   onOpenChat()
-  if (chat.isArchived && target.canArchive) {
-    const restored = await deps.unarchiveFolder(target.folderWorkspaceId, target.hostId)
-    if (!restored) {
-      deps.notifyError(t('sidebar.standaloneChats.unarchiveError', 'Could not restore this chat.'))
+  try {
+    if (chat.isArchived && target.canArchive) {
+      if (stale()) {
+        deps.notifyError(
+          t('threads.hostPending', 'Wait for Orca to verify this host, then try again.')
+        )
+        return
+      }
+      const restored = await deps.unarchiveFolder(target.folderWorkspaceId, target.hostId)
+      if (superseded()) {
+        return
+      }
+      if (!restored) {
+        deps.notifyError(
+          t('sidebar.standaloneChats.unarchiveError', 'Could not restore this chat.')
+        )
+        return
+      }
+    }
+    if (target.kind === 'folder' && !chat.isOpen && target.reopenableThread) {
+      if (stale()) {
+        deps.notifyError(
+          t('threads.hostPending', 'Wait for Orca to verify this host, then try again.')
+        )
+        return
+      }
+      if (superseded()) {
+        return
+      }
+      deps.cancelPendingBotOpen()
+      try {
+        await deps.reopenSavedThread(
+          target.reopenableThread,
+          superseded,
+          controller.signal,
+          confirm
+        )
+      } catch (error) {
+        if (!superseded()) {
+          deps.notifyError(
+            error instanceof Error
+              ? error.message
+              : t('threads.reopenError', 'Could not reopen thread')
+          )
+        }
+      }
       return
     }
-  }
-  if (target.kind === 'folder' && !chat.isOpen && target.reopenableThread) {
-    await reopenSavedStandaloneChat({ saved: target.reopenableThread, confirm, t, deps })
-    return
-  }
-  const outcome = deps.activateFolder(target.folderWorkspaceId, target.hostId)
-  if (!('opened' in outcome)) {
-    if (!outcome.refused.failureNotified) {
-      deps.notifyError(t('sidebar.standaloneChats.openError', 'Could not open this chat.'))
+    if (superseded()) {
+      return
     }
-    return
-  }
-  if (target.tabId && target.sessionId) {
-    deps.activateTab({
-      worktreeId: target.workspaceKey,
-      tabId: target.tabId,
-      sessionId: target.sessionId,
-      hostId: target.hostId
-    })
-  }
-  if (chat.unread && chat.paneKey) {
-    deps.acknowledgeUnread(chat.paneKey)
+    const outcome = deps.activateFolder(target.folderWorkspaceId, target.hostId)
+    if (!('opened' in outcome)) {
+      if (!outcome.refused.failureNotified) {
+        deps.notifyError(t('sidebar.standaloneChats.openError', 'Could not open this chat.'))
+      }
+      return
+    }
+    if (target.tabId && target.sessionId) {
+      deps.activateTab({
+        worktreeId: target.workspaceKey,
+        tabId: target.tabId,
+        sessionId: target.sessionId,
+        hostId: target.hostId
+      })
+    }
+    if (chat.unread && chat.paneKey) {
+      deps.acknowledgeUnread(chat.paneKey)
+    }
+  } finally {
+    intent.stop()
+    deps.clearOpenController(controller)
   }
 }
 
@@ -132,32 +173,23 @@ async function reopenThreadFromStore(
   signal: AbortSignal,
   confirm: ConfirmationDialogContextValue
 ): Promise<void> {
-  const intent = watchChatOpenIntent()
   const initial = useAppStore.getState()
   const selection = captureWorkspaceSelection(initial)
   const frontTabId = selectFrontTab(initial)?.id
+  const { reopenThread } = await loadReopener()
+  if (cancelled() || selectFrontTab(useAppStore.getState())?.id !== frontTabId) {
+    return
+  }
   try {
-    const { reopenThread } = await loadReopener()
-    if (
-      cancelled() ||
-      intent.moved() ||
-      selectFrontTab(useAppStore.getState())?.id !== frontTabId
-    ) {
-      return
-    }
     await reopenThread(saved, cancelled, signal, confirm)
   } catch (error) {
     if (!cancelled() && isWorkspaceSelected(useAppStore.getState(), selection)) {
       throw error
     }
-  } finally {
-    intent.stop()
   }
 }
 
-export function createStandaloneChatOpenDeps(
-  reopenAbortRef: React.MutableRefObject<AbortController | null>
-): StandaloneChatOpenDeps {
+export function createStandaloneChatOpenDeps(): StandaloneChatOpenDeps {
   return {
     unarchiveFolder: (folderWorkspaceId, hostId) =>
       appStoreActions.updateFolderWorkspace(
@@ -184,21 +216,13 @@ export function createStandaloneChatOpenDeps(
       appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
     },
     isOwnerStale: createThreadOwnerChangeCheck,
+    watchNavigationIntent: watchChatOpenIntent,
     cancelPendingBotOpen: cancelPendingBotThreadOpen,
     reopenSavedThread: reopenThreadFromStore,
     notifyError: (message) => {
       toast.error(message)
     },
-    beginReopenController: () => {
-      reopenAbortRef.current?.abort()
-      const controller = new AbortController()
-      reopenAbortRef.current = controller
-      return controller
-    },
-    clearReopenController: (controller) => {
-      if (reopenAbortRef.current === controller) {
-        reopenAbortRef.current = null
-      }
-    }
+    beginOpenController: beginSharedStandaloneChatOpenController,
+    clearOpenController: clearSharedStandaloneChatOpenController
   }
 }
