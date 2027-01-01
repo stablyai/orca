@@ -285,7 +285,13 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         : null
     const found = said?.kind === 'done' ? (said.people ?? []) : []
     const known = new Set([row.me?.id, ...met.map((person) => person.id)])
-    return [...met, ...found.filter((person) => !known.has(person.id))]
+    for (const person of found) {
+      if (!known.has(person.id)) {
+        known.add(person.id)
+        met.push(person)
+      }
+    }
+    return met
   }
 
   /** The account's open connection, or null while there is none. */
