@@ -15,9 +15,9 @@ import { addIssueCommentForRepo } from '@/components/github/github-work-item-com
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { MentionOption } from '../page-types'
 import { MentionTextarea } from '../mentions/textarea'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -53,7 +53,8 @@ export function GHCommentComposer({
 
   const autoGrow = useCallback(() => {
     const el = textareaRef.current
-    if (!el) {
+    // Hidden under another tab it has no height to measure.
+    if (!el?.offsetParent) {
       return
     }
     el.style.height = 'auto'

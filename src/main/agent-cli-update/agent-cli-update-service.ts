@@ -7,19 +7,16 @@ import {
   getActiveAgentCliPolicy,
   captureAgentCliPolicy
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { effectiveAgentCliUpdateMode } from '../../shared/updater/agent-cli-update-mode'
+import { effectiveAgentCliUpdateMode } from '#shared/updater/agent-cli-update-mode'
 import {
   isAgentCliUpdateAgent,
   LEGACY_AGENT_CLI_UPDATE_AGENTS,
   type AgentCliUpdateAgent,
   type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
-} from '../../shared/agent-launch/installation/agent-cli-update'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../shared/app-lifecycle/identity/app-version'
-import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
+} from '#shared/agent-launch/installation/agent-cli-update'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
   findOwnAgentCli,
@@ -42,12 +39,12 @@ import {
   type AgentCliUpdateCheckWaitOptions
 } from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
-import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
-import { errorMessage } from '../../shared/errors/error-message'
+import { AGENT_CLI_UPDATES_AT_ONCE } from '#shared/agent-launch/installation/agent-cli-update-runs'
+import { errorMessage } from '#shared/errors/error-message'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
 export { onAgentCliUpdateFinished } from './agent-cli-update-events'

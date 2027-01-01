@@ -1,7 +1,7 @@
 import {
   projectGroupHookTrustHost,
   projectGroupHookTrustKey
-} from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+} from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { catalogOwnsHost } from './project-group-owner-routing'
 import type { AppStoreGet, AppStoreSet } from '../types'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'

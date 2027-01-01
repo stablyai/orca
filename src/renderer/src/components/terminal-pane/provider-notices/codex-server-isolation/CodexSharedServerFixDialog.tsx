@@ -20,7 +20,7 @@ import {
   CODEX_DISABLE_AUTO_START_COMMAND,
   CODEX_ENABLE_AUTO_START_COMMAND,
   CODEX_STOP_SHARED_SERVER_COMMAND
-} from '../../../../../../shared/agent-launch/startup/codex-shared-server-command'
+} from '#shared/agent-launch/startup/codex-shared-server-command'
 
 type FixPhase = 'idle' | 'disabling' | 'stopping'
 type FixFailure = 'disable' | 'stop' | null

@@ -11,7 +11,7 @@ type FramePumpStyle = Pick<
   'getPropertyValue' | 'getPropertyPriority' | 'setProperty' | 'removeProperty'
 >
 
-export type HiddenWindowFramePumpDeps = {
+type HiddenWindowFramePumpDeps = {
   rootStyle: () => FramePumpStyle | null
   requestAnimationFrame: (callback: () => void) => unknown
   /** Runs callback every ms; returns the cancel function. */
@@ -19,7 +19,7 @@ export type HiddenWindowFramePumpDeps = {
 }
 
 /** Damage one frame per interval by flipping the root background, then restore the inline style exactly. */
-export function startHiddenWindowFramePump(deps: HiddenWindowFramePumpDeps): () => void {
+function startHiddenWindowFramePump(deps: HiddenWindowFramePumpDeps): () => void {
   let stopped = false
   let flipping = false
   const cancel = deps.every(() => {

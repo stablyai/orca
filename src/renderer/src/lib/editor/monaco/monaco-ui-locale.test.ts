@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SUPPORTED_UI_LOCALES } from '../../../../../shared/i18n/ui-locale'
+import { SUPPORTED_UI_LOCALES } from '#shared/i18n/ui-locale'
 import { loadMonacoUiLocalePack, MONACO_UI_LOCALE_PACKS } from './monaco-ui-locale'
 
 // Monaco names its Chinese and Portuguese packs after regions; a wrong name leaves the editor in English without an error.

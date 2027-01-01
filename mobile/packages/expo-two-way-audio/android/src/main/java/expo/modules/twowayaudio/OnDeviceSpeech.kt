@@ -22,7 +22,7 @@ internal class OnDeviceSpeech(
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   // Best first: ML Kit (AICore phones), then Android's own on-device recognizer.
   private val engines: List<OnDeviceSpeechEngine> = buildList {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(MlKitSpeechEngine())
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(MlKitSpeechEngine(context.packageManager))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(PlatformSpeechEngine(context))
   }
   private val lock = Any()

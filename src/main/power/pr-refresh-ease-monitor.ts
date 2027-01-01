@@ -2,7 +2,7 @@ import { app, powerMonitor } from 'electron'
 import { setPRRefreshDesktopState } from '../github/pull-requests/refresh/pr-refresh-ease'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
 
-function readsHot(): boolean {
+export function readsHot(): boolean {
   if (process.platform !== 'darwin') {
     return false
   }

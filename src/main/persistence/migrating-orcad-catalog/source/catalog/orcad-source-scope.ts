@@ -35,7 +35,7 @@ type OrcadMigrationScopeRows = {
 }
 
 /** A relay-era SSH target: its rows name the target, and live on the target's host id. */
-export type OrcadMigrationSshSourceScope = OrcadMigrationScopeRows & {
+type OrcadMigrationSshSourceScope = OrcadMigrationScopeRows & {
   kind: 'ssh-relay'
   targetId: string
   targetGeneration: number | null
@@ -43,7 +43,7 @@ export type OrcadMigrationSshSourceScope = OrcadMigrationScopeRows & {
 }
 
 /** Local projects inside one WSL distro: rows live on host `local`, and no SSH target is involved. */
-export type OrcadMigrationLocalWslSourceScope = OrcadMigrationScopeRows & {
+type OrcadMigrationLocalWslSourceScope = OrcadMigrationScopeRows & {
   kind: 'local-wsl'
   targetId: null
   targetGeneration: null

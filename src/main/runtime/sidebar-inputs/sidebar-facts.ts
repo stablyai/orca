@@ -59,7 +59,7 @@ import { SidebarClock } from './sidebar-clock'
 import { WorkspaceActivity, type WorkspaceActivityDeps } from './workspace-facts/workspace-activity'
 
 /** What the sidebar reads and hears from the runtime. */
-export type SidebarFactsDeps = {
+type SidebarFactsDeps = {
   store: RuntimeStore | null
   terminals: WorkspaceActivityDeps & {
     countLivePtys(worktreeId: string): number

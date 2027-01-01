@@ -1,9 +1,9 @@
 import { AgentPermissionMenu } from './launch-settings/AgentPermissionMenu'
-import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 /** A kept setup's permission row in the picker card: its own modes and the inherited default,
  *  which clears its pick. Launch setups keep Permissions as a field under the picker instead. */

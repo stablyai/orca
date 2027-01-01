@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { readLocalImagePreview } from './local-image-src-reader'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import {
   beginLocalImageRead,
   blobUrlCache,

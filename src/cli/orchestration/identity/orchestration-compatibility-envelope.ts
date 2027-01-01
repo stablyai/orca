@@ -42,6 +42,7 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.send',
   'automation.create',
   'automation.update',
+  'bots.wishes.ask',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])
@@ -61,8 +62,10 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
 ])
 
 const NAMES_CHAT_OR_TERMINAL: ReadonlySet<string> = new Set([
+  'automation.cancelRun',
   'automation.create',
   'automation.delete',
+  'automation.rerun',
   'automation.update',
   ...BOT_ITEM_READ_METHOD_NAMES
 ])

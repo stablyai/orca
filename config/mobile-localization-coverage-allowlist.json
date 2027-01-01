@@ -1,12 +1,5 @@
 [
   {
-    "filePath": "mobile/app/mobile-onboarding.tsx",
-    "kind": "jsx-text",
-    "text": "Orca",
-    "dynamic": false,
-    "count": 1
-  },
-  {
     "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
     "kind": "object-property:label",
     "text": "Esc",
@@ -267,6 +260,13 @@
   },
   {
     "filePath": "mobile/src/onboarding/NotificationOnboardingPreview.tsx",
+    "kind": "jsx-text",
+    "text": "Orca",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/onboarding/OnboardingBar.tsx",
     "kind": "jsx-text",
     "text": "Orca",
     "dynamic": false,

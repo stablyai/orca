@@ -8,7 +8,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 
-export type StructuredAgentSessionStartListingContext = {
+type StructuredAgentSessionStartListingContext = {
   deps: Pick<StructuredAgentSessionHostDeps, 'modelCatalog' | 'logger'>
   sessions: Map<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>

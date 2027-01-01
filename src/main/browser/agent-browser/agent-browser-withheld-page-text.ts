@@ -10,7 +10,7 @@ export type PageTextWithheldTarget = {
   unverifiedPageId?: boolean
 }
 
-export type PageTextWithheld = (page: PageTextWithheldTarget) => Promise<boolean>
+type PageTextWithheld = (page: PageTextWithheldTarget) => Promise<boolean>
 
 let decide: PageTextWithheld | null = null
 

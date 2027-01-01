@@ -23,7 +23,7 @@ import {
   type ProviderProcessLaunch
 } from '../../provider-process/provider-process-launch'
 import { resolveOpenCodeDatabasePath } from '../accounts/opencode-data-directory'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const ACCESS_REFUSALS = new Set(['FreeTierError', 'RegionError'])
 

@@ -1,12 +1,12 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   TERMINAL_HISTORY_NOT_WRITTEN,
   type WorkspaceSleepOutcome
-} from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/workspace/lifecycle/workspace-sleep'
+import { errorMessage } from '#shared/errors/error-message'
 import { workspaceSleepTarget } from './workspace-sleep-target'
 
 /** One per host asked to stop the workspace's chats. */

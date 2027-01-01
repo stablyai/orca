@@ -4,7 +4,7 @@ import {
   agentSessionSendDeliversStoppedHistory,
   agentSessionStoppedHistoryOwed,
   selectStoppedHistory
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { JournalDomainDispatchOperation } from './journal-domain-dispatch'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
 import type { JournalDomainSubmissionTarget } from '../submissions/journal-domain-submission-records'

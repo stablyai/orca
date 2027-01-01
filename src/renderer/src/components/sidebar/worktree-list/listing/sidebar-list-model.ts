@@ -76,6 +76,7 @@ export type SectionRowsArgs = {
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   filterRepoIds: readonly string[]
   sweepsSleepingMainWorktrees: boolean
+  hideDefaultBranchWorkspace: boolean
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   workspaceHostScope: AppState['workspaceHostScope']
   ignoreHiddenProjects?: boolean

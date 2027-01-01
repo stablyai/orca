@@ -1,20 +1,20 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import type { Bot } from '../../../../shared/bot-types'
-import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { mascotAvatar, type BotMascotId } from '#shared/bot-avatar'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from '../bots/sidebar/SidebarBotsSection'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import SidebarHeader from './chrome/SidebarHeader'
-import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 
 function bot(id: string, name: string, mascot: BotMascotId, sidebarOrder: number): Bot {
@@ -82,11 +82,12 @@ function SidebarFrame(): React.JSX.Element {
   )
 }
 
-function splitAt(sidebarBotsHeight: number | null, { folded = false } = {}) {
+function splitAt(sidebarBotsHeight: number | null, { folded = false, exact = true } = {}) {
   return defineFixture({
     width: 300,
     store: {
       sidebarBotsHeight,
+      sidebarBotsHeightIsExact: exact,
       ...(folded ? { collapsedGroups: new Set([BOTS_GROUP_KEY]) } : {}),
       // An active row paints its full width.
       activeWorkspaceKey: folderWorkspaceKey('fw-builder'),
@@ -112,6 +113,8 @@ function splitAt(sidebarBotsHeight: number | null, { folded = false } = {}) {
 export const draggedMin = splitAt(80)
 export const draggedMid = splitAt(170)
 export const draggedMax = splitAt(4000)
+/** Saved while the height was only a maximum: Bots takes its rows until the next drag. */
+export const savedAsCap = splitAt(4000, { exact: false })
 /** Folded: the header row is just the title and the faces, without its controls. */
 export const folded = splitAt(170, { folded: true })
 

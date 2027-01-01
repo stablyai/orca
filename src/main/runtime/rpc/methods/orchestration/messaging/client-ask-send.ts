@@ -1,6 +1,6 @@
 import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { z } from 'zod'
-import { parseBotAddress } from '../../../../../../shared/bot-roster'
+import { parseBotAddress } from '#shared/bot-roster'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
@@ -33,7 +33,7 @@ import {
 import {
   type ClientAskPayload,
   PeerMailMessageType
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'

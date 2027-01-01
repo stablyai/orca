@@ -113,7 +113,7 @@ function clearVisibilityProof(state: WindowVisibilityState): void {
 }
 
 /** Shares native wake or input proof that Chromium's hidden state is stale, notifying PTY delivery, snapshot restore, and wake recovery subscribers. */
-export function markDocumentVisibilityProvenStale(
+function markDocumentVisibilityProvenStale(
   reason: 'user-input' | 'native-window-wake' = 'native-window-wake'
 ): boolean {
   const state = getWindowVisibilityState()

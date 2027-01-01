@@ -3,11 +3,11 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type {
   AvatarGenerationFailure,
   AvatarImageAgent
-} from '../../../../../shared/avatar-generation/avatar-generation-contract'
+} from '#shared/avatar-generation/avatar-generation-contract'
 
 /** The last picture made: the square 512 px PNG an upload would save, and what it was asked for. */
 export type GeneratedAvatar = { png: string; description: string }

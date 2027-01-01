@@ -1,12 +1,12 @@
-import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { basename, joinPath } from '../../../path'
-import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
-import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { foldWhitespace } from '#shared/text/whitespace-folding'
 
 const MARKDOWN_TEMPLATE_ROOT = '.orca/templates'
 const MARKDOWN_TEMPLATE_MAX_DEPTH = 8

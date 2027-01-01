@@ -1,5 +1,5 @@
 import { readPageHostProfile } from '../mobile-web-shell/bridge/page-lifecycle/page-host-profile'
-import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-computers'
 import * as z from 'zod'
 import { askAppFor } from '../mobile-web-shell/bridge/app-page/page-app-settings'
@@ -7,7 +7,7 @@ import {
   BridgeAppComputerSchema,
   type BridgeAppComputer
 } from '../mobile-web-shell/bridge/app-page/bridge-app-page'
-import { salvagingArray } from '../../../src/shared/validation/zod-salvage'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import type { HostCatalogEntry, HostProfile } from './host-profile'
 
 // Screens read an empty credential as "not paired". A page never gets one: its shell holds it and answers RPC.

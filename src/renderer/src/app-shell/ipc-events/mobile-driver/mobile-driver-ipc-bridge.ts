@@ -8,14 +8,14 @@ import {
   applyClientHostedBrowserRows,
   hydrateClientHostedBrowserRows
 } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
-import type { ClientHostedBrowserRowsEvent } from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import type { ClientHostedBrowserRowsEvent } from '#shared/browser/client-hosting/client-hosted-browser-rows'
 import { setDriverForPty, hydrateDrivers } from '@/lib/pane-manager/mobile-driver-state'
 import {
   setFitOverride,
   hydrateOverrides
 } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { applyNativeChatLaunchDraftResolved } from '@/runtime/native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
-import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '@/store/index'
 
 const MAX_PENDING_MOBILE_STATE_EVENTS = 300
@@ -141,52 +141,65 @@ export function registerMobileDriverIpcBridge(unsubs: (() => void)[]): () => voi
       settleClientHostedRowHydration()
     })
 
-  // A late or failed browser snapshot must not delay Take back on terminals.
-  const settleBrowserDrivers = (drivers?: BrowserDriverChangeEvent[]): void => {
-    if (disposed) {
-      return
-    }
-    if (drivers) {
-      hydrateBrowserDrivers(drivers)
-    }
-    browserDriversHydrated = true
-    for (const event of pendingBrowserDriverEvents) {
-      setDriverForBrowserPage(event.browserPageId, event.driver)
-    }
+  let generation = 0
+  const hydrateMobileState = (): void => {
+    const current = ++generation
+    mobileStateHydrated = false
+    browserDriversHydrated = false
+    pendingMobileStateEvents.length = 0
     pendingBrowserDriverEvents.length = 0
-  }
-  void window.api.runtime
-    .getBrowserDrivers()
-    .then(settleBrowserDrivers)
-    .catch((error: unknown) => {
-      if (!disposed) {
-        console.error('Failed to hydrate mobile browser state:', error)
-        settleBrowserDrivers()
+    // A late or failed browser snapshot must not delay Take back on terminals.
+    const settleBrowserDrivers = (drivers?: BrowserDriverChangeEvent[]): void => {
+      if (disposed || current !== generation) {
+        return
       }
-    })
+      if (drivers) {
+        hydrateBrowserDrivers(drivers)
+      }
+      browserDriversHydrated = true
+      for (const event of pendingBrowserDriverEvents) {
+        setDriverForBrowserPage(event.browserPageId, event.driver)
+      }
+      pendingBrowserDriverEvents.length = 0
+    }
+    void window.api.runtime
+      .getBrowserDrivers()
+      .then(settleBrowserDrivers)
+      .catch((error: unknown) => {
+        if (!disposed && current === generation) {
+          console.error('Failed to hydrate mobile browser state:', error)
+          settleBrowserDrivers()
+        }
+      })
 
-  // Subscribed above; queued pushes replay after these. Local terminals stay on screen under any default host.
-  void Promise.all([
-    window.api.runtime.getTerminalFitOverrides(),
-    window.api.runtime.getTerminalDrivers()
-  ])
-    .then(([overrides, drivers]) => {
-      if (disposed) {
-        return
-      }
-      hydrateOverrides(overrides)
-      hydrateDrivers(drivers)
-      mobileStateHydrated = true
-      applyPendingMobileStateEvents()
-    })
-    .catch((error: unknown) => {
-      if (disposed) {
-        return
-      }
-      console.error('Failed to hydrate mobile terminal state:', error)
-      mobileStateHydrated = true
-      applyPendingMobileStateEvents()
-    })
+    // Subscribed above; queued pushes replay after these. Local terminals stay on screen under any default host.
+    void Promise.all([
+      window.api.runtime.getTerminalFitOverrides(),
+      window.api.runtime.getTerminalDrivers()
+    ])
+      .then(([overrides, drivers]) => {
+        if (disposed || current !== generation) {
+          return
+        }
+        hydrateOverrides(overrides)
+        hydrateDrivers(drivers)
+        mobileStateHydrated = true
+        applyPendingMobileStateEvents()
+      })
+      .catch((error: unknown) => {
+        if (disposed || current !== generation) {
+          return
+        }
+        console.error('Failed to hydrate mobile terminal state:', error)
+        mobileStateHydrated = true
+        applyPendingMobileStateEvents()
+      })
+  }
+  const unsubscribeReady = window.api.agentStatus?.onBackendReady?.(hydrateMobileState)
+  if (unsubscribeReady) {
+    unsubs.push(unsubscribeReady)
+  }
+  hydrateMobileState()
 
   return () => {
     disposed = true

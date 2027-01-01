@@ -1,5 +1,5 @@
-import type { UpdateStatus } from '../../shared/updater/update-status-types'
-import type { UpdaterCodedMessage } from '../../shared/updater/updater-failure-copy'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { ElectronAutoUpdater } from './electron-updater-loader'
 import type { UpdaterCollaborators } from './updater-collaborators'
 import { abandonDeferredMacInstall } from './mac-install/updater-mac-install'
@@ -110,7 +110,7 @@ export function createUpdaterHandlerContext(
     markUpdateCheckEventAttempt: () => attempts.markEvent(),
     markUpdateAvailableEventPending: (attemptId) => attempts.markAvailableEventPending(attemptId),
     markMissingManifestPrereleaseFallbackChecking: () => prereleaseFallback.markChecking(),
-    performQuitAndInstall: () => installs.install('manual'),
+    performQuitAndInstall: () => installs.install('after-staging'),
     commitStagedMacInstall: () => installer.commitStagedMacInstall(),
     finishMacStaging: () => macStaging.finish(),
     failMacStaging: (error) => {

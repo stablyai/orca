@@ -7,9 +7,9 @@ import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { listWslMoveCutovers, writeWslMoveCutover } from './wsl-move-cutover-journal'
 import { runWslMoveHostAutomationsTurn } from './wsl-move-host-automations-lock'
 
-export type WslMoveLocalAutomationStateUpdate = { id: string; enabled: boolean }
+type WslMoveLocalAutomationStateUpdate = { id: string; enabled: boolean }
 
-export type WslMoveLocalAutomationWriteResult = {
+type WslMoveLocalAutomationWriteResult = {
   applied: WslMoveLocalAutomationStateUpdate[]
   error?: unknown
 }

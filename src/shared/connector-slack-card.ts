@@ -252,9 +252,7 @@ export const SlackCardSchema = lazyZodSchema(() =>
 
 export type SlackCard = z.infer<typeof SlackCardSchema>
 
-export type SlackCardValidationResult =
-  | { ok: true; card: SlackCard }
-  | { ok: false; issues: string[] }
+type SlackCardValidationResult = { ok: true; card: SlackCard } | { ok: false; issues: string[] }
 
 function formatIssuePath(path: readonly PropertyKey[]): string {
   if (path.length === 0) {

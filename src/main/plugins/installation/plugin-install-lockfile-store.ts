@@ -10,10 +10,10 @@ import {
 import { writePluginFileAtomically } from './plugin-atomic-file-write'
 import { recoverPluginLockfile } from './plugin-install-provenance'
 
-export const PLUGIN_LOCKFILE_MAX_BYTES = 5 * 1024 * 1024
+const PLUGIN_LOCKFILE_MAX_BYTES = 5 * 1024 * 1024
 const lockfileAccessChains = new Map<string, Promise<void>>()
 
-export function pluginLockfilePath(pluginsDir: string): string {
+function pluginLockfilePath(pluginsDir: string): string {
   return join(pluginsDir, 'plugins.lock.json')
 }
 
@@ -37,7 +37,7 @@ async function serializeLockfileAccess<T>(
   }
 }
 
-export type ReadPluginLockfileOptions = {
+type ReadPluginLockfileOptions = {
   /** Persist provenance/prune recovery back to plugins.lock.json (default true). */
   persistRecovery?: boolean
 }

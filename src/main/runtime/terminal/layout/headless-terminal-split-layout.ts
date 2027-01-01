@@ -1,11 +1,11 @@
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import {
   insertLeafBeside,
   removeLayoutLeaf
-} from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+} from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 /** Persist headless splits so snapshot rebuilds cannot collapse them to a stale single pane. */
 export function buildHeadlessTerminalSplitLayout(

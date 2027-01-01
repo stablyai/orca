@@ -1,12 +1,12 @@
-import { AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import type { RuntimeMobileSessionAgentTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeMobileSessionAgentTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { withoutSessionTabs } from '#shared/remote-runtime/session-graph/session-tabs-without'
 import {
   clientRendersStructuredAgent,
   supportsStructuredAgentSessions
@@ -15,7 +15,7 @@ import {
 type SessionTabsPayload = RuntimeMobileSessionTabsResult | RuntimeMobileSessionTabsSnapshot
 
 /** Names the phone app, not desktop, as the update; capped at 128px / one line, so ~15-18 characters render. */
-export const STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE = 'Update mobile'
+const STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE = 'Update mobile'
 
 function clientCanRenderStructuredAgentSessionTab(
   tab: RuntimeMobileSessionAgentTab,
@@ -51,12 +51,12 @@ export function sessionTabsHideAllAgentSessions(
   )
 }
 
-export function projectSessionTabAgentStatus<TPayload extends SessionTabsPayload>(
-  payload: TPayload,
+export function projectSessionTabAgentStatus(
+  payload: RuntimeMobileSessionTabsResult,
   clientKind: 'mobile' | 'runtime' | undefined,
   clientCapabilities: readonly RuntimeCapability[] | undefined
-): TPayload {
-  let projected: TPayload
+): RuntimeMobileSessionTabsResult {
+  let projected: RuntimeMobileSessionTabsResult
   if (clientKind === 'mobile') {
     // Keep an actionable fallback row so the chat is discoverable; retaining it needs no layout repair.
     projected = projectUnsupportedAgentSessionTabTitles(payload, {
@@ -97,7 +97,7 @@ export function projectSessionTabAgentStatus<TPayload extends SessionTabsPayload
     const { agentStatus: _boundary, ...legacyTab } = tab
     return legacyTab
   })
-  return changed ? ({ ...projected, tabs } as TPayload) : projected
+  return changed ? { ...projected, tabs } : projected
 }
 
 /** What hosts published for a restored turn before clients could read it as unverifiable. */
@@ -157,70 +157,14 @@ export function assertAgentSessionTabDestructiveMutationSupported(
   }
 }
 
-function projectAgentSessionTabsOut<TPayload extends SessionTabsPayload>(
-  payload: TPayload,
+function projectAgentSessionTabsOut(
+  payload: RuntimeMobileSessionTabsResult,
   shouldHide: (tab: RuntimeMobileSessionAgentTab) => boolean
-): TPayload {
+): RuntimeMobileSessionTabsResult {
   const hiddenIds = new Set(
     payload.tabs
-      .filter(
-        (tab): tab is RuntimeMobileSessionAgentTab =>
-          tab.type === 'agent-session' && shouldHide(tab)
-      )
+      .filter((tab) => tab.type === 'agent-session' && shouldHide(tab))
       .map((tab) => tab.id)
   )
-  if (hiddenIds.size === 0) {
-    return payload
-  }
-  const tabs = payload.tabs.filter((tab) => !hiddenIds.has(tab.id))
-  const groups = payload.tabGroups
-    ?.map((group) => {
-      const tabOrder = group.tabOrder.filter((id) => !hiddenIds.has(id))
-      if (tabOrder.length === 0) {
-        return null
-      }
-      const recentTabIds = group.recentTabIds?.filter((id) => !hiddenIds.has(id))
-      return {
-        ...group,
-        activeTabId:
-          group.activeTabId && tabOrder.includes(group.activeTabId)
-            ? group.activeTabId
-            : (recentTabIds?.find((id) => tabOrder.includes(id)) ?? tabOrder[0] ?? null),
-        tabOrder,
-        ...(recentTabIds ? { recentTabIds } : {})
-      }
-    })
-    .filter((group): group is NonNullable<typeof group> => group !== null)
-  const active =
-    tabs.find((tab) => tab.id === payload.activeTabId) ??
-    tabs.find((tab) => tab.isActive) ??
-    tabs[0] ??
-    null
-  const validGroupIds = new Set(groups?.map((group) => group.id) ?? [])
-  return {
-    ...payload,
-    activeGroupId:
-      groups?.find((group) => group.tabOrder.includes(active?.id ?? ''))?.id ??
-      groups?.[0]?.id ??
-      null,
-    activeTabId: active?.id ?? null,
-    activeTabType: active?.type ?? null,
-    ...(groups ? { tabGroups: groups } : { tabGroups: undefined }),
-    ...(payload.tabGroupLayout !== undefined
-      ? { tabGroupLayout: pruneStructuredTabGroupLayout(payload.tabGroupLayout, validGroupIds) }
-      : {}),
-    tabs: tabs.map((tab) => ({ ...tab, isActive: tab.id === active?.id }))
-  } as TPayload
-}
-
-function pruneStructuredTabGroupLayout(
-  layout: TabGroupLayoutNode | null,
-  validGroupIds: ReadonlySet<string>
-): TabGroupLayoutNode | null {
-  if (!layout || layout.type === 'leaf') {
-    return layout && validGroupIds.has(layout.groupId) ? layout : null
-  }
-  const first = pruneStructuredTabGroupLayout(layout.first, validGroupIds)
-  const second = pruneStructuredTabGroupLayout(layout.second, validGroupIds)
-  return first && second ? { ...layout, first, second } : (first ?? second)
+  return hiddenIds.size === 0 ? payload : withoutSessionTabs(payload, hiddenIds)
 }

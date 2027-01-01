@@ -1,5 +1,5 @@
-import { backfillInstalledBotBackgroundChats } from '../../../bots/runs/bot-background-chat-backfill'
 import { isOwnerWork, workPersonOfSession } from '../../../bots/team-share/work-person'
+import { scheduleLazyCompileCacheRelease } from '../../../shutdown-hooks/compile-cache-release'
 import { resolveOutboundWorkspaceLocation } from '../../events/outbound-webhooks/agent-lifecycle-publisher'
 import { getActiveChatOrchestrationCorrelation } from '../../orchestration/workers/chat-worker-dispatches'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext as ChatHostBootstrap } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
@@ -43,6 +43,7 @@ export async function startStructuredChatHost(
   )
   // Starts watches not yet running once the host has served: a failed first start or a teardown retries here.
   deps.commands().startPullRequestWatches()
+  scheduleLazyCompileCacheRelease()
 }
 
 function storageDeps({ host, orchestration, chats, commands, agents }: StructuredChatHostDeps) {
@@ -54,6 +55,7 @@ function storageDeps({ host, orchestration, chats, commands, agents }: Structure
     resolveRuntimeFileTarget: (selector) => commands().resolveRuntimeFileTarget(selector),
     getCommitMessageAgentEnvironmentResolvers: () =>
       host.accounts.getCommitMessageAgentEnvironment(),
+    awaitHostAccount: () => host.accounts.prepareHostAgentLaunch(null),
     openedDb: () => orchestration.openedDb,
     getExistingOrchestrationDb: () => orchestration.getExistingOrchestrationDb(),
     withOrchestrationDb: (write) => orchestration.withOrchestrationDb(write),
@@ -118,7 +120,14 @@ function sessionEventDeps(
     structuredAgentStatusSinkFn: host.inputs.structuredAgentStatusSink,
     botAttentionDeliveryDeps: () => bots.botAttentionDeliveryDeps(),
     // Gives installed bots' older background chats their rows once the chat host is up.
-    backfillBotBackgroundChats: () => backfillInstalledBotBackgroundChats(() => bots.wiredBots()),
+    backfillBotBackgroundChats: async () => {
+      if (bots.wiredBots().length === 0) {
+        return
+      }
+      const { backfillInstalledBotBackgroundChats } =
+        await import('../../../bots/runs/bot-background-chat-backfill')
+      await backfillInstalledBotBackgroundChats(() => bots.wiredBots())
+    },
     dispatchMobileNotification: (event, retry) => events.mobileNotifications.dispatch(event, retry),
     settleStructuredPrompts: (state) => events.promptSettlements.settle(state),
     onStructuredTurnLifecycle: (event, summary) => {

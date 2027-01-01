@@ -14,7 +14,7 @@ import {
   type WorkerApprovalAnswerDecision,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import { redactWorkerApprovalPayload } from './worker-approval'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
@@ -92,7 +92,7 @@ export function recordHoldDialogWarning(
 }
 
 /** Claude lets only a person at its terminal allow this prompt. */
-export function holdIsPersonOnly(
+function holdIsPersonOnly(
   hold: Pick<TerminalWorkerApprovalHold, 'summary' | 'redactedAcrossLines'>
 ): boolean {
   return hold.redactedAcrossLines === true || HOOKS_CANNOT_APPROVE.test(hold.summary.reason ?? '')

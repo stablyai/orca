@@ -3,11 +3,11 @@
 import {
   botConnectorServices,
   type BotConnectorsView
-} from '../../shared/bots/connectors/bot-connectors-view'
+} from '#shared/bots/connectors/bot-connectors-view'
 import type { EvalHostState } from './bot-automation-eval-host'
 import { capabilities, workspaces } from './bot-automation-eval-connector'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
-import { LEAVE_THREAD_REFUSALS } from '../../shared/connectors/connector-leave-thread-copy'
+import { LEAVE_THREAD_REFUSALS } from '#shared/connectors/connector-leave-thread-copy'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 export function serveBotConnectors(

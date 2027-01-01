@@ -1,8 +1,8 @@
-import type { AgentStatusOrchestrationContext } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import type { TitleDerivedPaneForeground } from './title-derived-pane-agent-identity'
 
 export type TitleDerivedAgentRowsInput = {

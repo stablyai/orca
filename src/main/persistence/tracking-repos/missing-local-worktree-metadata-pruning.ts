@@ -1,15 +1,15 @@
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { getRepoKind } from '../../../shared/repository/repo-kind'
-import { sshRemotePtyLeaseAllowsReattach } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { getRepoKind } from '#shared/repository/repo-kind'
+import { sshRemotePtyLeaseAllowsReattach } from '#shared/remote-runtime/ssh/ssh-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '#shared/worktree/id'
 import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
-import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
+import { isFinalAutomationRunStatus } from '#shared/automations/history/automation-run'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 import {
   addMatchingPersistedSessionWorktreeOwners,

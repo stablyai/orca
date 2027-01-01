@@ -12,7 +12,7 @@ import type { StructuredAgentSessionStatusState } from './structured-agent-sessi
 // Claude cancels a tool request a user PermissionRequest hook allowed within ~2-350 ms.
 export const PROMPT_ATTENTION_HOLD_MS = 1_000
 
-export type PromptHoldRequestMark = { kind: string; id: string }
+type PromptHoldRequestMark = { kind: string; id: string }
 
 type HeldPrompt = {
   ids: Set<string>
@@ -22,6 +22,7 @@ type HeldPrompt = {
 type OwedCompletion = {
   mark: PromptHoldRequestMark
   completion: AgentSessionTurnCompletion
+  replyId?: string
   heard?: Set<string>
 }
 
@@ -31,7 +32,7 @@ export const onlyQuestions = (flag: boolean | undefined) =>
 export const sameMark = (a: PromptHoldRequestMark | null, b: PromptHoldRequestMark) =>
   a?.kind === b.kind && a.id === b.id
 
-export type PromptHoldCallbacks = {
+type PromptHoldCallbacks = {
   isCurrent: () => boolean
   readSettled: () => PromptHoldRequestMark | null
   readPrompts: () => ReadonlySet<string>
@@ -39,7 +40,11 @@ export type PromptHoldCallbacks = {
   readAsksOnlyQuestions: () => boolean
   readLatestState: () => StructuredAgentSessionStatusState
   readTurnHold: (state: StructuredAgentSessionStatusState) => 'switch' | 'goal' | 'workers' | null
-  broadcastPromptAware: (event: AgentSessionAttentionEdge, heard?: Set<string>) => void
+  broadcastPromptAware: (
+    event: AgentSessionAttentionEdge,
+    heard?: Set<string>,
+    replyId?: string
+  ) => void
   broadcastRaisedTogether: (event: AgentSessionAttentionEdge) => void
 }
 
@@ -88,11 +93,7 @@ export class SessionPromptHolds {
     pendingPromptIds: readonly string[]
     raised: readonly string[]
     prompts: ReadonlySet<string>
-    owed?: {
-      mark: PromptHoldRequestMark
-      completion: AgentSessionTurnCompletion
-      heard?: Set<string>
-    }
+    owed?: OwedCompletion
   }): void {
     if (this.isStopped()) {
       return
@@ -190,7 +191,8 @@ export class SessionPromptHolds {
         : {}
     this.callbacks.broadcastPromptAware(
       { type: 'completion', completion: { ...base, ...now } },
-      owed.heard
+      owed.heard,
+      prompts.size === 0 ? owed.replyId : undefined
     )
   }
 }
@@ -208,9 +210,9 @@ export class PromptHoldGate {
       {
         ...callbacks,
         isCurrent: () => !this.stopped && callbacks.isCurrent(),
-        broadcastPromptAware: (event, heard) => {
+        broadcastPromptAware: (...args) => {
           if (!this.stopped) {
-            callbacks.broadcastPromptAware(event, heard)
+            callbacks.broadcastPromptAware(...args)
           }
         },
         broadcastRaisedTogether: (event) => {

@@ -1,23 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { recomputeOn } from '../../../../hooks/recompute-on'
 import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'
-import { projectRuntimePermission } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { projectRuntimePermission } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { useMobileStructuredSelectionController } from './use-mobile-structured-selection-controller'
-import type { AgentSessionRewindSupport } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindSupport } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   clearInFlightSessionOptions,
   readInFlightSessionOptions,
   useRereadOnOptionStampChange
 } from './mobile-session-options-read-cache'
 import { forgetMobileCreatedStructuredSession } from '../../agent-session/mobile-created-structured-sessions'
-import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
-import { BoundedMap } from '../../../../../../src/shared/collections/bounded-map'
+import { createStructuredAgentSessionOptionsReadOwner } from '#shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { usesInstalledAgentModelCatalog } from '../../../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { structuredAgentSessionFirstFrameOptionState } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-first-frame'
+import type { AgentSessionOptionCatalog } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { usesInstalledAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { structuredAgentSessionFirstFrameOptionState } from '#shared/agent-session/options/view/structured-agent-session-first-frame'
 import type { HostModelCatalogCache } from './use-mobile-host-model-catalog-upgrade'
-import { structuredAgentSessionReportsAtFence } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-runtime-reports'
+import { structuredAgentSessionReportsAtFence } from '#shared/agent-session/options/reconciliation/structured-agent-session-runtime-reports'
 
 // Matches the transcripts this view retains per chat.
 const MAX_RETAINED_CHAT_READERS = 32
@@ -39,6 +39,7 @@ export function useMobileStructuredOptionState(args: {
   sessionId: string | null
   turnId: string | null
   unloadedTurnRevisions: number | undefined
+  onOptionError?: (message: string) => void
 }) {
   const {
     agent,
@@ -139,7 +140,8 @@ export function useMobileStructuredOptionState(args: {
     agent,
     client,
     sessionId,
-    onRevalidate: reread
+    onRevalidate: reread,
+    onSaveFailed: args.onOptionError
   })
   const contextKey = JSON.stringify([agent, sessionId, newLaunch, worktree, fence, connected])
   const contextRef = useRef({ key: contextKey, client })

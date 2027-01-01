@@ -4,7 +4,7 @@ import {
   type TerminalLiveAccessoryInput
 } from '../live-input/terminal-live-accessory-input'
 
-export type TerminalKeyChord = {
+type TerminalKeyChord = {
   readonly key: string
   readonly ctrl: boolean
   readonly alt: boolean

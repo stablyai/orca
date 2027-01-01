@@ -18,6 +18,15 @@ export type NormalBufferHead = {
   oscLinks: TerminalOscLinkRange[]
 }
 
+export type NormalBufferRows = {
+  /** Without the blank rows below the last text. */
+  rows: string[]
+  /** The first row still on screen. */
+  screenStart: number
+  /** How many of the rows the oldest line takes. */
+  oldestLineRows: number
+}
+
 export class DurableHistoryReplayEmulator extends HeadlessEmulator {
   /** Drops the oldest rows beyond the default depth when dense colors would make their text too big. */
   async limitDeepHistory(replayedBytes: number): Promise<void> {
@@ -40,6 +49,13 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
       }
       fitting = next
     }
+  }
+
+  /** Moves the cursor to a new row below everything shown, wherever it was. */
+  belowShownNormalBufferRows(): string {
+    const shownOnScreen = this.countShownNormalBufferRows() - this.terminal.buffer.normal.baseY
+    const wholeScreen = '\x1b[?6l\x1b[r'
+    return shownOnScreen > 0 ? `${wholeScreen}\x1b[${shownOnScreen};1H\r\n` : `${wholeScreen}\x1b[H`
   }
 
   /** Rows on screen stay; returns how many went. */
@@ -72,8 +88,11 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
     }
   }
 
-  /** Without the blank rows below the last text; `screenStart` is the first row still on screen. */
-  readNormalBufferRows(): { rows: string[]; screenStart: number } {
+  get size(): { cols: number; rows: number } {
+    return { cols: this.terminal.cols, rows: this.terminal.rows }
+  }
+
+  readNormalBufferRows(): NormalBufferRows {
     const normal = this.terminal.buffer.normal
     const rows = Array.from(
       { length: normal.length },
@@ -82,7 +101,11 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
     while (rows.at(-1) === '') {
       rows.pop()
     }
-    return { rows, screenStart: Math.min(normal.baseY, rows.length) }
+    let oldestLineRows = 1
+    while (normal.getLine(oldestLineRows)?.isWrapped) {
+      oldestLineRows++
+    }
+    return { rows, screenStart: Math.min(normal.baseY, rows.length), oldestLineRows }
   }
 
   /** Counts blank rows with a background color, unlike the rows above. */
@@ -110,15 +133,16 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
             excludeAltBuffer: true,
             excludeModes: true
           })
+    const shownRows = this.countShownNormalBufferRows()
     const lastShownBefore = rows
       .slice(0, start)
       .findLastIndex((text, row) => text !== '' || this.hasPaintedBackground(row))
     // The serializer can leave out blank rows at the end of its range.
     const lineBreaks = '\r\n'.repeat(start - Math.max(lastShownBefore, 0))
     return {
-      rowCount: start + rowsWithText - end,
+      rowCount: start + shownRows - end,
       continuesWrappedLine: false,
-      ansi: `${part(0, lastShownBefore)}${NORMAL_BUFFER_SEAM}${lineBreaks}${part(end, rowsWithText - 1)}`,
+      ansi: `${part(0, lastShownBefore)}${NORMAL_BUFFER_SEAM}${lineBreaks}${part(end, shownRows - 1)}`,
       oscLinks: collectNormalBufferOscLinkRanges(this.terminal, rowsWithText).flatMap((link) =>
         link.row < start
           ? [link]

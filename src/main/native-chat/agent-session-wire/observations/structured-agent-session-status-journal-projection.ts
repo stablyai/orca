@@ -14,7 +14,7 @@ import type { JournalDomainHistoryWork } from '../../agent-session-journal/histo
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { JournalWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
 import {
   withHostTurnEnd,

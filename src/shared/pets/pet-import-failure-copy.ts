@@ -33,7 +33,7 @@ export const PET_IMPORT_FAILURE_COPY = {
 
 export type PetImportFailureCode = keyof typeof PET_IMPORT_FAILURE_COPY
 
-export type PetImportFailureParams = Record<string, string | number>
+type PetImportFailureParams = Record<string, string | number>
 
 /** Wire shape: `error` stays English; `errorDetail` is verbatim diagnostic text. */
 export type PetImportFailure = {

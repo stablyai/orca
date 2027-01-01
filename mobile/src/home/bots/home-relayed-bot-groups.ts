@@ -1,8 +1,8 @@
-import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
+import type { BotGroup } from '#shared/bots/groups/bot-group-schema'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -14,7 +14,7 @@ import {
   type HomeComputerEntry
 } from './home-computer-record'
 
-export type HomeRelayedGroupTarget = {
+type HomeRelayedGroupTarget = {
   key: string
   pairedHostId: string
   executionHost: ExecutionHostId

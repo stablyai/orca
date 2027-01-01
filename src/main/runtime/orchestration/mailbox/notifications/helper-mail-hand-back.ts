@@ -5,7 +5,7 @@ import {
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { RunCoordinatorBindRedrive } from './run-coordinator-bind-redrive'
 
-export type HelperMailHandBackHost = {
+type HelperMailHandBackHost = {
   /** The database in use; a listener left on a replaced one does nothing. */
   getDb(): OrchestrationDb | null
   publishSleepingMail(scope: { mailboxes: Iterable<string> }): void

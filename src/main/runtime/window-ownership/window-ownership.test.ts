@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -11,13 +11,13 @@ import {
   type WindowClaim,
   type WindowOwnershipPayload,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { PersistedOwnershipWindowRecord } from '../../../shared/window-ownership/window-claim-restore'
-import type { Worktree } from '../../../shared/worktree/types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import type { PersistedOwnershipWindowRecord } from '#shared/window-ownership/window-claim-restore'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
 import { restoreRecord, wsClaim } from './window-ownership-service.test-fixture'
 import { WindowOwnershipService } from './window-ownership'

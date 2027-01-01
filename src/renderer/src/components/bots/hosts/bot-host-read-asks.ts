@@ -2,7 +2,7 @@
 // its value again (the Items list) takes the parts a notice named, and a request for more (its next
 // Closed page), and reads them in its own `load`, one read at a time.
 import type { BotRef } from '@/lib/bot-hosts'
-import type { BotChangeScope } from '../../../../../shared/bots/core/bot-change-scope'
+import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
 
 /** A poll is a whole read that preserves the current retry budget. */
 export type BotReadAsk = Set<string> | 'whole' | 'background' | 'recovery' | 'poll' | null
@@ -32,7 +32,7 @@ export function addBotReadAsk(
 }
 
 /** What one read covers: the whole value, or the named parts; and more of it. */
-export type BotHostReadLoadAsk = {
+type BotHostReadLoadAsk = {
   whole: boolean
   parts: readonly string[]
   more: boolean

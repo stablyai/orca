@@ -2,15 +2,15 @@ import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type {
   FleetDurableWorker,
   OrchestrationFleetWorker
-} from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
 import {
   workerResultSummary,
   type OrchestrationSessionWorker,
   type OrchestrationSessionWorkerActivity
-} from '../../../../../../shared/orchestration-session-workers'
-import type { AgentStatusIpcPayload } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+} from '#shared/orchestration-session-workers'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { workerTaskTitle } from '../../../../orchestration/workers/identity/worker-identity'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'

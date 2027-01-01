@@ -2,9 +2,9 @@ import {
   isAgentSessionProviderConversationTitle,
   normalizeAgentSessionConversationName,
   type AgentSessionProviderConversationTitle
-} from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 /** Names are durable metadata, not ownership; normalize without contending on the writer fence. */
 export function setAgentSessionRecordConversationName(
@@ -13,10 +13,14 @@ export function setAgentSessionRecordConversationName(
   now: number
 ): AgentSessionRecord {
   const normalized = name === null ? null : normalizeAgentSessionConversationName(name)
-  if ((record.conversationName ?? null) === normalized) {
+  if (
+    (record.conversationName ?? null) === normalized &&
+    record.conversationNameSource === undefined
+  ) {
     return record
   }
   const next = { ...record, updatedAt: now }
+  delete next.conversationNameSource
   if (normalized === null) {
     delete next.conversationName
     return next
@@ -141,5 +145,6 @@ export type CompareAndSetConversationName = (
   sessionId: string,
   name: string | null,
   expected?: string | null,
-  contextId?: string | null
+  contextId?: string | null,
+  options?: { allowUserSource?: boolean; expectedUserNameVersion?: number }
 ) => Promise<AgentSessionRecord | null>

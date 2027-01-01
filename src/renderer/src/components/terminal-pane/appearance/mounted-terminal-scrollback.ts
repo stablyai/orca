@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
 
-export type TerminalScrollbackPaneManager = {
+type TerminalScrollbackPaneManager = {
   getPanes(): { terminal: Pick<Terminal, 'options'> }[]
 }
 

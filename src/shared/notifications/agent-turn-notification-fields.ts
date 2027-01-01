@@ -83,7 +83,7 @@ export function agentTurnNotificationFields(
 
 type ParsedTerminalPendingPrompt =
   | { kind: 'question'; question?: string }
-  | { kind: 'approval'; hasToolInput: boolean }
+  | { kind: 'approval'; hasToolInput: boolean; planTitle?: string }
   | { kind: 'attention' }
 
 function parseTerminalPendingPrompt(
@@ -109,9 +109,13 @@ function parseTerminalPendingPrompt(
   }
   const approval = parseNativeChatApprovalEnvelope(row.interactivePrompt)
   if (approval !== null) {
+    const matchesTool = approval.tool === row.toolName
     return {
       kind: 'approval',
-      hasToolInput: Boolean(approval.tool === row.toolName && row.toolInput)
+      hasToolInput: Boolean(matchesTool && row.toolInput),
+      ...(matchesTool && approval.tool === 'ExitPlanMode' && approval.planTitle
+        ? { planTitle: approval.planTitle }
+        : {})
     }
   }
   return { kind: 'attention' }
@@ -131,14 +135,31 @@ function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['age
     return { question: parsed.question }
   }
   // The envelope proves a live approval; its summary can be raw JSON, so the preview comes from the row.
-  return parsed?.kind === 'approval' && parsed.hasToolInput ? { approval: true } : undefined
+  if (parsed?.kind === 'approval') {
+    if (parsed.planTitle) {
+      return { question: parsed.planTitle }
+    }
+    return parsed.hasToolInput ? { approval: true } : undefined
+  }
+  return undefined
 }
 
-/** Names the question a chat waits on, from its host status. An approval adds nothing: its
+/** Names the question or plan a chat waits on, from its host status. Other approvals add nothing: their
  *  `awaitsApproval.tool` is a prompt title for most providers, not a tool name. */
 export function agentSessionPendingQuestionFields(
-  summary: Pick<AgentSessionStatusSummary, 'awaitsBlockingQuestion'> | undefined
+  summary: Partial<AgentSessionStatusSummary> | undefined,
+  edge: { type: 'completion' } | { type: 'prompt'; prompt: { promptId: string } }
 ): Pick<NotificationDispatchRequest, 'agentPendingPrompt'> {
   const question = summary?.awaitsBlockingQuestion?.text
-  return question ? { agentPendingPrompt: { question } } : {}
+  if (question) {
+    return { agentPendingPrompt: { question } }
+  }
+  // `awaitsApproval` is the first pending prompt; a later one alerts on its own.
+  if (edge.type === 'prompt' && edge.prompt.promptId !== summary?.pendingPromptIds?.[0]) {
+    return {}
+  }
+  const approval = summary?.awaitsApproval
+  return approval?.inputIsPlanTitle && approval.input
+    ? { agentPendingPrompt: { question: approval.input } }
+    : {}
 }

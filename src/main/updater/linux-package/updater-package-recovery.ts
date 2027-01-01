@@ -3,6 +3,7 @@ import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import {
   getTrackedLinuxPackageArtifact,
   clearTrackedLinuxPackageArtifact,
+  evictInvalidTrackedLinuxPackageArtifact,
   resolveLinuxPackageInstallInstructions,
   resolveLinuxPackageRevealTarget,
   type LinuxPackageArtifact,
@@ -88,15 +89,21 @@ export class LinuxPackageRecoveryActions {
     }
   }
 
-  private failLinuxPackageRecovery(
+  private async failLinuxPackageRecovery(
     recovery: LinuxPackageInstallRecovery,
     artifact: LinuxPackageArtifact | null,
     reason: LinuxPackageRecoveryUnavailableReason
-  ): never {
+  ): Promise<never> {
     this.assertCurrentLinuxPackageRecovery(recovery, artifact)
     this.recordLinuxPackageRecoveryUnavailable(recovery, reason)
     const coded = updaterCodedMessage(LINUX_PACKAGE_RECOVERY_CODES[reason])
     if (RECOVERY_CLEARING_REASONS.includes(reason)) {
+      if (artifact && (reason === 'hash-mismatch' || reason === 'not-regular')) {
+        await evictInvalidTrackedLinuxPackageArtifact(artifact, () =>
+          this.isCurrentLinuxPackageRecovery(recovery, artifact)
+        )
+        this.assertCurrentLinuxPackageRecovery(recovery, artifact)
+      }
       clearTrackedLinuxPackageArtifact()
       this.updater.sendStatus({ state: 'error', ...coded, version: recovery.version })
     }
@@ -126,7 +133,7 @@ export class LinuxPackageRecoveryActions {
           message: updaterFailureText(LINUX_PACKAGE_RECOVERY_CODES[result.reason])
         }
       }
-      this.failLinuxPackageRecovery(recovery, artifact, result.reason)
+      return await this.failLinuxPackageRecovery(recovery, artifact, result.reason)
     }
     this.assertCurrentLinuxPackageRecovery(recovery, artifact)
     return { ok: true, command: result.command, packageFileName: result.packageFileName }
@@ -145,14 +152,14 @@ export class LinuxPackageRecoveryActions {
     })
     const result = await resolveLinuxPackageRevealTarget(recovery)
     if (!result.ok) {
-      this.failLinuxPackageRecovery(recovery, artifact, result.reason)
+      return await this.failLinuxPackageRecovery(recovery, artifact, result.reason)
     }
     this.assertCurrentLinuxPackageRecovery(recovery, artifact)
     // The installed app host owns this path, independent of workspace SSH/WSL hosts.
     try {
       shell.showItemInFolder(result.path)
     } catch {
-      this.failLinuxPackageRecovery(recovery, artifact, 'read-failed')
+      await this.failLinuxPackageRecovery(recovery, artifact, 'read-failed')
     }
   }
 }

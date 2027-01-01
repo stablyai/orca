@@ -24,7 +24,7 @@ import {
 } from './hosts/browser-host-state'
 import { pageCookieImportHostId } from './profiles/browser-page-cookie-import-route'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Cookie imports never reject; a chunk that fails to load reports like a failed import.
 function cookieImportLoadFailure(

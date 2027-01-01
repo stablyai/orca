@@ -1,5 +1,5 @@
 import type { RuntimePtySpawnState } from './spawn-state'
-import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneResumeOutcome } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
 type RuntimeResumeOutcomeState = Pick<
   RuntimePtySpawnState,
@@ -7,7 +7,7 @@ type RuntimeResumeOutcomeState = Pick<
 > & { codexResumeUnavailable?: boolean }
 
 /** Whether a fresh start resumed the agent it was asked to; a reattach ran no launch command. */
-export function resumeOutcomeOf(ctx: RuntimeResumeOutcomeState): PaneResumeOutcome | null {
+function resumeOutcomeOf(ctx: RuntimeResumeOutcomeState): PaneResumeOutcome | null {
   if (ctx.result.isReattach) {
     return null
   }

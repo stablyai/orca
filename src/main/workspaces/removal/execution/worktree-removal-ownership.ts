@@ -2,16 +2,21 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { RuntimeBrowserPart } from '../../../runtime/browser/runtime-browser-part'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
+import { settleTerminalServiceStart } from '../../../runtime/workspaces/removal/terminal-service-start'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
+import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { parseWorktreeId } from '../../paths/worktree-logic'
+import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import type { Store } from '../../../persistence/loading-store/store'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../worktree-removal-repo-owner'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import type { Repo } from '#shared/repository/repo-types'
+import {
+  hasWorktreeRemovalRepoOwnerOnOtherHost,
+  resolveWorktreeRemovalRepoOwner
+} from '../worktree-removal-repo-owner'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { removeWorktreeMetaRow } from '../../../persistence/host-qualified-worktree-meta'
 import { pruneWorktreePRRefreshAliases } from '../../../github/pull-requests/refresh/pr-refresh-coordinator'
@@ -20,6 +25,37 @@ import {
   dropRemovedWorktreeProcessState,
   pruneRemovedWorktreeSnapshots
 } from '../worktree-removal-process-cleanup'
+
+/** Call before every other check, as if the request had come later, and go on with the answer: it
+ *  names the host the request meant. A workspace recreated under the same id is not the one asked for. */
+export async function settleTerminalServiceForRemoval<
+  T extends Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId'>
+>({ store, runtime }: WorktreeRemovalContext, args: T): Promise<T> {
+  const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
+  let { hostId } = args
+  let known = Boolean(hostId && store.getRepoForHost(repoId, hostId))
+  if (!hostId) {
+    const owner = resolveWorktreeRemovalRepoOwner(store, repoId)
+    if (owner.kind === 'ambiguous') {
+      return args
+    }
+    if (owner.kind === 'resolved') {
+      hostId = getRepoExecutionHostId(owner.repo)
+      known = true
+    }
+  }
+  const asked = worktreeHostIdentity(store, args.worktreeId, hostId)
+  if (!known && !asked.identityKey) {
+    // Nothing to name yet: the caller answers now, never about what arrives during a wait.
+    return args
+  }
+  await settleTerminalServiceStart(runtime, asked.hostId)
+  const { identityKey } = worktreeHostIdentity(store, args.worktreeId, asked.hostId)
+  if (asked.identityKey && identityKey && identityKey !== asked.identityKey) {
+    throw differentCheckoutAtPathError(worktreePath)
+  }
+  return asked.hostId ? { ...args, hostId: asked.hostId } : args
+}
 
 export async function stopPtysForDestructiveWorktreeRemoval(
   runtime: OrcaRuntimeService,

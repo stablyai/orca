@@ -21,8 +21,10 @@ import {
   turnInterrupted,
   type AgentTurnStatusRow
 } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
+import type { RunAgentShellReturn } from './run-agent-shell-return'
 import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import { isLimitSwitchContinued } from '../../runtime/terminal/recovery/terminal-outcome-tracking'
+import { classifyClaudeTerminalAuthFailure } from '../../claude/structured/journal/claude-auth-error-classification'
 
 type AutomationRunStatusRow = AgentTurnStatusRow &
   Partial<
@@ -45,6 +47,8 @@ export type AutomationRunAgentEvidence = {
   ): Promise<TerminalLimitSwitchOutcome> | null
   /** Executable aliases used to distinguish a launch refusal from ordinary output. */
   agentCommandsForRun(run: AutomationRun): readonly string[]
+  /** How the agent left the run's terminal at a shell prompt; null while it may still be there. */
+  readShellReturn?(run: AutomationRun, handle: string): Promise<RunAgentShellReturn | null>
 }
 
 export type IdleRunVerdict =
@@ -121,9 +125,6 @@ export type RunAgentTurn = {
   failure?: AutomationRunFailure
 }
 
-const CLAUDE_LOGIN_ERROR =
-  /^(?:Login reached its time limit|Not logged in) \u00b7 Please run \/login$/
-
 /** A run watched with its agent's status evidence; `turn` is its latest captured finished turn. */
 export type JudgedRun = {
   evidence: AutomationRunAgentEvidence
@@ -159,10 +160,10 @@ export function runAgentTurn(
   const turn: RunAgentTurn = { doneAt, interrupted: turnInterrupted(row), reply: null }
   // Terminal text can quote Claude's sign-in screen in a successful run.
   if (
+    !turn.interrupted &&
     row.agentType === 'claude' &&
     row.mainAgent?.outcome === 'failure' &&
-    row.mainAgent.failure?.error === 'authentication_failed' &&
-    CLAUDE_LOGIN_ERROR.test(row.mainAgent.failure.message?.trim() ?? '')
+    classifyClaudeTerminalAuthFailure(row.mainAgent.failure) === 'signedOut'
   ) {
     turn.needsSignIn = true
   } else if (!turn.interrupted && agentVerdictDisplayMark(row) === 'failed') {
@@ -210,7 +211,7 @@ export async function failedTurnContinuedFrom(
   const turn = judged.turn()
   const paneKey = judged.run.terminalPaneKey
   const switching =
-    paneKey && turn?.failure && !signal.aborted
+    paneKey && (turn?.failure || turn?.needsSignIn) && !signal.aborted
       ? judged.evidence.awaitLimitSwitch?.(paneKey, turn.doneAt)
       : null
   if (!turn || !switching) {
@@ -234,4 +235,60 @@ export function judgeRunExit(
   return exit.kind === 'exited' && exit.exitCode === 0
     ? { kind: 'completed' }
     : { kind: 'failed', error: `${describeTerminalExitCause(exit)}.` }
+}
+
+export type ShellReturnWatch = {
+  /** The run's verdict once the agent has been gone for the hold; at most one read per hold. */
+  settle(): Promise<Exclude<IdleRunVerdict, { kind: 'wait' }> | null>
+  /** Whether the agent looks failed, held or not. */
+  looksFailed(): Promise<boolean>
+}
+
+/** Two reads a hold apart must agree, so a prompt between commands or restarts settles nothing. */
+export function watchShellReturn(
+  judged: JudgedRun,
+  handle: string,
+  heldForMs: number
+): ShellReturnWatch {
+  let seen: RunAgentShellReturn | null = null
+  let seenSince = 0
+  let readAt = -Infinity
+  const read = async (): Promise<void> => {
+    const current =
+      (await judged.evidence.readShellReturn?.(judged.run, handle).catch(() => null)) ?? null
+    // After the read: one that outlasts the hold (a computer that slept) is still a single read.
+    readAt = Date.now()
+    if (current !== seen) {
+      seen = current
+      seenSince = readAt
+    }
+  }
+  return {
+    looksFailed: async () => {
+      // Once failed, `settle` alone reads again: a read here would keep restarting its hold.
+      if (seen !== 'failed') {
+        await read()
+      }
+      return seen === 'failed'
+    },
+    settle: async () => {
+      if (Date.now() - readAt < heldForMs) {
+        return null
+      }
+      await read()
+      if (seen === null || Date.now() - seenSince < heldForMs) {
+        return null
+      }
+      const turn = judged.turn()
+      if (turn?.interrupted) {
+        return { kind: 'failed', ...automationRunFailure('agentInterrupted') }
+      }
+      if (turn) {
+        return { kind: 'completed' }
+      }
+      return seen === 'failed'
+        ? { kind: 'failed', ...automationRunFailure('agentNoCompletion') }
+        : null
+    }
+  }
 }

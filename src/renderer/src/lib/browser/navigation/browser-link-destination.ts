@@ -1,21 +1,22 @@
 import { createBrowserLinkHostMatcher } from './browser-link-owner'
 import { createBrowserLinkSessionMatcher } from './browser-link-session'
 import { browserLinkUrlIdentity } from './browser-link-url-identity'
-import { browserPageDocLocationsEqual } from '../../../../../shared/browser/workspaces/browser-page-doc-location'
+import { browserPageDocLocationsEqual } from '#shared/browser/workspaces/browser-page-doc-location'
 import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
 import { isLiveLinkOpenGroup, liveLinkOpenGroupIds } from '../../links/placement/link-open-intent'
 import type { LinkOpenIntent } from '../../links/placement/link-open-intent'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
+import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
-import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { opensLinksAsTab } from '#shared/browser/navigation/browser-link-opening-settings'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '@/store/types'
 import type {
   BrowserPage,
   BrowserPageDocLocation,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 
 export type BrowserLinkDestination = {
@@ -61,7 +62,7 @@ export type BrowserLinkOpenContext = {
   initialNavigationSignal?: AbortSignal
 }
 
-export function createBrowserLinkPageMatcher(
+function createBrowserLinkPageMatcher(
   state: AppState,
   destination: BrowserLinkDestination
 ): (workspace: BrowserWorkspace, page: BrowserPage) => boolean {
@@ -92,6 +93,14 @@ export function createBrowserLinkPageMatcher(
         ? inferredRuntimeId
         : page.browserRuntimeEnvironmentId)
     if (runtimeId !== destination.browserRuntimeEnvironmentId) {
+      return false
+    }
+    // Frames never refresh a hidden streamed page's address, so it can have moved on.
+    if (
+      runtimeId &&
+      handle?.placement?.kind !== 'client' &&
+      isFrameDrawnServerWorkspace(runtimeId, destination.worktreeId)
+    ) {
       return false
     }
     // Mirrored workspace metadata cannot prove which login the host's page actually uses.

@@ -41,7 +41,7 @@ type StreamSendLedger = {
 }
 
 // Opt-in until soaked on real high-latency links.
-export function isAdaptiveAckWindowEnabled(): boolean {
+function isAdaptiveAckWindowEnabled(): boolean {
   return process.env.ORCA_TERMINAL_ADAPTIVE_ACK_WINDOW === '1'
 }
 

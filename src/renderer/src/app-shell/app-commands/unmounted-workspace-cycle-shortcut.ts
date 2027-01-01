@@ -9,7 +9,8 @@ import {
   resolveCycledSidebarTarget,
   resolveCycledWorktreeId
 } from '@/components/sidebar/worktree-list/navigation/worktree-keyboard-cycle'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { listenForAppShortcuts } from '@/hooks/app-commands/keyboard-double-tap-reader'
+import type { KeybindingInput } from '#shared/keybindings/types'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
@@ -22,12 +23,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
-import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
-import { getPinnedWorktreeDisplayPolicy } from '../../../../shared/sidebar-list/row-types'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
+import { getPinnedWorktreeDisplayPolicy } from '#shared/sidebar-list/row-types'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 function shortcutTargetKey(target: VisibleWorktreeShortcutTarget): string {
   return target.focusWindowKey
@@ -80,8 +81,12 @@ function resolveCycledPublishedShortcutTarget(args: {
 
 /** In windows without a mounted worktree viewport handler (bot windows or closed sidebars), prev/next workspace cycles published targets or unmounted rows. */
 export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.defaultPrevented || textInputOwnsComposition(event)) {
+  const onKeyDown = (event: KeyboardEvent, input: KeybindingInput): void => {
+    if (
+      event.defaultPrevented ||
+      textInputOwnsComposition(event) ||
+      (event.target instanceof Element && event.target.closest('[data-shortcut-recorder-active]'))
+    ) {
       return
     }
     if (hasWorktreeViewportKeyboardHandler()) {
@@ -92,15 +97,15 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
       return
     }
     const platform = getShortcutPlatform()
-    const keybindings = store.settings?.keybindings
+    const keybindings = store.keybindings
     const cycleDirection = keybindingMatchesAction(
       'worktree.navigateUp',
-      event,
+      input,
       platform,
       keybindings
     )
       ? 'up'
-      : keybindingMatchesAction('worktree.navigateDown', event, platform, keybindings)
+      : keybindingMatchesAction('worktree.navigateDown', input, platform, keybindings)
         ? 'down'
         : null
     if (!cycleDirection) {
@@ -164,6 +169,5 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
       })
     }
   }
-  addAppKeyListener('keydown', onKeyDown)
-  return () => removeAppKeyListener('keydown', onKeyDown)
+  return listenForAppShortcuts(onKeyDown)
 }

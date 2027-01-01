@@ -1,4 +1,4 @@
-import { resolveSourceControlAiEnabled } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { resolveSourceControlAiEnabled } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { useCallback, useEffect } from 'react'

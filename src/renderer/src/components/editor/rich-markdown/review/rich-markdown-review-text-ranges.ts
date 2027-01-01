@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/react'
 import type { RichMarkdownAnnotationHighlightRange } from './rich-markdown-annotation-highlight'
 import { forEachRichMarkdownVisibleTextSegment } from './rich-markdown-visible-text-map'
-import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
+import { isWhitespaceCode } from '#shared/text/whitespace-code'
 
 type TextPosition = { from: number; to: number } | null
 

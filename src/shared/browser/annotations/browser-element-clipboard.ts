@@ -1,3 +1,4 @@
+import { browserGrabTargetFrame } from '../element-grab/browser-grab-target-frame'
 import type { BrowserGrabPayload } from '../element-grab/browser-grab-types'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
@@ -21,6 +22,10 @@ export function formatSingleGrabPayloadAsText(payload: BrowserGrabPayload): stri
   }
   if (payload.target.accessibility.role) {
     lines.push(`Role: ${payload.target.accessibility.role}`)
+  }
+  const frame = browserGrabTargetFrame(payload)
+  if (frame) {
+    lines.push(`Frame: ${frame}`)
   }
   lines.push(`Selector: ${payload.target.selector}`)
   if (payload.target.sourceFile) {
@@ -138,6 +143,10 @@ export function formatGrabPayloadsForClipboard(payloads: readonly BrowserGrabPay
     }
     if (target.accessibility.role) {
       lines.push(`- Role: ${target.accessibility.role}`)
+    }
+    const frame = browserGrabTargetFrame(payload)
+    if (frame) {
+      lines.push(`- Frame: ${frame}`)
     }
     lines.push(`- Selector: ${target.selector}`)
     if (target.sourceFile) {
