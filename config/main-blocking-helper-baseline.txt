@@ -1126,6 +1126,7 @@
 4 src/main/runtime/orchestration/db/worker-dispatch/worker-restart-resume.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-claim.ts
 4 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-recovery.ts
+2 src/main/runtime/orchestration/db/worker-presence/worker-fallback-result-store.ts # one savepoint per worker moved to a fallback agent, so its result mail and the record that it is owed commit together
 4 src/main/runtime/orchestration/db/worker-presence/worker-presence-store.ts
 1 src/main/runtime/orchestration/db/worker-terminal/session-party-rows.ts
 3 src/main/runtime/orchestration/db/worker-terminal/worker-bound-terminals.ts
@@ -1267,6 +1268,8 @@
 8 src/main/runtime/orchestration/workers/turn-stops/terminal-worker-turn-stops.ts
 3 src/main/runtime/orchestration/workers/turn-stops/unconfirmed-worker-start-reporter.ts
 5 src/main/runtime/orchestration/workers/turn-stops/unconfirmed-worker-start.ts
+1 src/main/runtime/orchestration/workers/turn-stops/worker-agent-fallback-handoff.ts # one-shot at start: decides each fallback result an earlier run still owes
+1 src/main/runtime/orchestration/workers/turn-stops/worker-agent-fallback-result.ts # one-shot at start: one presence read per fallback result an earlier run still owes
 5 src/main/runtime/orchestration/workers/turn-stops/worker-background-waits.ts
 1 src/main/runtime/orchestration/workers/turn-stops/worker-model-wait-report.ts
 17 src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together

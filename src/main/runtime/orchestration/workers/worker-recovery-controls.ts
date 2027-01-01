@@ -12,6 +12,7 @@ import { reopenedWorkerTerminals } from './restart-resume/reopened-worker-termin
 import { TerminalWorkerRestartOffers } from './restart-resume/terminal-worker-restart-offers'
 import { TerminalWorkerRestartResume } from './restart-resume/terminal-worker-restart-resume'
 import { RestartWorkerStopReporter } from './turn-stops/restart-worker-stop-reporter'
+import { sendOwedWorkerFallbackResults } from './turn-stops/worker-agent-fallback-handoff'
 import { reconsiderRestAfterWait } from './turn-stops/worker-presence-report'
 import type { WorkerRecovery, WorkerRecoveryDeps } from './worker-recovery-contract'
 
@@ -217,7 +218,9 @@ function createStopReports(
     getTurnStops: () => workers.terminalWorkerTurnStops,
     reportUnconfirmedStart: (dispatchId) => workers.reportUnconfirmedWorkerStart(dispatchId),
     observeAgentExit: (paneKey) => workers.observeWorkerAgentExit(paneKey),
-    notifyOffersChanged: () => window.notifier?.restartOffersChanged()
+    notifyOffersChanged: () => window.notifier?.restartOffersChanged(),
+    sendOwedFallbackResults: (db) =>
+      sendOwedWorkerFallbackResults(host.service, db, workers.workerTurnStopReportDeps.notify)
   })
 }
 

@@ -36,6 +36,8 @@ type RestartWorkerStopReporterHost = {
   reportUnconfirmedStart(dispatchId: string): Promise<void>
   observeAgentExit(paneKey: string): void
   notifyOffersChanged(): void
+  /** Sends the results of worker moves the last run did not get to tell. */
+  sendOwedFallbackResults?(db: OrchestrationDb): void
 }
 
 /** Tells coordinators which of their workers stopped while Orca was down. */
@@ -103,6 +105,7 @@ export class RestartWorkerStopReporter {
       if (!db) {
         return
       }
+      this.host.sendOwedFallbackResults?.(db)
       const lineageRoot = createChatOrcaSessionIdResolver()
       const offerReads = new Map<
         string,

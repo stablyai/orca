@@ -127,6 +127,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
     DELETE FROM question_threads;
     DELETE FROM deliveries;
     DELETE FROM messages;
+    DELETE FROM worker_fallback_results;
     DELETE FROM message_dispatch_provenance;
     DELETE FROM redirected_mail_takes;
     DELETE FROM structured_pointer_operations;

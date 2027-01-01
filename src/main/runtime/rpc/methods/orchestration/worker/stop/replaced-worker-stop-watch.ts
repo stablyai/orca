@@ -44,8 +44,19 @@ export function watchReplacedWorkerStops(
 /** Someone asked for this worker to stop, so nothing may start in its place. */
 export function cancelWorkerReplacement(runtime: OrcaRuntimeService, dispatchId: string): void {
   const all = replacements.get(runtime)
-  for (const replacement of all?.open.get(dispatchId) ?? []) {
+  const open = all?.open.get(dispatchId)
+  if (!open?.size) {
+    return
+  }
+  for (const replacement of open) {
     replacement.cancelled = true
-    all?.cancelled.add(dispatchId)
+  }
+  all?.cancelled.add(dispatchId)
+  try {
+    // A restart before the move ends must not report a stop someone asked for as a failed move.
+    const db = runtime.parts.orchestration.getOrchestrationDb()
+    db.fallbackResults.update(dispatchId, { cancelled: true })
+  } catch (error) {
+    console.warn('[orchestration] could not save a cancelled worker move', dispatchId, error)
   }
 }
