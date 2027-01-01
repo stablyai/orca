@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { continuesAfterUsageLimit } from '#shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { createQueuedMessageTestRig } from '../host/testing/structured-agent-session-queued-message-rig.test-fixture'
@@ -102,6 +102,8 @@ it.each([
 
 // #98893: the first sweep must not wake chats without a usage limit.
 it('wakes no unlimited chat on the first pass', async () => {
+  onTestFinished(() => void vi.useRealTimers())
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const sessionId = 'unlimited-chat'
   const rig = await createQueuedMessageTestRig({ sessionId })
   try {

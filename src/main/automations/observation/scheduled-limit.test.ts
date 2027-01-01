@@ -528,10 +528,11 @@ it.each([
   await tick()
   await tick()
   expect(wakes).toBe(wakesAfterFirstPass)
-  const waitedTurn = switched
-    ? agentJournalItemKey({ provider: 'orca', clientMessageId: 'b' })
-    : undefined
-  expect(await awaitOpen(end, signedOut ? 2 : 1, waitedTurn)).toBe('open')
+  const waitedTurn =
+    switched || signedOut
+      ? agentJournalItemKey({ provider: 'orca', clientMessageId: 'b' })
+      : undefined
+  expect(await awaitOpen(end, 1, waitedTurn)).toBe('open')
   if (reason.endsWith('could not start')) {
     const limits = t.host.usageLimitContinue
     await t.host.releaseIdleSession(SESSION)
