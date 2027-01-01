@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
   hasPersistedStructuredAgentSessionStore,
@@ -21,7 +21,7 @@ import {
   assertPersistedAgentSessionStoreWritable,
   collectMigratedFolderWorktreePairs
 } from './migrated-folder-workspace-rekey'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 
 const NOW = 1_800_000_000_000
 const OLD_ID = 'folder:ws-1'

@@ -6,8 +6,8 @@ import { toast } from 'sonner'
 import {
   typedEmailMatchesAccount,
   type AccountDeletionPreview
-} from '../../../../../../shared/orca-profiles/account-deletion'
-import type { OrcaProfileAuthStatus } from '../../../../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/account-deletion'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 import { openCloudConsoleHome } from '@/components/settings/accounts/orca/OrcaConsoleRow'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +21,7 @@ import {
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Input } from '@/components/ui/input'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -262,10 +263,18 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
   const isTeamBlocked = phase.kind === 'blocked' && phase.preview.teams.length > 0
   const isCatchAllBlocked = phase.kind === 'blocked' && phase.preview.teams.length === 0
   const statusAnnouncement = previewAnnouncementText(phase, t)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => typedEmail !== '')
 
   return (
     <Dialog open onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
-      <DialogContent size="form" surface="security" scrollable busy={submitting}>
+      <DialogContent
+        size="form"
+        surface="security"
+        scrollable
+        busy={submitting}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
           {statusAnnouncement}
         </div>

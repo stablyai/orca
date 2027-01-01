@@ -6,7 +6,7 @@ import type { AgentProviderSessionKey } from '../../agent-session/lifecycle/agen
 import { isPlainRecord } from '../../validation/plain-record'
 import { hasOnlyKeys } from './agent-status-record-keys'
 
-export const AGENT_STATUS_PROVIDER_SESSION_CHAIN_MAX = 256
+const AGENT_STATUS_PROVIDER_SESSION_CHAIN_MAX = 256
 
 const MAX_RUN_ID_LENGTH = 128
 const MAX_EXECUTION_ID_LENGTH = 128
@@ -17,7 +17,7 @@ export type AgentStatusRunId = string
 export type AgentStatusExecutionId = string
 
 /** Public handle for one host-observed process incarnation; process evidence stays host-private. */
-export type AgentStatusExecutionAttachment = {
+type AgentStatusExecutionAttachment = {
   executionId: AgentStatusExecutionId
 }
 
@@ -28,14 +28,14 @@ export type AgentStatusProviderAlias = {
 }
 
 /** Ordered provider identity evidence reported by one run. */
-export type AgentStatusProviderSession = AgentStatusProviderAlias & {
+type AgentStatusProviderSession = AgentStatusProviderAlias & {
   /** Marks that this link followed a provider reset boundary such as Claude `/clear`. */
   resetBoundary?: true
 }
 
-export type AgentStatusRunAttribution = 'token' | 'pane'
-export type AgentStatusRunRole = 'root' | 'child' | 'unresolved'
-export type AgentStatusRunVerdict = 'live' | 'unverifiable' | 'exited'
+type AgentStatusRunAttribution = 'token' | 'pane'
+type AgentStatusRunRole = 'root' | 'child' | 'unresolved'
+type AgentStatusRunVerdict = 'live' | 'unverifiable' | 'exited'
 
 /** Identity and lifecycle fields carried by a canonical `pty-run` status row. */
 export type AgentStatusPtyRunRecord = {

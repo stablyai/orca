@@ -58,7 +58,7 @@ export function activeRpcDesktopBridgeRequester(
     : undefined
 }
 
-export function noteDesktopBrowserBridgeRequesterFromActiveCall(
+function noteDesktopBrowserBridgeRequesterFromActiveCall(
   runtime: RuntimeKey,
   key: DesktopBrowserBridgeRequesterKey,
   options?: {

@@ -1,5 +1,5 @@
-import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
-import { RelayedClientRefusal } from '../../../shared/remote-runtime/relay/relayed-client-audience'
+import type { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { RelayedClientRefusal } from '#shared/remote-runtime/relay/relayed-client-audience'
 import {
   UnreadableRelayedDevicesError,
   unreadableRelayedDevicesMessage,

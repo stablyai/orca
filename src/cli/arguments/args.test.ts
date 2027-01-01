@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { getScheduleFlag } from '../automations/automation-handler-flags'
+import { formatCommandHelp } from '../discovery/help'
 import { COMMAND_SPECS } from '../specs'
 import { buildSaveIssueRequest } from '../linear/linear-save-issue-request'
 import {
+  findCommandSpec,
   normalizeCommandPositionals,
   parseArgs,
   resolveHelpPath,
@@ -11,6 +13,15 @@ import {
 import { getRepeatedStringFlag } from './flags'
 
 describe('parseArgs', () => {
+  it('warns about terminal conversation loss before removing an OpenCode account', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = parseArgs(['account', 'rm', '--help'], paths, COMMAND_SPECS)
+    const spec = findCommandSpec(COMMAND_SPECS, resolveHelpPath(parsed) ?? [])
+    expect(spec && formatCommandHelp(spec)).toMatch(
+      /conversations from OpenCode terminals .*deleted/i
+    )
+  })
+
   it('keeps a missing automation schedule visible when the option is repeated', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const read = (command: 'create' | 'edit', ...args: string[]) => {
@@ -37,6 +48,25 @@ describe('parseArgs', () => {
     )
   })
 
+  it('requires a value for repeatable valueFlags overrides such as gmail label --remove', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const validate = (...args: string[]) => {
+      const argv = ['gmail', 'label', 'gmail:thread:18c2f0a1b2c3d4e5', ...args]
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      return getRepeatedStringFlag(parsed.flags, 'remove')
+    }
+
+    expect(() => validate('--remove', '--remove', 'To do')).toThrow(
+      'Flag --remove requires a value.'
+    )
+    expect(() => validate('--remove')).toThrow('Flag --remove requires a value.')
+    expect(validate('--remove', 'To do', '--remove', 'Receipts')).toEqual(['To do', 'Receipts'])
+  })
+
   it('resolves help before a help switch can become the title of a new Google Sheet', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const parse = (args: string[]) =>
@@ -46,6 +76,11 @@ describe('parseArgs', () => {
     expect(resolveHelpPath(parse(['sheets', 'create', '--h']))).toEqual(['sheets', 'create'])
     expect(parse(['sheets', 'create', '--', '-h']).flags.get('title')).toBe('-h')
     expect(parse(['sheets', 'create', '--title=-h']).flags.get('title')).toBe('-h')
+    // Why: `-h` after a value flag was taken as the title, so the command ran instead of showing help.
+    expect(resolveHelpPath(parse(['sheets', 'create', '--title', '-h']))).toEqual([
+      'sheets',
+      'create'
+    ])
   })
 
   it.each([
@@ -105,6 +140,30 @@ describe('parseArgs', () => {
     const parsed = parseArgs(argv, paths, COMMAND_SPECS)
 
     expect(getRepeatedStringFlag(parsed.flags, flag)).toEqual(values)
+  })
+
+  it('refuses a second chat attach --file instead of sending only the last file', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const attach = (app: string, ...args: string[]) => {
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs([app, 'attach', 'some-ref', ...args], paths, COMMAND_SPECS)
+      )
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      return parsed.flags.get('file')
+    }
+
+    expect(() => attach('slack', '--file', 'report.pdf', '--file=numbers.csv')).toThrow(
+      'Pass --file only once for slack attach.'
+    )
+    // An unset "$REPORT" must not vanish behind the next file either.
+    expect(() => attach('telegram', '--file', '', '--file', 'numbers.csv')).toThrow(
+      'Pass --file only once for telegram attach.'
+    )
+    expect(() => attach('lark', '--file=report.pdf', '--file', 'numbers.csv')).toThrow(
+      'Pass --file only once for lark attach.'
+    )
+    expect(attach('slack', '--file', 'report.pdf')).toBe('report.pdf')
   })
 
   it('keeps an explicit Linear label clear distinct from an incomplete replacement', async () => {

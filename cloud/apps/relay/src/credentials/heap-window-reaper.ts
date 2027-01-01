@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks'
 import type { RelayDatabase, SqlRow } from '../database/database.js'
 
-export type HeapWindowReapBudget = {
+type HeapWindowReapBudget = {
   // Pages one DELETE may visit, so its row locks and WAL stay a few hundred rows.
   pagesPerStatement: number
   // Pages one tick may visit while it finds nothing to delete.

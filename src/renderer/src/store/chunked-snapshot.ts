@@ -35,7 +35,7 @@ export function projectSnapshot<T extends object>(current: T, patch: Partial<NoI
   return (update?.snapshot ?? current) as T
 }
 
-export type SnapshotTransition<T extends object> = {
+type SnapshotTransition<T extends object> = {
   readonly snapshot: T
   readonly changedKeys: readonly SnapshotKey[]
 }

@@ -1,18 +1,18 @@
 import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { FileTypeIcon } from '../../../icons/FileTypeIcon'
 import { VirtualizedList } from '../../../ui/virtualized-list'
 import { Badge } from '../../../ui/badge'
 import { Input } from '../../../ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
-import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
 import { openWorkspaceSpaceChange } from './workspace-space-open-change'
 import { useTranslate } from '@/i18n/use-translate'
@@ -39,7 +39,13 @@ export function WorkspaceSpaceChanges({
     )
   }, [entries, normalizedQuery])
   return (
-    <Popover>
+    <Popover
+      onOpenChange={(open) => {
+        if (!open) {
+          setQuery('')
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <Badge variant="outline" asChild>
           <button

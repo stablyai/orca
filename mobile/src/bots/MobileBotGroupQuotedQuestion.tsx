@@ -18,7 +18,7 @@ const LINE = 20
 
 /** What a late answer replies to, tied to the picture of the member below; a tap goes there. */
 export function MobileBotGroupQuotedQuestion({
-  question: { id, text, from },
+  question: { id, text: quote, from, imageCount },
   faces,
   fontScale,
   onOpen
@@ -30,6 +30,9 @@ export function MobileBotGroupQuotedQuestion({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const text = imageCount
+    ? t('chat.nativeChatProse.imageCount', '{{count}} images', { count: imageCount })
+    : quote
   const name = from?.name ?? t('bots.items.activity.you', 'You')
   return (
     <Pressable

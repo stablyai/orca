@@ -20,7 +20,7 @@ export type SidebarRetentionCandidates = {
   isUnverifiableGap: (worktreeId: string) => boolean
 }
 
-export type SidebarRetentionInputs = {
+type SidebarRetentionInputs = {
   showSleepingWorkspaces: () => boolean
   /** The keys the workspaces domain lists this host's rows under; null before its first scan. */
   rowKeys: () => readonly HostScopedWorktreeKey[] | null

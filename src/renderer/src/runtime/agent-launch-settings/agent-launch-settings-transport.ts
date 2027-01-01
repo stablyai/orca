@@ -1,23 +1,23 @@
 import { isRelayedHostCatchUpRead } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
-import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { usableAgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
-import { lastVerifiedRuntimeStatus } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/options/permissions/agent-session-permission-modes-capability'
+import { migrateAgentPermissionChoice } from '#shared/agent-launch/permissions/tui-agent-permission-lift'
+import { normalizeDefaultTuiAgent } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { usableAgentPickerDefaultSettings } from '#shared/agent-launch/picker/agent-launch-picker-defaults'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY } from '#shared/agent-session/options/permissions/agent-session-permission-modes-capability'
 import type {
   AgentLaunchSettings,
   AgentLaunchSettingsMutation,
   AgentLaunchSettingsSource
-} from '../../../../shared/agent-launch/choices/agent-launch-settings'
+} from '#shared/agent-launch/choices/agent-launch-settings'
 import {
   AGENT_LAUNCH_AUTO_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_NATIVE_CHAT_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_PERMISSION_CHOICE_CAPABILITY,
   AGENT_LAUNCH_SETTINGS_CAPABILITY,
   AGENT_LAUNCH_CHOICES_CAPABILITY
-} from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
+} from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 
@@ -176,6 +176,7 @@ export function hostAgentLaunchSettingsSource(
     defaultTuiAgent: normalizeDefaultTuiAgent(snapshot.defaultTuiAgent),
     disabledTuiAgents: snapshot.disabledTuiAgents,
     agentCmdOverrides: snapshot.agentCmdOverrides,
+    ...(snapshot.customCliAgents ? { customCliAgents: snapshot.customCliAgents } : {}),
     ...migrateAgentPermissionChoice(
       {
         agentDefaultArgs: choices?.userArgs ?? permission?.userArgs ?? snapshot.agentDefaultArgs,

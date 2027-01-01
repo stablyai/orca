@@ -1,9 +1,9 @@
 import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
-import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import {
   isOrcaCloudTeamFeatureBlocked,
   ORCA_CLOUD_TEAM_POLICY_FLAGS
-} from '../../../shared/orca-profiles/orca-cloud-team-policy'
+} from '#shared/orca-profiles/orca-cloud-team-policy'
 import { logActiveWorkspaceChanges } from './active-workspace-change-log'
 import { bindAppRuntimeStatusStore } from './slices/runtime-status/views/app-runtime-status-binding'
 import { bindAppKeyedStores } from './keyed-subscriptions/keyed-store-sync'
@@ -75,7 +75,7 @@ import { installStoreListenerCensus } from './diagnostics/store-listener-census'
 import { installSettledSortEpoch } from './slices/ui/settled-sort-epoch'
 import { installTaskOpenActLeaveSpend } from './slices/ui/task-open-act-leave'
 import { installPageNavigationClosesAgentDrawer } from './slices/ui/page-navigation-closes-agent-drawer'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import { withReactCommitCascadeWriteProbe } from './diagnostics/react-commit-cascade-write-probe'
 import { withStoreIdentityChurnProbe } from './diagnostics/store-identity-churn-probe'
 import { withEditorBufferRecords } from './slices/editor/buffers/editor-buffer-record-lifecycle'

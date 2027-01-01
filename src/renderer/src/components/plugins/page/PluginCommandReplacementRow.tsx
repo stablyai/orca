@@ -1,10 +1,7 @@
-import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
+import { isFloatingWorkspaceInSettings } from '#shared/settings/floating-workspace-cohort'
 import { isPluginReplacedActionDisclosed } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { Replace } from 'lucide-react'
-import {
-  getKeybindingDefinition,
-  isKeybindingActionId
-} from '../../../../../shared/keybindings/definitions'
+import { getKeybindingDefinition, isKeybindingActionId } from '#shared/keybindings/definitions'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Switch } from '../../ui/switch'

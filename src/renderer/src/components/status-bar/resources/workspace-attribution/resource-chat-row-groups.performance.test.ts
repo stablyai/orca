@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { WorktreeMemory } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { WorktreeMemory } from '#shared/diagnostics/process-stats-types'
 import type { MergeContext, RuntimeHostResourceSample } from './resource-usage-merge-types'
 import { mergeSnapshotAndSessions } from './merge-snapshot-and-sessions'
 import { createResourceMergeCache } from './resource-chat-row-groups'

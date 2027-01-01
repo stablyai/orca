@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 let sequence = 0
 // Bumped by every change from this window, so the Tools section, Connectors and chat cards read again.

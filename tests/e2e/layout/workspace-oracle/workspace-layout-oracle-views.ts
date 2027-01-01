@@ -4,12 +4,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { readPersistedProfileState } from '../../desktop/electron-fixtures/persisted-profile-state'
-import type { RuntimeMobileSessionTabsResult } from '../../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeTerminalListResult } from '../../../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceLayoutPartition } from '../../../../src/shared/workspace-layout/invariants/workspace-layout-rule-types'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceLayoutPartition } from '#shared/workspace-layout/invariants/workspace-layout-rule-types'
 
 type ProfileRoot = {
   workspaceSession?: WorkspaceSessionState

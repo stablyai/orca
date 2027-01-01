@@ -23,14 +23,14 @@ const CODEX_LATE_BACKGROUND_COMPACTION_CONFIG: Readonly<Record<string, unknown>>
 }
 
 /** Codex 0.163.0+ accepts `features.async_compaction` (boolean and threshold table); older builds warn. */
-export function codexSupportsAsyncCompaction(version: string | null | undefined): boolean {
+function codexSupportsAsyncCompaction(version: string | null | undefined): boolean {
   return (
     typeof version === 'string' && hasReachedAppVersion(version, CODEX_ASYNC_COMPACTION_MIN_VERSION)
   )
 }
 
 /** True only when `config/read` succeeded and left `model_auto_compact_token_limit` unset. */
-export function codexConfigHasDefaultAutoCompactLimit(configRead: unknown): boolean {
+function codexConfigHasDefaultAutoCompactLimit(configRead: unknown): boolean {
   if (typeof configRead !== 'object' || configRead === null || !('config' in configRead)) {
     return false
   }
@@ -43,7 +43,7 @@ export function codexConfigHasDefaultAutoCompactLimit(configRead: unknown): bool
   )
 }
 
-export function codexBackgroundCompactionThreadConfig(input: {
+function codexBackgroundCompactionThreadConfig(input: {
   enabled: boolean
   version: string | null | undefined
   configRead?: unknown
@@ -56,7 +56,7 @@ export function codexBackgroundCompactionThreadConfig(input: {
     : CODEX_BACKGROUND_COMPACTION_CONFIG
 }
 
-export async function withCodexBackgroundCompaction<
+async function withCodexBackgroundCompaction<
   T extends {
     cwd: string
     codexVersion?: string

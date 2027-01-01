@@ -1,25 +1,25 @@
-import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   canResumeAiVaultSessionOnTarget,
   getAiVaultResumeWorkspaceExecutionHostId,
   getAiVaultResumeWorkspaceTargetStatus,
   type AiVaultResumeTargetStatus
-} from '../../../src/shared/ai-vault/resume/ai-vault-resume-target'
+} from '#shared/ai-vault/resume/ai-vault-resume-target'
 import type {
   FolderHostCatalog,
   FolderHostRepo
-} from '../../../src/shared/folder-workspaces/folder-workspace-execution-host'
-import { parseWslUncPath } from '../../../src/shared/file-access/wsl-paths'
-import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { getFolderWorkspaceWorktreeHostId } from '../../../src/shared/folder-workspaces/folder-workspace-worktree'
-import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceWorktreeHostId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { translate } from '../i18n/mobile-i18n'
 import {
   aiVaultSessionResumeWorktreeIds,
   resolveAiVaultSessionWorktreeInfo
-} from '../../../src/shared/ai-vault/session-display/ai-vault-session-worktree'
-import type { AiVaultSessionOwnerWorkspace } from '../../../src/shared/ai-vault/session-display/ai-vault-session-worktree-candidates'
+} from '#shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultSessionOwnerWorkspace } from '#shared/ai-vault/session-display/ai-vault-session-worktree-candidates'
 
 /** The host catalog a resume target is resolved against: the same lists desktop reads from its store. */
 export type MobileAiVaultResumeCatalog = FolderHostCatalog<FolderHostRepo & { id: string }>

@@ -1,4 +1,4 @@
-import type { LayoutContentFacts } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LayoutContentFacts } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
 /**

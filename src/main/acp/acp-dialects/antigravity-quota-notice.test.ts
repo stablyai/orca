@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { AcpAgentError } from '../transport/acp-errors'
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
-import { readAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { ANTIGRAVITY_ACP_DIALECT } from './antigravity-dialect'
 
 const AT = Date.UTC(2026, 10, 26, 12, 0, 0)
@@ -82,7 +82,11 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
     resetsAt: AT + 118 * HOUR + 52 * 60_000 + 39_000
   })
   expect(limitOf('\n⚠ Weekly third-party usage limit reached. Resets in 2d.\n', 'step-9')).toEqual({
+    window: 'weekly',
     resetsAt: AT + 2 * DAY
+  })
+  expect(limitOf('\n⚠ Weekly quota reached.\n', 'step-9b')).toEqual({
+    window: 'weekly'
   })
   expect(limitOf('\n⚠ Quota limit reached. Resets in 1h.\n', 'step-10')).toEqual({
     resetsAt: AT + HOUR

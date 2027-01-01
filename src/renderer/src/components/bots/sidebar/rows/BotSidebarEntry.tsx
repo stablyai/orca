@@ -13,12 +13,14 @@ import { getLineageGroupKey } from '../../../../../../shared/sidebar-list/sectio
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   capBotWorkspaceLines,
-  countLiveBotWorkspaces
+  countLiveBotWorkspaces,
+  type BotWorkspaceLiveCounts
 } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
+import { ChatsReadNote } from '@/components/bots/chat-tree/BotChatRowControls'
 import { botListsUnderRow } from '../../../../../../shared/bots/sidebar/bot-sidebar-tree'
 import type { BotLineLive } from '../../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from '../../chat-tree/use-bot-chat-tree'
@@ -62,7 +64,9 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   ignoreSleepingWorkers = false,
   onShortcutWorkersChange,
   selection,
-  asks
+  asks,
+  elsewhere,
+  onReview
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -79,6 +83,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
   selection?: BotSidebarRowSelection
   asks?: number
+  elsewhere?: BotWorkspaceLiveCounts
+  onReview?: (bot: Bot) => void
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -109,7 +115,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
     })
   }, [entryKey, workspaces.length, offline, windowMarkerKey])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
-  const liveCounts = countLiveBotWorkspaces(statuses.values())
+  const liveCounts = countLiveBotWorkspaces(statuses.values(), elsewhere)
   const lineLive = useBotLineLive(statuses)
   const [frontRowShown, setFrontRowShown] = useState(false)
   // The chat in front marks its own row, so the card marks itself only when that row is not listed.
@@ -143,6 +149,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
         isActive={isActive && !chatRowIsCurrent}
         onOpen={onOpen}
         asks={asks}
+        elsewhere={elsewhere}
+        onReview={onReview}
         windowMarkerKey={windowMarkerKey}
         windowMarkerCounts={liveCounts}
         dragHandle={dragIndex !== undefined && !offline}
@@ -227,11 +235,14 @@ export function BotSidebarList({
   const chatTree = useBotOwnChatTree(bot)
   const ownChats = useBotOwnChats(bot)
   const entryKey = botSidebarEntryKey(bot)
+  const loading = chatTree.state === 'loading'
+  const hasChats = chatTree.chats.length > 0
+  const failed = chatTree.state === 'failed' || chatTree.refreshFailed
   useEffect(() => {
-    if (chatTree.state === 'ready') {
-      setBotSidebarChildren(entryKey, { chats: chatTree.chats.length > 0 })
+    if (!loading) {
+      setBotSidebarChildren(entryKey, { chats: hasChats || failed })
     }
-  }, [entryKey, chatTree.state, chatTree.chats.length])
+  }, [entryKey, loading, hasChats, failed])
   const {
     showAllWorkspaces,
     toggleWorkspaces,
@@ -242,8 +253,6 @@ export function BotSidebarList({
   } = useBotSidebarPaging(entryKey)
   // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
   useBotsRevealSettle(entryKey, chatTree.state !== 'loading')
-  const loading = chatTree.state === 'loading'
-  const hasChats = chatTree.chats.length > 0
   const capped = !loading && !hasChats ? capBotWorkspaceLines(workspaces, activeLine) : null
   const shown = capped ? (showAllWorkspaces ? workspaces : capped.visible) : null
   useBotExpandedShortcutWorkersReport(
@@ -256,8 +265,9 @@ export function BotSidebarList({
   if (loading) {
     return null
   }
+  const readNote = failed ? <ChatsReadNote key="read-note" retry={chatTree.retry} sidebar /> : null
   if (hasChats) {
-    return (
+    const rows = (
       <BotSidebarChats
         bot={bot}
         tree={chatTree}
@@ -276,9 +286,15 @@ export function BotSidebarList({
         onShortcutWorkersChange={onShortcutWorkersChange}
       />
     )
+    return (
+      <>
+        {rows}
+        {readNote}
+      </>
+    )
   }
   if (workspaces.length === 0 || !capped || !shown) {
-    return null
+    return readNote
   }
   return (
     <>
@@ -334,6 +350,7 @@ export function BotSidebarList({
           </span>
         </Button>
       ) : null}
+      {readNote}
     </>
   )
 }

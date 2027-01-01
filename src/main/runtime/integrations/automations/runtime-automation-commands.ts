@@ -34,7 +34,7 @@ type DeferredAutomationScheduler = Pick<AutomationService, 'externalProbePriorit
   load(): Promise<unknown>
 }
 
-export type RuntimeAutomationCommandsHost = {
+type RuntimeAutomationCommandsHost = {
   controller: RuntimeAutomationController
   store: Pick<RuntimeStore, 'automationChangeSelector'> | null
   notifyAutomationsChanged(payload: AutomationsChangedPayload): void

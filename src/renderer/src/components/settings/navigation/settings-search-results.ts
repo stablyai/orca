@@ -1,4 +1,4 @@
-import type { MatchRange } from '../../../../../shared/palette-match/normalized-text'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
 import type { SettingsNavSection } from './settings-navigation-types'
 import {
   foldSettingsSearchText,
@@ -89,8 +89,18 @@ export function buildSettingsSearchResults(
     const resultByTitle = new Map<string, SettingsSearchResult>()
     const mergedByTitle = new Map<string, SettingsSearchResult>()
     getSettingsSectionSearchEntries(section).forEach((entry, index) => {
+      const ownTargetId = entry.settingsSearchTargetId ?? entry.targetSectionId
       const shown = resultByTitle.get(entry.title)
       if (shown) {
+        // Same title, own destination (terminal vs app "Dark theme"): ranking keeps the better one.
+        // Without its description, which would outscore the first row on "dark mode".
+        if (!shown.isPane && ownTargetId && ownTargetId !== shown.targetId) {
+          results.push({
+            ...shown,
+            entry: { ...entry, description: undefined },
+            targetId: ownTargetId
+          })
+        }
         const base = (mergedByTitle.get(entry.title) ?? shown).entry
         const { description, keywords = [] } = entry
         mergedByTitle.set(entry.title, {
@@ -111,7 +121,7 @@ export function buildSettingsSearchResults(
         isPane,
         targetId: isPane
           ? section.id
-          : (entry.targetSectionId ??
+          : (ownTargetId ??
             resolveAnchorId(section, entry) ??
             getSettingsTitleTargetId(entry.title))
       }

@@ -7,13 +7,14 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import { ChevronDown, Settings2 } from 'lucide-react-native'
+import { ChevronDown, Monitor, Settings2 } from 'lucide-react-native'
 import { COMPOSER_CONTROL_SIZE } from '../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { FIELD_EDGE, FIELD_PADDING, FIELD_TEXT_INSET } from './launcher-styles'
+import { useLauncherFrame } from './launcher-frame'
 import type { LauncherBoxModel, LauncherMenu, LauncherMenuAnchors } from './LauncherBox'
 
 /** On top of the box: the project, its computer when that isn't obvious, where to start, and the workspace's settings. */
@@ -30,10 +31,16 @@ export function LauncherWhereRow({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { project, place, runTarget, details, menu, onMenuChange } = model
+  const machine = useLauncherFrame()?.machine
+  // What is being said belongs to the computer that hears it.
+  const machineLocked =
+    model.submit.busy || model.dictation.busy || !!model.attach?.busy || !!machine?.switching
   const locked = model.submit.busy
+  const wraps = !!runTarget || !!machine
   const openMenu = (next: LauncherMenu) => leaving(() => onMenuChange(next))
   return (
-    <View style={[styles.whereRow, runTarget && styles.whereRowWraps]}>
+    <View style={[styles.whereRow, wraps && styles.whereRowWraps]}>
+      <LauncherMachineLabel runTarget={runTarget} disabled={machineLocked} leaving={leaving} />
       {project ? (
         <WhereLabel
           anchorRef={anchors.project}
@@ -41,7 +48,7 @@ export function LauncherWhereRow({
             name: project.label
           })}
           label={project.label}
-          nameStyle={runTarget ? styles.whereProjectWraps : styles.whereProject}
+          nameStyle={wraps ? styles.whereProjectWraps : styles.whereProject}
           icon={
             <View
               style={[styles.dot, { backgroundColor: project.badgeColor ?? colors.textMuted }]}
@@ -52,7 +59,7 @@ export function LauncherWhereRow({
           onPress={openMenu('project')}
         />
       ) : null}
-      {runTarget ? (
+      {runTarget && !machine ? (
         <WhereLabel
           accessibilityLabel={t('newWorkspace.launcher.runsOn', 'Runs on {{name}}', {
             name: runTarget.label
@@ -97,6 +104,41 @@ export function LauncherWhereRow({
       </View>
     </View>
   )
+}
+
+/** Where it will run; it stays there to change while another one loads or fails. */
+export function LauncherMachineLabel({
+  runTarget,
+  disabled = false,
+  leaving
+}: {
+  runTarget?: LauncherBoxModel['runTarget']
+  disabled?: boolean
+  leaving?: (open: () => void) => () => void
+}) {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const machine = useLauncherFrame()?.machine
+  if (!machine) {
+    return null
+  }
+  const name = runTarget?.remote ? runTarget.label : machine.label
+  const label = (
+    <WhereLabel
+      anchorRef={machine.anchorRef}
+      accessibilityLabel={t('newWorkspace.launcher.machine', 'Computer: {{name}}', {
+        name
+      })}
+      label={name}
+      nameStyle={styles.whereMachine}
+      icon={runTarget?.remote ? runTarget.icon : <Monitor size={15} color={colors.textMuted} />}
+      open={machine.open}
+      disabled={disabled || machine.switching}
+      onPress={leaving ? leaving(machine.onOpen) : machine.onOpen}
+    />
+  )
+  return leaving ? label : <View style={styles.whereRow}>{label}</View>
 }
 
 function WhereLabel({
@@ -183,6 +225,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // A short project name stays whole; a long one still leaves room for the workspace.
   whereProject: { flexShrink: 0, maxWidth: '45%' },
+  whereMachine: { maxWidth: '55%' },
   whereProjectWraps: { flexShrink: 0, maxWidth: '60%' },
   whereLabelOpen: { backgroundColor: colors.translucentFill },
   whereText: {
@@ -200,7 +243,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.control
+    borderRadius: radii.button
   },
   changedDot: {
     position: 'absolute',

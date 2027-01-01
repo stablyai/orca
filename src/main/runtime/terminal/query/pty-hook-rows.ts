@@ -2,13 +2,13 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { PtyPaneKeys } from '../identity/pty-pane-keys'
 
-export type PtyHookRowJoin = {
+type PtyHookRowJoin = {
   handles: string[]
   paneKeys: Set<string>
   hookRows: readonly AgentStatusIpcPayload[]
 }
 
-export type PtyHookRowsHost = {
+type PtyHookRowsHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getHandles(ptyId: string): string[]
   getPaneKeyForHandle(handle: string): string | null

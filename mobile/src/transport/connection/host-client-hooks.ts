@@ -92,6 +92,12 @@ export function useForceReconnect(): ForceReconnect {
   return useRpcClientContext().forceReconnect
 }
 
+/** Retry for a refused pairing, which can be a passing one (#5200); null where a redial can't clear it. */
+export function useRetryRefusedPairing(hostId: string): (() => void) | null {
+  const { forceReconnect, redialsRefused } = useRpcClientContext()
+  return hostId && redialsRefused ? () => void forceReconnect(hostId) : null
+}
+
 export function usePrimeHosts(): (hosts: HostProfile[]) => void {
   return useRpcClientContext().primeHosts
 }

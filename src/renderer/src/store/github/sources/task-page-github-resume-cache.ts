@@ -1,7 +1,7 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 
-export const TASK_PAGE_GITHUB_RESUME_CACHE_LIMIT = 5
-export const TASK_PAGE_GITHUB_RESUME_CACHE_TTL_MS = 10 * 60_000
+const TASK_PAGE_GITHUB_RESUME_CACHE_LIMIT = 5
+const TASK_PAGE_GITHUB_RESUME_CACHE_TTL_MS = 10 * 60_000
 export const TASK_PAGE_GITHUB_RESUME_FRESH_MS = 30_000
 
 type CachedPage<T> = {
@@ -11,7 +11,7 @@ type CachedPage<T> = {
   lastAccessedAt: number
 }
 
-export type TaskPageResumeCachedPage<T> = {
+type TaskPageResumeCachedPage<T> = {
   items: T[]
   cachedAt: number
 }
@@ -29,7 +29,7 @@ export function buildTaskPageGitHubResumeContextKey(args: {
   return JSON.stringify(['github', 'items', args.selectedReposKey, args.query, args.pageSize])
 }
 
-export function createTaskPageResumePageCache<T>(options: TaskPageResumePageCacheOptions = {}): {
+function createTaskPageResumePageCache<T>(options: TaskPageResumePageCacheOptions = {}): {
   read: (contextKey: string, page: number, now?: number) => TaskPageResumeCachedPage<T> | null
   write: (
     contextKey: string,

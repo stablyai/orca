@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { makeWorktree } from '../../../../store/slices/worktrees/worktree.test-fixture'
 import { getCachedRowsByIdentity, worktreeParentPlacementFor } from './worktree-parent-candidates'
 

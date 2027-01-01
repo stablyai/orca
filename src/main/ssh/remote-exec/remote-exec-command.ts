@@ -16,15 +16,19 @@ import {
   redactRelayInstallMarkerTokens
 } from '../../managed-server/install/remote-install-marker'
 import type { SystemSshCommandChannel } from '../system-transport/system-ssh-command'
-import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { buildPosixStdoutFence } from '#shared/shell/launch/posix-stdout-fence'
 import { lacksCommandDecoder, rememberLacksCommandDecoder } from './remote-command-decoder-memory'
 
 const EXEC_TIMEOUT_MS = 30_000
+// A read lost in a reused shell is asked again with its full limit, so this may be short.
+const REUSED_SHELL_READ_TIMEOUT_MS = 15_000
 const COMMAND_CLOSE_GRACE_MS = 5_000
 const MAX_EXEC_OUTPUT_CHARS = 1024 * 1024
 
 type ExecCommandOptions = SshExecOptions & {
   timeoutMs?: number
+  /** Changes nothing on the host: asked once more in a process of its own if a reused shell hangs. */
+  readOnly?: boolean
   // Log stderr separately: zero-exit probes can need diagnostics, but mixing them into stdout could match probe tokens or OpenSSH noise.
   onStderr?: (stderr: string) => void
   /** Streamed into the command's stdin, then EOF. A read error terminates the command. */
@@ -44,6 +48,21 @@ export function isSshExecTimeout(error: unknown): boolean {
   )
 }
 
+export type ExecHang = {
+  where: 'reused_shell' | 'own_process' | 'both'
+  /** How long after its limit the timer fired: large only when the PC slept or Orca was frozen. */
+  lateMs: number
+}
+
+/** A time limit that fired this late was slept through: it says nothing about the host. */
+export const EXEC_SLEPT_LATE_MS = 5_000
+
+const execHangs = new WeakMap<object, ExecHang>()
+
+export function execHangOf(error: object): ExecHang | undefined {
+  return execHangs.get(error)
+}
+
 export function isUnconfirmedSshCommandTermination(
   error: unknown
 ): error is SshCommandTerminationError {
@@ -54,7 +73,11 @@ export function isUnconfirmedSshCommandTermination(
 }
 
 /** stdout excludes quoted command text so classifiers see host output only. */
-export type SshCommandExitError = Error & { exitCode: number; stdout: string }
+export type SshCommandExitError = Error & {
+  exitCode: number
+  stdout: string
+  stderr?: string
+}
 
 export function isSshCommandExitError(error: unknown): error is SshCommandExitError {
   return (
@@ -81,12 +104,14 @@ export function sshCommandExitError(
   command: string,
   code: number,
   stdout: string,
-  output = stdout.trim()
+  output = stdout.trim(),
+  stderr = ''
 ): SshCommandExitError {
   const message = `Command "${quotedCommandForError(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
   return Object.assign(new Error(message), {
     exitCode: code,
-    stdout: redactRelayInstallMarkerTokens(stdout)
+    stdout: redactRelayInstallMarkerTokens(stdout),
+    ...(stderr ? { stderr: redactRelayInstallMarkerTokens(stderr) } : {})
   })
 }
 
@@ -112,6 +137,35 @@ function isCommandStdinIncomplete(error: unknown): boolean {
 }
 
 export async function execCommand(
+  conn: ExecTransport,
+  command: string,
+  options?: ExecCommandOptions
+): Promise<string> {
+  try {
+    return await execCommandWithStdinFallback(conn, command, options)
+  } catch (error) {
+    if (!options?.readOnly || !(error instanceof Error)) {
+      throw error
+    }
+    const firstHang = execHangs.get(error)
+    if (firstHang?.where !== 'reused_shell') {
+      throw error
+    }
+    console.warn('[wsl] A read got no answer in a reused shell; asking in a process of its own')
+    try {
+      return await execCommandWithStdinFallback(conn, command, { ...options, secondTryOf: error })
+    } catch (secondError) {
+      const hang = secondError instanceof Error ? execHangs.get(secondError) : undefined
+      // The first error itself comes back when no second try was made.
+      if (hang && secondError !== error) {
+        hang.where = 'both'
+      }
+      throw secondError
+    }
+  }
+}
+
+async function execCommandWithStdinFallback(
   conn: ExecTransport,
   command: string,
   options?: ExecCommandOptions
@@ -160,7 +214,7 @@ async function execCommandOnce(
   command: string,
   options?: ExecCommandOptions
 ): Promise<string> {
-  const { timeoutMs = EXEC_TIMEOUT_MS, onStderr, stdin, ...execOptions } = options ?? {}
+  const { timeoutMs = EXEC_TIMEOUT_MS, readOnly, onStderr, stdin, ...execOptions } = options ?? {}
   const signal = options?.signal
   if (signal?.aborted) {
     throw createSshOperationAbortError()
@@ -185,6 +239,8 @@ async function execCommandOnce(
     redactRelayInstallMarkerError(error)
     throw error
   }
+  const limitMs =
+    readOnly && channel.reusedShell ? Math.min(timeoutMs, REUSED_SHELL_READ_TIMEOUT_MS) : timeoutMs
   return new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
@@ -281,7 +337,7 @@ async function execCommandOnce(
         // System SSH stderr is local client noise; prefer the remote command's merged stdout.
         const payload = readPayload(stdout)
         const output = [stderr.trim(), payload.trim()].filter(Boolean).join('\n')
-        settle(reject, sshCommandExitError(command, code, payload, output))
+        settle(reject, sshCommandExitError(command, code, payload, output, stderr))
       } else {
         if (stderr && onStderr) {
           onStderr(redactRelayInstallMarkerTokens(stderr))
@@ -289,16 +345,18 @@ async function execCommandOnce(
         settle(resolve, readPayload(stdout))
       }
     }
+    const timerSetAt = performance.now()
     const timeout = setTimeout(() => {
-      requestTermination(
-        Object.assign(
-          new Error(
-            `Command "${quotedCommandForError(command)}" timed out after ${timeoutMs / 1000}s`
-          ),
-          { code: SSH_EXEC_TIMEOUT_CODE }
-        )
+      const error = Object.assign(
+        new Error(`Command "${quotedCommandForError(command)}" timed out after ${limitMs / 1000}s`),
+        { code: SSH_EXEC_TIMEOUT_CODE }
       )
-    }, timeoutMs)
+      execHangs.set(error, {
+        where: channel.reusedShell ? 'reused_shell' : 'own_process',
+        lateMs: performance.now() - timerSetAt - limitMs
+      })
+      requestTermination(error)
+    }, limitMs)
 
     // Handle stream errors from remote reboot instead of letting EventEmitter crash main.
     signal?.addEventListener('abort', onAbort, { once: true })

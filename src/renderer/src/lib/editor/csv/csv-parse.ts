@@ -1,14 +1,26 @@
 import { CsvPreviewError } from './csv-preview-error'
 
-export type CsvParseResult = { rows: string[][]; maxColumns: number }
-export type CsvParseLimits = {
+type CsvParseResult = { rows: string[][]; maxColumns: number }
+type CsvParseLimits = {
   maxCells?: number
   maxColumns?: number
   maxRecordLength?: number
   stripBom?: boolean
+  requireCompleteQuotes?: boolean
   retainRows?: boolean
   onField?: (start: number, end: number) => void
   onRecord?: (start: number, contentEnd: number, end: number) => void
+}
+
+// Clipboard text can start with a literal quote. Only a whole quoted field owns tabs and newlines.
+function hasClosingQuote(source: string, start: number, delimiter: string): boolean {
+  for (let at = source.indexOf('"', start + 1); at !== -1; at = source.indexOf('"', at + 2)) {
+    const next = source[at + 1]
+    if (next !== '"') {
+      return next === undefined || next === delimiter || next === '\r' || next === '\n'
+    }
+  }
+  return false
 }
 
 export function parseCsv(
@@ -88,7 +100,11 @@ export function parseCsv(
       }
       continue
     }
-    if (ch === '"' && fieldLength + i - start === 0) {
+    if (
+      ch === '"' &&
+      fieldLength + i - start === 0 &&
+      (!limits.requireCompleteQuotes || hasClosingQuote(source, i, delimiter))
+    ) {
       inQuotes = true
       hasContent = true
       start = i + 1

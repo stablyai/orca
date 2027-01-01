@@ -2,6 +2,7 @@ import { ORCA_BROWSER_BLANK_URL } from '../browser-blank-page'
 import { kagiQueryWithoutToken } from './kagi-token-query'
 import { browserFilePathToUrl, isAbsoluteFilesystemPathInput } from './browser-file-path-url'
 import { isHttpDefaultLocalHostname, isHttpDefaultLocalIpv6 } from './http-default-local-host'
+import { withoutPastedUrlWrapping } from './pasted-url-wrapping'
 import {
   classifySchemeLessDomainPortAddress,
   isTypedNumberPair,
@@ -9,6 +10,7 @@ import {
   normalizeCertificateHostname
 } from './scheme-less-host-port'
 import { isSearchableUnknownSchemeInput } from './unknown-scheme-search'
+import { withoutPastedWindowsPathWrapping } from '../../file-access/typed-wsl-host-path'
 import { isCanonicalIpv4Loopback } from '../../network/loopback-address'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
 
@@ -30,6 +32,12 @@ const FILE_OR_MEASURE_NAME =
 
 // Treat dotted domain-like inputs as navigation; bare prose such as react hooks remains search.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
+// CJK keyboards type 。 for a dot; every label must be ASCII so sentences like 你好。thanks remain searches.
+const CJK_DOTTED_HOST_URL_PATTERN =
+  /^[a-z0-9_-]+(?:[.\u3002\uff0e\uff61][a-z0-9_-]+)*[.\u3002\uff0e\uff61](?:[a-z]{2,}|xn--[a-z0-9-]+)(?:[/?#].*)?$/i
+// host/a/b/c/Release Notes/v2.md: `github.com/owner/repo how to use req/res` and a second host after a space stay searches.
+const SPACED_FOLDER_PATH_PATTERN =
+  /^[^\s/?#]+(?:\/[^\s/?#]+){3,}(?: (?!(?:[^\s/]+(?:\.[a-z]{2,}|:\d+)|localhost|(?:\d+\.){3}\d+)\/)[^\s/?#]+(?:\/[^\s/?#]+)+)+\/?(?:[?#]\S+)?$/i
 // Single-label internal hosts with an explicit path, query, or fragment (e.g. intranet/docs?token=x, go/design) must navigate rather than leak to search; a bare `?` or `#` (why?, c#) stays a search.
 const SINGLE_LABEL_HOST_URL_PATTERN =
   /^(?=[a-z0-9-]{0,62}[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\/.*|\?[^\s]+|#[^\s]+)$/i
@@ -40,7 +48,7 @@ const NUMERIC_FRACTION_PATTERN =
   /^(?!127\.)[+-]?(?:\d+(?:\.\d*)?|\.\d+)\/[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
 
 // Code names like std::vector or File::open parse as a scheme. A hex-only start may be IPv6, and URL separators may carry private data.
-const SCOPED_CODE_NAME =
+export const SCOPED_CODE_NAME =
   /^(?![\da-f:]+(?:[^\w:]|$))[a-z_]\w*(?:::[a-z_~<*{$[][^\s:/\\?#@%=]*)+\??$|^file::[a-z_].*\s/i
 
 export { isAbsoluteFilesystemPathInput }
@@ -238,20 +246,45 @@ export function buildSearchUrl(
   return `${SEARCH_ENGINE_URLS[engine]}${encodeWellFormedURIComponent(query)}`
 }
 
-export function looksLikeSearchQuery(input: string): boolean {
+function hasDottedHostQueryBeforeSpace(input: string, firstSpace: number): boolean {
+  const queryIndex = input.indexOf('?')
+  const fragmentIndex = input.indexOf('#')
   return (
-    input.includes(' ') ||
+    queryIndex !== -1 &&
+    queryIndex < firstSpace &&
+    (fragmentIndex === -1 || firstSpace < fragmentIndex) &&
+    CJK_DOTTED_HOST_URL_PATTERN.test(input.slice(0, queryIndex)) &&
+    /(?:^|&)[^\s&=]+=/.test(input.slice(queryIndex + 1, firstSpace))
+  )
+}
+
+function hasDottedHostPathWithSpacedFolder(input: string): boolean {
+  const host = input.slice(0, input.indexOf('/'))
+  return (
+    SPACED_FOLDER_PATH_PATTERN.test(input) &&
+    CJK_DOTTED_HOST_URL_PATTERN.test(host) &&
+    !FILE_OR_MEASURE_NAME.test(host)
+  )
+}
+
+function looksLikeSearchQuery(input: string): boolean {
+  const firstSpace = input.indexOf(' ')
+  return (
+    (firstSpace !== -1 &&
+      !hasDottedHostQueryBeforeSpace(input, firstSpace) &&
+      !hasDottedHostPathWithSpacedFolder(input)) ||
     SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
     NUMERIC_FRACTION_PATTERN.test(input) ||
     isTypedNumberPair(input) ||
     (!LOOKS_LIKE_URL_PATTERN.test(input) &&
+      !CJK_DOTTED_HOST_URL_PATTERN.test(input) &&
       !SINGLE_LABEL_HOST_URL_PATTERN.test(input) &&
       !input.includes('.') &&
       !input.includes(':'))
   )
 }
 
-export type BrowserNavigationTarget = {
+type BrowserNavigationTarget = {
   url: string
   isSearch: boolean
 }
@@ -269,12 +302,15 @@ export function resolveBrowserNavigationTarget(
   if (localDevAddress) {
     return { url: localDevAddress.toString(), isSearch: false }
   }
-  const fileUrl = browserFilePathToUrl(trimmed)
+  // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
+  const searchEnabled = searchEngine !== undefined
+  // Typed input only: Explorer's "Copy as path" puts a Windows path in quotes.
+  const fileUrl = browserFilePathToUrl(
+    searchEnabled ? withoutPastedWindowsPathWrapping(trimmed) : trimmed
+  )
   if (fileUrl) {
     return { url: fileUrl, isSearch: false }
   }
-  // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
-  const searchEnabled = searchEngine !== undefined
   if (searchEnabled && SCOPED_CODE_NAME.test(trimmed)) {
     return {
       url: buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options),
@@ -289,7 +325,8 @@ export function resolveBrowserNavigationTarget(
     return { url: domainPortAddress.toString(), isSearch: false }
   }
   try {
-    const parsed = new URL(trimmed)
+    // Typed input only: a URL copied out of JSON, code or Markdown keeps its quotes or brackets.
+    const parsed = new URL(searchEnabled ? withoutPastedUrlWrapping(trimmed) : trimmed)
     // Allow local file previews only in sandboxed guests (no Node, isolated context, web security); continue rejecting javascript/arbitrary data schemes.
     if (
       parsed.protocol === 'http:' ||

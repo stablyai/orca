@@ -1,19 +1,27 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { FlatList, Text, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
-import { NavBarButton, NavBarButtonOnSheetContext } from '../../components/nav-bar/NavBarButton'
+import {
+  NavBarButton,
+  NavBarButtonGroup,
+  NavBarButtonOnSheetContext
+} from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { launcherStylesSheet } from './launcher-styles'
-import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 export type LauncherSheetRow = {
   kind: 'row'
   key: string
   title: string
+  /** Wraps a long title instead of cutting it, e.g. a model's provider-qualified name. */
+  wrapTitle?: boolean
   subtitle?: string
   value?: string
   icon: ReactNode
@@ -31,6 +39,8 @@ export type LauncherSheetItem =
 type SearchSheetProps = {
   placeholder: string
   onClose: () => void
+  /** Something was typed. */
+  onSearch?: () => void
   /** `query` is trimmed. Return picks the first row while something is typed. */
   children: (query: string) => readonly LauncherSheetItem[]
 }
@@ -59,10 +69,11 @@ export function LauncherSearchSheet({
   )
 }
 
-function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
+function SearchSheetBody({ placeholder, onClose, onSearch, children }: SearchSheetProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(launcherStylesSheet)
   const [query, setQuery] = useState('')
+  const list = useRef<FlatList<LauncherSheetItem>>(null)
   const trimmed = query.trim()
   const items = children(trimmed)
   const first = items.find((item) => item.kind === 'row')
@@ -71,7 +82,12 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
       <View style={styles.searchHeader}>
         <MobileSearchField
           value={query}
-          onChangeText={setQuery}
+          onChangeText={(text) => {
+            setQuery(text)
+            if (text.trim()) {
+              onSearch?.()
+            }
+          }}
           placeholder={placeholder}
           accessibilityLabel={placeholder}
           autoFocus
@@ -84,22 +100,25 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
           style={styles.searchField}
         />
         <NavBarButtonOnSheetContext value>
-          <NavBarButton
-            icon={X}
-            accessibilityLabel={t('common.close', 'Close')}
-            onPress={onClose}
-          />
+          <NavBarButtonGroup>
+            <NavBarButton
+              icon={X}
+              accessibilityLabel={t('common.close', 'Close')}
+              onPress={onClose}
+            />
+          </NavBarButtonGroup>
         </NavBarButtonOnSheetContext>
       </View>
-      <RisenSheetRows style={styles.results}>
+      <View style={styles.results}>
         <FlatList
+          ref={list}
           data={items}
           keyExtractor={(item) => item.key}
           style={styles.results}
           contentContainerStyle={styles.resultsContent}
           initialNumToRender={16}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          {...dragDismissesKeyboard()}
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <Text style={styles.empty}>
@@ -122,7 +141,9 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
             )
           }
         />
-      </RisenSheetRows>
+        <SearchScroll query={query} list={list} />
+        <SheetTopFade list={list} />
+      </View>
     </View>
   )
 }
@@ -134,6 +155,7 @@ function SheetRow({ row, first, last }: { row: LauncherSheetRow; first: boolean;
       {first ? null : <View style={styles.sheetRowSeparator} />}
       <ListRow
         title={row.title}
+        wrapTitle={row.wrapTitle}
         subtitle={row.subtitle}
         subtitleLines={1}
         value={row.value}

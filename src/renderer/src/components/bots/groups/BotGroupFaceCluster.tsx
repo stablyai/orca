@@ -4,11 +4,8 @@ import {
   readPrefersReducedMotion,
   usePrefersReducedMotion
 } from '@/hooks/theme/usePrefersReducedMotion'
-import type { Bot } from '../../../../../shared/bot-types'
-import {
-  botGroupFaces,
-  type BotGroupFace
-} from '../../../../../shared/bots/groups/bot-group-face-layout'
+import type { Bot } from '#shared/bot-types'
+import { botGroupFaces, type BotGroupFace } from '#shared/bots/groups/bot-group-face-layout'
 import { BotAvatar, BotAvatarTile } from '../avatars/BotAvatar'
 import { botRefKey } from '@/lib/bot-hosts'
 

@@ -3,8 +3,8 @@ import {
   terminalViewRgbToCssHex,
   type TerminalColorState,
   type TerminalViewRgb
-} from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
-import type { TerminalOscSpecialColorSlot } from '../../../../../shared/terminal/protocol/queries/terminal-osc-appearance-query'
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
+import type { TerminalOscSpecialColorSlot } from '#shared/terminal/protocol/queries/terminal-osc-appearance-query'
 import { writeXtermParseBarrier } from '../terminal-output/xterm-parse-barrier'
 import { runGuardedWriteCompletionStep } from '../terminal-output/xterm-write-callback-guard'
 import { isRecord } from '#shared/validation/record'

@@ -102,7 +102,7 @@ export class PaneResumeOutcomes extends PaneLiveFacts<PaneResumeOutcome> {}
 export class PaneLaunchStatuses extends PaneLiveFacts<PaneLaunchStatus> {}
 
 /** A pane's resume outcome, given the pane's current binding (`bindingOf`). */
-export type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
+type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
 
 /** A pane's live start facts as laid over its published copy: its start status, resume outcome or both. */
 export type PaneLaidFact = Partial<PaneStartFact> & {

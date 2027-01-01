@@ -1,7 +1,7 @@
 // One transport-neutral layout.subscribe client for local/paired main. Caller owns read-only cache; this client stores no layout.
 
 import { isRefusedByHost } from '#shared/older-versions/hosts-before'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   isKnownWorkspaceLayoutFrameType,
   readWorkspaceLayoutFramePosition,
@@ -9,8 +9,8 @@ import {
   readWorkspaceLayoutStreamFrame,
   type WorkspaceLayoutChangeFrame,
   type WorkspaceLayoutStreamFrame
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 
 /** `lost`: the stream ended without a refusal and the client stopped. `refused`: the host answered
@@ -120,7 +120,7 @@ export function subscribeRuntimeLayout(
     }
   }
 
-  const receive = (streamGeneration: number, value: unknown): void => {
+  const receive = (streamGeneration: number, value: unknown, runtimeId?: string): void => {
     if (streamGeneration !== generation) {
       return
     }
@@ -130,6 +130,9 @@ export function subscribeRuntimeLayout(
     try {
       const frame = readWorkspaceLayoutStreamFrame(value)
       isSnapshot = frame?.type === 'snapshot'
+      if (frame?.type === 'snapshot' && target.kind === 'environment' && runtimeId) {
+        frame.sourceRuntimeId ??= runtimeId
+      }
       // A newer host's frame type is skipped; a malformed frame of a known type lost a change.
       if (frame || isKnownWorkspaceLayoutFrameType(value)) {
         deliver(streamGeneration, frame)
@@ -202,7 +205,7 @@ export function subscribeRuntimeLayout(
     const subscribeParams = refresh && params.environmentId ? { ...params, refresh: true } : params
     try {
       const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', subscribeParams, {
-        onEvent: (result) => receive(streamGeneration, result),
+        onEvent: (result, runtimeId) => receive(streamGeneration, result, runtimeId),
         onError: (error) => lose(streamGeneration, error),
         onClose: () => lose(streamGeneration)
       })

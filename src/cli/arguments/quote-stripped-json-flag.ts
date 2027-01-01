@@ -7,7 +7,7 @@ function splitEntries(body: string): string[] {
   return body.split(',').map((entry) => entry.trim())
 }
 
-export function looksQuoteStripped(raw: string): boolean {
+function looksQuoteStripped(raw: string): boolean {
   const trimmed = raw.trim()
   if (trimmed.includes('"')) {
     return false

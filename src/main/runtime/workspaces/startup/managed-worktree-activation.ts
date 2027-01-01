@@ -18,7 +18,7 @@ import type {
   ManagedWorktreeActivationResult
 } from './managed-worktree-activation-contract'
 
-export type ManagedWorktreeActivationHost = {
+type ManagedWorktreeActivationHost = {
   /** Throws while the window graph is loading. */
   assertGraphReady(): void
   getStore(): RuntimeStore | null

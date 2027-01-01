@@ -20,7 +20,7 @@ import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client
 
 /** The page an initialization is for, by identity alone: which list hears is read from the
  *  registry's record (`ClientPageList`), which an adoption has not published yet. */
-export type InitializingPage = Pick<
+type InitializingPage = Pick<
   RuntimeBrowserClientPage,
   'browserPageId' | 'workspaceId' | 'browserProfileId' | 'placement'
 >

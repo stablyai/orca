@@ -1,14 +1,17 @@
 import { useLauncherAttachments } from './use-launcher-attachments'
 import type { useLauncherDraft } from './use-launcher-draft'
 import { useLayoutEffect, useRef } from 'react'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileWorkspaceRepo } from '../creation/forms/new-worktree-modal-types'
 import type { useNewWorkspaceAgentSelection } from '../creation/runtime/use-new-workspace-agent-selection'
+import { useLauncherFrame } from './launcher-frame'
 import { launcherBotQuery } from './launcher-bot-query'
+import { draftCheckout } from './launcher-draft-project'
+import { onLauncherProjectRestored } from './launcher-sent-drafts'
 import { launcherPlaceName } from './launcher-places'
 import type { LauncherPickerBack } from './launcher-navigation'
 import type { StartedThread } from './start-launcher-thread'
@@ -43,7 +46,7 @@ export function useLauncher(args: {
   /** The menu or sheet now open. */
   open: string
   hostSettings: unknown
-  draft: ReturnType<typeof useLauncherDraft>
+  draft: Omit<ReturnType<typeof useLauncherDraft>, 'sendDraft'>
   hasUploadTarget: boolean
   connectionId: string | null
   setError: (error: string) => void
@@ -51,11 +54,44 @@ export function useLauncher(args: {
 }) {
   const t = useMobileTranslation()
   const { client, desktopClient, hostId, repo, repoServer, startsThreads } = args
-  const placement = useLauncherPlace({
+  const { shownPlace } = args.draft
+  const workspace = useLauncherPlace({
     catalog: args.catalog,
     lastVisit: args.open === 'form' ? args.lastVisit : null,
-    hasSource: args.hasSource
+    hasSource: args.hasSource,
+    // One picked with no text was only for that opening.
+    saved: args.draft.status === 'loaded' && !args.draft.knownEmpty ? args.draft.place : '',
+    setSaved: args.draft.setPlace
   })
+  const { shown } = workspace
+  const onPlaceShown = useLauncherFrame()?.place.onShown
+  useLayoutEffect(() => {
+    shownPlace.current = shown
+    if (hostId) {
+      onPlaceShown?.(hostId, shown)
+    }
+  }, [hostId, shown, shownPlace, onPlaceShown])
+  const { setPicked } = args.catalog
+  const draftKey = args.draft.task.key
+  // A recovered text goes back to its own place, even if the last visit is in the same repo.
+  useLayoutEffect(
+    () =>
+      onLauncherProjectRestored((key) => {
+        if (key === draftKey) {
+          setPicked(null)
+        }
+      }),
+    [draftKey, setPicked]
+  )
+  const placement = {
+    ...workspace,
+    choose: (worktreeId: string | null) => {
+      if (repo && args.catalog.enabled) {
+        args.draft.setProject(draftCheckout(repo))
+      }
+      workspace.choose(worktreeId)
+    }
+  }
   const { place } = placement
   const { lockAutoSelection } = args
   // Once the last workspace is shown, losing its server must not redirect Start to another project.
@@ -76,6 +112,7 @@ export function useLauncher(args: {
     agents: args.agentSelection.picker.options,
     selectedAgent: args.agentSelection.selectedAgent,
     createsWorktree: place === null,
+    startsIn: place ? `id:${place.worktreeId}` : repo ? `path:${repo.path}` : undefined,
     browsing: args.open === 'agent'
   })
   const bots = useLauncherBots({
@@ -96,6 +133,7 @@ export function useLauncher(args: {
     executionHostId: args.executionHostId,
     connectionId: args.connectionId,
     bot: bots.bot,
+    recipient: bots.pickedKey,
     awaitingTarget: bots.awaiting || (!bots.bot && !args.hasUploadTarget),
     setError: args.setError
   })
@@ -106,9 +144,12 @@ export function useLauncher(args: {
     repoServer,
     place,
     placeName: place ? launcherPlaceName(place, repo?.kind !== 'folder', t) : '',
+    project: repo?.displayName ?? '',
+    hostLabelById: args.hostLabelById,
     bot: bots.bot,
     agent: args.agentSelection.selectedAgent.id,
     prompt: attachments.prompt,
+    photos: attachments.photos,
     sessionOptions: models.sessionOptions,
     hostSettings: args.hostSettings,
     settleDraft: args.draft.settleDraft,

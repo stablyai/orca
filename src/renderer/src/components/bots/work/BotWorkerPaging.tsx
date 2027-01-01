@@ -6,8 +6,8 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   botSidebarWorkerPagingLabel,
   type BotSidebarChatView
-} from '../../../../../shared/bots/sidebar/bot-sidebar-tree'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/bots/sidebar/bot-sidebar-tree'
+import type { Worktree } from '#shared/worktree/types'
 import { BotChatPaging } from '../chat-tree/BotChatRowControls'
 
 /** The workers' paging, starting under their names, which the badge and logo before them move. */

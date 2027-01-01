@@ -1,7 +1,7 @@
 // @protected-copy: install refusals and trust-event errors.
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { isGitConnectionFailure } from '#shared/git/remotes/git-access-failure'
 
 function errorText(cause: unknown): string {

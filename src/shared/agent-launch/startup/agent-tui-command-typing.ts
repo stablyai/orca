@@ -1,6 +1,6 @@
 import { AGENT_TUI_CLEAR_INPUT_LINE } from './agent-tui-input-clear'
 
-export type AgentTuiCommandWriteOutcome = 'accepted' | 'rejected' | 'unknown'
+type AgentTuiCommandWriteOutcome = 'accepted' | 'rejected' | 'unknown'
 
 export const AGENT_TUI_COMMAND_KEY_INTERVAL_MS = 16
 
@@ -20,13 +20,17 @@ function waitForNextKey(signal?: AbortSignal): Promise<boolean> {
   })
 }
 
+export function agentTuiCommandKeys(command: string): string[] {
+  return [AGENT_TUI_CLEAR_INPUT_LINE, ...command, '\r']
+}
+
 /** Sends one PTY write per key so slash-command TUIs do not classify it as pasted prose. */
 export async function typeAgentTuiCommand(args: {
   command: string
   write: (key: string) => Promise<AgentTuiCommandWriteOutcome>
   signal?: AbortSignal
 }): Promise<AgentTuiCommandWriteOutcome> {
-  const keys = [AGENT_TUI_CLEAR_INPUT_LINE, ...args.command, '\r']
+  const keys = agentTuiCommandKeys(args.command)
   for (let index = 0; index < keys.length; index += 1) {
     if (args.signal?.aborted) {
       return 'rejected'

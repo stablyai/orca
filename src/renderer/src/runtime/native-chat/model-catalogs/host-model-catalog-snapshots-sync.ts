@@ -3,14 +3,14 @@ import { useEffect } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/execution-host/execution-host'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   agentsWithSavedModelPick,
   HOST_MODEL_CATALOG_ACCOUNT_SETTINGS,
   hostReadsSavedModelCatalogsOnly
-} from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+} from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import { useAppStore } from '@/store/index'
@@ -30,7 +30,7 @@ import {
   subscribeLocalRuntimeCapabilitiesKnown
 } from '../../hosts/capabilities/local-runtime-capabilities'
 import { localStructuredChatsInUse } from '../local-sessions/local-structured-chats'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/runtime-host-contact-regained'
 import { subscribeAgentInventoryRefreshed } from '@/store/slices/agent-inventory/agent-inventory-refresh-events'
 import {
@@ -156,7 +156,7 @@ function agentsWithChangedLists(state: AppState, previous: AppState): string[] {
 }
 
 /** Preload host-saved lists before chat pickers render, without starting CLIs: local after runtime/agent discovery, paired at connect/reconnect. Older hosts permit only saved-pick local agents or previously answered paired agents. Account/launch-setting changes invalidate and reload local lists. Returns unsubscribe. */
-export function installHostModelCatalogSnapshotsSync(): () => void {
+function installHostModelCatalogSnapshotsSync(): () => void {
   void preloadLocal()
   const stopLocal = subscribeLocalRuntimeCapabilitiesKnown(() => void preloadLocal())
   const stopAgents = subscribeHostStructuredAgents(preloadHostsWithNewAgents)

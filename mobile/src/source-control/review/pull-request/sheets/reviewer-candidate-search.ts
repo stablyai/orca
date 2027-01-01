@@ -1,9 +1,9 @@
-import type { GitHubAssignableUser } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../../src/shared/quick-open/quick-open-path-search'
-import { foldSearchText } from '../../../../../../src/shared/locale-lowercase-index'
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 
 // GitHub may return names decomposed (NFD) while typed queries are composed (NFC).
 export function filterReviewerCandidates(

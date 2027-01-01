@@ -42,6 +42,7 @@ const ORIGINS = hostUnionArms<BotChatOrigin>({
   telegram: true,
   lark: true,
   imessage: true,
+  plugin: true,
   automation: true,
   side: true
 })
@@ -128,7 +129,8 @@ export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.loos
       z.string(),
       z.looseObject({ title: z.string(), latest: salvagedOptional('latest', z.string()) })
     )
-  )
+  ),
+  chatsUnread: salvagedOptional('chatsUnread', z.boolean())
 })
 
 /** `bots.chats.search`'s answer; a newer host's chat shape drops a row, not the answer. */

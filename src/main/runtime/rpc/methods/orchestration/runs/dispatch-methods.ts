@@ -37,6 +37,8 @@ import {
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
@@ -143,6 +145,11 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
+      const startedFor = await startedWorkIsFor(
+        runtime,
+        sessionCallerOf(orchestrationCaller)?.sessionId,
+        true
+      )
       // Require a detected agent before injection so a bare shell cannot execute the preamble.
       let observedAgent: TerminalAgent | null = null
       if (params.inject && !chatAssignee) {
@@ -177,7 +184,13 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
+        creator: startingDispatchCreator(
+          runtime,
+          params.from,
+          orchestrationCaller,
+          callerScope,
+          startedFor
+        ),
         maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth()
       })
 
@@ -285,10 +298,14 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         return { dispatch }
       }
       const ctx = db.dispatches.getDispatchContext(params.task)
+      const task = db.tasks.getTask(params.task)
+      // Why: "no Dispatch" for a mistyped Task, or one of another Orca, invites a second worker.
+      if (!ctx && !task) {
+        throw new OrchestrationError('task_not_found', `Task ${params.task} was not found.`)
+      }
 
       // Why: the preamble is derived from the current task spec, so it can be regenerated deterministically even after dispatch completes.
       if (params.preamble) {
-        const task = db.tasks.getTask(params.task)
         if (!task) {
           throw new Error(`Task not found: ${params.task}`)
         }

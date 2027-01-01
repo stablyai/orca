@@ -145,6 +145,7 @@ export function botChatTreeForViewer(
     ...(tree.workspaceChatsByHost
       ? { workspaceChatsByHost: projectWorkspaces(tree.workspaceChatsByHost) }
       : {}),
-    ...(tree.workspaceTasks ? { workspaceTasks: tree.workspaceTasks } : {})
+    ...(tree.workspaceTasks ? { workspaceTasks: tree.workspaceTasks } : {}),
+    ...(tree.chatsUnread ? { chatsUnread: tree.chatsUnread } : {})
   }
 }

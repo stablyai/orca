@@ -1,11 +1,11 @@
-import { agentHookMasterPatch } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { parseAgentHookAdmission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { agentHookMasterPatch } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { parseAgentHookAdmission } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import { normalizeDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '#shared/feature-education/chat-ui-launch-tip-audience'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { normalizeDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { profileStateJsonMatchesAcceptance } from '../documents/profile-state-documents'
 import { parseProfileStateRoot } from '../documents/profile-state-document-validation'
 import {
@@ -24,14 +24,15 @@ import { migrateProfileStateToSqlite } from '../startup/profile-state-migration'
 import { ensureProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
 import {
   isTelemetryOnlyProfile,
-  NEW_OFFLINE_PROFILE_NOTICES,
   NEW_PROFILE_COHORT_SEEDS,
-  newProfileSeededState,
+  NEW_PROFILE_UI_SEEDS,
+  newOfflineProfileSeededState,
   ONE_SHOT_MIGRATION_MARKERS,
   seedTelemetryOnlyProfileJson,
   TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
 } from '../../loading-store/profile-loading/new-profile-cohort-seeds'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { sanitizeStringRecord } from '#shared/settings/desktop-settings-value-checks'
 
 export type ProfileStateOfflineLocation = {
   dataFile: string
@@ -93,7 +94,7 @@ export function updateAgentHookSettingsFromProfileState(
       serializedState:
         rawJson === undefined
           ? JSON.stringify({
-              ...newProfileSeededState(),
+              ...newOfflineProfileSeededState(),
               chatUiLaunchTipAudience: NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
             })
           : seedTelemetryOnlyProfileJson(rawJson)
@@ -160,10 +161,15 @@ export function updateAgentHookSettingsInProfileState(
     // Every commit bumps the revision, so revision 0 is a never-written profile; the
     // expectedRevision fence below rejects a racing first save, whose retry then sees it written.
     // An imported telemetry-only profile takes the cohorts its JSON import would have seeded.
+    const {
+      experimentalUnifiedSidebar: _unifiedSidebar,
+      unifiedSidebarView: _unifiedSidebarView,
+      ...offlineCohortSeeds
+    } = NEW_PROFILE_COHORT_SEEDS
     const cohortSeeds =
       revision === 0 && persistedSettings === undefined
         ? {
-            ...NEW_PROFILE_COHORT_SEEDS,
+            ...offlineCohortSeeds,
             ...ONE_SHOT_MIGRATION_MARKERS.settings,
             // New profiles default resume on restart on; NEW_PROFILE_COHORT_SEEDS omits it so telemetry-only profiles keep it off.
             nativeChatResumeWorkOnRestart: defaults.settings.nativeChatResumeWorkOnRestart
@@ -188,8 +194,13 @@ export function updateAgentHookSettingsInProfileState(
           // A never-written profile saves the full default UI, as its first load would.
           payload: JSON.stringify(
             revision === 0
-              ? { ...defaults.ui, ...NEW_OFFLINE_PROFILE_NOTICES, ...ONE_SHOT_MIGRATION_MARKERS.ui }
-              : NEW_OFFLINE_PROFILE_NOTICES
+              ? {
+                  ...defaults.ui,
+                  ...NEW_PROFILE_UI_SEEDS,
+                  groupBy: defaults.ui.groupBy,
+                  ...ONE_SHOT_MIGRATION_MARKERS.ui
+                }
+              : NEW_PROFILE_UI_SEEDS
           )
         },
         {
@@ -220,13 +231,7 @@ function projectAgentHookSettings(
   settings: AgentHookSettingsUpdate['settings']
 ): AgentHookSettingsUpdate['settings'] {
   return {
-    agentCmdOverrides: isPlainRecord(settings.agentCmdOverrides)
-      ? Object.fromEntries(
-          Object.entries(settings.agentCmdOverrides).filter(
-            ([, value]) => typeof value === 'string'
-          )
-        )
-      : {},
+    agentCmdOverrides: sanitizeStringRecord(settings.agentCmdOverrides),
     disabledTuiAgents: Array.isArray(settings.disabledTuiAgents)
       ? settings.disabledTuiAgents.filter((value) => typeof value === 'string')
       : []

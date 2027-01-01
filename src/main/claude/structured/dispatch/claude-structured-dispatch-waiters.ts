@@ -1,4 +1,4 @@
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import type { ClaudeUnansweredSend } from '../../subagents/claude-subagent-journaled-identities'
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'

@@ -2,7 +2,7 @@ import type Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   historyContentBytes,
   INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES,
@@ -38,7 +38,7 @@ const groupMinBytes = (group: readonly JournalDomainHistoryHeader[], bounded: bo
   group.reduce((sum, header) => sum + minJournalDomainHistoryItemBytes(header, bounded), 0)
 
 /** Form only positional candidates through the first exact non-fitting sequence group. */
-export function formJournalDomainHistoryGroups(
+function formJournalDomainHistoryGroups(
   db: Database.Database,
   head: JournalDomainHistoryHead,
   groups: readonly JournalDomainHistoryHeader[][],

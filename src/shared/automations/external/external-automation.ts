@@ -1,6 +1,6 @@
 export type ExternalAutomationProvider = 'openclaw'
 
-export type ExternalAutomationManagerStatus = 'available' | 'unavailable'
+type ExternalAutomationManagerStatus = 'available' | 'unavailable'
 
 export type ExternalAutomationAction = 'pause' | 'resume' | 'run' | 'delete'
 

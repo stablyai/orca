@@ -1,18 +1,18 @@
-import { getWorkspaceReferenceIdentity } from '../../../../../shared/workspace-attachments/workspace-reference-identity'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { WorkspaceAttachment, Worktree } from '../../../../../shared/worktree/types'
+import { getWorkspaceReferenceIdentity } from '#shared/workspace-attachments/workspace-reference-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
 import {
   buildTaskSourceContextFromRepo,
   haveConflictingTaskSourceAccounts,
   normalizeTaskSourceContext,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
-import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
+} from '#shared/work-items/task-source-context'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import {
   getWorkspaceAttachmentUrlScope,
   matchesWorkspaceAttachmentIdentity,
   normalizeWorkspaceAttachments
-} from '../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+} from '#shared/workspace-attachments/workspace-attachment-normalization'
 
 export function getWorkspaceAttachmentSourceContext(
   provider: TaskProvider,
@@ -60,6 +60,25 @@ export function matchesWorkspaceAttachmentQuery(
   return (
     !query.url || getWorkspaceAttachmentUrlScope(query) === getWorkspaceAttachmentUrlScope(result)
   )
+}
+
+export function preserveWorkspaceAttachmentFragment(
+  query: WorkspaceAttachment | null,
+  result: WorkspaceAttachment
+): WorkspaceAttachment {
+  if (!query?.url || !result.url || query.url === result.url) {
+    return result
+  }
+  const pasted = URL.parse(query.url)
+  if (!pasted?.hash || !matchesWorkspaceAttachmentQuery(query, result)) {
+    return result
+  }
+  const resolved = URL.parse(result.url)
+  if (!resolved) {
+    return result
+  }
+  resolved.hash = pasted.hash
+  return { ...result, url: resolved.href }
 }
 
 export function isWorkspaceAttachmentLinked(

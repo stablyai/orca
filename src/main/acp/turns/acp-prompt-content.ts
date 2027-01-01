@@ -1,27 +1,27 @@
-import { acpCommandName } from '../../../shared/agent-session/requests/acp-command-text'
+import { acpCommandName } from '#shared/agent-session/requests/acp-command-text'
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   agentSessionFailureFact,
   type AgentSessionAttachmentProblem,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection
-} from '../../../shared/agent-session/failures/agent-session-failure-words'
-import { formatNativeChatFileReference } from '../../../shared/native-chat/input/composer/agent-image-paste'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/failures/agent-session-failure-words'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentInlineImageMimeType,
   isAgentInlineImageMimeType
-} from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
-import type { NativeChatImageRefBlock } from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatImageRefBlock } from '#shared/native-chat/native-chat-types'
 import {
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
-} from '../../../shared/file-content/node-bounded-file-reader'
+} from '#shared/file-content/node-bounded-file-reader'
 import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { isAcpWithheldCommand } from '../options/acp-session-slash-command'
@@ -42,7 +42,7 @@ const MAX_IMAGE_COUNT = 20
 const READ_TIMEOUT_MS = 15_000
 
 /** A local dispatch refusal, distinct from an agent rejection. */
-export class AcpPromptContentError extends Error {
+class AcpPromptContentError extends Error {
   constructor(readonly failure: SubmissionRejectionFact) {
     super(`ACP prompt refused: ${failure.kind}`)
     this.name = 'AcpPromptContentError'
@@ -50,7 +50,9 @@ export class AcpPromptContentError extends Error {
 }
 
 function attachmentProblem(attachment: AgentSessionAttachmentProblem): AcpPromptContentError {
-  return new AcpPromptContentError(agentSessionFailureFact('attachmentInvalid', { attachment }))
+  return new AcpPromptContentError(
+    agentSessionFailureFact('attachmentInvalid', { attachment, neverReachedAgent: true })
+  )
 }
 
 function hostImagePath(block: NativeChatImageRefBlock): string | null {
@@ -120,7 +122,10 @@ async function imageBlock(
     ) {
       return fallback
     }
-    throw error
+    console.warn('[acp-dispatch] attachment could not be read:', error)
+    throw new AcpPromptContentError(
+      agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true })
+    )
   }
   if (data.byteLength === 0) {
     return fallback
@@ -129,22 +134,25 @@ async function imageBlock(
   return { block: { type: 'image', mimeType, data: data.toString('base64') }, bytes: data.length }
 }
 
-/** The person's own text, without the context Orca prepended ahead of it. */
-function ownMentionTexts(
+/** The person's own blocks, without the context Orca prepended ahead of them. */
+function ownBlocks(
   blocks: AgentJournalMessageItem['blocks'],
   prependedContext: AgentSessionPrependedContext | undefined
-): string[] {
+): AgentJournalMessageItem['blocks'] {
   const leading = prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
   const merged =
     prependedContext && 'textChars' in prependedContext ? prependedContext.textChars : 0
   return blocks
     .slice(leading)
-    .flatMap((block, index) =>
-      block.type === 'text'
-        ? [index === 0 && merged > 0 ? block.text.slice(merged) : block.text]
-        : []
+    .map((block, index) =>
+      block.type === 'text' && index === 0 && merged > 0
+        ? { ...block, text: block.text.slice(merged) }
+        : block
     )
 }
+
+const textsOf = (blocks: AgentJournalMessageItem['blocks']): string[] =>
+  blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
 
 /** `mentionRoot` links each `@path` there, for agents that read only linked files. */
 export async function acpPromptBlocks(
@@ -162,8 +170,7 @@ export async function acpPromptBlocks(
     return { type: 'text', text: path ? formatNativeChatFileReference(path) : '' }
   })
   if (mentionRoot !== undefined) {
-    const texts =
-      mentionTexts ?? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    const texts = mentionTexts ?? textsOf(body.blocks)
     blocks.push(
       ...(await acpFileMentionLinks(texts, mentionRoot, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES))
     )
@@ -296,7 +303,8 @@ export async function acpDispatchPrompt(
   },
   prependedContext?: AgentSessionPrependedContext
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
-  const command = acpCommandName(body)
+  const own = ownBlocks(body.blocks, prependedContext)
+  const command = acpCommandName({ ...body, blocks: own })
   if (command && isAcpWithheldCommand(session.spec.dialect, command)) {
     return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
       surface: 'rejection',
@@ -308,7 +316,7 @@ export async function acpDispatchPrompt(
       withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
       session.spec.dialect.linksFileMentions ? session.cwd : undefined,
-      prependedContext ? ownMentionTexts(body.blocks, prependedContext) : undefined
+      textsOf(own)
     )
     return session.spec.dialect.gluesTextBlocks
       ? separatedTextBlocks(

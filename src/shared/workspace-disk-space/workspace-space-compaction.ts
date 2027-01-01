@@ -1,6 +1,6 @@
 import type { WorkspaceSpaceItem } from './workspace-space-types'
 
-export const WORKSPACE_SPACE_MAX_TOP_LEVEL_ITEMS = 48
+const WORKSPACE_SPACE_MAX_TOP_LEVEL_ITEMS = 48
 
 export function isSyntheticOtherWorkspaceSpaceItem(
   item: WorkspaceSpaceItem,

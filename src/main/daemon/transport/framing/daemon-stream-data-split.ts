@@ -1,4 +1,4 @@
-import { resolveSynchronizedOutputSafeSplit } from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { resolveSynchronizedOutputSafeSplit } from '#shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import {
   BINARY_STREAM_FRAMING,
   binaryStreamDataFrameOverheadBytes,
@@ -7,7 +7,7 @@ import {
   type DaemonStreamFraming,
   type StreamDataPayloadMeta
 } from './daemon-stream-binary-framing'
-import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 
 export type StreamWriteChunk = string | Buffer
 
@@ -74,7 +74,7 @@ function nextSafeSplitIndex(value: string, start: number): number {
   return next
 }
 
-export function splitStreamDataForNdjson(
+function splitStreamDataForNdjson(
   sessionId: string,
   data: string,
   maxLineBytes: number,

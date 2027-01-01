@@ -211,10 +211,11 @@ export function registerDaemonManagementHandlers(
       sessions: DaemonSessionInfo[]
       degraded: boolean
       olderHosts: { protocolVersion: number; uptimeMs: number | null }[]
+      listingIncomplete: boolean
     }> => {
       const provider = getDaemonProvider()
       const adapters = provider ? getAllDaemonAdapters(provider) : []
-      const { sessions } = await collectOwnerSessions(adapters)
+      const { sessions, unlistedVersions } = await collectOwnerSessions(adapters)
       const currentVersion = provider ? getCurrentDaemonAdapter(provider).protocolVersion : 0
       const olderHosts = adapters
         .filter((adapter) => adapter.protocolVersion < currentVersion)
@@ -225,7 +226,12 @@ export function registerDaemonManagementHandlers(
             uptimeMs: identity ? Date.now() - identity.startedAtMs : null
           }
         })
-      return { sessions, degraded: isDaemonDegraded(), olderHosts }
+      return {
+        sessions,
+        degraded: isDaemonDegraded(),
+        olderHosts,
+        listingIncomplete: unlistedVersions.size > 0
+      }
     }
   )
 
@@ -310,5 +316,7 @@ export function registerDaemonManagementHandlers(
     }
   )
 
-  ipc.handle('pty:management:restart', createDaemonRestartHandler(options.awaitStartupLaunch))
+  const daemonRestart = createDaemonRestartHandler(options.awaitStartupLaunch)
+  ipc.handle('pty:management:restart', daemonRestart.restart)
+  ipc.handle('pty:management:confirmSilentRestart', daemonRestart.confirmSilent)
 }

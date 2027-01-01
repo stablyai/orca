@@ -2,7 +2,7 @@ import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AcpChildStops } from '../acp-dialects/acp-dialect'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'

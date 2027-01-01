@@ -1,6 +1,6 @@
 import type { Translate } from '../i18n/mobile-i18n'
-import { hasAutomationSchedule } from '../../../src/shared/automation-event-triggers'
-import { waitRunsAt } from '../../../src/shared/automation-once'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
+import { waitRunsAt } from '#shared/automation-once'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationDate } from './automation-run-presentation'
 

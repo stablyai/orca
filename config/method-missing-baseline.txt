@@ -8,12 +8,10 @@
 1 mobile/src/bots/links/bot-access-request-redeem.ts
 1 mobile/src/bots/webhooks/mobile-webhook-copy.ts
 1 mobile/src/dictation/mobile-dictation-setup.ts
-1 mobile/src/files/attachments/mobile-clipboard-image.ts
 1 mobile/src/host-screen/workspace-actions/workspace-delete-loss.ts
 1 mobile/src/new-workspace/creation/setup-hook-trust.ts
 2 mobile/src/pairing/pairing-relay-rpc-unavailable.ts
 1 mobile/src/session/agent-launch/agent-launch-request.ts
-1 mobile/src/session/native-chat/composer/attachments/use-mobile-native-chat-file-search.ts
 1 mobile/src/session/native-chat/input/prompts/use-mobile-worker-approvals.ts
 1 mobile/src/session/native-chat/input/tasks/use-mobile-worker-dock.ts
 1 mobile/src/settings/run-notification-display-test.ts
@@ -22,7 +20,6 @@
 1 mobile/src/transport/rpc/mobile-method-unavailable.ts
 1 mobile/src/transport/rpc/rpc-acceptance-policies.ts
 1 mobile/src/transport/web-bundle/mobile-web-bundle-pack-fetch.ts
-1 src/main/ai-vault/runtime-hosts/runtime-session-scanner.ts
 1 src/main/bots/team-share/bot-share-chats.ts
 2 src/main/bots/team-share/teammate-call-admission.ts
 1 src/main/browser/client-hosts/file-transfers/browser-client-download-relay.ts
@@ -32,7 +29,6 @@
 2 src/main/runtime/rpc/dispatch/rpc-request-admission-prologue.ts
 1 src/main/runtime/workspace-layout/remote-server-upstream-session.ts
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-create-call.ts
-1 src/renderer/src/lib/agent-session/resume/history/ai-vault-session-resume-preparation.ts
 1 src/renderer/src/lib/bot-read-retry.ts
 1 src/renderer/src/runtime/browser/creation/web-runtime-browser-create-failure-code.ts
 1 src/renderer/src/runtime/hosts/updates/remote-server-update-errors.ts

@@ -30,7 +30,7 @@ export type VerifiedCrx = {
 type Proof = { algorithm: 'rsa' | 'ecdsa'; publicKey: Buffer; signature: Buffer }
 
 /** Chromium's id: first 16 bytes of SHA-256(key) in hex, with digits 0-f mapped to letters a-p. */
-export function extensionIdFromHash(hash: Buffer): string {
+function extensionIdFromHash(hash: Buffer): string {
   return [...hash.subarray(0, 16).toString('hex')]
     .map((digit) => String.fromCharCode(97 + Number.parseInt(digit, 16)))
     .join('')

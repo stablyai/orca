@@ -4,8 +4,6 @@ import type {
 } from '../../../../shared/folder-workspaces/folder-workspace-create'
 import type { AddRepoPathOptions } from './add-repo-path-options'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
-import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
-import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type {
@@ -30,6 +28,7 @@ import type {
   ProjectUpdateArgs
 } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { RepoUpdate } from '../../../../shared/rpc-contract/projects/repo-update'
 import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
 import type {
   FolderWorkspacePathStatus,
@@ -44,6 +43,10 @@ export type FolderWorkspaceDeleteOptions = {
   executionHostId?: ExecutionHostId
   /** Retry after the Archive script failed, removing the folder anyway. */
   allowFailedArchiveHook?: boolean
+  /** Orca's own clean-up: nobody is there to delete again. */
+  automatic?: true
+  /** The group this delete is part of; its host refuses if any workspace of the group must stay. */
+  deletingGroupId?: string
   /** The host call that removes the workspace, when its owner (a bot) must remove it; defaults to folder delete. */
   remove?: () => Promise<boolean>
   /** Unsaved texts the user confirmed discarding; the removal then closes them. */
@@ -52,52 +55,11 @@ export type FolderWorkspaceDeleteOptions = {
   threadDelete?: {
     blocked: () => Promise<boolean>
     stillValid: () => boolean
+    /** Skip-confirm deletes never discard unsent chat drafts that arrive after the final check. */
+    preserveUnsentChatDrafts?: boolean
   }
 }
 export const ERROR_TOAST_DURATION = 60_000
-
-export type RepoUpdate = Partial<
-  Pick<
-    Repo,
-    | 'displayName'
-    | 'badgeColor'
-    | 'repoIcon'
-    | 'upstream'
-    | 'hookSettings'
-    | 'editorFormatter'
-    | 'worktreeBaseRef'
-    | 'worktreeBasePath'
-    | 'kind'
-    | 'symlinkPaths'
-    | 'dictationTerms'
-    | 'issueSourcePreference'
-    | 'defaultJiraProject'
-    | 'forkSyncMode'
-    | 'agentWorkspaceTrust'
-    | 'externalWorktreeVisibilityPromptDismissedAt'
-    | 'externalWorktreeInboxBaselinePaths'
-    | 'importedExternalWorktreePaths'
-    | 'customWorktreeVisibilitySources'
-    | 'worktreeVisibilitySourcePreferences'
-    | 'projectGroupId'
-  >
-> & {
-  projectGroupOrder?: number | null
-  externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
-  agentWorktreeVisibility?: Repo['agentWorktreeVisibility'] | null
-  sourceControlAi?: Repo['sourceControlAi'] | null
-  externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
-  hiddenAt?: Repo['hiddenAt'] | null
-  ghAccount?: GhAccountBinding | null
-  workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
-  browserProfileId?: string | null
-  /** Changes this one hook setting, keeping the rest of the saved row's. */
-  setupAgentStartupPolicy?: SetupAgentStartupPolicy
-  /** The import list the write started from, so main applies only its change. */
-  importedExternalWorktreePathsBase?: string[]
-  /** Forgotten paths a rolled-back import released, forgotten again if it un-imports them. */
-  forgottenWorktreePathsRestore?: string[]
-}
 
 export type ProjectUpdate = ProjectUpdateArgs['updates']
 

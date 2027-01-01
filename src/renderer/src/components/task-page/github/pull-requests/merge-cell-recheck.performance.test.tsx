@@ -6,20 +6,16 @@ import { afterEach, describe, it, vi } from 'vitest'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  countIo,
-  expectIoAtScale,
-  wrapIo
-} from '../../../../../../shared/testing/operation-count.test-support'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { Repo } from '#shared/repository/repo-types'
+import { countIo, expectIoAtScale, wrapIo } from '#shared/testing/operation-count.test-support'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { TaskPageGitHubWorkItemMutationRunner } from '../mutations/task-page-github-work-item-mutation-types'
 import { PRMergeCell } from './MergeCell'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async () => {
-  const { wrapIo } = await import('../../../../../../shared/testing/operation-count.test-support')
+  const { wrapIo } = await import('#shared/testing/operation-count.test-support')
   return {
     callRuntimeRpc: wrapIo('rpc', async (_target: unknown, method: string) =>
       method === 'github.getWorkItem'

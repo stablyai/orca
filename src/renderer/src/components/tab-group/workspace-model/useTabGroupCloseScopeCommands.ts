@@ -5,7 +5,7 @@ import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-co
 import { useBulkTabCloseConfirmation } from '../../terminal/tab-lifecycle/use-bulk-tab-close-confirmation'
 import { displayedTabOrder } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import { directionalCloseIds } from './directional-close-ids'
-import type { BulkTabCloseScope } from '../../../../../shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
+import type { BulkTabCloseScope } from '#shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
 import { appStoreActions } from '@/store/actions'
 
 export function useTabGroupCloseScopeCommands({
