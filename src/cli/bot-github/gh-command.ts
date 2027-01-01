@@ -166,7 +166,7 @@ export function onlyAPersonMay(args: readonly string[], read: (file: string) => 
     (/\b(add|submit)PullRequestReview\b/.test(query) &&
       // A query may name its variable anything.
       (/\bevent\s*:\s*APPROVE\b/.test(query) ||
-        sent.some((field) => /^[\w[\]]+=APPROVE\s*$|"APPROVE"/.test(field))))
+        sent.some((field) => /^[\w[\]]+=APPROVE\s*$/.test(field))))
   )
 }
 
@@ -190,7 +190,8 @@ function requestFields(args: readonly string[], read: (file: string) => string):
 function jsonFields(body: string): string[] {
   const texts = (name: string, value: unknown): string[] =>
     typeof value === 'string'
-      ? [`${name}=${value}`]
+      ? // Variables may come as JSON in a text.
+        [`${name}=${value}`, ...(name === 'variables' ? jsonFields(value) : [])]
       : Object.entries(value ?? {}).flatMap(([key, inner]) => texts(key, inner))
   try {
     return texts('', JSON.parse(body.replace(/^\uFEFF/, '')))
