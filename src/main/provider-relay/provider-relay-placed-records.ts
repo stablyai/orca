@@ -11,8 +11,8 @@ type Records = {
   /** Records that the chat's pooled run under `workload` was proven over. */
   endPooledRunPart?: (sessionId: string, workload: string) => Promise<unknown>
   noteRunIdleStopped?: (sessionId: string, instance: string, relayId: string) => Promise<unknown>
-  /** Some chats were saved by a newer Orca, so which relays they ran on is unknown. */
-  holdsUnreadable?: () => boolean
+  /** Some unreadable chats may have run on a relay this Orca can't name. */
+  holdsUnreadablePlacement?: () => boolean
 }
 
 /** The session host's records, read by agents shared between chats (which chats a kept one serves). */
@@ -110,7 +110,11 @@ export async function saveProviderRelayIdleStopped(
     for (const sessionId of (note && unsaved()) ?? []) {
       await note!(sessionId, instance, relayId)
     }
-    return note !== undefined && unsaved()?.length === 0 && records?.holdsUnreadable?.() === false
+    return (
+      note !== undefined &&
+      unsaved()?.length === 0 &&
+      records?.holdsUnreadablePlacement?.() === false
+    )
   } catch {
     return false
   }

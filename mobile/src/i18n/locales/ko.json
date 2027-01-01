@@ -8267,6 +8267,11 @@
       "ghSignedOut": {
         "line": "{{host}}에서 gh에 로그인되어 있지 않습니다. 해당 컴퓨터에서 gh auth login을 실행하세요.",
         "copy": "{{text}} 복사"
+      },
+      "worksAs": {
+        "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
+        "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 gh auth login을 실행하세요.",
+        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다."
       }
     },
     "connect": {
@@ -9435,6 +9440,7 @@
       "reachLinear": "나를 대신해 Linear 이슈에 댓글 작성, 업데이트 및 생성",
       "reachSlack": "Slack에서 {{name}}(으)로 게시",
       "reachGitHub": "나를 대신해 GitHub에서 댓글 작성, 리뷰 및 푸시",
+      "reachGitHubAs": "GitHub에서 {{account}} 계정으로 댓글 작성, 리뷰 및 푸시",
       "reachGoogleEmail": "내 이메일 읽기 및 보내기",
       "reachGoogleCalendar": "내 캘린더 사용",
       "reachGoogleDrive": "내 Drive 파일 사용",
@@ -10306,6 +10312,7 @@
         "ownChats": "{{owner}}님의 컴퓨터에서 내 채팅을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "ownWorkspace": "{{owner}}님의 컴퓨터에서 내 채팅, 터미널, 브라우저 탭을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "everyoneSeesChats": "접근 권한이 있는 모든 사람이 {{name}}의 모든 채팅을 볼 수 있습니다.",
+        "membersSeeOwnChats": "{{name}}을(를) 변경할 수 있는 사람은 모든 채팅을 볼 수 있습니다. 다른 사람은 자신의 채팅만 볼 수 있습니다.",
         "pausesThere": "그 컴퓨터가 꺼져 있는 동안에는 일시 중지됩니다.",
         "uses": "사용"
       },

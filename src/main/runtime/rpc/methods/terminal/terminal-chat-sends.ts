@@ -29,12 +29,12 @@ export function partialSend(handle: string) {
 }
 
 /** Counts the request's writes, so a refusal after bytes went out reports them as delivered. */
-export function trackWrites(inner: (() => Promise<void>) | undefined) {
+export function trackWrites(inner: ((ptyId: string) => Promise<void>) | undefined) {
   const writes = {
     any: false,
-    afterWrite: async (): Promise<void> => {
+    afterWrite: async (ptyId: string): Promise<void> => {
       writes.any = true
-      await inner?.()
+      await inner?.(ptyId)
     }
   }
   return writes

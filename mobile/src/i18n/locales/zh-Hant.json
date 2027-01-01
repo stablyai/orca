@@ -8892,6 +8892,7 @@
       "reachLinear": "以你的身分留言、更新和建立 Linear 議題",
       "reachSlack": "以 {{name}} 的身分在 Slack 中傳送訊息",
       "reachGitHub": "以你的身分在 GitHub 上留言、審查和推送",
+      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送",
       "reachGoogleEmail": "讀取和傳送你的郵件",
       "reachGoogleCalendar": "使用你的日曆",
       "reachGoogleDrive": "使用你的雲端硬碟檔案",
@@ -10113,6 +10114,7 @@
         "ownChats": "你會在 {{owner}} 的電腦上擁有自己的聊天，並使用 {{owner}} 的帳戶。",
         "ownWorkspace": "你會在 {{owner}} 的電腦上擁有自己的聊天、終端機和瀏覽器分頁，並使用 {{owner}} 的帳戶。",
         "everyoneSeesChats": "所有有權存取的人都能看到 {{name}} 的全部聊天。",
+        "membersSeeOwnChats": "可以變更 {{name}} 的人能看到它的全部聊天，其他人只能看到自己的聊天。",
         "pausesThere": "那台電腦關機時它會暫停。",
         "uses": "使用"
       },
@@ -10316,6 +10318,11 @@
       "ghSignedOut": {
         "line": "{{host}} 上的 gh 未登入。請在該主機上執行 gh auth login。",
         "copy": "複製 {{text}}"
+      },
+      "worksAs": {
+        "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
+        "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 gh auth login，即可讓它以你的身分工作。",
+        "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。"
       }
     },
     "connect": {
