@@ -22,6 +22,7 @@ import {
   hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { readManagedHookEventsFromJson } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
   withoutManagedHooks,
@@ -174,26 +175,15 @@ export class GeminiHookService {
     }
 
     const command = getManagedCommand(scriptPath)
-    const missing: string[] = []
-    let presentCount = 0
-    for (const eventName of GEMINI_EVENTS) {
-      const definitions = Array.isArray(config.hooks?.[eventName]) ? config.hooks![eventName]! : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
-      )
-      if (hasCommand) {
-        presentCount += 1
-      } else {
-        missing.push(eventName)
-      }
-    }
-    const managedHooksPresent = presentCount > 0
+    const present = readManagedHookEventsFromJson(config, GEMINI_EVENTS, (c) => c === command)
+    const missing = GEMINI_EVENTS.filter((eventName) => !present.has(eventName))
+    const managedHooksPresent = present.size > 0
     let state: AgentHookInstallState
     let detail: string | null
     if (missing.length === 0) {
       state = 'installed'
       detail = null
-    } else if (presentCount === 0) {
+    } else if (!managedHooksPresent) {
       state = 'not_installed'
       detail = null
     } else {
