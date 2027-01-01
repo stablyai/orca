@@ -629,3 +629,15 @@ comparison), in rotating order. The lead's rule:
   over 50 lines (a screen) fewer than main's worst terminal.
 
 PASS if all of it holds in all nine sessions, FAIL otherwise. Times are reported, not judged: three sessions are too few. A session that stops for a reason outside Orca is repeated once.
+
+## Ordinary updates, without overflow (2027-01-01)
+
+main 87963dc8e9d1 against the PR at 10e541b052d2, packages of run 53084754037, output that fits (1.4 MB per terminal), 20 terminals, 24 pairs per system, the order within a pair alternating. The lead's question: does an
+update slow down when no terminal passed 2 MiB?
+
+- Limits as in "Old and new services on either side": takeover itself 500 ms, history and drawing, visible terminal drawn and all 20 filled 1,000 ms, window block 100 ms. PASS if the whole 95% interval is within the
+  limit, FAIL if all of it is above, otherwise UNDECIDED.
+- "Measurably slower" is said of every time whose whole interval is above 0, also if it passes.
+- Loss as there: in the fix every terminal has at least 4,900 unbroken lines and no gap, no shell is dead.
+
+`node pairs-judge.mjs --rounds=24 --fit <dirs>`. A session that stops for a reason outside Orca is repeated once, its pair with it. No added rounds.

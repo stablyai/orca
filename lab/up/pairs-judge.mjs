@@ -4,11 +4,15 @@ import { join } from 'node:path'
 import { interval, judged } from './takeover-judge.mjs'
 // --rounds=72 for the long run; RULE.md names the count.
 const rounds = +(/^--rounds=(\d+)$/.exec(process.argv[2])?.[1] ?? 12),
-  dirs = process.argv.slice(2).filter((a) => !a.startsWith('--'))
+  dirs = process.argv.slice(2).filter((a) => !a.startsWith('--')),
+  // --fit: the sessions whose output the service can keep whole.
+  name = process.argv.includes('--fit')
+    ? /\d+-(main|fix)-20-nolook-fit\.json$/
+    : /\d+-(main|fix|\w+\+\w+)-20-nolook\.json$/
 const read = dirs.flatMap((d) =>
   fs
     .readdirSync(d, { recursive: true })
-    .filter((f) => /\d+-(main|fix|\w+\+\w+)-20-nolook\.json$/.test(f))
+    .filter((f) => name.test(f))
     .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
 )
 const SCREEN = 50
