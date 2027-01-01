@@ -176,9 +176,10 @@ export function toRgIncludeGlobs(includePattern: string, withDescendants = false
   return withUnicodeSpellings(globs.map((glob) => (glob.startsWith('#') ? `\\${glob}` : glob)))
 }
 
-/** True for a glob that selects files by extension (`*.ts`, `*.{ts,tsx}`). */
+/** True for a glob that selects files by extension (`*.ts`, `*.{ts,tsx}`, `*.ts*`). */
 export function isFileExtensionGlob(glob: string): boolean {
-  return /^(?:\*\*\/)?\*\.[\w.{},-]+$/.test(glob)
+  // Why: `*.ts*` (ts and tsx) fell to a plain --glob, which lets rg bring back git-ignored files.
+  return /^(?:\*\*\/)?\*\.[\w.{},-]+\*?$/.test(glob)
 }
 
 /** File extensions with trailing exclusions, optionally scoped to one plain folder. */
