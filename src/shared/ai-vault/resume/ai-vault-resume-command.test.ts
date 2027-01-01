@@ -51,8 +51,8 @@ it('resumes a Hermes history row with one selector for its saved profile', () =>
     buildAiVaultResumeCommand({
       ...session,
       platform: 'linux',
-      commandOverride: 'hermes --profile=work --model "fast model"',
+      commandOverride: 'A=1 hermes --accept-hooks --profile=work --model "fast model"',
       resumeFilePath: session.filePath
     })
-  ).toBe('hermes --profile=personal --model "fast model" --resume \'session1\'')
+  ).toBe('A=1 hermes --accept-hooks --profile=personal --model "fast model" --resume \'session1\'')
 })

@@ -1,6 +1,10 @@
-import { isAgentExecutableToken } from './agent-executable-args'
+import {
+  findAgentExecutableIndex,
+  isAgentExecutableToken,
+  parseSafeAgentInvocation
+} from './agent-executable-args'
 import { HERMES_PROFILE_NAME } from './hermes-profile'
-import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
+import type { AgentStartupShell } from './tui-agent-startup-shell'
 
 // These common Hermes flags cannot consume a following profile selector as their value.
 const HERMES_SWITCHES = new Set([
@@ -14,6 +18,9 @@ const HERMES_SWITCHES = new Set([
   '--ignore-rules',
   '--safe-mode',
   '--pass-session-id',
+  '--accept-hooks',
+  '--checkpoints',
+  '--no-restore-cwd',
   '--worktree',
   '-w',
   '--continue',
@@ -26,27 +33,23 @@ export function reconcileHermesResumeProfile(
   profile: string,
   shell: AgentStartupShell
 ): string | null {
-  const parsed = tokenizeStartupCommand(command, shell)
-  if (!parsed.ok || !HERMES_PROFILE_NAME.test(profile)) {
+  const invocation = parseSafeAgentInvocation(command, shell, (tokens) =>
+    findAgentExecutableIndex(tokens, shell, (token) => isAgentExecutableToken(token, ['hermes']))
+  )
+  if (!invocation || !HERMES_PROFILE_NAME.test(profile)) {
     return null
   }
-  const { tokens, spans } = parsed
-  const head =
-    shell === 'powershell' && command.slice(spans[0]?.start, spans[0]?.end) === '&' ? 1 : 0
+  const { start, inner, head } = invocation
+  const { tokens, spans } = invocation.parsed
   if (
-    !isAgentExecutableToken(tokens[head] ?? '', ['hermes']) ||
-    !/^[ \t]*$/.test(command.slice(spans.at(-1)?.end ?? 0)) ||
-    spans.some((span, index) => {
-      const gap = command.slice(spans[index - 1]?.end ?? 0, span.start)
-      return (
-        !/^[ \t]*$/.test(gap) ||
-        (index >= head &&
-          (span.divergesFromShell ||
-            span.unquotedShellSyntax ||
-            span.shellExpands ||
-            (shell === 'powershell' && command.slice(span.start, span.end) === '--%')))
+    spans
+      .slice(head)
+      .some(
+        (span) =>
+          span.unquotedShellSyntax ||
+          span.shellExpands ||
+          (shell === 'powershell' && inner.slice(span.start, span.end) === '--%')
       )
-    })
   ) {
     return null
   }
@@ -76,16 +79,21 @@ export function reconcileHermesResumeProfile(
     if (copiedThrough === 0) {
       const replacement =
         value === profile
-          ? command.slice(valueSpan.start, valueSpan.end)
+          ? inner.slice(valueSpan.start, valueSpan.end)
           : joined
             ? `--profile=${profile}`
             : profile
-      result = command.slice(0, valueSpan.start) + replacement
+      result = inner.slice(0, valueSpan.start) + replacement
     } else {
-      result += command.slice(copiedThrough, spans[index - 1].end)
+      result += inner.slice(copiedThrough, spans[index - 1].end)
     }
     copiedThrough = valueSpan.end
     index += joined ? 0 : 1
   }
-  return copiedThrough === 0 ? null : result + command.slice(copiedThrough)
+  return copiedThrough === 0
+    ? null
+    : command.slice(0, start) +
+        result +
+        inner.slice(copiedThrough) +
+        command.slice(start + inner.length)
 }
