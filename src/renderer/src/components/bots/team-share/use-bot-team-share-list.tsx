@@ -67,7 +67,8 @@ export type BotTeamShareList = {
   otherAccess: TeamShareOtherAccess | null
   /** What the owner added to the view-only page; null while nobody would open one. */
   page: ViewOnlyPageChoices | null
-  /** Asks Give access for full access, then saves the picks; true once added, false (picks kept) if declined or failed. */
+  /** Asks Give access for full access, then saves the picks; true once all are added, false if declined
+   *  or failed (picks kept), or if the host skipped someone (they alone are kept). */
   onShare: () => Promise<boolean>
   /** Give access in place (`asksInPlace`), for whom; it stays up until the grant settles. */
   giveAsk: readonly string[] | null
@@ -179,16 +180,24 @@ export function useBotTeamShareList(
     // What was picked, even if the computer stopped offering it since: an old one refuses View only,
     // and it is never sent as full access instead.
     const add = access === 'view' ? addBotViewOnlyShare : addBotTeamShare
-    const saved = await grant(access, sent.map(stagedName), () =>
-      add(
+    let skipped: TeamShareSuggestion[] = []
+    const saved = await grant(access, sent.map(stagedName), async () => {
+      const answer = await add(
         bot,
         sent.map((suggestion) => suggestion.email)
       )
-    )
-    if (saved) {
-      setStaged((current) => current.filter((entry) => !sent.includes(entry)))
+      skipped = sent.filter(({ email }) => teamShareOtherAccess(email, answer.bot, access) !== null)
+    })
+    if (!saved) {
+      return false
     }
-    return saved
+    // Who got the other access meanwhile wasn't added: the field says why for the first, the rest wait.
+    const [first, ...rest] = skipped
+    setStaged((current) => current.filter((entry) => !sent.includes(entry) || rest.includes(entry)))
+    if (first) {
+      setQuery(first.email)
+    }
+    return !first
   }
   const pickAccess = (next: TeamShareAccess): void => {
     setAccess(next)

@@ -21,13 +21,14 @@ export async function endBotShare(
   // By hand, or limited by a View only invite, until now: the team offers them the bot afresh, whatever
   // they answered before.
   const offersAfresh = ending?.kind === 'account' ? !isTeamShareId(shareId) : viewOnly
+  const accountOnTeam = (): string | undefined =>
+    ending?.kind === 'account'
+      ? ending.accountId
+      : shareRoles.teamOf(botId)?.people.find(({ email }) => email === ending?.email)?.accountId
   if (ending && offersAfresh && shareRoles.teamOf(botId)) {
     await shareRoles.saveTeams(() => {
       const team = shareRoles.teamOf(botId)
-      const accountId =
-        ending.kind === 'account'
-          ? ending.accountId
-          : team?.people.find(({ email }) => email === ending.email)?.accountId
+      const accountId = accountOnTeam()
       const renewed = accountId ? withNewOffer(team, accountId) : null
       return new Map(renewed ? [[botId, renewed]] : [])
     })
@@ -37,6 +38,7 @@ export async function endBotShare(
       update: (id, edit) => runtime.parts.bots.records.update(id, edit),
       devices: runtime.parts.host.botShareDevices,
       onTeam,
+      ...(viewOnly ? { invitedAccountId: accountOnTeam() } : {}),
       automations: {
         list: () => runtime.parts.commands.automations.listForScope().automations,
         pause: async (ids) => {

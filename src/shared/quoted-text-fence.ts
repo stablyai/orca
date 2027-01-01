@@ -1,4 +1,6 @@
 import type { BotAgent } from './bot-types'
+import { terminalSafe } from './terminal/output/terminal-safe-text'
+import { stripUnsafeDisplayCharacters } from './text/display-text-safety'
 import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 /** Text between markers it cannot close: the closing marker is one longer than the text's longest
@@ -22,11 +24,11 @@ export function untrustedContent(label: string, text: string): string {
   ].join('\n')
 }
 
-/** Someone else's words on one line (a name, a subject), unable to end Orca's line or pose as one. */
+/** Someone else's words on one line (a name, a subject), unable to end Orca's line or pose as one.
+ *  Terminal controls and hiding characters go too: a subject can carry an escape sequence. */
 export function inlineUntrusted(text: string, max = 200): string {
   return sliceAtCodeUnitLimit(
-    text
-      .replace(/[[\]\r\n]+/g, ' ')
+    stripUnsafeDisplayCharacters(terminalSafe(text).replace(/[[\]\s]+/g, ' '))
       .replace(/\s+/g, ' ')
       .trim(),
     max

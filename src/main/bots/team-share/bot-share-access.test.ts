@@ -419,15 +419,24 @@ describe('teammate access from the share list', () => {
     expect(pause).toHaveBeenCalledExactlyOnceWith(['alice-1'])
   })
 
-  it.each([
+  it.each<[string, string[]]>([
     ['shared by hand', ['alice-1', 'alice-from-slack']],
     ['on a team', ['alice-1', 'alice-from-slack', 'alice-from-github', 'alice-by-hand']],
     // Each was refused while they were View only, and would run again.
-    ['View only', ['alice-1', 'alice-from-slack', 'alice-from-github', 'alice-by-hand']]
+    ['View only', ['alice-1', 'alice-from-slack', 'alice-from-github', 'alice-by-hand']],
+    ['only invited', ['alice-1', 'alice-from-slack', 'alice-from-github', 'alice-by-hand']],
+    // By another address, so the invite never refused theirs.
+    ['only invited, with full access', []]
   ])('pauses only the removed teammate’s automations: %s', async (how, paused) => {
     const bo: BotShare = { ...alice, shareId: 'share-bo', accountId: 'acct-bo', name: 'Bo' }
+    const byHand: BotShare = { ...alice, shareId: 'share-home', email: 'alice@home.example' }
+    const invite: BotShare = { ...bob, shareId: alice.shareId, email: alice.email }
+    const kept = how === 'only invited, with full access' ? [byHand, bo] : [bo]
+    const invited = how.startsWith('only invited')
     const lists =
-      how === 'View only' ? { shares: [bo], viewOnlyShares: [alice] } : { shares: [alice, bo] }
+      invited || how === 'View only'
+        ? { shares: kept, viewOnlyShares: [invited ? invite : alice] }
+        : { shares: [alice, bo] }
     let saved: Bot = makeTestBot({ id: 'bot-1', ...lists })
     const automation = (id: string, botId: string, home?: string, enabled = true) => ({
       id,
@@ -485,7 +494,10 @@ describe('teammate access from the share list', () => {
             list: () => [saved],
             update,
             shareRoles: {
-              teamOf: () => (how === 'on a team' ? {} : undefined),
+              teamOf: () =>
+                how === 'on a team' || invited
+                  ? { people: [{ accountId: 'acct-alice', email: alice.email, role: 'member' }] }
+                  : undefined,
               saveTeams: async () => {}
             }
           }
@@ -504,8 +516,8 @@ describe('teammate access from the share list', () => {
       }
     } as unknown as OrcaRuntimeService
     await endBotShare(runtime, 'bot-1', 'share-alice')
-    expect(pause).toHaveBeenCalledExactlyOnceWith(paused)
-    expect(saved.shares).toEqual([bo])
+    expect(pause.mock.calls).toEqual(paused.length > 0 ? [[paused]] : [])
+    expect(saved).toMatchObject({ shares: kept })
   })
 
   it('never puts an unnamed teammate’s email into Linear/Google asked-by text, Slack mirror posts, or agent prompts/memory', async () => {

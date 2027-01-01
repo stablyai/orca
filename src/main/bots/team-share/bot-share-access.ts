@@ -321,6 +321,8 @@ export async function removeBotShare(
     }
     /** As in `teammateOf`: the team has or had the bot, or the share was View only. */
     onTeam: boolean
+    /** The team account of a View only invite's email: the invite refused its automations. */
+    invitedAccountId?: string
   },
   botId: string,
   shareId: string
@@ -333,6 +335,12 @@ export async function removeBotShare(
       shares.filter((share) => share.shareId !== shareId)
     )
   })
+  const pauseAutomationsOf = async (accountId: string): Promise<void> => {
+    const theirs = automationsOfTeammate(deps.automations.list(), botId, accountId, deps.onTeam)
+    if (theirs.length > 0) {
+      await deps.automations.pause(theirs)
+    }
+  }
   // An invite never reached a device; an account keeps no other share on the bot (one per account).
   if (removed?.kind === 'account') {
     try {
@@ -344,15 +352,13 @@ export async function removeBotShare(
       console.warn('[bots] could not disconnect a removed teammate’s devices', { botId, error })
       throw error
     } finally {
-      const theirs = automationsOfTeammate(
-        deps.automations.list(),
-        botId,
-        removed.accountId,
-        deps.onTeam
-      )
-      if (theirs.length > 0) {
-        await deps.automations.pause(theirs)
-      }
+      await pauseAutomationsOf(removed.accountId)
+    }
+  } else if (removed && deps.invitedAccountId) {
+    const accountId = deps.invitedAccountId
+    // Who also has full access, by another address, was never refused.
+    if (!bot.shares?.some((share) => share.kind === 'account' && share.accountId === accountId)) {
+      await pauseAutomationsOf(accountId)
     }
   }
   return bot
