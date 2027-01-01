@@ -21,7 +21,8 @@ import {
   hasActiveMaintenanceLock,
   hasCustomGitExecPath,
   hasRepoAlternates,
-  supportsGeometricMaintenance
+  supportsGeometricMaintenance,
+  type RepackConfigGuards
 } from './repo-pack-repack-guards'
 import { REPACK_LAYOUT_ARGS, readRepackLayout } from './repo-pack-repack-layout'
 import {
@@ -67,6 +68,31 @@ function leavesPlainHostGit(args: PackRepackMaintenanceArgs): boolean {
     hasRelocatingGitEnv() ||
     hasCustomGitExecPath()
   )
+}
+
+/** Why the packs found must not be repacked, or are too few to be worth it; undefined to go on. */
+function packStoreRefusal(
+  probe: Awaited<ReturnType<typeof probeRepoPackIndexDirectoryCached>>,
+  guards: RepackConfigGuards,
+  severeOnly: boolean | undefined
+): PackRepackMaintenanceOutcome | undefined {
+  if (probe.timedOut) {
+    return 'probe_timed_out'
+  }
+  if (
+    probe.protected ||
+    probe.hasPackBitmap ||
+    (!guards.multiPackIndexEnabled && probe.hasMultiPackIndex)
+  ) {
+    return 'protected'
+  }
+  if (probe.eligiblePackCountFloor < PACK_REPACK_THRESHOLD) {
+    return 'below_threshold'
+  }
+  if (severeOnly && probe.eligiblePackCountExact < PACK_REPACK_SEVERE_THRESHOLD) {
+    return 'below_severe_threshold'
+  }
+  return undefined
 }
 
 export async function repackRepoPacks(
@@ -179,23 +205,11 @@ export async function repackRepoPacks(
     if (deferred()) {
       return outcome('deferred')
     }
-    if (probe.timedOut) {
-      return outcome('probe_timed_out')
-    }
-    if (
-      probe.protected ||
-      probe.hasPackBitmap ||
-      (!guards.multiPackIndexEnabled && probe.hasMultiPackIndex)
-    ) {
-      return outcome('protected')
-    }
-    if (probe.eligiblePackCountFloor < PACK_REPACK_THRESHOLD) {
-      return outcome('below_threshold')
+    const refusal = packStoreRefusal(probe, guards, args.severeOnly)
+    if (refusal) {
+      return outcome(refusal)
     }
     if (args.severeOnly) {
-      if (probe.eligiblePackCountExact < PACK_REPACK_SEVERE_THRESHOLD) {
-        return outcome('below_severe_threshold')
-      }
       span.setAttribute('git.pack_repack_severe_fallback', true)
     }
     const startedAt = Date.now()
