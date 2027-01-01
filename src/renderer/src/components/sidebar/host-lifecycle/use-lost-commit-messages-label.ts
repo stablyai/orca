@@ -8,6 +8,7 @@ import {
   getNativeChatComposerDraftInventoryVersion,
   subscribeToNativeChatComposerDraftInventory
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { getKnownRepoWorktreeIds } from '@/store/repos/repo-worktree-ids'
 import type { AppState } from '@/store/types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
@@ -29,10 +30,10 @@ function listedWorkspaceIds(
   >
 ): ReadonlySet<string> {
   return new Set([
-    ...Object.values(selectWorktreesByRepo(state)).flatMap((rows) => rows.map(({ id }) => id)),
-    ...Object.values(selectDetectedWorktreesByRepo(state)).flatMap(({ worktrees }) =>
-      worktrees.map(({ id }) => id)
-    ),
+    ...[
+      ...Object.keys(selectWorktreesByRepo(state)),
+      ...Object.keys(selectDetectedWorktreesByRepo(state))
+    ].flatMap((repoId) => getKnownRepoWorktreeIds(state, repoId)),
     ...selectFolderWorkspaces(state).map(({ id }) => folderWorkspaceKey(id)),
     // Removal also clears workspaces known only from a saved session or open tabs.
     ...[

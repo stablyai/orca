@@ -66,7 +66,7 @@ export function countCommitMessagesOfRemovedHost(
   const host = parseExecutionHostId(hostId)
   const removedServers = new Set(host?.kind === 'runtime' ? [host.environmentId] : [])
   return listNativeChatComposerDraftScopes(COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX).filter((scope) => {
-    // The commit under way starts with `sent::`, so it never counts as a host's message.
+    // A commit under way keeps a second copy under `sent::`; only the first one counts.
     const draftKey = scope.slice(COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX.length)
     const draftHostId = draftKey.split('::', 1)[0]
     return (
