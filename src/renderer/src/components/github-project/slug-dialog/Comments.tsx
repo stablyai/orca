@@ -23,6 +23,7 @@ import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { rejectedProjectEdit } from '../auth-errors/rejected-project-edit'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useCountUnsavedEdit } from './use-count-unsaved-edit'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export function CommentsList({
   owner,
@@ -168,7 +169,7 @@ function CommentRow({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && !saving) {
+              if (e.key === 'Escape' && !isImeOwnedKeyboardEvent(e) && !saving) {
                 e.preventDefault()
                 setEditing(false)
               }

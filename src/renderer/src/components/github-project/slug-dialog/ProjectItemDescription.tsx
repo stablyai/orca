@@ -5,6 +5,7 @@ import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { useProjectItemBodyEdit } from './use-project-item-text-edit'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export function ProjectItemDescription({
   body,
@@ -28,7 +29,7 @@ export function ProjectItemDescription({
         value={edit.draft}
         onChange={(e) => edit.setDraft(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && !edit.saving) {
+          if (e.key === 'Escape' && !isImeOwnedKeyboardEvent(e) && !edit.saving) {
             e.preventDefault()
             edit.cancel()
           }
