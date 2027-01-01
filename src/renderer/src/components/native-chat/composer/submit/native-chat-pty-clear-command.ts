@@ -1,8 +1,13 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import { AGENT_TUI_CLEAR_INPUT_MAX } from '#shared/agent-launch/startup/agent-tui-input-clear'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { getVerifiedNativeChatCommands } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
+import { translate } from '@/i18n/i18n'
 import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
-import { registerNativeChatClearTarget } from '@/store/native-chat/mounted-composers/native-chat-clear-target'
+import {
+  registerNativeChatClearTarget,
+  type NativeChatClearTarget
+} from '@/store/native-chat/mounted-composers/native-chat-clear-target'
 import {
   backendChatDelivery,
   sendNativeChatMessage,
@@ -15,12 +20,9 @@ import {
   type NativeChatResolvedTarget
 } from './native-chat-composer-target'
 
-export type NativeChatPtyClearTargetConfig = {
-  rootRef: RefObject<HTMLElement | null>
-  isActive: boolean
-}
+export type BindNativeChatPtyClearTarget = (target: NativeChatClearTarget | null) => () => void
 
-export type NativeChatPtyClearDispatchArgs = {
+type NativeChatPtyClearDispatchArgs = {
   agent: AgentType
   disabled: boolean
   held: boolean
@@ -29,6 +31,8 @@ export type NativeChatPtyClearDispatchArgs = {
   resolveTarget: () => NativeChatResolvedTarget | null
   trackPendingSend: NativeChatSendLifecycle['trackPendingSend']
   onCommandSent: (command: string, delivery: NativeChatSendHandle) => void
+  onWriteRejected?: () => void
+  setNotice?: (notice: string | null) => void
   onSubmitted?: () => void
 }
 
@@ -40,10 +44,10 @@ export function canDispatchNativeChatPtyClear(
   args: Pick<
     NativeChatPtyClearDispatchArgs,
     'agent' | 'disabled' | 'held' | 'isWorking' | 'isDispatchingSessionOption' | 'resolveTarget'
-  > & { isActive: boolean }
+  > & { isActive?: boolean }
 ): boolean {
   return (
-    args.isActive &&
+    args.isActive !== false &&
     !args.disabled &&
     !args.held &&
     !args.isWorking &&
@@ -55,7 +59,7 @@ export function canDispatchNativeChatPtyClear(
 
 /** Dispatches `/clear` directly over the PTY command path without modifying composer draft text. */
 export function dispatchNativeChatPtyClear(
-  args: NativeChatPtyClearDispatchArgs & { isActive: boolean }
+  args: NativeChatPtyClearDispatchArgs & { isActive?: boolean }
 ): boolean {
   if (!canDispatchNativeChatPtyClear(args)) {
     return false
@@ -64,12 +68,33 @@ export function dispatchNativeChatPtyClear(
   if (!target) {
     return false
   }
+  const deliveryOptions = backendChatDelivery(target.ptyId)
+  const notifyRemoteRejected = (): void => {
+    args.onWriteRejected?.()
+    args.setNotice?.(translate('components.native-chat.messageNotSent', 'Message not sent'))
+  }
   const delivery =
     args.agent === 'codex'
-      ? sendNativeChatTypedCommand(target.ptyId, '/clear')
-      : sendNativeChatMessage(target.ptyId, '/clear', {
-          ...backendChatDelivery(target.ptyId)
+      ? sendNativeChatTypedCommand(target.ptyId, '/clear', {
+          ...deliveryOptions,
+          clearInput: AGENT_TUI_CLEAR_INPUT_MAX
         })
+      : sendNativeChatMessage(target.ptyId, '/clear', {
+          ...deliveryOptions,
+          // Always supply onWriteRejected so remote PTYs stay on the observed-write path.
+          onWriteRejected: () => {
+            if (!deliveryOptions) {
+              notifyRemoteRejected()
+            }
+          }
+        })
+  if (args.agent === 'codex' && !deliveryOptions && (args.onWriteRejected || args.setNotice)) {
+    void delivery.outcome?.then((outcome) => {
+      if (outcome === 'not-submitted') {
+        notifyRemoteRejected()
+      }
+    })
+  }
   args.trackPendingSend(delivery)
   args.onCommandSent('/clear', delivery)
   emitNativeChatMessageSent({
@@ -80,33 +105,56 @@ export function dispatchNativeChatPtyClear(
   return true
 }
 
-/** Registers a terminal-backed Native Chat pane for the `chat.clear` built-in action. */
+/** Registers a terminal-backed Native Chat pane root for the `chat.clear` built-in action. */
 export function useNativeChatPtyClearTarget(
-  targetConfig: NativeChatPtyClearTargetConfig | undefined,
-  dispatchArgs: NativeChatPtyClearDispatchArgs
-): void {
-  const rootRef = targetConfig?.rootRef
-  const latestRef = useRef({ isActive: targetConfig?.isActive === true, dispatchArgs })
+  rootRef: RefObject<HTMLElement | null>,
+  isActive: boolean
+): BindNativeChatPtyClearTarget {
+  const activeRef = useRef(isActive)
+  const targetRef = useRef<NativeChatClearTarget | null>(null)
   useLayoutEffect(() => {
-    latestRef.current = { isActive: targetConfig?.isActive === true, dispatchArgs }
+    activeRef.current = isActive
   })
 
   useLayoutEffect(() => {
-    const root = rootRef?.current
+    const root = rootRef.current
     if (!root) {
       return undefined
     }
     return registerNativeChatClearTarget(root, {
-      canClear: () =>
-        canDispatchNativeChatPtyClear({
-          ...latestRef.current.dispatchArgs,
-          isActive: latestRef.current.isActive
-        }),
-      clear: () =>
-        dispatchNativeChatPtyClear({
-          ...latestRef.current.dispatchArgs,
-          isActive: latestRef.current.isActive
-        })
+      canClear: () => activeRef.current && targetRef.current?.canClear() === true,
+      clear: () => (activeRef.current ? (targetRef.current?.clear() ?? false) : false)
     })
   }, [rootRef])
+
+  return useCallback((target: NativeChatClearTarget | null) => {
+    targetRef.current = target
+    return () => {
+      if (targetRef.current === target) {
+        targetRef.current = null
+      }
+    }
+  }, [])
+}
+
+/** Publishes a composer's PTY `/clear` handler to its ancestor pane root once mounted. */
+export function usePublishNativeChatPtyClearTarget(
+  bindTarget: BindNativeChatPtyClearTarget | undefined,
+  enabled: boolean,
+  dispatchArgs: NativeChatPtyClearDispatchArgs
+): void {
+  const latestRef = useRef(dispatchArgs)
+  useLayoutEffect(() => {
+    latestRef.current = dispatchArgs
+  })
+
+  useLayoutEffect(() => {
+    if (!bindTarget || !enabled) {
+      return undefined
+    }
+    return bindTarget({
+      canClear: () => canDispatchNativeChatPtyClear(latestRef.current),
+      clear: () => dispatchNativeChatPtyClear(latestRef.current)
+    })
+  }, [bindTarget, enabled])
 }

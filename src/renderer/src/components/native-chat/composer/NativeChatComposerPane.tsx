@@ -27,7 +27,7 @@ import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-
 import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-composer-session-options'
 import * as Dictation from './editor/use-native-chat-dictation'
 import type { ImeDeferredSubmission } from './editor/use-deferred-ime-clear'
-import { useNativeChatPtyClearTarget } from './submit/native-chat-pty-clear-command'
+import { usePublishNativeChatPtyClearTarget } from './submit/native-chat-pty-clear-command'
 import { useNativeChatPtyComposerSend } from './submit/use-native-chat-pty-composer-send'
 import { useNativeChatStructuredComposerSend } from './submit/use-native-chat-structured-composer-send'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -73,7 +73,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       notices: chatNotices,
       workspacePending: pending = false,
       launchPrompt,
-      ptyClearTarget
+      bindPtyClearTarget
     },
     ref
   ): React.JSX.Element {
@@ -275,10 +275,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       clearImageAttachments,
       setNotice
     }
-    useNativeChatPtyClearTarget(
-      !structuredTransport && !editSession && !launchPrompt && !pending
-        ? ptyClearTarget
-        : undefined,
+    usePublishNativeChatPtyClearTarget(
+      bindPtyClearTarget,
+      !structuredTransport && !editSession && !launchPrompt && !pending,
       {
         agent,
         disabled,
@@ -288,6 +287,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         resolveTarget,
         trackPendingSend,
         onCommandSent: sessionOptions.ptyCommandRouting.onCommandSent,
+        setNotice,
         onSubmitted
       }
     )

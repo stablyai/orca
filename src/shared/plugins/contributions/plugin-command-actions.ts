@@ -52,6 +52,14 @@ export function isPluginCommandAliasActionId(value: string): value is PluginComm
   return PLUGIN_COMMAND_ALIAS_ACTION_ID_SET.has(value)
 }
 
+/** True when a built-in command action requires an Orca release newer than manifest format 1. */
+export function isPostV1PluginCommandAction(value: string): boolean {
+  return (
+    isPluginCommandAliasActionId(value) &&
+    PLUGIN_COMMAND_ACTION_SINCE[value] !== PLUGIN_SCHEMA_SINCE_V1
+  )
+}
+
 export function pluginCommandKeybindingActionId(
   pluginKey: string,
   commandId: string

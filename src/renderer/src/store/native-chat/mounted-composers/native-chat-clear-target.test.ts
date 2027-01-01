@@ -12,7 +12,16 @@ import {
   canDispatchNativeChatPtyClear,
   supportsNativeChatPtyClear
 } from '@/components/native-chat/composer/submit/native-chat-pty-clear-command'
-import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import {
+  createAppCommandHandlers,
+  type AppShortcutState
+} from '@/app-shell/app-commands/app-command-handlers'
+import { appStoreActions } from '@/store/actions'
+import {
+  usePluginPanelsStore,
+  type ActivePluginCommand
+} from '@/store/plugins/catalog/plugin-contribution-catalog'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import {
   canClearFocusedNativeChat,
   clearFocusedNativeChat,
@@ -26,6 +35,9 @@ afterEach(() => {
   while (cleanups.length > 0) {
     cleanups.pop()?.()
   }
+  usePluginPanelsStore.setState(usePluginPanelsStore.getInitialState(), true)
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   document.body.replaceChildren()
 })
 
@@ -180,6 +192,122 @@ describe('focused Native Chat clear target', () => {
     )
     await expect(executePluginCommand(command, 'plugin-keybinding')).resolves.toBeUndefined()
     expect(pane.clearSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('rechecks live focus and modal state before a deferred plugin replacement fallback clears', async () => {
+    const replacementPlugin: PluginHostListEntry = {
+      pluginKey: 'acme.custom-clear',
+      consentFingerprint: null,
+      name: 'Custom Clear',
+      version: '1.0.0',
+      publisher: 'acme',
+      status: 'running',
+      needsReconsent: false,
+      isDev: false,
+      official: false,
+      bundled: false,
+      capabilities: [],
+      panels: [],
+      commands: [
+        {
+          id: 'replace-clear',
+          title: 'Replace Clear',
+          context: 'global',
+          handler: { type: 'worker' },
+          keybindings: [],
+          replaces: 'chat.clear'
+        }
+      ],
+      hasWorker: true,
+      restarts: 0
+    }
+    usePluginPanelsStore.getState().setPlugins([replacementPlugin])
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const makeHandlers = (eventTarget: EventTarget) => {
+      const state: AppShortcutState = {
+        activeView: 'terminal',
+        activeWorktreeId: 'wt-1',
+        actions: {
+          toggleSidebar: appStoreActions.toggleSidebar,
+          toggleRightSidebar: appStoreActions.toggleRightSidebar,
+          setRightSidebarOpen: appStoreActions.setRightSidebarOpen,
+          setRightSidebarTab: appStoreActions.setRightSidebarTab,
+          showRightSidebarFiles: appStoreActions.showRightSidebarFiles,
+          showRightSidebarSearch: appStoreActions.showRightSidebarSearch,
+          openDiffNotesSendMenuForActiveWorktree:
+            appStoreActions.openDiffNotesSendMenuForActiveWorktree
+        },
+        floatingWorkspaceShortcutsActive: false,
+        floatingTerminalOpen: false,
+        floatingVisibleTabCount: 0,
+        keybindings: {},
+        openFloatingWorkspaceMaximized: () => {},
+        pluginCommands: [],
+        setFloatingTerminalOpen: () => {},
+        terminalShortcutPolicy: 'orca-first',
+        workspaceChromeActive: true
+      }
+      return createAppCommandHandlers(state, {
+        defaultPrevented: false,
+        preventDefault: () => {},
+        target: eventTarget
+      })
+    }
+
+    const first = mountNativeChatPane()
+    const second = mountNativeChatPane()
+    const terminalInput = document.createElement('textarea')
+    terminalInput.className = 'xterm-helper-textarea'
+    document.body.appendChild(terminalInput)
+
+    // Case 1: modal opens before replacement rejects -> deferred fallback must NOT clear.
+    let pending = Promise.withResolvers<void>()
+    vi.stubGlobal('api', {
+      plugins: { invokeCommand: vi.fn(() => pending.promise) }
+    })
+    first.composer.focus()
+    expect(makeHandlers(first.composer).get('chat.clear')?.()).toBe(true)
+    const backdrop = document.createElement('div')
+    backdrop.setAttribute('data-slot', 'dialog-overlay')
+    backdrop.setAttribute('data-state', 'open')
+    Object.defineProperty(backdrop, 'checkVisibility', { value: () => true })
+    document.body.appendChild(backdrop)
+    pending.reject(new Error('worker failed'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(first.clearSpy).not.toHaveBeenCalled()
+    backdrop.remove()
+
+    // Case 2: focus moves to terminal before replacement rejects -> deferred fallback must NOT clear.
+    pending = Promise.withResolvers<void>()
+    first.composer.focus()
+    expect(makeHandlers(first.composer).get('chat.clear')?.()).toBe(true)
+    terminalInput.focus()
+    pending.reject(new Error('worker failed'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(first.clearSpy).not.toHaveBeenCalled()
+
+    // Case 3: focus moves to another chat pane before replacement rejects -> neither pane clears.
+    pending = Promise.withResolvers<void>()
+    first.composer.focus()
+    expect(makeHandlers(first.composer).get('chat.clear')?.()).toBe(true)
+    second.composer.focus()
+    pending.reject(new Error('worker failed'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(first.clearSpy).not.toHaveBeenCalled()
+    expect(second.clearSpy).not.toHaveBeenCalled()
+
+    // Case 4: same pane keeps eligible focus and no modal opens -> deferred fallback DOES clear.
+    pending = Promise.withResolvers<void>()
+    first.composer.focus()
+    expect(makeHandlers(first.composer).get('chat.clear')?.()).toBe(true)
+    pending.reject(new Error('worker failed'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(first.clearSpy).toHaveBeenCalledTimes(1)
   })
 })
 

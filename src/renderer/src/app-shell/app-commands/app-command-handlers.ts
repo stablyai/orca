@@ -64,9 +64,15 @@ function runFocusedNativeChatClear(
   if (!target) {
     return false
   }
-  return claim('chat.clear', () => {
-    target.clear()
+  let synchronous = true
+  const claimed = claim('chat.clear', () => {
+    // Recheck live focus and modals when a plugin replacement defers fallback.
+    if (resolveFocusedNativeChatClearTarget(synchronous ? eventTarget : undefined) === target) {
+      target.clear()
+    }
   })
+  synchronous = false
+  return claimed
 }
 
 export function createAppCommandHandlers(

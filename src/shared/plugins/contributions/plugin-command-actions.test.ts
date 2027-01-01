@@ -113,6 +113,82 @@ describe('chat.clear built-in plugin command action', () => {
     }
   })
 
+  it('enforces engines.orca for chat.clear in format-1 manifests while preserving legacy format-1 commands', () => {
+    const since = PLUGIN_COMMAND_ACTION_SINCE['chat.clear']
+    const format1Base = {
+      manifestVersion: 1,
+      pluginApi: 1,
+      id: 'quick-commands',
+      publisher: 'acme',
+      name: 'Quick Commands',
+      version: '0.1.0'
+    }
+
+    const legacy = parsePluginManifest({
+      ...format1Base,
+      main: 'worker.mjs',
+      engines: { orca: '>=1.4.291' },
+      contributes: {
+        commands: [
+          { id: 'open-tasks', title: 'Open Tasks', action: 'view.tasks' },
+          { id: 'custom-tasks', title: 'Custom Tasks', replaces: 'view.tasks' }
+        ]
+      }
+    })
+    expect(legacy.ok).toBe(true)
+
+    const tooOldAction = parsePluginManifest({
+      ...format1Base,
+      engines: { orca: '>=1.4.291' },
+      contributes: {
+        commands: [
+          { id: 'open-tasks', title: 'Open Tasks', action: 'view.tasks' },
+          { id: 'clear-chat', title: 'Clear Chat', action: 'chat.clear' }
+        ],
+        keybindings: [{ command: 'clear-chat', key: 'Mod+Shift+K' }]
+      }
+    })
+    expect(tooOldAction.ok).toBe(false)
+    if (!tooOldAction.ok) {
+      expect(tooOldAction.error).toContain(`>=${since}`)
+      expect(tooOldAction.error).toContain('contributes.commands[1].action')
+    }
+
+    const validAction = parsePluginManifest({
+      ...format1Base,
+      engines: { orca: `>=${since}` },
+      contributes: {
+        commands: [{ id: 'clear-chat', title: 'Clear Chat', action: 'chat.clear' }],
+        keybindings: [{ command: 'clear-chat', key: 'Mod+Shift+K' }]
+      }
+    })
+    expect(validAction.ok).toBe(true)
+
+    const tooOldReplace = parsePluginManifest({
+      ...format1Base,
+      main: 'worker.mjs',
+      engines: { orca: '>=1.4.291' },
+      contributes: {
+        commands: [{ id: 'custom-clear', title: 'Custom Clear', replaces: 'chat.clear' }]
+      }
+    })
+    expect(tooOldReplace.ok).toBe(false)
+    if (!tooOldReplace.ok) {
+      expect(tooOldReplace.error).toContain(`>=${since}`)
+      expect(tooOldReplace.error).toContain('contributes.commands[0].replaces')
+    }
+
+    const validReplace = parsePluginManifest({
+      ...format1Base,
+      main: 'worker.mjs',
+      engines: { orca: `>=${since}` },
+      contributes: {
+        commands: [{ id: 'custom-clear', title: 'Custom Clear', replaces: 'chat.clear' }]
+      }
+    })
+    expect(validReplace.ok).toBe(true)
+  })
+
   it('accepts chat.clear in commands.run host API params and rejects unknown actions', () => {
     expect(PLUGIN_HOST_API['commands.run'].params.safeParse({ action: 'chat.clear' }).success).toBe(
       true

@@ -5,7 +5,7 @@ import { nativeChatStructuredSendFailureNotice } from '../../composer/submit/nat
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
 import { completeNativeChatStructuredUserAction } from '../../composer/submit/native-chat-structured-user-action'
 
-export type StructuredNativeChatClearActionArgs = {
+type StructuredNativeChatClearActionArgs = {
   rootRef: RefObject<HTMLElement | null>
   isActive: boolean
   composerShown: boolean

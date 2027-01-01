@@ -45,6 +45,7 @@ import {
   pluginExecutionProfileSchema,
   validatePluginExecutionProfile
 } from '../contributions/plugin-execution-profile'
+import { isPostV1PluginCommandAction } from '../contributions/plugin-command-actions'
 
 /**
  * Plugin manifest v1 and v2 (`orca-plugin.json` at the plugin root). The
@@ -216,6 +217,22 @@ export const pluginManifestV2Object = lazyZodSchema(() =>
     .strict()
 )
 
+function flooredV1Commands(
+  commands: readonly { action?: string; replaces?: string }[]
+): { action?: string; replaces?: string }[] | undefined {
+  const floored = commands.map((command) => ({
+    ...(command.action !== undefined && isPostV1PluginCommandAction(command.action)
+      ? { action: command.action }
+      : {}),
+    ...(command.replaces !== undefined && isPostV1PluginCommandAction(command.replaces)
+      ? { replaces: command.replaces }
+      : {})
+  }))
+  return floored.some((command) => command.action !== undefined || command.replaces !== undefined)
+    ? floored
+    : undefined
+}
+
 function buildPluginManifestSchema(enforceEngineFloor: boolean) {
   const v1 = unwrapLazyZodSchema(pluginManifestV1Object)
   const v2 = unwrapLazyZodSchema(pluginManifestV2Object)
@@ -224,10 +241,20 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
     z.discriminatedUnion('manifestVersion', [
       v1.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
+        if (!enforceEngineFloor) {
+          return
+        }
         const { chatApps } = manifest.contributes
-        // Why only this field: format 1 never had a floor, and manifests of today must keep passing.
-        if (enforceEngineFloor && chatApps) {
-          const used = { engines: manifest.engines, contributes: { chatApps } }
+        const commands = flooredV1Commands(manifest.contributes.commands)
+        // Why only these fields: format 1 never had a floor, so existing manifests must keep passing.
+        if (chatApps || commands) {
+          const used = {
+            engines: manifest.engines,
+            contributes: {
+              ...(chatApps ? { chatApps } : {}),
+              ...(commands ? { commands } : {})
+            }
+          }
           validatePluginEngineFloor(v1, used, ctx)
         }
       }),
