@@ -182,7 +182,8 @@ export function modelUnavailableCliWarningLines(error: WorkerRequestError): stri
   return [
     agentName
       ? `Warning: The user may need to update their ${agentName} CLI to use this model.`
-      : 'Warning: The user may need to update their CLI to use this model.'
+      : 'Warning: The user may need to update their CLI to use this model.',
+    ...(error.modelGuidance ? [error.modelGuidance] : [])
   ]
 }
 

@@ -40,6 +40,8 @@ import {
   runAntigravityNotFoundContinue
 } from './chat-worker-not-found-continue'
 import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { workerModelGuidance } from '../launch/worker-model-guidance'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
@@ -147,6 +149,12 @@ export async function escalateChatWorkerError(
       limit = { continues: false, ...limit, resetsAt }
     }
     const baseRequestError = buildChatWorkerRequestError(request, { ...error, text, detail }, limit)
+    if (kind === 'modelUnavailable' && !error.agentUpdate) {
+      baseRequestError.modelGuidance = workerModelGuidance(
+        request.agent,
+        getStructuredAgentSessionHost()?.deps.modelCatalog?.peek(request.sessionId, true)
+      )
+    }
     const retries = failure?.quotaStop?.retries
     const retry =
       quotaTurn && limit?.continues && retries?.length
