@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { answerSecondTabTap, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
+import { ListFoldContext } from '../../layout/list-fold'
+import { endHomeTabRequest, useHomeTabRequest } from '../../navigation/home-tab-request'
 import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launch-place-session'
 import { noteHomeTouched } from '../../whats-new/use-launch-announcement'
 import type { OpenHomeLink } from './home-link'
@@ -21,17 +23,38 @@ export function useHomeTabs() {
     setTab(next)
     setVisitedTabs((visited) => (visited.has(next) ? visited : new Set([...visited, next])))
   }, [])
+  const fold = useContext(ListFoldContext)
   const selectTab = useCallback(
-    (next: HomeTabId) =>
-      next === open.current ? answerSecondTabTap(secondTaps.get(next)) : showTab(next),
-    [secondTaps, showTab]
+    (next: HomeTabId) => {
+      const again = next === open.current
+      if (fold && (again || fold.folded)) {
+        fold.toggle()
+      } else if (again) {
+        answerSecondTabTap(secondTaps.get(next))
+      }
+      if (!again) {
+        showTab(next)
+      }
+    },
+    [fold, secondTaps, showTab]
   )
 
-  // A launch by a ?tab= link restores nothing, so this never replaces the link's tab.
+  const asked = useHomeTabRequest()
+  const answered = useRef(false)
+  useEffect(() => {
+    const known = HOME_TABS.find((id) => id === asked?.tab)
+    if (asked) {
+      endHomeTabRequest(asked.at)
+    }
+    if (known) {
+      answered.current = true
+      showTab(known)
+    }
+  }, [asked, showTab])
   useEffect(() => {
     void takeLaunchHomeTab().then((restored) => {
       const known = HOME_TABS.find((id) => id === restored)
-      if (known) {
+      if (known && !answered.current) {
         showTab(known)
       }
     })
@@ -46,6 +69,7 @@ export function useHomeTabs() {
       (linked, hostId) => {
         // An announcement would cover the tab the link asked for.
         noteHomeTouched()
+        answered.current = true
         showTab(linked)
         if (linked === 'usage') {
           setUsageRefresh((request) => ({ id: request.id + 1, hostId }))

@@ -4,7 +4,6 @@ import {
   ResponseUnreadableLinearError
 } from '../requests/linear-graphql-errors'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { chromiumNetError } from '../../network/chromium-net-error'
 import type {
@@ -152,7 +151,6 @@ export async function runLinearWrite<T>(
       throw error
     }
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     throw classifyLinearWriteFailure(error)
@@ -162,7 +160,6 @@ export async function runLinearWrite<T>(
 }
 
 export async function runLinearLookup<T>(
-  entry: LinearClientForWorkspace,
   lookup: () => Promise<T>,
   signal?: AbortSignal
 ): Promise<T | null> {
@@ -172,7 +169,6 @@ export async function runLinearLookup<T>(
     return await lookup()
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     if (isLinearLookupMiss(error)) {

@@ -1,5 +1,9 @@
 import { groupedBy } from '../../collections/grouped-by'
+import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { sliceAtGraphemeCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { botRowMessagePreview } from '../chats/bot-chat-preview-text'
 import type { BotGroupMessage, BotGroupPostedReply } from './bot-group-schema'
+import { isBotGroupPersonPost } from './bot-group-turn-takeovers'
 
 type Line = Pick<BotGroupMessage, 'id' | 'sequence' | 'rootRequestId' | 'rootSequence'>
 
@@ -30,7 +34,10 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
   ]
 }
 
-export type BotGroupQuestion = NonNullable<BotGroupMessage['serves']>
+export type BotGroupQuestion = NonNullable<BotGroupMessage['serves']> & {
+  /** Only on projected quotes, so the viewer can format the count in its own language. */
+  imageCount?: number
+}
 
 export type BotGroupRoomRow = BotGroupMessage & {
   detached?: true
@@ -107,13 +114,13 @@ function withNeededQuestions(
     if (drawsNothing(row)) {
       return row
     }
-    const question = row.serves
+    const question: BotGroupQuestion | undefined = row.serves
     const asked = question?.from?.operationId ?? question?.id ?? row.rootRequestId ?? row.id
     const near = [above?.id, above?.turns.at(-1)?.operationId, answered].includes(asked)
     above = row
     answered = near ? asked : undefined
     const gone = () => !hasEarlier && !rows.some((other) => botGroupRowHolds(other, asked))
-    if (!question?.text || near || gone()) {
+    if ((!question?.text && !question?.imageCount) || near || gone()) {
       return row
     }
     const known = withQuestion.get(row) ?? { ...row, question }
@@ -142,24 +149,88 @@ function parentsOf(message: BotGroupMessage, posted: ReadonlySet<string>): strin
   return posted.has(operationId) ? [operationId] : []
 }
 
-/** Lines earlier releases saved, whose late answers have a place of their own beside them. */
+/** A finished mail turn can have moved below a newer question while the same member's
+ *  next turn is still on that question. Give it the place its saved answer will occupy. */
+function latestReports(messages: readonly BotGroupMessage[]) {
+  const reports = new Map<string, BotGroupMessage>()
+  for (const message of messages) {
+    if (!message.serves || !message.id.startsWith('mail:') || !isOwnLine(message)) {
+      continue
+    }
+    const [turn] = message.turns
+    if (turn?.placed && turn.mailbox && turn.reply && turn.endedAt !== undefined) {
+      reports.set(turn.sessionId, message)
+    }
+  }
+  return reports
+}
+
+// Match the saved answer's one-line quote while the live answer is still attached to its post.
+function questionFor(message: BotGroupMessage): BotGroupQuestion {
+  const images = message.images ?? []
+  const prompt = stripSentImagePromptMarkers(message.text, images.length)
+  const preview = botRowMessagePreview(prompt)
+  if (!preview && images.length > 1) {
+    return { id: message.id, imageCount: images.length }
+  }
+  return {
+    id: message.id,
+    text: sliceAtGraphemeCodeUnitLimit(preview || images[0]?.name || '', 500)
+  }
+}
+
 function withPostedReplies(
   messages: readonly BotGroupMessage[],
   replies: readonly BotGroupPostedReply[]
 ): BotGroupRoomRow[] {
   const ordered = botGroupRoomOrder(messages)
-  if (!replies.length) {
+  const reports = latestReports(messages)
+  if (!replies.length && !reports.size) {
     return ordered
   }
-  const posted = new Map(replies.map((reply) => [reply.turn.operationId, reply]))
+  const posted = new Map<string, BotGroupPostedReply & { owner?: BotGroupQuestion }>(
+    replies.map((reply) => [reply.turn.operationId, reply])
+  )
+  // An old mail reply's anchor is the question, not the answers that later joined its row.
+  const firstReplyAt = new Map<number, number>()
+  for (const { order } of posted.values()) {
+    firstReplyAt.set(order.after, Math.min(firstReplyAt.get(order.after) ?? Infinity, order.reply))
+  }
   const loaded = new Set(messages.map(({ sequence }) => sequence))
   for (const message of messages) {
+    const owner = message.author.kind === 'owner' && isBotGroupPersonPost(message)
+    const first = firstReplyAt.get(message.sequence)
     for (const turn of message.turns) {
       const reply = posted.get(turn.operationId)
       if (reply) {
         posted.set(turn.operationId, { ...reply, turn: { ...turn, reply: reply.turn.reply } })
+      } else if (owner && !turn.openerKeepsTurn && !turn.error && !turn.revoked) {
+        // Put pending answers last. Keep a settled answer with no known end in its original place:
+        // without `placed`, an unsaved reply can also mean an older build's finished turn.
+        const pending =
+          turn.placed === true &&
+          turn.reply === undefined &&
+          turn.outcome === undefined &&
+          turn.endedAt === undefined
+        const end = turn.endedAt ?? (pending ? Infinity : 0)
+        const report = pending ? reports.get(turn.sessionId) : undefined
+        const later =
+          report && report.sequence > message.sequence && report.serves?.id !== message.id
+        if (
+          later ||
+          (first !== undefined && end > first && (turn.reply !== null || turn.answer !== undefined))
+        ) {
+          posted.set(turn.operationId, {
+            order: { after: later ? report.sequence : message.sequence, reply: end },
+            turn,
+            owner: questionFor(message)
+          })
+        }
       }
     }
+  }
+  if (!posted.size) {
+    return ordered
   }
   const placed = [...posted.values()]
     .filter(({ order }) => loaded.has(order.after))
@@ -218,7 +289,7 @@ function withPostedReplies(
     return turns.length === message.turns.length ? message : { ...message, turns }
   }
   const repliesAt = (index: number, message: BotGroupMessage) =>
-    (repliesAtPosition.get(index) ?? []).flatMap(({ order, turn }): BotGroupRoomRow[] => [
+    (repliesAtPosition.get(index) ?? []).flatMap(({ order, turn, owner }): BotGroupRoomRow[] => [
       {
         id: `reply:${turn.operationId}`,
         groupId: message.groupId,
@@ -228,6 +299,7 @@ function withPostedReplies(
         text: '',
         author: { kind: 'bot', id: turn.botId, name: turn.botName },
         turns: [turn],
+        ...(owner ? { answersPerson: true as const, serves: owner } : {}),
         detached: true
       },
       ...(followers.get(turn.operationId) ?? []).map(withoutPostedTurns)

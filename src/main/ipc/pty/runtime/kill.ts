@@ -45,7 +45,11 @@ export function publishSyntheticExit(
     return
   }
   if (evidence instanceof PtyRetirementWithoutProof) {
-    deps.runtime?.parts.ptyHost.markPtyLivenessUnverifiable(ptyId, evidence.unverifiableReason)
+    deps.runtime?.parts.ptyHost.markPtyLivenessUnverifiable(
+      ptyId,
+      evidence.unverifiableReason,
+      incarnationId
+    )
   }
   if (
     evidence instanceof PtyExitProof &&
@@ -175,7 +179,11 @@ export function retireRejectedPtyFromRuntimeController(
       'a follow-up stop was issued but its outcome could not be verified'
     )
     if (!ptyOwnership.has(ptyId)) {
-      runtime?.parts.ptyHost.markPtyLivenessUnverifiable(ptyId, unproven.unverifiableReason)
+      runtime?.parts.ptyHost.markPtyLivenessUnverifiable(
+        ptyId,
+        unproven.unverifiableReason,
+        incarnationId
+      )
       return
     }
     publishSyntheticExit(deps, ptyId, -1, incarnationId, unproven)

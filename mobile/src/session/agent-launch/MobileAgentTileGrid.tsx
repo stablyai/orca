@@ -81,7 +81,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minWidth: 0,
     height: 78,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden',
     alignItems: 'center',

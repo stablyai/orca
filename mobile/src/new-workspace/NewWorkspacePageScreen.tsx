@@ -49,6 +49,7 @@ export function NewWorkspaceLauncher({
       hostId={hostId}
       hostLabelById={hostLabelById}
       existingWorktrees={worktrees}
+      existingWorktreesLoading={worktrees === undefined}
       openExternalUrl={openExternalLink}
       onCreated={(worktreeId, name, warning, executionHost) =>
         openSession(

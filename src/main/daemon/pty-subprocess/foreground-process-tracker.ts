@@ -30,13 +30,13 @@ import {
   shouldCachePtyForeground
 } from './spawn-file-foreground-process'
 import {
+  FOREGROUND_AGENT_CACHE_TTL_MS,
   toCachedAgentForeground,
   type AgentForegroundAnchor,
   type CachedAgentForeground,
   type PtyForegroundProcessTracker
 } from './pty-foreground-tracker-types'
 
-const FOREGROUND_AGENT_CACHE_TTL_MS = 1000
 const SHELL_FOREGROUND_REFRESH_RETRY_MS = 5_000
 const WINDOWS_IDLE_SHELL_FOREGROUND_REFRESH_RETRY_MS = 15_000
 const SHELL_FOREGROUND_OUTPUT_HOT_WINDOW_MS = 10_000

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -331,6 +331,16 @@ export function MobilePane(): React.JSX.Element {
     refresh: () => generateQR()
   })
 
+  // A restarted core no longer honors the old code.
+  const replaceCodeAfterRestart = useEffectEvent((): void => {
+    if (pairingUrl === null && !loading) {
+      return
+    }
+    invalidatePairing({ armRotate: false })
+    void generateQR()
+  })
+  useEffect(() => window.api.agentStatus?.onBackendReady?.(() => replaceCodeAfterRestart()), [])
+
   const canGenerate = canMintMobilePairingOffer({ connectionMode, signedIn })
   useAutoGenerateMobileQr('local', canGenerate, () => {
     void generateQR()
@@ -352,7 +362,7 @@ export function MobilePane(): React.JSX.Element {
             <MobilePairingConnectionOptions
               value={connectionMode}
               onChange={changeConnectionMode}
-              relayMintFailed={relayMintFailure != null && connectionMode === 'automatic'}
+              relayMintFailure={connectionMode === 'automatic' ? relayMintFailure : null}
               relayMintRetrying={
                 relayMintFailure != null && connectionMode === 'automatic' && loading
               }

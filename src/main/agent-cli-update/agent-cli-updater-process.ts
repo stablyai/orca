@@ -4,7 +4,7 @@ import { runProcess, spawnProcess } from '@orca/process-host'
 import { createUpdaterLineOrder } from './agent-cli-updater-line-order'
 
 // Going quiet is how a download looks, so only this limit stops an updater; it leaves a slow link room.
-const UPDATER_MAX_MS = 30 * 60_000
+export const UPDATER_MAX_MS = 30 * 60_000
 // A child the updater left behind can hold its output open; its exit is what says it finished.
 const AFTER_EXIT_MS = 5_000
 const OUTPUT_BYTES = 64 * 1024

@@ -1,6 +1,9 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { browserManager } from '../manager/browser-manager'
+import { BrowserPendingNavigations } from '../manager/navigation/browser-pending-navigations'
 import {
+  browserSignInOrigin,
   clearBrowserGuestHttpAuthCredentials,
   setBrowserGuestHttpAuthCredentials
 } from './browser-http-auth-credentials'
@@ -18,7 +21,8 @@ function createFakeGuest(id: number, initialUrl: string): FakeGuest {
   const partial = Object.assign(emitter, {
     id,
     getURL: () => url,
-    isDestroyed: () => false
+    isDestroyed: () => false,
+    isWaitingForResponse: () => true
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the EventEmitter and WebContents methods used by handleBrowserGuestLogin
   const guest = partial as unknown as Electron.WebContents
@@ -59,6 +63,7 @@ const AUTH_INFO: Electron.AuthInfo = {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   clearBrowserGuestHttpAuthCredentials(101)
   clearBrowserGuestHttpAuthCredentials(102)
 })
@@ -162,4 +167,111 @@ describe('origin-scoped browser guest HTTP auth credentials', () => {
     )
     expect(afterDestroyCallback).not.toHaveBeenCalledWith('bob', 'pw')
   })
+  const APP = 'https://app.example.test'
+  const EVIL = 'https://evil.example.test'
+
+  it.each([
+    { name: 'the site the tab was sent to', page: '', sentTo: APP, asks: APP, answered: true },
+    { name: 'the first load of a tab or popup a page opened', page: '', opened: EVIL, asks: EVIL },
+    {
+      name: 'a command in a tab a page opened',
+      page: '',
+      opened: EVIL,
+      sentTo: APP,
+      asks: APP,
+      answered: true
+    },
+    {
+      name: 'a page that changes its address meanwhile',
+      page: EVIL,
+      sentTo: APP,
+      pushState: `${EVIL}/next`,
+      asks: APP,
+      answered: true
+    },
+    {
+      name: 'a redirect back to the site of the page',
+      page: APP,
+      sentTo: EVIL,
+      redirect: APP,
+      asks: APP
+    },
+    { name: 'the site a page was on', page: APP, chosenByPage: APP, asks: APP, answered: true },
+    { name: 'a frame', page: APP, asks: EVIL },
+    { name: 'a frame while another page loads', page: APP, sentTo: APP, asks: EVIL },
+    { name: 'a redirect to another site', page: '', sentTo: APP, redirect: EVIL, asks: EVIL },
+    { name: 'another port', page: '', sentTo: APP, redirect: `${APP}:8443`, asks: `${APP}:8443` },
+    {
+      name: 'another scheme',
+      page: '',
+      sentTo: APP,
+      redirect: 'http://app.example.test',
+      asks: 'http://app.example.test'
+    },
+    { name: 'a site the page chose', page: APP, chosenByPage: EVIL, asks: EVIL },
+    {
+      name: 'a site chosen by a frame that is gone',
+      page: APP,
+      sentTo: EVIL,
+      initiatorGone: true,
+      asks: EVIL
+    },
+    { name: 'a page that has arrived', page: APP, sentTo: EVIL, waiting: false, asks: EVIL }
+  ])(
+    'answers an open prompt only for the navigation of the tab: $name',
+    async ({
+      page,
+      opened,
+      sentTo,
+      chosenByPage,
+      pushState,
+      redirect,
+      initiatorGone,
+      waiting,
+      asks,
+      answered
+    }) => {
+      vi.spyOn(browserManager, 'resolvePagePromptTarget').mockReturnValue('awaiting-registration')
+      const { guest, emitDestroyed } = createFakeGuest(101, page)
+      vi.spyOn(guest, 'isWaitingForResponse').mockReturnValue(waiting ?? true)
+      const navigations = new BrowserPendingNavigations({ popupOwner: () => null })
+      if (opened) {
+        navigations.start(101, opened, false, 'without-initiator')
+      }
+      if (sentTo) {
+        navigations.noteCommanded(guest, sentTo)
+        navigations.start(101, sentTo, false, 'without-initiator')
+      }
+      if (chosenByPage) {
+        navigations.start(101, chosenByPage, true, 'with-initiator')
+      }
+      if (pushState) {
+        navigations.start(101, pushState, true, 'same-document')
+      }
+      if (initiatorGone) {
+        navigations.noteChosenByPage(101)
+      }
+      if (redirect) {
+        navigations.redirect(101, redirect, false)
+      }
+      const preventDefault = vi.fn()
+      const callback = vi.fn()
+      handleBrowserGuestLogin(
+        { preventDefault },
+        guest,
+        loginDetails(`${asks}/protected`),
+        AUTH_INFO,
+        callback
+      )
+      expect(preventDefault).toHaveBeenCalledTimes(1)
+
+      const signInOrigin = browserSignInOrigin(guest, navigations)
+      setBrowserGuestHttpAuthCredentials(guest, 'alice', 'secret', signInOrigin)
+      await Promise.resolve()
+
+      expect(signInOrigin).toBe(answered ? APP : null)
+      expect(callback.mock.calls).toEqual(answered ? [['alice', 'secret']] : [])
+      emitDestroyed()
+    }
+  )
 })

@@ -24,6 +24,7 @@ export function NativeChatQueueHeader({
   listId,
   onToggle,
   onClearAll,
+  resumeHeld,
   onResume,
   sendAll
 }: {
@@ -43,6 +44,8 @@ export function NativeChatQueueHeader({
   listId: string
   onToggle: () => void
   onClearAll: () => void
+  /** The chat's bot is paused, so it takes no turn. */
+  resumeHeld: boolean
   onResume: () => void
   sendAll?: { block: AgentSessionQueueBatchBlock | undefined; onPress: () => void }
 }): React.JSX.Element {
@@ -166,7 +169,7 @@ export function NativeChatQueueHeader({
             type="button"
             variant="default"
             size="xs"
-            disabled={queuePending !== null}
+            disabled={resumeHeld || queuePending !== null}
             onClick={onResume}
           >
             <NativeChatPendingIcon pending={queuePending === 'resume'} className="size-3">

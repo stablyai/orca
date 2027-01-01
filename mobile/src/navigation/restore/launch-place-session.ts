@@ -192,3 +192,5 @@ export function useRecordedPageSession(): (href: string, trail?: string[]) => vo
     savePageReport()
   }
 }
+
+export const isHomeInView = (_tab: string): Promise<boolean> => Promise.resolve(true)

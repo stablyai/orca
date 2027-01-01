@@ -3,6 +3,7 @@ import { newAgentLaunchesMayOpenChats } from '@/runtime/native-chat/local-sessio
 import { acquireAgentLaunchChoices } from '../../../agent-session/launch/inventory/host-chat-program-acquisition'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
+import { recordOrcaOpenedChat } from '@/store/native-chat/orca-opened-chats'
 import {
   getContextualAgentDetectionTargetKeyForWorktree,
   parseAgentDetectionTargetKey
@@ -106,7 +107,16 @@ export function openDefaultAgentChatInEmptyWorkspace(
     worktreeId,
     initialCwd,
     launchSource: 'unknown',
-    agentSessionLaunchPlan,
+    agentSessionLaunchPlan: {
+      ...agentSessionLaunchPlan,
+      begin: (hooks, target) => {
+        const handle = agentSessionLaunchPlan.begin(hooks, target)
+        if (handle) {
+          recordOrcaOpenedChat(handle.sessionId)
+        }
+        return handle
+      }
+    },
     pendingActivationSpawn: true,
     onStructuredHostDeclined: () => ({ opened: seedShell() })
   })

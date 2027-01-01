@@ -17,7 +17,7 @@ import type {
 } from './indexing/session-search-indexer-options'
 import type { SessionSearchHostScope } from './session-search-service'
 
-export type SessionSearchInstanceOptions = {
+type SessionSearchInstanceOptions = {
   databasePath: string
   roots: SessionSearchScanRoots
   resolveRoots?: SessionSearchIndexerOptions['resolveRoots']

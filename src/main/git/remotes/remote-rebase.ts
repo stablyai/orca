@@ -26,6 +26,11 @@ import {
   readRebaseStopToken,
   readRebasingBranch
 } from '../source-control/mutations/rebase-continue'
+import {
+  findLocalFileInTheWay,
+  INCOMING_DIFF_ARGS,
+  INCOMING_DIFF_MAX_BUFFER
+} from '../source-control/mutations/local-file-in-the-way'
 import type { RebaseFromBaseResult } from '../../../shared/git/status/git-status-types'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { headMovedOnlyByRebaseRun, newOrcaRebaseReflogAction } from './orca-rebase-reflog'
@@ -116,6 +121,13 @@ async function gitPullRebaseFromBaseUnlocked(
           ? ['rebase', '--onto', rebaseRef, forkPoint]
           : ['rebase', rebaseRef]
         : ['merge', '--ff-only', rebaseRef]
+      const replayUpstream = baseContainsForkPoint ? rebaseRef : (forkPoint ?? rebaseRef)
+      await refuseOverLocalFiles(
+        rebaseRef,
+        hasHead ? replayUpstream : null,
+        forkPoint === null,
+        operationOptions
+      )
       const { stdout, stderr } = baseContainsForkPoint
         ? await rebaseCommitsMissingFromBase(rebaseRef, integrationArgs, integrationOptions)
         : await gitExecFileAsync(integrationArgs, integrationOptions)
@@ -151,6 +163,76 @@ async function gitPullRebaseFromBaseUnlocked(
       }
     }
   })
+}
+
+/**
+ * Git replaces ignored files silently, and `rebase` has no option against it. A failed check stops the
+ * rebase too. `replayUpstream` is null on a branch without commits, where `merge` ignores
+ * --no-overwrite-ignore. `skipsBasePatches` is Git's default of not replaying commits the base already has.
+ */
+async function refuseOverLocalFiles(
+  rebaseRef: string,
+  replayUpstream: string | null,
+  skipsBasePatches: boolean,
+  options: ReturnType<typeof gitOptionsForWorktree>
+): Promise<void> {
+  const diffOptions = { ...options, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
+  let { stdout: incoming } = await gitExecFileAsync(
+    ['diff-index', '--cached', '-R', ...INCOMING_DIFF_ARGS, '--diff-filter=A', rebaseRef, '--'],
+    diffOptions
+  )
+  if (replayUpstream) {
+    // Replayed commits can add a file that a later one removes, so HEAD does not show it.
+    const { stdout: replayed } = await gitExecFileAsync(
+      [
+        'rev-list',
+        '--no-merges',
+        ...(skipsBasePatches
+          ? ['--cherry-pick', '--right-only', `${replayUpstream}...HEAD`]
+          : [`${replayUpstream}..HEAD`]),
+        '--'
+      ],
+      diffOptions
+    )
+    const { stdout: written } = await gitExecFileAsync(
+      [
+        'diff-tree',
+        '--stdin',
+        '--no-commit-id',
+        '--root',
+        ...INCOMING_DIFF_ARGS,
+        '--diff-filter=AMDT'
+      ],
+      { ...diffOptions, stdin: replayed }
+    )
+    incoming += written
+  }
+  // Every untracked file counts: the rebase can bring in the rule that makes Git ignore one midway.
+  // With HEAD's tree, a file only staged for removal stays autostash's to keep.
+  const path = await findLocalFileInTheWay(incoming, options, {
+    includeHeadTree: replayUpstream !== null
+  })
+  if (path === null || (replayUpstream === rebaseRef && (await isUpToDate(rebaseRef, options)))) {
+    return
+  }
+  throw new Error(
+    `Pull would overwrite untracked files (${path}). Move, remove, or add them before pulling.`
+  )
+}
+
+/** Git leaves the checkout alone when a linear branch already contains the base. */
+async function isUpToDate(
+  rebaseRef: string,
+  options: ReturnType<typeof gitOptionsForWorktree>
+): Promise<boolean> {
+  if (!(await isAncestor(rebaseRef, 'HEAD', options))) {
+    return false
+  }
+  const { stdout } = await gitExecFileAsync(
+    ['rev-list', '--merges', '--max-count=1', `${rebaseRef}..HEAD`, '--'],
+    options
+  )
+  return stdout.trim() === ''
 }
 
 // Skips by reachability: Git's default patch-id skip silently drops commits differing only in whitespace.

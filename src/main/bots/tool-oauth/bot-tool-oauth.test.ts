@@ -28,7 +28,7 @@ import {
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
-import { FakeApp, form } from './bot-tool-oauth-fake-app.test-support'
+import { FakeApp, form, registration } from './bot-tool-oauth-fake-app.test-support'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -108,6 +108,24 @@ describe('Orca signing in to a bot’s app', () => {
     expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
     // The sealed file never holds a token in the clear.
     expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).not.toContain('"access-1"')
+  })
+
+  it('names its scopes to a server that takes client documents only after a refusal', async () => {
+    app.metadata.client_id_metadata_document_supported = true
+    const registeredScopes = () =>
+      app.hitsTo('/register').map((hit) => registration(hit.body).scope)
+
+    await signIn()
+    expect(registeredScopes()).toEqual([undefined])
+
+    app.hits = []
+    app.registrationScope = 'require'
+    app.bindScopes = true
+    await createBotToolSignIn({ ...key, credentialId: 'cred-0002' }, app.url)
+    key = { ...key, credentialId: 'cred-0002' }
+    await signIn()
+    expect(registeredScopes()).toEqual([undefined, 'read offline_access'])
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
   })
 
   it('refuses a return from another issuer, a second use and an expired attempt', async () => {

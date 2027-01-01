@@ -195,6 +195,7 @@ export class RuntimeBrowserTabQueries {
       focus: params.focus
     })
     if (params.focus) {
+      browserManager.presentPopupPage(result.browserPageId)
       this.targets.notifyRendererBrowserPaneFocus(focusWorktreeId, result.browserPageId)
     }
     return { ...result, switched: switchedIndex }

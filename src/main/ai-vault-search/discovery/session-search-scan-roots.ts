@@ -9,7 +9,7 @@ import type {
   SessionFileDiscovery
 } from '../../ai-vault/session-scanner-types'
 
-export type SessionSearchRootListing = { root: string; files: number }
+type SessionSearchRootListing = { root: string; files: number }
 
 /** Use session-list roots; the indexer owns scan limits, scope and cancellation. */
 export type SessionSearchScanRoots = Omit<

@@ -22,7 +22,7 @@ import type { BackendExposedCoreServices } from './core-runtime'
 const channelsByPrefix = (prefix: string) =>
   BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((c) => c.startsWith(prefix))
 
-export type RegisterBackendIntegrationIpcOptions = {
+type RegisterBackendIntegrationIpcOptions = {
   registrar: IpcHandleRegistrar
   runtime: OrcaRuntimeService
   store: Store
