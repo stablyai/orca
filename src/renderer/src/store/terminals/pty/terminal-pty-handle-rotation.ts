@@ -52,13 +52,13 @@ export function carryPtyRecords(
       migrationUnsupportedByPtyId: s.migrationUnsupportedByPtyId
     }
   }
+  const reboundLayout = rebindLayoutPanes(s.terminalLayoutsByTabId[tabId], replacedPtyId, ptyId)
   return {
-    terminalLayoutsByTabId: rebindLayoutPanes(
-      s.terminalLayoutsByTabId,
-      tabId,
-      replacedPtyId,
-      ptyId
-    ),
+    terminalLayoutsByTabId: reboundLayout
+      ? replaceRecordEntries<TerminalLayoutSnapshot>(s.terminalLayoutsByTabId, [
+          [tabId, reboundLayout]
+        ])
+      : s.terminalLayoutsByTabId,
     suppressedPtyExitIds,
     pendingPaneAccountRestarts: moveEntry(
       s.pendingPaneAccountRestarts,
@@ -118,21 +118,18 @@ function settleSuppressedExit(
   return next
 }
 
+/** The layout with its panes on the new handle, or null when none showed the old one. */
 function rebindLayoutPanes(
-  layouts: AppState['terminalLayoutsByTabId'],
-  tabId: string,
+  layout: TerminalLayoutSnapshot | undefined,
   from: string,
   to: string
-): AppState['terminalLayoutsByTabId'] {
-  const layout: TerminalLayoutSnapshot | undefined = layouts[tabId]
+): TerminalLayoutSnapshot | null {
   const panes = Object.entries(layout?.ptyIdsByLeafId ?? {})
-  if (!panes.some(([, ptyId]) => ptyId === from)) {
-    return layouts
+  if (!layout || !panes.some(([, ptyId]) => ptyId === from)) {
+    return null
   }
   const ptyIdsByLeafId = Object.fromEntries(
     panes.map(([leafId, ptyId]) => [leafId, ptyId === from ? to : ptyId])
   )
-  return replaceRecordEntries<TerminalLayoutSnapshot>(layouts, [
-    [tabId, { ...layout, ptyIdsByLeafId }]
-  ])
+  return { ...layout, ptyIdsByLeafId }
 }
