@@ -90,12 +90,18 @@ export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjec
       if (!current || botHostGeneration(hostId) !== generation) {
         return
       }
-      setState((previous) => ({
-        hostId,
-        epoch,
-        status: projects ? 'ready' : 'unavailable',
-        projects: projects ?? (previous.hostId === hostId ? previous.projects : [])
-      }))
+      setState((previous) => {
+        if (projects) {
+          return { hostId, epoch, status: 'ready', projects }
+        }
+        if (previous.hostId !== hostId) {
+          return { hostId, epoch, status: 'unavailable', projects: [] }
+        }
+        // A failed re-read keeps the list this connection already answered with.
+        return previous.epoch === epoch && previous.status === 'ready'
+          ? previous
+          : { hostId, epoch, status: 'unavailable', projects: previous.projects }
+      })
     })
     return () => {
       current = false

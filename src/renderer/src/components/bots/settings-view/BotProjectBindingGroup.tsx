@@ -1,5 +1,11 @@
 import { useContext, useMemo } from 'react'
 import { FolderKanban, KeyRound } from 'lucide-react'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
+import { getHostRepo, getReposById } from '#shared/project/catalog/project-compatibility-merge'
 import { compareDisplayName } from '#shared/worktree/display-name-order'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
@@ -34,9 +40,19 @@ export function BotProjectBindingGroup({
   // can share the id with a different name and different secret declarations.
   const catalog = useBotHostProjectCatalog(bot.hostId)
   const storeProjects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const repos = useAppStoreKey('repos')
+  // A project row carries its first repo's name, which can belong to another host's checkout.
+  const hostProjects = useMemo(() => {
+    const reposById = getReposById(repos)
+    return catalog.projects.map((project) => ({
+      ...project,
+      displayName: getHostRepo(project, reposById, bot.hostId)?.displayName ?? project.displayName
+    }))
+  }, [bot.hostId, catalog.projects, repos])
   const boundProjectId = bot.projectId ? bot.projectId : null
   const boundProject = boundProjectId
-    ? (catalog.projects.find((entry) => entry.id === boundProjectId) ?? null)
+    ? (hostProjects.find((entry) => entry.id === boundProjectId) ?? null)
     : null
   const ready = catalog.status === 'ready'
   // Until the host has answered once, show the name the store already has for the binding.
@@ -46,10 +62,22 @@ export function BotProjectBindingGroup({
   const disabled = controlsOff || !ready
   const selectableProjects = useMemo(
     () =>
-      [...catalog.projects].sort((left, right) =>
-        compareDisplayName(left.displayName, right.displayName)
-      ),
-    [catalog.projects]
+      hostProjects
+        .filter((project) => {
+          if (project.id === boundProjectId) {
+            return true
+          }
+          // The host also lists projects whose repos have moved away.
+          const hostIds = getProjectHostIds(project, projectHostSetups, repos)
+          // This computer's Orca also stores the projects on its SSH hosts.
+          return (
+            hostIds.has(bot.hostId) ||
+            (bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+              [...hostIds].some((hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'))
+          )
+        })
+        .sort((left, right) => compareDisplayName(left.displayName, right.displayName)),
+    [bot.hostId, boundProjectId, hostProjects, projectHostSetups, repos]
   )
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
