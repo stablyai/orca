@@ -246,17 +246,39 @@ export function preloadSettingsSectionGroup(sectionId: string): void {
   void GROUP_COMPONENTS[resolveSettingsSectionGroup(sectionId)].preload()
 }
 
-/** React.lazy keeps a failed load for ever, so each mount of the page (and so Retry) loads anew. */
-function createGroupLookup(): (
-  groupId: SettingsSectionGroupId
-) => React.ElementType<SectionGroupProps> {
-  const groups: Partial<Record<SettingsSectionGroupId, React.ElementType<SectionGroupProps>>> = {}
-  return (groupId) => {
-    const group = GROUP_COMPONENTS[groupId]
-    return (groups[groupId] ??= group.isLoaded()
-      ? group
-      : lazy(async () => ({ default: await group.load() })))
+type GroupComponent = React.ElementType<SectionGroupProps>
+const runningLoads = new Map<SettingsSectionGroupId, GroupComponent>()
+const failedGroups = new Set<SettingsSectionGroupId>()
+
+/** React.lazy keeps a failed load for ever, so the next mount after a failure (Retry) loads anew.
+ *  Mounts share a running load, and only a group's first one may reload the window. */
+function loadGroup(groupId: SettingsSectionGroupId): GroupComponent {
+  const group = GROUP_COMPONENTS[groupId]
+  if (group.isLoaded()) {
+    return group
   }
+  const running = runningLoads.get(groupId)
+  if (running) {
+    return running
+  }
+  const mayReload = !failedGroups.has(groupId)
+  const load = lazy(async () => {
+    try {
+      return { default: await group.load(() => mayReload) }
+    } catch (error) {
+      failedGroups.add(groupId)
+      runningLoads.delete(groupId)
+      throw error
+    }
+  })
+  runningLoads.set(groupId, load)
+  return load
+}
+
+/** One mount keeps the component it started with, or a load that ends would remount its pane. */
+function createGroupLookup(): (groupId: SettingsSectionGroupId) => GroupComponent {
+  const groups: Partial<Record<SettingsSectionGroupId, GroupComponent>> = {}
+  return (groupId) => (groups[groupId] ??= loadGroup(groupId))
 }
 
 export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): React.JSX.Element {
