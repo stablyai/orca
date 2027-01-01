@@ -150,7 +150,7 @@ export async function getLegacyWorkspace(): Promise<LinearWorkspace | null> {
   if (!(await hasStoredToken(LEGACY_WORKSPACE_ID))) {
     return null
   }
-  const viewer = getLegacyViewer()
+  const viewer = await getLegacyViewer()
   return {
     id: LEGACY_WORKSPACE_ID,
     organizationId: viewer?.organizationId ?? LEGACY_WORKSPACE_ID,
@@ -211,12 +211,35 @@ export async function hasStoredToken(workspaceId?: string): Promise<boolean> {
   )
 }
 
+/** Notes that Linear ended the login, or (`null`) forgets whose it was once the person signs out. Only a
+ *  note: it never fails its caller, and a list that couldn't be read, which reads as empty, is left alone. */
+export async function saveLoginEnd(workspaceId: string, ended: true | null): Promise<void> {
+  await inCredentialFileOrder(registryOrderKey(), async () => {
+    const file = await getWorkspaceFile()
+    const saved = file.workspaces.find((workspace) => workspace.id === workspaceId)
+    if (!saved) {
+      return
+    }
+    const noted = ended
+      ? { ...saved, loginEnded: true as const }
+      : { ...saved, loginName: undefined, loginEnded: undefined }
+    const workspaces = file.workspaces.map((workspace) => (workspace === saved ? noted : workspace))
+    await inCredentialFileOrder(getWorkspaceFilePath(), () =>
+      replaceWorkspaceFile({ ...file, workspaces })
+    )
+  }).catch((error: unknown) => {
+    console.warn('[linear] noting the end of a login failed:', error)
+  })
+}
+
 type UpsertOptions = {
   select?: boolean
   /** A workspace added in the background (Connect Linear's login) leaves the active one. */
   keepActive?: boolean
   /** Linear accepted this API key, so an earlier refusal no longer holds. */
   keyAccepted?: boolean
+  /** The person signed in with a login, by name. */
+  loginName?: string
 }
 
 export async function upsertWorkspace(
@@ -236,7 +259,10 @@ async function upsertWorkspaceInOrder(
   const workspaceWithRevision = {
     ...workspace,
     credentialRevision,
-    apiKeyRefused: options.keyAccepted ? undefined : current?.apiKeyRefused
+    apiKeyRefused: options.keyAccepted ? undefined : current?.apiKeyRefused,
+    keyName: options.keyAccepted ? workspace.displayName : current?.keyName,
+    loginName: options.loginName ?? current?.loginName,
+    loginEnded: options.loginName === undefined ? current?.loginEnded : undefined
   }
   const withoutCurrent = file.workspaces.filter((entry) => entry.id !== workspace.id)
   const workspaces = [...withoutCurrent, workspaceWithRevision].sort((a, b) =>

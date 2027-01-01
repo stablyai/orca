@@ -112,12 +112,17 @@ async function readLoginOverRefusedKey(workspaceId: string): Promise<LinearLogin
   return readWorkspaceLogin(workspaceId).catch(() => null)
 }
 
-/** What is wrong with the credential loadCredential picks. */
-export async function getCredentialError(workspaceId: string): Promise<string | undefined> {
-  const usesKey =
+/** Whether loadCredential picks the API key, not the login. */
+export async function usesApiKey(workspaceId: string): Promise<boolean> {
+  return (
     (await workspaceTokenFileCache.has(workspaceId)) &&
     !(await readLoginOverRefusedKey(workspaceId))
-  if (!usesKey) {
+  )
+}
+
+/** What is wrong with the credential loadCredential picks. */
+export async function getCredentialError(workspaceId: string): Promise<string | undefined> {
+  if (!(await usesApiKey(workspaceId))) {
     return workspaceLoginFileCache.error(workspaceId)
   }
   return (
@@ -200,17 +205,17 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
       await clearTokenFile(workspace.id)
     }
     resetCredentialCaches()
-    resetLegacyViewerCache()
     resetWorkspaceFileCacheToEmpty()
-    clearLegacyViewerOnDisk()
+    await clearLegacyViewerOnDisk()
+    resetLegacyViewerCache()
     await writeWorkspaceFile(emptyWorkspaceFile())
     return
   }
 
   await clearTokenFile(workspaceId)
   if (workspaceId === LEGACY_WORKSPACE_ID) {
+    await clearLegacyViewerOnDisk()
     resetLegacyViewerCache()
-    clearLegacyViewerOnDisk()
     return
   }
 
@@ -242,7 +247,7 @@ export async function fileAcceptedKey(
     await saveWorkspaceToken(workspace.id, apiKey)
     if (savedAs === LEGACY_WORKSPACE_ID) {
       await clearTokenFile(LEGACY_WORKSPACE_ID)
-      clearLegacyViewerOnDisk()
+      await clearLegacyViewerOnDisk()
       forgetLegacyViewer()
     }
     await upsert(workspace, { select: true, keyAccepted: true })

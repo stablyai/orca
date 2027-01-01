@@ -120,7 +120,7 @@ export async function connect(
         legacyWorkspace.email === workspace.email
       ) {
         await clearTokenFile(LEGACY_WORKSPACE_ID)
-        clearLegacyViewerOnDisk()
+        await clearLegacyViewerOnDisk()
         forgetLegacyViewer()
       }
       await upsert(workspace, { select: true, keyAccepted: true })

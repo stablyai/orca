@@ -67,6 +67,10 @@ export const BOT_ACCESS_COPY = {
   controlBriefIfAdded: 'Anyone you add can act as you here.',
   controlBriefOnHost: 'They can act as you on {{computer}}.',
   controlBriefIfAddedOnHost: 'Anyone you add can act as you on {{computer}}.',
+  // The same where the bot works there under its own name, not as the owner.
+  controlBriefOwnName: 'They can have {{name}} work in {{service}}, under its own name.',
+  controlBriefIfAddedOwnName:
+    'Anyone you add can have {{name}} work in {{service}}, under its own name.',
   // The GitHub setup's one-line warning once someone else can ask; the control line is its detail.
   actsAsYou: 'They act as you on {{computer}}.',
   reachHeading: 'What {{name}} can reach',
@@ -82,6 +86,7 @@ export const BOT_ACCESS_COPY = {
   onlyYouApprove: 'If it asks, only you can approve.',
   peopleOrOwnerApprove: 'If it asks, only you and invited people can approve.',
   reachLinear: 'Comment on, update and create Linear issues as you',
+  reachOwnName: 'Work in {{service}} as {{name}}',
   reachSlack: 'Post in Slack as {{name}}',
   reachDiscord: 'Post in Discord as {{name}}',
   reachTeams: 'Post in Microsoft Teams as {{name}}',
