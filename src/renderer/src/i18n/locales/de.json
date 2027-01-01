@@ -35695,11 +35695,11 @@
       "teammate": "Teammitglied",
       "everyone": {
         "title": "Alle im Team",
-        "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} geteilt werden.",
+        "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "paused": "Pausiert, weil Orca gerade nicht prüfen kann, wer zu {{team}} gehört.",
         "unreadable": "Orca kann gerade nicht lesen, wer {{agent}} über das Team hat.",
-        "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} geteilt werden.",
-        "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} geteilt werden.",
+        "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
+        "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen."
       },
       "member": "Mitglied"
