@@ -369,6 +369,7 @@ type Chat = {
   identity: ChatMoveIdentity
   checked: Checked
   call: Call
+  close: () => void
   packed?: Packed
 }
 
@@ -387,8 +388,6 @@ export async function moveBotChats(
 ): Promise<BotChatsMoved> {
   const { from, to, botMove } = move
   const chats: Chat[] = []
-  const closes: (() => void)[] = []
-  const held: Chat[] = []
   // Each packing is a new copy; the other computer takes no older one.
   let copies = 0
 
@@ -444,19 +443,13 @@ export async function moveBotChats(
       targetSessionId: randomUUID()
     }
     const { call, close } = steps(ctx, signal, local)
-    closes.push(close)
-    const chat = { identity, checked, call }
+    const chat = { identity, checked, call, close }
     await send(chat)
     return chat
   }
 
-  const lock = async (chat: Chat) => {
+  const lockStopped = async (chat: Chat) => {
     const { call, identity } = chat
-    const stop = await call(from, { action: 'stop', ...identity, confirm: true })
-    if (!('state' in stop) || stop.state !== 'stopped') {
-      throw new Stopped('reason' in stop ? stop.reason : 'changed', identity.sessionId)
-    }
-    held.push(chat)
     const earlier = chat.checked
     // Its name or what its agent may do can be another by now, which its rows don't say.
     chat.checked = await check(identity.sessionId)
@@ -477,6 +470,25 @@ export async function moveBotChats(
     }
     if (result.cut) {
       await keepThere(chat, packed, result.cut)
+    }
+  }
+
+  const lock = async (chat: Chat) => {
+    const { call, close, identity } = chat
+    try {
+      const stop = await call(from, { action: 'stop', ...identity, confirm: true })
+      if (!('state' in stop) || stop.state !== 'stopped') {
+        throw new Stopped('reason' in stop ? stop.reason : 'changed', identity.sessionId)
+      }
+      try {
+        await lockStopped(chat)
+      } finally {
+        // A locked chat stays locked; one that was only stopped goes on here.
+        await call(from, { action: 'end', ...identity })
+      }
+    } finally {
+      // At once: a connection holds only so many open streams, and a bot can have more chats.
+      close()
     }
   }
 
@@ -501,11 +513,5 @@ export async function moveBotChats(
     const reason = error instanceof Stopped ? error.reason : signal.aborted ? 'offline' : 'invalid'
     const sessionId = error instanceof Stopped ? error.sessionId : undefined
     return { stopped: reason, sessionId }
-  } finally {
-    // A locked chat stays locked; one that was only stopped goes on here.
-    for (const { call, identity } of held) {
-      await call(from, { action: 'end', ...identity })
-    }
-    closes.forEach((close) => close())
   }
 }
