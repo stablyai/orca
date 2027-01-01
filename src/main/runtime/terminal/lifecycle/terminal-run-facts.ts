@@ -220,6 +220,8 @@ export class TerminalRunFactsRegister {
     // Older than any input this run sees.
     this.lastTextInputAtByPtyId.set(ptyId, 0)
     this.lastTypedInputAtByPtyId.set(ptyId, 0)
+    // Now, not 0: idle sleep and account switches spare only text newer than the agent's last turn.
+    this.lastAttentionInputAtByPtyId.set(ptyId, Date.now())
     this.personTypingByPtyId.add(ptyId)
   }
 

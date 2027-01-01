@@ -14674,6 +14674,8 @@
         "PluginContributionActionPanel": {
           "open": "Abrir panel",
           "openName": "Abrir panel: {{value0}}",
+          "openPage": "Abrir página",
+          "openPageName": "Abrir página: {{value0}}",
           "needsWorkspace": "Requiere un espacio de trabajo abierto"
         },
         "PluginContributionActionLanguage": {
@@ -15820,13 +15822,14 @@
           "typeIconTheme": "Tema de iconos de archivo",
           "typeSyntax": "Resaltado de sintaxis",
           "typeInstructions": "Instrucciones para agentes",
-          "typePanel": "Panel lateral",
+          "typePanel": "Panel",
           "typeWorker": "Código en segundo plano",
           "adds": "Añade a Orca",
           "replaces": "Sustituye tu atajo de {{value0}}",
           "changeShortcuts": "Cambiar en Atajos",
           "command": "Comando",
           "panel": "Panel lateral",
+          "page": "Página completa",
           "recipe": "Receta de máquina",
           "access": "Puede acceder a",
           "accessLoading": "Leyendo el plugin…",
@@ -22674,6 +22677,7 @@
         "startNoAnswerStep": "Comprueba si está sobrecargado y vuelve a enviar tu mensaje.",
         "startNoAnswerHint": "En Linux, puede que su servicio de usuario (systemd) no responda.",
         "startServiceRestarted": "El servicio en segundo plano de Orca se reinició mientras se iniciaba este chat.",
+        "startModelProviderMissing": "{{agent}} no encuentra el proveedor de modelos de este chat. Vuelve a añadirlo a config.toml o inicia un chat nuevo.",
         "startServerLog": "El registro del servidor tiene más información: logs/orcad.trace.ndjson en la carpeta de datos de Orca de ese equipo.",
         "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
         "codexSystemHomeMissing": "Faltaba la carpeta del inicio de sesión de Codex CLI cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
@@ -28652,8 +28656,19 @@
       "switch": "Cambiar",
       "usageOnly": "Solo uso",
       "openBrowser": "Abrir navegador",
-      "approveAccess": "Orca añade la cuenta cuando autorizas el acceso.",
-      "googleCode": "Introduce el código de Google"
+      "approveAccess": "Orca añade la cuenta cuando autorizas el acceso."
+    },
+    "googleSignIn": {
+      "title": "Iniciar sesión en Antigravity",
+      "openDetail": "Inicia sesión con Google y luego pega el código que te dé.",
+      "continue": "Continuar con Google",
+      "opening": "Abriendo Google…",
+      "pasteTitle": "Pega tu código",
+      "pasteDetail": "Google lo muestra una vez que inicias sesión.",
+      "verifyDetail": "Antigravity está comprobando tu código.",
+      "openAgain": "Volver a abrir Google",
+      "failedTitle": "No se completó el inicio de sesión",
+      "retry": "Reintentar"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -37915,6 +37930,12 @@
       "workerOwed": "Una orquestación aún espera a este chat",
       "home": "El Home Chat de un agente gestionado no se puede eliminar"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Páginas de plugins",
+    "more": "Más páginas de plugins",
+    "moveOutOfMore": "Sacar de «Más»",
+    "description": "Página del plugin {{name}}"
   },
   "activityBar": {
     "moveUp": "Mover hacia arriba",
