@@ -21,7 +21,7 @@ import { scopeWalksAgentFiles } from '../../scope/session-scope-cwd'
 import type { PreparedOrcaJournalDiscovery } from '../orca-journal/session-scanner-orca-journal-sources'
 import { discoverAntigravitySessionSlotRoot } from './antigravity-slot-discovery'
 
-export function antigravityBrainRootDirs(
+function antigravityBrainRootDirs(
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[]
 ): string[] {

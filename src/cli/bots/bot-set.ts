@@ -1,6 +1,6 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
-import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent } from '../../shared/bot-types'
+import { BOT_AGENTS } from '../../shared/bot-types'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   BOT_WORK_CHOICE_NAMES,
@@ -12,6 +12,7 @@ import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../argument
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { resolveBotAgentId } from './bot-agent-id'
 import { callBots, findBot } from './bot-client'
 import { readCallerBot } from './caller-bot'
 
@@ -20,7 +21,10 @@ function invalid(message: string): never {
   throw new RuntimeClientError('invalid_argument', message)
 }
 
-function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdit {
+async function parseBotSetSetupEdit({
+  flags,
+  client
+}: Pick<HandlerContext, 'flags' | 'client'>): Promise<BotSetupEdit> {
   const rawAgent = getPresentNonBlankStringFlag(flags, 'agent')
   const rawModel = getPresentNonBlankStringFlag(flags, 'model')
   const rawEffort = getPresentNonBlankStringFlag(flags, 'effort')
@@ -30,17 +34,8 @@ function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdi
   if (rawAgent === 'bot') {
     invalid(`--agent bot is only for bot automations; pass one of: ${BOT_AGENTS.join(', ')}.`)
   }
-  if (rawAgent !== undefined) {
-    const agentLabel: string = rawAgent
-    if (!isBotAgent(rawAgent)) {
-      const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === agentLabel)
-      invalid(
-        `Bots can't run on ${agentLabel}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
-      )
-    }
-  }
   const parsed = BotSetupEditSchema.safeParse({
-    ...(rawAgent !== undefined ? { agent: rawAgent } : {}),
+    ...(rawAgent !== undefined ? { agent: await resolveBotAgentId(client, rawAgent) } : {}),
     ...(rawModel !== undefined ? { model: defaultToNull(rawModel) } : {}),
     ...(rawEffort !== undefined ? { effort: defaultToNull(rawEffort) } : {})
   })
@@ -142,7 +137,7 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     if (flags.has('all-bots')) {
       invalid('--all-bots only goes with --code-work or --questions.')
     }
-    const setupEdit = parseBotSetSetupEdit(flags)
+    const setupEdit = await parseBotSetSetupEdit(ctx)
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined
     const result = await onNewEnoughHost(

@@ -23,7 +23,7 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { readBotHostIds, readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { readBotGroups, subscribeToBotGroupChanges } from '@/lib/bot-group-catalog-snapshot'
-import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
+import { withKeptBotHomes } from '@/lib/bots/hosts/bot-host-kept-homes'
 import { selectBotsListed, selectProjectsListed } from './sidebar-section-visibility'
 import { getHostKeyedBotSidebarEntries } from '@/components/bots/hosts/bot-sidebar-entry-keys'
 import {

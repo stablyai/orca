@@ -1,7 +1,7 @@
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { WslHostAddProgress } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { wslHostNodeDownloadText } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { WslBridgeMovePromptCard } from './WslBridgeMovePrompts'
 
 const DISTRO = 'Ubuntu'

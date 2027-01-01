@@ -225,13 +225,10 @@ async function routeServerCall(
     throw startsWorker ? inServerTerms(error, { server: server.name, neverSent: true }) : error
   }
   const gitHub = startsWorker
-    ? await gitHubOfRemoteStart(
-        runtime,
-        server,
-        stringField(values, 'from'),
-        ctx,
-        stringField(values, 'retryOf')
-      ).catch(onlyAsked)
+    ? await gitHubOfRemoteStart(runtime, server, stringField(values, 'from'), ctx, {
+        retryOf: stringField(values, 'retryOf'),
+        task: stringField(values, 'task')
+      }).catch(onlyAsked)
     : {}
   // Such an order never takes the ordinary path, which would lose it.
   if (!gitHub.withoutGitHub && !(await serverOwnsPlacedWorkers(runtime, server).catch(onlyAsked))) {

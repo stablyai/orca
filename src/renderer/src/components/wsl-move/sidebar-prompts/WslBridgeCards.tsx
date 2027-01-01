@@ -2,7 +2,7 @@ import React, { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useWslHostsAcceptNewWork } from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { useWslHostsAcceptNewWork } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import {
   wslBridgeDistroProjects,
   wslBridgeMovePromptsInRegistry
