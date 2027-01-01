@@ -3,8 +3,8 @@ import type { AutomationUsageClient } from '../../shared/backend/backend-service
 import { readAutomationRunReceipt } from './launch/automation-run-receipt'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { automationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AutomationService } from './automation-service'
@@ -14,7 +14,7 @@ import {
   isTuiAgent,
   TUI_AGENT_CONFIG
 } from '../../shared/agent-launch/catalog/tui-agent-config'
-import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
+import { extractExecutableToken } from '#shared/agent-launch/installation/managed-agent-command-token'
 import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
