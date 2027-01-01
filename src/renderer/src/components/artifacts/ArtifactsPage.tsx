@@ -66,6 +66,7 @@ export default function ArtifactsPage(): React.JSX.Element {
     loading,
     loadingMore,
     nextCursor,
+    refreshedAtMs,
     loadArtifacts,
     loadMoreArtifacts,
     retryLoad,
@@ -197,6 +198,7 @@ export default function ArtifactsPage(): React.JSX.Element {
           hasMore={Boolean(nextCursor)}
           loading={loading}
           loadingMore={loadingMore}
+          refreshedAtMs={refreshedAtMs}
           loadMore={() => void loadMoreArtifacts()}
           notice={errorNotice}
         />

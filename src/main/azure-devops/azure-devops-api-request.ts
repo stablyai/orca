@@ -153,14 +153,33 @@ function isUrlPathAncestor(ancestor: string, descendant: string): boolean {
   }
 }
 
+function areSiblingProjectUrls(configured: string, remote: string): boolean {
+  const configuredUrl = URL.parse(configured)
+  const remoteUrl = URL.parse(remote)
+  if (!configuredUrl || !remoteUrl || configuredUrl.origin !== remoteUrl.origin) {
+    return false
+  }
+  const configuredPath = configuredUrl.pathname.replace(/\/+$/, '')
+  const remotePath = remoteUrl.pathname.replace(/\/+$/, '')
+  const collection = remotePath.slice(0, remotePath.lastIndexOf('/'))
+  return (
+    collection.length > 0 &&
+    configuredPath !== remotePath &&
+    configuredPath.slice(0, configuredPath.lastIndexOf('/')) === collection
+  )
+}
+
 export function resolveAzureDevOpsGitApiBaseUrl(repo: AzureDevOpsRepoRef): string {
   const configured = getAzureDevOpsAuthConfig().apiBaseUrl
   if (!configured) {
     return repo.apiBaseUrl
   }
   const normalized = normalizeAzureDevOpsApiBaseUrl(configured)
-  // Git endpoints need the remote's project path, even when auth probes use a collection URL.
-  return isUrlPathAncestor(normalized, repo.apiBaseUrl) ? repo.apiBaseUrl : normalized
+  // Auth probes may target the collection or another project within it.
+  return isUrlPathAncestor(normalized, repo.apiBaseUrl) ||
+    areSiblingProjectUrls(normalized, repo.apiBaseUrl)
+    ? repo.apiBaseUrl
+    : normalized
 }
 
 function apiUrl(

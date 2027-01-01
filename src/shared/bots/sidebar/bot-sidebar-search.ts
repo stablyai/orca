@@ -206,10 +206,22 @@ function botSearchFold(text: string, folds: BotSearchFolds): BotSearchFold {
   return fold
 }
 
-export function botSearchPhrase(text: string, folds: BotSearchFolds): string {
-  const fold = botSearchFold(text, folds)
-  fold.phrase ??= PLAIN_ASCII.test(text) ? text.toLowerCase() : foldSearchText(text)
-  return fold.phrase
+/** Rank equivalent spellings together before word matches can fill the chat result limit. */
+export function botSearchPhraseMatcher(
+  query: string,
+  folds: BotSearchFolds
+): ((text: string) => boolean) | null {
+  const needle = foldSearchText(query.trim()).normalize('NFC')
+  if (!needle) {
+    return null
+  }
+  return (text) => {
+    const fold = botSearchFold(text, folds)
+    fold.phrase ??= PLAIN_ASCII.test(text)
+      ? text.toLowerCase()
+      : foldSearchText(text).normalize('NFC')
+    return indexOfWhole(fold.phrase, needle) !== -1
+  }
 }
 
 /** Whether `query` matches a text. Finding words is slow, so a text missing one of them skips it. */
