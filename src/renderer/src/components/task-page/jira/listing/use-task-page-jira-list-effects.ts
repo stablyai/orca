@@ -37,7 +37,8 @@ export function useTaskPageJiraListEffects(
     | 'jiraListing'
   >
 ) {
-  const { jiraConnected } = groups.providerStatus
+  const { jiraConnected, jiraStatus } = groups.providerStatus
+  const jiraCredentialReadable = jiraStatus.credentialError === undefined
   const { selectedJiraSiteId } = groups.accountScope
   const { taskSource } = groups.sourceState
   const { accountBackedTaskSourceHostId, jiraTaskSourceContext, jiraTaskSourceScopeKey } =
@@ -64,7 +65,8 @@ export function useTaskPageJiraListEffects(
     setJiraError,
     setJiraErrorDetailsOpen,
     setJiraJqlRejection,
-    jiraRefreshNonce
+    jiraRefreshNonce,
+    setJiraRefreshNonce
   } = groups.jiraLoad
   const { availableJiraProjects, jiraProjectsLoading } = groups.jiraProjectList
   const { jiraProjectFilter } = groups.jiraProjectPick
@@ -91,11 +93,23 @@ export function useTaskPageJiraListEffects(
     setTaskResumeState({ jiraQuery: appliedJiraSearch.trim() })
   }, [appliedJiraSearch, setTaskResumeState, taskResumeApplied, jiraSearchPersistReadyRef])
   const favourite = jiraHasWorkspace ? null : jiraFavouriteFilter
+  const savedJql = jiraHasWorkspace
+    ? undefined
+    : jiraSavedFilters.find((filter) => filter.id === jiraActiveSavedFilterId)?.jql
+  const waitingForSavedFilters = !jiraHasWorkspace && jiraSavedFiltersLoading
   const jiraRemoteSearch = jiraHasWorkspace ? '' : (favourite?.jql ?? appliedJiraSearch)
   // Why: only bare-number searches use the project list, so its reloads don't refetch other searches.
   const jiraKeyLookupProjects =
     !jiraProjectFilter && isBareJiraIssueNumber(jiraRemoteSearch) ? availableJiraProjects : null
   const waitingForJiraProjects = jiraKeyLookupProjects !== null && jiraProjectsLoading
+  const wasJiraCredentialReadableRef = useRef(jiraCredentialReadable)
+  useEffect(() => {
+    // Why: a list read with a locked login is empty without an error and stays cached, so unlocking refreshes it.
+    if (jiraCredentialReadable && !wasJiraCredentialReadableRef.current) {
+      setJiraRefreshNonce((nonce) => nonce + 1)
+    }
+    wasJiraCredentialReadableRef.current = jiraCredentialReadable
+  }, [jiraCredentialReadable, setJiraRefreshNonce])
   const previousJiraRefreshNonceRef = useRef(jiraRefreshNonce)
   useEffect(() => {
     if (!taskResumeApplied) {
@@ -104,7 +118,7 @@ export function useTaskPageJiraListEffects(
     if (taskSource !== 'jira') {
       return
     }
-    if (!jiraConnected || jiraSavedFiltersLoading || jiraQuickFiltersLoading) {
+    if (!jiraConnected || waitingForSavedFilters || jiraQuickFiltersLoading) {
       return
     }
     setJiraLoading(true)
@@ -119,12 +133,11 @@ export function useTaskPageJiraListEffects(
     let cancelled = false
     let queryTooLong = false
     const trimmed = jiraRemoteSearch.trim()
-    const savedFilter = jiraSavedFilters.find((filter) => filter.id === jiraActiveSavedFilterId)
     void loadTaskPageJiraIssues({
       linkedRefs: jiraHasWorkspace ? linkedJiraIssueRefs : null,
       query: trimmed,
       favourite,
-      isSavedJql: savedFilter?.jql === trimmed,
+      isSavedJql: savedJql === trimmed,
       preset: activeJiraPreset,
       statuses: selectedJiraStatuses,
       currentSprint: jiraCurrentSprint,
@@ -214,9 +227,8 @@ export function useTaskPageJiraListEffects(
     jiraKeyLookupProjects,
     waitingForJiraProjects,
     jiraRefreshNonce,
-    jiraActiveSavedFilterId,
-    jiraSavedFilters,
-    jiraSavedFiltersLoading,
+    savedJql,
+    waitingForSavedFilters,
     selectedJiraStatuses,
     jiraQuickFiltersLoading,
     favourite,

@@ -6,6 +6,7 @@ import {
   LEGACY_IDEA_DIRECTIVE_MARKER,
   NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
   NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
+  NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER,
   parseLegacyNativeChatIdeaDirectiveLine,
   parseNativeChatDirectiveLine,
   type NativeChatDirective
@@ -98,35 +99,75 @@ export function withLegacyNativeChatIdeasAsList(text: string): string {
 }
 
 export function withoutNativeChatVisualDirectiveLines(text: string): string {
-  return withoutDirectiveLines(text, Infinity)
+  return withoutDirectiveLines(text, Infinity, 'all')
+}
+
+/** Keeps the visuals, for a place that draws pages but no webhook cards. */
+export function withoutNativeChatWebhookDirectiveLines(text: string): string {
+  return withoutDirectiveLines(text, Infinity, 'webhook')
 }
 
 /** Copy and Find keep overflow directives that the transcript displays literally. */
 export function withoutMountedNativeChatVisualDirectiveLines(text: string): string {
-  return withoutDirectiveLines(text, NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE)
+  return withoutDirectiveLines(text, NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE, 'all')
 }
 
-function withoutDirectiveLines(text: string, limit: number): string {
-  if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
+type DirectiveStripKind = 'all' | 'webhook'
+
+function hasMarkerForKind(text: string, kind: DirectiveStripKind): boolean {
+  return kind === 'webhook'
+    ? text.includes(NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER)
+    : DIRECTIVE_MARKERS.some((marker) => text.includes(marker))
+}
+
+function directiveLineSet(
+  text: string,
+  limit: number,
+  kind: DirectiveStripKind
+): Map<number, NativeChatDirective> {
+  const directives = topLevelDirectives(withLegacyNativeChatIdeasAsList(text), limit)
+  if (kind === 'all') {
+    return directives
+  }
+  const filtered = new Map<number, NativeChatDirective>()
+  for (const [line, directive] of directives) {
+    if (directive.kind === kind) {
+      filtered.set(line, directive)
+    }
+  }
+  return filtered
+}
+
+function withoutDirectiveLines(text: string, limit: number, kind: DirectiveStripKind): string {
+  if (!hasMarkerForKind(text, kind)) {
     return text
   }
-  const directives = topLevelDirectives(withLegacyNativeChatIdeasAsList(text), limit)
+  const directives = directiveLineSet(text, limit, kind)
   return stripDirectiveLines(text, new Set(directives.keys()))
 }
 
 /** Markdown separates blocks with a blank line, but previews keep only a single newline. */
 export function withoutNativeChatVisualDirectiveLinesInBlocks(chunks: readonly string[]): string {
+  return withoutDirectiveLinesInBlocks(chunks, 'all')
+}
+
+/** Same block separation rule as visual stripping, removing only webhook directives. */
+export function withoutNativeChatWebhookDirectiveLinesInBlocks(chunks: readonly string[]): string {
+  return withoutDirectiveLinesInBlocks(chunks, 'webhook')
+}
+
+function withoutDirectiveLinesInBlocks(
+  chunks: readonly string[],
+  kind: DirectiveStripKind
+): string {
   if (chunks.length <= 1) {
-    return withoutNativeChatVisualDirectiveLines(chunks[0] ?? '')
+    return withoutDirectiveLines(chunks[0] ?? '', Infinity, kind)
   }
   const displayText = chunks.join('\n')
-  if (!DIRECTIVE_MARKERS.some((marker) => displayText.includes(marker))) {
+  if (!hasMarkerForKind(displayText, kind)) {
     return displayText
   }
-  const directives = topLevelDirectives(
-    withLegacyNativeChatIdeasAsList(chunks.join('\n\n')),
-    Infinity
-  )
+  const directives = directiveLineSet(chunks.join('\n\n'), Infinity, kind)
   if (!directives.size) {
     return displayText
   }
@@ -143,6 +184,24 @@ export function withoutNativeChatVisualDirectiveLinesInBlocks(chunks: readonly s
     start += rows + (chunk.endsWith('\r') ? 0 : 1)
   }
   return stripDirectiveLines(displayText, displayLines)
+}
+
+/** The lines that name a visual, outside code blocks and other non-top-level constructs. */
+export function nativeChatVisualDirectiveLines(text: string): string[] {
+  if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
+    return []
+  }
+  const parts = text.split(/(\r\n?|\n)/)
+  const lines: string[] = []
+  for (const [line, directive] of topLevelDirectives(
+    withLegacyNativeChatIdeasAsList(text),
+    Infinity
+  )) {
+    if (directive.kind === 'visual') {
+      lines.push(parts[(line - 1) * 2])
+    }
+  }
+  return lines
 }
 
 function stripDirectiveLines(text: string, directives: ReadonlySet<number>): string {

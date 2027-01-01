@@ -35,7 +35,7 @@ export type GitHistoryItemRef = {
   color?: GitHistoryGraphColorId
 }
 
-type GitHistoryItemStatistics = {
+export type GitHistoryItemStatistics = {
   files: number
   insertions: number
   deletions: number

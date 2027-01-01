@@ -5,7 +5,7 @@ import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { useClientState } from '../../query/host-mutation'
 import type { HostQueryTarget } from '../../query/host-query-key'
-import { isOfflineRefusal, useRefusalExpiry } from '../../query/offline-refusal'
+import { useRefusalExpiry } from '../../query/offline-refusal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { StagingQueue, stagingFailureLead } from './staging-queue'
 import { stagingMove, type StageableFile, type StagingSide } from './staging-moves'
@@ -36,7 +36,7 @@ export function useStagingQueue(hostId: string, client: RpcClient | null, worktr
   )
   const { moves, failure } = useSyncExternalStore(queue.subscribe, queue.read, queue.read)
   useRefusalExpiry(
-    failure !== null && isOfflineRefusal(failure.reason),
+    failure?.link === true,
     useClientState(client) === 'connected',
     queue.clearFailure
   )
@@ -53,8 +53,7 @@ export function useStagingQueue(hostId: string, client: RpcClient | null, worktr
     },
     [client, queue]
   )
-  const failureLead =
-    failure && !isOfflineRefusal(failure.reason) ? stagingFailureLead(failure, t) : null
+  const failureLead = failure && !failure.link ? stagingFailureLead(failure, t) : null
   return {
     moves,
     failure,

@@ -26,14 +26,17 @@ export function classifyAgentPayloadTitleStatus(payload: {
   return payload.state === 'working' ? 'working' : null
 }
 
-const formatWindowTitleWithStatus = (baseTitle: string, level: WindowTitleStatusLevel): string =>
+export const formatWindowTitleWithStatus = (
+  baseTitle: string,
+  level: WindowTitleStatusLevel
+): string =>
   level === 'attention'
     ? `${ATTENTION_GLYPH} ${baseTitle}`
     : level === 'working'
       ? `${WORKING_GLYPH} ${baseTitle}`
       : baseTitle
 
-type WindowTitleStatusPorts = {
+export type WindowTitleStatusPorts = {
   /** The window drawing a pane: its tab's, which in a split workspace may be a tab window. */
   readonly ownerOf: (ws: WorkspaceIdentity, paneKey?: string) => string
   readonly listFullWindowKeys: () => readonly string[]

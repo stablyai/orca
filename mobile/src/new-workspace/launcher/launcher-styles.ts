@@ -169,9 +169,9 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.translucentFill
   },
-  askChoicePicked: { backgroundColor: colors.surfaceBright },
+  askChoicePicked: { backgroundColor: colors.accentBlue },
   askChoiceText: { ...type.chatMeta, color: colors.textPrimary },
-  askChoiceTextPicked: { color: colors.bgBase, fontWeight: '600' },
+  askChoiceTextPicked: { color: colors.onAccent, fontWeight: '600' },
   pressed: { opacity: feedback.pressedOpacity },
   disabled: { opacity: feedback.disabledOpacity },
   // Search sheets: the field on top, results filling down to the keyboard.
@@ -190,7 +190,7 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     marginBottom: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup
   },
   searchButtonText: { ...type.body, color: colors.textMuted },
@@ -199,11 +199,12 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
   results: { flex: 1, minHeight: 0 },
   resultsContent: { paddingBottom: spacing.xl },
   sheetRow: { backgroundColor: colors.sheetGroup, overflow: 'hidden' },
-  sheetRowFirst: { borderTopLeftRadius: radii.surface, borderTopRightRadius: radii.surface },
-  sheetRowLast: { borderBottomLeftRadius: radii.surface, borderBottomRightRadius: radii.surface },
+  sheetRowFirst: { borderTopLeftRadius: radii.group, borderTopRightRadius: radii.group },
+  sheetRowLast: { borderBottomLeftRadius: radii.group, borderBottomRightRadius: radii.group },
   sheetRowSeparator: {
     height: StyleSheet.hairlineWidth,
     marginLeft: LIST_LEADING_INSET,
+    marginRight: spacing.lg,
     backgroundColor: colors.separator
   },
   empty: {

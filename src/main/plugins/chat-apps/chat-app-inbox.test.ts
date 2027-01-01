@@ -539,15 +539,15 @@ it('brings a choice to the assistant that works on meanwhile', async () => {
   expect(world.plugin.posts[2]).toMatchObject({ text: expect.stringContaining('no longer') })
 })
 
-// Another bot may ask six times in a row; the second look must not count it again.
+// Another bot may ask 20 times in a row; the second look must not count it again.
 it('counts a request of another bot once', async () => {
   const other = { id: 'helper', name: 'Helper', bot: true }
   bot = { ...bot, members: [member(other)] }
   await startOrca()
-  for (let nth = 0; nth < 7; nth += 1) {
+  for (let nth = 0; nth < 21; nth += 1) {
     await write({ thread: 't1', sender: other })
   }
-  expect(taken).toHaveLength(6)
+  expect(taken).toHaveLength(20)
 })
 
 it('takes no choice from somebody who left the list while it waited', async () => {

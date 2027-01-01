@@ -3,7 +3,9 @@ import { isRootAgentJournalItem } from '../journal/agent-session-journal-produce
 import { codexBrowserCompletionTitle } from '../journal/codex-browser-completion'
 import {
   withoutNativeChatVisualDirectiveLines,
-  withoutNativeChatVisualDirectiveLinesInBlocks
+  withoutNativeChatVisualDirectiveLinesInBlocks,
+  withoutNativeChatWebhookDirectiveLines,
+  withoutNativeChatWebhookDirectiveLinesInBlocks
 } from '../../native-chat/visuals/native-chat-visual-markdown'
 import { withoutCodexAutomationCardBlocks } from '../view/messages/codex-automation-cards'
 import { antigravityAssistantEchoDisplayText } from '../view/messages/antigravity-task-notice-echo-display-text'
@@ -91,6 +93,15 @@ export function hasOnlyPlainTextBlocks(blocks: readonly NativeChatBlock[]): bool
 /** A root agent message's prose, without visual directives, which belong only in the transcript,
  *  or Codex automation cards; empty for any other row. */
 export function rootAssistantProse(source: AgentJournalRenderItem): string {
+  return rootAssistantText(source, 'all')
+}
+
+/** The same prose with its visual directives, for a place that draws the pages they name. */
+export function rootAssistantProseWithPages(source: AgentJournalRenderItem): string {
+  return rootAssistantText(source, 'webhook')
+}
+
+function rootAssistantText(source: AgentJournalRenderItem, kind: 'all' | 'webhook'): string {
   const item = withoutCodexAutomationCardBlocks(source)
   if (!item) {
     return ''
@@ -105,9 +116,15 @@ export function rootAssistantProse(source: AgentJournalRenderItem): string {
     return ''
   }
   const echo = antigravityAssistantEchoDisplayText(item)
-  return echo === undefined
-    ? withoutNativeChatVisualDirectiveLinesInBlocks(assistantProseChunks(body.blocks))
-    : withoutNativeChatVisualDirectiveLines(echo ?? '')
+  if (echo !== undefined) {
+    return kind === 'all'
+      ? withoutNativeChatVisualDirectiveLines(echo ?? '')
+      : withoutNativeChatWebhookDirectiveLines(echo ?? '')
+  }
+  const chunks = assistantProseChunks(body.blocks)
+  return kind === 'all'
+    ? withoutNativeChatVisualDirectiveLinesInBlocks(chunks)
+    : withoutNativeChatWebhookDirectiveLinesInBlocks(chunks)
 }
 
 export function isQuietAssistantRow(

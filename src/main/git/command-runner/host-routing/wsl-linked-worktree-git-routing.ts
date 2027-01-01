@@ -1,4 +1,5 @@
 import { win32 } from 'node:path'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import {
   defaultWslLinkedWorktreeRoutingFileSystem,
   probeWslLinkedWorktreeGitRoute,
@@ -146,28 +147,10 @@ function waitForRouteUnlessAborted(
   route: Promise<boolean>,
   signal?: AbortSignal
 ): Promise<boolean> {
-  if (!signal) {
-    return route
-  }
-  if (signal.aborted) {
-    return Promise.reject(routingAbortError())
-  }
-  return new Promise((resolve, reject) => {
-    const onAbort = (): void => {
-      signal.removeEventListener('abort', onAbort)
-      reject(routingAbortError())
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    route.then(
-      (result) => {
-        signal.removeEventListener('abort', onAbort)
-        resolve(result)
-      },
-      (error) => {
-        signal.removeEventListener('abort', onAbort)
-        reject(error)
-      }
-    )
+  return sharedPromiseSettlementWaiters(route).wait({
+    signal,
+    deferSettled: true,
+    createAbortError: routingAbortError
   })
 }
 

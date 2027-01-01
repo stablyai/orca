@@ -5,7 +5,7 @@ import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays, type ChangeObject } from 'diff'
 import { keepLoadedCodeEmphasis } from './rich-markdown-code-emphasis'
-import type { DiffBudget } from './rich-markdown-diff-budget'
+import type { DiffBudget } from '#shared/markdown/rich-markdown-source/rich-markdown-diff-budget'
 import { joinsParagraphs, misplacesText } from './rich-markdown-paragraph-joins'
 import {
   parse,
@@ -17,7 +17,8 @@ import {
 import {
   reconcileSerializedMarkdown,
   restoreMarkdownSourceEol
-} from './rich-markdown-source-reconcile'
+} from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
+import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '#shared/editor/markdown/rich-markdown-size-limit'
 import { toLf } from '#shared/editor/saving/editor-line-endings'
 
 /** The separator to keep where `blocks` went away: a blank line between them must survive. */
@@ -167,7 +168,9 @@ function reconcileBlock(
         baseCanonical: canonical,
         edited: block.source,
         roundTrip,
-        budget
+        budget,
+        // Rows are aligned by position, so a table can be as long as a file in this editor.
+        maxLength: previous.node.type.name === 'table' ? RICH_MARKDOWN_MAX_SIZE_BYTES : undefined
       })
 }
 
@@ -246,11 +249,11 @@ export function reconcileRichMarkdownBlockSource(
           )
         : null
     const { blocks, canonicalSources } = mergeChangedBlocks(changes, originals, (block, index) => {
-      const roundTrip = 'proves' in proof ? null : proof.roundTrip
+      // The edited block has no outer newlines; as an edit, they take a hidden table cell along.
+      const roundTrip =
+        'proves' in proof ? null : (source: string) => trimOuterNewlines(proof.roundTrip(source))
       return {
-        // The edited block has no outer newlines; as an edit, they take a hidden table cell along.
-        canonical:
-          canonicalBlocks?.[index].source ?? trimOuterNewlines(roundTrip?.(block.source) ?? null),
+        canonical: canonicalBlocks?.[index].source ?? roundTrip?.(block.source) ?? null,
         roundTrip,
         budget: 'proves' in proof ? proof.budget : undefined
       }

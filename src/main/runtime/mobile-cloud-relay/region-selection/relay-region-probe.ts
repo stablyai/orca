@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks'
 import { z } from 'zod'
+import { isCanonicalHttpsOrigin } from '#shared/remote-runtime/relay/canonical-https-origin'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 
@@ -155,13 +156,4 @@ export function regionMeasurement(report: RelayRegionProbeReport): RegionMeasure
   return report.verdict === 'measured' && report.minMs !== null
     ? { region: report.region, latencyMs: report.minMs }
     : null
-}
-
-function isCanonicalHttpsOrigin(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && url.origin === value
-  } catch {
-    return false
-  }
 }

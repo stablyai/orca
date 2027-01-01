@@ -9,7 +9,7 @@ import { writeSecureFile } from '#shared/secure-storage/secure-file'
 import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import type { OrcadDaemonRetirement } from '../daemon/orcad-daemon-retirement'
 
-export function orcadWslHolderReleasePath(userDataPath: string): string {
+function orcadWslHolderReleasePath(userDataPath: string): string {
   return join(userDataPath, ORCAD_WSL_HOLDER_RELEASE_FILENAME)
 }
 

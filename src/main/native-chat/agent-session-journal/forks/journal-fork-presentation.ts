@@ -11,7 +11,7 @@ import {
   forkDependencies,
   mapBodyLinks
 } from '../../agent-session-wire/acquisition/structured-agent-session-fork-snapshot'
-import { continuedOutsideRecordId } from '../../agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { continuedOutsideRecordId } from '../items/continued-outside-record-id'
 import {
   providerTimelineKeyPart,
   providerTimelineTurnKeyPart

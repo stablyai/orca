@@ -182,7 +182,7 @@ export function routeForProxyRule(
 }
 
 /** Route for app-configured proxy settings on a headless/backend host without an Electron session. */
-export function configuredProxyRoute(
+function configuredProxyRoute(
   url: URL,
   settings: NetworkProxySettings | null | undefined
 ): LinkPreviewRoute | null {
@@ -204,7 +204,7 @@ export function configuredProxyRoute(
 }
 
 /** Route from proxy environment variables when no Electron session or configured proxy applies. */
-export function envProxyRoute(
+function envProxyRoute(
   url: URL,
   env: Record<string, string | undefined> = process.env
 ): 'direct' | 'proxy' | 'none' {

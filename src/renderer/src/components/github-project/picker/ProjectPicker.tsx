@@ -289,6 +289,7 @@ export default function ProjectPicker({
         setOpen(next)
         if (!next) {
           resetPendingRequests()
+          setQuery('')
         }
       }}
     >
