@@ -21,6 +21,7 @@ import {
 import { FooterKeyHint } from '@/components/ui/footer-key-hint'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { returnFocusFromBody, typingFocusTarget } from '@/components/languages/focus-return'
 import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { getWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
@@ -141,6 +142,7 @@ function BrowserHistoryDialogContent({
   const remainingCount = rows.length - visibleRows.length
   const days = useMemo(() => groupBrowserHistoryRowsByDay(visibleRows), [visibleRows])
   const { dateFormat, timeFormat } = useMemo(() => getHistoryFormats(intlLocale), [intlLocale])
+  const [opener] = useState(typingFocusTarget)
   const openedRowRef = useRef(false)
   const close = useCallback(() => setBrowserHistoryPageId(null), [setBrowserHistoryPageId])
 
@@ -178,6 +180,7 @@ function BrowserHistoryDialogContent({
       shouldFilter={false}
       onCloseAutoFocus={(event) => {
         if (!openedRowRef.current) {
+          returnFocusFromBody(opener)
           return
         }
         // Request page focus after dialog teardown so its focus trap cannot pull it back.
