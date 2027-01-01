@@ -1,5 +1,5 @@
 import {
-  resolveDefaultBaseRefViaExec,
+  readRecordedDefaultBaseRefViaExec,
   resolveRemoteHeadBranchViaExec,
   type GitExec
 } from '#shared/git/refs/git-default-base-ref'
@@ -85,8 +85,9 @@ export function getRepoDefaultBranchName(
     getRepoDefaultBranchCacheKey(repoPath, connectionId, localGitOptions),
     async () => {
       const exec = createRepoGitExec(repoPath, connectionId, localGitOptions)
-      const baseRef = exec ? await resolveDefaultBaseRefViaExec(exec) : null
-      return baseRef ? baseRef.replace(/^(?:origin\/|refs\/heads\/)/, '') : null
+      // The checkout's own branch is only a guess; taking it as the default would hide that branch's reviews.
+      const baseRef = exec ? await readRecordedDefaultBaseRefViaExec(exec) : null
+      return baseRef ? baseRef.replace(/^origin\//, '') : null
     }
   )
 }
