@@ -2,15 +2,14 @@ import React from 'react'
 import { ChevronDown, LoaderCircle, RefreshCw, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
-import { PRChecksSummaryLineLoading } from '@/components/github/pr-check-tab-loading'
-import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
+import {
+  buildChecksRerunMenu,
+  buildSecondaryChecksActions,
+  PRChecksCompactHeader,
+  type PRChecksCompactHeaderProps
+} from '@/components/github/pr-checks-toolbar-parts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 export function ChecksTabActions({
@@ -120,29 +119,16 @@ export function ChecksTabActions({
             <ChevronDown className="size-3 opacity-60" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuItem
-            disabled={failedChecksLength === 0 || rerunning}
-            onSelect={() => void onRerun(true)}
-          >
-            <RefreshCw className="size-4" />
-            {t('checks.rerunUnsuccessful', 'Rerun unsuccessful')}
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={rerunning} onSelect={() => void onRerun(false)}>
-            <RefreshCw className="size-4" />
-            {t('auto.components.GitHubItemDialog.71c11aff84', 'Rerun all checks')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
+        {buildChecksRerunMenu({
+          failedChecksCount: failedChecksLength,
+          rerunning,
+          rerunAllLabel: t('auto.components.GitHubItemDialog.71c11aff84', 'Rerun all checks'),
+          onRerun,
+          t
+        })}
       </DropdownMenu>
     ) : null
-  const secondaryActions =
-    variant === 'compact' && !fixBrokenChecksAction ? null : fixBrokenChecksAction ||
-      rerunAction ? (
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-        {fixBrokenChecksAction}
-        {variant === 'page' ? rerunAction : null}
-      </div>
-    ) : null
+  const secondaryActions = buildSecondaryChecksActions(variant, fixBrokenChecksAction, rerunAction)
   const actions = (
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
       {refreshAction}
@@ -154,66 +140,17 @@ export function ChecksTabActions({
 }
 
 export function ChecksTabCompactHeader({
-  SummaryIcon,
-  summaryColor,
-  counts,
-  summaryLabel,
-  listLength,
-  showSummary = false,
-  summaryLoading = false,
-  refreshAction,
   rerunAction,
-  secondaryActions
-}: {
-  SummaryIcon: React.ComponentType<{ className?: string }>
-  summaryColor: string
-  counts: { failing: number; pending: number }
-  summaryLabel: string
-  showSummary?: boolean
-  /** Cold read: hold the summary line's slot with a bar so the header keeps its loaded height. */
-  summaryLoading?: boolean
-  listLength: number
-  refreshAction: React.JSX.Element
-  rerunAction: React.JSX.Element | null
-  secondaryActions: React.JSX.Element | null
-}): React.JSX.Element {
+  ...header
+}: PRChecksCompactHeaderProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="border-b border-border/50 px-3 py-2">
-      <div className="flex min-w-0 flex-wrap items-start gap-2">
-        <div className="flex min-w-fit flex-1 items-start gap-2">
-          {counts.pending > 0 && counts.failing === 0 ? (
-            <SpinnerFrame className="mt-0.5">
-              <SummaryIcon className={cn('block size-3.5', summaryColor)} />
-            </SpinnerFrame>
-          ) : (
-            <SummaryIcon className={cn('mt-0.5 size-3.5 shrink-0', summaryColor)} />
-          )}
-          <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-medium leading-5 text-foreground">
-              {t('auto.components.GitHubItemDialog.4bd1f5b055', 'Checks')}
-            </div>
-            {listLength > 0 || showSummary ? (
-              <div className="truncate text-[11px] leading-4 text-muted-foreground">
-                {summaryLabel}
-              </div>
-            ) : summaryLoading ? (
-              <PRChecksSummaryLineLoading />
-            ) : null}
-          </div>
-        </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          {refreshAction}
-          {(listLength > 0 || summaryLoading) && (
-            <div className="[&_button]:h-7 [&_button]:px-2 [&_button]:text-[11px]">
-              {rerunAction}
-            </div>
-          )}
-        </div>
-      </div>
-      {secondaryActions ? (
-        <div className="mt-2 flex min-w-0 justify-end">{secondaryActions}</div>
-      ) : null}
-    </div>
+    <PRChecksCompactHeader
+      {...header}
+      title={t('auto.components.GitHubItemDialog.4bd1f5b055', 'Checks')}
+      rerunAction={
+        <div className="[&_button]:h-7 [&_button]:px-2 [&_button]:text-[11px]">{rerunAction}</div>
+      }
+    />
   )
 }
