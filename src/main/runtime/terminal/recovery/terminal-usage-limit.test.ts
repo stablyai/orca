@@ -23,7 +23,7 @@ import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic
 import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
 import { createClaudeHookGate, startOnwardMove } from './terminal-usage-limit-gate.test-fixture'
-import * as lostCases from './terminal-usage-limit-restart-cases.test-fixture'
+import * as lostCases from './terminal-usage-limit-lost-move-cases.test-fixture'
 import {
   observeLimitAlerts,
   endHeldCommand,
