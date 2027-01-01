@@ -5,13 +5,13 @@ import {
 /** Store-free registry/disposal lets shutdown slices stop watchers synchronously without re-entering store initialization through the watcher lifecycle import. */
 import { WorkspaceParkedTerminalRegistry } from './workspace-parked-terminal-registry'
 import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
-import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
+import type { NotificationWorkspaceOwner } from '#shared/notifications/notification-source'
 import {
   discardPreHandlerPtyState,
   hasPreHandlerPtyExit
 } from '../../pty-transport/delivery/pty-pre-handler-buffer'
-import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { releaseTerminalScrollIntentKey } from '../../../../lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
 import { clearPreservedParkedWatcherEviction } from '@/store/terminals/parking/parked-watcher-eviction-preservation'
 
@@ -28,7 +28,7 @@ export type ParkedTerminalPaneCapture = {
   untouchedFreshSpawn?: boolean
 }
 
-export type CapturedTabPanes = { worktreeId: string; panes: ParkedTerminalPaneCapture[] }
+type CapturedTabPanes = { worktreeId: string; panes: ParkedTerminalPaneCapture[] }
 
 const captureRevisions = new Map<string, number>()
 const captureTabIdsByPtyId = new Map<string, Set<string>>()
@@ -279,7 +279,7 @@ function disposeRemovedWorktreeParkedTabWatchers(
   disposeParkedTabWatchers(tabId)
 }
 
-export function retireParkedTerminalWorktree(worktreeId: string): void {
+function retireParkedTerminalWorktree(worktreeId: string): void {
   clearPreservedParkedWatcherEviction(worktreeId)
   disposeRemovedWorktreeParkedTerminalWatchers(worktreeId)
   for (const tabId of Array.from(capturedPanesByTabId.workspaceTabIds(worktreeId))) {

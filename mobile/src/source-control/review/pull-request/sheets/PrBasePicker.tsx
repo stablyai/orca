@@ -8,7 +8,7 @@ import { MobileSearchField } from '../../../../components/controls/MobileSearchF
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-import { hostedReviewBaseLabel } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewBaseLabel } from '#shared/source-control/hosted-review/hosted-review-refs'
 
 // The Create PR sheet's base picker: desktop's ref search, as branch names.
 export function PrBasePicker({
@@ -27,6 +27,7 @@ export function PrBasePicker({
   const { client, worktreeId } = tab
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<string[] | null>(null)
+  const [answeredQuery, setAnsweredQuery] = useState('')
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -44,6 +45,7 @@ export function PrBasePicker({
         .then((refs) => {
           if (!stale) {
             setResults(refs)
+            setAnsweredQuery(trimmed)
             setFailed(false)
           }
         })
@@ -61,12 +63,13 @@ export function PrBasePicker({
   }, [client, query, worktreeId])
 
   const options = results ?? (current ? [current] : null)
+  const searching = answeredQuery !== query.trim()
   const currentBranch = hostedReviewBaseLabel(current)
   return (
     <View>
       <SheetHeader
         title={t('pullRequest.createSheet.base', 'Base')}
-        leading={{ label: t('common.back', 'Back'), onPress: onBack }}
+        leading={{ label: t('common.back', 'Back'), symbol: 'back', onPress: onBack }}
       />
       <View style={sheetStyles.body}>
         <MobileSearchField
@@ -80,7 +83,11 @@ export function PrBasePicker({
             {t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
           </Text>
         ) : !options ? null : options.length === 0 ? (
-          <Text style={sheetStyles.note}>
+          // Hidden, not removed, while a newer search runs, so the sheet keeps its height.
+          <Text
+            style={[sheetStyles.note, searching && sheetStyles.noteHidden]}
+            aria-hidden={searching}
+          >
             {t('pullRequest.createSheet.noBranches', 'No matching branches')}
           </Text>
         ) : (

@@ -6,10 +6,10 @@ import type { OrchestrationEntryCaller } from '../addressing/orchestration-calle
 import { OrchestrationError } from '../orchestration-error'
 import { readCallerStoreInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
-import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
-import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
-import { supportsCrossStoreLineage } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
+import type { CrossStoreParentRef } from '#shared/worktree/lineage-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import { supportsCrossStoreLineage } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import {
   resolveDispatchCallerWorktreeId,
   type DispatchCallerWorkspaceRuntime

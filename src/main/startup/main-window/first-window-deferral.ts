@@ -1,4 +1,4 @@
-import { app, type BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { isHiddenHelperContents } from '../../browser/hidden-helper-window'
 
 const pendingTasks: (() => void)[] = []
@@ -54,4 +54,36 @@ export function runAfterFirstWindowShown(task: () => void, fallbackMs: number): 
     })
   }
   waitForAppWindow()
+}
+
+/**
+ * Runs `task` once the first app window has painted. The main window usually exists before the
+ * WSL handlers register, so its `browser-window-created` has already fired.
+ */
+export function runAfterFirstAppWindowPaint(task: () => void, fallbackMs: number): void {
+  const windows = BrowserWindow.getAllWindows().filter(
+    (window) => !window.isDestroyed() && !isHiddenHelperContents(window.webContents)
+  )
+  if (windows.length === 0) {
+    runAfterFirstWindowShown(task, fallbackMs)
+    return
+  }
+  let ran = false
+  const run = (): void => {
+    if (!ran) {
+      ran = true
+      clearTimeout(fallback)
+      setImmediate(task)
+    }
+  }
+  const fallback = setTimeout(run, fallbackMs)
+  fallback.unref?.()
+  if (windows.some((window) => window.isVisible())) {
+    run()
+    return
+  }
+  for (const window of windows) {
+    window.once('ready-to-show', run)
+    window.once('show', run)
+  }
 }

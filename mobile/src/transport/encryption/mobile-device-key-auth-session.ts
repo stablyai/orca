@@ -13,7 +13,7 @@ import { scrubMigratedHostDeviceToken } from '../../host-catalog/scrub-migrated-
 import {
   PairedE2EEAuthenticationError,
   type PairedE2EEClientCredential
-} from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+} from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import type { MobileDeviceKeyAuthSession } from './mobile-device-key-auth-contract'
 
 // Shared across Direct and Relay dials for a host when a downgraded desktop rejects a key while a live bearer token remains.

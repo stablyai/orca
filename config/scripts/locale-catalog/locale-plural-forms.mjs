@@ -17,6 +17,27 @@ export function resolveLocaleSourceKey(enEntries, localeName, key) {
     : undefined
 }
 
+// Languages like ja, ko and zh never look up English's `_one` form.
+export function missingLocaleKeys(enEntries, localeEntries, localeName) {
+  const categories = localeName ? pluralCategories(localeName) : []
+  const isUnusedForm = (key) => {
+    const [, base, form] = PLURAL_KEY_RE.exec(key) ?? []
+    return (
+      enEntries.has(`${base}_other`) &&
+      form !== 'zero' &&
+      categories.length > 0 &&
+      !categories.includes(form)
+    )
+  }
+  return [...enEntries.keys()].filter((key) => !localeEntries.has(key) && !isUnusedForm(key))
+}
+
+export function localeCoverageLine(enEntries, localeEntries, localeName, missingKeys) {
+  const translated = [...enEntries.keys()].filter((key) => localeEntries.has(key)).length
+  const used = translated + missingKeys.length
+  return `${localeName}.json coverage: ${translated}/${used} translated, ${missingKeys.length} missing.`
+}
+
 // translate('x', other, { count, defaultValue_one }) names the English catalog keys x_one and x_other.
 export function pluralFamilyDefaults(ts, key, fallback, options) {
   if (PLURAL_KEY_RE.test(key) || !options || !ts.isObjectLiteralExpression(options)) {

@@ -13,7 +13,7 @@ import { toast } from 'sonner'
 import { FAILED_DRAFT_TOAST_ACTION_CLASS } from './diff-comment-draft-submit'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
 
-export type DiffCommentDraftCardProps = {
+type DiffCommentDraftCardProps = {
   lineNumber: number
   startLine?: number
   imageUploadAddress?: GitHubImageIntake['address']

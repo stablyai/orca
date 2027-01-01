@@ -1,23 +1,24 @@
 import { useId, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
-import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { setSourceControlActionDefault } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { VoiceSettings } from '#shared/speech/speech-types'
+import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { setSourceControlActionDefault } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import { CUSTOM_AGENT_ID } from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   DEFAULT_DICTATION_CORRECTION_WORD,
   dictationCleanupUsesCustomCommand,
   dictationCorrectionWord,
   isDictationCleanupOn,
   resolveDictationCleanupAgent
-} from '../../../../../shared/speech/dictation/dictation-cleanup'
+} from '#shared/speech/dictation/dictation-cleanup'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -143,6 +144,7 @@ export function VoiceCleanupSettings({
     }
   }
   useSaveBeforeWindowClose(correctionDraft, saveCorrectionWord)
+  useSaveOnClose(() => void saveCorrectionWord())
 
   const missingCommand = showCustomCommand && !config.customAgentCommand.trim()
   const showError = attemptedEnable && !agentId

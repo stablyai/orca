@@ -1,4 +1,4 @@
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 
 export const FACET_NOW = 1_700_000_000_000
 export const DAY = 24 * 60 * 60 * 1000

@@ -1,13 +1,9 @@
-import type {
-  JiraIssue,
-  JiraIssueFilter,
-  JiraSiteSelection
-} from '../../../../../src/shared/jira/jira-types'
+import type { JiraIssue, JiraIssueFilter, JiraSiteSelection } from '#shared/jira/jira-types'
 import {
   searchJiraIssuesByInput,
   type JiraInputSearchResult
-} from '../../../../../src/shared/jira/jira-issue-input-search'
-import { buildJiraTextMatchJql } from '../../../../../src/shared/jira/jira-search-input-jql'
+} from '#shared/jira/jira-issue-input-search'
+import { buildJiraTextMatchJql } from '#shared/jira/jira-search-input-jql'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { toJiraDetailComments } from './jira-mobile-issue-read'
@@ -18,7 +14,7 @@ import {
   jiraIssueSearchRead
 } from './mobile-jira-operations'
 
-export const JIRA_TASK_LIMIT = 50
+const JIRA_TASK_LIMIT = 50
 
 const DETAIL_TIMEOUT_MS = 30_000
 

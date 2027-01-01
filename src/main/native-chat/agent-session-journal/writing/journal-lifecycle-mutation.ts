@@ -15,7 +15,7 @@ import {
 import type { JournalLifecycleMutation } from '../durable-rows/journal-row-schema'
 import { boundRunningToolOutput } from '../item-lifecycle/journal-payload-bounds'
 
-export type JournalItemAddress =
+type JournalItemAddress =
   | { identity: AgentJournalItemIdentity; itemId?: never }
   | { itemId: string; identity?: never }
 

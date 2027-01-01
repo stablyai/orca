@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
-import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
-import { faviconUrlFromWebsite } from '../../../../../../shared/repository/appearance/repo-icon'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
+import { faviconUrlFromWebsite } from '#shared/repository/appearance/repo-icon'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -25,7 +25,7 @@ function probeImage(src: string): Promise<boolean> {
   })
 }
 
-export type WebsiteFaviconFetchResult = 'applied' | 'invalid' | 'notFound' | 'superseded'
+type WebsiteFaviconFetchResult = 'applied' | 'invalid' | 'notFound' | 'superseded'
 
 /** Image-sourced repo icons (uploaded PNG, website favicon), shared by Settings and the project card. */
 export function useRepositoryIconImagePicks(

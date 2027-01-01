@@ -11,14 +11,14 @@ function slackFor(mtimeMs: number): number {
 type Stamp = { mtimeMs: number; identity: string; settled: boolean }
 
 /** What a stamp needs from a folder's stat: a folder replaced whole (a restore) is a new one. */
-export type FolderStat = { mtimeMs: number; dev: number; ino: number }
+type FolderStat = { mtimeMs: number; dev: number; ino: number }
 
 const identityOf = (entry: FolderStat): string => `${entry.dev}:${entry.ino}`
 
 /** Current: the last listing still shows every entry. Unsettled: listed too close to this stamp. */
-export type CodexRolloutFolderState = 'current' | 'unsettled' | 'changed'
+type CodexRolloutFolderState = 'current' | 'unsettled' | 'changed'
 
-export type CodexRolloutFolderStamps = {
+type CodexRolloutFolderStamps = {
   state(folder: string, entry: FolderStat): CodexRolloutFolderState
   /** How long until a listing of a folder with this stamp would be settled. */
   unsettledFor(mtimeMs: number): number

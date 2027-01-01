@@ -1,12 +1,12 @@
 import type { IDisposable, Terminal } from '@xterm/xterm'
-import { hasTerminalComposerPlaceholder } from '../../../../../../shared/terminal/input/terminal-composer-draft'
-import { readTerminalCursorLineContext } from '../../../../../../shared/terminal/input/terminal-cursor-line-context'
+import { hasTerminalComposerPlaceholder } from '#shared/terminal/input/terminal-composer-draft'
+import { readTerminalCursorLineContext } from '#shared/terminal/input/terminal-cursor-line-context'
 import {
   XTERM_COMPOSITION_SESSION_END_EVENT,
   XTERM_COMPOSITION_SESSION_START_EVENT
 } from './terminal-ime-composition-route'
 
-export const TERMINAL_IME_COMPOSER_PLACEHOLDER_CLASS = 'orca-ime-composer-placeholder'
+const TERMINAL_IME_COMPOSER_PLACEHOLDER_CLASS = 'orca-ime-composer-placeholder'
 
 function compositionSessionId(event: Event): number | null {
   if (!(event instanceof CustomEvent)) {

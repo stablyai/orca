@@ -1,4 +1,4 @@
-import { hasWindowsOrPrepaidBalance } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { hasWindowsOrPrepaidBalance } from '#shared/agent-usage/display/usage-provider-windows'
 import {
   ProviderRateLimitsSchema,
   type AccountsSnapshot,
@@ -17,7 +17,7 @@ export type AntigravityAccountRowUsage =
   | { kind: 'live'; limits: ProviderRateLimits }
   | { kind: 'cached'; limits: ProviderRateLimits }
 
-export type AntigravityAccountRowView = {
+type AntigravityAccountRowView = {
   id: string
   email: string | null
   displayName?: string

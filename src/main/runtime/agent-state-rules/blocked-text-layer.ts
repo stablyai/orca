@@ -1,4 +1,4 @@
-import { escapeRegex } from '../../../shared/text/regex-escaping'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { findStartupDialogBlockedSignals } from '../terminal/wait/startup-dialog-blocked-signals'
 import { startOfLastNonBlankLines } from '../terminal/wait/terminal-wait-tail-window'
 import { compiledFromActiveAgentStateRules } from './active-agent-state-rules'
@@ -12,7 +12,7 @@ import {
 // Any pane can contain another agent's dialog; the latest live blocker wins.
 
 const BUILT_IN_SENTINEL_RE =
-  /update available|new\s*vibe\s*release|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|enter\s*(?:confirm|continue)\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trusted workspace|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|turn\s*on\s*code\s*mode|permission required|requires permission|allow once|allow always/
+  /update available|new\s*vibe\s*release|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|enter\s*(?:confirm|continue)\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trusted workspace|\u4f60\u4fe1\u4efb\u6b64\u6587\u4ef6\u5939|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|turn\s*on\s*code\s*mode|permission required|requires permission|allow once|allow always/
 
 /** Cheap negative test; identity remains stable until rules change for caller caches. */
 export const terminalWaitBlockedSentinelRe = compiledFromActiveAgentStateRules(
@@ -73,6 +73,14 @@ function findBlockedSignalInLiveWindow(normalized: string): BlockedTextSignal | 
   ) {
     // Workspace-trust wording identifies no particular agent.
     candidates.push({ reason: 'agent-trust-workspace', index: trustIndex })
+  }
+  // Qoder's Chinese folder-trust dialog; a reply quoting only its question is not the dialog.
+  const qoderChineseTrustIndex = normalized.lastIndexOf('你信任此文件夹')
+  if (
+    qoderChineseTrustIndex !== -1 &&
+    normalized.includes('不信任并退出', qoderChineseTrustIndex)
+  ) {
+    candidates.push({ reason: 'agent-trust-workspace', index: qoderChineseTrustIndex })
   }
   const interactivePromptIndex = Math.max(
     normalized.lastIndexOf('press enter to confirm'),

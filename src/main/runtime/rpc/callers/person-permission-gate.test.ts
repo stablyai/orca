@@ -25,7 +25,13 @@ function makeRuntime(): OrcaRuntimeService {
   return {
     createFolderWorkspace: start,
     parts: {
-      catalog: { showTerminalWorkspaceLaunchScope: start },
+      catalog: {
+        resolveManagedTerminalWorkspaceTarget: async () => ({
+          scope: {},
+          managedWorktree: { hostId: 'local' }
+        }),
+        showTerminalWorkspaceLaunchScope: start
+      },
       tabs: { callerTabLists: { holderOf: async () => undefined } },
       browser: {
         browserRpcRouting: { routeToClientPages: unrouted, routeToDesktopBridge: unrouted }

@@ -1,3 +1,7 @@
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { closedThread } from './closed-thread'
+import { projectOpenThreads } from './open-thread-records'
+import { noClosedChoices } from './snooze/closed-choices'
 import { movedRecordLookup, sentRecords } from './thread-keys'
 import { restoreCompletion, rollbackReplacement, sameChoice } from './thread-history-writer'
 import { providerForSameTurn } from './thread-provider'
@@ -247,4 +251,46 @@ it('moves the record of a tab dragged to another workspace, so none is left to r
   // Another window shows workspace b, so this one never sees the tab arrive.
   expect([...sentRecords(rows, new Map(), new Map([['tab', 'b']]))]).toEqual([[saved.key, live]])
   expect(sentRecords(rows, new Map(), new Map([['other', 'b']])).size).toBe(0)
+})
+
+it('settles a deleted chat when its last activity follows it to another workspace', () => {
+  const chat = { ...session, chat: 'c', pane: 'chat:c', provider: null }
+  const deleted = { ...chat, key: '["local","w","chat","c"]', deleted: true, title: '' }
+  const row = { ...chat, key: '["local","b","chat","c"]', workspace: 'b' }
+  const worktree = makeWorktree({ id: row.workspace, repoId: 'repo' })
+  const thread = {
+    ...closedThread(row, worktree, { repos: [] }),
+    paneKey: row.pane,
+    saved: undefined
+  }
+  const project = (migrated: ReturnType<typeof migrateThreadKeys>) =>
+    projectOpenThreads(
+      {
+        migrated,
+        snapshots: [{ thread, row }],
+        recent: new Map(),
+        structuredTabs: [],
+        settledStops: [],
+        sentTabs: new Map(),
+        expiryTick: null,
+        stableRows: new WeakMap(),
+        keepOpenThreads: true
+      },
+      noClosedChoices,
+      new Set()
+    )
+
+  const rows = new Map([[deleted.key, deleted]])
+  const first = project(migrateThreadKeys(rows, new Set()))
+  expect(first.threads).toEqual([])
+  expect(first.removed).toEqual([deleted.key])
+  expect(first.updates.get(row.key)).toMatchObject({ workspace: 'b', deleted: true })
+
+  const migrated = migrateThreadKeys(first.updates, new Set())
+  expect(migrated.updates.size).toBe(0)
+  expect(migrated.removed).toEqual([])
+  const second = project(migrated)
+  expect(second.threads).toEqual([])
+  expect(second.updates.size).toBe(0)
+  expect(second.removed).toEqual([])
 })

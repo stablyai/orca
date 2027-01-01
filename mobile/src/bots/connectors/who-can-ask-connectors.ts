@@ -10,22 +10,20 @@ import {
   linearMembersOf,
   slackMembersOf,
   type BotMember
-} from '../../../../src/shared/bot-types'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
-import type { BotPeopleFound } from '../../../../src/shared/bots/access/bot-people-found'
+} from '#shared/bot-types'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
+import type { BotPeopleFound } from '#shared/bots/access/bot-people-found'
 import { chatAppConnectors, searchError, type ChatAppReads } from './who-can-ask-chat-apps'
-import type { BotAccessConnector } from '../../../../src/shared/bots/access/bot-access-reach'
+import type { BotAccessConnector } from '#shared/bots/access/bot-access-reach'
 import {
+  gitHubAccountWorkedAs,
   gitHubLinkedAccounts,
   type ConnectorGitHubState
-} from '../../../../src/shared/connector-bot-github-contract'
-import type { ConnectorLinearState } from '../../../../src/shared/connector-bot-linear-contract'
-import {
-  slackTeamState,
-  type BotSlackResult
-} from '../../../../src/shared/connector-bot-slack-contract'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../src/shared/connectors/connector-cloud-contract'
+} from '#shared/connector-bot-github-contract'
+import type { ConnectorLinearState } from '#shared/connector-bot-linear-contract'
+import { slackTeamState, type BotSlackResult } from '#shared/connector-bot-slack-contract'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -75,6 +73,8 @@ export type WhoCanAskConnector = {
   off?: true
   /** The owner's own accounts there: found as the owner, never offered. */
   ownerIds: readonly string[]
+  /** The account the bot works as on GitHub, where its host says. */
+  gitHubAs?: string | null
 }
 
 type LinkRead<T> = { value: T | null; checking: boolean }
@@ -171,7 +171,7 @@ export function whoCanAskConnectors({
           { workspace: place }
         )
       }),
-      ownerIds: installed?.installerUserId ? [installed.installerUserId] : []
+      ownerIds: installed?.owner ? [installed.owner.userId] : []
     })
   }
   // People added in Slack stay listed after its app is removed, so they can be removed too.
@@ -267,7 +267,8 @@ export function whoCanAskConnectors({
           title: t('bots.github.whoCanAsk.typeUsername', 'Type a GitHub username'),
           detail: exactOnly
         },
-        ownerIds
+        ownerIds,
+        gitHubAs: gitHubAccountWorkedAs(github, bot.id)
       })
     }
     const people = botMembersFrom(bot.members, 'github')

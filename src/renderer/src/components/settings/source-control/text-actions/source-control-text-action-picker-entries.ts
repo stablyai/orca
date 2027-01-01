@@ -1,8 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { AgentPickerEntry } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { getCommitMessageAgentSpec } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { removeSourceControlAiArgumentFlag } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-argument-flags'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { getCommitMessageAgentSpec } from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import { removeSourceControlAiArgumentFlag } from '#shared/source-control/ai/recipes/source-control-ai-argument-flags'
 
 /** Per-render facts for a text entry: its default row label and what the card's Arguments own. */
 export function textActionPickerEntryView(

@@ -1,21 +1,13 @@
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
 import type {
   AutomationLaunchSetup,
   AutomationLaunchSetupPatch
 } from '#shared/automations/launch/automation-launch-types'
-import { InvalidArgumentError, type RpcContext } from '../core'
-import { isPersonRpcCaller } from './rpc-caller-identity'
+import type { RpcContext } from '../core'
+import { requirePersonInteractionCaller } from '../methods/structured-sessions/conversation/structured-agent-session-prompt-response'
 
-type Caller = Pick<RpcContext, 'caller' | 'plugin' | 'orchestrationCaller'>
 /** Launches read a permission under either key. */
 type PermissionOptions = Readonly<{ permissionMode?: string; mode?: string | null }> | undefined
-
-export function requirePersonInteractionCaller(ctx: Caller, action: string): void {
-  if (!isPersonRpcCaller(ctx) || ctx.orchestrationCaller !== undefined) {
-    throw new InvalidArgumentError(`Only a person using Orca desktop or mobile can ${action}.`)
-  }
-}
 
 /** Ask is the one permission that never gives an agent more access. */
 function namesMoreThanAsk(options: PermissionOptions): boolean {
@@ -26,7 +18,7 @@ function namesMoreThanAsk(options: PermissionOptions): boolean {
 
 /** Programs start agents with the permission from Settings, or Ask. */
 export function requirePersonForLaunchPermission(
-  ctx: Caller,
+  ctx: RpcContext,
   options: readonly PermissionOptions[],
   agentArgs?: string | null
 ): void {
@@ -38,7 +30,7 @@ export function requirePersonForLaunchPermission(
 
 /** The same for the agent a workspace create starts. */
 export function requirePersonForStartupPermission(
-  ctx: Caller,
+  ctx: RpcContext,
   create: {
     startupAgentArgs?: string | null
     startupSessionOptions?: PermissionOptions
@@ -54,9 +46,9 @@ export function requirePersonForStartupPermission(
 
 /** Programs save automations with the permission from Settings, the one already saved, or Ask. */
 export function requirePersonForAutomationPermission(
-  ctx: Caller,
-  input: { agentId?: TuiAgent; launchSetupPatch?: AutomationLaunchSetupPatch },
-  current?: AutomationLaunchSetup & { agentId: TuiAgent; launchSetup?: AutomationLaunchSetup }
+  ctx: RpcContext,
+  input: { agentId?: string; launchSetupPatch?: AutomationLaunchSetupPatch },
+  current?: AutomationLaunchSetup & { agentId: string; launchSetup?: AutomationLaunchSetup }
 ): void {
   const { choices, copy, sources, arguments: args } = input.launchSetupPatch ?? {}
   // Another agent drops the saved setup, and with it a permission below the Settings one.

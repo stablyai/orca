@@ -1,4 +1,4 @@
-import type { ContextualTourId } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+import type { ContextualTourId } from '#shared/feature-education/contextual-tours/contextual-tours'
 import { useAppStore } from '@/store'
 import { isTourHeldByStartPage } from './start-page-tour-gate'
 
@@ -11,8 +11,6 @@ type RequestContextualTourWhenReadyArgs = {
   waitForActiveTourToClear?: boolean
   shouldContinue?: () => boolean
 }
-
-export type { RequestContextualTourWhenReadyArgs }
 
 export function requestContextualTourWhenReady(
   args: RequestContextualTourWhenReadyArgs

@@ -3,28 +3,28 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type {
   RuntimeFileOpenPosition,
   RuntimeFileOpenResult
-} from '../../../shared/file-access/runtime-editor-file-open'
+} from '#shared/file-access/runtime-editor-file-open'
 import { listFilesystemMarkdownDocuments } from '../../providers/filesystem/markdown-listing'
-import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
-import type { PathStat } from '../../../shared/file-access/path-stat'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
+import type { PathStat } from '#shared/file-access/path-stat'
 import {
   validatePathExistenceBatch,
   type PathExistenceResult
-} from '../../../shared/file-access/path-existence-batch'
+} from '#shared/file-access/path-existence-batch'
 import { readHostFilePathsExistence, readRuntimeFilePathExistence } from './file-path-existence'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
+import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '#shared/terminal/runtime-terminal-file-path'
 import {
   isMobileBinaryPath,
   isMobileMarkdownPath,
   isSafeMobileRelativePath,
   isMobilePreviewableImagePath
 } from './mobile-file-kind'
-import { findTaskFolderGitMemberForPath } from '../../../shared/project/task-folder/task-folder-git-member-path'
-import type { Worktree } from '../../../shared/worktree/types'
+import { findTaskFolderGitMemberForPath } from '#shared/project/task-folder/task-folder-git-member-path'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { hasDiffAtPath, readTrackedDiffPath } from './tracked-diff-path'
-import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
+import type { RuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import { joinWorktreeRelativePath } from '../../filesystem/runtime-relative-paths'
 import {
   isENOENT,
@@ -37,10 +37,7 @@ import {
   resolveFileExplorerPaths,
   runtimeFileRouteForTarget
 } from './file-target'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FileStat } from '../../providers/filesystem/provider-contract'
 import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-wsl-background-read-gate'
 

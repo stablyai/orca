@@ -1,8 +1,9 @@
 import type { RuntimeNotifier } from './runtime-notifier-contract'
 
 const quiet = (): void => {}
+const unreachable = (): Promise<never> => Promise.reject(new Error('renderer_unavailable'))
 
-/** A window's notifier that hears everything and does nothing, but for what a test gives. */
+/** A window's notifier that hears everything, does nothing and answers no question, but for what a test gives. */
 export function quietRuntimeNotifier(given: Partial<RuntimeNotifier> = {}): RuntimeNotifier {
   return {
     agentHookNotice: quiet,
@@ -17,6 +18,7 @@ export function quietRuntimeNotifier(given: Partial<RuntimeNotifier> = {}): Runt
     orchestrationSessionWorkersChanged: quiet,
     peerMailReturned: quiet,
     mcpServersChanged: quiet,
+    threadsChanged: quiet,
     workspaceCleanupRunFinished: quiet,
     codexHistorySizeChanged: quiet,
     activateWorktree: quiet,
@@ -40,6 +42,25 @@ export function quietRuntimeNotifier(given: Partial<RuntimeNotifier> = {}): Runt
     clientHostedBrowserRowsChanged: quiet,
     agentHeldForUnsentText: quiet,
     accountSelectedElsewhere: quiet,
+    revealTerminalSession: quiet,
+    publishAgentLaunchTab: unreachable,
+    rememberLaunchRecipe: quiet,
+    setPaneTitle: () => true,
+    revealTerminalPane: async () => false,
+    focusEditorTab: quiet,
+    closeSessionTab: quiet,
+    moveSessionTab: quiet,
+    movePaneToNewTab: unreachable,
+    openFile: quiet,
+    revealEditorTab: quiet,
+    openDiff: quiet,
+    closeTerminalPane: quiet,
+    closeTerminalTab: async () => {},
+    resumeSleepingAgents: quiet,
+    applyAgentPaneActivity: unreachable,
+    emulatorAutoAttach: quiet,
+    emulatorPaneFocus: quiet,
+    emulatorSessionEnded: quiet,
     ...given
   }
 }

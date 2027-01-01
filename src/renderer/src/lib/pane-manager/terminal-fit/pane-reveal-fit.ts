@@ -5,13 +5,13 @@ import {
   flushDeferredPaneMetricOptionsIfMeasurable
 } from './pane-fit-measurability'
 import { flushPendingSafeFitContinuations } from './pane-fit-continuation-registry'
-import { readFitClientSize, recordPaneFit } from './pane-fit-client-size'
+import { readFitClientSize } from './pane-fit-client-size'
 import { requestStablePaneFit } from './pane-fit-resize-observer'
 import { clearPaneFitContinuationRetry } from './pane-fit-continuation-retry'
 import { resumePendingFitScrollRestoreAfterFit } from '../terminal-scroll/pane-scroll'
 
 // Pixel changes indicate real resize; unknown/unmeasurable baselines still require a first fit.
-export function paneFitClientSizeChanged(pane: ManagedPane): boolean {
+function paneFitClientSizeChanged(pane: ManagedPane): boolean {
   const last = (pane as ManagedPaneInternal).lastFitClientSize
   if (!last) {
     return true
@@ -41,7 +41,7 @@ function releaseMeasurableFitContinuations(pane: ManagedPane): void {
   if (!canMeasurePaneForFit(pane)) {
     return
   }
-  recordPaneFit(pane)
+  pane.fitAddon.recordFit?.()
   resumePendingFitScrollRestoreAfterFit(pane.terminal)
   flushPendingSafeFitContinuations(pane)
   clearPaneFitContinuationRetry(pane)

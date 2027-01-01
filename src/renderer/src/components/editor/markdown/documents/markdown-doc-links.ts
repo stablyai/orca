@@ -1,6 +1,6 @@
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import { slug as slugMarkdownHeading } from 'github-slugger'
-import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
+import { composeQuickOpenText } from '#shared/quick-open/quick-open-path-search'
 import { markMarkdownDocumentListUsed } from './markdown-document-list-use'
 
 export const MARKDOWN_DOC_LINK_PREFIX = '#orca-doc-link='
@@ -59,11 +59,25 @@ export function stripMarkdownExtension(value: string): string {
 }
 
 export function getMarkdownDocCompletionTarget(
-  { relativePath }: MarkdownDocument,
-  defaultTarget: string
+  document: MarkdownDocument,
+  defaultTarget: string,
+  index?: MarkdownDocumentIndex
 ): string {
   // The parser treats the first pipe as the alias separator and rejects brackets.
-  return defaultTarget.includes('#') && !/[[\]|]/.test(relativePath) ? relativePath : defaultTarget
+  if (/[[\]|]/.test(document.relativePath)) {
+    return defaultTarget
+  }
+  if (defaultTarget.includes('#')) {
+    return document.relativePath
+  }
+  if (!index) {
+    return defaultTarget
+  }
+
+  const match = resolveMarkdownDocLink(defaultTarget, index)
+  return match.status === 'resolved' && match.document.filePath === document.filePath
+    ? defaultTarget
+    : document.relativePath
 }
 
 export function getMarkdownDocLinkAnchor(heading: string | null): string | null {

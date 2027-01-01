@@ -1,4 +1,4 @@
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import React from 'react'
 import { ChevronRight, CircleAlert, CircleSlash, Link, Loader2 } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -9,8 +9,8 @@ import {
   writeWorkspaceFileDragSourceIfResolved,
   type WorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
-import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
-import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import { fileExplorerIndent } from '../tree/file-explorer-indent'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerRowDrag } from '../mutations/useFileExplorerRowDrag'
