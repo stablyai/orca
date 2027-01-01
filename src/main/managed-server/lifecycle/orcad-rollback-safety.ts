@@ -10,7 +10,9 @@ import type { OrcadDaemonProtocolFacts } from '../activation/orcad-daemon-protoc
 type OrcadRollbackSafety =
   | { safety: 'clean'; target: string; notes: string[] }
   | { safety: 'lossy'; target: string; discards: string[] }
-  | { safety: 'unsafe'; code: OrcadRollbackUnsafeCode; reason: string }
+  | OrcadRollbackRefusal
+
+type OrcadRollbackRefusal = { safety: 'unsafe'; code: OrcadRollbackUnsafeCode; reason: string }
 
 type OrcadRollbackUnsafeCode =
   | 'orcad_rollback_no_target'
@@ -21,8 +23,7 @@ type OrcadRollbackUnsafeCode =
   | 'orcad_rollback_strands_live_terminals'
   | 'orcad_rollback_daemon_protocol_unverifiable'
 
-/** Restoring a pre-activation snapshot discards later state. Post-activation terminal creation makes rollback unsafe: the surviving daemon would own PTYs absent from restored rows. Settings/UI-only changes are merely lossy. */
-export function assessOrcadRollback(input: {
+type OrcadRollbackFacts = {
   record: OrcadActivationRecord
   /** Whether the snapshot is still on the host; `null` means the probe was unverifiable. */
   snapshotPresent: boolean | null
@@ -31,17 +32,10 @@ export function assessOrcadRollback(input: {
   targetDaemonProtocol: OrcadDaemonProtocolFacts
   /** Compare shared-store mtime to activation; unknown writes are treated as present rather than claiming unproven lossless rollback. */
   stateWritesSinceActivation: boolean | null
-}): OrcadRollbackSafety {
-  const target = input.record.previous
-  if (!target) {
-    return {
-      safety: 'unsafe',
-      code: 'orcad_rollback_no_target',
-      reason:
-        'This host has no previous orcad version recorded, so there is nothing to roll back ' +
-        'to. Deploy a known-good build instead.'
-    }
-  }
+}
+
+/** The older build needs its own state back: nothing proves it can read newer state. */
+function snapshotRefusal(input: OrcadRollbackFacts, target: string): OrcadRollbackRefusal | null {
   if (input.record.snapshot && input.snapshotPresent === null) {
     return {
       safety: 'unsafe',
@@ -62,6 +56,14 @@ export function assessOrcadRollback(input: {
         `${target} a store it may not understand. Deploy forward instead.`
     }
   }
+  return null
+}
+
+/** The terminal daemon survives a rollback, so the target must be able to reach what it still runs. */
+function liveTerminalRefusal(
+  input: OrcadRollbackFacts,
+  target: string
+): OrcadRollbackRefusal | null {
   const { startedSinceActivation } = input.census
   if (startedSinceActivation === null) {
     return {
@@ -103,6 +105,25 @@ export function assessOrcadRollback(input: {
         `which ${target} does not list. Rolling back now would leave any terminals it runs ` +
         'unreachable. Roll back when no terminals are running, or deploy forward.'
     }
+  }
+  return null
+}
+
+/** Restoring a pre-activation snapshot discards later state. Post-activation terminal creation makes rollback unsafe: the surviving daemon would own PTYs absent from restored rows. Settings/UI-only changes are merely lossy. */
+export function assessOrcadRollback(input: OrcadRollbackFacts): OrcadRollbackSafety {
+  const target = input.record.previous
+  if (!target) {
+    return {
+      safety: 'unsafe',
+      code: 'orcad_rollback_no_target',
+      reason:
+        'This host has no previous orcad version recorded, so there is nothing to roll back ' +
+        'to. Deploy a known-good build instead.'
+    }
+  }
+  const unsafe = snapshotRefusal(input, target) ?? liveTerminalRefusal(input, target)
+  if (unsafe) {
+    return unsafe
   }
   if (input.stateWritesSinceActivation === false) {
     return {
