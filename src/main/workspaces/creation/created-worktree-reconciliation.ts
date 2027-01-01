@@ -3,7 +3,6 @@ import {
   canonicalizeLocalPath,
   withDeadline
 } from '../../git/worktrees/catalog/created-worktree-disk-probe'
-import { readCheckoutId } from '../../git/worktrees/catalog/checkout-id'
 import { describeCreatedWorktree } from '../../git/worktrees/catalog/worktree-listing'
 import { listWorktreesSharedStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
 // Import directly because suites mock the worktree barrel wholesale.
@@ -85,8 +84,7 @@ export async function resolveCreatedWorktree(
       ? await describeCreatedWorktree(repoPath, worktreePath, branchName, options)
       : await describeCreatedWorktree(repoPath, worktreePath, branchName)
     if (created) {
-      const checkoutId = await readCheckoutId(repoPath, created.path, options)
-      return { created: { ...created, checkoutId }, worktrees: [], listingComplete: false }
+      return { created, worktrees: [], listingComplete: false }
     }
   } catch (err) {
     directReadError = err instanceof Error ? err : new Error(String(err))

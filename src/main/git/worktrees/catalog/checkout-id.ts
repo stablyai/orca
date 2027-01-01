@@ -1,10 +1,8 @@
-import { stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
 import { readWorktreeAdminDirectories, hostPathKey } from '#shared/git/worktrees/git-worktree-admin'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
-import { withDeadline } from './created-worktree-disk-probe'
+import { readRecordId, withDeadline } from './created-worktree-disk-probe'
 import { buildWorktreeAdminOptions } from './worktree-admin-options'
 
 /** A catalog read lists twice within 5 s; ids that take longer are left out rather than cost it rows. */
@@ -80,9 +78,9 @@ async function checkoutIdReader(
       const written: string[] = []
       for (const gitDir of gitDirs) {
         beforeTouch()
-        const file = await stat(join(gitDir, 'commondir'), { bigint: true }).catch(() => null)
-        if (file) {
-          written.push(`${basename(gitDir)}@${file.mtimeNs}`)
+        const id = await readRecordId(gitDir)
+        if (id) {
+          written.push(id)
         }
       }
       // Half an id would read as another worktree.
