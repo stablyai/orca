@@ -5,7 +5,10 @@ import {
   prepareAndInvokeAppRestart,
   registerRendererRestartIpcRelays
 } from './restart/renderer-restart-wiring'
-import { createUpdaterQuitAbortRelay } from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
+import {
+  createUpdaterQuitAbortRelay,
+  renewRendererRestartCheckpoint
+} from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
 import {
   formatShutdownCheckpointFailureReason,
   ORCA_NATIVE_UNLOAD_FAILED_EVENT,
@@ -102,6 +105,11 @@ function holdUpdateInput(requestId: string): void {
   if (body) {
     const previous = body.inert
     body.inert = true
+    // Focus leaves an inert body only with the next frame; keys until then would still be typed.
+    const focused = document.activeElement
+    if (focused && 'blur' in focused && typeof focused.blur === 'function') {
+      focused.blur()
+    }
     updateInputHold = {
       requestId,
       release: () => {
@@ -132,6 +140,13 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
   }
   // Acknowledge before preparing so main can tell a frozen renderer from a slow save.
   ipcRenderer.send('app:native-unload-received', requestId)
+  if (purpose === 'renewal') {
+    holdUpdateInput(requestId)
+    void renewRendererRestartCheckpoint(window, awaitBeforeUnloadCheckpoint).then(() => {
+      ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
+    })
+    return
+  }
   const automatic = purpose === 'update' || purpose === 'recovery'
   if (automatic) {
     if (
