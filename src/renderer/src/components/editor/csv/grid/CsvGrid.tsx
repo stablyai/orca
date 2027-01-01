@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -15,6 +15,11 @@ import {
 import { csvSelectionBounds, type CsvCellPosition } from './csv-cell-selection'
 import { CsvGridRowCells } from './CsvGridCell'
 import type { CsvGridInteraction } from './csv-grid-interaction'
+import {
+  DEFAULT_COLUMN_WIDTH,
+  useCsvColumnWidthSync,
+  useCsvGridColumnWidths
+} from './columns/useCsvGridColumnWidths'
 import type { CsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
 
 const ROW_HEIGHT = 28
@@ -116,20 +121,14 @@ export function CsvGrid({
     requestedWindowStart,
     Math.floor(Math.max(0, rowCount - 1) / SCROLL_WINDOW_ROWS) * SCROLL_WINDOW_ROWS
   )
-  const [localWidths, setLocalWidths] = useState<CsvColumnWidths>({})
-  const widthOverrides = columnWidths ?? localWidths
   const rowNumberWidth = Math.max(48, String(rowCount).length * 8 + 16)
-  const widths = useMemo(() => {
-    const result = Array.from({ length: columnCount }, () => 80)
-    for (const row of [header, ...sampleRows.slice(0, 200)]) {
-      row.forEach((cell, index) => {
-        if (index < columnCount) {
-          result[index] = Math.max(result[index]!, Math.min(320, cell.length * 7 + 24))
-        }
-      })
-    }
-    return result
-  }, [header, sampleRows, columnCount])
+  const { contentWidths, columnWidth, changeColumnWidth } = useCsvGridColumnWidths({
+    header,
+    sampleRows,
+    columnCount,
+    columnWidths,
+    onColumnWidthsChange
+  })
   const rows = useVirtualizer({
     count: Math.min(SCROLL_WINDOW_ROWS, Math.max(0, rowCount - windowStart)),
     getScrollElement: () => scrollRef.current,
@@ -145,7 +144,7 @@ export function CsvGrid({
     horizontal: true,
     count: columnCount,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) => widthOverrides[index] ?? widths[index] ?? 80,
+    estimateSize: columnWidth,
     initialOffset: savedScroll ? savedScroll.left : 0,
     observeElementRect: observeRect,
     paddingStart: rowNumberWidth,
@@ -153,29 +152,7 @@ export function CsvGrid({
     overscan: 2,
     useFlushSync: false
   })
-  const appliedColumnWidthsRef = useRef<CsvColumnWidths | undefined>(columnWidths)
-  useLayoutEffect(() => columns.measure(), [columns, widths])
-  useLayoutEffect(() => {
-    const previous = appliedColumnWidthsRef.current
-    appliedColumnWidthsRef.current = columnWidths
-    if (previous === columnWidths) {
-      return
-    }
-    const keys = new Set([...Object.keys(previous ?? {}), ...Object.keys(columnWidths ?? {})])
-    for (const key of keys) {
-      const index = Number(key)
-      if (!Number.isInteger(index) || index < 0 || index >= columnCount) {
-        continue
-      }
-      if (previous?.[index] === columnWidths?.[index]) {
-        continue
-      }
-      const nextWidth = columnWidths?.[index] ?? widths[index] ?? 80
-      if (columns.itemSizeCache.get(index) !== nextWidth) {
-        columns.resizeItem(index, nextWidth)
-      }
-    }
-  }, [columnCount, columnWidths, columns, widths])
+  useCsvColumnWidthSync({ columns, columnCount, columnWidths, contentWidths })
   const virtualRows = rows.getVirtualItems()
   const virtualColumns = columns.getVirtualItems()
   const first = virtualRows[0]?.index
@@ -186,18 +163,8 @@ export function CsvGrid({
     }
   }, [first, last, windowStart, onVisibleRows])
   const setColumnWidth = useLatestHandler((index: number, width?: number) => {
-    const next = { ...widthOverrides }
-    if (width === undefined) {
-      delete next[index]
-    } else {
-      next[index] = width
-    }
-    if (onColumnWidthsChange) {
-      onColumnWidthsChange(next)
-    } else {
-      setLocalWidths(next)
-    }
-    columns.resizeItem(index, width ?? widths[index] ?? 80)
+    changeColumnWidth(index, width)
+    columns.resizeItem(index, width ?? contentWidths[index] ?? DEFAULT_COLUMN_WIDTH)
   })
   const edit = useLatestHandler((row: number, column: number) => interaction?.edit(row, column))
   const openUrl = useLatestHandler((url: string, event: React.MouseEvent<HTMLAnchorElement>) =>
