@@ -13,6 +13,7 @@ import {
   type InspectableTerminalHostSession
 } from '../terminal-host-process-inspection'
 
+const ROOT_PID = 999_999_000
 const SHELL_PID = 999_999_001
 const CHILD_PID = 999_999_002
 const strictTable = vi.hoisted((): { mock: Mock } => ({ mock: vi.fn() }))
@@ -149,6 +150,134 @@ describe('daemon node-pty fallback child-process scanning', () => {
     expect(inspection.childProcessEvidence).toBe('no-children')
     expect(inspection.hasChildProcesses).toBe(false)
     expect(hasActiveTerminalProcess(inspection)).toBe(false)
+  })
+
+  it('uses live shell identity after in-place exec replacement on node-pty fallback while keeping idle replaced shells inactive', async () => {
+    const session = createNodePtyFallbackSession({
+      shellPath: '/bin/zsh',
+      getForegroundProcess: () => 'bash'
+    })
+    const replacedWithChild: ProcessTableRow[] = [
+      {
+        pid: SHELL_PID,
+        ppid: 500,
+        pgid: SHELL_PID,
+        tpgid: SHELL_PID,
+        tty: 'ttys001',
+        stat: 'Ss+',
+        command: 'bash'
+      },
+      {
+        pid: CHILD_PID,
+        ppid: SHELL_PID,
+        pgid: CHILD_PID,
+        tpgid: SHELL_PID,
+        tty: 'ttys001',
+        stat: 'S',
+        command: 'sleep 600'
+      }
+    ]
+    strictTable.mock.mockResolvedValue({ rows: replacedWithChild, capturedAgeMs: 5 })
+
+    const active = await inspectTerminalHostProcess({
+      sessionId: 'pane-1',
+      session,
+      steadyState: true,
+      scanChildProcesses: true,
+      authorityGeneration: 'gen-1',
+      nextObservationEpoch: () => 1
+    })
+
+    expect(active.foregroundProcess).toBe('bash')
+    expect(active.childProcessEvidence).toBe('children')
+    expect(active.hasChildProcesses).toBe(true)
+    expect(hasActiveTerminalProcess(active)).toBe(true)
+
+    const replacedIdle: ProcessTableRow[] = [replacedWithChild[0]]
+    strictTable.mock.mockResolvedValue({ rows: replacedIdle, capturedAgeMs: 5 })
+
+    const idle = await inspectTerminalHostProcess({
+      sessionId: 'pane-1',
+      session,
+      steadyState: true,
+      scanChildProcesses: true,
+      authorityGeneration: 'gen-1',
+      nextObservationEpoch: () => 2
+    })
+
+    expect(idle.foregroundProcess).toBe('bash')
+    expect(idle.childProcessEvidence).toBe('no-children')
+    expect(idle.hasChildProcesses).toBe(false)
+    expect(hasActiveTerminalProcess(idle)).toBe(false)
+  })
+
+  it('uses live shell identity after exec replacement under a login wrapper when shellIsRootChild is true', async () => {
+    const session = createNodePtyFallbackSession({
+      pid: ROOT_PID,
+      shellPath: '/bin/zsh',
+      shellIsRootChild: true,
+      getForegroundProcess: () => 'bash'
+    })
+    const wrappedWithChild: ProcessTableRow[] = [
+      {
+        pid: ROOT_PID,
+        ppid: 500,
+        pgid: ROOT_PID,
+        tpgid: SHELL_PID,
+        tty: 'ttys001',
+        stat: 'Ss',
+        command: 'login -fp yao'
+      },
+      {
+        pid: SHELL_PID,
+        ppid: ROOT_PID,
+        pgid: SHELL_PID,
+        tpgid: SHELL_PID,
+        tty: 'ttys001',
+        stat: 'S+',
+        command: 'bash'
+      },
+      {
+        pid: CHILD_PID,
+        ppid: SHELL_PID,
+        pgid: CHILD_PID,
+        tpgid: SHELL_PID,
+        tty: 'ttys001',
+        stat: 'S',
+        command: 'sleep 600'
+      }
+    ]
+    strictTable.mock.mockResolvedValue({ rows: wrappedWithChild, capturedAgeMs: 5 })
+
+    const active = await inspectTerminalHostProcess({
+      sessionId: 'pane-1',
+      session,
+      steadyState: true,
+      scanChildProcesses: true,
+      authorityGeneration: 'gen-1',
+      nextObservationEpoch: () => 1
+    })
+
+    expect(active.foregroundProcess).toBe('bash')
+    expect(active.childProcessEvidence).toBe('children')
+    expect(active.hasChildProcesses).toBe(true)
+    expect(hasActiveTerminalProcess(active)).toBe(true)
+
+    strictTable.mock.mockResolvedValue({ rows: wrappedWithChild.slice(0, 2), capturedAgeMs: 5 })
+
+    const idle = await inspectTerminalHostProcess({
+      sessionId: 'pane-1',
+      session,
+      steadyState: true,
+      scanChildProcesses: true,
+      authorityGeneration: 'gen-1',
+      nextObservationEpoch: () => 2
+    })
+
+    expect(idle.foregroundProcess).toBe('bash')
+    expect(idle.childProcessEvidence).toBe('no-children')
+    expect(idle.hasChildProcesses).toBe(false)
+    expect(hasActiveTerminalProcess(idle)).toBe(false)
   })
 
   it('forwards scanChildProcesses across the daemon inspectProcess RPC payload and server option parser', async () => {

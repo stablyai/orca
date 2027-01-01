@@ -17,7 +17,8 @@ import {
 } from '../../daemon/pty-subprocess/spawn-file-foreground-process'
 import {
   inspectSpawnFileChildProcessesFromRows,
-  inspectSpawnFileWindowsChildProcesses
+  inspectSpawnFileWindowsChildProcesses,
+  resolveLiveShellNameFromRows
 } from '../../daemon/pty-subprocess/spawn-file-child-processes'
 import { buildPaneProcessFingerprint } from '../foreground/posix-pane-fingerprint'
 import { isRetiredPtyMaster } from '../../pty/process-retirement/node-pty-master-fd-retirement'
@@ -27,6 +28,7 @@ import {
   ptyAgentForegroundContextPaths,
   ptyLastRecognizedForeground,
   ptyProcesses,
+  ptyReportsChildExitStatus,
   getPtyShellName,
   ptyShellPath
 } from './local-pty-provider-state'
@@ -72,7 +74,12 @@ export async function inspectLocalPtyChildProcesses(
         ? inspectSpawnFileChildProcessesFromRows(
             snapshot.rows,
             proc.pid,
-            getPtyShellName(id) ?? null
+            resolveLiveShellNameFromRows(
+              snapshot.rows,
+              proc.pid,
+              getPtyShellName(id) ?? null,
+              ptyReportsChildExitStatus.get(id) === false
+            )
           )
         : 'unverifiable'
     }

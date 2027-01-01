@@ -12,9 +12,11 @@ import { resolveRemoteForegroundEvidence } from '../../providers/foreground/agen
 import { unverifiableRemoteForegroundEvidence } from '../../providers/foreground/remote-evidence'
 import type { Session } from '../sessions/session'
 import { resolveSpawnFileForegroundFromRows } from '../pty-subprocess/spawn-file-foreground-process'
+import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import {
   executableName,
-  inspectSpawnFileChildProcessesFromRows
+  inspectSpawnFileChildProcessesFromRows,
+  resolveLiveShellNameFromRows
 } from '../pty-subprocess/spawn-file-child-processes'
 import {
   clearSteadyStateAnchor,
@@ -47,15 +49,22 @@ function mayBeGitBashLauncher(session: Pick<Session, 'shellPath'>): boolean {
 }
 
 function resolveChildScanShellName(
-  session: Pick<Session, 'processNameIsSpawnFile' | 'shellPath' | 'getForegroundProcess'>
+  session: Pick<
+    Session,
+    'pid' | 'processNameIsSpawnFile' | 'shellIsRootChild' | 'shellPath' | 'getForegroundProcess'
+  >,
+  rows: readonly ProcessTableRow[],
+  decidingRunningWork: boolean
 ): string | null {
-  if (!session.processNameIsSpawnFile && session.shellPath) {
-    const name = executableName(session.shellPath)
-    if (name) {
-      return name
-    }
+  const configuredShell =
+    !session.processNameIsSpawnFile && session.shellPath
+      ? executableName(session.shellPath) || null
+      : null
+  const fallbackShell = configuredShell ?? session.getForegroundProcess({ rawFallback: true })
+  if (decidingRunningWork) {
+    return fallbackShell
   }
-  return session.getForegroundProcess({ rawFallback: true })
+  return resolveLiveShellNameFromRows(rows, session.pid, fallbackShell, session.shellIsRootChild)
 }
 
 export type InspectableTerminalHostSession = Pick<
@@ -298,7 +307,7 @@ export async function inspectTerminalHostProcess(args: {
         childProcessEvidence = inspectSpawnFileChildProcessesFromRows(
           snapshot.rows,
           session.pid,
-          resolveChildScanShellName(session),
+          resolveChildScanShellName(session, snapshot.rows, decidingRunningWork),
           decidingRunningWork
             ? {
                 shellIsRootChild: session.shellIsRootChild,

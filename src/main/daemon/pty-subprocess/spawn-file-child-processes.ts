@@ -1,4 +1,5 @@
 import type { IPty } from 'node-pty'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
@@ -22,6 +23,44 @@ import {
 
 export function executableName(command: string): string {
   return getCommandTokenPathBasename(getFirstCommandToken(command)).replace(/^-/, '')
+}
+
+/** Resolves the live shell executable for a PTY root from captured rows (handling in-place `exec` shell replacement). */
+export function resolveLiveShellNameFromRows(
+  rows: readonly ProcessTableRow[],
+  rootPid: number,
+  fallbackShellName: string | null,
+  shellIsRootChild = false
+): string | null {
+  const index = getProcessTableIndex(rows)
+  const root = index.byPid.get(rootPid)
+  if (!root || !hasControllingTty(root.tty)) {
+    return fallbackShellName
+  }
+  if (!shellIsRootChild) {
+    if (!root.stat.includes('Z')) {
+      const rootName = executableName(root.command)
+      if (rootName && isShellProcess(rootName)) {
+        return rootName
+      }
+    }
+    return fallbackShellName
+  }
+  const directChildren = (index.childrenByPpid.get(rootPid) ?? []).filter(
+    (row) => !row.stat.includes('Z')
+  )
+  if (
+    fallbackShellName &&
+    directChildren.some((row) => executableName(row.command) === fallbackShellName)
+  ) {
+    return fallbackShellName
+  }
+  const shellChildren = directChildren.filter((row) => {
+    const name = executableName(row.command)
+    return name.length > 0 && isShellProcess(name)
+  })
+  const liveShell = shellChildren.find((row) => row.pid === row.pgid) ?? shellChildren[0]
+  return liveShell ? executableName(liveShell.command) : fallbackShellName
 }
 
 export function inspectSpawnFileChildProcessesFromRows(
