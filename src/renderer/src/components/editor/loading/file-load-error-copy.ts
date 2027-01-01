@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { stripIpcInvokeWrapperText } from '@/runtime/errors/ipc-invoke-wrapper'
 import {
   REMOTE_FILE_CHANGED_DURING_READ_MESSAGE,
   REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE,
@@ -7,13 +8,8 @@ import {
 
 const PATH_ACCESS_DENIED_PREFIX = 'Access denied: path resolves outside allowed directories'
 
-function unwrapIpcErrorMessage(message: string): string {
-  const match = message.match(/Error invoking remote method '[^']*': (?:Error: )?(.+)/)
-  return match ? match[1] : message
-}
-
 export function formatFileLoadErrorMessage(message: string): string {
-  const unwrapped = unwrapIpcErrorMessage(message)
+  const unwrapped = stripIpcInvokeWrapperText(message)
   const missingFile = unwrapped.match(/^ENOENT: no such file or directory, open ([\s\S]+)$/)
   if (missingFile) {
     return translate(
