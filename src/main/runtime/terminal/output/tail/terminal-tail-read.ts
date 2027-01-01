@@ -56,6 +56,8 @@ export function readTerminalTail(args: {
   partialLine: string
   completedLineCount: number
   bufferTruncated: boolean
+  /** Completed line numbers whose start was cut; a cursor page containing one is truncated. */
+  cutLineNumbers?: readonly number[]
   cursor?: number
   limit?: number
 }): RuntimeTerminalRead {
@@ -83,11 +85,15 @@ export function readTerminalTail(args: {
     const availableCount = Math.max(0, args.completedLines.length - startIndex)
     const tail = sliceTailLines(args.completedLines, startIndex, startIndex + limit)
     const nextCursor = startCursor + tail.length
+    const cutInPage =
+      args.cutLineNumbers?.some(
+        (lineNumber) => lineNumber >= startCursor && lineNumber < nextCursor
+      ) ?? false
     return {
       handle: args.handle,
       status: args.status,
       tail,
-      truncated: args.cursor < oldestCursor,
+      truncated: args.cursor < oldestCursor || cutInPage,
       limited: tail.length < availableCount,
       oldestCursor: String(oldestCursor),
       nextCursor: String(nextCursor),

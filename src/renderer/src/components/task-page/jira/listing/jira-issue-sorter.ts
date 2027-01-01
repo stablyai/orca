@@ -76,7 +76,7 @@ export function sortJiraIssues(
     if (orderBy === 'key') {
       comparison = compareNumericLocaleText(a.key, b.key)
     } else if (orderBy === 'title') {
-      comparison = a.title.localeCompare(b.title)
+      comparison = compareNumericLocaleText(a.title, b.title)
     } else if (orderBy === 'status') {
       comparison = 0
     } else if (orderBy === 'priority') {

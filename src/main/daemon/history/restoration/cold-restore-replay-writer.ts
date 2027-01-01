@@ -17,7 +17,10 @@ export class ColdRestoreReplayWriter {
   private totalOperations = 0
   private resizes = 0
 
-  constructor(private readonly emulator: HeadlessEmulator) {}
+  constructor(
+    private readonly emulator: HeadlessEmulator,
+    private readonly beforeTurn?: () => Promise<void>
+  ) {}
 
   get replayedBytes(): number {
     return this.totalBytes
@@ -107,13 +110,14 @@ export class ColdRestoreReplayWriter {
     ) {
       return null
     }
-    return new Promise<void>((resolve) => {
-      setImmediate(() => {
-        this.chars = 0
-        this.operations = 0
-        this.busyMs = 0
-        resolve()
-      })
-    })
+    return this.nextTurn()
+  }
+
+  private async nextTurn(): Promise<void> {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    await this.beforeTurn?.()
+    this.chars = 0
+    this.operations = 0
+    this.busyMs = 0
   }
 }

@@ -29,7 +29,7 @@ it('reports a verified empty draft while omitting an untyped dim suggestion', as
 it('keeps Claude side art and status text out of an empty or multiline draft', async () => {
   const footer = `${'─'.repeat(64)}     -+-\r\n  当前会话上下文${' '.repeat(51)}(o o)`
   const empty = await projectVisible(`${FRAME}\r\n❯ \x1b7\r\n${footer}\x1b8`)
-  expect(empty.draft).toBeUndefined()
+  expect(empty.draft).toBe('')
   const draft = await projectVisible(`${FRAME}\r\n❯ first\x1b7\r\n  second\r\n${footer}\x1b8`)
   expect(draft.draft).toBe('first\nsecond')
 })

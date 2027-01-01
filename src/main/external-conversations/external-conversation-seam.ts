@@ -1,6 +1,7 @@
 import type { ConnectorAsker, ConnectorAnswer } from '#shared/connectors/connector-cloud-contract'
 import { slackChannelPlaceOf, type SlackPlace } from '#shared/connectors/slack-place'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '#shared/bot-types'
 import * as chatHost from './external-conversation-chat'
@@ -194,8 +195,17 @@ export class ExternalConversationSeam {
   }
 
   /** The single connector delivery the chat's running turn answers, if any. */
-  turnAnswerDeliveryId = (chats: chatHost.ConversationChatHost | undefined, sessionId: string) =>
-    chatHost.runningTurnAnswerDeliveryId(chats, sessionId, this.linkForSession(sessionId))
+  turnAnswerDeliveryId = (
+    chats: chatHost.ConversationChatHost | undefined,
+    sessionId: string,
+    workIsFor?: readonly BotRequestAsker[]
+  ) =>
+    chatHost.runningTurnAnswerDeliveryId(
+      chats,
+      sessionId,
+      this.linkForSession(sessionId),
+      workIsFor
+    )
   linkForSession = (sessionId: string) => findLinkForSession(this.deps.store, sessionId)?.link
   private turnFacts = (chats: chatHost.ConversationChatHost | undefined) =>
     chatHost.chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))

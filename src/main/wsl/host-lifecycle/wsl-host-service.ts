@@ -3,10 +3,10 @@
  * Add/Connect, or when the user switches to one of its workspaces. After a confirmed stop the host is
  * parked: polls and visible work keep it down until the user acts or the distro runs again.
  */
-import type { WslHostConnectRequest } from './wsl-host-connect-request'
-import { wakeWslHost } from './wsl-host-focus-reachability'
-import { connectWslHostsAtLaunch, isFinalLaunchFailure } from './wsl-host-launch-connect'
-import { ensureWslHostForRuntimeCall } from './wsl-host-runtime-call'
+import type { WslHostConnectRequest } from './connecting/wsl-host-connect-request'
+import { wakeWslHost } from './connecting/wsl-host-focus-reachability'
+import { connectWslHostsAtLaunch, isFinalLaunchFailure } from './connecting/wsl-host-launch-connect'
+import { ensureWslHostForRuntimeCall } from './connecting/wsl-host-runtime-call'
 import { forgetWslHostSwitchOffStateRead, wslHostFocusRefused } from './wsl-host-switch-off-gate'
 import { closeWslHostsOnSwitchOff } from './wsl-host-switch-off-disconnect'
 import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
@@ -16,30 +16,33 @@ import type {
   WslHostServerStop,
   WslHostStatus
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
-import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
-import { WslHostRequestedReconnects } from './wsl-host-requested-reconnect'
+import type {
+  WslHostConnector,
+  WslHostServiceDependencies
+} from './connecting/wsl-host-connector-contract'
+import { WslHostRequestedReconnects } from './connecting/wsl-host-requested-reconnect'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import {
   saveWslHostConnection,
   readWslHostRecordsQuietly,
   toWslHostStatus
-} from './wsl-host-connection-record'
-import { sameWslDistro, wslHostRunRefusal } from './wsl-host-add-admission'
+} from './connecting/wsl-host-connection-record'
+import { sameWslDistro, wslHostRunRefusal } from './add-and-remove/wsl-host-add-admission'
 import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
-import { WslHostAdds } from './wsl-host-adds'
-import type { WslHostAddRequest } from './wsl-host-registration'
-import { connectWslHostForUser, mayRunAsPairedWslAccount } from './wsl-host-user-connect'
+import { WslHostAdds } from './add-and-remove/wsl-host-adds'
+import type { WslHostAddRequest } from './add-and-remove/wsl-host-registration'
+import { connectWslHostForUser, mayRunAsPairedWslAccount } from './connecting/wsl-host-user-connect'
 import { WslHostStatusBoard } from './wsl-host-status-board'
-import { WslHostVisibleWork } from './wsl-host-visible-work'
+import { WslHostVisibleWork } from './connecting/wsl-host-visible-work'
 import { withWslHostIds } from './wsl-host-records'
 import { wslHolderKeepPolicy } from './wsl-orphan-holder-release'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
-import { removeWslHostServer } from './wsl-host-removal'
+import { removeWslHostServer } from './add-and-remove/wsl-host-removal'
 import {
   noteWslHostAddResult,
   noteWslHostSetUp,
   noteWslHostSetupError
-} from './wsl-host-setup-failures'
+} from './setup-failures/wsl-host-setup-failures'
 import type { WslOrcadConnectionStatus } from '../orcad/connection/wsl-orcad-connection-status'
 
 export class WslHostService {

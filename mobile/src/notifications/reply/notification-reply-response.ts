@@ -25,7 +25,7 @@ import {
   mobileBotGroupDraftKey,
   mobileBotGroupDraftWorkspaceId
 } from '../../bots/use-mobile-bot-group-draft'
-import { botItemCommentDraftKey } from '../../bots/items/bot-item-comment-drafts'
+import { notificationReplyItemDraftScope } from './notification-reply-draft-handoff'
 
 const PREFIX = 'orca:notificationReply:'
 const recordQueues = new Map<string, Promise<void>>()
@@ -79,7 +79,7 @@ async function restoreDraft(data: unknown): Promise<boolean> {
     : payload.worktreeId
   const draftKey =
     payload.replyTarget?.type === 'bot-item'
-      ? botItemCommentDraftKey(hostId, payload.replyTarget.itemUid)
+      ? notificationReplyItemDraftScope(hostId, payload.replyTarget.itemUid)
       : groupId
         ? mobileBotGroupDraftKey(hostId, groupId, groupId, executionHost)
         : pane
