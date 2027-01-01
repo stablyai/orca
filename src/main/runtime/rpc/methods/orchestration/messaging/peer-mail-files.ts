@@ -14,7 +14,7 @@ import {
 import { BOT_ITEM_COMMENT_FILE_MAX_COUNT } from '#shared/bots/items/bot-items'
 import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { parseBotAddress } from '#shared/bot-roster'
-import { uploadBufferWith } from '../../../../../ipc/agent-attachments/agent-session-attachment-upload'
+import { uploadBufferWith } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-upload-client'
 import type { OrchestrationWorkerServer } from '../../../../orchestration/federation/environment-transport'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'

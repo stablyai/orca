@@ -20,14 +20,8 @@ import {
 } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../../runtime/environments/connections/runtime-environment-transport-generation'
 import { socketProvenRevisionFailure } from '../../runtime/environments/requests/runtime-environment-revision-guard'
+import type { AttachmentUploadBody } from '../../native-chat/agent-session-attachments/agent-session-attachment-upload-client'
 import { subscribeRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
-
-type WriteSlice = (bytes: Buffer, offset: number) => Promise<void>
-export type AttachmentUploadBody = (
-  writeSlice: WriteSlice,
-  signal?: AbortSignal,
-  streamed?: true
-) => Promise<unknown>
 
 export async function streamAgentSessionAttachmentUpload(
   context: AgentSessionAttachmentUploadTarget & {

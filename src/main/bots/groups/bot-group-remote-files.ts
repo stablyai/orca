@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { isModuleAliasReference } from '#shared/native-chat/input/composer/module-alias-reference'
-import { uploadBufferWith } from '../../ipc/agent-attachments/agent-session-attachment-upload'
+import { uploadBufferWith } from '../../native-chat/agent-session-attachments/agent-session-attachment-upload-client'
 import type { OrchestrationWorkerServer } from '../../runtime/orchestration/federation/environment-transport'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
