@@ -38,7 +38,7 @@ export function envNamesOwnClaudeLogin(
               (folder.startsWith('\\') || isWindowsAbsolutePathLike(folder)))))
       )
     }
-    if (copy && (name === 'ANTHROPIC_BASE_URL' || name === 'AWS_BEARER_TOKEN_BEDROCK')) {
+    if (copy && name === 'AWS_BEARER_TOKEN_BEDROCK') {
       return value.trim() !== ''
     }
     return (
