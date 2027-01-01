@@ -17,6 +17,7 @@ import {
 import type { BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
 import { visibleWithOverflow } from '#shared/list-overflow'
 import { useHostProjectsCatalog } from '../mcp-servers/use-mcp-host-workspaces'
+import { filterSkillList } from './skill-list-search'
 
 const SHOWN_SKILLS = 5
 
@@ -57,14 +58,8 @@ export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React
   const [all, setAll] = useState(false)
   const [query, setQuery] = useState('')
   const searchable = skills.length >= SHOWN_SKILLS * 2
-  const search = searchable ? query.trim().toLowerCase() : ''
-  const matches = search
-    ? skills.filter((skill) =>
-        [skill.name, skill.description, skill.label].some((part) =>
-          part?.toLowerCase().includes(search)
-        )
-      )
-    : skills
+  const search = searchable && query.trim().length > 0
+  const matches = search ? filterSkillList(skills, query) : skills
   const { visible, hiddenCount: hidden } = visibleWithOverflow(
     matches,
     all || search ? matches.length : SHOWN_SKILLS
