@@ -44,6 +44,29 @@ it('falls back to origin when the default branch tracks another local branch', a
   expect(await getDefaultRemote(repo)).toBe('origin')
 })
 
+it('guesses only tracked origin branches when main is local and origin/HEAD is missing', async () => {
+  const pushed = commit('pushed')
+  git('remote', 'add', 'origin', 'https://github.com/acme/widget.git')
+  git('update-ref', 'refs/remotes/origin/develop', pushed)
+  commit('unpushed')
+
+  expect(await getRemoteFileUrl(repo, 'a.ts', 1)).toBe(
+    'https://github.com/acme/widget/blob/HEAD/a.ts#L1'
+  )
+
+  git('remote', 'add', 'vendor', 'https://github.com/vendor/library.git')
+  git('update-ref', 'refs/remotes/vendor/trunk', pushed)
+  git('symbolic-ref', 'refs/remotes/vendor/HEAD', 'refs/remotes/vendor/trunk')
+  expect(await getRemoteFileUrl(repo, 'a.ts', 1)).toBe(
+    'https://github.com/acme/widget/blob/HEAD/a.ts#L1'
+  )
+
+  git('update-ref', 'refs/remotes/origin/master', pushed)
+  expect(await getRemoteFileUrl(repo, 'a.ts', 1)).toBe(
+    'https://github.com/acme/widget/blob/master/a.ts#L1'
+  )
+})
+
 it('links only to a remote known to hold the work, never to an unrelated repo', async () => {
   const pushed = commit('pushed')
   git('remote', 'add', 'fork', 'https://github.com/acme/widget.git')
