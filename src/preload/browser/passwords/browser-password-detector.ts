@@ -208,7 +208,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     } finally {
       muted = false
     }
-    focus.clear()
+    focus.onFilled()
   }
 
   const onFocusIn = (event: Event): void => {

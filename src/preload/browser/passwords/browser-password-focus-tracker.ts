@@ -18,8 +18,8 @@ import {
 type BrowserPasswordFocusTracker = {
   onFocusIn: (event: Event) => void
   onFocusOut: (event: Event) => void
-  /** Hides the dropdown, e.g. after a fill moved focus while focus reports were muted. */
-  clear: () => void
+  /** Hides the dropdown: the fill moved focus while focus reports were muted. */
+  onFilled: () => void
 }
 
 type FocusTrackerContext = {
@@ -46,6 +46,8 @@ export function createBrowserPasswordFocusTracker(
   context: FocusTrackerContext
 ): BrowserPasswordFocusTracker {
   let focused: FocusedField | null = null
+  // The pick left the keyboard with Orca: its return focuses a filled field, which asks for nothing.
+  let keyboardReturns = false
 
   const sendFocused = (field: FocusedField): void => {
     const box = field.input.getBoundingClientRect()
@@ -91,6 +93,10 @@ export function createBrowserPasswordFocusTracker(
       if (!event.isTrusted || context.isMuted()) {
         return
       }
+      if (keyboardReturns) {
+        keyboardReturns = false
+        return
+      }
       const input = inputFromEvent(event)
       const form = input ? context.scanner.scanFormOf(input) : null
       const role = input && form ? fieldRoleOf(form, input) : null
@@ -120,6 +126,9 @@ export function createBrowserPasswordFocusTracker(
         clear('focusout')
       }
     },
-    clear
+    onFilled() {
+      keyboardReturns = !document.hasFocus()
+      clear()
+    }
   }
 }
