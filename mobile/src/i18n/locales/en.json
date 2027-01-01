@@ -8291,6 +8291,7 @@
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
       "reachGoogleEmail": "Read and send your email",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDrive": "Use your Drive files",
@@ -9255,6 +9256,7 @@
         "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
+        "membersSeeOwnChats": "People who can change {{name}} see all of its chats. Others see only their own.",
         "pausesThere": "It pauses while that computer is off.",
         "uses": "Uses"
       },
@@ -9454,6 +9456,11 @@
       "ghSignedOut": {
         "line": "gh is signed out on {{host}}. Run gh auth login there.",
         "copy": "Copy {{text}}"
+      },
+      "worksAs": {
+        "account": "Works as @{{name}}, from gh on {{host}}.",
+        "app": "Works as orca-bots. Run gh auth login on {{host}} to work as yourself.",
+        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests."
       }
     },
     "connect": {

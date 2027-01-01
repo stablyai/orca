@@ -15,6 +15,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { createPausableDeadline } from '../../provider-process/provider-child'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { resolveOmpSessionsDir } from '../../ai-vault/scanners/omp/omp-session-root'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -54,8 +55,13 @@ export async function copyAcpConversation(
   }
 ): Promise<StructuredConversationCopyResult> {
   const name = acpAgentName(deps.spec.agent)
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS)
-  const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
+  const deadline = createPausableDeadline(
+    options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS,
+    () => new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  )
+  const signal = options.signal
+    ? AbortSignal.any([deadline.signal, options.signal])
+    : deadline.signal
   let connection: AcpStructuredConnection | null = null
   let copySlot:
     | Awaited<ReturnType<NonNullable<AcpStructuredSessionAdapterDeps['spec']['prepareCopyStore']>>>
@@ -142,6 +148,7 @@ export async function copyAcpConversation(
         }
       })
       options.track(connection)
+      deadline.hold(connection)
       const fork = await waitForPromiseWithSignal(
         forkAdvertised(connection, input, launch.cwd, deps.spec, signal),
         signal
@@ -238,6 +245,7 @@ export async function copyAcpConversation(
     completed = true
     return result
   } finally {
+    deadline.dispose()
     let closed = false
     if (!connection) {
       await release?.().catch(() => undefined)

@@ -46,7 +46,10 @@ export class BotItemsEdits {
       BotItemTransactions,
       'appendEvent' | 'openQuestions' | 'run'
     >,
-    private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
+    private readonly steps: Pick<
+      BotItemSteps,
+      'closedLinksAdvice' | 'insertLinks' | 'moveToWait' | 'writeStatus'
+    >
   ) {}
 
   add(input: BotItemAddInput, actor: BotItemBotActor, now = Date.now()): BotItemWriteOutcome {
@@ -106,7 +109,7 @@ export class BotItemsEdits {
       now
     )
     this.steps.insertLinks(uid, input.links, eventId)
-    return { uid, eventId, created: true }
+    return { uid, eventId, created: true, ...this.steps.closedLinksAdvice(input.links) }
   }
 
   set(

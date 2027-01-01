@@ -3744,6 +3744,7 @@
           "registerForWindowsShell": "コマンド プロンプトまたは PowerShell から Orca を使用するには {{path}} を登録してください。",
           "devLauncherOnly": "開発モードでは検証専用の生成されたランチャーを使用します。",
           "differentLauncher": "{{path}} は別のランチャーを指しています。",
+          "failedUpdateCopy": "Orca は、失敗したアップデートで残された一時フォルダーから実行されています。他のターミナルで CLI を使用するには、Orca を再インストールしてください。",
           "launcherMissing": "この Orca ビルドには同梱の CLI ランチャーがありません。",
           "noWslDistro": "利用可能な WSL ディストリビューションがありません。",
           "notOrcaLauncherScript": "{{path}} は存在しますが、Orca のランチャー スクリプトではありません。",
@@ -32710,7 +32711,14 @@
         "line": "{{host}} の gh はサインアウトしています。そこで <code>gh auth login</code> を実行してください。",
         "copy": "「{{text}}」をコピー"
       },
-      "repositoryCount_one": "{{accounts}} の {{count}} 個のリポジトリ"
+      "repositoryCount_one": "{{accounts}} の {{count}} 個のリポジトリ",
+      "worksAs": {
+        "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
+        "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で <code>gh auth login</code> を実行してください。",
+        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
+        "copy": "「{{text}}」をコピー",
+        "thisComputer": "このコンピュータ"
+      }
     },
     "upcoming": {
       "empty": "チャットで {{name}} に、スケジュールやイベント発生時に何かを実行するよう頼んでください。",
@@ -34622,7 +34630,10 @@
       "reachTeams": "{{name}} として Microsoft Teams に投稿",
       "controlBriefOwnName": "アクセスを許可した人は {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
       "controlBriefIfAddedOwnName": "追加した人は誰でも {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
-      "reachOwnName": "{{service}} で {{name}} として作業する"
+      "reachOwnName": "{{service}} で {{name}} として作業する",
+      "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に orca-bots として作業させることができます。",
+      "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に orca-bots として作業させることができます。",
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -35342,6 +35353,7 @@
         "ownChats": "{{owner}} さんのアカウントを使って、{{owner}} さんのコンピュータ上に自分専用のチャットを持てます。",
         "ownWorkspace": "{{owner}} さんのアカウントを使って、{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持てます。",
         "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
+        "membersSeeOwnChats": "{{name}} を変更できる人はすべてのチャットを見られます。それ以外の人に見えるのは自分のチャットだけです。",
         "pausesThere": "そのコンピュータがオフの間は一時停止します。"
       },
       "shareBot": "ボットを共有…",
@@ -35940,6 +35952,10 @@
       },
       "teammate": "チームメイト",
       "everyone": {
+        "offTitle": "{{team}} の全員のアクセス権をオフにしますか？",
+        "offTitleUnnamed": "チーム全員のアクセス権をオフにしますか？",
+        "offBody": "全員が {{agent}} へのアクセス権を失います。このコンピュータ上の各自のワークスペースは閉じられ、各自のために作成したオートメーションは一時停止されます。チャットは残ります。個別に追加した人のアクセス権はそのままです。",
+        "offConfirm": "オフにする",
         "title": "チーム全員",
         "tooMany": "{{team}} は人数が多すぎます。ボットを共有できるのは {{max}} 人までです。",
         "paused": "現在、Orca が {{team}} のメンバーを確認できないため、一時停止中です。",
@@ -36083,7 +36099,8 @@
       "tab": "メンバー",
       "search": "メンバーを検索",
       "youOwner": "自分 · オーナー",
-      "viewTabs": "タブを表示",
+      "lastChat": "最後のチャット: {{when}}",
+      "notOpened": "{{name}} をまだ開いていません",
       "removeAccess": "アクセス権を削除…",
       "noMatch": "一致するメンバーはいません。",
       "newSinceLooked": "前回確認以降の新着",

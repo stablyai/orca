@@ -33098,6 +33098,13 @@
         "status": "gh signed out on {{host}}",
         "line": "gh is signed out on {{host}}. Run <code>gh auth login</code> there.",
         "copy": "Copy {{text}}"
+      },
+      "worksAs": {
+        "account": "Works as @{{name}}, from gh on {{host}}.",
+        "app": "Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.",
+        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
+        "copy": "Copy {{text}}",
+        "thisComputer": "this computer"
       }
     },
     "automations": {
@@ -33253,7 +33260,10 @@
       "yourComputer": "your computer",
       "controlBriefOwnName": "They can have {{name}} work in {{service}}, under its own name.",
       "controlBriefIfAddedOwnName": "Anyone you add can have {{name}} work in {{service}}, under its own name.",
-      "reachOwnName": "Work in {{service}} as {{name}}"
+      "reachOwnName": "Work in {{service}} as {{name}}",
+      "controlBriefAsApp": "They can have {{name}} work on GitHub as orca-bots.",
+      "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as orca-bots.",
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",
@@ -34755,6 +34765,7 @@
         "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
+        "membersSeeOwnChats": "People who can change {{name}} see all of its chats. Others see only their own.",
         "pausesThere": "It pauses while that computer is off."
       }
     },
@@ -35888,6 +35899,10 @@
       },
       "teammate": "Teammate",
       "everyone": {
+        "offTitle": "Turn off access for everyone at {{team}}?",
+        "offTitleUnnamed": "Turn off access for everyone on your team?",
+        "offBody": "They lose access to {{agent}}. Their workspaces on your computer close, and automations made for them are paused. Their chats stay. People you added by hand keep their access.",
+        "offConfirm": "Turn off",
         "title": "Everyone on the team",
         "tooMany": "{{team}} has too many people. A bot can be shared with up to {{max}}.",
         "paused": "Paused, because Orca can’t check who is on {{team}} right now.",
@@ -35914,7 +35929,8 @@
       "tab": "People",
       "search": "Search people",
       "youOwner": "You · owner",
-      "viewTabs": "View tabs",
+      "lastChat": "Last chat {{when}}",
+      "notOpened": "Hasn’t opened {{name}} yet",
       "removeAccess": "Remove access…",
       "noMatch": "No one matches.",
       "newSinceLooked": "New since you looked",

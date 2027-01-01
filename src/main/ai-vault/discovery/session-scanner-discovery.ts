@@ -179,9 +179,10 @@ export async function discoverFiles(args: {
 
   // Sidecars can change without their transcript, so agents with one always restat.
   const statCache = args.contentDependencyPath || args.contentRevision ? undefined : args.statCache
+  const allowZeroDevice = args.agent !== 'codex'
 
   async function observe(path: string): Promise<SessionFileObservation[]> {
-    const reused = statCache?.reusable(path)
+    const reused = statCache?.reusable(path, allowZeroDevice)
     const seen =
       reused ??
       (await observeSessionFile(
@@ -201,7 +202,7 @@ export async function discoverFiles(args: {
     const entries = native
       ? await withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', args.signal))
       : await wslGatedReaddir(path, 'scan', args.signal)
-    if (statCache?.wantsDirectoryMtime(path, entries)) {
+    if (statCache?.wantsDirectoryMtime(path, entries, allowZeroDevice)) {
       const mtimeMs = native
         ? await withNativeDiscoverySlot(() => directoryMtime(path, args.signal))
         : await directoryMtime(path, args.signal)
