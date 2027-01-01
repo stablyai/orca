@@ -1,3 +1,5 @@
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
+import type { FirstWindowStartupServicesResult } from '../../startup/pty-startup/first-window-startup-services'
 import type { RuntimeSystemAppearancePort } from '../../host/runtime-desktop-host-ports'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
@@ -41,8 +43,12 @@ export function registerHeadlessPtyRuntime(
       provider: IPtyProvider
     ) => void
   },
-  desktop = false
+  desktop?: FirstWindowStartupServicesResult
 ): Promise<void> {
+  const inventory = desktop?.localPtyProviderReady.then(() =>
+    !store || isHostShuttingDown() ? undefined : hydrateDesktopPtyRegistry(store, runtime)
+  )
+  const launch = desktop && Promise.all([desktop.localPtyReady, inventory]).then(() => undefined)
   const session = installPtyIpc({
     runtime,
     getSelectedCodexHomePath,
@@ -52,6 +58,9 @@ export function registerHeadlessPtyRuntime(
     options: {
       prepareCodexSessionResume,
       ...lifecycle,
+      awaitLocalPtyStartup: launch ? () => launch : undefined,
+      awaitLocalPtyProviderStartup: inventory ? () => inventory : undefined,
+      backendInventoryReady: inventory,
       systemPrefersDark: lifecycle?.systemAppearance?.prefersDark,
       onSystemThemeChanged: lifecycle?.systemAppearance?.onUpdated
     }
@@ -60,8 +69,5 @@ export function registerHeadlessPtyRuntime(
     admitOwnership: admitPtySpawnOwnership,
     resolveSavedPaneOwner: resolvePersistedStablePaneOwner
   })
-  if (!store) {
-    return Promise.resolve()
-  }
-  return desktop ? hydrateDesktopPtyRegistry(store, runtime) : hydrateLocalPtyRegistryAtBoot(store)
+  return inventory ?? (store ? hydrateLocalPtyRegistryAtBoot(store) : Promise.resolve())
 }

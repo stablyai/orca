@@ -14,6 +14,7 @@ type LazyDaemonManagementOptions = {
   resetFolderAccess?: (
     identity: DaemonEndpointIdentity | null
   ) => Promise<DaemonFolderAccessResetResult>
+  backendProviderReady?: Promise<void>
   awaitStartupLaunch?: () => Promise<void>
 }
 
@@ -29,6 +30,9 @@ export function registerLazyDaemonManagementHandlers(
   }
   registerLazyIpcGroup(registrar, channels, async (ipc) => {
     const { registerDaemonManagementHandlers } = await import('./pty-management')
+    if (options.backendProviderReady) {
+      await options.backendProviderReady
+    }
     registerDaemonManagementHandlers(ipc, options)
   })
   return () => {

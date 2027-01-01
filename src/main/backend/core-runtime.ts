@@ -23,8 +23,11 @@ import type { UsageTelemetryHost } from '../usage/usage-store-host'
 import type { OrcadProfileStateAuthoritySelection } from '../orcad/profile-state/orcad-profile-state-telemetry'
 import { activateBackendServices, type BackendServiceCleanup } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
+import type { LegacyWorkerRendererRecoveryOptions } from '../startup/pty-startup/legacy-worker-renderer-recovery'
 
 export type BackendExposedCoreServices = {
+  terminalRestore?: LegacyWorkerRendererRecoveryOptions
+  awaitStartupLaunch?: () => Promise<void>
   plugins?: PluginStartupState & { desktop: ReturnType<typeof createPluginDesktop> }
   rpc: OrcaRuntimeRpcServer
   orcaAccount: OrcaAccountService

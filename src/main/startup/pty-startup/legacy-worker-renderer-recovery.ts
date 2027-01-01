@@ -1,9 +1,9 @@
 import type { TerminalRestoreStep } from '#shared/backend/backend-desktop-core-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
-type LegacyWorkerRendererRecoveryOptions = {
+export type LegacyWorkerRendererRecoveryOptions = {
   firstWindowStartupServicesReady: Promise<void>
-  managedWslCliStartupBarrierReady: Promise<void>
+  managedWslCliStartupBarrierReady?: Promise<void>
   localPtyProviderStartupReady: Promise<void>
 }
 

@@ -24,6 +24,7 @@ import { createPtyIpcSession } from '../ipc/pty/session'
 import { wirePtyIpcSession } from '../ipc/pty/delivery/wire-session'
 import { disposeActivePtyWindowHolders } from '../ipc/pty/delivery/pty-window-holder'
 import { disposePtyIpc } from '../ipc/pty/register-handlers'
+import { listProcessesWithHostScopeFromRuntimeController } from '../ipc/pty/runtime/inventory-operations'
 import { registerHeadlessPtyRuntime } from '../ipc/pty/register-headless-runtime'
 import { ptyIncarnationById, ptyOwnership } from '../providers/pty/ownership-state'
 import { LocalPtyProvider } from '../providers/local-pty/local-pty-provider'
@@ -215,6 +216,25 @@ it('isolates preview output, credit and presence by admitted document lifetime',
   } finally {
     previews.dispose()
     host.dispose()
+  }
+})
+
+it('lists the restored shell when the backend receives an inventory request before handoff', async () => {
+  const previous = getLocalPtyProvider()
+  const startup = Promise.withResolvers<void>()
+  const shell = { id: 'survivor', cwd: '', title: 'restored' }
+  const restored = new LocalPtyProvider()
+  restored.listProcesses = async () => [shell]
+  try {
+    setLocalPtyProvider(new LocalPtyProvider())
+    const inventory = listProcessesWithHostScopeFromRuntimeController({
+      options: { backendInventoryReady: startup.promise }
+    })
+    setLocalPtyProvider(restored)
+    startup.resolve()
+    expect((await inventory).processes).toContainEqual(shell)
+  } finally {
+    setLocalPtyProvider(previous)
   }
 })
 

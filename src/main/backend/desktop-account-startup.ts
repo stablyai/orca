@@ -29,6 +29,7 @@ export async function startDesktopAccounts(
     options: ReturnType<typeof desktopAccountOptions>
   ) => ReturnType<typeof createOrcadAccountServices>,
   desktopTerminal: BackendCoreHost['desktopTerminal'],
+  providerReady: Promise<void>,
   onStarted: (home: CodexRuntimeHomeService) => void
 ) {
   const desktop = createDesktopAccountStartup(store, registerCleanup)
@@ -37,7 +38,7 @@ export async function startDesktopAccounts(
     return { accountLaunch, desktopTerminal }
   }
   installWslOrcadAccountShim(store, accountLaunch)
-  await desktop.start(accountLaunch.codexRuntimeHome)
+  await desktop.start(accountLaunch.codexRuntimeHome, providerReady)
   onStarted(accountLaunch.codexRuntimeHome)
   return { accountLaunch, desktopTerminal: { ...desktopTerminal, ...desktop.pty } }
 }
@@ -47,7 +48,7 @@ function createDesktopAccountStartup(
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): {
   options: ReturnType<typeof desktopAccountOptions>
-  start(home: CodexRuntimeHomeService): Promise<void>
+  start(home: CodexRuntimeHomeService, providerReady: Promise<void>): Promise<void>
   pty: {
     onCodexHomePtySpawned(args: CodexHomePtySpawnedLifecycleArgs): void
     onPtyExit(id: string, exitSequence: number): void
@@ -62,7 +63,7 @@ function createDesktopAccountStartup(
   )
   return {
     options: desktopAccountOptions(migration),
-    async start(home) {
+    async start(home, providerReady) {
       runtimeHome = home
       const unwatch = watchCodexHistorySettings(store, home)
       registerCleanup(() => {
@@ -71,11 +72,13 @@ function createDesktopAccountStartup(
         unwatch()
       })
       await Promise.all([startDesktopAccountTasks(store, migration), warmCodexPaneAccounts()])
-      if (getDaemonProvider()) {
-        void reconcileRetainedCodexPanes(home, () => store.getSettings(), 'backend').catch(
-          (error) => console.warn('[codex] retained pane reconciliation failed:', error)
-        )
-      }
+      void providerReady.then(() => {
+        if (!stopping && getDaemonProvider()) {
+          void reconcileRetainedCodexPanes(home, () => store.getSettings(), 'backend').catch(
+            (error) => console.warn('[codex] retained pane reconciliation failed:', error)
+          )
+        }
+      })
     },
     pty: {
       onCodexHomePtySpawned: (args) =>

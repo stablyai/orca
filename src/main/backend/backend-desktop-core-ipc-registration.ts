@@ -30,7 +30,10 @@ export type BackendDesktopCoreCallsDeps = {
   readonly notifyHost?: (snapshot: SavedBrowserTabs) => Promise<void>
   readonly store: Store
   readonly runtime: OrcaRuntimeService
-  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome' | 'plugins'>
+  readonly services?: Pick<
+    BackendExposedCoreServices,
+    'codexRuntimeHome' | 'plugins' | 'terminalRestore'
+  >
 }
 
 type BackendDesktopCoreResult =
@@ -139,7 +142,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       if (req.call === 'restoreTerminals') {
         const { restoreTerminalsForWindow } =
           await import('../startup/pty-startup/legacy-worker-renderer-recovery')
-        await restoreTerminalsForWindow(runtime, req.args.step)
+        await restoreTerminalsForWindow(runtime, req.args.step, services?.terminalRestore)
         return true
       }
       if (req.call === 'recordSystemSessionEnd') {
