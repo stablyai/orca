@@ -1,6 +1,7 @@
 import type { ReactTestRenderer } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   type TerminalAskWait,
@@ -296,4 +297,65 @@ it('sends dictated words to the clipboard once the question is over in Terminal 
   expect(words.insert('staging')).toBe(false)
   act(() => rendered.unmount())
   page.dropMobileNativeChatPromptDraft(key)
+})
+
+it('keeps late words out of a terminal question no live wait has confirmed', async () => {
+  const { createElement } = await import('react')
+  const { act, create } = await import('react-test-renderer')
+  const page = await import('./mobile-native-chat-prompt-drafts')
+  const { useMobileNativeChatAskAnswers } = await import('./use-mobile-native-chat-ask-answers')
+  const { useMobileNativeChatAskDictation } = await import('./use-mobile-native-chat-ask-dictation')
+  const prompt: AskPrompt = {
+    questions: [{ question: 'Where?', options: [], multiSelect: false }]
+  }
+  const key = page.mobileNativeChatAskDraftKey('chat', 'session', prompt)!
+  const saved = () => page.mobileNativeChatAskDrafts(key)!.saved?.['0']?.other
+  let dictation: ReturnType<typeof useMobileNativeChatAskDictation> = null
+  function Mic({ ask }: { ask: AskPrompt }) {
+    const chat = { sendSurfaceId: 'chat', sessionId: 'session' }
+    dictation = useMobileNativeChatAskDictation(chat, { onMicPress: () => {} }, { ask })
+    return null
+  }
+  const capture = async (ask = prompt) => {
+    await act(async () => {
+      create(createElement(Mic, { ask }))
+    })
+    return dictation!.captureAway!('0', null, '')
+  }
+  function Card() {
+    useMobileNativeChatAskAnswers(prompt, undefined, ['0'], page.mobileNativeChatAskDrafts(key))
+    return null
+  }
+  let card: ReactTestRenderer | undefined
+  try {
+    const unseen = await capture()
+    expect(unseen.owns?.()).toBe(false)
+    expect(unseen.insert('staging')).toBe(false)
+    expect(saved()).toBeUndefined()
+
+    await act(async () => {
+      card = create(createElement(Card))
+    })
+    const shown = await capture()
+    expect(shown.owns?.()).toBe(true)
+    act(() => expect(shown.insert('staging')).toBe(true))
+    expect(saved()).toBe('staging')
+    act(() => card?.unmount())
+    expect(shown.insert('late')).toBe(false)
+    expect(saved()).toBe('staging')
+
+    // A live wait confirms the question; its end is then seen in Terminal view too.
+    const confirmed = await capture()
+    page.claimMobileNativeChatPromptDraft(key, { source: 'lead', startedAt: 100 })
+    expect(confirmed.insert('again')).toBe(true)
+
+    // The agent doesn't wait on an async question, so its draft takes late words as before.
+    const async = await capture({ ...prompt, replyAsMessage: true })
+    expect(async.insert('staging')).toBe(true)
+  } finally {
+    page.dropMobileNativeChatPromptDraft(key)
+    page.dropMobileNativeChatPromptDraft(
+      page.mobileNativeChatAskDraftKey('chat', 'session', { ...prompt, replyAsMessage: true })!
+    )
+  }
 })

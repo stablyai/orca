@@ -241,20 +241,25 @@ export function mobileNativeChatAskDrafts(
 
 /** Where words dictated on a question card land while it is off screen: a card still open, else its
  *  draft. Refused when the prompt was answered, asked again or edited while its wait was unknown, so
- *  they go to the clipboard. */
+ *  they go to the clipboard. `blocking` is a question the agent waits on in its terminal: until a live
+ *  wait confirms it, nothing would tell that it ended off screen, so only its open card takes words. */
 export function captureMobileNativeChatAskAnswer(
   key: string,
   question: string,
   anchor: MobileDictationAnchor | null,
   typed: string,
-  wait: TerminalAskWait | null
+  wait: TerminalAskWait | null,
+  blocking = false
 ): MobileDictationDraftWriter {
   const recording = Symbol()
   save(key, { recording }, wait)
   const ownDraft = () => {
     const draft = drafts.get(key)
     // Typing while the wait was unknown can move to a repeat; adding words here would split the two.
-    return draft?.recording === recording && !draft.pending ? draft : undefined
+    if (draft?.recording !== recording || draft.pending) {
+      return undefined
+    }
+    return blocking && !draft.wait && openAskCards(key).length === 0 ? undefined : draft
   }
   return {
     owns: () => ownDraft() !== undefined,

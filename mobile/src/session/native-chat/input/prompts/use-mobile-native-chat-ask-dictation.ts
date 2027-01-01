@@ -49,6 +49,13 @@ export function useMobileNativeChatAskDictation(
     scopePrefix,
     activeQuestionKey,
     captureAway: (question, anchor, typed) =>
-      captureMobileNativeChatAskAnswer(draftKey, question, anchor, typed, wait)
+      captureMobileNativeChatAskAnswer(
+        draftKey,
+        question,
+        anchor,
+        typed,
+        wait,
+        ask != null && !ask.replyAsMessage
+      )
   }
 }
