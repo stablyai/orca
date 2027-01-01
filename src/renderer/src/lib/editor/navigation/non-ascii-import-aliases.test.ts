@@ -43,9 +43,7 @@ describe('non-ASCII import aliases', () => {
     expect(
       findPythonAbsoluteSymbolImport('from app.impl import 计数 as total', 'total')
     ).toMatchObject({ importedName: '计数' })
-    expect(
-      findPythonAbsoluteSymbolImport('from 应用.模块 import total', 'total')
-    ).toMatchObject({
+    expect(findPythonAbsoluteSymbolImport('from 应用.模块 import total', 'total')).toMatchObject({
       importedName: 'total',
       candidates: expect.arrayContaining(['应用/模块.py'])
     })
