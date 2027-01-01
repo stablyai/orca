@@ -20,6 +20,10 @@ import type { SourceControlAiModelEdits } from '#shared/source-control/ai/settin
 import { replayGlobalTextModelEdits } from './text-actions/source-control-text-action-model-replay'
 import {
   type ActionRecipeDraftState,
+  followPersistedRecipeValues,
+  rebaseTextActionRecipeDraft,
+  textActionRecipeDraftPatch,
+  readActionRecipeInputValue,
   readActionRecipeInputValues,
   serializeActionRecipeInputValues
 } from './source-control-ai-action-recipe-draft'
@@ -29,42 +33,6 @@ type UseSourceControlActionRecipeDraftStateArgs = {
   customPromptDiscardSignal?: number
   onCustomPromptDirtyChange?: (dirty: boolean) => void
   writeConfig: (patch: SourceControlAiSettingsPatch) => Promise<void>
-}
-
-/** A model choice the user did not edit in the menu follows the saved one, so another editor's newer pick shows. */
-function rebaseUneditedModelChoices(
-  draft: ActionRecipeDraftState['values'],
-  persisted: ActionRecipeDraftState['values']
-): ActionRecipeDraftState['values'] {
-  const values = { ...draft }
-  for (const actionId of SOURCE_CONTROL_TEXT_ACTION_IDS) {
-    const value = values[actionId]
-    if (!value.modelEdits?.length) {
-      values[actionId] = { ...value, modelChoice: persisted[actionId].modelChoice }
-    }
-  }
-  return values
-}
-
-/**
- * Follow a newly saved recipe unless the user still has their own change. Both the draft and its
- * old base take unedited model choices from the new save, so another editor's model pick is never
- * mistaken for a local edit.
- */
-function followPersistedRecipeValues(
-  current: ActionRecipeDraftState,
-  persisted: ActionRecipeDraftState['values']
-): ActionRecipeDraftState {
-  const values = rebaseUneditedModelChoices(current.values, persisted)
-  const serialized = serializeActionRecipeInputValues(values)
-  if (
-    serialized ===
-      serializeActionRecipeInputValues(rebaseUneditedModelChoices(current.baseValues, persisted)) ||
-    serialized === serializeActionRecipeInputValues(persisted)
-  ) {
-    return { values: persisted, baseValues: persisted }
-  }
-  return { values, baseValues: persisted }
 }
 
 export function useSourceControlActionRecipeDraftState({
@@ -229,51 +197,51 @@ export function useSourceControlActionRecipeDraftState({
       true,
       actionId
     )
-    if (
-      JSON.stringify(nextValue) === JSON.stringify(actionRecipeDraftState.baseValues[actionId]) ||
-      savingActionTemplateIds[actionId]
-    ) {
+    const base = actionRecipeDraftState.baseValues[actionId]
+    if (savingActionTemplateIds[actionId] || JSON.stringify(nextValue) === JSON.stringify(base)) {
       return
     }
     const textAction = SOURCE_CONTROL_TEXT_ACTION_IDS.find((id) => id === actionId)
-    const { modelEdits, ...recipeValue } = nextValue
-    const replayEdits = textAction && modelEdits?.length ? modelEdits : undefined
-    let savedValue = recipeValue
+    const { modelEdits, modelChoice } = nextValue
+    const patch = textAction
+      ? textActionRecipeDraftPatch(nextValue, base)
+      : {
+          commandInputTemplate: nextValue.commandInputTemplate,
+          agentArgs: nextValue.agentArgs,
+          launchPreferences: nextValue.launchPreferences,
+          argumentChoices: nextValue.argumentChoices
+        }
+    const hasRecipeEdits = Object.keys(patch).length > 0
+    let savedValue = nextValue
     setSavingActionTemplateIds((current) => ({ ...current, [actionId]: true }))
     try {
       await writeConfig((current) => {
-        const choices: Partial<Record<string, SourceControlAiModelChoice>> =
-          current.modelOverridesByOperation ?? {}
-        // Menu edits replay against this write's settings and hosts; without them the saved model stays.
-        const modelChoice =
-          textAction && replayEdits
-            ? replayGlobalTextModelEdits(current, textAction, replayEdits, nextValue.modelChoice)
-            : choices[actionId]
-        savedValue = { ...recipeValue, modelChoice }
+        const update: Partial<SourceControlAiSettings> = {}
+        if (hasRecipeEdits) {
+          update.actions = setSourceControlActionDefault(current.actions, actionId, patch)
+        }
+        if (textAction && modelEdits?.length) {
+          update.modelOverridesByOperation = {
+            ...current.modelOverridesByOperation,
+            [textAction]: replayGlobalTextModelEdits(current, textAction, modelEdits, modelChoice)
+          }
+        }
+        savedValue = readActionRecipeInputValue({ ...current, ...update }, actionId)
+        return update
+      })
+      setActionRecipeDraftState((current) => {
+        const draft = current.values[actionId]
+        let value = draft
+        if (textAction) {
+          value = rebaseTextActionRecipeDraft(draft, submitted, savedValue)
+        } else if (JSON.stringify(draft) === JSON.stringify(submitted)) {
+          value = savedValue
+        }
         return {
-          ...(textAction && replayEdits
-            ? {
-                modelOverridesByOperation: {
-                  ...current.modelOverridesByOperation,
-                  [textAction]: modelChoice
-                }
-              }
-            : {}),
-          actions: setSourceControlActionDefault(current.actions, actionId, {
-            commandInputTemplate: nextValue.commandInputTemplate,
-            agentArgs: nextValue.agentArgs,
-            launchPreferences: nextValue.launchPreferences,
-            argumentChoices: nextValue.argumentChoices
-          })
+          values: { ...current.values, [actionId]: value },
+          baseValues: { ...current.baseValues, [actionId]: savedValue }
         }
       })
-      setActionRecipeDraftState((current) => ({
-        values:
-          JSON.stringify(current.values[actionId]) === JSON.stringify(submitted)
-            ? { ...current.values, [actionId]: savedValue }
-            : current.values,
-        baseValues: { ...current.baseValues, [actionId]: savedValue }
-      }))
     } finally {
       setSavingActionTemplateIds((current) => ({ ...current, [actionId]: false }))
     }

@@ -1,5 +1,7 @@
+import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import Database from '../sqlite/sync-database'
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
 import {
@@ -26,6 +28,7 @@ import type {
 } from './types'
 
 const YIELD_EVERY_DATABASES = 2
+const MAX_SCAN_ATTEMPTS = 5
 
 function addCost(left: number | null, right: number | null): number | null {
   if (left === null && right === null) {
@@ -72,7 +75,15 @@ export async function parseOpenCodeUsageDatabase(
   options: { claimSession?: (sessionId: string) => boolean } = {}
 ): Promise<OpenCodeUsagePersistedDatabase> {
   const processedDatabase = await getProcessedDatabaseInfo(dbPath)
-  const db = new Database(dbPath, { readonly: true, fileMustExist: true })
+  let db: Database
+  try {
+    db = new Database(dbPath, { readonly: true, fileMustExist: true })
+  } catch (error) {
+    // SyncDatabase throws a plain Error and node:sqlite throws ERR_SQLITE_ERROR on a vanished file;
+    // confirm absence via stat so EACCES and corrupt databases still rethrow the original error.
+    await stat(dbPath)
+    throw error
+  }
   try {
     db.pragma('query_only = ON')
     const usage = openCodeUsageAggregation.createAccumulator()
@@ -111,17 +122,42 @@ export async function parseOpenCodeUsageDatabase(
   }
 }
 
+type OpenCodeUsageScanResult = {
+  processedDatabases: OpenCodeUsagePersistedDatabase[]
+  sessions: OpenCodeUsageSession[]
+  dailyAggregates: OpenCodeUsageDailyAggregate[]
+}
+
 export async function scanOpenCodeUsageDatabases(
   worktrees: OpenCodeUsageWorktreeRef[],
   previousProcessedDatabases: OpenCodeUsagePersistedDatabase[],
   onFilesScanned?: (count: number) => void,
   /** Orca-managed accounts relocate XDG_DATA_HOME, so the default lookup misses their stores. */
   accountDataDirs: readonly string[] = []
-): Promise<{
-  processedDatabases: OpenCodeUsagePersistedDatabase[]
-  sessions: OpenCodeUsageSession[]
-  dailyAggregates: OpenCodeUsageDailyAggregate[]
-}> {
+): Promise<OpenCodeUsageScanResult> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await scanListedOpenCodeUsageDatabases(
+        worktrees,
+        previousProcessedDatabases,
+        onFilesScanned,
+        accountDataDirs
+      )
+    } catch (error) {
+      // A vanished owner can release sessions to a cached backup with deferred claims, so list again.
+      if (!isDefinitiveAbsence(error) || attempt === MAX_SCAN_ATTEMPTS) {
+        throw error
+      }
+    }
+  }
+}
+
+async function scanListedOpenCodeUsageDatabases(
+  worktrees: OpenCodeUsageWorktreeRef[],
+  previousProcessedDatabases: OpenCodeUsagePersistedDatabase[],
+  onFilesScanned: ((count: number) => void) | undefined,
+  accountDataDirs: readonly string[]
+): Promise<OpenCodeUsageScanResult> {
   const discovered = await Promise.all([
     listOpenCodeDatabases(),
     ...accountDataDirs.map((dir) => listOpenCodeDatabasesInDirectory(dir))

@@ -194,7 +194,11 @@ export function DailyIntensityGrid({
         </div>
         {bestDay && bestDay.totalTokens > 0 ? (
           <Badge variant="outline" className="shrink-0">
-            {t('auto.components.stats.usage.overview.sections.c424eb3f8e', 'Best:')}
+            {/* A full-width colon already leaves a gap. */}
+            {t('auto.components.stats.usage.overview.sections.c424eb3f8e', 'Best:').replace(
+              /:$/,
+              ': '
+            )}
             {formatDayLabel(bestDay.day, intlLocale)}
           </Badge>
         ) : null}

@@ -147,7 +147,7 @@ export function WslMoveOrchestratorStatusLine({
           <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         )}
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="text-muted-foreground">{line.text}</div>
+          <div className="wrap-anywhere text-muted-foreground">{line.text}</div>
           {line.kind === 'waiting' && line.detail ? (
             <div title={line.detail} className="line-clamp-10 wrap-anywhere text-muted-foreground">
               {line.detail}

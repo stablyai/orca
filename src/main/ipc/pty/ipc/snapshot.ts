@@ -91,13 +91,14 @@ export function installPtySnapshotIpcHandlers(deps: {
 
   ipcMain.handle(
     'pty:getPlaceholderImages',
-    (_event, args: { id?: unknown; imageIds?: unknown }): string[] => {
+    (_event, args: { id?: unknown; imageIds?: unknown; screen?: unknown }): string[] => {
       if (!runtime || typeof args?.id !== 'string' || !Array.isArray(args.imageIds)) {
         return []
       }
       return runtime.parts.screens.readPlaceholderImageCommands(
         args.id,
-        new Set(args.imageIds.filter((imageId) => Number.isInteger(imageId)))
+        new Set(args.imageIds.filter((imageId) => Number.isInteger(imageId))),
+        args.screen === 'alternate' ? 'alternate' : 'normal'
       )
     }
   )

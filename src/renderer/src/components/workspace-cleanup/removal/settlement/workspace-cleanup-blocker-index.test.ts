@@ -3,6 +3,7 @@ import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/worksp
 import type { WorkspaceCleanupRemoveResult } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { makeFacetCandidate as makeCandidate } from '../../query/workspace-cleanup-facet.test.fixture'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { WorkspaceCleanupBlockerIndex } from './workspace-cleanup-ancestor-skips'
 import { startWorkspaceCleanupBackgroundRemoval } from './workspace-cleanup-background-removal'
 
@@ -201,5 +202,64 @@ describe('startWorkspaceCleanupBackgroundRemoval provisional ancestor settlement
       middle.worktreeId,
       outer.worktreeId
     ])
+  })
+
+  it('asks again before discarding work in a parent whose child settles after the batch ended', async () => {
+    const child = makeCandidate({
+      executionHostId: 'local',
+      repoId: 'repo1',
+      worktreeId: 'repo1::/aa/bb',
+      path: '/aa/bb'
+    })
+    const parent = makeCandidate({
+      executionHostId: 'local',
+      repoId: 'repo1',
+      worktreeId: 'repo1::/aa',
+      path: '/aa',
+      blockers: ['dirty-files'],
+      git: { clean: false, upstreamAhead: 0, upstreamBehind: 0, checkedAt: 1 }
+    })
+    // Newer edits scan identically to the approved ones: still just 'dirty-files'.
+    vi.stubGlobal('window', {
+      api: {
+        workspaceCleanup: {
+          scan: ({ worktreeIds }: { worktreeIds: string[] }) =>
+            Promise.resolve({
+              scannedAt: 1,
+              candidates: [parent, child].filter((c) => worktreeIds.includes(c.worktreeId)),
+              errors: []
+            }),
+          dismiss: () => Promise.resolve()
+        }
+      }
+    })
+    const childRemoval = Promise.withResolvers<{ ok: true }>()
+    const removeWorktree = vi.fn((target: { id: string }) =>
+      target.id === child.worktreeId ? childRemoval.promise : Promise.resolve({ ok: true as const })
+    )
+    const store = createTestStore()
+    store.setState({ removeWorktree })
+    const lateFailures: (string | undefined)[] = []
+
+    startWorkspaceCleanupBackgroundRemoval({
+      candidates: [parent, child],
+      removalTimeoutMs: 100,
+      removalSettlementGraceMs: 20,
+      removeCandidates: (ids, options) =>
+        store.getState().removeWorkspaceCleanupCandidates(ids, options),
+      onProgress: () => {},
+      onLateResult: (result) => {
+        lateFailures.push(...result.failures.map((failure) => failure.reasonCode))
+      }
+    })
+    // The store loads its removal module on first use.
+    await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(150)
+    childRemoval.resolve({ ok: true })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(removeWorktree.mock.calls.map(([target]) => target.id)).toEqual([child.worktreeId])
+    expect(lateFailures).toEqual(['force-needs-approval'])
+    vi.unstubAllGlobals()
   })
 })

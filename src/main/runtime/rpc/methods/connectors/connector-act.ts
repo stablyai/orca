@@ -11,8 +11,10 @@ import {
 import { ConnectorAct } from '#shared/rpc-contract/connectors/connector-params'
 import {
   noteSentFiles,
+  sendingFile,
   stageSentFile,
-  takeStagedFiles
+  takeStagedFiles,
+  type SendingFile
 } from '../../../../bots/connectors/bot-note-sent-files'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import {
@@ -20,12 +22,14 @@ import {
   lookAroundConnectorVerbAllowed,
   REPLY_ONLY_REFUSAL
 } from '../../../../bots/bot-look-around-policy'
+import { keepOffer } from '../../../../bots/connectors/bot-offered-files'
 import { postConnectorAction } from '../../../../connector-cloud/connector-actions'
 import {
   actionGoesToSlack,
   slackActionArgs
 } from '../../../../connector-cloud/connector-slack-text'
 import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
+import { botReplyRefusal } from '../../../../external-conversations/external-conversation-bots'
 import type { ReplyTarget } from '../../../../external-conversations/external-conversation-types'
 import { defineMethod, type RpcContext } from '../../core'
 import type { z } from 'zod'
@@ -140,6 +144,61 @@ async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued
   }
 }
 
+/** The file a slot is asked for, as it is before anybody hears of it. */
+const uploadedFile = async ({ args, localPath }: ActRequest): Promise<SendingFile | null> =>
+  args.upload && localPath ? await sendingFile(localPath) : null
+
+/** Keeps a file that waits for somebody's yes in Teams; any other is shown in the chat that sent it. */
+async function settleReplyFiles(
+  request: ActRequest,
+  botId: string,
+  { offered, queued }: { offered?: unknown; queued?: unknown },
+  file: SendingFile | null,
+  isVerified: boolean
+): Promise<void> {
+  const { sessionId, args } = request
+  if (typeof offered === 'string' && file && args.upload) {
+    const offer = { offerId: offered, botId, sessionId }
+    const refusal = await keepOffer(offer, file, args.upload.size)
+    if (refusal) {
+      throw new ConnectorActError('connector_refused', refusal)
+    }
+  } else if (isVerified) {
+    await noteReplyFiles(request, queued)
+  }
+}
+
+/** `orca bot reply --choice` in the Telegram chat the bot answers; null for any other reply there. */
+async function offerTelegramChoices(
+  { sessionId, source, ref, args }: ActRequest,
+  runtime: RpcContext['runtime']
+): Promise<{ ok: true; result: { place?: string; queued?: true; local?: true } } | null> {
+  const { text, choices, postId, ...rest } = args
+  const paneKey = chatPaneKey(sessionId)
+  const target = runtime.parts.bots.getExternalConversationSeam()?.replyTarget(paneKey)
+  const isElsewhere = ref !== undefined || (source !== undefined && source !== 'telegram')
+  // Files, a card or anything else beside the buttons is refused, not left out.
+  const hasMore = Object.values(rest).some((value) => value !== undefined)
+  const isOffer = target?.key.source === 'telegram' && !isElsewhere && !hasMore
+  if (!isOffer || !text || !choices || !postId) {
+    return null
+  }
+  const bots = runtime.parts.bots.records.list()
+  const refusal = botReplyRefusal(target, bots)
+  const bot = bots.find(({ id }) => target.bot?.kind === 'bot' && id === target.bot.botId)
+  if (refusal || !bot || target.turnId === null) {
+    throw new Error(refusal ?? 'no_current_turn')
+  }
+  const { sendTelegramChoices } = await import('../../../../telegram/telegram-send-choices')
+  const { key, turnId, place } = target
+  const reply = { paneKey, replyId: postId, key, text, turnId }
+  const { refused, queued } = await sendTelegramChoices(runtime, bot, reply, choices)
+  if (refused) {
+    throw new ConnectorActError('connector_refused', refused)
+  }
+  return { ok: true, result: { place, ...(queued ? { queued, local: true } : {}) } }
+}
+
 /** `turn`: the chat's running turn when the caller already read it, so it is not read again. */
 export async function actAsBot(request: ActRequest, context: RpcContext, turn?: BotActingTurn) {
   const { sessionId, source, verb, ref, args } = request
@@ -153,14 +212,18 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       "This isn't a bot's chat. Connector actions act as a bot: run them from a bot's chat or one of its automation runs."
     )
   }
-  const textOnly = verb === 'reply' && localConnectorTextOnly(runtime, chatPaneKey(sessionId))
-  if (textOnly) {
-    throw textOnly
-  }
   const verifiedSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   // The verified caller too: a look-around run may name another chat's session.
   const callerSessions = [sessionId, verifiedSessionId].filter((id) => id !== undefined)
   refuseLookAroundRun(runtime.parts.bots, callerSessions, request)
+  const textOnly = verb === 'reply' && localConnectorTextOnly(runtime, chatPaneKey(sessionId))
+  if (textOnly) {
+    const offered = await offerTelegramChoices(request, runtime)
+    if (offered) {
+      return offered
+    }
+    throw textOnly
+  }
   const proactiveCard = verb === 'post' && args.card !== undefined
   if (proactiveCard && args.postAt !== undefined) {
     throw new ConnectorActError('connector_invalid_request', 'Cards cannot be scheduled with --at.')
@@ -203,6 +266,7 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
     : () => {}
   const refusedAcknowledgement = signal.aborted ? undefined : await acknowledge?.()
   const observed = refusedAcknowledgement ? observeSlackAction(cloud, signal) : undefined
+  const file = await uploadedFile(request)
   const answer = await postConnectorAction(
     observed?.transport ?? cloud,
     {
@@ -250,8 +314,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       console.warn('[bots] could not note a post for a bot request', error)
     )
   }
-  if (verb === 'reply' && scoped.ok && verifiedSessionId === sessionId) {
-    await noteReplyFiles(request, scoped.result.queued)
+  if (verb === 'reply' && scoped.ok) {
+    await settleReplyFiles(request, bot.id, scoped.result, file, verifiedSessionId === sessionId)
   }
   // A reply lands in the conversation that woke the run, which the bot names as Orca does.
   return verb === 'reply' && scoped.ok && target
