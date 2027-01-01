@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { movedUploadIds } from '../../native-chat/agent-session-journal/forks/chat-move-paths'
@@ -10,7 +10,14 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { Store } from '../../persistence/loading-store/store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { WebhookHostLedger } from '../../webhooks/webhook-host-ledger'
+import { WebhookHostService } from '../../webhooks/webhook-host-service'
+import type { WebhookCloudCalls } from '../../webhooks/webhook-cloud-routes'
 import { BotItemsStore } from '../items/bot-items-store'
+import { BotLookAroundStore, lookAroundFileIo } from '../look-around/bot-look-around-store'
+import { botMemoryHistoryFiles, createBotMemoryHistory } from '../soul-memory/bot-memory-history'
+import { BotSalvageStore, salvageFileIo } from '../soul-memory/bot-memory-salvage-store'
+import { BotShareRoles } from '../team-share/bot-share-roles'
 import type { Bot } from '#shared/bot-types'
 import {
   checkMovedRecords,
@@ -86,10 +93,54 @@ function twoComputers() {
       createdFrom: 'manual'
     })
     const home = profile.createFolderWorkspace({ projectGroupId: group.id, folderPath: root })
-    const stores = { botItems, store: profile, actsFor: db.botConversationActsFor }
+    const files = join(root, name)
+    const history = createBotMemoryHistory(botMemoryHistoryFiles(() => join(files, 'history')))
+    const ran: string[] = []
+    const webhooks = new WebhookHostService({
+      userDataPath: files,
+      account: () => 'ada',
+      cloud: () => null,
+      automations: { list: () => [], runs: () => [], setTriggers: () => {}, remove: () => {} },
+      botFolder: () => null,
+      botFolders: () => [],
+      botExists: () => true,
+      newerAgentBotIds: () => new Set(),
+      bot: () => undefined,
+      notifyOwner: () => {},
+      runForEvent: async (automationId) => {
+        ran.push(automationId)
+        return null
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a waiting call only reads its words
+      routes: {
+        envelope: async () => ({
+          ok: true,
+          value: { headers: {}, body: { kind: 'text', value: 'x' } }
+        })
+      } as unknown as WebhookCloudCalls
+    })
+    const stores = {
+      botItems,
+      store: profile,
+      actsFor: db.botConversationActsFor,
+      lookAround: new BotLookAroundStore(
+        lookAroundFileIo(() => join(files, 'look.json')),
+        () => {}
+      ),
+      memory: { history: history.list, historyMoved: history.moved, append: history.append },
+      salvage: new BotSalvageStore(salvageFileIo(() => join(files, 'salvage.json'))),
+      shareRoles: new BotShareRoles({
+        file: () => join(files, 'roles.json'),
+        bots: () => (name === 'old' ? [scout] : []),
+        changed: () => {}
+      }),
+      webhooks
+    }
     return {
       store,
       stores,
+      ran,
+      files,
       db,
       home,
       dataFile,
@@ -99,7 +150,8 @@ function twoComputers() {
   const [old, here] = [computer('old'), computer('here')]
   onTestFinished(async () => {
     await closeTestStores()
-    for (const { store, db } of [old, here]) {
+    for (const { store, stores, db } of [old, here]) {
+      stores.webhooks.stop()
       store.dispose()
       db.close()
     }
@@ -281,4 +333,91 @@ it('brings its automations with their history, its threads, and whom its chats a
   const copied = { ...here.stores, store: again }
   await expect(checkMovedRecords(copied, 'robin', file)).rejects.toThrow('invalid')
   await checkMovedRecords(copied, 'scout', file)
+})
+
+// Else what it found comes again, an Undo is gone, its team loses it, or an accepted call never runs.
+it('brings what lies in files of its own, and runs the calls its webhooks took', async () => {
+  const { root, old, here } = twoComputers()
+  const hookId = 'wh_aaaaaaaaaaaaaaaa'
+  const call = (name: string) => ({
+    callId: `call_${name.padEnd(20, '0')}`,
+    hookId,
+    automationId: 'auto',
+    triggerId: `wh-${hookId}`,
+    occurredAt: Date.now(),
+    epoch: 1
+  })
+  const ledgerOf = ({ files }: typeof old) =>
+    new WebhookHostLedger(
+      files,
+      () => 'ada',
+      () => new Set()
+    )
+  const ledger = ledgerOf(old)
+  const hook = { automationId: 'auto', epoch: 1, state: 'live' } as const
+  ledger.saveHook({ ...hook, hookId, botId: 'scout' })
+  ledger.saveHook({ ...hook, hookId: 'wh_bbbbbbbbbbbbbbbb', botId: 'robin' })
+  ledger.receive(call('waits'), 1)
+  ledger.receive(call('ran'), 1)
+  const { callId } = call('ran')
+  ledger.bind(callId, { file: join(root, 'scout', 'webhook-calls', 'ran') })
+  ledger.update(callId, { state: 'completed', runId: 'run' }, 2)
+
+  const look = {
+    runs: [{ sessionId: 'look', startedAt: 1 }],
+    suggestions: [],
+    dismissals: [{ title: 'Tidy the docs', at: 1 }]
+  }
+  old.stores.lookAround.update('scout', () => ({ state: look, result: undefined }))
+  const made = { added: [{ line: '- likes tea', after: null }], removed: [] }
+  const by = { kind: 'chat', sessionId: 'old-chat', source: null } as const
+  await old.stores.memory.append('scout', by, made)
+  await old.stores.salvage.recordMoved('scout', '2026-12', ['- old line'], 1)
+  const team = {
+    key: 'k',
+    orgId: 'o',
+    teamName: 'Acme',
+    ownerId: 'ada',
+    readAt: Date.now(),
+    people: [{ accountId: 'gus', role: 'member' as const }]
+  }
+  await old.stores.shareRoles.saveTeams(new Map([['scout', team]]))
+
+  const file = join(root, 'records.json')
+  const sent = await readMovingRecords(old.stores, scout, root, ['old-chat'], old.uploads)
+  writeFileSync(file, JSON.stringify(sent))
+  await checkMovedRecords(here.stores, 'scout', file)
+  const { keep } = await writeMovedRecords(
+    here.stores,
+    move,
+    file,
+    { 'old-chat': 'new-chat' },
+    here.home.id,
+    here.uploads
+  )
+  expect(ledgerOf(here).calls()).toEqual([])
+  keep()
+  await vi.waitFor(() => expect(here.ran).toEqual(['auto']))
+
+  // What a restart reads.
+  const again = new BotLookAroundStore(
+    lookAroundFileIo(() => join(here.files, 'look.json')),
+    () => {}
+  )
+  expect([again.get('scout'), again.botOfLook('look')]).toMatchObject([look, 'scout'])
+  expect(await here.stores.memory.history('scout')).toMatchObject([
+    { by: { ...by, sessionId: 'new-chat' }, change: made }
+  ])
+  const salvaged = new BotSalvageStore(salvageFileIo(() => join(here.files, 'salvage.json')))
+  expect(await salvaged.get('scout')).toEqual(sent.files.salvage)
+  expect(Object.keys(sent.files.salvage.sources)).toHaveLength(1)
+  expect(here.stores.shareRoles.teamOf('scout')).toEqual(team)
+  const taken = ledgerOf(here)
+  expect(taken.hooks()).toMatchObject([{ hookId, botId: 'scout' }])
+  expect(taken.call(callId)?.file).toBe(join(root, 'webhook-calls', `${callId}.untrusted.json`))
+
+  // One entry a file's own schema doesn't know would cost every bot here theirs.
+  const newer = { ...look, suggestions: [{ status: 'snoozed' }] }
+  writeFileSync(file, JSON.stringify({ ...sent, files: { ...sent.files, look: newer } }))
+  await expect(checkMovedRecords(here.stores, 'scout', file)).rejects.toThrow('needs-update')
 })

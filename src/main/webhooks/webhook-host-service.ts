@@ -34,6 +34,8 @@ import {
 } from './webhook-cloud-routes'
 import { WebhookHooks } from './webhook-hooks'
 import { webhookNoticeText } from './webhook-notice-text'
+import { webhookCallFileIn } from './webhook-call-file'
+import type { MovedWebhooks } from './webhook-host-ledger-schemas'
 import { WebhookHostLedger } from './webhook-host-ledger'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 
@@ -140,6 +142,26 @@ export class WebhookHostService {
   stop(): void {
     this.runs.stop()
     this.sweep.stop()
+  }
+
+  /** A bot's hooks and the calls they took, for the computer it moves to. */
+  moving(botId: string): MovedWebhooks {
+    const hooks = this.ledger.hooks().filter((hook) => hook.botId === botId)
+    const ids = new Set(hooks.map(({ hookId }) => hookId))
+    return { hooks, calls: this.ledger.calls().filter(({ hookId }) => ids.has(hookId)) }
+  }
+
+  /** Takes them for a bot whose folder is `home` here, and starts the calls that still wait. */
+  putMoved({ hooks, calls }: MovedWebhooks, home: string): void {
+    this.ledger.putMoved({
+      hooks,
+      calls: calls.map((call) => ({
+        ...call,
+        ...(call.file ? { file: webhookCallFileIn(home, call.callId) } : {})
+      }))
+    })
+    this.runs.resume()
+    this.sweep.arm()
   }
 
   /** Signed out of Orca, so no event or webhook call reaches this host's bots. */

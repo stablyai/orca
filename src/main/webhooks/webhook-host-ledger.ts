@@ -9,7 +9,8 @@ import {
   WebhookCallEnd,
   type LedgerCall,
   type LedgerCallState,
-  type LedgerIntent
+  type LedgerIntent,
+  type MovedWebhooks
 } from './webhook-host-ledger-schemas'
 import { isFileMissing } from '#shared/errors/errno-code'
 
@@ -161,6 +162,15 @@ export class WebhookHostLedger {
     }
     ledger.hooks = [...ledger.hooks.filter((entry) => entry.hookId !== hook.hookId), next]
     this.write()
+  }
+
+  /** Keeps the hooks of a bot that moved here, with their calls, in place of an earlier copy. */
+  putMoved({ hooks, calls }: MovedWebhooks): void {
+    const ids = new Set(hooks.map(({ hookId }) => hookId))
+    this.commit((ledger) => {
+      ledger.hooks = [...ledger.hooks.filter(({ hookId }) => !ids.has(hookId)), ...hooks]
+      ledger.calls = [...ledger.calls.filter(({ hookId }) => !ids.has(hookId)), ...calls]
+    })
   }
 
   /** Forgets a hook, its calls and their files, and any create that minted it. */

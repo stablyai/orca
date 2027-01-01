@@ -12,13 +12,24 @@ import type { Bot } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { BotFolderRefused } from './bot-move-folder'
 import { movingSettings, settingsHere, takesSettings } from './bot-moved-settings'
-import { MovedWork, movingWork, takesWork, workHere, type WorkStores } from './bot-moved-work'
+import { filesHere, MovedFiles, movingFiles, type FileStores } from './bot-moved-files'
+import {
+  idsHere,
+  MovedWork,
+  movingWork,
+  renamed,
+  takesWork,
+  workHere,
+  type WorkStores
+} from './bot-moved-work'
+import { hostSalvageStore } from '../soul-memory/bot-memory-salvage-store'
 
 const Records = lazyZodSchema(() =>
   z.strictObject({
     /** Its record without what stays (bot-moved-settings.ts). */
     settings: z.record(z.string(), z.unknown()),
     work: MovedWork,
+    files: MovedFiles,
     /** Null without an items file. */
     items: MovedItems.nullable(),
     /** The chats that come along, and the id the bot's items name each by. */
@@ -38,12 +49,17 @@ type Items = Pick<
   RuntimeBotsPart['botItems'],
   'existingStore' | 'store' | 'chatRootOf' | 'numbers' | 'eachCardDrain'
 >
-type Stores = WorkStores & { botItems: Items }
+type Stores = WorkStores & FileStores & { botItems: Items }
 
 export const movedRecordStores = ({ parts }: Pick<OrcaRuntimeService, 'parts'>): Stores => ({
   botItems: parts.bots.botItems,
   store: parts.host.requireStore(),
-  actsFor: parts.orchestration.getOrchestrationDb().botConversationActsFor
+  actsFor: parts.orchestration.getOrchestrationDb().botConversationActsFor,
+  lookAround: parts.bots.lookAround,
+  memory: parts.bots.records.memory,
+  salvage: hostSalvageStore(),
+  shareRoles: parts.bots.records.shareRoles,
+  webhooks: parts.commands.automations.getWebhooks()
 })
 
 /** Never without it: a card that says another computer's is answered and drawn by none. */
@@ -80,6 +96,7 @@ export async function readMovingRecords(
   return {
     settings: movingSettings(bot),
     work: movingWork(stores, bot, chats),
+    files: await movingFiles(stores, botId),
     items: store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null,
     chats,
     host: await hostHere(),
@@ -87,8 +104,14 @@ export async function readMovingRecords(
   }
 }
 
-const readRecords = async (path: string): Promise<Records> =>
-  Records.parse(JSON.parse(await readFile(path, 'utf8')))
+async function readRecords(path: string): Promise<Records> {
+  const read = Records.safeParse(JSON.parse(await readFile(path, 'utf8')))
+  if (!read.success) {
+    // A newer Orca wrote it.
+    throw new BotFolderRefused('needs-update', 'records')
+  }
+  return read.data
+}
 
 /** Refuses what could not be written once the move is decided. */
 export async function checkMovedRecords(
@@ -118,20 +141,27 @@ export async function writeMovedRecords(
   workspace: string,
   root: string
 ): Promise<{ settings: Partial<Bot>; keep: () => void }> {
-  const { settings, work, items, chats, host, uploads } = await readRecords(path)
-  const ids = Object.entries(chats).flatMap(([id, root]) => {
+  const { settings, work, files, items, chats, host, uploads } = await readRecords(path)
+  const old = Object.entries(chats).flatMap(([id, root]) => {
     const here = moved[id]
-    return here ? [id, root].map((old): [string, string] => [old, here]) : []
+    return here ? [id, root].map((each): [string, string] => [each, here]) : []
   })
-  const keep = workHere(stores, work, ids, workspace)
+  const ids = idsHere(old, { old: work.workspace, here: workspace })
+  const home = stores.store.getFolderWorkspaces().find(({ id }) => id === workspace)!.folderPath
+  const keepFiles = await filesHere(stores, move.botId, renamed(files, ids), home)
+  const keepWork = workHere(stores, renamed(work, ids), workspace)
+  const keep = () => {
+    keepWork()
+    keepFiles()
+  }
   if (!items) {
     return { settings: settingsHere(settings, moved, 0), keep }
   }
-  ids.push([host, await hostHere()])
   const { botItems } = stores
   const store = botItems.store(false)
-  const files = { from: uploads, to: storeHere(root) }
-  botItems.numbers.saw(await store.writeMovedItems(move, items, Object.fromEntries(ids), files))
+  const pictures = { from: uploads, to: storeHere(root) }
+  const named = Object.fromEntries([...old, [host, await hostHere()]])
+  botItems.numbers.saw(await store.writeMovedItems(move, items, named, pictures))
   const { events } = (await store.movedItemIds(move.moveId))!
   return { settings: settingsHere(settings, moved, events), keep }
 }
