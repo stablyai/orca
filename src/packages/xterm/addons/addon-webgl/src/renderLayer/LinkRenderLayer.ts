@@ -25,6 +25,8 @@ export class LinkRenderLayer extends BaseRenderLayer {
     themeService: IThemeService
   ) {
     super(terminal, container, 'link', zIndex, true, coreBrowserService, optionsService, themeService);
+    // Detaching a pressed canvas would swallow its click and auxclick.
+    this._ctx.canvas.style.pointerEvents = 'none';
     this._releaseBacking();
 
     this._register(linkifier2.onShowLinkUnderline(e => this._handleShowLinkUnderline(e)));
