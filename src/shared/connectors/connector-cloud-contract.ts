@@ -114,6 +114,8 @@ export type ConnectorBot = {
   sharedAppWorkspaces?: ConnectorBotWorkspace[]
   /** The Orca accounts and invited emails it is shared with; absent, it isn't shared. */
   sharedWith?: ConnectorBotShare[]
+  /** The team it is shared with everyone of; gives nobody access. */
+  sharedWithEveryoneOf?: string
   /** What it is for, shown to the people it is shared with; absent when it says nothing. */
   botPurpose?: string
   /** Its mascot and services, for the invite of someone it is shared with; absent when not shared. */
@@ -213,6 +215,8 @@ export type ConnectorEvent =
       turnId?: number
       /** A no_answer turn that ran a tool call that may have acted; an older cloud ignores it. */
       toolsRan?: true
+      /** The prose is Orca's own fixed line, shown small; an older cloud posts it as ordinary text. */
+      systemNote?: true
     } & { /** How long an answered turn ran. */ tookMs?: number })
   /** Whether workers its agent started still run; `{ open, active, tasks }` sent to a cloud listing `workers.status`. */
   | (PaneEvent & {

@@ -14,10 +14,10 @@ import type Database from '../../../sqlite/sync-database'
 import type { JournalWriterTarget, JournalWriterCommand } from '../writing/journal-writer-command'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { NativeCopyOrigin } from '../context-epochs/journal-history-origin'
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { assertJournalFence } from '../writing/journal-write-guards'
 import { validateJournalForkSource, type JournalForkSourceProof } from './journal-fork-source-proof'
-import { agentSessionJournalProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionJournalProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export type JournalForkStageBegin = {
   target: JournalWriterTarget
@@ -155,6 +155,7 @@ export class JournalForkStages {
       throw new Error('fork child changed before installation')
     }
     assertJournalFence(stage.fence, Number(head.highest_fence))
+    const localCopy = 'movedFrom' in stage.source && stage.source.localCopy
     const movedFrom =
       'movedFrom' in stage.source
         ? {
@@ -163,7 +164,9 @@ export class JournalForkStages {
           }
         : undefined
     if ('movedFrom' in stage.source) {
-      commitChatArrival(this.db, stage.target.sessionId, stage.source.movedFrom)
+      if (!stage.source.localCopy) {
+        commitChatArrival(this.db, stage.target.sessionId, stage.source.movedFrom)
+      }
       this.db
         .prepare('DELETE FROM agent_session_store_meta WHERE key=?')
         .run(forgottenJournalChatKey(stage.target.sessionId))
@@ -209,7 +212,10 @@ export class JournalForkStages {
               ...mutation,
               command: {
                 ...mutation.command,
-                request: { ...request, ...(movedFrom ? { movedFrom } : { forkedFrom }) }
+                request: {
+                  ...request,
+                  ...(localCopy ? { localCopy } : movedFrom ? { movedFrom } : { forkedFrom })
+                }
               }
             }
           }

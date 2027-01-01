@@ -42,7 +42,7 @@ async function settleCleanCapture(
  * Draw's whole wait for main, from before its clean is admitted (which waits for the page's load)
  * through the readback: the bound Draw had when it captured in the renderer.
  */
-export const DRAW_CAPTURE_DEADLINE_MS = 10_000
+const DRAW_CAPTURE_DEADLINE_MS = 10_000
 
 async function captureCleanRequest(
   request: CleanCaptureRequest,

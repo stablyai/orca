@@ -16,3 +16,11 @@ export const ManagedRuntimeCancelParams = lazyZodSchema(() =>
     operationId: z.string().min(1).max(64)
   })
 )
+
+/** Ends one `managedRuntime.subscribe` stream on a shared connection, by its opening request id. */
+export const ManagedRuntimeUnsubscribeParams = lazyZodSchema(() =>
+  z.strictObject({
+    agent: StructuredAgent,
+    subscriptionId: z.string().min(1).max(256)
+  })
+)

@@ -1,10 +1,10 @@
 import type { PageDeviceStore } from '../../mobile-web-shell/bridge/page-storage/page-device-store'
-import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
+import { draftStoreKey } from '../../drafts/durable-draft-rows'
 import {
   decodeDeviceStoreValue,
   encodeDeviceStoreValue
 } from '../../device-store/device-store-value-codec'
-import { runKeyedSerializedOperation } from '../../../../src/shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 
 type DraftStore = Pick<PageDeviceStore, 'read' | 'write'>
 type ReplyDraft = { id: string; text: string }
@@ -17,8 +17,8 @@ export function notificationReplyPaneDraftScope(
 }
 
 const queues = new Map<string, Promise<void>>()
-const pendingKey = (scope: string) => durableDraftRowKey('notification-reply', '', scope)
-const appliedKey = (id: string) => durableDraftRowKey('notification-reply-applied', '', id)
+const pendingKey = (scope: string) => draftStoreKey('notification-reply', '', scope)
+const appliedKey = (id: string) => draftStoreKey('notification-reply-applied', '', id)
 
 function readDrafts(raw: string | null): ReplyDraft[] {
   const value = raw === null ? null : decodeDeviceStoreValue(raw)
@@ -105,4 +105,8 @@ export function restoreNotificationReplyDrafts(
     }
     return true
   })
+}
+
+export function notificationReplyItemDraftScope(hostId: string, uid: string): string {
+  return `${hostId}\0${uid}`
 }

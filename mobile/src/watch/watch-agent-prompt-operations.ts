@@ -3,7 +3,7 @@ import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import {
   AgentPromptListPendingResult,
   AgentPromptRespondResultSchema
-} from '../../../src/shared/rpc-contract/agent-prompt-params'
+} from '#shared/rpc-contract/agent-prompt-params'
 
 export const agentPromptListPending = bindDeferredRpcOperation(
   defineRpcOperation({

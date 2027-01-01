@@ -18,7 +18,7 @@ export type RichMarkdownSearchMatch = {
   decorationRanges?: { from: number; to: number; kind: 'inline' | 'node' }[]
 }
 
-export type RichMarkdownSearchStats = { segmentVisits: number }
+type RichMarkdownSearchStats = { segmentVisits: number }
 
 type RichMarkdownSearchState = {
   activeIndex: number

@@ -1,7 +1,7 @@
 import {
   readNotificationReplyTarget,
   type NotificationReplyTarget
-} from '../../../../src/shared/notifications/notification-reply'
+} from '#shared/notifications/notification-reply'
 // APNs nests custom fields under orca; FCM data is flat/string-valued. Read both and coerce numeric fields.
 export type OrcaPushPayload = {
   readonly kind?: 'alert' | 'dismiss'

@@ -1,17 +1,18 @@
 import { recoverNotificationReplyDrafts } from './notification-reply-draft-recovery'
 import { notificationReplyFailureMessage } from './notification-reply-failure'
 import { notificationReplyFailureReason } from './notification-reply-failure-reason'
-import { runKeyedSerializedOperation } from '../../../../src/shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { notificationReplyRecords } from './notification-reply-record-store'
 import * as Notifications from 'expo-notifications'
-import { NOTIFICATION_REPLY_ACTION } from '../../../../src/shared/notifications/notification-reply'
+import { NOTIFICATION_REPLY_ACTION } from '#shared/notifications/notification-reply'
 import { notificationReplyResponseId } from './notification-reply-identity'
 import { readNotificationReplyDraftRecord } from './notification-reply-draft-record'
-import { parsePaneKey } from '../../../../src/shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { processDeviceStore } from '../../device-store/device-store'
 import {
   persistNotificationReplyDraft,
-  notificationReplyPaneDraftScope
+  notificationReplyPaneDraftScope,
+  notificationReplyItemDraftScope
 } from './notification-reply-draft-handoff'
 import { resolveHostIdForFingerprint } from '../payload-identity/push-host-fingerprint'
 import { readOrcaPushPayload } from '../payload-identity/push-payload'
@@ -20,12 +21,11 @@ import { loadHosts } from '../../host-catalog/host-store'
 import { sendNotificationReply } from './notification-reply-delivery'
 import { completeNativeReply } from './notification-reply-native'
 import { translate } from '../../i18n/mobile-i18n'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   mobileBotGroupDraftKey,
   mobileBotGroupDraftWorkspaceId
 } from '../../bots/use-mobile-bot-group-draft'
-import { botItemCommentDraftKey } from '../../bots/items/bot-item-comment-drafts'
 
 const PREFIX = 'orca:notificationReply:'
 const recordQueues = new Map<string, Promise<void>>()
@@ -79,7 +79,7 @@ async function restoreDraft(data: unknown): Promise<boolean> {
     : payload.worktreeId
   const draftKey =
     payload.replyTarget?.type === 'bot-item'
-      ? botItemCommentDraftKey(hostId, payload.replyTarget.itemUid)
+      ? notificationReplyItemDraftScope(hostId, payload.replyTarget.itemUid)
       : groupId
         ? mobileBotGroupDraftKey(hostId, groupId, groupId, executionHost)
         : pane

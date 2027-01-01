@@ -4,8 +4,8 @@ import type {
   WorkspaceSpaceAnalyzeResult,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktreeMeasurement
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
-import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import type { WorktreeOnHost } from '#shared/worktree/removal/removal'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AppState } from '../../types'
 import {
@@ -29,14 +29,14 @@ type InFlightWorkspaceSpaceScan = {
   generation: number
   scopeKey: string
   cancelled: boolean
-  removedDuringScan: (string | WorktreeRemovalTarget)[]
+  removedDuringScan: (string | WorktreeOnHost)[]
   promise: Promise<WorkspaceSpaceAnalysis>
 }
 
 let inFlightScan: InFlightWorkspaceSpaceScan | null = null
 let retiredScanDrain: Promise<unknown> | null = null
 let scanGeneration = 0
-const activeHydrationRemovals = new Set<(string | WorktreeRemovalTarget)[]>()
+const activeHydrationRemovals = new Set<(string | WorktreeOnHost)[]>()
 
 export function hasInFlightWorkspaceSpaceScan(): boolean {
   return inFlightScan !== null
@@ -55,9 +55,7 @@ export type WorkspaceSpaceSlice = {
   hydrateWorkspaceSpaceFromCache: () => Promise<boolean>
   invalidateWorkspaceSpaceForEnvironments: (environmentIds: readonly string[]) => void
   refreshWorkspaceSpace: () => Promise<WorkspaceSpaceAnalysis>
-  removeWorkspaceSpaceWorktrees: (
-    worktreeTargets: readonly (string | WorktreeRemovalTarget)[]
-  ) => void
+  removeWorkspaceSpaceWorktrees: (worktreeTargets: readonly (string | WorktreeOnHost)[]) => void
 }
 
 export const createWorkspaceSpaceSlice: StateCreator<AppState, [], [], WorkspaceSpaceSlice> = (
@@ -138,7 +136,7 @@ export const createWorkspaceSpaceSlice: StateCreator<AppState, [], [], Workspace
     if (hasLiveAnalysis()) {
       return false
     }
-    const removedDuringHydration: (string | WorktreeRemovalTarget)[] = []
+    const removedDuringHydration: (string | WorktreeOnHost)[] = []
     activeHydrationRemovals.add(removedDuringHydration)
     let cached: Awaited<ReturnType<typeof window.api.workspaceSpace.getCachedAnalysis>>
     try {
@@ -217,7 +215,7 @@ export const createWorkspaceSpaceSlice: StateCreator<AppState, [], [], Workspace
       workspaceSpaceMeasurements: []
     }))
     // Resource Manager and Space share manual-scan IO; duplicate clicks join it.
-    const removedDuringScan: (string | WorktreeRemovalTarget)[] = []
+    const removedDuringScan: (string | WorktreeOnHost)[] = []
     let scanEntry: InFlightWorkspaceSpaceScan | null = null
     const runAnalyze = async (): Promise<WorkspaceSpaceAnalyzeResult> => {
       if (retiredScanDrain) {

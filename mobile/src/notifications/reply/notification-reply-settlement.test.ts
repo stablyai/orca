@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NotificationResponse } from 'expo-notifications'
-import { parseAgentSessionOperationTimestamp } from '../../../../src/shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { NOTIFICATION_REPLY_ACTION } from '../../../../src/shared/notifications/notification-reply'
+import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { NOTIFICATION_REPLY_ACTION } from '#shared/notifications/notification-reply'
 import { deriveHostFingerprint } from '../payload-identity/push-host-fingerprint'
 
 const sendRequestMock = vi.hoisted(() => vi.fn())

@@ -1,6 +1,8 @@
+import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import { useCallback, useRef } from 'react'
 
 import { appStoreActions } from '@/store/actions'
+import { displayedPushLease } from '#shared/git/remotes/git-upstream-status'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useStateByKey } from '@/hooks/use-state-by-key'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
@@ -8,8 +10,9 @@ import type { ChecksPanelGroups } from '../panel/panel-groups'
 export function useChecksPanelBranchActions({
   workspace,
   gitStatus,
-  review
-}: Pick<ChecksPanelGroups, 'workspace' | 'gitStatus' | 'review'>) {
+  review,
+  eligibility
+}: Pick<ChecksPanelGroups, 'workspace' | 'gitStatus' | 'review' | 'eligibility'>) {
   const { activeConnectionId, activeWorktree, activeWorktreeId, ownerTarget } = workspace
   const {
     isPublishingBranch,
@@ -18,6 +21,7 @@ export function useChecksPanelBranchActions({
     setIsPublishingBranch
   } = gitStatus
   const { fetchUpstreamStatus, pullBranch, pushBranch, syncBranch } = appStoreActions
+  const { publishActionRemoteStatus } = eligibility
   const { worktreeActionKey } = review
   const [isSyncingBranch, setIsSyncingBranch] = useStateByKey<boolean>(worktreeActionKey, false)
   const [isForcePushingBranch, setIsForcePushingBranch] = useStateByKey<boolean>(
@@ -27,7 +31,7 @@ export function useChecksPanelBranchActions({
   const [isPullingBranch, setIsPullingBranch] = useStateByKey<boolean>(worktreeActionKey, false)
   // Claimed synchronously so Pull and Force Push cannot overlap before busy state renders.
   const pullOrForcePushInFlightRef = useRef(new Set<string>())
-  const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
+  const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean | 'may-be-done'> => {
     if (!activeWorktreeId || !activeWorktree?.path) {
       return false
     }
@@ -45,8 +49,8 @@ export function useChecksPanelBranchActions({
         runtimeTarget: ownerTarget
       })
       return true
-    } catch {
-      return false
+    } catch (error) {
+      return isBackendOutcomeUnknown(error) && 'may-be-done'
     }
   }, [
     activeConnectionId,
@@ -226,7 +230,11 @@ export function useChecksPanelBranchActions({
             false,
             connectionId,
             activeWorktree.pushTarget,
-            { forceWithLease: true, runtimeTarget: ownerTarget }
+            {
+              forceWithLease: true,
+              pushLease: displayedPushLease(publishActionRemoteStatus),
+              runtimeTarget: ownerTarget
+            }
           )
           await fetchUpstreamStatus(
             activeWorktreeId,
@@ -254,6 +262,7 @@ export function useChecksPanelBranchActions({
     isPullingBranch,
     isRemoteOperationActive,
     ownerTarget,
+    publishActionRemoteStatus,
     pushBranch,
     setGitStatusRefreshNonce,
     setIsForcePushingBranch,

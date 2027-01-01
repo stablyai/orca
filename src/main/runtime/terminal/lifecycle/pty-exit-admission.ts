@@ -12,7 +12,7 @@ import type { TerminalIntentionalStopKind } from '../stop/terminal-intentional-s
 import type { ClosedPaneOfExit } from './closed-pane-of-exited-pty'
 import type { PtyEndingDeps } from './pty-ending-contract'
 
-export type PtyExitReport = {
+type PtyExitReport = {
   ptyId: string
   exitCode: number
   /** The process the host says ended; absent from hosts that do not number them. */

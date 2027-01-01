@@ -1,18 +1,15 @@
 import { CLAUDE_PROJECT_CWD_REVISION } from '../scanners/claude/claude-project-dir-encoding'
 import type { PrefixHasher } from '../transcripts/transcript-prefix-hasher'
-import type {
-  AiVaultAgent,
-  AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { ResumableSessionParseState } from '../session-scanner-types'
 import { sidecarUnchanged, type SessionSidecarObservation } from './session-sidecar-stat'
 import type { TranscriptMessageChannel } from '../transcripts/session-transcript-channel'
 import type { SkippedTranscriptRecord } from '../transcripts/session-transcript-record-budget'
 
 // Keep listed rows hot: unlimited scans must not evict their own next hits; only unlisted rows are count-bounded.
-export const MAX_UNLISTED_ENTRIES = 512
+const MAX_UNLISTED_ENTRIES = 512
 // Dropping heavy parser state rereads only changed files; persisted session rows survive in cold tier.
-export const MAX_RESUME_ENTRIES = 128
+const MAX_RESUME_ENTRIES = 128
 const IDLE_UNLISTED_ENTRIES = 64
 const IDLE_RESUME_ENTRIES = 32
 
@@ -24,7 +21,7 @@ export type ChunkSeriesResumeFile = {
   ino: number
 }
 
-export type ChunkSeriesResumePoint = {
+type ChunkSeriesResumePoint = {
   /** Verified regular chunk files covered through the resume offset, in natural order. */
   chunks: readonly ChunkSeriesResumeFile[]
   /** Byte offset within the last entry of `chunks`. */
@@ -85,7 +82,7 @@ export type SessionScopeCwdRead = {
 }
 
 // Evicted hot rows reload from this tier instead of reparsing transcripts.
-export type SessionParseCacheColdTier = {
+type SessionParseCacheColdTier = {
   read(path: string): PersistedSessionParseCacheEntry | undefined
   stored(path: string, entry: PersistedSessionParseCacheEntry): void
   deleted(path: string): void

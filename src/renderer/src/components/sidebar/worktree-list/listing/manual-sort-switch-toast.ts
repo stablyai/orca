@@ -5,7 +5,7 @@ import { SORT_OPTIONS } from '../controls/sidebar-workspace-option-items'
 
 const MANUAL_SORT_SWITCH_TOAST_ID = 'sidebar-manual-sort-switch'
 
-export type ManualSortSwitchToastConfig<SortBy extends string> = {
+type ManualSortSwitchToastConfig<SortBy extends string> = {
   toastId: string
   selectSortBy: (state: ReturnType<typeof useAppStore.getState>) => SortBy | 'manual'
   setSortBy: (sortBy: SortBy | 'manual') => void

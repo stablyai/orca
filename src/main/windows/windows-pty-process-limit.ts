@@ -1,4 +1,4 @@
-export const MAX_WINDOWS_ACTIVE_PROCESS_LIMIT = 0xffff_ffff
+const MAX_WINDOWS_ACTIVE_PROCESS_LIMIT = 0xffff_ffff
 
 let configuredActiveProcessLimit: number | null = null
 

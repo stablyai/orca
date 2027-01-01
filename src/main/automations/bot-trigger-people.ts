@@ -7,6 +7,7 @@ import {
 } from '#shared/automation-event-triggers'
 import { rulePeople, withTriggerNames } from '#shared/automation-trigger-filters'
 import { needsCiFinished, needsGitHub2, needsWorkflows } from '#shared/automation-github-triggers'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
 import { botLinearWorkspaces, botMembersFrom, botSlackApps, type Bot } from '#shared/bot-types'
 import type { BotsCloudClient } from '../connector-cloud/bots-cloud-client'
@@ -32,10 +33,11 @@ const SLACK_APP_NAME_SUFFIX = /\s+\(app\)$/i
 function matchesPersonName(
   source: AutomationCloudEventTrigger['source'],
   listed: Person,
-  query: string
+  query: string,
+  fold: (text: string) => string
 ): boolean {
-  const wanted = query.toLowerCase()
-  const name = listed.name.toLowerCase()
+  const wanted = fold(query)
+  const name = fold(listed.name)
   if (name === wanted) {
     return true
   }
@@ -46,14 +48,14 @@ function matchesPersonName(
   return bare !== name && bare === wanted
 }
 
-export const OWN_TRIGGERS_UNSUPPORTED =
+const OWN_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take from=me yet: leave it out, or try again after it updates."
 
 /**
  * A new rule that your own pull requests start is refused where Orca Cloud can't take it: an older
  * cloud drops `fromOwner` and never sends them. One already saved stays, as the people filters do.
  */
-export function assertOwnTriggers(
+function assertOwnTriggers(
   takesOwn: boolean,
   on: readonly AutomationEventTrigger[] | undefined,
   saved: readonly AutomationEventTrigger[] = []
@@ -69,7 +71,7 @@ export function assertOwnTriggers(
   }
 }
 
-export const GITHUB2_TRIGGERS_UNSUPPORTED =
+const GITHUB2_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't send that GitHub event (or label=) yet: wait on another event, or try again after it updates."
 
 /** A new rule this host's Orca Cloud can't send is refused (an older cloud keeps it and never fires
@@ -87,22 +89,22 @@ function refuseNewRules(
   }
 }
 
-export const WORKFLOW_TRIGGERS_UNSUPPORTED =
+const WORKFLOW_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't send github.workflow_finished yet: make it a reminder at the time the run should be done (--once --by), or try again after it updates."
 
-export const CI_FINISHED_TRIGGERS_UNSUPPORTED =
+const CI_FINISHED_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't send github.ci_finished yet: wait on github.ci_passed and github.ci_failed instead, or try again after it updates."
 
-export const PROJECT_TRIGGERS_UNSUPPORTED =
+const PROJECT_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take project= yet: narrow by team with in=, or try again after it updates."
 
 const needsProject = (rule: AutomationEventTrigger) =>
   isCloudEventTrigger(rule) && (rule.project?.length ?? 0) > 0
 
-export const TEAMS_TRIGGERS_UNSUPPORTED =
+const TEAMS_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't send events of Microsoft Teams. Nothing was saved."
 
-export const EXCEPT_TRIGGERS_UNSUPPORTED =
+const EXCEPT_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take except= yet: leave it out, or try again after it updates."
 
 const needsExcept = (rule: AutomationEventTrigger) =>
@@ -112,7 +114,7 @@ const needsExcept = (rule: AutomationEventTrigger) =>
  *  newer events and label= (`triggers.github2`), finished workflow runs (`triggers.workflows`),
  *  finished CI (`triggers.ci_finished`), except= (`triggers.except`) and Linear's project=
  *  (`triggers.project`). */
-export type CloudTriggers = {
+type CloudTriggers = {
   own: boolean
   github2: boolean
   workflows: boolean
@@ -154,7 +156,7 @@ export function assertCloudTakesTriggers(
   )
 }
 
-export const TRIGGER_PEOPLE_UNSUPPORTED =
+const TRIGGER_PEOPLE_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take from= or on=mine yet: leave them out, or try again after it updates."
 
 /**
@@ -248,7 +250,11 @@ async function person(
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
   }
   // One id is one person, however many of the bot's workspaces list them (a Slack Enterprise Grid user).
-  const exact = found.filter((listed) => matchesPersonName(source, listed, query))
+  const matching = (fold: (text: string) => string) =>
+    found.filter((listed) => matchesPersonName(source, listed, query, fold))
+  const sameLetters = matching((text) => text.toLowerCase())
+  // Names that only fold alike can be two people, so folding counts only when nobody has the typed name.
+  const exact = sameLetters.length > 0 ? sameLetters : matching(foldSearchText)
   const [only] = exact
   if (only && exact.every((person) => person.id === only.id)) {
     return only

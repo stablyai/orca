@@ -7,7 +7,7 @@ import {
   decodeDeviceStoreValue,
   encodeDeviceStoreValue
 } from '../device-store/device-store-value-codec'
-import type { DurableDraftRowBackend } from './durable-draft-rows'
+import { splitDraftRowKey, type DurableDraftRowBackend } from './durable-draft-rows'
 
 /** `shrinkOverCap`: what to store instead of a value past the store's cap (null clears), for owners that don't pre-fit. */
 export function deviceStoreDraftBackend(
@@ -54,6 +54,7 @@ export function pageDraftRowBackend(
   key: string,
   options: { shrinkOverCap?: (value: unknown) => unknown } = {}
 ): DurableDraftRowBackend {
-  const store = readPageDeviceStore()
-  return store?.available() ? deviceStoreDraftBackend(store, key, options) : MEMORY_BACKEND
+  const { hostId, storeKey } = splitDraftRowKey(key)
+  const store = readPageDeviceStore(hostId)
+  return store?.available() ? deviceStoreDraftBackend(store, storeKey, options) : MEMORY_BACKEND
 }

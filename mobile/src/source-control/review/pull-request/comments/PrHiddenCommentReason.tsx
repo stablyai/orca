@@ -1,6 +1,6 @@
 import { Text } from 'react-native'
-import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
-import { hiddenCommentLabel } from '../../../../../../src/shared/github/comments/hidden-comment-label'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import { hiddenCommentLabel } from '#shared/github/comments/hidden-comment-label'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'

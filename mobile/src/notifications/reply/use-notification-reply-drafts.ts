@@ -19,7 +19,7 @@ export function useNotificationReplyDrafts(
       const current = new AbortController()
       recovery = current
       void recoverNotificationReplyDrafts(async () => {
-        const store = readPageDeviceStore()
+        const store = readPageDeviceStore(scope.split('\0')[0] ?? '')
         if (!store?.available()) {
           return false
         }

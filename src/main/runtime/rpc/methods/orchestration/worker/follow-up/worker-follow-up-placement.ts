@@ -1,8 +1,8 @@
-import type { AgentLaunchPreferences } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { ChatHostRuntime } from '../../../../../session-tabs/chat/structured-chat-host-contract'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
-import type { OrchestrationPartyIdentity as OrchestrationParty } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationParty } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { CHAT_WORKER_AUTHORITY } from '../../chat-assignee-admission'
 import type { WorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -41,6 +41,9 @@ export type WorkerFollowUp = {
   /** Continuing a closed terminal worker, which stays a terminal whatever new workers now use. */
   reopensTerminal?: true
   retainedChat?: RetainedWorkerTerminal
+  /** Asked once more when the chat is claimed: its person may have gone on in it meanwhile. `isAway`: this
+   *  work may not use the computer's GitHub sign-in, whatever the earlier one could. */
+  assertReusable?: (isAway: boolean) => void
   /** The send this follow-up answers, whose pending receipt names the Dispatch it accepted. */
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
@@ -101,7 +104,8 @@ export async function reopenWorkerTerminal(
     case 'create_failed':
       throw new OrchestrationError(
         'worker_reopen_failed',
-        `Orca could not reopen the worker's ${session.agent} conversation (${resumed.reason}).`
+        resumed.message ??
+          `Orca could not reopen the worker's ${session.agent} conversation (${resumed.reason}).`
       )
   }
 }

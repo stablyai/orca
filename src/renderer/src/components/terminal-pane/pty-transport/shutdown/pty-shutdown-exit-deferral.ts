@@ -1,12 +1,12 @@
-import type { RuntimeClientEvent } from '../../../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   unregisterPtyDataHandlers,
   type PtyDataHandlerShutdownSnapshot
 } from './pty-shutdown-data-suspension'
 import { shouldApplyHostSleepPhase } from './pty-shutdown-host-generation'
 
-export type PtyShutdownSettlement = 'committed' | 'rolled-back'
+type PtyShutdownSettlement = 'committed' | 'rolled-back'
 
 type DeferredExit = (settlement: PtyShutdownSettlement) => void
 const deferredExitCallbacksByPtyId = new Map<string, Set<DeferredExit>>()

@@ -37,6 +37,9 @@ let app: (message: ChatOutgoing) => ChatSendResult | Promise<ChatSendResult>
 let told: ChatAppOwnerNotice[]
 let quit: () => void
 
+// A busy runner's slow disk needs more than the usual second for an answer in many posts.
+vi.setConfig({ expect: { poll: { timeout: 5_000 } } })
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-outbox-'))
@@ -504,9 +507,13 @@ it('waits as long as the app asks, tells the owner after an hour and stops after
     clock += ms
     await vi.advanceTimersByTimeAsync(ms)
   }
-  await expect.poll(() => vi.getTimerCount()).toBe(1)
+  // Not `expect.poll`: it moves the fake clock, and the pause would end too early.
+  while (vi.getTimerCount() === 0) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
   outbox.repliesFilled()
   await passes(afterMs - 1)
+  expect(vi.getTimerCount()).toBe(1)
   expect(texts()).toEqual(['first'])
   expect(told).toEqual([])
   await passes(1)

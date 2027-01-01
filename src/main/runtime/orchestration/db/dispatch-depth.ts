@@ -1,14 +1,16 @@
+import { dispatchWithoutGitHub } from '../workers/launch/worker-without-github-mark'
 import { OrchestrationStore } from './orchestration-store'
 import { createDispatchCreatorEvaluation } from './dispatch-creator-evaluation'
 import { requireOrchestrationAdmission } from '../addressing/orchestration-admission'
 import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
 
 import type { OrchestrationDb } from './orchestration-db'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { isOnePerson, OWNER_ACTS_FOR, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { stampedActsFor } from '../../../bots/access/bot-stamped-askers'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { DispatchContextRow, RemoteDispatchAttachmentRow } from './orchestration-records'
 import { potentiallyLiveRemoteAttachmentSql } from './federation/remote-attachment-liveness'
 import {
@@ -100,6 +102,7 @@ export type CreatorTurnSourcePredecessor = {
   creator_orca_session_id: string | null
   creator_turn_source: DispatchCreatorTurnSource | null
   creator_answer_delivery_id?: string | null
+  acts_for?: string | null
 }
 
 function sameCreatorParty(
@@ -118,7 +121,8 @@ function sameCreatorParty(
   return Boolean(creator.creatorHandle && creator.creatorHandle === predecessor.creator_handle)
 }
 
-/** A same-creator retry or follow-up keeps `'connector'` when the current turn has no source of its own. */
+/** A same-creator retry or follow-up keeps `'connector'` when the current turn has no source of its own,
+ *  and the request it answers while whoever asked that one goes on with it. */
 export function inheritConnectorTurnSource(
   creator: RecordedCreatorIdentity,
   predecessors: readonly (CreatorTurnSourcePredecessor | undefined)[]
@@ -133,7 +137,12 @@ export function inheritConnectorTurnSource(
     ? {
         ...creator,
         creatorTurnSource: 'connector',
-        creatorAnswerDeliveryId: inherited.creator_answer_delivery_id ?? null
+        creatorAnswerDeliveryId: isOnePerson([
+          ...(inherited.acts_for ? stampedActsFor(inherited.acts_for) : OWNER_ACTS_FOR),
+          ...(creator.creatorStartedFor ?? [])
+        ])
+          ? (inherited.creator_answer_delivery_id ?? null)
+          : null
       }
     : creator
 }
@@ -187,12 +196,21 @@ export function liveDispatchCreatorEvaluation(db: OrchestrationDb, creator: Disp
 }
 
 export class DispatchDepthStore extends OrchestrationStore {
-  /** Whether the creator's own live Dispatch starts its workers as chats: the row depth reads, one indexed lookup. */
+  /** The row depth reads, one indexed lookup. */
+  liveDispatchOf(creator: DispatchCreator): DispatchContextRow | undefined {
+    return creator.kind === 'system'
+      ? undefined
+      : findActiveDispatchForCreator(this.orchestration, creator)
+  }
+
+  /** Whether the creator's own live Dispatch starts its workers as chats. */
   creatorStartsChatWorkers(creator: DispatchCreator): boolean {
-    return (
-      creator.kind !== 'system' &&
-      findActiveDispatchForCreator(this.orchestration, creator)?.chat_lineage === 1
-    )
+    return this.liveDispatchOf(creator)?.chat_lineage === 1
+  }
+
+  /** Whether the creator's own live Dispatch was ordered without GitHub. */
+  creatorIsWithoutGitHub(creator: DispatchCreator): boolean {
+    return dispatchWithoutGitHub(this.orchestration, this.liveDispatchOf(creator)?.id)
   }
 
   resolveCreatorDepth(creator: DispatchCreator): number {

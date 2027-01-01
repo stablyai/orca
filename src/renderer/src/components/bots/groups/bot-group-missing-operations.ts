@@ -22,7 +22,7 @@ export type BotGroupHistoryPagingOptions = {
   trimHistory: () => void
 }
 
-export type BotGroupMissingOperations = {
+type BotGroupMissingOperations = {
   missingKey: string
   admittedOnPage: boolean
 }

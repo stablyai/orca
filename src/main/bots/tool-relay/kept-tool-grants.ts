@@ -10,7 +10,7 @@ import {
   type RelayFolders
 } from './bot-tool-relay-grants'
 
-export type KeptToolGrantsConfig = {
+type KeptToolGrantsConfig = {
   /** The current bots; null while they can't be read (a kept grant's own folders are used then). */
   bots: () => readonly Pick<Bot, 'id' | 'folder' | 'hostMcpServers'>[] | null
 }

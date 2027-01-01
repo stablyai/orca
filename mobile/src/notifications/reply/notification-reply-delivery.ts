@@ -5,9 +5,9 @@ import { resolveHostIdForFingerprint } from '../payload-identity/push-host-finge
 import { readOrcaPushPayload } from '../payload-identity/push-payload'
 import { sendMobileStructuredAgentSessionMessage } from '../../session/native-chat/agent-session/mobile-structured-agent-session-send'
 import { sendMobileNativeChatMessageWithOutcome } from '../../session/native-chat/composer/delivery/mobile-native-chat-send'
-import { buildNativeChatPasteBytes } from '../../../../src/shared/native-chat/input/composer/native-chat-paste-bytes'
+import { buildNativeChatPasteBytes } from '#shared/native-chat/input/composer/native-chat-paste-bytes'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { itemComment } from '../../bots/items/bot-item-operations'
 import { decodeHostStatusReply, sendHostStatusRead } from '../../query/host-status-query'
 import {

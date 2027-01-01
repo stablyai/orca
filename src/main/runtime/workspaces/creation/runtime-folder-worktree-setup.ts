@@ -1,14 +1,15 @@
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
-import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { Worktree } from '../../../../shared/worktree/types'
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-launch-runtime'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeStartupLaunch } from '#shared/worktree/creation/launch-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { SetupGitBashProbe } from '../../../pty/shell-startup/git-bash'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
+  observeSetupForCallersAgent,
   startRuntimeLocalWorktreeTerminals,
   type RuntimeLocalWorktreeTerminalPorts
 } from '../startup/runtime-local-worktree-terminal-startup'
@@ -99,7 +100,8 @@ export async function startRuntimeFolderWorktreeSetupTerminals(args: {
   draftPaste?: WorktreeStartupDraftPaste
   terminals: RuntimeLocalWorktreeTerminalPorts
 }): Promise<Pick<CreateWorktreeResult, 'setup' | 'setupReceipt' | 'startupTerminal' | 'warning'>> {
-  const { request, prepared } = args
+  const { prepared } = args
+  const request = observeSetupForCallersAgent(args.request, { ...args, setup: prepared.setup })
   const started = await startRuntimeLocalWorktreeTerminals({
     request,
     repo: args.repo,

@@ -3,8 +3,8 @@ import type { GitHubProjectField } from '#shared/github/projects/project-types'
 
 const STORAGE_KEY = 'orca.githubProject.columnWidths'
 
-export const DEFAULT_TITLE_WIDTH = 360
-export const DEFAULT_FIELD_WIDTH = 140
+const DEFAULT_TITLE_WIDTH = 360
+const DEFAULT_FIELD_WIDTH = 140
 export const ACTION_COLUMN_WIDTH = 80
 export const MIN_COLUMN_WIDTH = 60
 
@@ -124,7 +124,7 @@ export function saveColumnWidths(scopeKey: string, { widths, minimum }: ColumnLa
   writeMap(map)
 }
 
-export function defaultWidthFor(field: GitHubProjectField): number {
+function defaultWidthFor(field: GitHubProjectField): number {
   return field.dataType === 'TITLE' ? DEFAULT_TITLE_WIDTH : DEFAULT_FIELD_WIDTH
 }
 

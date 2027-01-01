@@ -16,36 +16,11 @@ import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
-import { botShareCheckSummary } from './bot-share-flags'
 import { allMemory, pickedOf } from '#shared/bots/sharing/bot-share-pick-lists'
+import { botShareCheckSummary } from '#shared/bots/sharing/bot-share-flag-copy'
+import { botShareNoteStart, type BotShareList } from '#shared/bots/sharing/bot-share-pages'
 import { unpackableSkills } from '#shared/bots/sharing/bot-share-skill-picks'
-import {
-  pickedSkills,
-  type BotShareContext,
-  type BotShareList,
-  type BotSharePage
-} from './bot-share-pages'
-
-function firstWords(note: string): string | null {
-  const words = note.trim().split(/\s+/).filter(Boolean)
-  return words.length === 0 ? null : `${words.slice(0, 5).join(' ')}${words.length > 5 ? '…' : ''}`
-}
-
-export function pageTitle(page: BotSharePage, t: ReturnType<typeof useTranslate>): string {
-  if (page.kind === 'part') {
-    return page.title
-  }
-  const titles: Record<BotShareList, string> = {
-    skills: t('bots.share.skills', 'Skills'),
-    automations: t('bots.share.automations', 'Automations'),
-    tools: t('bots.share.tools', 'Tools'),
-    memory: t('bots.share.memory', 'Memory'),
-    note: t('bots.share.setupNote', 'Setup note'),
-    check: t('bots.share.safetyCheck', 'Safety check'),
-    notIncluded: t('bots.share.notIncluded', 'Not included')
-  }
-  return titles[page.list]
-}
+import { pickedSkills, type BotShareContext } from './bot-share-pages'
 
 type Tone = 'muted' | 'secret' | 'warning'
 
@@ -69,6 +44,7 @@ function PartRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const opens = Boolean(onOpen) && !empty
+  const shown = empty ? t('bots.share.none', 'None') : value
   return (
     <div
       data-inset-row=""
@@ -100,7 +76,7 @@ function PartRow({
       </span>
       <span
         className={cn(
-          'flex min-w-0 flex-1 items-center justify-end gap-1.5 truncate text-xs',
+          'flex min-w-0 flex-1 items-center justify-end gap-1.5 overflow-hidden text-xs',
           tone === 'secret'
             ? 'text-destructive'
             : tone === 'warning'
@@ -108,7 +84,13 @@ function PartRow({
               : 'text-muted-foreground'
         )}
       >
-        {empty ? t('bots.share.none', 'None') : value}
+        {typeof shown === 'string' ? (
+          <span dir="auto" className="truncate">
+            {shown}
+          </span>
+        ) : (
+          shown
+        )}
       </span>
       {trailing ? (
         // A switch on the row acts on its own; it never opens the page.
@@ -259,7 +241,7 @@ export function BotShareOverview({ ctx }: { ctx: BotShareContext }): React.JSX.E
         <PartRow
           icon={<NotebookPen />}
           title={t('bots.share.setupNote', 'Setup note')}
-          value={firstWords(ctx.note) ?? t('bots.share.add', 'Add')}
+          value={botShareNoteStart(ctx.note) ?? t('bots.share.add', 'Add')}
           onOpen={list('note')}
         />
         <PartRow
@@ -273,7 +255,7 @@ export function BotShareOverview({ ctx }: { ctx: BotShareContext }): React.JSX.E
               ) : (
                 <Check className="size-3 shrink-0" />
               )}
-              {botShareCheckSummary(ctx.spots)}
+              <span className="truncate">{botShareCheckSummary(ctx.spots, t)}</span>
             </>
           }
           onOpen={ctx.spots.length > 0 ? list('check') : undefined}

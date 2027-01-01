@@ -1,8 +1,8 @@
 import type {
   WorkspaceSourceLinkedItem as MobileLinkedWorkItem,
   WorkspaceSourceSelection
-} from '../../../../src/shared/new-workspace/workspace-source'
-import type { GitPushTarget as WorkspaceCreateGitPushTarget } from '../../../../src/shared/worktree/types'
+} from '#shared/new-workspace/workspace-source'
+import type { GitPushTarget as WorkspaceCreateGitPushTarget } from '#shared/worktree/types'
 
 export type ComposerBaseState = {
   baseBranch?: string

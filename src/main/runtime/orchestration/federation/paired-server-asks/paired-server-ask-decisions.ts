@@ -19,9 +19,9 @@ import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
 // Asks explicitly approved via Allow once stay admitted even if the switch flips On -> Off before delivery commits.
 const onceApproved = new Set<string>()
 
-export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'deny'
+type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'deny'
 
-export type PairedServerRoute = { serverKey: string; environmentId: string }
+type PairedServerRoute = { serverKey: string; environmentId: string }
 
 function writeDecision<T>(runtime: OrcaRuntimeService, fn: () => T): T {
   return runLifecycleWriteTransaction(

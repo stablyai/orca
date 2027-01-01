@@ -1,4 +1,4 @@
-import { sessionTabPaneKey } from '../../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { expect, it } from 'vitest'
 import {
   persistNotificationReplyDraft,
@@ -6,7 +6,7 @@ import {
   restoreNotificationReplyDrafts
 } from './notification-reply-draft-handoff'
 import { durableDraftRow, resetDurableDraftRowsForTests } from '../../drafts/durable-draft-rows'
-import { appendReturnedDraftText } from '../../../../src/shared/native-chat/input/drafts/returned-draft-text'
+import { appendReturnedDraftText } from '#shared/native-chat/input/drafts/returned-draft-text'
 
 it('persists handoffs before restoration and retires them only after the receiving draft is durable', async () => {
   const disk = new Map<string, string>()

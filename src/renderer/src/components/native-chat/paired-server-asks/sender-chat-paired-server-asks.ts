@@ -9,7 +9,7 @@ import {
   type PairedServerHostRead
 } from '@/components/bots/hosts/paired-server-host-match'
 
-export type SenderChatClientAsk = {
+type SenderChatClientAsk = {
   messageId: string
   installationId: string
 }

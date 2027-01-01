@@ -1,6 +1,6 @@
 import { tearDownEmulators } from './emulator-quit-teardown'
 import { platform } from 'node:os'
-import type { EmulatorKeyName } from '../../shared/emulator/emulator-key-name'
+import type { EmulatorKeyName } from '#shared/emulator/emulator-key-name'
 import { stopSimulatorClipboardWatches } from './simulator-host-clipboard'
 import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'

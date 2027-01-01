@@ -1,4 +1,4 @@
-import { Lock, Settings } from 'lucide-react-native'
+import { Lock, Megaphone, Settings } from 'lucide-react-native'
 import { memo, useCallback, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { Alert, Text, View } from 'react-native'
 import Animated, {
@@ -7,6 +7,7 @@ import Animated, {
   useSharedValue
 } from 'react-native-reanimated'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DragReorderList } from '../../components/reorder/DragReorderList'
@@ -16,6 +17,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ANNOUNCEMENTS } from '../../whats-new/announcements'
 import { HOME_TAB_ICONS } from './home-tab-icons'
 import {
   HOME_BAR_SLOTS,
@@ -43,7 +45,7 @@ function saveOrder(order: readonly HomeDestinationId[]) {
   })
 }
 
-type OpenItem = (id: HomeBarItemId | 'settings') => void
+type OpenItem = (id: HomeBarItemId | 'settings' | 'whatsNew') => void
 type SheetProps = {
   order: readonly HomeDestinationId[]
   active: HomeTabId
@@ -75,8 +77,13 @@ export function HomeMoreSheet({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  // Keep badge updates and late availability replies from rebuilding gestures mid-drag.
-  const [frozen, setFrozen] = useState<Pick<SheetProps, 'badges' | 'showArtifacts'> | null>(null)
+  // Keep badge updates from rebuilding gestures mid-drag.
+  const [frozenBadges, setFrozenBadges] = useState<HomeTabBadges | null>(null)
+  // Settled as the sheet starts to rise: a later answer would move the rows, so it waits for the next time.
+  const [listsArtifacts, setListsArtifacts] = useState<boolean | null>(null)
+  if (visible && listsArtifacts === null) {
+    setListsArtifacts(showArtifacts)
+  }
   const previewRef = useRef<PreviewHandle>(null)
   const previewBelow = useCallback((next: readonly HomeDestinationId[] | null) => {
     previewRef.current?.show(next)
@@ -86,7 +93,8 @@ export function HomeMoreSheet({
       visible={visible}
       onClose={onClose}
       onAfterClose={() => {
-        setFrozen(null)
+        setFrozenBadges(null)
+        setListsArtifacts(null)
         onAfterClose()
       }}
       contentScrollable={false}
@@ -114,17 +122,18 @@ export function HomeMoreSheet({
               ? undefined
               : {
                   label: t('home.more.resetOrder', 'Reset'),
+                  symbol: 'reset',
                   onPress: () => saveOrder(HOME_DESTINATIONS)
                 }
           }
-          trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+          trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
         />
         <DestinationList
           order={order}
           active={active}
-          badges={frozen?.badges ?? badges}
-          showArtifacts={frozen?.showArtifacts ?? showArtifacts}
-          onFreeze={setFrozen}
+          badges={frozenBadges ?? badges}
+          showArtifacts={listsArtifacts ?? showArtifacts}
+          onFreeze={setFrozenBadges}
           onOpen={onOpen}
           onPreview={onRailPreview ?? previewBelow}
         />
@@ -143,7 +152,7 @@ const DestinationList = memo(function DestinationList({
   onPreview,
   onFreeze
 }: Pick<SheetProps, 'order' | 'active' | 'badges' | 'showArtifacts' | 'onOpen'> & {
-  onFreeze: (snapshot: Pick<SheetProps, 'badges' | 'showArtifacts'> | null) => void
+  onFreeze: (badges: HomeTabBadges | null) => void
   onPreview: (order: readonly HomeDestinationId[] | null) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -167,13 +176,13 @@ const DestinationList = memo(function DestinationList({
   }
   const onDragActiveChange = useCallback(
     (dragging: boolean) => {
-      onFreeze(dragging ? { badges, showArtifacts } : null)
+      onFreeze(dragging ? badges : null)
       setDragReorderScrollEnabled(scrollRef, !dragging)
       if (!dragging) {
         onPreview(null)
       }
     },
-    [scrollRef, onPreview, onFreeze, badges, showArtifacts]
+    [scrollRef, onPreview, onFreeze, badges]
   )
   const row = (id: HomeBarItemId, locked = false) => {
     const Icon = HOME_TAB_ICONS[id]
@@ -201,7 +210,7 @@ const DestinationList = memo(function DestinationList({
       />
     )
   }
-  return (
+  const list = (
     <Animated.ScrollView
       ref={scrollRef}
       style={styles.shrink}
@@ -216,8 +225,8 @@ const DestinationList = memo(function DestinationList({
       <Text style={styles.explainer}>
         {t('home.more.reorderExplainer', 'Drag to reorder. The top 3 show in your tab bar.')}
       </Text>
-      <ListGroup separatorInset={LIST_LEADING_INSET}>
-        {row('feed', true)}
+      <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.groups}>
+        <View style={styles.fixedRow}>{row('feed', true)}</View>
         <DragReorderList
           items={entries}
           itemKey={entryKey}
@@ -243,7 +252,14 @@ const DestinationList = memo(function DestinationList({
           }
         />
       </ListGroup>
-      <ListGroup>
+      <ListGroup separatorInset={LIST_LEADING_INSET}>
+        {ANNOUNCEMENTS.length > 0 ? (
+          <ListRow
+            title={t('whatsNew.title', 'What’s new')}
+            leading={<Megaphone size={22} color={colors.textPrimary} strokeWidth={1.5} />}
+            onPress={() => onOpen('whatsNew')}
+          />
+        ) : null}
         <ListRow
           title={t('home.more.settings', 'Settings')}
           leading={<Settings size={22} color={colors.textPrimary} strokeWidth={1.5} />}
@@ -251,6 +267,12 @@ const DestinationList = memo(function DestinationList({
         />
       </ListGroup>
     </Animated.ScrollView>
+  )
+  return (
+    <>
+      <SheetTopFade list={scrollRef} />
+      {list}
+    </>
   )
 })
 
@@ -289,12 +311,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   shrink: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   content: { gap: spacing.md, paddingBottom: spacing.lg },
   explainer: { ...type.sectionHeader, color: colors.textSecondary, textAlign: 'center' },
+  // The sheet shows through between the two groups; each row brings its own surface.
+  groups: { backgroundColor: 'transparent' },
+  // Reaches a point under the hairline and the row below, so no sheet shows between them.
+  fixedRow: { backgroundColor: colors.sheetGroup, paddingBottom: 1, marginBottom: -1 },
   // Lines up with the grips below it.
   lock: { width: 18, alignItems: 'center' },
   split: {
-    backgroundColor: colors.sheetSurface,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
+    paddingTop: spacing.lg,
     paddingBottom: spacing.xsm
   },
   splitLabel: { ...type.sectionHeader, color: colors.textSecondary }

@@ -12,7 +12,7 @@ import type {
   AutomationAuthorityChangeReason
 } from './automation-host-invalidation'
 
-export function stableAutomationAuthorityRef(
+function stableAutomationAuthorityRef(
   authority: AutomationAuthorityRef
 ): StableAutomationAuthorityRef {
   return authority.kind === 'desktop'

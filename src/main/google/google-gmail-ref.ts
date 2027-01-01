@@ -4,7 +4,7 @@
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { GoogleToolError } from './google-api-client'
 
-export type GmailRef = { kind: 'thread' | 'msg'; id: string }
+type GmailRef = { kind: 'thread' | 'msg'; id: string }
 
 const TOKEN_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZbcdfghjklmnpqrstvwxz'
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -16,7 +16,7 @@ const UNREADABLE_LINK =
   "Orca can't read the id in that Gmail link. Find the mail with `orca gmail search` by its subject, or with rfc822msgid:<Message-ID>, and use the ref it prints."
 
 /** A Gmail view token's API id, or null when it isn't one Orca can map to an API id. */
-export function decodeGmailViewToken(token: string): GmailRef | null {
+function decodeGmailViewToken(token: string): GmailRef | null {
   if (!VIEW_TOKEN.test(token)) {
     return null
   }
@@ -78,7 +78,7 @@ export function parseGmailRef(ref: string): GmailRef {
 
 /** The account a Gmail link names (/u/<email>/ or ?authuser=<email>), a browser slot (/u/1/) that
  *  names none, or null for anything else. */
-export function gmailLinkAccount(ref: string): { email: string } | 'slot' | null {
+function gmailLinkAccount(ref: string): { email: string } | 'slot' | null {
   const trimmed = ref.trim()
   if (!trimmed.startsWith(GMAIL_LINK)) {
     return null

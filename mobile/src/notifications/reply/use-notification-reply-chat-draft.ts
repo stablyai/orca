@@ -1,10 +1,13 @@
 import { notificationReplyPaneDraftScope } from './notification-reply-draft-handoff'
 import { useCallback } from 'react'
 import { appendNotificationReplyDraftText } from './notification-reply-draft-text'
-import { editMobileNativeChatDraft } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
+import {
+  editMobileNativeChatDraft,
+  readMobileNativeChatDraftText
+} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import {
   loadMobileNativeChatDrafts,
-  persistMobileNativeChatDrafts
+  flushMobileNativeChatDraftSave
 } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { useNotificationReplyDrafts } from './use-notification-reply-drafts'
 
@@ -20,7 +23,7 @@ export function useNotificationReplyChatDraft(
         return false
       }
       editMobileNativeChatDraft(scope, (current) => appendNotificationReplyDraftText(current, text))
-      return persistMobileNativeChatDrafts(hostId, worktreeId)
+      return flushMobileNativeChatDraftSave(scope, readMobileNativeChatDraftText(scope))
     },
     [hostId, scope, worktreeId]
   )

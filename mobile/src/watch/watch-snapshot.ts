@@ -4,7 +4,7 @@ import {
   watchSessionKey,
   type WatchBotChatAddress
 } from './watch-chat-address'
-import { isNativeChatSupportedAgent } from '../../../src/shared/native-chat/native-chat-agent-support'
+import { isNativeChatSupportedAgent } from '#shared/native-chat/native-chat-agent-support'
 import type {
   WatchBot,
   WatchFeedItem,

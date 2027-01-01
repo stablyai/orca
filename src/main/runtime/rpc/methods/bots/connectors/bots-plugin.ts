@@ -161,15 +161,29 @@ export const BOT_PLUGIN_METHODS = [
         const before = accountId === undefined ? undefined : running?.loginOf(botId, accountId)
         const started = beginSignIn(ctx, input, before)
         if (started) {
-          const { signIn } = started
+          const ref = { botId, signIn: started.signIn, by: byOf(ctx) }
           const { signIns } = ctx.runtime.parts.bots.chatAppHostLifecycle!
-          endSignInWithAccess(ctx, () => signIns.stop({ botId, signIn, by: byOf(ctx) }))
+          endSignInWithAccess(ctx, {
+            ownerConnects: true,
+            isOpen: () => signIns.isOpen(ref),
+            end: () => signIns.stop(ref)
+          })
           return { ok: true, value: started }
         }
         const ended = new AbortController()
-        endSignInWithAccess(ctx, () => ended.abort())
+        let isOpen = true
+        endSignInWithAccess(ctx, {
+          ownerConnects: true,
+          isOpen: () => isOpen,
+          end: () => ended.abort()
+        })
         const { signal } = ended
-        return { ok: true, value: await connectAccount(ctx, running, recovery, input, { signal }) }
+        try {
+          const value = await connectAccount(ctx, running, recovery, input, { signal })
+          return { ok: true, value }
+        } finally {
+          isOpen = false
+        }
       })
   }),
   defineMethod({

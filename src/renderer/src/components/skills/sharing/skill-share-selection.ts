@@ -1,9 +1,8 @@
-import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   addSelectableSkillResults,
-  eligibleSkillSelectionCount,
   retainedSkillSelection,
   type SkillSelectionPolicy
 } from '../catalog/skill-selection'
@@ -73,9 +72,12 @@ function sharePolicy(local: boolean): SkillSelectionPolicy {
 
 export function eligibleShareSkillCount(
   results: readonly DiscoveredSkill[],
+  skills: readonly DiscoveredSkill[],
+  selectedIds: ReadonlySet<string>,
   local: boolean
 ): number {
-  return eligibleSkillSelectionCount(results, sharePolicy(local))
+  const next = addShareableSkillResults(selectedIds, skills, results, local)
+  return results.filter((skill) => next.has(skill.id)).length
 }
 
 export function addShareableSkillResults(

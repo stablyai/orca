@@ -3,10 +3,10 @@ import type {
   AgentJournalProducerLinkage,
   AgentJournalPromptCancelCause,
   AgentJournalQuestionItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   boundJournalPromptBody,
   cancelledJournalPromptBody
@@ -44,7 +44,7 @@ type ClaudeJournalPromptEntry = {
   cancelCause?: Extract<AgentJournalPromptCancelCause, 'turnEnded' | 'agentEnded'>
 }
 
-export type ClaudeOpenPromptCard = { promptKey: string; asker: string }
+type ClaudeOpenPromptCard = { promptKey: string; asker: string }
 
 function cancelledPromptBody(
   body: AgentJournalApprovalItem | AgentJournalQuestionItem,

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { readAcrossReconnect } from '../../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { readRepoHooksSetupCommand } from '../setup-hook-trust'
 import { newWorkspaceSetupHooksRead } from './new-workspace-operations'
-import { getRepoSetupAgentStartupPolicy } from '../../../../../src/shared/workspace-setup/repo-hook-settings-defaults'
-import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
+import { getRepoSetupAgentStartupPolicy } from '#shared/workspace-setup/repo-hook-settings-defaults'
+import type { SetupDecision as WorkspaceCreateSetupDecision } from '#shared/worktree/create-types'
 import type { MobileWorkspaceRepo, SetupHookDetails } from '../forms/new-worktree-modal-types'
 
 type SetupScriptValues = {

@@ -164,4 +164,93 @@ describe('a native chat Codex start with a bot’s tools', () => {
       }
     ])
   })
+
+  it.each([
+    [
+      'the default ChatGPT endpoint',
+      { chatgpt_base_url: 'https://chatgpt.com/backend-api/' },
+      true
+    ],
+    [
+      'the default ChatGPT endpoint without a trailing slash',
+      { chatgpt_base_url: 'https://chatgpt.com/backend-api' },
+      true
+    ],
+    [
+      'the FedRAMP ChatGPT endpoint',
+      { chatgpt_base_url: 'https://gov.chatgpt.com/backend-api/' },
+      true
+    ],
+    ['an openai_base_url override', { openai_base_url: 'https://proxy.example.test/v1' }, false],
+    ['a chatgpt_base_url override', { chatgpt_base_url: 'https://proxy.example.test' }, false]
+  ])('confirms the default OpenAI endpoint only with %s', async (_name, config, expected) => {
+    const server = codexAppServer({}, false, (method) => {
+      if (method === 'thread/start') {
+        return { thread: { id: 'thread-new', turns: [] }, model: 'gpt', modelProvider: 'openai' }
+      }
+      if (method === 'config/read') {
+        return { config }
+      }
+      return undefined
+    })
+    const opened = await openCodexThread(
+      server.connection,
+      { cwd: '/work', resumeThreadId: null },
+      null
+    )
+    expect(opened.modelProviderDefaultEndpoint).toBe(expected)
+  })
+
+  it('leaves the OpenAI endpoint unconfirmed when config/read fails', async () => {
+    const server = codexAppServer({}, false, (method) => {
+      if (method === 'thread/start') {
+        return { thread: { id: 'thread-new', turns: [] }, model: 'gpt', modelProvider: 'openai' }
+      }
+      if (method === 'config/read') {
+        throw new Error('config/read failed')
+      }
+      return undefined
+    })
+    const opened = await openCodexThread(
+      server.connection,
+      { cwd: '/work', resumeThreadId: null },
+      null
+    )
+    expect(opened.modelProviderDefaultEndpoint).toBeUndefined()
+  })
+
+  it('does not read config for a non-OpenAI model provider', async () => {
+    const server = codexAppServer({}, false, (method) => {
+      if (method === 'thread/start') {
+        return { thread: { id: 'thread-new', turns: [] }, model: 'gpt', modelProvider: 'custom' }
+      }
+      return undefined
+    })
+    const opened = await openCodexThread(
+      server.connection,
+      { cwd: '/work', resumeThreadId: null },
+      null
+    )
+    expect(opened.modelProviderDefaultEndpoint).toBeUndefined()
+    expect(server.calls.filter((call) => call.method === 'config/read')).toEqual([])
+  })
+})
+
+// A thread already loaded gets its older instructions back, so a claim here would leave the bot on
+// an old SOUL.md and MEMORY.md after a compaction.
+it.each([
+  ['a new thread', null, {}, true],
+  ['a thread resumed in its own new process', 'thread-1', {}, true],
+  ['a new thread on a shared server', null, { sharedServer: true }, true],
+  ['a thread resumed on a shared server', 'thread-1', { sharedServer: true }, false],
+  ['a process kept over a restart', 'thread-1', { relay: { reattached: true } }, false],
+  ['a kept run on a shared server', 'thread-1', { relay: { rebuilt: true } }, false]
+])('says whether a compaction restores this launch: %s', async (_name, resumed, on, restores) => {
+  const { connection } = codexAppServer({})
+  const { start, openInput } = context(connection, resumed)
+  const nothing = { endedWork: () => {}, openWork: () => {}, releaseOutput: async () => {} }
+  Object.assign(start, { sharedServer: 'sharedServer' in on })
+  Object.assign(connection, 'relay' in on ? { relay: { ...on.relay, ...nothing } } : {})
+  const opened = await openCodexStructuredSession(start, openInput)
+  expect(opened.promptAfterCompaction).toBe(restores ? 'opening-or-launch' : undefined)
 })

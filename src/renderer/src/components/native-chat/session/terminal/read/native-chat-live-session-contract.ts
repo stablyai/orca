@@ -1,9 +1,9 @@
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   NativeChatMessage,
   NativeChatSession,
   NativeChatTurnLifecycle
-} from '../../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 export type ReadState =
@@ -30,6 +30,8 @@ export type NativeChatLiveSession = NativeChatSession & {
   loadingEarlier: boolean
   /** Reset paging failures when source/snapshot replacement starts a new generation. */
   olderHistoryGeneration: number
+  /** Bumped when loaded transcript rows are replaced or trimmed; unchanged across reconnects. */
+  transcriptGeneration?: number
   /** Set while an older page shows in place of the live tail: goes back to the tail. */
   returnToLive?: () => void
   /** Changes when the owning terminal transcript is rebound or replaced. */

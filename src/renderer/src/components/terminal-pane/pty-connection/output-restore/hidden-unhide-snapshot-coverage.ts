@@ -1,4 +1,4 @@
-import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { PtyModelRestoreNeededEvent } from '#shared/terminal/replay/pty-model-restore-marker'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { HiddenRestoreProgress, PaneSessionBase } from '../pane-session-field-groups'
 

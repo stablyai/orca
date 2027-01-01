@@ -1,11 +1,12 @@
 import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { normalizeForgeWebHost } from '#shared/git/remotes/git-remote-host-alias'
 import { isAzureDevOpsOrganizationName } from '#shared/git/remotes/azure-devops-organization-name'
+import { azureDevOpsRepositoryAt } from '#shared/git/remotes/azure-devops-repository-segment'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
-export type ManualReviewProvider = Exclude<HostedReviewProvider, 'unsupported'>
+type ManualReviewProvider = Exclude<HostedReviewProvider, 'unsupported'>
 
-export type RemoteRepoRef = {
+type RemoteRepoRef = {
   provider: ManualReviewProvider | null
   webBaseUrl: string
   path: string
@@ -68,7 +69,11 @@ function parseAzureDevOpsSshRemote(host: string, rawPath: string): RemoteRepoRef
   if (parts.length < 4 || parts[0].toLowerCase() !== 'v3') {
     return null
   }
-  const [, organization, project, repository] = parts
+  const [, organization, project] = parts
+  const repository = azureDevOpsRepositoryAt(parts, 3)
+  if (!repository) {
+    return null
+  }
   const projectPath = `${encodeURIComponent(project)}/_git/${encodeURIComponent(repository)}`
   if (sshHost === 'ssh.dev.azure.com') {
     return {
@@ -115,7 +120,10 @@ function parseAzureDevOpsRemote(trimmed: string): RemoteRepoRef | null {
       return null
     }
     const project = parts[gitIndex - 1]
-    const repository = parts[gitIndex + 1]
+    const repository = azureDevOpsRepositoryAt(parts, gitIndex + 1)
+    if (!repository) {
+      return null
+    }
     const prefix = parts.slice(0, gitIndex - 1)
     const organization =
       host === 'dev.azure.com' ? prefix[0] : host.endsWith('.visualstudio.com') ? null : undefined

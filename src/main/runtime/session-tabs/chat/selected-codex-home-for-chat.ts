@@ -5,7 +5,7 @@ import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-
 import { getCompatibleSelectedCodexHomePath } from '../../../pty/host-env/codex-home'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
-export type SelectedCodexHomeForChatHost = {
+type SelectedCodexHomeForChatHost = {
   getAccounts(): Pick<RuntimeAccountController, 'prepareHostAgentLaunch' | 'hostLaunchEnvFor'>
   getCodexLaunchPreparer(): NonNullable<
     RuntimeConstructionDependencies['prepareCodexStructuredLaunch']

@@ -48,12 +48,12 @@ export function isScopedUsageWindow(p: ProviderRateLimits, window: RateLimitWind
   )
 }
 
-export function primarySections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
+function primarySections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
   return usedSections(p, t).filter((s) => !isScopedUsageWindow(p, s.window))
 }
 
 /** Highest primary consumption for sorting; -1 when only scoped windows were read. */
-export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): number {
+function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): number {
   let max = -1
   for (const section of getUsageWindowSections(p)) {
     if (section.window && !isScopedUsageWindow(p, section.window)) {
@@ -82,7 +82,7 @@ export function sortUsageRosterProviders(
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 
-export type ShortUsageLabelContext = {
+type ShortUsageLabelContext = {
   poolLabels?: PoolGroupLabelIndex
   bucketNames?: ReadonlySet<string>
 }
@@ -123,7 +123,7 @@ export function shortUsageLabel(
  * bar) includes Fable/MCP while providers with a primary pool (Cursor, Copilot, Antigravity,
  * Claude, ZCode) still prefer it in getUsageHeadlineSection.
  */
-export type UsageHeadlineScope = 'primary' | 'all'
+type UsageHeadlineScope = 'primary' | 'all'
 
 function headlineSections(
   p: ProviderRateLimits,

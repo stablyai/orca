@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { assert, describe, expect, it } from 'vitest'
 import { inspectCopilotSetupStepsConfig } from '#shared/workspace-setup/setup-script-import-copilot-setup-steps'
+import { inspectSetupScriptImportCandidates } from '#shared/workspace-setup/setup-script-imports'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
@@ -529,4 +530,31 @@ jobs:
     expect(status).toBe(1)
     expect(stdout).toBe('sh-step-continued\n')
   })
+})
+
+describe('inspectSetupScriptImportCandidates', () => {
+  it.each(['.cmux/cmux.json', 'cmux.json'])(
+    'imports setup from a %s with comments and trailing commas',
+    async (configPath) => {
+      const config = `{
+  // project actions
+  "commands": [
+    { "name": "Setup", "command": "make bootstrap # https://example.com/*,]*/" }, /* last */
+  ],
+}`
+      const candidates = await inspectSetupScriptImportCandidates(async (path) =>
+        path === configPath ? config : null
+      )
+
+      expect(candidates).toEqual([
+        {
+          provider: 'cmux',
+          label: 'cmux',
+          files: [configPath],
+          setup: 'make bootstrap # https://example.com/*,]*/',
+          unsupportedFields: []
+        }
+      ])
+    }
+  )
 })

@@ -1,7 +1,7 @@
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionItemCommitted,
@@ -11,7 +11,7 @@ import { CHAT_LIVE_TEXT_SUBSCRIBER_BYTES } from '../../retention/subscriber-live
 import {
   noteKnownReplyTextGrowth,
   noteReplyTextGrowth
-} from '../../../../shared/agent-session/view/live-read/agent-session-text-append'
+} from '#shared/agent-session/view/live-read/agent-session-text-append'
 
 /** Characters of live text one stream offers. Two snapshots (one sending, one waiting) at two bytes
  *  a character stay well inside a viewer's cap, so a long reply never ends its viewers' streams;

@@ -12,7 +12,7 @@ import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-stat
 import { useNow } from '@/lib/window-activity/use-now'
 
 /** The verdict a session's status row gives its children, exactly as the sidebar derives it. */
-export function structuredSessionChildRowContext(
+function structuredSessionChildRowContext(
   parent: AgentStatusEntry,
   now: number
 ): AgentChildRowContext {

@@ -1,8 +1,8 @@
 // Subscribe resolves when sent; bound hosts that never say ready so busy panes eventually offer recovery.
-export const REMOTE_BROWSER_STREAM_READY_DEADLINE_MS = 30_000
+const REMOTE_BROWSER_STREAM_READY_DEADLINE_MS = 30_000
 
 // CDP subscribers can evict each other immediately after ready; require sustained uptime before refilling the retry budget.
-export const REMOTE_BROWSER_STREAM_HEALTHY_MS = 10_000
+const REMOTE_BROWSER_STREAM_HEALTHY_MS = 10_000
 
 export class RemoteBrowserStreamLiveness {
   private readyAt: number | null = null
