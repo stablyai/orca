@@ -78,6 +78,7 @@ function antigravityInstallDirectories(
       ...(platform === 'win32'
         ? windowsLocalAppDataBinDirectories(definedEnv(env), homePath, 'agy')
         : []),
+      join(homePath, '.gemini', 'bin'),
       join(homePath, '.local', 'bin')
     ])
   ]
@@ -129,7 +130,7 @@ export function buildAntigravityHostProbeEnv(
   return env
 }
 
-/** Resolve host `agy` on PATH first, then in its native Windows/POSIX installer folders. */
+/** Resolve host `agy` on PATH first, then in `~/.gemini/bin` and the other installer folders. */
 export async function resolveAntigravityHostProgram(
   command: string,
   options: {

@@ -25,13 +25,15 @@ export async function moveLauncherDraft(
   from: string,
   to: string,
   filesStayedOn: (hostId: string) => string,
-  project: string | null
+  project: string | null,
+  /** Where the other computer was last to start. */
+  place = ''
 ): Promise<false | { project: string | null }> {
   if (from === to) {
     return { project }
   }
-  const source = durableDraftRowKey('workspaceCreate', '', from)
-  const target = durableDraftRowKey('workspaceCreate', '', to)
+  const source = durableDraftRowKey(from, 'workspaceCreate', '', from)
+  const target = durableDraftRowKey(to, 'workspaceCreate', '', to)
   const loaded = await Promise.all([
     loadDurableDraftFields(source, from, 'retry'),
     loadDurableDraftFields(target, to, 'retry')
@@ -86,7 +88,7 @@ export async function moveLauncherDraft(
   }
   updateDurableDraftField(target, 'runHost', LOCAL_EXECUTION_HOST_ID, to)
   updateDurableDraftField(target, 'project', project ?? '', to)
-  updateDurableDraftField(target, 'place', '', to)
+  updateDurableDraftField(target, 'place', place, to)
   const { [to]: saidOfTarget, ...saidOfOthers } = filesLines(origin.filesOn)
   const files = {
     ...filesLines(before.filesOn),

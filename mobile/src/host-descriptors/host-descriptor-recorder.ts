@@ -1,3 +1,4 @@
+import { normalizeMachineName } from '#shared/remote-runtime/host-metadata/machine-name'
 import { recordHostDescriptor } from './host-descriptor-store'
 import { updateHostDescriptor } from './host-descriptor-persistence'
 import { recordHostInstallation } from './direct-pairing-installations'
@@ -11,7 +12,7 @@ export function recordHostDescriptorFromStatus(
 ): void {
   const installationId = status.hostDescriptor?.installationId?.trim() || null
   const descriptor = {
-    machineName: status.machineName?.trim() || null,
+    machineName: normalizeMachineName(status.machineName) || null,
     platform: status.hostPlatform ?? null,
     machine: status.hostMachine ?? null,
     installationId

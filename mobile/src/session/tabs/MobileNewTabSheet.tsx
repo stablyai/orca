@@ -5,7 +5,6 @@ import {
   type ActionSheetAction
 } from '../../components/sheets/ActionSheetModal'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import {
   LIST_LEADING_INSET,
   ListGroup,
@@ -124,134 +123,130 @@ export function MobileNewTabSheet({
         title={t('session.sheets.newTab', 'New tab')}
         {...(workspaceName ? { subtitle: workspaceName } : {})}
       />
-      <RisenSheetRows>
-        {bot ? (
-          <>
-            {/* The Home Chat's confirm opens once this sheet has gone. */}
-            <ActionSheetContent
-              actions={[{ ...bot.homeChat, onPress: () => closeThen(bot.homeChat.onPress) }]}
-            />
-            <SectionHeader title={bot.sideChatsTitle} />
-            <ActionSheetContent
-              actions={bot.sideChats.map((action) => ({
-                ...action,
-                onPress: () => closeAndRun(action.onPress)
-              }))}
-            />
-          </>
-        ) : null}
-        {showAgentRows && surfaceChoice ? (
-          <MobileSegmentedControl
-            segments={[
-              { value: 'chat', label: t('session.sheets.chat', 'Chat') },
-              { value: 'terminal', label: t('session.sheets.cli', 'CLI') }
-            ]}
-            selected={surfaceChoice.selected}
-            onSelect={surfaceChoice.onSelect}
-            fill
-            onSheet
-            testIDPrefix="new-tab-agent-surface-"
-            style={styles.surfaceChoice}
+      {bot ? (
+        <>
+          {/* The Home Chat's confirm opens once this sheet has gone. */}
+          <ActionSheetContent
+            actions={[{ ...bot.homeChat, onPress: () => closeThen(bot.homeChat.onPress) }]}
+          />
+          <SectionHeader title={bot.sideChatsTitle} />
+          <ActionSheetContent
+            actions={bot.sideChats.map((action) => ({
+              ...action,
+              onPress: () => closeAndRun(action.onPress)
+            }))}
+          />
+        </>
+      ) : null}
+      {showAgentRows && surfaceChoice ? (
+        <MobileSegmentedControl
+          segments={[
+            { value: 'chat', label: t('session.sheets.chat', 'Chat') },
+            { value: 'terminal', label: t('session.sheets.cli', 'CLI') }
+          ]}
+          selected={surfaceChoice.selected}
+          onSelect={surfaceChoice.onSelect}
+          fill
+          onSheet
+          testIDPrefix="new-tab-agent-surface-"
+          style={styles.surfaceChoice}
+        />
+      ) : null}
+      {bot ? <SectionHeader title={t('session.sheets.more', 'More')} /> : null}
+      {/* One group: the agents, then the other kinds of tab. Rows that act carry no chevron. */}
+      <ListGroup
+        separatorInset={LIST_LEADING_INSET}
+        style={
+          bot ? undefined : showAgentRows && surfaceChoice ? styles.underChoice : styles.actions
+        }
+      >
+        {bot === null && agentStatusRow ? (
+          <ListRow
+            key="agentStatus"
+            title={agentStatusRow.label}
+            subtitle={agentStatusRow.hint}
+            value={agentStatusRow.status}
+            leading={
+              agentStatusRow.icon ? <agentStatusRow.icon size={16} color={iconColor} /> : undefined
+            }
+            accessory={agentStatusRow.loading ? <WaitSpinner /> : undefined}
+            disabled={agentStatusRow.disabled}
+            busy={agentStatusRow.loading}
+            onPress={agentStatusRow.onPress}
           />
         ) : null}
-        {bot ? <SectionHeader title={t('session.sheets.more', 'More')} /> : null}
-        {/* One group: the agents, then the other kinds of tab. Rows that act carry no chevron. */}
-        <ListGroup
-          separatorInset={LIST_LEADING_INSET}
-          style={
-            bot ? undefined : showAgentRows && surfaceChoice ? styles.underChoice : styles.actions
-          }
-        >
-          {bot === null && agentStatusRow ? (
-            <ListRow
-              key="agentStatus"
-              title={agentStatusRow.label}
-              subtitle={agentStatusRow.hint}
-              value={agentStatusRow.status}
-              leading={
-                agentStatusRow.icon ? (
-                  <agentStatusRow.icon size={16} color={iconColor} />
-                ) : undefined
-              }
-              accessory={agentStatusRow.loading ? <WaitSpinner /> : undefined}
-              disabled={agentStatusRow.disabled}
-              busy={agentStatusRow.loading}
-              onPress={agentStatusRow.onPress}
-            />
-          ) : null}
-          {showAgentRows
-            ? agentOptions.map((option) => (
-                <ListRow
-                  key={option.agent}
-                  title={option.label}
-                  leading={
-                    <MobileAgentIcon
-                      agentId={option.agent}
-                      size={AGENT_MARK_SIZE}
-                      custom={option.custom}
-                      iconUrl={option.iconUrl}
-                      iconMonochrome={option.iconMonochrome}
-                      label={option.label}
-                    />
-                  }
-                  value={
-                    surfaceChoice?.selected !== 'chat' && option.chatOnly
-                      ? t('session.sheets.chatOnly', 'Chat only')
-                      : surfaceChoice?.selected === 'chat' && option.cliOnly
-                        ? t('session.sheets.cliOnly', 'CLI only')
-                        : undefined
-                  }
-                  onPress={() => closeAndRun(() => onCreateAgent(option))}
-                />
-              ))
-            : null}
-          {terminalShells.length > 0 ? (
-            terminalShells.map((shell) => (
+        {showAgentRows
+          ? agentOptions.map((option) => (
               <ListRow
-                key={shell}
-                title={t('session.sheets.terminalWithShell', 'Terminal: {{shell}}', {
-                  shell: windowsShellLabel(shell, t)
-                })}
-                leading={<SquareTerminal size={16} color={iconColor} />}
-                onPress={() => closeAndRun(() => onCreateTerminal(shell))}
+                key={option.agent}
+                title={option.label}
+                leading={
+                  <MobileAgentIcon
+                    agentId={option.agent}
+                    size={AGENT_MARK_SIZE}
+                    custom={option.custom}
+                    iconUrl={option.iconUrl}
+                    iconMonochrome={option.iconMonochrome}
+                    label={option.label}
+                  />
+                }
+                value={
+                  surfaceChoice?.selected !== 'chat' && option.chatOnly
+                    ? t('session.sheets.chatOnly', 'Chat only')
+                    : surfaceChoice?.selected === 'chat' && option.cliOnly
+                      ? t('session.sheets.cliOnly', 'CLI only')
+                      : undefined
+                }
+                onPress={() => closeAndRun(() => onCreateAgent(option))}
               />
             ))
-          ) : (
+          : null}
+        {terminalShells.length > 0 ? (
+          terminalShells.map((shell) => (
             <ListRow
-              key="terminal"
-              title={t('session.sheets.terminal', 'Terminal')}
+              key={shell}
+              title={t('session.sheets.terminalWithShell', 'Terminal: {{shell}}', {
+                shell: windowsShellLabel(shell, t)
+              })}
               leading={<SquareTerminal size={16} color={iconColor} />}
-              onPress={() => closeAndRun(() => onCreateTerminal())}
+              onPress={() => closeAndRun(() => onCreateTerminal(shell))}
             />
-          )}
-          {canCreateBrowser ? (
-            <ListRow
-              key="browser"
-              title={t('session.sheets.browser', 'Browser')}
-              leading={<Globe size={16} color={iconColor} />}
-              onPress={() => closeThen(onCreateBrowser)}
-            />
-          ) : null}
-          {canCreateBrowser && browserProfileLabel !== null ? (
-            <ListRow
-              key="browserProfile"
-              title={t('session.browserProfile.title', 'Profile')}
-              leading={<UserRound size={16} color={iconColor} />}
-              value={browserProfileLabel}
-              picker
-              onPress={() => closeThen(onChooseBrowserProfile)}
-            />
-          ) : null}
-          {canCreateMarkdownNote ? (
-            <ListRow
-              key="markdownNote"
-              title={t('session.sheets.markdownNote', 'Markdown note')}
-              leading={<FileText size={16} color={iconColor} />}
-              onPress={() => closeAndRun(onCreateMarkdownNote)}
-            />
-          ) : null}
-        </ListGroup>
-      </RisenSheetRows>
+          ))
+        ) : (
+          <ListRow
+            key="terminal"
+            title={t('session.sheets.terminal', 'Terminal')}
+            leading={<SquareTerminal size={16} color={iconColor} />}
+            onPress={() => closeAndRun(() => onCreateTerminal())}
+          />
+        )}
+        {canCreateBrowser ? (
+          <ListRow
+            key="browser"
+            title={t('session.sheets.browser', 'Browser')}
+            leading={<Globe size={16} color={iconColor} />}
+            onPress={() => closeThen(onCreateBrowser)}
+          />
+        ) : null}
+        {canCreateBrowser && browserProfileLabel !== null ? (
+          <ListRow
+            key="browserProfile"
+            title={t('session.browserProfile.title', 'Profile')}
+            leading={<UserRound size={16} color={iconColor} />}
+            value={browserProfileLabel}
+            picker
+            onPress={() => closeThen(onChooseBrowserProfile)}
+          />
+        ) : null}
+        {canCreateMarkdownNote ? (
+          <ListRow
+            key="markdownNote"
+            title={t('session.sheets.markdownNote', 'Markdown note')}
+            leading={<FileText size={16} color={iconColor} />}
+            onPress={() => closeAndRun(onCreateMarkdownNote)}
+          />
+        ) : null}
+      </ListGroup>
     </BottomDrawer>
   )
 }

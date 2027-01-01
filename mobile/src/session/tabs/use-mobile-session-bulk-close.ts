@@ -8,10 +8,16 @@ import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { mobileNativeChatHoldsUnsent } from '../native-chat/composer/drafts/mobile-native-chat-unsent'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
+import {
+  findDataAccountRefusal,
+  type DataAccountRefusal
+} from '#shared/agent-launch/environment/managed-data-account-resume'
 import { countMobileSessionDesktopTabs, mobileSessionTabStatus } from './mobile-session-tab-rows'
 import { mobileSessionTabKeepsRunning, mobileSessionTabStopKind } from './mobile-session-tab-stop'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import { agentDotState } from '../../worktree/agent-lineage/agent-row-display'
+
+type RefusedActivation = { activationKey: string; refusal: DataAccountRefusal }
 
 export function useMobileSessionBulkClose(
   scope: Pick<
@@ -33,7 +39,7 @@ export function useMobileSessionBulkClose(
   const { client, connState } = scope.connection
   const { sessionTabs, sessionTabsRef, activeSessionTabIdRef } = scope.tabState
   const { markdownDocsRef } = scope.documents
-  const { orphanedMarkdownTabIdsRef, applySessionTabs } = scope.tabApplication
+  const { orphanedMarkdownTabIdsRef, keepsMarkdownDraft, applySessionTabs } = scope.tabApplication
   const { pendingTerminalActivationAttemptRef, activeSessionTab } = scope.selection
   const { scheduleDelayedAction } = scope.feedback
   const {
@@ -53,6 +59,7 @@ export function useMobileSessionBulkClose(
     stopping: 0,
     unsent: false
   })
+  const [accountRefusal, setAccountRefusal] = useState<RefusedActivation | null>(null)
   const resolveBulkCloseConfirm = (confirmed: boolean) => {
     answerBulkClose?.(confirmed)
     setAnswerBulkClose(null)
@@ -94,6 +101,7 @@ export function useMobileSessionBulkClose(
     sessionTabsRef,
     markdownDocsRef,
     orphanedMarkdownTabIdsRef,
+    keepsMarkdownDraft,
     activeSessionTabIdRef,
     switchSessionTab,
     closeSessionTab: (tab) => handleCloseSessionTab(tab, undefined, { ignoreMissing: true }),
@@ -126,23 +134,40 @@ export function useMobileSessionBulkClose(
     activeSessionTab?.type === 'terminal' && typeof activeSessionTab.terminal !== 'string'
       ? activeSessionTab
       : null
+  const activationKey = activePendingTerminalTab
+    ? `${worktreeId}:${activePendingTerminalTab.id}:${activePendingTerminalTab.leafId ?? ''}`
+    : null
+  const pendingTerminalAccountRefusal =
+    accountRefusal && accountRefusal.activationKey === activationKey ? accountRefusal.refusal : null
+  const retryRefusedTerminal = () => {
+    setAccountRefusal(null)
+    void retryPendingTerminalRecovery()
+  }
+  // The terminal started, or another tab shows: opening this one again asks the computer afresh.
+  if (accountRefusal && activeSessionTab && !pendingTerminalAccountRefusal) {
+    setAccountRefusal(null)
+  }
   const isPendingTerminalRecoveryParked =
     pendingTerminalRecoveryContextKey !== null &&
     pendingTerminalRecoveryContextKey === parkedPendingTerminalContext
 
   useEffect(() => {
-    if (!client || connState !== 'connected' || !activePendingTerminalTab) {
+    if (!client || connState !== 'connected' || !activePendingTerminalTab || !activationKey) {
       if (connState !== 'connected' || !activePendingTerminalTab) {
         pendingTerminalActivationAttemptRef.current = null
       }
       return
     }
-    const activationKey = `${worktreeId}:${activePendingTerminalTab.id}:${activePendingTerminalTab.leafId ?? ''}`
-    if (pendingTerminalActivationAttemptRef.current === activationKey) {
+    // A refused terminal starts again only by Try again, also after a reconnect.
+    if (
+      pendingTerminalAccountRefusal ||
+      pendingTerminalActivationAttemptRef.current?.key === activationKey
+    ) {
       return
     }
     // Pending server-owned tabs need activation to materialize their PTY handles.
-    pendingTerminalActivationAttemptRef.current = activationKey
+    const attempt = { key: activationKey }
+    pendingTerminalActivationAttemptRef.current = attempt
     void activateMobileSessionTab(client, {
       worktree: `id:${worktreeId}`,
       tabId: activePendingTerminalTab.id,
@@ -153,11 +178,15 @@ export function useMobileSessionBulkClose(
     })
       .then((response) => {
         // A route reset or another attempt replaced this one; its tabs belong to that older route.
-        if (pendingTerminalActivationAttemptRef.current !== activationKey) {
+        if (pendingTerminalActivationAttemptRef.current !== attempt) {
           return
         }
         if (!response.ok) {
           pendingTerminalActivationAttemptRef.current = null
+          const refusal = findDataAccountRefusal(response.error.message)
+          if (refusal) {
+            setAccountRefusal({ activationKey: attempt.key, refusal })
+          }
           return
         }
         applySessionTabs((response as RpcSuccess).result as SessionTabsResult)
@@ -165,12 +194,14 @@ export function useMobileSessionBulkClose(
         scheduleDelayedAction(() => void fetchSessionTabs(), 1200)
       })
       .catch(() => {
-        if (pendingTerminalActivationAttemptRef.current === activationKey) {
+        if (pendingTerminalActivationAttemptRef.current === attempt) {
           pendingTerminalActivationAttemptRef.current = null
         }
       })
   }, [
     activePendingTerminalTab,
+    activationKey,
+    pendingTerminalAccountRefusal,
     applySessionTabs,
     client,
     connState,
@@ -188,6 +219,8 @@ export function useMobileSessionBulkClose(
     activeBrowserTab,
     activePendingTerminalTab,
     isPendingTerminalRecoveryParked,
+    pendingTerminalAccountRefusal,
+    retryRefusedTerminal,
     retryPendingTerminalRecovery
   }
 }

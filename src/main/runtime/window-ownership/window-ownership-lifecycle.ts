@@ -32,6 +32,7 @@ import { executeClaimMutationReconcile } from './window-ownership-transfer'
 import { planWindowMembership } from './window-ownership-membership'
 import { normalizeMembershipInput } from './window-ownership-validation'
 import { groupOwnersOfClaims } from './window-group-ownership'
+import { syncWindowPtyHolders } from './window-ownership-pty-binding'
 import type { WindowGroupOwnership } from './window-group-service'
 
 export function applyRestoreReserveToState(
@@ -92,6 +93,10 @@ export function applyRestoreReserveToState(
   state.syncParentWindowKeys(plan.roots)
   // Reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
+  if (owners) {
+    // The backend can bind retained terminals before their saved tab windows reconnect.
+    restorable.forEach(({ windowKey }) => syncWindowPtyHolders(state, ports, windowKey))
+  }
   // A server's first list after a start can lack the workspace.
   state.awaitingHostLayout.clear()
   for (const ws of state.appliedGroups.keys()) {

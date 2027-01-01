@@ -59,11 +59,13 @@ export function wireStructuredAgentSessionQueuedMessages(
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
       context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
+    chatPaused: (sessionId) => context().deps.chatPaused?.(sessionId) === true,
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),
     conversationFence: (sessionId) =>
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
+    publishLeftOut: (sessionId) => context().publishLeftOut?.(sessionId),
     keptAgentPending,
     holdRefusedModels: (id) => holdRefusedModels(context(), id),
     restartContinued: () => restartContinued,

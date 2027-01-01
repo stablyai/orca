@@ -23,7 +23,7 @@ export function hostKeyPolicyForOwner(owner: SshTargetOwner | undefined): HostKe
   return isEphemeralRuntimeSshOwner(owner) ? { kind: 'ephemeral' } : { kind: 'standard' }
 }
 
-export type HostKeyDecisionInput = {
+type HostKeyDecisionInput = {
   knownHostsOutcome: KnownHostsOutcome
   storeOutcome: 'match' | 'mismatch' | 'unknown-type-known-host' | 'unknown'
   /** Effective `StrictHostKeyChecking`; anything unrecognised is treated as `ask`. */

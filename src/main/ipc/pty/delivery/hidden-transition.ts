@@ -1,8 +1,8 @@
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
-import { mainDeliveryBreadcrumbs } from './debug'
+import { mainDeliveryBreadcrumbs } from '../../../pty/delivery/debug'
 import { extractCompleteRendererQueryData } from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
-import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
-import { pendingPtyDataText } from './pending-pty-chunks'
+import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from '../../../pty/delivery/constants'
+import { pendingPtyDataText } from '../../../pty/delivery/pending-pty-chunks'
 import {
   isHiddenRendererPaneMounted,
   isHiddenRendererPty,
@@ -13,13 +13,13 @@ import {
   setRendererHiddenClaim,
   takeVisibleReportUnhideEpisode,
   unmarkHiddenRendererPty
-} from './pty-hidden-delivery-gate'
-import { sealHiddenPtyTail } from './pty-hidden-delivery-tail'
-import { pendingDrewInlineImage } from './pty-inline-image-output'
-import { invalidatePendingPtyDrainPolicy } from './visibility-state'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
+import { sealHiddenPtyTail } from '../../../pty/delivery/pty-hidden-delivery-tail'
+import { pendingDrewInlineImage } from '../../../pty/delivery/pty-inline-image-output'
+import { invalidatePendingPtyDrainPolicy } from '../../../pty/delivery/visibility-state'
 import { sendModelRestoreNeededMarker, sendPtyHiddenOutputActivity } from './payload'
 import type { PtyIpcSession } from '../session'
-import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import type { PendingPtyData } from '../../../pty/delivery/pty-pending-data-drain-contract'
 
 export function transitionHiddenRendererPtyDeliveryState(
   session: PtyIpcSession,
