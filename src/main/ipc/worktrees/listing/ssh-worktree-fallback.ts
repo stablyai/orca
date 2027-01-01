@@ -167,13 +167,14 @@ export function buildDetectedGitWorktrees(
   store: Store,
   repo: Repo,
   gitWorktrees: GitWorktreeInfo[],
-  allMetaOverride?: Record<string, WorktreeMeta>
+  allMetaOverride?: Record<string, WorktreeMeta>,
+  selectedCheckoutCanonicalPath?: string
 ): DetectedWorktree[] {
   return buildDetectedCatalogWorktrees(
     store,
     repo,
     preserveFolderUpgradeWorktreePath(repo, gitWorktrees),
-    { allMeta: allMetaOverride, persist: true }
+    { allMeta: allMetaOverride, persist: true, selectedCheckoutCanonicalPath }
   )
 }
 
@@ -185,7 +186,11 @@ export function buildDetectedCatalogWorktrees(
   store: Store,
   repo: Repo,
   gitWorktrees: GitWorktreeInfo[],
-  options: { allMeta?: Record<string, WorktreeMeta>; persist: boolean }
+  options: {
+    allMeta?: Record<string, WorktreeMeta>
+    persist: boolean
+    selectedCheckoutCanonicalPath?: string
+  }
 ): DetectedWorktree[] {
   const allMetaOverride = options.allMeta
   const readMeta = options.persist ? readWorktreeMetaForRepo : peekWorktreeMetaForRepo
@@ -232,7 +237,8 @@ export function buildDetectedCatalogWorktrees(
       settings,
       knownOrcaLayouts,
       isLegacyRepoForVisibility,
-      worktreeVisibilitySourceMatcher
+      worktreeVisibilitySourceMatcher,
+      selectedCheckoutCanonicalPath: options.selectedCheckoutCanonicalPath
     })
     if (!detected.visible || !options.persist) {
       return detected
@@ -256,7 +262,8 @@ export function buildDetectedCatalogWorktrees(
       settings,
       knownOrcaLayouts,
       isLegacyRepoForVisibility,
-      worktreeVisibilitySourceMatcher
+      worktreeVisibilitySourceMatcher,
+      selectedCheckoutCanonicalPath: options.selectedCheckoutCanonicalPath
     })
   })
   return projectWorktreeLineageWithHostPeers(store, repo, detected)

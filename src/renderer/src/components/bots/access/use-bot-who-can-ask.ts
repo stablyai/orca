@@ -166,7 +166,13 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     const confirmed = await confirmAccess(
       {
         botName: bot.name,
-        details: { bot, connector: service.kind, workspaceId: service.stamp.workspaceId },
+        details: {
+          bot,
+          connector: service.kind,
+          workspaceId: service.stamp.workspaceId,
+          ownNameIn: service.ownNameIn,
+          gitHubAs: service.gitHubAs
+        },
         people: picked.map((member) => ({
           id: member.id,
           name: member.name || member.id,
@@ -237,10 +243,10 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   })
   // Again once the list knows its workspace (Slack's install loads after the page).
   useEffect(() => {
-    if (linked) {
+    if (linked && !service.loading) {
       reviewLinked()
     }
-  }, [linked, takes?.source, takes?.workspaceId])
+  }, [linked, service.loading, takes?.source, takes?.workspaceId])
 
   // On the host, as a phone's Remove is, so a concurrent edit is kept.
   const takeOff = (updates: Pick<BotUpdateParams['updates'], 'removeMember' | 'removeMembers'>) =>

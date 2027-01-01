@@ -107,6 +107,7 @@ export class SessionTabProjection {
         listedBrowserTabsByPageId(this.deps, worktreeId, engineTabs),
       isRendererOwnedMobileBrowserTab: (...row) =>
         browser.mobileBrowserTabs.isRendererOwned(...row),
+      withShownQuestion: (...pane) => agents.askedPrompts.overStatus(...pane),
       paneResumeRetired: (paneKey) => endedByUser(agents.readPaneAgentIdentity(paneKey)),
       sanitizeGroups: sanitizeMobileSessionTabGroups,
       pruneGroupLayout: pruneTabGroupLayout,

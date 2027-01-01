@@ -8,11 +8,15 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import { splitWorktreeId } from '#shared/worktree/id'
 import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
-import { localWorktreePathPresence } from '../catalog/local-worktree-path-presence'
-import { readWorktreeRecordPlaces } from './worktree-record-places'
+import {
+  localWorktreeDirectoryEmptiness,
+  localWorktreePathPresence
+} from '../catalog/local-worktree-path-presence'
+import { readWorktreeRecordPlaces, worktreeRecordPlaceKey } from './worktree-record-places'
 import { wasWorkspaceRemovedInOrca } from './workspaces-removed-in-orca'
 
 type Presence = typeof localWorktreePathPresence
+type ParentEmptiness = typeof localWorktreeDirectoryEmptiness
 
 /** Git reports worktrees on an unmounted drive, or written by the other Git on Windows, like deleted ones. */
 export function unlistedWorktreesNeedProof(repo: Repo): boolean {
@@ -28,15 +32,37 @@ export function unlistedWorktreesNeedProof(repo: Repo): boolean {
 export async function worktreesNotProvenRemoved(
   repo: Repo,
   unlistedIds: readonly string[],
-  presenceOf: Presence = localWorktreePathPresence
+  presenceOf: Presence = localWorktreePathPresence,
+  parentEmptinessOf: ParentEmptiness = localWorktreeDirectoryEmptiness,
+  prunablePaths?: readonly string[]
 ): Promise<string[]> {
   if (unlistedIds.length === 0 || !unlistedWorktreesNeedProof(repo)) {
     return []
   }
+  let registered: ReadonlySet<string> | undefined
+  const listedAsPrunable = (path: string): boolean => {
+    if (process.platform === 'win32' || !prunablePaths?.length) {
+      return false
+    }
+    registered ??= new Set(prunablePaths.map(worktreeRecordPlaceKey))
+    return registered.has(worktreeRecordPlaceKey(path))
+  }
   let records: ReturnType<typeof readWorktreeRecordPlaces> | undefined
   const recorded = async (path: string): Promise<boolean> => {
+    if (listedAsPrunable(path)) {
+      return true
+    }
     records ??= readWorktreeRecordPlaces(repo.folderUpgradeGitRootPath ?? repo.path)
     return (await records)?.mayName(path) ?? true
+  }
+  const parentChecks = new Map<string, ReturnType<ParentEmptiness>>()
+  const parentEmptiness = (dir: string): ReturnType<ParentEmptiness> => {
+    let check = parentChecks.get(dir)
+    if (!check) {
+      check = parentEmptinessOf(dir)
+      parentChecks.set(dir, check)
+    }
+    return check
   }
   const kept = await Promise.all(
     unlistedIds.map(async (id) => {
@@ -49,7 +75,7 @@ export async function worktreesNotProvenRemoved(
         // Looking at a distro folder could start the distro; a mapped drive's record names another path.
         return parseWslUncPath(path) === null || recorded(path)
       }
-      return (await folderProof(id, path, presenceOf)) ?? recorded(path)
+      return (await folderProof(id, path, presenceOf, parentEmptiness)) ?? recorded(path)
     })
   )
   return unlistedIds.filter((_, index) => kept[index])
@@ -65,7 +91,8 @@ const hangingUntilById = new Map<string, number>()
 async function folderProof(
   id: string,
   path: string,
-  presenceOf: Presence
+  presenceOf: Presence,
+  parentEmptinessOf: ParentEmptiness
 ): Promise<boolean | null> {
   if (Date.now() < (hangingUntilById.get(id) ?? 0)) {
     return true
@@ -89,7 +116,7 @@ async function folderProof(
   if (folder !== 'missing') {
     return null
   }
-  // Without its parent folder the whole drive may be away.
-  const parent = await presenceOf(dirname(path))
-  return parent === 'unknown' ? uncheckable() : parent === 'directory' ? false : null
+  // A missing or empty parent folder looks like an unmounted drive; only a non-empty parent proves deletion.
+  const parent = await parentEmptinessOf(dirname(path))
+  return parent === 'unknown' ? uncheckable() : parent === 'nonempty' ? false : null
 }

@@ -24,7 +24,7 @@ import {
   useBotSlack,
   useBotSlackSnapshot,
   type BotSlackView
-} from '@/lib/bot-slack-state'
+} from '@/lib/bots/connectors/bot-slack-state'
 import { botSlackApps, type Bot } from '#shared/bot-types'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'

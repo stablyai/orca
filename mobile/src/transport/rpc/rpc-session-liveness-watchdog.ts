@@ -106,8 +106,9 @@ export class RpcSessionLivenessWatchdog {
   // A distinct background stay invalidates recent health evidence, but not an already running deadline.
   probeAfterBackground = (
     identity: RpcSessionIdentity,
-    decisiveTimeoutMs = DECISIVE_PROBE_TIMEOUT_MS
-  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, 1)
+    decisiveTimeoutMs = DECISIVE_PROBE_TIMEOUT_MS,
+    decisiveMissedLimit = 1
+  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, decisiveMissedLimit)
 
   private requestProbe(
     identity: RpcSessionIdentity,

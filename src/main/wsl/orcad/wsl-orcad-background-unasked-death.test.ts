@@ -77,7 +77,7 @@ import {
 } from './connection/wsl-orcad-connection-errors'
 import { endWithWslSetUp } from './wsl-orcad-set-up-stop-fence'
 import { WslOrcadConnectionManager } from './connection/wsl-orcad-connection'
-import { serverLaunch } from '../host-lifecycle/wsl-host-replaced-distro.test-support'
+import { serverLaunch } from '../host-lifecycle/connecting/wsl-host-replaced-distro.test-support'
 
 function reset(states: ('running' | 'stopped' | 'unverifiable')[]): void {
   _resetWslBackgroundStopFencesForTests()
