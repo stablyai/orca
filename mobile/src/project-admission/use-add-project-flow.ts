@@ -12,7 +12,7 @@ import { translate } from '../i18n/mobile-i18n'
 import { hostRpcErrorText } from '../transport/rpc/rpc-refusal-message'
 import { errorMessage } from '#shared/errors/error-message'
 import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
-import { joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import { exactHostBrowsePath, joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
 
 export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]
@@ -151,6 +151,8 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const { hostPlaces, placesError } = useHostPlaces(viewHost, page === 'clone' || page === 'create')
 
   const into = onHost(cloneInto) ?? hostPlaces?.defaultParent ?? null
+  // The host trims a clone's destination.
+  const destination = into && exactHostBrowsePath(into)
   const parent = onHost(createIn) ?? hostPlaces?.defaultParent ?? null
   const trimmedUrl = url.trim()
   const trimmedCloneName = cloneName.trim()
@@ -166,8 +168,8 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     page === 'clone' && (cloneJob.status === 'idle' || (cloneJob.status === 'failed' && !retry))
   const cloneCheck = useCloneTargetCheck({
     target:
-      checking && host && into && trimmedUrl
-        ? { client: host.client, url: trimmedUrl, destination: into, folderName: trimmedCloneName }
+      checking && host && destination && trimmedUrl
+        ? { client: host.client, url: trimmedUrl, destination, folderName: trimmedCloneName }
         : null
   })
 
@@ -205,7 +207,12 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   }
 
   async function clone(): Promise<void> {
-    if (!host || !into || cloneCheck?.status !== 'checked' || cloneCheck.check.status !== 'free') {
+    if (
+      !host ||
+      !destination ||
+      cloneCheck?.status !== 'checked' ||
+      cloneCheck.check.status !== 'free'
+    ) {
       return
     }
     // A clone into a directory we did not create cannot promise safe cancellation cleanup.
@@ -219,7 +226,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
         displayPath: clonePath ?? cloneCheck.check.folderName,
         target: {
           url: trimmedUrl,
-          destination: into,
+          destination,
           ...(trimmedCloneName ? { folderName: trimmedCloneName } : {})
         }
       },
