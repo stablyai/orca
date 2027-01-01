@@ -219,7 +219,7 @@ export const TERMINAL_SEND_METHODS = [
           mobileFloorClaim,
           params.inputKind !== 'query-reply' && leaf?.ptyId ? mobileFloorClientId : null,
           reserveReply,
-          Boolean(canonicalClient)
+          Boolean(canonicalClient) && !params.clearInput && !params.precedingWrites
         )
         const answered = observeQuestionAnswerSend(params, runtime)
         const afterWrite = withAnsweredPromptAfterWrite(
