@@ -37,7 +37,7 @@ function sendClipboardUploadCall(
       CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS,
       undefined,
       undefined,
-      { pairing, background, wake: !background, personAsked, wakeBudget }
+      { pairing, background, wake: !background, personAsked, wakeBudget, fromWindow }
     )
   }
   return (

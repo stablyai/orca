@@ -10,6 +10,7 @@ import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { botShareJoined } from '#shared/bots/sharing/bot-team-shares'
 import { botErrorMessage } from '../core/bot-presentation'
 import {
   teamSharePeople,
@@ -81,6 +82,48 @@ export function useBotTeamShareList(
   const account = useBotHostOrcaAccount(bot.hostId)
   const everyone = useBotTeamEveryone(bot, readsTeam)
   const removal = useRemoveTeammateAccess(bot, everyone?.roles)
+  const askingTeam = useRef(false)
+  // Once somebody from the team is in, turning it off ends their work, so it asks.
+  const confirmTeamOff = async (): Promise<void> => {
+    if (askingTeam.current) {
+      return
+    }
+    askingTeam.current = true
+    const team = everyone?.teamName.trim()
+    const confirmed = await confirm({
+      title: team
+        ? t('bots.teamShare.everyone.offTitle', 'Turn off access for everyone at {{team}}?', {
+            team
+          })
+        : t(
+            'bots.teamShare.everyone.offTitleUnnamed',
+            'Turn off access for everyone on your team?'
+          ),
+      description: t(
+        'bots.teamShare.everyone.offBody',
+        'They lose access to {{agent}}. Their workspaces on your computer close, and automations made for them are paused. Their chats stay. People you added by hand keep their access.',
+        { agent: bot.name }
+      ),
+      confirmLabel: t('bots.teamShare.everyone.offConfirm', 'Turn off'),
+      confirmVariant: 'destructive'
+    })
+    askingTeam.current = false
+    if (confirmed) {
+      everyone?.onSwitch(false)
+    }
+  }
+  const switchTeam = (on: boolean): void => {
+    if (
+      !on &&
+      bot.shares?.some(
+        (share) => share.kind === 'account' && isTeamShareId(share.shareId) && botShareJoined(share)
+      )
+    ) {
+      void confirmTeamOff()
+    } else {
+      everyone?.onSwitch(on)
+    }
+  }
   const owner =
     account?.state === 'signed-in' && account.email
       ? { name: botAccountDisplayName(account) ?? account.email, email: account.email }
@@ -161,7 +204,7 @@ export function useBotTeamShareList(
   })
   return {
     owner: beyondTeam ? null : owner,
-    everyone,
+    everyone: everyone && { ...everyone, onSwitch: switchTeam },
     people,
     beyondTeam,
     query,
