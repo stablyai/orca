@@ -35,7 +35,7 @@ type KnownSubagent = {
   calls?: BoundedMap<string, string>
   /** Preserve the first terminal state; only completed runs can publish replies. */
   ended?: NativeChatSubagentState
-  /** Last known non-terminal state so label/token-only patches do not flip idle back to working. */
+  /** Last known non-terminal state so label/token-only patches do not flip idle back to working; only non-idle holds background wait. */
   liveState?: 'working' | 'idle'
   /** Preserved across detach/reattach so tool-call subagents never become stoppable child sessions. */
   stoppable?: false
@@ -100,6 +100,17 @@ export class AcpSubagents {
 
   get openIds(): string[] {
     return [...this.known].flatMap(([id, subagent]) => (subagent.ended ? [] : [id]))
+  }
+
+  /** Count of open subagents actively working (excludes idle Swarm members waiting on mentions). */
+  get workingCount(): number {
+    let count = 0
+    for (const subagent of this.known.values()) {
+      if (subagent.ended === undefined && subagent.liveState !== 'idle') {
+        count += 1
+      }
+    }
+    return count
   }
 
   get openNonStoppableIds(): string[] {

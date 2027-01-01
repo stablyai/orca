@@ -177,17 +177,22 @@ export class AcpStructuredLane {
     this.agentTurn.observe(events)
   }
 
-  onTurnOpened(notify: () => void): void {
-    this.turnWatchers.onOpened(notify)
-  }
+  onTurnOpened = (notify: () => void): void => this.turnWatchers.onOpened(notify)
 
   /** Resolves when the turn leaves or further writes become impossible. */
-  whenTurnLeaves(turnId: string, signal?: AbortSignal): Promise<void> {
-    return this.turnWatchers.whenLeaves(turnId, signal)
-  }
+  whenTurnLeaves = (turnId: string, signal?: AbortSignal): Promise<void> =>
+    this.turnWatchers.whenLeaves(turnId, signal)
 
-  retry(): void {
-    this.drain()
+  retry = (): void => this.drain()
+
+  /** Discard stale queued passive wait activities so they cannot replay after a retry clears. */
+  dropPendingPassiveActivities(): void {
+    for (let i = this.backlog.length - 1; i >= 0; i -= 1) {
+      const event = this.backlog[i]
+      if (event?.type === 'activity' && event.passive) {
+        this.backlog.splice(i, 1)
+      }
+    }
   }
 
   /** Matches this acquisition's request row, including reused-key incarnations. */
@@ -202,9 +207,7 @@ export class AcpStructuredLane {
     return identity.recordId === prefix || identity.recordId.startsWith(`${prefix}#`)
   }
 
-  flush(): void {
-    this.assembler.flush()
-  }
+  flush = (): void => this.assembler.flush()
 
   dispose(): void {
     if (this.disposed) {
@@ -242,6 +245,10 @@ export class AcpStructuredLane {
         ) {
           break
         }
+        this.backlog.shift()
+        continue
+      }
+      if (event.type === 'activity' && event.passive && this.translator.isRetryActivityActive()) {
         this.backlog.shift()
         continue
       }

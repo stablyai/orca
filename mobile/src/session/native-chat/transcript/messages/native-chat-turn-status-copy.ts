@@ -1,5 +1,8 @@
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { AgentSessionTurnRetryActivity } from '../../../../../../src/shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionTurnBackgroundWaitActivity,
+  AgentSessionTurnRetryActivity
+} from '../../../../../../src/shared/agent-session/agent-session-wire'
 import { describeNativeChatRetryStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-retry-status'
 import {
   describeNativeChatActiveTurnLabel,
@@ -176,6 +179,48 @@ function localizedMobileRetryStatus(
   }
 }
 
+export function formatMobileBackgroundWaitLabel(
+  wait: AgentSessionTurnBackgroundWaitActivity,
+  t: Translate
+): string {
+  const { subagents, backgroundTasks, commandsOnly } = wait
+  if (subagents > 0 && backgroundTasks > 0) {
+    const first = t('chat.liveLine.waitingOnSubagentPart', '{{count}} subagents', {
+      count: subagents,
+      defaultValue_one: '{{count}} subagent'
+    })
+    const second = commandsOnly
+      ? t('chat.liveLine.waitingOnCommandPart', '{{count}} commands', {
+          count: backgroundTasks,
+          defaultValue_one: '{{count}} command'
+        })
+      : t('chat.liveLine.waitingOnTaskPart', '{{count}} background tasks', {
+          count: backgroundTasks,
+          defaultValue_one: '{{count}} background task'
+        })
+    return t('chat.liveLine.waitingOnCombined', 'Waiting on {{first}} and {{second}}', {
+      first,
+      second
+    })
+  }
+  if (subagents > 0) {
+    return t('chat.liveLine.waitingOnSubagents', 'Waiting on {{count}} subagents', {
+      count: subagents,
+      defaultValue_one: 'Waiting on {{count}} subagent'
+    })
+  }
+  if (commandsOnly) {
+    return t('chat.liveLine.waitingOnCommands', 'Waiting on {{count}} commands', {
+      count: backgroundTasks,
+      defaultValue_one: 'Waiting on {{count}} command'
+    })
+  }
+  return t('chat.liveLine.waitingOnTasks', 'Waiting on {{count}} background tasks', {
+    count: backgroundTasks,
+    defaultValue_one: 'Waiting on {{count}} background task'
+  })
+}
+
 export function formatMobileNativeChatActiveTurnLabel(
   input: Parameters<typeof describeNativeChatActiveTurnLabel>[0],
   t: Translate,
@@ -184,6 +229,9 @@ export function formatMobileNativeChatActiveTurnLabel(
   const label = describeNativeChatActiveTurnLabel(input)
   if (label.source === 'retry') {
     return formatMobileRetryStatusLabel(label.retry, remainingRetrySeconds, t)
+  }
+  if (label.source === 'backgroundWait') {
+    return formatMobileBackgroundWaitLabel(label.backgroundWait, t)
   }
   if (label.source === 'waiting') {
     return t('chat.turnStatus.waitingFor', 'Waiting for {{agent}}…', { agent: label.agentName })

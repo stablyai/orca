@@ -4,7 +4,10 @@ import {
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
 import { useContext, useDeferredValue, useMemo, useState } from 'react'
-import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionTurnBackgroundWaitActivity,
+  AgentSessionTurnRetryActivity
+} from '#shared/agent-session/agent-session-wire'
 import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
   NATIVE_CHAT_LIVE_LINE_SPACE,
@@ -18,6 +21,7 @@ import {
   nativeChatLiveTail,
   type NativeChatLiveTail
 } from '#shared/native-chat/tools/native-chat-live-step'
+import { hasNativeChatBackgroundWait } from '#shared/native-chat/transcript/turns/native-chat-background-wait-status'
 import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
@@ -96,6 +100,7 @@ type UseNativeChatTranscriptSlotsInput = Omit<
       stopping?: boolean
       activityText?: string | null
       retry?: AgentSessionTurnRetryActivity | null
+      backgroundWait?: AgentSessionTurnBackgroundWaitActivity | null
       waitingFor?: string | null
       delivering?: boolean
     }
@@ -204,7 +209,15 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     forkOffer,
     timedRows
   } = input
-  const { tailRow, stopping = false, activityText, retry = null, waitingFor, delivering } = line
+  const {
+    tailRow,
+    stopping = false,
+    activityText,
+    retry = null,
+    backgroundWait = null,
+    waitingFor,
+    delivering
+  } = line
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
@@ -238,6 +251,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
   const thinking = newest !== undefined && structureRows[newest]!.state !== 'completed'
   const heldUp =
     retry !== null ||
+    hasNativeChatBackgroundWait(backgroundWait) ||
     (Boolean(activityText) && !isNativeChatThoughtHeadline(thinking, activityText))
   const seenStep = useNativeChatLiveStep(liveTail, {
     transcriptKey: input.transcriptKey,
@@ -287,6 +301,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
             stopping,
             activityText,
             retry,
+            backgroundWait,
             waitingFor,
             delivering,
             startedAt,
@@ -295,6 +310,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     [
       activityText,
       retry,
+      backgroundWait,
       waitingFor,
       delivering,
       draws,

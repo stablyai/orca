@@ -162,7 +162,20 @@ export class AcpSessionLaneSlot {
               this.retryObserver === observer &&
               (activity === null || lane.openTurnId === turnId)
             ) {
+              const turnStillOpen = lane.openTurnId === turnId
+              if (turnStillOpen) {
+                lane.translator.setRetryActivityActive(activity !== null)
+                if (activity !== null) {
+                  lane.dropPendingPassiveActivities()
+                }
+              }
               setActivity(activity ? { ...activity, turnId } : null)
+              if (activity === null && turnStillOpen) {
+                const wait = lane.translator.syncBackgroundWait()
+                if (wait.length > 0) {
+                  lane.apply(wait)
+                }
+              }
             }
           }
         })

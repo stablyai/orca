@@ -38,12 +38,7 @@ import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/pr
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
 import type { AgentSessionTurnActivity } from './agent-session-turn-activity-wire'
-export type {
-  AgentSessionTurnActivity,
-  AgentSessionTurnRetryActivity,
-  AgentSessionTurnRetryKind,
-  AgentSessionTurnRetryReason
-} from './agent-session-turn-activity-wire'
+export type * from './agent-session-turn-activity-wire'
 export type { AgentSessionNamingError }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */

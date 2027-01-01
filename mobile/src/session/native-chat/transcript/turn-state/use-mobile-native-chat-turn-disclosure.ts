@@ -51,6 +51,7 @@ export function useMobileNativeChatTurnDisclosure({
   thinking = false,
   activityText = null,
   retry = null,
+  backgroundWait = null,
   stopping = false,
   waitingOnYou = false,
   receipts,
@@ -165,6 +166,7 @@ export function useMobileNativeChatTurnDisclosure({
   })
   const activeActivityText = enabled && isWorking ? (activityText ?? null) : null
   const activeRetry = enabled && isWorking ? (retry ?? null) : null
+  const activeBackgroundWait = enabled && isWorking ? (backgroundWait ?? null) : null
   const gate = mobileLiveLineGate(enabled, isWorking, active, rows, liveTurnKey, turnKeys)
   const line = useMemo(
     () =>
@@ -174,6 +176,7 @@ export function useMobileNativeChatTurnDisclosure({
         stopping,
         activityText: activeActivityText,
         retry: activeRetry,
+        backgroundWait: activeBackgroundWait,
         startedAt: active?.startedAt,
         reasoning: () =>
           active?.thinking === true && !waitingOnYou
@@ -183,6 +186,7 @@ export function useMobileNativeChatTurnDisclosure({
     [
       active,
       activeActivityText,
+      activeBackgroundWait,
       activeRetry,
       gate.working,
       inLiveWorkingTurn,

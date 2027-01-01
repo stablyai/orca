@@ -2,9 +2,14 @@ import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/a
 import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionTurnActivity,
+  AgentSessionTurnBackgroundWaitActivity,
   AgentSessionTurnRetryActivity
 } from '../../../agent-session/agent-session-wire'
 import type { StructuredAgentHostClock } from '../../../agent-session/view/live-read/structured-agent-session-reducer'
+import {
+  formatNativeChatBackgroundWaitLabel,
+  hasNativeChatBackgroundWait
+} from './native-chat-background-wait-status'
 import { formatNativeChatRetryLabel } from './native-chat-retry-status'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { normalizePromptField } from '../../../agent-status/contracts/agent-status-field-normalization'
@@ -17,6 +22,7 @@ export type NativeChatTurnActivity = {
   kind: 'description'
   text: string
   retry?: AgentSessionTurnRetryActivity
+  backgroundWait?: AgentSessionTurnBackgroundWaitActivity
 }
 
 const HOST_CLOCK_SKEW_THRESHOLD_MS = 1_000
@@ -120,6 +126,15 @@ export function selectStructuredAgentTurnActivity(
       kind: 'description',
       text: activityLine(providerActivity.text) ?? formatNativeChatRetryLabel(retry),
       retry
+    }
+  }
+  if (hasNativeChatBackgroundWait(providerActivity.backgroundWait)) {
+    return {
+      kind: 'description',
+      text:
+        activityLine(providerActivity.text) ??
+        formatNativeChatBackgroundWaitLabel(providerActivity.backgroundWait),
+      backgroundWait: providerActivity.backgroundWait
     }
   }
   const text = activityLine(providerActivity.text)

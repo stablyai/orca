@@ -202,7 +202,8 @@ export function createProviderTimelineAssembler(
             : {
                 turnId: open.turnId,
                 text: event.text,
-                ...(event.retry ? { retry: event.retry } : {})
+                ...(event.retry ? { retry: event.retry } : {}),
+                ...(event.backgroundWait ? { backgroundWait: event.backgroundWait } : {})
               }
         )
         return { admission: ADMITTED }

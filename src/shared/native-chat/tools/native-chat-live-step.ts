@@ -253,6 +253,9 @@ export function nativeChatLiveLineYields(
     return false
   }
   const label = describeNativeChatActiveTurnLabel(line)
+  if (label.source === 'backgroundWait') {
+    return tail.kind === 'running'
+  }
   if (label.source === 'activity') {
     return tail.kind === 'running' || !isWaitActivity(label.text)
   }

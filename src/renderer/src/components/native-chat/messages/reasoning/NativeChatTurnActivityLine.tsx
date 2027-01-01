@@ -7,6 +7,7 @@ import {
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
 import { isNativeChatThoughtHeadline } from '#shared/native-chat/tools/native-chat-live-step'
+import { Clock } from 'lucide-react'
 import { useContext, useId } from 'react'
 import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -39,6 +40,7 @@ import {
   NativeChatThinkingLabel
 } from '../../conversation/turns/NativeChatLiveClock'
 import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
+import { backgroundWaitStatusLabel } from './native-chat-background-wait-label'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
@@ -215,6 +217,8 @@ function activityLabel(
   switch (resolved.source) {
     case 'retry':
       return retryStatusLabel(resolved.retry, remainingSeconds, t)
+    case 'backgroundWait':
+      return backgroundWaitStatusLabel(resolved.backgroundWait, t)
     case 'activity':
       return resolved.text
     case 'waiting':
@@ -311,6 +315,7 @@ export function NativeChatTurnActivityLine({
       </div>
     )
   }
+  const isBackgroundWait = resolved.source === 'backgroundWait'
   const headline =
     resolved.source === 'activity' && isNativeChatThoughtHeadline(line.thinking, resolved.text)
   const thinking = headline || (resolved.source === 'status' && resolved.key !== 'stopping')
@@ -333,7 +338,7 @@ export function NativeChatTurnActivityLine({
       headed={headline}
     />
   ) : null
-  const shimmeringLabel = (
+  const labelNode = (
     <span id={labelId} className="relative min-w-0 truncate tabular-nums text-muted-foreground">
       {thinking && !headline ? (
         <>
@@ -341,6 +346,8 @@ export function NativeChatTurnActivityLine({
           <span className="sr-only">{label}</span>
           {clock}
         </>
+      ) : isBackgroundWait ? (
+        label
       ) : (
         <>
           {label}
@@ -369,6 +376,8 @@ export function NativeChatTurnActivityLine({
       >
         {thinking ? (
           <NativeChatToolRunIcon iconName="brain" className="text-chat-foreground-faint" />
+        ) : isBackgroundWait ? (
+          <Clock aria-hidden className="size-4 shrink-0 text-chat-foreground-faint" />
         ) : null}
         {retryTooltip ? (
           <Tooltip>
@@ -377,7 +386,7 @@ export function NativeChatTurnActivityLine({
                 tabIndex={0}
                 className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {shimmeringLabel}
+                {labelNode}
               </span>
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={8} className="max-w-sm break-words">
@@ -385,7 +394,7 @@ export function NativeChatTurnActivityLine({
             </TooltipContent>
           </Tooltip>
         ) : (
-          shimmeringLabel
+          labelNode
         )}
         {headline ? clock : null}
         {reasoning ? (

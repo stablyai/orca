@@ -1,7 +1,11 @@
 // Desktop/mobile share live-line visibility and disclosed reasoning so its block row hides exactly while the line presents it.
 
-import type { AgentSessionTurnRetryActivity } from '../../../agent-session/agent-session-wire'
+import type {
+  AgentSessionTurnBackgroundWaitActivity,
+  AgentSessionTurnRetryActivity
+} from '../../../agent-session/agent-session-wire'
 import type { NativeChatLiveReasoning } from './native-chat-reasoning-row'
+import { hasNativeChatBackgroundWait } from '../turns/native-chat-background-wait-status'
 import type { NativeChatMessage } from '../../native-chat-types'
 
 export type NativeChatLiveLine = {
@@ -12,6 +16,8 @@ export type NativeChatLiveLine = {
   activityText: string | null
   /** Structured provider retry state when the model provider is being retried. */
   retry?: AgentSessionTurnRetryActivity | null
+  /** Structured passive background-wait state when the model step ended while background work runs. */
+  backgroundWait?: AgentSessionTurnBackgroundWaitActivity | null
   /** The agent the turn still waits on: nothing of its reply has arrived since the person's message. */
   waitingFor: string | null
   /** That agent has not taken the message yet: the line reads "Sending to" it, not "Waiting for". */
@@ -42,6 +48,7 @@ export function nativeChatLiveLine(input: {
   stopping?: boolean
   activityText?: string | null
   retry?: AgentSessionTurnRetryActivity | null
+  backgroundWait?: AgentSessionTurnBackgroundWaitActivity | null
   waitingFor?: string | null
   delivering?: boolean
   startedAt?: number | null
@@ -55,18 +62,29 @@ export function nativeChatLiveLine(input: {
   }
   const stopping = input.stopping === true
   const retry = input.retry ?? null
+  const backgroundWait = input.backgroundWait ?? null
   return {
     thinking: input.thinking,
     stopping,
     activityText: input.activityText ?? null,
     retry,
+    backgroundWait,
     waitingFor: input.waitingFor ?? null,
     ...(input.delivering ? { delivering: true } : {}),
     ...(input.startedAt === undefined ? {} : { startedAt: input.startedAt }),
-    ...(input.space && !stopping && retry === null && !input.waitingFor ? { space: true } : {}),
+    ...(input.space &&
+    !stopping &&
+    retry === null &&
+    !hasNativeChatBackgroundWait(backgroundWait) &&
+    !input.waitingFor
+      ? { space: true }
+      : {}),
     // What stops or holds up the turn stands alone, except as the headline of a thought still open.
     reasoning:
-      !stopping && retry === null && (input.thinking || !input.activityText)
+      !stopping &&
+      retry === null &&
+      !hasNativeChatBackgroundWait(backgroundWait) &&
+      (input.thinking || !input.activityText)
         ? input.reasoning()
         : null
   }
