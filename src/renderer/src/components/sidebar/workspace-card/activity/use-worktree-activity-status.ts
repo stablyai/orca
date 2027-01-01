@@ -1,10 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import {
-  useAppStateView,
-  useAppViewExternalStore,
-  type AppStateView
-} from '@/store/retained-views/app-state-view'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import type { AppState } from '@/store/types'
 import { hasAwakeStructuredChat } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 import { resolveWorktreeStatusParts } from '@/lib/workspace/activity/worktree-status'
@@ -122,27 +118,6 @@ let snapshotCache: {
   resolved: Map<string, StatusMemo>
 } | null = null
 
-function readMemoLru(key: string): StatusMemo | undefined {
-  const memo = memoByKey.get(key)
-  if (memo !== undefined) {
-    memoByKey.delete(key)
-    memoByKey.set(key, memo)
-  }
-  return memo
-}
-
-function writeMemoLru(key: string, memo: StatusMemo): void {
-  if (memoByKey.has(key)) {
-    memoByKey.delete(key)
-  } else if (memoByKey.size >= STATUS_MEMO_LRU_LIMIT) {
-    const oldest = memoByKey.keys().next().value
-    if (oldest !== undefined) {
-      memoByKey.delete(oldest)
-    }
-  }
-  memoByKey.set(key, memo)
-}
-
 function resolveCachedStatusMemo(
   statusInputs: WorktreeActivityInputs,
   worktreeId: string,
@@ -162,11 +137,14 @@ function resolveCachedStatusMemo(
   const key = hostId ? composeWorktreeHostIdentity(hostId, worktreeId) : worktreeId
   let memo = snapshotCache.resolved.get(key)
   if (memo === undefined) {
-    const previous = readMemoLru(key)
+    const previous = memoByKey.get(key)
     memo = resolveMemoizedStatus(statusInputs, worktreeId, previous, hostId)
-    if (memo !== previous) {
-      writeMemoLru(key, memo)
+    if (previous !== undefined) {
+      memoByKey.delete(key)
+    } else if (memoByKey.size >= STATUS_MEMO_LRU_LIMIT) {
+      memoByKey.delete(memoByKey.keys().next().value!)
     }
+    memoByKey.set(key, memo)
     snapshotCache.resolved.set(key, memo)
   }
   return memo
@@ -328,9 +306,6 @@ function createWorktreeActivitySelector(worktreeId: string, archived: ReadonlySe
   }
 }
 
-const initialViewState = (view: AppStateView): AppState =>
-  typeof view.getInitialState === 'function' ? view.getInitialState() : view.getState()
-
 export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {
   const view = useAppStateView()
   // Archiving changes the status without an app store change.
@@ -343,7 +318,5 @@ export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {
     (listener: () => void) => subscribeWorktreeActivityFor(worktreeId, listener),
     [worktreeId]
   )
-  const getSnapshot = useCallback(() => select(view.getState()), [select, view])
-  const getInitial = useCallback(() => select(initialViewState(view)), [select, view])
-  return useAppViewExternalStore(subscribe, getSnapshot, getInitial)
+  return useAppViewExternalStore(subscribe, () => select(view.getState()))
 }
