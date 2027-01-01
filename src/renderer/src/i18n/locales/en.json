@@ -26126,6 +26126,7 @@
       "duration": {
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
+        "hoursMinutes": "{{hours}}h {{minutes}}m",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
       },
       "groupMember": {

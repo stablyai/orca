@@ -27021,6 +27021,7 @@
         "showServer": "Показать приложение {{server}}"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} ч {{minutes}} мин",
         "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
         "minutesSeconds": "{{minutes}} мин {{seconds}} с",
         "seconds": "{{seconds}} с"

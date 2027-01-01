@@ -26111,6 +26111,7 @@
         "messageTrust": "Bu sohbette bu uygulama için tekrar sorma"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} sa {{minutes}} dk",
         "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
         "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
         "seconds": "{{seconds}} sn"

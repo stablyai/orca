@@ -26111,6 +26111,7 @@
         "messageTrust": "Für diese App in diesem Chat nicht mehr fragen"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} Std. {{minutes}} Min.",
         "hoursMinutesSeconds": "{{hours}} Std. {{minutes}} Min. {{seconds}} Sek.",
         "minutesSeconds": "{{minutes}} Min. {{seconds}} Sek.",
         "seconds": "{{seconds}} Sek."
