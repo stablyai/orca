@@ -3,6 +3,7 @@
 const MAX_TOP_LEVEL_BOXES = 64
 const MAX_MOOV_BYTES = 8 * 1024 * 1024
 const IMAGE_ONLY_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'avif', 'avis'])
+const FIRST_BOX_TYPES = new Set(['ftyp', 'moov', 'mdat', 'wide', 'free'])
 
 export type Mp4RangeReader = (
   offset: number,
@@ -100,6 +101,27 @@ export function findBox(
   return null
 }
 
+/** The box that starts at `header`; null when it is damaged or runs past the end of the file. */
+function readTopLevelBox(
+  header: Uint8Array,
+  bytesToFileEnd: number
+): Pick<Mp4BoxSlice, 'type' | 'headerSize' | 'size'> | null {
+  if (header.byteLength < 8) {
+    return null
+  }
+  const view = new DataView(header.buffer, header.byteOffset, header.byteLength)
+  const rawSize = view.getUint32(0, false)
+  const headerSize = rawSize === 1 ? 16 : 8
+  if (header.byteLength < headerSize) {
+    return null
+  }
+  // A raw size of 1 means a 64-bit size follows; 0 means the box runs to the end of the file.
+  const size = rawSize === 1 ? readU64Safe(view, 8) : rawSize || bytesToFileEnd
+  return size === null || size < headerSize || size > bytesToFileEnd
+    ? null
+    : { type: ascii4(header, 4), headerSize, size }
+}
+
 /** Walks top-level boxes via range reads to locate and fetch the moov box (fast-start or EOF). */
 export async function locateMoovBox(
   readRange: Mp4RangeReader,
@@ -110,63 +132,34 @@ export async function locateMoovBox(
     return null
   }
   let cursor = 0
-  let sawValidTopBox = false
   for (let hop = 0; hop < MAX_TOP_LEVEL_BOXES && cursor + 8 <= fileSize; hop += 1) {
     const header = await readRange(cursor, Math.min(16, fileSize - cursor), signal)
-    if (header.byteLength < 8) {
+    const box = readTopLevelBox(header, fileSize - cursor)
+    if (!box || (hop === 0 && !FIRST_BOX_TYPES.has(box.type))) {
       return null
     }
-    const view = new DataView(header.buffer, header.byteOffset, header.byteLength)
-    const rawSize = view.getUint32(0, false)
-    const type = ascii4(header, 4)
-    let headerSize = 8
-    let boxSize = rawSize
-    if (rawSize === 1) {
-      if (header.byteLength < 16) {
+    const { type, headerSize, size } = box
+    if (hop === 0 && type === 'ftyp') {
+      if (size < headerSize + 4 || size > 4096) {
         return null
       }
-      const large = readU64Safe(view, 8)
-      if (large === null || large < 16) {
-        return null
-      }
-      headerSize = 16
-      boxSize = large
-    } else if (rawSize === 0) {
-      boxSize = fileSize - cursor
-    } else if (rawSize < 8) {
-      return null
-    }
-    if (cursor + boxSize > fileSize) {
-      return null
-    }
-    if (hop === 0) {
-      if (type === 'ftyp') {
-        if (boxSize < headerSize + 4 || boxSize > 4096) {
-          return null
-        }
-        const brandBytes =
-          header.byteLength >= headerSize + 4
-            ? header.subarray(headerSize, headerSize + 4)
-            : await readRange(cursor + headerSize, 4, signal)
-        const brand = brandBytes.byteLength >= 4 ? ascii4(brandBytes, 0) : ''
-        if (IMAGE_ONLY_BRANDS.has(brand)) {
-          return null
-        }
-        sawValidTopBox = true
-      } else if (type === 'moov' || type === 'mdat' || type === 'wide' || type === 'free') {
-        sawValidTopBox = true
-      } else {
+      const brandBytes =
+        header.byteLength >= headerSize + 4
+          ? header.subarray(headerSize, headerSize + 4)
+          : await readRange(cursor + headerSize, 4, signal)
+      const brand = brandBytes.byteLength >= 4 ? ascii4(brandBytes, 0) : ''
+      if (IMAGE_ONLY_BRANDS.has(brand)) {
         return null
       }
     }
     if (type === 'moov') {
-      if (!sawValidTopBox || boxSize < headerSize + 8 || boxSize > MAX_MOOV_BYTES) {
+      if (size < headerSize + 8 || size > MAX_MOOV_BYTES) {
         return null
       }
-      const moov = await readRange(cursor, boxSize, signal)
-      return moov.byteLength === boxSize ? moov : null
+      const moov = await readRange(cursor, size, signal)
+      return moov.byteLength === size ? moov : null
     }
-    cursor += boxSize
+    cursor += size
   }
   return null
 }
