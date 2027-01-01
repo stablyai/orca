@@ -1,3 +1,4 @@
+import { documentParams, isValidDocumentIdentity } from './backend-document-ipc'
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import {
   demuxBackendPort,
@@ -7,8 +8,6 @@ import {
 } from '#shared/backend/backend-terminal-port-contract'
 import {
   BackendDocumentAdmissionSchema,
-  UsageActionSchema,
-  UsageProviderSchema,
   type BackendDocumentRetirement,
   type BackendDocumentBinding
 } from '#shared/backend/backend-service-contract'
@@ -33,29 +32,7 @@ export type BackendDocumentDirect = {
   onStream(binding: BackendDocumentBinding, frame: BackendStreamFrame): void
 }
 
-/** Public usage operations are available on every admitted document. */
-export function isBackendDocumentMethod(method: string): boolean {
-  const [provider, action, ...rest] = method.split(':')
-  return (
-    rest.length === 0 &&
-    UsageProviderSchema.safeParse(provider).success &&
-    UsageActionSchema.safeParse(action).success
-  )
-}
-
 const DEFAULT_DOCUMENT_DRAIN_TIMEOUT_MS = 5_000
-
-function isValidDocumentIdentity(
-  doc: Pick<BackendDocumentBinding, 'role' | 'kind' | 'trust'>
-): boolean {
-  if (doc.trust === 'full') {
-    return doc.role === 'main' && doc.kind !== 'space' && doc.kind !== 'dashboard'
-  }
-  return (
-    (doc.role === 'space' && doc.kind === 'space') ||
-    (doc.role === 'popout' && doc.kind === 'dashboard')
-  )
-}
 
 type PeerEntry = {
   binding: BackendDocumentBinding
@@ -145,10 +122,12 @@ export class BackendDocumentPeers {
           ) {
             return this.direct.invoke(binding, method, params, signal)
           }
-          if (!isBackendDocumentMethod(method)) {
-            throw new Error('This operation is not available to Orca windows.')
-          }
-          return this.serve(binding, method, params, signal)
+          return this.serve(
+            binding,
+            method,
+            documentParams(binding, runtime, method, params),
+            signal
+          )
         }
         const pending = run()
         entry.inFlight.add(pending)

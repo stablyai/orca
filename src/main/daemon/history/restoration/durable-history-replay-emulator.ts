@@ -1,5 +1,6 @@
 import { HeadlessEmulator } from '../../emulation/headless-emulator'
 import { collectNormalBufferOscLinkRanges } from '../../emulation/headless-osc-link-ranges'
+import { NORMAL_BUFFER_SEAM } from './normal-buffer-seam'
 import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 
 export type NormalBufferHead = {
@@ -30,5 +31,69 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
       }),
       oscLinks: collectNormalBufferOscLinkRanges(this.terminal, rowCount)
     }
+  }
+
+  /** Without the blank rows below the last text; `screenStart` is the first row still on screen. */
+  readNormalBufferRows(): { rows: string[]; screenStart: number } {
+    const normal = this.terminal.buffer.normal
+    const rows = Array.from(
+      { length: normal.length },
+      (_, row) => normal.getLine(row)?.translateToString(true) ?? ''
+    )
+    while (rows.at(-1) === '') {
+      rows.pop()
+    }
+    return { rows, screenStart: Math.min(normal.baseY, rows.length) }
+  }
+
+  /** Counts blank rows with a background color, unlike the rows above. */
+  countShownNormalBufferRows(): number {
+    let count = this.terminal.buffer.normal.length
+    const withText = this.readNormalBufferRows().rows.length
+    while (count > withText && !this.hasPaintedBackground(count - 1)) {
+      count--
+    }
+    return count
+  }
+
+  /** Serialize every normal-buffer row except those from `start` up to `end`. */
+  serializeNormalBufferWithout(start: number, end: number): NormalBufferHead {
+    const { rows } = this.readNormalBufferRows()
+    const rowsWithText = rows.length
+    if (end >= rowsWithText) {
+      return this.serializeNormalBufferHead(this.terminal.buffer.normal.length - start)
+    }
+    const part = (first: number, last: number): string =>
+      last < first
+        ? ''
+        : this.serializer.serialize({
+            range: { start: first, end: last },
+            excludeAltBuffer: true,
+            excludeModes: true
+          })
+    const lastShownBefore = rows
+      .slice(0, start)
+      .findLastIndex((text, row) => text !== '' || this.hasPaintedBackground(row))
+    // The serializer can leave out blank rows at the end of its range.
+    const lineBreaks = '\r\n'.repeat(start - Math.max(lastShownBefore, 0))
+    return {
+      rowCount: start + rowsWithText - end,
+      continuesWrappedLine: false,
+      ansi: `${part(0, lastShownBefore)}${NORMAL_BUFFER_SEAM}${lineBreaks}${part(end, rowsWithText - 1)}`,
+      oscLinks: collectNormalBufferOscLinkRanges(this.terminal, rowsWithText).flatMap((link) =>
+        link.row < start
+          ? [link]
+          : link.row >= end
+            ? [{ ...link, row: link.row - (end - start) }]
+            : []
+      )
+    }
+  }
+
+  private hasPaintedBackground(row: number): boolean {
+    const line = this.terminal.buffer.normal.getLine(row)
+    return Array.from({ length: line?.length ?? 0 }, (_, column) => line?.getCell(column)).some(
+      (cell) => cell !== undefined && (!cell.isBgDefault() || cell.isInverse() !== 0)
+    )
   }
 }
