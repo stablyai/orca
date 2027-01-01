@@ -1,5 +1,7 @@
 // What a person has to sign in to again once the bot has moved. Both computers are asked, so that only what the
 // new one lacks is named. What it doesn't answer counts as lacking.
+import { connectorHostCall } from '@/lib/bot-connector-host-calls'
+import type { IMessageCard } from '#shared/connector-imessage-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import {
@@ -21,7 +23,6 @@ import {
   type BotMoveStep,
   type BotMoveTools
 } from '#shared/rpc-contract/bot-move-step'
-import type { IMessageCard } from '#shared/connector-imessage-contract'
 
 /** The question opens by then, whatever is still missing. */
 const ASKS_MS = 5_000
@@ -49,7 +50,7 @@ async function askStep(target: RuntimeClientTarget, step: BotMoveStep): Promise<
 const installationOf = async (target: RuntimeClientTarget): Promise<string> => {
   const { hostDescriptor } = await callRuntimeRpc(target, 'status.get')
   if (!hostDescriptor) {
-    throw new Error('no installation')
+    throw new Error('host_descriptor_missing')
   }
   return hostDescriptor.installationId
 }
@@ -128,9 +129,11 @@ export async function readBotMoveNeeds(
     usesLinear ? hasLinear(from) : false,
     usesLinear ? hasLinear(to) : false,
     orNull(
-      callRuntimeRpc<IMessageCard | null>(from, 'bots.imessage.setup', { action: 'state' }).then(
-        (card) => card?.botId === bot.id
-      )
+      connectorHostCall<'bots.imessage.setup', IMessageCard | null>(
+        bot.hostId,
+        'bots.imessage.setup',
+        { action: 'state' }
+      ).then((result) => result.ok && result.value?.botId === bot.id)
     ),
     needsOfTools(bot, from, to),
     agentThere(bot, to)

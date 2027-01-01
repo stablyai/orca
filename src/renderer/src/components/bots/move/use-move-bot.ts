@@ -1,7 +1,7 @@
 // Asks before a bot moves, and starts it.
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
-import { botTarget } from '@/lib/bot-hosts'
+import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { readComputerName } from '@/runtime/hosts/display/computer-name'
 import type { Bot } from '#shared/bot-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -11,7 +11,7 @@ import type { BotMoveComputer } from './bot-move-computers'
 import type { BotMoveNeeds } from './bot-move-needs'
 import { listed, startBotMove } from './start-bot-move'
 
-export function botMoveQuestionText(
+function botMoveQuestionText(
   t: Translate,
   bot: Pick<Bot, 'name' | 'agent'>,
   computer: string,
@@ -58,43 +58,50 @@ export function botMoveQuestionText(
 /** Bots being asked about, so a second click asks nothing. */
 const underWay = new Set<string>()
 
+type Confirm = ReturnType<typeof useConfirmationDialog>
+
+async function askAndMove(
+  t: Translate,
+  confirm: Confirm,
+  bot: Bot,
+  { environmentId }: BotMoveComputer
+): Promise<void> {
+  const from = botTarget(bot)
+  const to: RuntimeClientTarget = environmentId
+    ? { kind: 'environment', environmentId }
+    : ownBotHost().target
+  const [needs, sourceLabel, targetLabel] = await Promise.all([
+    import('./bot-move-needs').then((needs) => needs.readBotMoveNeeds(bot, from, to)),
+    readComputerName(from),
+    readComputerName(to)
+  ])
+  const confirmed = await confirm({
+    title: t('bots.move.ask.title', 'Move {{name}} to {{computer}}?', {
+      name: bot.name,
+      computer: targetLabel
+    }),
+    description: botMoveQuestionText(t, bot, targetLabel, needs),
+    confirmLabel: t('bots.move.ask.confirm', 'Move')
+  })
+  if (confirmed) {
+    void startBotMove(t, bot.name, {
+      botId: bot.id,
+      from: from.kind === 'environment' ? from.environmentId : null,
+      to: environmentId,
+      sourceLabel,
+      targetLabel
+    })
+  }
+}
+
 export function useMoveBot(): (bot: Bot, computer: BotMoveComputer) => Promise<void> {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  return async (bot, { environmentId }) => {
+  return async (bot, computer) => {
     if (underWay.has(bot.id)) {
       return
     }
     underWay.add(bot.id)
-    try {
-      const from = botTarget(bot)
-      const to: RuntimeClientTarget = environmentId
-        ? { kind: 'environment', environmentId }
-        : { kind: 'local' }
-      const [needs, sourceLabel, targetLabel] = await Promise.all([
-        import('./bot-move-needs').then((needs) => needs.readBotMoveNeeds(bot, from, to)),
-        readComputerName(from),
-        readComputerName(to)
-      ])
-      const confirmed = await confirm({
-        title: t('bots.move.ask.title', 'Move {{name}} to {{computer}}?', {
-          name: bot.name,
-          computer: targetLabel
-        }),
-        description: botMoveQuestionText(t, bot, targetLabel, needs),
-        confirmLabel: t('bots.move.ask.confirm', 'Move')
-      })
-      if (confirmed) {
-        void startBotMove(t, bot.name, {
-          botId: bot.id,
-          from: from.kind === 'environment' ? from.environmentId : null,
-          to: environmentId,
-          sourceLabel,
-          targetLabel
-        })
-      }
-    } finally {
-      underWay.delete(bot.id)
-    }
+    await askAndMove(t, confirm, bot, computer).finally(() => underWay.delete(bot.id))
   }
 }
