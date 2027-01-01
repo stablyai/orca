@@ -57,8 +57,8 @@ export function wireStructuredAgentSessionQueuedMessages(
   const mailHolds = new WeakMap<object, 'held' | 'released'>()
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
-    assertQueuedMessageAllowed: (sessionId, messageId) =>
-      context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
+    assertQueuedMessageAllowed: (sessionId, messageId, typedBy) =>
+      context().deps.assertQueuedMessageAllowed?.(sessionId, messageId, typedBy),
     chatPaused: (sessionId) => context().deps.chatPaused?.(sessionId) === true,
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),

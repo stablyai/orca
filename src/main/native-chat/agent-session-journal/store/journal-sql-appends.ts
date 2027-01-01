@@ -223,9 +223,16 @@ export abstract class SqlJournalAppends {
     fence: number,
     capture: () => JournalCurrentWorkAuthority,
     receipt?: JournalOperationReceipt,
-    picksApply = false
+    picksApply = false,
+    teammatesMayRun = false
   ): Promise<AgentJournalCursor> {
-    const operation = { kind: 'queue-batch' as const, batch, clientMessageId, fence }
+    const operation = {
+      kind: 'queue-batch' as const,
+      batch,
+      clientMessageId,
+      fence,
+      ...(teammatesMayRun ? { teammatesMayRun: true as const } : {})
+    }
     return this.answerOf(
       this.write(picksApply ? { ...operation, picksApply: true } : operation, () => ({
         facts: { send: capture() },

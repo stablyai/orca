@@ -17,7 +17,7 @@ import { disposeWslDeferredRunningRecheck } from '../wsl/discovery/wsl-deferred-
 import {
   createWslFocusRecheck,
   recheckStoppedWslDistros
-} from '../wsl/host-lifecycle/wsl-stopped-distro-recheck'
+} from '../wsl/host-lifecycle/connecting/wsl-stopped-distro-recheck'
 
 export type InstallBackendWslReaskOptions = Pick<RegisterBackendIpcRowsOptions, 'callHost'> &
   Partial<Pick<RegisterBackendIpcRowsOptions, 'hostSend'>> & {

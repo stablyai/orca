@@ -136,7 +136,7 @@ export async function deliverBotRunResult(
       {
         title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
         body: BOT_COULD_NOT_FINISH_COPY.turnEnded(automation.name),
-        phone: false
+        ...(ended.gaveUpWait ? {} : { phone: false as const })
       },
       result.sessionId
     )
