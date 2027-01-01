@@ -37,7 +37,7 @@ function filterBranch(value: string, search: string, keywords?: string[]): numbe
   return trimmedSearch ? defaultFilter(value, trimmedSearch, keywords) : 1
 }
 
-export function createBranchOptions(
+function createBranchOptions(
   effectiveDefault: string | null,
   searchResults: readonly string[],
   worktrees: readonly Worktree[]
