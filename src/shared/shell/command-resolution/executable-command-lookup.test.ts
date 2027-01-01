@@ -270,7 +270,7 @@ describe.skipIf(process.platform === 'win32')('POSIX interpreter and ELF loader 
     await expect(isRunnableCommandAsync(process.platform, envScript)).resolves.toBe(true)
   })
 
-  it('fails open on non-ELF, corrupt ELF headers, and execute-only unreadable files', async () => {
+  it('fails open on oversized shebangs, unrecognized headers, and execute-only files', async () => {
     const root = mkdtempSync(join(tmpdir(), 'orca-exec-failopen-'))
     onTestFinished(() => rmSync(root, { recursive: true, force: true }))
 
@@ -293,7 +293,14 @@ describe.skipIf(process.platform === 'win32')('POSIX interpreter and ELF loader 
     )
     const corruptElfFile = writeExecutableFile(root, 'corrupt-elf', corruptPhdr)
 
-    for (const candidate of [nonElf, truncatedElf, corruptElfFile]) {
+    const limit = process.platform === 'darwin' ? 512 : 256
+    const longScript = writeExecutableFile(
+      root,
+      'long-script',
+      `${'#!/nonexistent/interp'.padEnd(limit, 'x')}\nexit 0\n`
+    )
+
+    for (const candidate of [nonElf, truncatedElf, corruptElfFile, longScript]) {
       expect(isRunnableCommand(process.platform, candidate)).toBe(true)
       await expect(isRunnableCommandAsync(process.platform, candidate)).resolves.toBe(true)
     }

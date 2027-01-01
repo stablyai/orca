@@ -1,5 +1,6 @@
 import { closeSync, openSync, readSync } from 'node:fs'
 import { open } from 'node:fs/promises'
+import { release } from 'node:os'
 
 const NATIVE_EXECUTABLE_MAGIC = [
   [0x7f, 0x45, 0x4c, 0x46], // ELF
@@ -18,6 +19,8 @@ export function hasNativeExecutableMagic(head: Uint8Array): boolean {
 }
 
 const INTERPRETER_HEAD_BYTES = 4096
+const LINUX_SHEBANG_BYTES =
+  process.platform === 'linux' && /^(?:[0-4]\.|5\.0\.)/.test(release()) ? 128 : 256
 const MAX_ELF_PHDR_TABLE_BYTES = 65536
 const MAX_ELF_INTERP_BYTES = 4096
 const ELF_PT_INTERP = 3
@@ -39,9 +42,19 @@ function decodeAbsoluteUtf8Path(bytes: Uint8Array): string | null {
 }
 
 function parseShebangInterpreter(head: Uint8Array): string | null {
-  const nl = head.indexOf(0x0a, 2)
-  const nul = head.indexOf(0x00, 2)
-  const end = Math.min(nl === -1 ? head.length : nl, nul === -1 ? head.length : nul)
+  const darwin = process.platform === 'darwin'
+  const line = head.subarray(0, darwin ? 512 : LINUX_SHEBANG_BYTES)
+  const nl = line.indexOf(0x0a, 2)
+  const comment = darwin ? line.indexOf(0x23, 2) : -1
+  if (darwin && nl === -1 && comment === -1) {
+    return null
+  }
+  const nul = line.indexOf(0x00, 2)
+  const end = Math.min(
+    nl === -1 ? line.length : nl,
+    comment === -1 ? line.length : comment,
+    nul === -1 ? line.length : nul
+  )
   let start = 2
   while (start < end && (head[start] === 0x20 || head[start] === 0x09)) {
     start += 1
@@ -50,7 +63,7 @@ function parseShebangInterpreter(head: Uint8Array): string | null {
   while (tokenEnd < end && head[tokenEnd] !== 0x20 && head[tokenEnd] !== 0x09) {
     tokenEnd += 1
   }
-  if (tokenEnd === start || (tokenEnd === head.length && head.length === INTERPRETER_HEAD_BYTES)) {
+  if (tokenEnd === start || (!darwin && tokenEnd === LINUX_SHEBANG_BYTES)) {
     return null
   }
   return decodeAbsoluteUtf8Path(head.subarray(start, tokenEnd))
