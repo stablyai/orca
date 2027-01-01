@@ -4,9 +4,11 @@ import type { Translate } from '@/i18n/use-translate'
 import { ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST } from '#shared/orcad-migration/orcad-migration-source-kind'
 import { WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
+  WslMoveOpenTerminals,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { NAMES_SHOWN, withMore } from './wsl-move-auto-move-notice-skipped'
 import { wslFailureWithoutCommand } from './wsl-failure-reason'
 import { wslMoveRefusalMessage } from './wsl-move-copy'
 import { wslMoveResetReason } from './wsl-move-host-copy'
@@ -28,13 +30,34 @@ export function isWslMoveFailingRepeatedly({
   )
 }
 
+const NAME_LENGTH_SHOWN = 60
+
+function shortName(name: string): string {
+  const chars = Array.from(name)
+  return chars.length > NAME_LENGTH_SHOWN
+    ? `${chars.slice(0, NAME_LENGTH_SHOWN - 1).join('')}…`
+    : name
+}
+
+/** In the past: the record doesn't follow a terminal closed since. */
+export function wslMoveOpenAtLastTry(names: WslMoveOpenTerminals, t: Translate): string {
+  return t(
+    'wslMove.orchestrator.openAtLastTry',
+    'At the last try, these terminals were open in the projects’ folders: {{names}}. Close any that still are, then try again.',
+    { names: withMore(names.slice(0, NAMES_SHOWN).map(shortName), names.length, t) }
+  )
+}
+
 export function wslMoveFailureReason(
-  { reason, error, detail }: Backoff,
+  { reason, error, detail, openTerminals }: Backoff,
   distro: string,
   t: Translate = translate
 ): string | null {
   if (error) {
     return wslFailureWithoutCommand(error)
+  }
+  if (openTerminals?.length) {
+    return wslMoveOpenAtLastTry(openTerminals, t)
   }
   switch (reason) {
     // Without a detail these two can mean something else, so they give no reason.
