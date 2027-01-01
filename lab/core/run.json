@@ -1,0 +1,1 @@
+{ "trial": "1", "from": "", "jobs": [ { "profile": "new", "round": 1, "order": "main elec bun" }, { "profile": "large", "round": 1, "order": "bun main elec" } ] }

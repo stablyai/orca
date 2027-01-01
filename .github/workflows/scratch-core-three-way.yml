@@ -1,0 +1,85 @@
+# SCRATCH, never merged: lab/core/RULE.md
+name: scratch core three way
+on:
+  push:
+    branches: [nwparker/scratch-core-three-way]
+    paths: [lab/core/run.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', V: 1.4.330-hourly.202701011101 }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs: { j: '${{ steps.m.outputs.j }}', from: '${{ steps.m.outputs.from }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - id: m
+        run: |
+          echo "j=$(jq -c . lab/core/run.json)" >> "$GITHUB_OUTPUT"; f=$(jq -r .from lab/core/run.json); echo "from=${f:-}" >> "$GITHUB_OUTPUT"
+      - if: steps.m.outputs.from == ''
+        run: bash .github/scripts/install-ubuntu-apt-packages.sh build-essential python3 ripgrep xvfb openbox
+      - if: steps.m.outputs.from == ''
+        uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node, persist-native-cache: 'false', cache-electron-package: 'true' }
+      - name: Build the app
+        if: steps.m.outputs.from == ''
+        env: { VITE_EXPOSE_STORE: 'true', ORCA_CI_MAIN_SOURCEMAPS: '0' }
+        run: |
+          pnpm run build:electron-vite:parallel --mode e2e
+          pnpm run build:cli
+          pnpm run build:desktop:bun-aot-core --smoke
+      - name: Take the published helper programs of the same commit
+        if: steps.m.outputs.from == ''
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          mkdir -p ~/deb out/shipped native/orca-terminal-host/target/release native/orca-sidecar/target/release
+          gh release download v$V -R stablyai/orca-hourly -p "orca-ide_${V}_amd64.deb" -D ~/deb; dpkg-deb -x ~/deb/*.deb ~/deb/x; R=~/deb/x/opt/Orca/resources
+          cp $R/runtime/bun-aot/orca-runtime out/shipped/; cp $R/bin/orca-terminal-host native/orca-terminal-host/target/release/; cp $R/bin/orca-sidecar native/orca-sidecar/target/release/
+          ls -l out/shipped out/desktop-bun-aot-core native/*/target/release; sha256sum out/shipped/* out/desktop-bun-aot-core/orca-runtime-core
+      - if: steps.m.outputs.from == ''
+        uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: electron, persist-native-cache: 'false' }
+      - name: Make the two profiles
+        if: steps.m.outputs.from == ''
+        run: |
+          pnpm run ensure:electron-runtime
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; export DISPLAY=:99; (openbox >/dev/null 2>&1 &)
+          timeout 2700 node lab/core/seed.mjs </dev/null
+      - if: always() && steps.m.outputs.from == ''
+        run: mkdir -p ~/up; cp /home/runner/lab/seed-*.log /home/runner/lab/seed-*.png ~/up/ 2>/dev/null || true
+      - if: always() && steps.m.outputs.from == ''
+        uses: actions/upload-artifact@v7
+        with: { name: seed-logs, path: ~/up, retention-days: 14, if-no-files-found: ignore }
+      - if: steps.m.outputs.from == ''
+        run: tar -I 'zstd -3 -T0' -cf ~/app.tzst out native/orca-terminal-host/target/release/orca-terminal-host native/orca-sidecar/target/release/orca-sidecar; tar -I 'zstd -3 -T0' -C /home/runner -cf ~/lab.tzst lab; ls -l ~/*.tzst
+      - if: steps.m.outputs.from == ''
+        uses: actions/upload-artifact@v7
+        with: { name: app, path: ~/*.tzst, retention-days: 7, compression-level: 0 }
+  run:
+    needs: [build]
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { job: '${{ fromJSON(needs.build.outputs.j).jobs }}' } }
+    name: ${{ matrix.job.profile }} ${{ matrix.job.round }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/install-ubuntu-apt-packages.sh build-essential python3 ripgrep xvfb openbox
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: electron, persist-native-cache: 'false' }
+      - uses: actions/download-artifact@v8
+        with: { name: app, path: /home/runner/dl, run-id: '${{ needs.build.outputs.from || github.run_id }}', github-token: '${{ github.token }}' }
+      - name: Run
+        env: { TRIAL: '${{ fromJSON(needs.build.outputs.j).trial }}', PROFILE: '${{ matrix.job.profile }}', ORDER: '${{ matrix.job.order }}' }
+        run: |
+          tar -I zstd -xf ~/dl/app.tzst; tar -I zstd -C /home/runner -xf ~/dl/lab.tzst; rm -rf ~/dl; pnpm run ensure:electron-runtime
+          mkdir -p ~/out; { lscpu | head -20; free -m; uname -r; sha256sum out/shipped/* out/desktop-bun-aot-core/orca-runtime-core; } > ~/out/host.txt
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts >/dev/null
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; export DISPLAY=:99; (openbox >/dev/null 2>&1 &)
+          i=0; for side in $ORDER; do i=$((i+1)); export SIDE=$side OUT=$HOME/out/$i-$side; mkdir -p $OUT; echo "=== $i $side"; timeout 2700 node lab/core/core.mjs </dev/null 2>&1 | tee $OUT/driver.log; pkill -9 -f "$PWD/node_modules" || true; pkill -9 -f daemon-entry || true; sleep 2; done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'core-${{ matrix.job.profile }}-${{ matrix.job.round }}', path: ~/out, retention-days: 14 }
