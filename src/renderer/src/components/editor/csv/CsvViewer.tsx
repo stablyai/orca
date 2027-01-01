@@ -245,6 +245,8 @@ export default function CsvViewer({
           columnCount={result.parsed.columnCount}
           interaction={editor.interaction}
           focusPane={focusPane}
+          scrollCacheKey={`${viewStateKey}:${delimiter}`}
+          viewStateOwner={viewStateOwner}
           columnWidths={columnWidths}
           onColumnWidthsChange={changeWidths}
           sampleRows={sample}

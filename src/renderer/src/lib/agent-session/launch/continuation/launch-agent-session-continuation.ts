@@ -13,8 +13,9 @@ import {
 import { agentChoiceOpensAsChat, agentChoicePending } from '../inventory/host-chat-program'
 import { worktreeLaunchWorkspace } from '../routing/agent-launch-route-input'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
-import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import {
   adoptAgentSessionLaunchVerdict,
   planAgentSessionLaunch
@@ -38,7 +39,7 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 
 type AgentSessionContinuationDeliveredNotice = {
-  agent: TuiAgent
+  agent: string
   agentLabel: string
   workspaceId: string
   workspaceName: string
@@ -46,7 +47,8 @@ type AgentSessionContinuationDeliveredNotice = {
 }
 
 type LaunchAgentSessionContinuationArgs = {
-  agent: TuiAgent
+  agent: string
+  agentLabel?: string
   prompt: string
   worktreeId: string
   groupId?: string | null
@@ -75,13 +77,17 @@ export function detectAgentSessionContinuationAgents(worktreeId: string, signal?
 }
 
 async function ensureAgentAvailable(
-  agent: TuiAgent,
+  agent: string,
+  label: string,
   worktreeId: string,
   route: AgentLaunchRoute,
   signal?: AbortSignal
 ): Promise<boolean> {
+  // Custom ACP/CLI agents are configured by the host, not detected in the built-in catalog.
+  if (!isTuiAgent(agent)) {
+    return true
+  }
   const state = useAppStore.getState()
-  const label = getAgentLabel(agent)
   // The dialog's rule: a paired server's own disabled list, this computer's until it states one.
   const host = readAgentLaunchPreferencesForWorktree(state, worktreeId)
   const prefs = isInheritedAgentLaunchPreferences(host) ? state.settings : host
@@ -138,7 +144,7 @@ export function explicitChatOpens(
 }
 
 function resolveContinuationPromptDelivery(
-  agent: TuiAgent,
+  agent: string,
   route: AgentLaunchRoute,
   keepPromptUnsent: boolean | undefined
 ): NativeChatLaunchPromptDelivery {
@@ -150,6 +156,7 @@ function resolveContinuationPromptDelivery(
 
 export async function launchAgentSessionContinuation({
   agent,
+  agentLabel,
   prompt,
   worktreeId,
   groupId,
@@ -165,7 +172,7 @@ export async function launchAgentSessionContinuation({
   cancelUsageLimitContinue,
   onPromptDeliveredNotice
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
-  const label = getAgentLabel(agent)
+  const label = agentLabel?.trim() || getAgentLabel(agent)
   // Blind PTY writes do not prove prompt delivery; claiming success can hide a lost handoff (#22479).
   let deliveryUnconfirmed = false
   const delivery = {
@@ -236,7 +243,10 @@ export async function launchAgentSessionContinuation({
     promptDelivery: resolveContinuationPromptDelivery(agent, planned.route, keepPromptUnsent)
   })
   // A dialog closed while detection ran must not start the session the user just left.
-  if (!(await ensureAgentAvailable(agent, worktreeId, plan.route, signal)) || signal?.aborted) {
+  if (
+    !(await ensureAgentAvailable(agent, label, worktreeId, plan.route, signal)) ||
+    signal?.aborted
+  ) {
     return false
   }
   const state = useAppStore.getState()
