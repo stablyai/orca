@@ -9,7 +9,9 @@ import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-acti
 import { setPluginFrameGuestLogSink } from '../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics'
 import { setPluginHostRendererRequest } from '../../plugins/view/plugin-host-renderer-actions'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
+import { createDesktopPluginPairedRuntimeHosts } from '../../plugins/runtime/plugin-paired-runtime-desktop-hosts'
 import { createDesktopPluginWslHosts } from '../../plugins/runtime/plugin-desktop-wsl-hosts'
+import { setPluginPairedRuntimeHosts } from '../../plugins/workers/host-api/plugin-paired-runtime-hosts'
 import { setPluginWslHosts } from '../../plugins/workers/host-api/plugin-wsl-hosts'
 import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import { mainWindow } from '../../window/app-window-registry'
@@ -52,9 +54,15 @@ export const pluginStartupHost: PluginStartupHost = {
       setPluginFrameGuestLogSink(null)
       setPluginHostRendererRequest(null)
       setPluginViewForRpc(null)
+      setPluginPairedRuntimeHosts(null)
       setPluginWslHosts(null)
     })
     bindPluginDesktopViews(mainProcessState.isServeMode, plugins, mainWindow, runtime)
+    setPluginPairedRuntimeHosts(
+      mainProcessState.isServeMode
+        ? null
+        : createDesktopPluginPairedRuntimeHosts(app.getPath('userData'))
+    )
     setPluginWslHosts(
       mainProcessState.isServeMode ? null : createDesktopPluginWslHosts(app.getPath('userData'))
     )

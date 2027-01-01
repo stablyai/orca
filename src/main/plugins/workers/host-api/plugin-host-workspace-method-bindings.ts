@@ -28,6 +28,10 @@ import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import { listPluginProjects, listPluginWorkspaces } from './plugin-host-workspace-list'
 import { recordPluginOpenedTerminal } from './plugin-opened-terminals'
+import {
+  assertNotPluginRuntimeWorkspaceId,
+  parsePluginRuntimeWorkspaceId
+} from './plugin-runtime-workspace-id'
 import { pluginWorkspaceRuntimeHost } from './plugin-wsl-host-workspace-id'
 
 const api = PLUGIN_HOST_API
@@ -129,13 +133,33 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       rpc(services),
       params?.includeStatus === true,
       services.runtimeRpc ?? services,
-      { hosts: services.wslHosts, signal: scope.signal }
+      {
+        hosts: services.wslHosts,
+        pairedRuntimes: services.pairedRuntimes,
+        signal: scope.signal
+      }
     )
   ),
   'project.list': bind(api['project.list'], async (_params, { services }) =>
     listPluginProjects(rpc(services))
   ),
   'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
+    const runtimeWorkspace = parsePluginRuntimeWorkspaceId(workspaceId)
+    if (runtimeWorkspace) {
+      const actions = renderer(ctx.services)
+      const hosts = await ctx.services.pairedRuntimes?.list()
+      // Only a listed paired server can use this path. WSL hosts require their own running check.
+      if (
+        !hosts?.some(
+          (host) => toRuntimeExecutionHostId(host.environmentId) === runtimeWorkspace.hostId
+        )
+      ) {
+        throw new PluginHostCallError('action_failed', 'no workspace has this id')
+      }
+      ctx.scope.assertActive()
+      await actions.openRuntimeWorktree(runtimeWorkspace.worktreeId, runtimeWorkspace.hostId)
+      return { opened: true as const }
+    }
     const hostWorkspaceId = await wslHostWorkspaceId(ctx, workspaceId)
     if (hostWorkspaceId) {
       // The runtime lists none of a WSL host's workspaces; Orca's window shows them.
@@ -262,6 +286,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     return { terminalId }
   }),
   'editor.open': bind(api['editor.open'], async ({ workspaceId, path }, { services, scope }) => {
+    assertNotPluginRuntimeWorkspaceId(workspaceId)
     const wslHosts = await runningWslHosts(services)
     scope.assertActive()
     await renderer(services).openFile(workspaceId, path, wslHosts)

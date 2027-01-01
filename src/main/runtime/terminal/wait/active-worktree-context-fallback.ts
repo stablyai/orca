@@ -20,6 +20,9 @@ export type ActiveWorkspaceContext = {
   path: string
   branch: string
   displayName: string
+  /** The paired server's environment id, set only when a paired server answered for a runtime
+   *  host; `worktreeId` is then that server's raw id, which `workspace.list` spells with it. */
+  runtimeEnvironmentId?: string
 }
 
 /** The scoped key is set for folder workspaces and remote focus; the legacy id alone misses those. */

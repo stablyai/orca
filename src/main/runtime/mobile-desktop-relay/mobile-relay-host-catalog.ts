@@ -56,8 +56,9 @@ export type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-row
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
 export type PairedWorkspaceContext = {
   worktreeId: string
-  /** As plugins' `workspace.list` names it; only a WSL host's workspaces are listed there. */
+  /** WSL uses a path-free identity. Other paired hosts qualify their raw workspace id. */
   identityKey?: string
+  runtimeEnvironmentId?: string
   path: string
   branch: string
   displayName: string
@@ -169,6 +170,7 @@ export class MobileRelayHostCatalog {
         return {
           worktreeId: row.worktreeId,
           ...(identityKey ? { identityKey } : {}),
+          ...(!current?.wslDistro ? { runtimeEnvironmentId: environmentId } : {}),
           path: row.path,
           branch: row.branch,
           displayName: displayName?.trim() ?? ''

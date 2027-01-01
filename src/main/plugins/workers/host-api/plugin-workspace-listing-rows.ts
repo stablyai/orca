@@ -8,7 +8,8 @@ import {
 } from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { pluginWslHostIdentityKey } from '#shared/plugins/workers/plugin-wsl-host-identity-key'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { pluginRuntimeWorkspaceId } from './plugin-runtime-workspace-id'
 
 export type PluginWorkspaceRow = PluginHostResult<'workspace.list'>['workspaces'][number]
 
@@ -80,56 +81,58 @@ type PluginWorkspaceListingAnswers = { listed: unknown; repos: unknown; folders:
 
 export type PluginWorkspaceListing = {
   /** Git worktrees and folder projects, at most `PLUGIN_WORKSPACE_LIST_LIMIT`. */
-  worktreeRows: PluginWorkspaceRow[]
+  worktreeRows: { rawId: string; row: PluginWorkspaceRow }[]
   /** Project-group folders, unbounded. */
   projectFolders: PluginWorkspaceRow[]
   /** The runtime held back worktrees beyond `worktreeRows`. */
   worktreesTruncated: boolean
 }
 
-/**
- * One runtime's workspace rows; throws a ZodError on a malformed answer. `wslHostId`: the answers
- * are a WSL host's, whose rows call themselves `local`; they are named by that host instead.
- */
+export type PluginListingHost = { kind: 'wsl' | 'paired'; environmentId: string }
+
+/** Each remote runtime calls itself local. Qualify its ids with the desktop's host. */
 export function projectPluginWorkspaceListing(
   answers: PluginWorkspaceListingAnswers,
-  wslHostId?: ExecutionHostId
+  host?: PluginListingHost
 ): PluginWorkspaceListing {
+  const hostId = host && toRuntimeExecutionHostId(host.environmentId)
+  function listedId(row: { id: string; instanceId?: string; identity?: { key: string } }): string {
+    if (host?.kind === 'paired') {
+      return pluginRuntimeWorkspaceId(host.environmentId, row.id)
+    }
+    const identityKey = hostId ? pluginWslHostIdentityKey(hostId, row) : row.identity?.key
+    return pluginWorkspaceId({ id: row.id, identityKey })
+  }
   const { worktrees, totalCount, truncated } = worktreeListAnswer.parse(answers.listed)
   const reposById = new Map(repoListAnswer.parse(answers.repos).repos.map((r) => [r.id, r]))
   const worktreeRows = worktrees.slice(0, PLUGIN_WORKSPACE_LIST_LIMIT).map((worktree) => {
     const repo = reposById.get(worktree.repoId)
     const folder = repo?.kind === 'folder'
-    const identityKey = wslHostId
-      ? pluginWslHostIdentityKey(wslHostId, worktree)
-      : worktree.identity?.key
     return {
-      id: pluginWorkspaceId({ id: worktree.id, identityKey }),
-      kind: folder ? ('folder' as const) : ('worktree' as const),
-      name: worktree.displayName.slice(0, LABEL_MAX),
-      project: repo?.displayName?.slice(0, LABEL_MAX) || null,
-      // This Orca's `project.list` does not list a WSL host's projects.
-      projectId: wslHostId ? null : worktree.repoId,
-      path: worktree.path,
-      branch: folder ? null : (branchName(worktree.branch)?.slice(0, LABEL_MAX) ?? null),
-      hostId: wslHostId ?? worktree.hostId ?? null
+      rawId: worktree.id,
+      row: {
+        id: listedId(worktree),
+        kind: folder ? ('folder' as const) : ('worktree' as const),
+        name: worktree.displayName.slice(0, LABEL_MAX),
+        project: repo?.displayName?.slice(0, LABEL_MAX) || null,
+        // This Orca's `project.list` does not list a remote host's projects.
+        projectId: hostId ? null : worktree.repoId,
+        path: worktree.path,
+        branch: folder ? null : (branchName(worktree.branch)?.slice(0, LABEL_MAX) ?? null),
+        hostId: hostId ?? worktree.hostId ?? null
+      }
     }
   })
   // Project-group folders have no repo row; their key is what selectors take.
-  const folderId = (id: string): string =>
-    pluginWorkspaceId({
-      id,
-      identityKey: wslHostId && pluginWslHostIdentityKey(wslHostId, { id })
-    })
   const projectFolders = folderListAnswer.parse(answers.folders).folderWorkspaces.map((folder) => ({
-    id: folderId(folderWorkspaceKey(folder.id)),
+    id: listedId({ id: folderWorkspaceKey(folder.id) }),
     kind: 'folder' as const,
     name: folder.name.slice(0, LABEL_MAX),
     project: null,
     projectId: null,
     path: folder.folderPath,
     branch: null,
-    hostId: wslHostId ?? folder.executionHostId ?? null
+    hostId: hostId ?? folder.executionHostId ?? null
   }))
   return {
     worktreeRows,
