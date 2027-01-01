@@ -198,7 +198,9 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     readsSkillFoldersOf: ['claude'],
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
-  }
+  },
+  // The Gateway owns OpenClaw's skills and reports its commands once a session starts.
+  openclaw: null
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

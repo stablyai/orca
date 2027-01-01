@@ -1,7 +1,8 @@
 import {
   ACP_PROTOCOL_VERSION,
   type ClientCapabilities,
-  type InitializeRequest
+  type InitializeRequest,
+  type SessionUpdate
 } from '../generated/acp-protocol.generated'
 import { ORCA_ACP_CLIENT_INFO } from '../launch/acp-client-info'
 import type { AcpPeerHandlers, AcpRequestContext } from '../transport/acp-json-rpc-peer'
@@ -43,7 +44,10 @@ export type AcpSessionRuntimeOptions = {
 export type AcpProtocolDialect = Pick<
   AcpSessionRuntimeOptions,
   'clientCapabilities' | 'promptBusy' | 'nonAuthServerError' | 'steerMethod'
->
+> & {
+  /** A reported title that is only the agent's internal id, so the chat keeps its own name. */
+  placeholderTitle?(update: SessionUpdate): boolean
+}
 
 export function acpInitializeRequest(
   options: Pick<AcpSessionRuntimeOptions, 'clientInfo' | 'clientCapabilities'>
