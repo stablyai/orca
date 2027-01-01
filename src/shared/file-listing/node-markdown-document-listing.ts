@@ -7,7 +7,6 @@ import {
 } from '../ripgrep/ripgrep-process-availability'
 import { abortSignalReason } from '../concurrency/abort-signal-reason'
 import { markdownDocumentFromRelativePath, isMarkdownDocumentName } from './markdown-document-paths'
-import { compareFileNames } from './file-name-sort'
 import { joinSearchRoot } from '../file-search/text-search-paths'
 import {
   createMarkdownDocumentListingBudget,
@@ -85,7 +84,7 @@ export function collectMarkdownDocuments(
         child.stderr?.resume()
         reject(error)
       } else {
-        resolveListing(documents.sort((a, b) => compareFileNames(a.relativePath, b.relativePath)))
+        resolveListing(documents.sort((a, b) => a.relativePath.localeCompare(b.relativePath)))
       }
     }
     const onAbort = (): void => finish(abortSignalReason(signal!))

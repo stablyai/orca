@@ -7,7 +7,6 @@ import {
   isWindowsAbsolutePathLike
 } from '../file-access/cross-platform-path'
 import { normalizeRelativePath } from '../file-search/text-search-paths'
-import { compareFileNames } from './file-name-sort'
 import { basename as pathBasename, extname, isAbsolute, posix, relative, resolve } from 'node:path'
 import type { FileDocument, MarkdownDocument } from './file-document'
 export function isMarkdownDocumentName(name: string): boolean {
@@ -98,5 +97,5 @@ export function markdownDocumentsFromRelativePaths(
       documents.push(document)
     }
   }
-  return documents.sort((a, b) => compareFileNames(a.relativePath, b.relativePath))
+  return documents.sort((a, b) => a.relativePath.localeCompare(b.relativePath))
 }
