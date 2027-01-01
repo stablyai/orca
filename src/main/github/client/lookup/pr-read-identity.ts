@@ -1,5 +1,5 @@
 import { ghRepoExecOptions, githubRepoContext } from '../../repositories/github-repository-identity'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   hostedReviewRepoScope,
   scopeGeneration
@@ -58,7 +58,9 @@ export function snapshotPRLookupOptions(
           }
         }
       : {}),
-    ...(options.sharedLinkPaths ? { sharedLinkPaths: [...options.sharedLinkPaths] } : {}),
+    ...(options.sharedLinks
+      ? { sharedLinks: { ...options.sharedLinks, paths: [...options.sharedLinks.paths] } }
+      : {}),
     ...(options.exactRepository ? { exactRepository: { ...options.exactRepository } } : {})
   }
 }
@@ -81,7 +83,7 @@ function completeReadInputs(
     options.exactRepository ?? null,
     options.linkedPRUrl ?? null,
     options.includeDerivedData !== false,
-    options.sharedLinkPaths ?? null
+    options.sharedLinks ?? null
   ]
 }
 

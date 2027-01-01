@@ -10,7 +10,7 @@ function normalizeConnectionId(connectionId: string): string {
 }
 
 // Embed target identity because relay-local PTY IDs collide across hosts.
-export type ParsedSshPtyId = {
+type ParsedSshPtyId = {
   connectionId: string
   relayPtyId: string
 }

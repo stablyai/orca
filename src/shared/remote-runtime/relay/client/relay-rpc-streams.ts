@@ -16,7 +16,7 @@ export type RelayStreamFrame<TEnvelope> = {
   envelope?: TEnvelope
 }
 
-export type RelayStream<TEnvelope> = {
+type RelayStream<TEnvelope> = {
   method: string
   params: unknown
   envelope?: TEnvelope
@@ -28,7 +28,7 @@ export type RelayStream<TEnvelope> = {
   receivedSnapshot?: boolean
 }
 
-export type RelayRpcStreamsOptions<TEnvelope> = {
+type RelayRpcStreamsOptions<TEnvelope> = {
   nextId: () => string
   // A stream's envelope rides its subscribe and unsubscribes alike, so routing reaches one host.
   sendFrame: (frame: RelayStreamFrame<TEnvelope>) => boolean
@@ -45,7 +45,7 @@ export type RelayRpcStreamsOptions<TEnvelope> = {
 }
 
 /** What a stream frame says about the stream itself, as opposed to its content. */
-export type RelayStreamFrameFacts = { type?: unknown; subscriptionId?: unknown; streamId?: unknown }
+type RelayStreamFrameFacts = { type?: unknown; subscriptionId?: unknown; streamId?: unknown }
 
 function frameFacts(result: unknown): RelayStreamFrameFacts | null {
   if (typeof result !== 'object' || result === null) {
@@ -56,18 +56,6 @@ function frameFacts(result: unknown): RelayStreamFrameFacts | null {
     subscriptionId: 'subscriptionId' in result ? result.subscriptionId : undefined,
     streamId: 'streamId' in result ? result.streamId : undefined
   }
-}
-
-/** The message of the error frame a failed or closed stream ends with, or null for any other frame. */
-export function relayStreamError(result: unknown): string | null {
-  return typeof result === 'object' &&
-    result !== null &&
-    'type' in result &&
-    result.type === 'error' &&
-    'message' in result &&
-    typeof result.message === 'string'
-    ? result.message
-    : null
 }
 
 const isStreamingOpener = (response: RpcResponse): boolean =>

@@ -174,7 +174,7 @@ export function relayCredentialRefused(error: Error): boolean {
 }
 
 /** The entry with the host's cell the director named, for the next dial. */
-export function withRelayCell(entry: SharedHostLinkEntry, cellUrl: string): SharedHostLinkEntry {
+function withRelayCell(entry: SharedHostLinkEntry, cellUrl: string): SharedHostLinkEntry {
   if (entry.resume) {
     return { ...entry, resume: { ...entry.resume, relay: { ...entry.resume.relay, cellUrl } } }
   }

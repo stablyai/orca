@@ -1,14 +1,14 @@
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { pluginCommandKeybindingDefinition } from '@/lib/plugins/commands/plugin-command-keybindings'
-import { keybindingMatchesInput } from '../../../../shared/keybindings/matching'
+import { keybindingMatchesInput } from '#shared/keybindings/matching'
 import {
   getEffectiveKeybindingsForAction,
   getEffectiveKeybindingsForDefinition
-} from '../../../../shared/keybindings/effective'
-import { parseKeybinding } from '../../../../shared/keybindings/parser'
-import type { KeybindingActionId, KeybindingOverrides } from '../../../../shared/keybindings/types'
-import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../../../../shared/plugins/contributions/plugin-command-actions'
-import type { ShortcutDispatchInput } from '../../lib/app-commands/app-command-handlers'
+} from '#shared/keybindings/effective'
+import { parseKeybinding } from '#shared/keybindings/parser'
+import type { KeybindingActionId, KeybindingOverrides } from '#shared/keybindings/types'
+import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '#shared/plugins/contributions/plugin-command-actions'
+import type { ShortcutDispatchInput } from '@/lib/app-commands/app-command-input'
 
 export const DEFERRED_APP_ACTIONS_WITH_PLUGINS: readonly KeybindingActionId[] = [
   'sidebar.childWorkspaces.toggle',

@@ -2,25 +2,22 @@ import {
   buildFixBrokenChecksPrompt,
   collectFixChecksPromptDetails,
   hasGitHubCheckHandle
-} from '../../../../../src/shared/source-control/checks/pr-checks-fix-prompt'
-import type { PRInfo } from '../../../../../src/shared/github/pull-requests/pull-request-types'
+} from '#shared/source-control/checks/pr-checks-fix-prompt'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { GitLabProjectRef } from '../../../../../src/shared/gitlab/gitlab-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import {
   gitLabJobCanHaveTrace,
   gitLabJobTraceToCheckRunDetails
-} from '../../../../../src/shared/source-control/checks/gitlab/gitlab-job-trace-check-details'
+} from '#shared/source-control/checks/gitlab/gitlab-job-trace-check-details'
 import { fetchGitLabJobTrace } from '../pull-request/mobile-gitlab-mr-rpc'
 import { fetchPRCheckDetails } from '../github-operations/github-pr-rpc'
-import { splitWorktreeIdForFilesystem } from '../../../../../src/shared/worktree/id'
-import { buildResolvePullRequestConflictsPrompt } from '../../../../../src/shared/source-control/recovery/source-control-conflict-prompts'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../src/shared/github/checks/check-types'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { buildResolvePullRequestConflictsPrompt } from '#shared/source-control/recovery/source-control-conflict-prompts'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 
 // Like desktop, the agent gets the failing steps' log tails, not just check names.
-export async function buildFixChecksPrompt(input: {
+async function buildFixChecksPrompt(input: {
   provider?: 'github' | 'gitlab'
   prNumber: number
   prTitle: string
@@ -95,12 +92,14 @@ export function buildResolveConflictsPrompt(input: {
   prNumber: number
   provider?: 'github' | 'gitlab'
   baseRef?: string | null
+  baseRemote?: string
   files: string[]
   worktreeId: string
 }): string {
   return buildResolvePullRequestConflictsPrompt({
     reviewKind: input.provider === 'gitlab' ? 'MR' : 'PR',
     baseRef: input.baseRef ?? undefined,
+    baseRemote: input.baseRemote,
     entries: input.files.map((path) => ({ path })),
     worktreePath: splitWorktreeIdForFilesystem(input.worktreeId)?.worktreePath ?? null
   })

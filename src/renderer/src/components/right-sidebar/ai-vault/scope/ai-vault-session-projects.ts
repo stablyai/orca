@@ -1,36 +1,36 @@
-import { createNormalizedAiVaultScopeCwdMatcher } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { createNormalizedAiVaultScopeCwdMatcher } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { resolveActiveProjectKey } from './ai-vault-project-key'
-import { aiVaultPriorWorktreePaths } from '../../../../../../shared/ai-vault/scanning/ai-vault-prior-worktree-paths'
+import { aiVaultPriorWorktreePaths } from '#shared/ai-vault/scanning/ai-vault-prior-worktree-paths'
 import {
   compareAliasedProjectCandidates,
   compareProjectCandidates,
   type AiVaultProjectCandidateSource
 } from './ai-vault-project-candidate-order'
-import { toAiVaultProjectKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-project-key'
+import { toAiVaultProjectKey } from '#shared/ai-vault/scanning/ai-vault-project-key'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { ProjectHostSetupProjection } from '../../../../../../shared/project/host-setup/project-host-setup-projection'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { aiVaultWorkspaceScopeRoot } from '../../../../../../shared/ai-vault/scanning/ai-vault-workspace-scope-root'
+} from '#shared/execution-host/execution-host'
+import type { ProjectHostSetupProjection } from '#shared/project/host-setup/project-host-setup-projection'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { aiVaultWorkspaceScopeRoot } from '#shared/ai-vault/scanning/ai-vault-workspace-scope-root'
 import {
   aiVaultSessionProjectCwdKey,
   matchAiVaultSessionCwdCandidates
-} from '../../../../../../shared/ai-vault/scanning/ai-vault-session-cwd-candidates'
+} from '#shared/ai-vault/scanning/ai-vault-session-cwd-candidates'
 import {
   folderGroupKey,
   folderLabel,
   type AiVaultSessionProject
-} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+} from '#shared/ai-vault/session-display/ai-vault-session-filters'
 
-export type AiVaultProjectContext = {
+type AiVaultProjectContext = {
   activeProjectKey: string | null
   activeRepoId: string | null
   projectLabelByKey: Map<string, string>
@@ -205,10 +205,8 @@ function buildProjectCandidates(
   }
 
   for (const setup of projection.setups) {
-    if (setup.repoId) {
-      if (hasCandidatePath(setup.path)) {
-        setupRepoIds.add(setup.repoId)
-      }
+    if (setup.repoId && hasCandidatePath(setup.path)) {
+      setupRepoIds.add(setup.repoId)
     }
     if (!hasCandidatePath(setup.path)) {
       continue

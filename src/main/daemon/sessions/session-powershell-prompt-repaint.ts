@@ -1,7 +1,7 @@
-import { isPowerShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import { isPowerShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import type { SubprocessHandle } from './session-subprocess-handle'
 
-export type PowerShellPromptRepaintDeps = {
+type PowerShellPromptRepaintDeps = {
   subprocess: Pick<SubprocessHandle, 'getForegroundProcess' | 'write'>
   isGatingWrites: boolean
   isCursorOnEmptyPromptLine(): boolean

@@ -1,4 +1,4 @@
-import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
 import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
@@ -19,21 +19,23 @@ import {
 } from './session-exit-teardown'
 import type { SessionOptions } from './session-options'
 import { WslShellExitMarkerScanner } from './session-wsl-shell-exit-marker'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { randomUUID } from 'node:crypto'
-import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import type { PtyStartupIngress } from '#shared/terminal/pty/ingress/pty-startup-ingress'
 
 import type {
   SessionState,
   ShellReadyState,
   TakePendingOutputResult
 } from '../protocol/daemon-rpc-contract'
+import type { ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export class Session extends SessionProcessInspection {
   readonly sessionId: string
   readonly incarnationId: string
+  inputHistoryIncomplete: boolean
   readonly terminalHandle: string | null
   readonly launchAgent: TuiAgent | null
   readonly wslDistro: string | null
@@ -56,6 +58,7 @@ export class Session extends SessionProcessInspection {
     super(opts.subprocess)
     this.initialOutput = createSessionInitialOutput(opts)
     this.sessionId = opts.sessionId
+    this.inputHistoryIncomplete = opts.incarnationId !== undefined
     this.incarnationId = opts.incarnationId ?? randomUUID()
     this.terminalHandle = opts.terminalHandle ?? null
     this.launchAgent = opts.launchAgent ?? null
@@ -85,6 +88,14 @@ export class Session extends SessionProcessInspection {
       this.shellReady = shellReady
       this.subprocess.onData((data) => {
         this.noteOutput()
+        // Only the startup command has been written. Under a login wrapper the shell names its own PID.
+        const shellPid = this.shellIsRootChild ? this.shellReady.startupShellPid : this.pid
+        if (this.launchAgent && this.inputWrites === 1 && shellPid) {
+          this.launchNote.observeStartupOutput(
+            this.subprocess.rustPtyMeta?.getForegroundProcessGroup(),
+            shellPid
+          )
+        }
         this.wslShellExit?.observe(data)
         if (!this._disposed) {
           this.shellReady.ingestSubprocessData(data)
@@ -132,15 +143,18 @@ export class Session extends SessionProcessInspection {
     return this.subprocess.pid
   }
 
-  write(data: string): void {
+  write(data: string): void | false {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
+      if (this.launchAgent) {
+        this.launchNote.beforeInput()
+      }
       this.output.noteActivity()
       this.recoveryBarrier.forgetIdlePromptOnInput()
       this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)
       this.shellReady.observeTypedInput(data)
       this.producerPause.noteInput(data)
-      this.writeInput(data)
+      return this.writeInput(data)
     }
   }
 
@@ -209,7 +223,7 @@ export class Session extends SessionProcessInspection {
     this.producerPause.release({ resume: true, reason: 'released' })
   }
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     this.startupIngress.snapshotBarrier()
     return this.output.getSnapshot(opts)
   }
@@ -221,14 +235,15 @@ export class Session extends SessionProcessInspection {
   getAppliedSize = (): { cols: number; rows: number } | null => this.output.getAppliedSize()
   takePendingOutput = (
     includeSnapshot: boolean,
-    opts: { teardownSnapshot?: boolean } = {}
+    opts: { teardownSnapshot?: boolean; overflowTail?: boolean } = {}
   ): TakePendingOutputResult | null =>
     this._disposed
       ? null
       : this.output.takePendingOutput(
           includeSnapshot,
           includeSnapshot && opts.teardownSnapshot === true ? this.prepareForFinalSnapshot() : '',
-          () => this.getSnapshot()
+          (besideBytes) => this.getSnapshot({ besideBytes }),
+          opts.overflowTail
         )
   getCwd = (): string | null => this.output.getCwd()
   getEmulatorDiagnostics = () => this.output.getEmulatorDiagnostics()
@@ -309,8 +324,23 @@ export class Session extends SessionProcessInspection {
     handleSessionSubprocessExit(this.teardownContext(), code, cause)
   }
 
-  exportHandoverRecord = (): Promise<HandoverSessionRecord | null> =>
-    exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output)
+  exportHandoverRecord = (): Promise<HandoverSessionRecord | null> => {
+    // A checkpoint omits unclassified bytes and queued launches. Leave them with the live owner.
+    if (
+      this.shellReady.hasQueuedInput ||
+      this.shellReady.hasHeldOutput ||
+      this.startupIngress.hasHeldOutput ||
+      this.recoveryBarrier.hasHeldOutput
+    ) {
+      return Promise.resolve(null)
+    }
+    return exportSessionHandoverRecord(
+      this,
+      this.subprocess.rustPtyMeta,
+      this._disposed,
+      this.output
+    )
+  }
 
   detachForHandover = (): void => {
     this.focusReport.finishGain()

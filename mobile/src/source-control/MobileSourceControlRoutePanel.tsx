@@ -1,7 +1,7 @@
 import { isFloatingWorkspaceWorktreeId } from '../session/floating-workspace'
 import { useOptionalRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { MobileTaskFolderReview } from './MobileTaskFolderReview'
-import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { MobileFolderSourceControlPanel } from './folder/MobileFolderSourceControlPanel'
 import {
   MobileSourceControlPanel,

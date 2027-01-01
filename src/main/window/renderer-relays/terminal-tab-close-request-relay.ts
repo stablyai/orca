@@ -1,18 +1,23 @@
 import { randomUUID } from 'node:crypto'
 
-import { ipcMain, type BrowserWindow } from 'electron'
-
 import type {
   TerminalTabCloseRequest,
   TerminalTabCloseResponse
-} from '../../../shared/workspace-layout/terminal-surfaces/terminal-tab-close'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
+import {
+  isFanoutEventSource,
+  type RendererRelayWindow,
+  type RendererReplyEvent,
+  type RendererReplySource
+} from './renderer-reply-source'
 
 const TERMINAL_TAB_CLOSE_TIMEOUT_MS = 20_000
 
 export async function requestTerminalTabCloseFromRenderer(
-  mainWindow: BrowserWindow,
+  mainWindow: RendererRelayWindow,
   tabId: string,
+  replySource: RendererReplySource,
   options: { localPtyTeardownOwnedExternally?: boolean; force?: boolean } = {}
 ): Promise<void> {
   if (mainWindow.isDestroyed()) {
@@ -22,6 +27,7 @@ export async function requestTerminalTabCloseFromRenderer(
   if (webContents.isDestroyed()) {
     throw new Error('renderer_unavailable')
   }
+  const targetWebContentsId = webContents.id
   const requestId = randomUUID()
   await new Promise<void>((resolve, reject) => {
     let settled = false
@@ -46,9 +52,9 @@ export async function requestTerminalTabCloseFromRenderer(
       () => finish(new Error('terminal_tab_close_timeout')),
       TERMINAL_TAB_CLOSE_TIMEOUT_MS
     )
-    const onResponse = (event: Electron.IpcMainEvent, response: TerminalTabCloseResponse): void => {
+    const onResponse = (event: RendererReplyEvent, response: TerminalTabCloseResponse): void => {
       // Visible request IDs confer no authority; only the selected window may commit/reject its lifecycle transaction.
-      if (event.sender !== webContents || response.requestId !== requestId) {
+      if (event.sender.id !== targetWebContentsId || response.requestId !== requestId) {
         return
       }
       if (response.error) {
@@ -57,12 +63,12 @@ export async function requestTerminalTabCloseFromRenderer(
         finish()
       }
     }
-    releaseListeners.push(addFanoutListener(ipcMain, 'ui:terminalTabCloseResponse', onResponse))
+    releaseListeners.push(addFanoutListener(replySource, 'ui:terminalTabCloseResponse', onResponse))
     // Lean test windows may lack event methods.
-    if (typeof mainWindow.on === 'function') {
+    if (isFanoutEventSource(mainWindow)) {
       releaseListeners.push(addFanoutListener(mainWindow, 'closed', onRendererUnavailable))
     }
-    if (typeof webContents.on === 'function') {
+    if (isFanoutEventSource(webContents)) {
       releaseListeners.push(
         addFanoutListeners(webContents, ['destroyed', 'render-process-gone'], onRendererUnavailable)
       )

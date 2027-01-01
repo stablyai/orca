@@ -16,7 +16,9 @@ export type TerminalFontSettings = {
   previewTextScale: (scale: number) => void
   selectTextScale: (scale: number) => void
   selectFontStyle: (style: TerminalFontStyle) => void
-  reset: () => void
+  isDefault: boolean
+  /** Puts the defaults back; returns what puts the person's choices back. */
+  reset: () => () => void
 }
 
 // A selection made before the initial storage read resolves must win over that older read.
@@ -72,6 +74,23 @@ export function useTerminalFontSettings(): TerminalFontSettings {
   const reset = useCallback(() => {
     selectTextScale(defaults.textScale)
     selectFontStyle(defaults.fontStyle)
-  }, [defaults, selectFontStyle, selectTextScale])
-  return { textScale, fontStyle, previewTextScale, selectTextScale, selectFontStyle, reset }
+    return () => {
+      selectTextScale(textScale)
+      selectFontStyle(fontStyle)
+    }
+  }, [defaults, fontStyle, selectFontStyle, selectTextScale, textScale])
+  const isDefault =
+    textScale === defaults.textScale &&
+    fontStyle.font === defaults.fontStyle.font &&
+    fontStyle.lineHeight === defaults.fontStyle.lineHeight &&
+    fontStyle.weight === defaults.fontStyle.weight
+  return {
+    isDefault,
+    textScale,
+    fontStyle,
+    previewTextScale,
+    selectTextScale,
+    selectFontStyle,
+    reset
+  }
 }

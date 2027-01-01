@@ -3,9 +3,10 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { isHostOwnedWorkspaceSpaceRow } from '../../../shared/workspace-disk-space/workspace-space-host-scope'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { recheckHeldWslDistros } from '../../wsl/filesystem/wsl-stopped-distro-hold'
+import { isHostOwnedWorkspaceSpaceRow } from '#shared/workspace-disk-space/workspace-space-host-scope'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { readWorkspaceSpaceAnalysisSnapshots } from '../space-analysis/workspace-space-analysis-snapshot'
 import {
   getDefaultWorkspaceCleanupRules,
@@ -15,17 +16,17 @@ import {
   resolveWorkspaceCleanupPolicy,
   type WorkspaceCleanupRepoOverride,
   type WorkspaceCleanupRules
-} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
   WorkspaceCleanupEvaluation,
   WorkspaceCleanupRuleReason
-} from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+} from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type {
   WorkspaceCleanupRowDetails,
   WorkspaceCleanupRun,
   WorkspaceCleanupRunRow,
   WorkspaceCleanupWorkspaceRef
-} from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-rules-state'
 export {
   isWorkspaceCleanupRulesChangeEvent,
@@ -45,8 +46,8 @@ import {
   appendWorkspaceCleanupRun,
   readWorkspaceCleanupRunHistory
 } from './workspace-cleanup-run-history'
-import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
-import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-automation-index'
+import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
 
 export type DecidedCleanupWorkspace = {
   workspace: WorkspaceCleanupWorkspace
@@ -92,6 +93,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   maxColdUsageLimitReads?: number
   signal?: AbortSignal
 }): Promise<DecidedCleanupWorkspace[]> {
+  await recheckHeldWslDistros()
   const [workspaces, sizes] = await Promise.all([
     collectWorkspaceCleanupWorkspaces({
       store: args.store,

@@ -41,7 +41,8 @@ export const JA_PHRASE_FIXES = [
     pattern: /エージェント/g,
     replacement: 'Agent',
     whenEnIncludes: 'agent',
-    // Skills filters and metadata are Japanese UI labels, not agent product prose.
+    // Skills metadata and SSH-agent guidance are not Agent product prose.
+    skipKeys: ['repoClone.guidance.runsOnTargetHost', 'repoClone.guidance.sshPassphrase'],
     skipKeyPrefixes: ['auto.components.skills.', 'components.native-chat.tool.row.subagent']
   },
   { pattern: /解雇/g, replacement: '閉じる', whenEnIncludes: 'Dismiss' },

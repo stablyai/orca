@@ -1,8 +1,8 @@
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type {
   OrcadMigrationManifest,
   OrcadMigrationStagedCatalog
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import { collectOrcadMigrationSessionEntityOwners } from '../destination/orcad-destination-workspace-session'
 
 export function assertOrcadMigrationStagedCatalogClaims(

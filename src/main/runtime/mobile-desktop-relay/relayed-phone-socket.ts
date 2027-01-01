@@ -1,6 +1,6 @@
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
-import { openRemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
-import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { openRemoteRuntimePassthroughSocket } from '#shared/remote-runtime/remote-runtime-passthrough-socket'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { relayedLinkCapabilities } from './relayed-phone-frames'
 import { relayedHostBinary } from './relayed-binary-lanes'
 import {
@@ -11,6 +11,7 @@ import {
   type OpenedRelayLink
 } from './mobile-desktop-relay-link'
 import type { MobileDesktopRelayHost } from './mobile-desktop-relay-hosts'
+import { RelayedAccessRefusal } from './relayed-access-refusal'
 
 export async function openRelayedPhoneSocket(
   link: RelayLink,
@@ -54,11 +55,9 @@ export async function openRelayedPhoneSocket(
     if (error instanceof RemoteRuntimeClientError && error.code === 'unauthorized') {
       // Retrying revoked tokens would repeatedly raise the host unpaired-device prompt.
       grants.refused.add(relayedPhoneKey(link.phone))
-      throw unavailable(
-        relayedClientAudience(link.phone) === 'computer'
-          ? 'The server revoked this computer.'
-          : 'The server revoked this phone.'
-      )
+      throw relayedClientAudience(link.phone) === 'computer'
+        ? new RelayedAccessRefusal('The server revoked this computer.')
+        : unavailable('The server revoked this phone.')
     }
     throw error
   }

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useMemo, type RefObject } from 'react'
+import { scrollForInnerGrowth } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 
 export type NativeChatToolRunScroll = {
   canAdjustToolRunScroll: () => boolean
@@ -35,7 +36,7 @@ export function useNativeChatToolRunScroll(
       const element = scrollRef.current
       if (element && canAdjustToolRunScroll()) {
         const previous = element.scrollTop
-        element.scrollTop += delta
+        scrollForInnerGrowth(element, delta)
         if (element.scrollTop !== previous) {
           markProgrammaticScroll(element.scrollTop)
         }

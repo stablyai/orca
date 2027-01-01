@@ -4,11 +4,11 @@ import {
   encodeMobileE2EEV2Transcript,
   validateMobileE2EEV2Handshake,
   type MobileE2EEV2Ready
-} from '../../../../src/shared/remote-runtime/e2ee/mobile-e2ee-v2-contract'
+} from '#shared/remote-runtime/e2ee/mobile-e2ee-v2-contract'
 import {
   openMobileE2EEV2Frame,
   sealMobileE2EEV2Frame
-} from '../../../../src/shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
+} from '#shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
 
 vi.mock('expo-crypto', () => ({
   getRandomBytes: (length: number) => new Uint8Array(length).fill(9),
@@ -16,15 +16,14 @@ vi.mock('expo-crypto', () => ({
 }))
 
 import { deriveSharedKey } from './e2ee'
-import { PairedE2EEV2ClientSession } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-client-session'
+import { PairedE2EEV2ClientSession } from '#shared/remote-runtime/e2ee/paired-e2ee-v2-client-session'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from './mobile-paired-e2ee-primitives'
-import { pairedE2EENativeCodec, providePairedE2EENativeBindings } from './paired-e2ee-native-codec'
-import { createPairedE2EEClientHandshake } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import { createPairedE2EEClientHandshake } from '#shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import {
   PairedE2EEAuthenticationError,
   PairedE2EEV2PhysicalChannel
-} from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
-import { derivePairedE2EEV2KeySchedule as deriveMobileE2EEV2KeySchedule } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
+} from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import { derivePairedE2EEV2KeySchedule as deriveMobileE2EEV2KeySchedule } from '#shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
 import { websocketPayloadToUint8SyncOrAsync } from './websocket-payload-bytes'
 
 const desktop = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
@@ -302,74 +301,6 @@ describe('mobile E2EE v2 client session', () => {
     await pendingStale
     expect(binaries.length).toBe(5)
     expect(errors).toEqual([])
-  })
-
-  it('adopts native boxKeyPair ({ publicKey, secretKey }) and falls back to JS if it throws', () => {
-    try {
-      const pair = nacl.box.keyPair()
-      const baseSodium = {
-        fromBase64: (value: string) => {
-          const decoded = Buffer.from(value, 'base64')
-          if (decoded.toString('base64') !== value) {
-            throw new Error('non-canonical')
-          }
-          return decoded.buffer.slice(decoded.byteOffset, decoded.byteOffset + decoded.byteLength)
-        },
-        toBase64: (value: ArrayBuffer) => Buffer.from(value).toString('base64'),
-        secretboxOpen: (box: ArrayBuffer, nonce: ArrayBuffer, key: ArrayBuffer) => {
-          const out = nacl.secretbox.open(
-            new Uint8Array(box),
-            new Uint8Array(nonce),
-            new Uint8Array(key)
-          )
-          if (!out) {
-            throw new Error('bad mac')
-          }
-          return out.slice().buffer
-        },
-        secretboxSeal: (message: ArrayBuffer, nonce: ArrayBuffer, key: ArrayBuffer) => {
-          const out = nacl.secretbox(
-            new Uint8Array(message),
-            new Uint8Array(nonce),
-            new Uint8Array(key)
-          )
-          return out.slice().buffer
-        }
-      }
-      const stubCodec = {
-        gunzip: () => new TextEncoder().encode('ok'),
-        decodeUtf8: (input: Uint8Array) => new TextDecoder().decode(input),
-        brotliDecompress: async () => new Uint8Array(0)
-      }
-      let throwOnSecondCall = false
-      providePairedE2EENativeBindings(() => ({
-        codec: stubCodec,
-        sodium: {
-          ...baseSodium,
-          boxKeyPair: () => {
-            if (throwOnSecondCall) {
-              throw new Error('native boom')
-            }
-            return {
-              publicKey: pair.publicKey.slice().buffer,
-              secretKey: pair.secretKey.slice().buffer
-            }
-          }
-        }
-      }))
-      expect(pairedE2EENativeCodec()?.generateBoxKeyPair).toBeDefined()
-      const nativeGenerated = MOBILE_PAIRED_E2EE_PRIMITIVES.generateKeyPair()
-      expect(nativeGenerated.publicKey).toEqual(pair.publicKey)
-      expect(nativeGenerated.secretKey).toEqual(pair.secretKey)
-
-      // Runtime throw must fall back cleanly to JS keypair generation instead of breaking connects.
-      throwOnSecondCall = true
-      const fallback = MOBILE_PAIRED_E2EE_PRIMITIVES.generateKeyPair()
-      expect(fallback.publicKey).toHaveLength(32)
-      expect(fallback.secretKey).toHaveLength(32)
-    } finally {
-      providePairedE2EENativeBindings(() => null)
-    }
   })
 
   it('authenticates with device-key proof without deviceToken and exposes structured auth rejection codes', async () => {

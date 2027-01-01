@@ -6,7 +6,7 @@ import {
   agentPickerButtonOrder,
   type AgentPickerEntry,
   type AgentPickerSurface
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 /** The surface to open with: the one asked for when this host offers it, else the agent's default. */
 export function offeredSurface(
@@ -14,6 +14,19 @@ export function offeredSurface(
   surface: AgentPickerSurface | undefined
 ): AgentPickerSurface {
   return surface && entry.surfaces.includes(surface) ? surface : entry.defaultSurface
+}
+
+/** Whether the agent cannot be picked yet, or here at all. */
+export function agentPickBlocked(entry: AgentPickerEntry, surface: AgentPickerSurface): boolean {
+  return (
+    !entry.surfaces.length ||
+    entry.defaultsPending === true ||
+    // A Codex chat launches with the level and speed saved on its host, which has yet to name them.
+    (entry.agent === 'codex' &&
+      surface === 'chat' &&
+      entry.structuredDefaultsPending === true &&
+      !entry.structuredDefaultsUnread)
+  )
 }
 
 /** Where the agent opens: a Chat / Terminal switch that takes the pane's setup and closes the picker. */
@@ -24,7 +37,8 @@ export function AgentLaunchOpenIn({
   onChoose
 }: {
   entry: AgentPickerEntry
-  surface: AgentPickerSurface
+  /** Absent while the form holds another agent. */
+  surface?: AgentPickerSurface
   disabled?: boolean
   onChoose: (surface: AgentPickerSurface) => void
 }) {
@@ -55,12 +69,12 @@ export function AgentLaunchOpenIn({
           size="xs"
           className="w-52"
           aria-label={t('agentPicker.openIn', 'Open in')}
-          value={entry.surfaces.includes(surface) ? surface : ''}
+          value={surface && entry.surfaces.includes(surface) ? surface : ''}
           disabled={disabled}
           onValueChange={(next) => {
             // Re-clicking the active surface passes empty string; still confirm and close with it.
             const chosen = next === 'chat' || next === 'terminal' ? next : surface
-            if (entry.surfaces.includes(chosen)) {
+            if (chosen && entry.surfaces.includes(chosen)) {
               onChoose(chosen)
             }
           }}

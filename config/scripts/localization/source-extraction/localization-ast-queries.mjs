@@ -1,15 +1,24 @@
 // TypeScript AST reads the localization audits share: property names, call names, enclosing keys.
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
+
+let copyPreservingBinaryOperators
 
 // Only comparison operands are non-copy; rejecting all non-+ operators hides guarded JSX and ?? fallback strings.
-export const COPY_PRESERVING_BINARY_OPERATORS = new Set([
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.QuestionQuestionToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.AmpersandAmpersandToken
-])
+export function isCopyPreservingBinaryOperator(kind) {
+  if (!copyPreservingBinaryOperators) {
+    const ts = getTypeScript()
+    copyPreservingBinaryOperators = new Set([
+      ts.SyntaxKind.PlusToken,
+      ts.SyntaxKind.QuestionQuestionToken,
+      ts.SyntaxKind.BarBarToken,
+      ts.SyntaxKind.AmpersandAmpersandToken
+    ])
+  }
+  return copyPreservingBinaryOperators.has(kind)
+}
 
 export function propertyNameText(name) {
+  const ts = getTypeScript()
   if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) {
     return name.text
   }
@@ -20,6 +29,7 @@ export function propertyNameText(name) {
 }
 
 export function expressionNameText(node) {
+  const ts = getTypeScript()
   if (ts.isIdentifier(node)) {
     return node.text
   }
@@ -30,6 +40,7 @@ export function expressionNameText(node) {
 }
 
 export function nearestObjectPropertyName(node) {
+  const ts = getTypeScript()
   let current = node.parent
   while (current) {
     if (ts.isPropertyAssignment(current) || ts.isShorthandPropertyAssignment(current)) {
@@ -45,6 +56,7 @@ export function nearestObjectPropertyName(node) {
 }
 
 export function hasAncestorObjectPropertyName(node, names) {
+  const ts = getTypeScript()
   let current = node.parent
   while (current) {
     if (
@@ -59,6 +71,7 @@ export function hasAncestorObjectPropertyName(node, names) {
 }
 
 export function isDeferredScopeBoundary(current, child) {
+  const ts = getTypeScript()
   return (
     (ts.isParameter(current) && !ts.isDecorator(child)) ||
     (ts.isFunctionLike(current) && current.body === child)
@@ -82,6 +95,7 @@ export function findAncestor(node, predicate, shouldStop) {
 }
 
 export function nearestAncestorObjectPropertyName(node, stopAt) {
+  const ts = getTypeScript()
   let current = node.parent
   while (current && current !== stopAt) {
     if (ts.isPropertyAssignment(current) || ts.isShorthandPropertyAssignment(current)) {
@@ -93,6 +107,7 @@ export function nearestAncestorObjectPropertyName(node, stopAt) {
 }
 
 export function isInsideConditionalConditionOrElementKey(node, isVisibleCall = () => false) {
+  const ts = getTypeScript()
   return Boolean(
     findAncestor(
       node,
@@ -103,5 +118,19 @@ export function isInsideConditionalConditionOrElementKey(node, isVisibleCall = (
         isDeferredScopeBoundary(current, child) ||
         (ts.isCallExpression(current) && current.expression !== child && isVisibleCall(current))
     )
+  )
+}
+
+/** The key and fallback of a searchKeywords([[key, fallback, options?]]) term. */
+export function isSearchKeywordTupleText(node) {
+  const ts = getTypeScript()
+  const tuple = node.parent
+  const terms = tuple?.parent
+  return (
+    ts.isArrayLiteralExpression(tuple) &&
+    tuple.elements.indexOf(node) < 2 &&
+    ts.isArrayLiteralExpression(terms) &&
+    ts.isCallExpression(terms.parent) &&
+    expressionNameText(terms.parent.expression) === 'searchKeywords'
   )
 }

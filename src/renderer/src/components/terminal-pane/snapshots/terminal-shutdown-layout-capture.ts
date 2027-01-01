@@ -1,24 +1,29 @@
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
-import { mergeCapturedLeafState } from './merge-captured-leaf-state'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { resolveTerminalLayoutActiveLeafId } from '../layout/ownership/terminal-layout-active-leaf'
-import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
-import { serializeWithAbsoluteCursor } from '../../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
+import { mergeCapturedLeafState } from '@/lib/terminal/layout/merge-captured-leaf-state'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { resolveTerminalLayoutActiveLeafId } from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import {
-  getUtf8ByteLength,
-  isUtf8ByteLengthWithinLimit
-} from '../../../../../shared/text/utf8-byte-limits'
+  MAX_RESTORE_TAIL_SEED_CHARS,
+  TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
+} from '#shared/terminal/replay/terminal-scrollback-limits'
+import { serializeWithAbsoluteCursor } from '#shared/terminal/replay/terminal-serialize-absolute-cursor'
+import { PROCESS_BOUNDARY_GROUND } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildDefaultTabStopSequence } from '#shared/terminal/replay/terminal-tab-stop-restore'
+import { TERMINAL_VIEWPORT_MAX_COLS } from '#shared/terminal/viewport/terminal-viewport'
+import { getUtf8ByteLength, isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 
 const MAX_BUFFER_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
-// Saved layouts replay as bare ANSI into a pane of any width, so they must not repaint cells.
-const SAVED_LAYOUT_CURSOR_OPTIONS = { repaintPendingWrap: false, flattenOutput: true }
+// Saved layouts replay as bare ANSI into a pane of any width, so they must not repaint cells or tab stops.
+const SAVED_LAYOUT_CURSOR_OPTIONS = { replaysAtCaptureWidth: false, flattenOutput: true }
 
 type ShutdownTerminal = Parameters<typeof flushTerminalOutput>[0] &
   Parameters<typeof serializeWithAbsoluteCursor>[1] & {
     options: { scrollback?: number }
     buffer: { normal: { length: number } }
+    onWriteParsed: (listener: () => void) => { dispose: () => void }
   }
 
 type ShutdownPane = {
@@ -27,6 +32,8 @@ type ShutdownPane = {
   terminal: ShutdownTerminal
   serializeAddon: Parameters<typeof serializeWithAbsoluteCursor>[0]
 }
+
+export type SerializedPaneScrollback = ReadonlyMap<ShutdownTerminal, string>
 
 type ShutdownPaneManager = {
   getPanes(): ShutdownPane[]
@@ -40,6 +47,8 @@ type CaptureTerminalShutdownLayoutArgs = {
   /** Merge prior for buffers, resolved across both scrollback homes; defaults to the shared layout's. */
   priorBuffersByLeafId?: Record<string, string>
   captureBuffers?: boolean
+  /** Scrollback already serialized by a park; panes missing from it are serialized here. */
+  serializedScrollback?: SerializedPaneScrollback
   clearedScrollbackLeafIds?: ReadonlySet<string>
 }
 
@@ -56,8 +65,50 @@ function omitClearedLeafState(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-function fitsSessionScrollbackByteLimit(serialized: string): boolean {
-  return isUtf8ByteLengthWithinLimit(serialized, MAX_BUFFER_BYTES)
+type ScrollbackCandidate = {
+  ansi: string
+  repaints?: { start: number; end: number; replacement: string; bounded: string }[]
+}
+
+// Cold restore appends mode and tab resets before the CLI cuts the seed to its character limit.
+const MAX_SAVED_TAIL_CHARS =
+  MAX_RESTORE_TAIL_SEED_CHARS -
+  PROCESS_BOUNDARY_GROUND.length -
+  buildDefaultTabStopSequence(TERMINAL_VIEWPORT_MAX_COLS).length
+
+function fitsSessionScrollbackByteLimit(candidate: ScrollbackCandidate): boolean {
+  return isUtf8ByteLengthWithinLimit(candidate.ansi, MAX_BUFFER_BYTES)
+}
+
+// Even a one-byte change can make the fit probes choose a shorter tail. Omit the repaint only after choosing the rows.
+function savedScrollback(
+  { ansi, repaints }: ScrollbackCandidate,
+  terminal: ShutdownTerminal
+): string {
+  if (repaints) {
+    const parts = []
+    let offset = 0
+    let growth = 0
+    for (const { start, end, replacement, bounded } of repaints) {
+      // Near the CLI limit keep the old margin budget even when the raw repaint was longer.
+      const extra = Math.max(0, replacement.length - (end - start))
+      const fits =
+        ansi.length + growth + extra <= MAX_SAVED_TAIL_CHARS &&
+        (extra === 0 || isUtf8ByteLengthWithinLimit(ansi, MAX_BUFFER_BYTES - growth - extra))
+      if (!fits && bounded.length > end - start) {
+        continue
+      }
+      growth += fits ? extra : 0
+      parts.push(ansi.slice(offset, start), fits ? replacement : bounded)
+      offset = end
+    }
+    if (offset > 0) {
+      parts.push(ansi.slice(offset))
+      return parts.join('')
+    }
+  }
+  // V8 can keep the entire string tree when cursor restore is empty and join has only one nonempty part.
+  return terminal.buffer.active.cursorX >= terminal.cols ? ` ${ansi}`.slice(1) : ansi
 }
 
 // Bound full-serialize probes because force-park pays their scrollback-sized cost synchronously per pane.
@@ -77,14 +128,21 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   // The addon clamps to the rows present, so asking for more only repeats the same full serialize.
   const maxRows = Math.min(scrollback, Math.max(0, terminal.buffer.normal.length - viewportRows))
   // Absolute cursor restore avoids SerializeAddon’s one-column-short relative restore after wrap-pending rows.
-  const serializeTail = (rows: number): string =>
-    serializeWithAbsoluteCursor(
+  const serializeTail = (rows: number): ScrollbackCandidate => {
+    const candidate: ScrollbackCandidate = { ansi: '' }
+    const onWrap = (start: number, end: number, replacement: string, bounded: string): void => {
+      candidate.repaints ??= []
+      candidate.repaints.push({ start, end, replacement, bounded })
+    }
+    candidate.ansi = serializeWithAbsoluteCursor(
       pane.serializeAddon,
       terminal,
-      { scrollback: rows },
+      { scrollback: rows, onNormalBufferWrap: onWrap, onAlternateBufferWrap: onWrap },
       null,
       SAVED_LAYOUT_CURSOR_OPTIONS
     )
+    return candidate
+  }
   const estimateRows = (rows: number, bytes: number, targetBytes: number): number =>
     Math.floor(((rows + viewportRows) * targetBytes) / Math.max(bytes, 1)) - viewportRows
 
@@ -92,9 +150,9 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   const first = serializeTail(seeded ? SCROLLBACK_SEED_ROWS : scrollback)
   const firstFits = fitsSessionScrollbackByteLimit(first)
   if (!seeded && firstFits) {
-    return first
+    return savedScrollback(first, terminal)
   }
-  let best: string | null = null
+  let best: ScrollbackCandidate | null = null
   let fitRows = 0
   let fitBytes = 0
   // No over anchor means a fitting seed is still growing toward the whole buffer.
@@ -104,10 +162,10 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   if (firstFits) {
     best = first
     fitRows = SCROLLBACK_SEED_ROWS
-    fitBytes = getUtf8ByteLength(first)
+    fitBytes = getUtf8ByteLength(first.ansi)
   } else {
     overRows = seeded ? SCROLLBACK_SEED_ROWS : maxRows
-    overBytes = getUtf8ByteLength(first)
+    overBytes = getUtf8ByteLength(first.ansi)
     consecutiveOvers = 1
   }
   let probes = 0
@@ -165,15 +223,19 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
     const attempt = serializeTail(rows)
     if (fitsSessionScrollbackByteLimit(attempt)) {
       best = attempt
-      fitRows = rows
-      fitBytes = getUtf8ByteLength(attempt)
-      consecutiveOvers = 0
-      if (rows >= maxRows) {
+      // UTF-8 needs at least one byte per code unit, so a tight fit after an overshoot needs no further scan.
+      if (
+        rows >= maxRows ||
+        (overRows !== null && attempt.ansi.length >= SCROLLBACK_TIGHT_FIT_BYTES)
+      ) {
         break
       }
+      fitRows = rows
+      fitBytes = getUtf8ByteLength(attempt.ansi)
+      consecutiveOvers = 0
     } else {
       overRows = rows
-      overBytes = getUtf8ByteLength(attempt)
+      overBytes = getUtf8ByteLength(attempt.ansi)
       consecutiveOvers += 1
     }
   }
@@ -181,10 +243,49 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
     // Keep a fitting viewport when even one scrollback row exceeds the cap (including scrollback <= 1).
     const viewportOnly = serializeTail(0)
     if (fitsSessionScrollbackByteLimit(viewportOnly)) {
-      return viewportOnly
+      return savedScrollback(viewportOnly, terminal)
     }
   }
-  return best ?? ''
+  return best ? savedScrollback(best, terminal) : ''
+}
+
+function serializePaneScrollback(pane: ShutdownPane): string {
+  try {
+    // Drain throttled output before capture so hidden/nonfocused panes retain queued bytes.
+    flushTerminalOutput(pane.terminal)
+    // Cap persisted SSH sleep history by UTF-8 bytes so non-ASCII cannot bypass the limit.
+    return serializeWithinSessionScrollbackByteLimit(
+      pane,
+      pane.terminal.options.scrollback ?? 10_000
+    )
+  } catch {
+    // Serialization failure for one pane should not block others.
+    return ''
+  }
+}
+
+let previousPaneTask = Promise.resolve()
+
+/** Serializes one pane per task across all parks, so terminal echo and input run between panes. A pane that parses output later leaves the result, so storing it serializes that pane again. */
+export async function serializePanesInSeparateTasks(
+  panes: readonly ShutdownPane[],
+  signal: AbortSignal
+): Promise<SerializedPaneScrollback> {
+  const serialized = new Map<ShutdownTerminal, string>()
+  for (const pane of panes) {
+    previousPaneTask = previousPaneTask.then(yieldToEventLoop)
+    await previousPaneTask
+    if (signal.aborted) {
+      break
+    }
+    serialized.set(pane.terminal, serializePaneScrollback(pane))
+    const laterOutput = pane.terminal.onWriteParsed(() => {
+      laterOutput.dispose()
+      serialized.delete(pane.terminal)
+    })
+    signal.addEventListener('abort', () => laterOutput.dispose(), { once: true })
+  }
+  return serialized
 }
 
 export function captureTerminalShutdownLayout({
@@ -193,6 +294,7 @@ export function captureTerminalShutdownLayout({
   existingLayout,
   priorBuffersByLeafId = existingLayout.buffersByLeafId,
   captureBuffers = true,
+  serializedScrollback,
   clearedScrollbackLeafIds
 }: CaptureTerminalShutdownLayoutArgs): TerminalLayoutSnapshot {
   const panes = manager.getPanes()
@@ -200,20 +302,9 @@ export function captureTerminalShutdownLayout({
 
   if (captureBuffers) {
     for (const pane of panes) {
-      try {
-        // Drain throttled output before capture so hidden/nonfocused panes retain queued bytes.
-        flushTerminalOutput(pane.terminal)
-        const leafId = pane.leafId
-        // Cap persisted SSH sleep history by UTF-8 bytes so non-ASCII cannot bypass the limit.
-        const serialized = serializeWithinSessionScrollbackByteLimit(
-          pane,
-          pane.terminal.options.scrollback ?? 10_000
-        )
-        if (serialized.length > 0) {
-          buffers[leafId] = serialized
-        }
-      } catch {
-        // Serialization failure for one pane should not block others.
+      const serialized = serializedScrollback?.get(pane.terminal) ?? serializePaneScrollback(pane)
+      if (serialized.length > 0) {
+        buffers[pane.leafId] = serialized
       }
     }
   }

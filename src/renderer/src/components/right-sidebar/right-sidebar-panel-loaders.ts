@@ -1,5 +1,5 @@
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
 
 export const rightSidebarPanelLoaders = {
   explorer: () => import('./file-explorer/panel/FileExplorer'),
@@ -10,9 +10,9 @@ export const rightSidebarPanelLoaders = {
   vault: () => import('./ai-vault/panel/AiVaultSidebarPanel'),
   workspaces: () => import('./folder-workspaces/FolderWorkspaceWorktreesPanel'),
   prChecks: () => import('./hosted-review/folder-checks/FolderWorkspacePrChecksPanel'),
-  botActivity: () => import('../bots/BotActivityPanel'),
-  botConnectors: () => import('../bots/BotConnectorsPanel'),
-  botChats: () => import('../bots/BotChatsPanel'),
+  botActivity: () => import('../bots/panel/BotActivityPanel'),
+  botConnectors: () => import('../bots/connectors/BotConnectorsPanel'),
+  botChats: () => import('../bots/chats/BotChatsPanel'),
   botPeople: () => import('../bots/people/BotPeoplePanel')
 } as const
 

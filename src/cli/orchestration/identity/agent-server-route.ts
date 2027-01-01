@@ -2,14 +2,12 @@ import type { HandlerContext } from '../../dispatch/dispatch'
 import { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { relayedWslRouteFor } from '../../runtime/connection/relayed-wsl-route-id'
-import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { OrchestrationCallerShowResult } from '../../../shared/orchestration/orchestration-caller-status'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { renderOrchestrationArgv } from '../agent-view'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY
-} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 
 type AgentServerRoutedCommand = 'send' | 'worker-start' | 'check'
 
@@ -32,7 +30,7 @@ async function isOrcaVerifiedAgent(): Promise<boolean> {
   }
   try {
     const local = new RuntimeClient(undefined, 10_000, null, null)
-    const { result } = await local.call<OrchestrationCallerShowResult>('orchestration.callerShow')
+    const { result } = await local.call('orchestration.callerShow')
     return result.caller !== null || result.terminal === true
   } catch {
     return false
@@ -98,7 +96,7 @@ export async function requirePeerMailCarrier(ctx: HandlerContext): Promise<void>
   if (!ctx.flags.has('on') && !onClient) {
     return
   }
-  const { result } = await ctx.client.call<RuntimeStatus>('status.get')
+  const { result } = await ctx.client.call('status.get')
   if (!result.capabilities?.includes(ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'server_mail_unsupported',

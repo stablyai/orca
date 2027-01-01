@@ -17,10 +17,8 @@ import type {
   BitbucketConnectArgs,
   BitbucketConnectResult,
   BitbucketConnectionStatus
-} from '../../shared/bitbucket/bitbucket-credentials'
-import { bitbucketConnectFailure } from '../../shared/bitbucket/bitbucket-credentials'
-
-export type { BitbucketConnectArgs, BitbucketConnectResult, BitbucketConnectionStatus }
+} from '#shared/bitbucket/bitbucket-credentials'
+import { bitbucketConnectFailure } from '#shared/bitbucket/bitbucket-credentials'
 
 const VERIFY_TIMEOUT_MS = 6000
 

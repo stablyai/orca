@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import {
   CLIPBOARD_IMAGE_MAX_PIXELS,
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
-} from '../../../../../../shared/clipboard/clipboard-image'
+} from '#shared/clipboard/clipboard-image'
 import {
   captureMarkupBaseImage,
   type MarkupBaseImage,
@@ -13,7 +13,7 @@ import {
 import { composeMarkupDataUrl, type MarkupComposeResult } from './markup-screenshot-compose'
 import type { MarkupShape } from '../drawing/markup-drawing-model'
 
-export type MarkupModeState = 'idle' | 'capturing' | 'drawing' | 'composing'
+type MarkupModeState = 'idle' | 'capturing' | 'drawing' | 'composing'
 
 // Resolve the environment-specific capture source and display geometry lazily when starting.
 export type MarkupCaptureContext = {
@@ -23,7 +23,10 @@ export type MarkupCaptureContext = {
   outputScale: number
 }
 
-export type MarkupCompleteInput = {
+export type MarkupDrawingSize = Pick<MarkupCaptureContext, 'cssWidth' | 'cssHeight'>
+export type MarkupBackdrop = MarkupBaseImage & MarkupDrawingSize
+
+type MarkupCompleteInput = {
   imageElement: CanvasImageSource
   shapes: readonly MarkupShape[]
 }
@@ -36,7 +39,7 @@ type UseMarkupModeParams = {
 export type MarkupModeController = {
   state: MarkupModeState
   isActive: boolean
-  baseImage: MarkupBaseImage | null
+  baseImage: MarkupBackdrop | null
   /** `capture` replaces the context's own source, e.g. a capture bound to the picker's teardown. */
   start: (capture?: () => Promise<MarkupBaseImage>) => Promise<void>
   cancel: () => void
@@ -48,7 +51,7 @@ export type MarkupModeController = {
 }
 
 export type MarkupResumeSnapshot = {
-  baseImage: MarkupBaseImage
+  baseImage: MarkupBackdrop
   context: MarkupCaptureContext
 }
 
@@ -57,7 +60,7 @@ export function useMarkupMode({
   onDeliver
 }: UseMarkupModeParams): MarkupModeController {
   const [state, setState] = useState<MarkupModeState>('idle')
-  const [baseImage, setBaseImage] = useState<MarkupBaseImage | null>(null)
+  const [baseImage, setBaseImage] = useState<MarkupBackdrop | null>(null)
   const contextRef = useRef<MarkupCaptureContext | null>(null)
   // Cancellation invalidates pending captures so stale completions cannot reopen drawing.
   const captureTokenRef = useRef(0)
@@ -91,7 +94,7 @@ export function useMarkupMode({
         if (captureTokenRef.current !== token) {
           return
         }
-        setBaseImage(image)
+        setBaseImage({ ...image, cssWidth: context.cssWidth, cssHeight: context.cssHeight })
         setState('drawing')
       } catch {
         if (captureTokenRef.current !== token) {

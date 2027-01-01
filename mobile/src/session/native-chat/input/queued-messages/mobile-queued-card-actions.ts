@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Which control started a card's action, so that one shows it pending. */
 export type MobileQueuedCardControl = 'send' | 'more' | 'move' | 'deleteAll' | 'resume' | 'sendAll'
@@ -20,14 +21,14 @@ export type MobileQueuedCardActions = {
   ) => boolean
 }
 
-export type MobileQueuedCardActionStore = ReturnType<typeof createMobileQueuedCardActionStore>
+type MobileQueuedCardActionStore = ReturnType<typeof createMobileQueuedCardActionStore>
 
 // Owned above the list: a list remounted for the same chat still sees an action on its way, and the
 // composer's Steer queued cue reads the same guard the press does (desktop's queued-messages controller).
 export function createMobileQueuedCardActionStore() {
   const pending = new Map<string, Map<string, MobileQueuedCardControl>>()
   const shown = new Map<string, ReadonlyMap<string, MobileQueuedCardControl>>()
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
   // Copies only the chat that changed, so other chats' pending actions cost nothing here.
   const publish = (chat: string): void => {
     const keys = pending.get(chat)
@@ -37,16 +38,11 @@ export function createMobileQueuedCardActionStore() {
       pending.delete(chat)
       shown.delete(chat)
     }
-    listeners.forEach((listener) => listener())
+    listeners.notify()
   }
   return {
     read: (chat: string): ReadonlyMap<string, MobileQueuedCardControl> => shown.get(chat) ?? NO_IDS,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
+    subscribe: listeners.subscribe,
     run: (
       chat: string,
       messageId: string,

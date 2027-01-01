@@ -1,8 +1,8 @@
 // The bot automations a message its bot answers also matches: run in that turn, not on their own.
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
-import type { Bot } from '../../shared/bot-types'
-import type { ConnectorTurnAutomation } from '../../shared/connector-trigger-event-contract'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorTurnAutomation } from '#shared/connector-trigger-event-contract'
 import type { EventInTurn } from '../automations/automation-trigger-runs'
 import { triggerRunEvent } from './connector-triggers'
 

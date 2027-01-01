@@ -1,8 +1,8 @@
 // Pooled splice objects: each host has up to SPLICE_SLOTS of them (`<relayHostId>.<slot>`), reused
 // across phone connects so a connect never pays for creating a new object. An object holds the
-// phone socket and host data socket of every splice in its slot (normally one; more only when the
-// host's slot hint collides) and forwards frames between them. A slow or flooding phone can only
-// exhaust (or get reset) its own slot's object, never the host's control socket or other slots.
+// phone socket and host data socket of every splice in its slot (one, or about four on a full
+// host) and forwards frames between them. A slow or flooding phone can only exhaust (or get reset)
+// its own slot's object, never the host's control socket or other slots.
 import { DurableObject } from 'cloudflare:workers'
 import {
   HostDataAuthSchema,

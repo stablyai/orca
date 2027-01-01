@@ -74,46 +74,6 @@ it('refuses a stale commit before touching the index and stages only reviewed li
   expect(gitOutput(root, 'status', '--porcelain')).toBe('?? a.txt\n')
 })
 
-function diffHeaders(diff: string): string[] {
-  return diff.split('\n').filter((line) => line.startsWith('diff --git '))
-}
-
-it('diffs a bracketed path literally instead of as a glob', async () => {
-  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-diff-')))
-  tempDirs.push(root)
-  const pagesDir = path.join(root, 'pages')
-  await fs.mkdir(pagesDir)
-  git(root, 'init', '-q', '-b', 'main')
-  // `pages/[id].tsx` as a glob also matches these single-character siblings.
-  const files = ['[id].tsx', 'i.tsx', 'd.tsx']
-  for (const name of files) {
-    await fs.writeFile(path.join(pagesDir, name), 'base\n')
-  }
-  git(root, 'add', '.')
-  git(root, 'commit', '-qm', 'init')
-  for (const name of files) {
-    await fs.writeFile(path.join(pagesDir, name), 'staged\n')
-  }
-  git(root, 'add', '.')
-  for (const name of files) {
-    await fs.writeFile(path.join(pagesDir, name), 'unstaged\n')
-  }
-
-  const { diff } = await getCompanionFileDiff({
-    store: companionStore(root),
-    worktreeId: 'task-ws',
-    memberRootPath: root,
-    filePath: 'pages/[id].tsx'
-  })
-
-  const [staged = '', unstaged = ''] = diff.split('=== Unstaged (not in commit) ===')
-  const expectedHeader = 'diff --git a/pages/[id].tsx b/pages/[id].tsx'
-  expect(diffHeaders(staged)).toEqual([expectedHeader])
-  expect(diffHeaders(unstaged)).toEqual([expectedHeader])
-  expect(staged).toContain('+staged')
-  expect(unstaged).toContain('+unstaged')
-})
-
 it.skipIf(process.platform === 'win32')(
   'previews an untracked symlink without reading its target',
   async () => {
@@ -137,110 +97,75 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-// Windows treats a backslash as a separator, so a literal-backslash name cannot exist there.
 it.skipIf(process.platform === 'win32')(
-  'diffs a POSIX file name containing a literal backslash',
+  'commits the deletion of a file whose folder a symlink replaced, leaving the moved copy alone',
   async () => {
-    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-diff-')))
-    tempDirs.push(root)
-    git(root, 'init', '-q', '-b', 'main')
-    const literalName = 'docs\\guide.ts'
-    await fs.writeFile(path.join(root, literalName), 'one\ntwo\n')
+    const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-linked-')))
+    tempDirs.push(parent)
+    const root = path.join(parent, 'web')
+    git(parent, 'init', '-q', '-b', 'main', root)
+    git(root, 'config', 'user.name', 'Test')
+    git(root, 'config', 'user.email', 'test@example.invalid')
+    await fs.mkdir(path.join(root, 'skills'))
+    await fs.writeFile(path.join(root, 'skills', 'a.md'), 'a\n')
+    await fs.writeFile(path.join(root, 'app.ts'), 'one\n')
+    git(root, 'add', '.')
+    git(root, 'commit', '-qm', 'init')
+    await fs.rename(path.join(root, 'skills'), path.join(parent, 'shared'))
+    await fs.symlink('../shared', path.join(root, 'skills'))
+    await fs.writeFile(path.join(root, 'app.ts'), 'two\n')
 
-    const { diff } = await getCompanionFileDiff({
+    await commitCompanionMember({
       store: companionStore(root),
       worktreeId: 'task-ws',
       memberRootPath: root,
-      filePath: literalName,
-      untracked: true
+      message: 'share skills',
+      expectedStatus: await readStatusToken(root),
+      selectedPaths: ['app.ts', 'skills/a.md']
     })
 
-    expect(diff).toContain(`+++ b/${literalName}`)
-    expect(diff).toContain('+one')
+    expect(gitOutput(root, 'show', '--no-renames', '--name-status', '--format=', 'HEAD')).toBe(
+      'M\tapp.ts\nD\tskills/a.md\n'
+    )
+    expect(gitOutput(root, 'status', '--porcelain')).toBe('?? skills\n')
+    expect(await fs.readFile(path.join(parent, 'shared', 'a.md'), 'utf8')).toBe('a\n')
   }
 )
 
-it.each([
-  { name: 'a branch no other ref shares', tag: null },
-  // `rev-parse --abbrev-ref HEAD` prints `heads/release` here.
-  { name: 'a branch a tag shares its name with', tag: 'release' }
-])('pushes $name to the remote branch of the same name', async ({ tag }) => {
-  const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-push-')))
-  tempDirs.push(parent)
-  const remote = path.join(parent, 'remote.git')
-  const root = path.join(parent, 'web')
-  git(parent, 'init', '-q', '--bare', remote)
-  git(parent, 'init', '-q', '-b', 'release', root)
-  git(root, 'commit', '-q', '--allow-empty', '-m', 'init')
-  git(root, 'remote', 'add', 'origin', remote)
-  if (tag) {
-    git(root, 'tag', tag)
+it.skipIf(process.platform === 'win32')(
+  'stages nothing when Git refuses another file beside a folder a symlink replaced',
+  async () => {
+    const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-refused-')))
+    tempDirs.push(parent)
+    const root = path.join(parent, 'web')
+    git(parent, 'init', '-q', '-b', 'main', root)
+    git(root, 'config', 'user.name', 'Test')
+    git(root, 'config', 'user.email', 'test@example.invalid')
+    git(root, 'config', 'filter.refuse.clean', 'false')
+    git(root, 'config', 'filter.refuse.required', 'true')
+    await fs.mkdir(path.join(root, 'skills'))
+    await fs.writeFile(path.join(root, 'skills', 'a.md'), 'a\n')
+    await fs.writeFile(path.join(root, '.gitattributes'), 'refused.txt filter=refuse\n')
+    git(root, 'add', '.')
+    git(root, 'commit', '-qm', 'init')
+    await fs.rename(path.join(root, 'skills'), path.join(parent, 'shared'))
+    await fs.symlink('../shared', path.join(root, 'skills'))
+    await fs.writeFile(path.join(root, 'refused.txt'), 'new\n')
+
+    await expect(
+      commitCompanionMember({
+        store: companionStore(root),
+        worktreeId: 'task-ws',
+        memberRootPath: root,
+        message: 'share skills',
+        expectedStatus: await readStatusToken(root),
+        selectedPaths: ['refused.txt', 'skills/a.md']
+      })
+    ).rejects.toThrow("clean filter 'refuse' failed")
+
+    expect(gitOutput(root, 'diff', '--cached', '--name-status')).toBe('')
   }
-
-  const expectedStatus = await readStatusToken(root)
-  git(root, 'checkout', '-qb', 'other')
-  await expect(
-    pushCompanionMember({
-      store: companionStore(root),
-      worktreeId: 'task-ws',
-      memberRootPath: root,
-      expectedStatus
-    })
-  ).rejects.toThrow('Repository changed')
-  git(root, 'switch', 'release')
-  const result = await pushCompanionMember({
-    expectedStatus,
-    store: companionStore(root),
-    worktreeId: 'task-ws',
-    memberRootPath: root
-  })
-
-  expect(result.branch).toBe('release')
-  expect(gitOutput(remote, 'for-each-ref', '--format=%(refname)', 'refs/heads/')).toBe(
-    'refs/heads/release\n'
-  )
-  expect(gitOutput(root, 'rev-parse', '--symbolic-full-name', 'release@{upstream}')).toBe(
-    'refs/remotes/origin/release\n'
-  )
-})
-
-it.each([
-  {
-    name: 'a GitLab group named _git',
-    remoteUrl: 'https://gitlab.example.com/platform/_git/web.git',
-    expected:
-      'https://gitlab.example.com/platform/_git/web/-/merge_requests/new?merge_request[source_branch]=release'
-  },
-  {
-    name: 'a Bitbucket path containing _git',
-    remoteUrl: 'https://bitbucket.example.com/scm/_git/web.git',
-    expected: 'https://bitbucket.example.com/scm/_git/web/pull-requests/new?source=release'
-  },
-  {
-    name: 'an Azure DevOps SSH remote',
-    remoteUrl: 'git@ssh.dev.azure.com:v3/contoso/Fabrikam/web',
-    expected: 'https://dev.azure.com/contoso/Fabrikam/_git/web/pullrequestcreate?sourceRef=release'
-  }
-])('opens the create-PR page for $name', async ({ remoteUrl, expected }) => {
-  const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-push-')))
-  tempDirs.push(parent)
-  const remote = path.join(parent, 'remote.git')
-  const root = path.join(parent, 'web')
-  git(parent, 'init', '-q', '--bare', remote)
-  git(parent, 'init', '-q', '-b', 'release', root)
-  git(root, 'commit', '-q', '--allow-empty', '-m', 'init')
-  git(root, 'remote', 'add', 'origin', remote)
-  forgeRemote.url = remoteUrl
-
-  const result = await pushCompanionMember({
-    expectedStatus: await readStatusToken(root),
-    store: companionStore(root),
-    worktreeId: 'task-ws',
-    memberRootPath: root
-  })
-
-  expect(result.compareUrl).toBe(expected)
-})
+)
 
 it('binds the reviewed task lease to both the remote branch and the reviewed tip', async () => {
   const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-lease-')))

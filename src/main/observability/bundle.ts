@@ -3,9 +3,10 @@
 
 import { randomBytes } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
 import { MAX_BUNDLE_BYTES } from './diagnostic-bundle-limits'
 import { listRotatedFiles } from './local-file-sink'
-import { redactValue } from '../../shared/observability/redactor'
+import { redactValue } from '#shared/observability/redactor'
 
 const DEFAULT_LOOKBACK_MINUTES = 30
 /** Reserved floor; unused space returns to traces. */
@@ -13,6 +14,7 @@ const DAEMON_LOG_BUDGET_BYTES = 1024 * 1024
 
 export type CollectBundleOptions = {
   readonly traceFilePath: string
+  readonly coreTraceLines?: readonly string[]
   readonly maxFiles: number
   readonly daemonLogFilePath?: string
   readonly daemonLogMaxFiles?: number
@@ -23,6 +25,7 @@ export type CollectBundleOptions = {
   readonly osRelease: string
   readonly orcaChannel: 'stable' | 'rc' | 'dev'
   readonly nativeHangRecord?: Record<string, unknown>
+  readonly relayHistoryRecord?: Record<string, unknown>
 }
 
 export type CollectedBundle = {
@@ -72,15 +75,13 @@ function collectNewestRecords(
   budgetBytes: number,
   recordWindow: RecordWindow
 ): { lines: string[]; bytes: number } {
-  const lines: string[] = []
-  // Incremental byte counts avoid quadratic joins.
-  let bytes = 0
+  const records = createRecordCollector(budgetBytes, recordWindow)
   for (const file of files) {
     let text: string
     try {
       // Stat before reading to bound allocation from tampered files.
-      const size = statSync(file).size
-      if (size > 50 * 1024 * 1024) {
+      const { size, mtimeMs } = statSync(file)
+      if (skipTraceFile(size, mtimeMs, recordWindow.cutoffMs)) {
         continue
       }
       text = readFileSync(file, 'utf8')
@@ -88,6 +89,20 @@ function collectNewestRecords(
       continue
     }
 
+    if (!records.append(text)) {
+      break
+    }
+  }
+  return records.result
+}
+
+function skipTraceFile(size: number, mtimeMs: number, cutoffMs: number): boolean {
+  return mtimeMs < cutoffMs || size > 50 * 1024 * 1024
+}
+
+function createRecordCollector(budgetBytes: number, recordWindow: RecordWindow) {
+  const result: { lines: string[]; bytes: number } = { lines: [], bytes: 0 }
+  function append(text: string): boolean {
     // Newest-first preserves recent records; crashes can leave malformed trailing lines.
     for (const raw of readLinesNewestFirst(text)) {
       let parsed: unknown
@@ -128,14 +143,15 @@ function collectNewestRecords(
         // Oversized records must not suppress smaller older records.
         continue
       }
-      if (bytes + redactedBytes > budgetBytes) {
-        return { lines, bytes }
+      if (result.bytes + redactedBytes > budgetBytes) {
+        return false
       }
-      lines.push(redacted)
-      bytes += redactedBytes
+      result.lines.push(redacted)
+      result.bytes += redactedBytes
     }
+    return true
   }
-  return { lines, bytes }
+  return { result, append }
 }
 
 function takeNewestLines(
@@ -155,9 +171,43 @@ function takeNewestLines(
   return { lines: taken, bytes }
 }
 
-export function collectBundle(opts: CollectBundleOptions): CollectedBundle {
-  const lookbackMs = (opts.lookbackMinutes ?? DEFAULT_LOOKBACK_MINUTES) * 60 * 1000
-  const cutoffMs = Date.now() - lookbackMs
+export function bundleCutoffMs(lookbackMinutes = DEFAULT_LOOKBACK_MINUTES): number {
+  return Date.now() - lookbackMinutes * 60 * 1000
+}
+
+export async function collectCoreTraceLines(
+  path: string,
+  maxFiles: number,
+  cutoffMs: number
+): Promise<string[]> {
+  const records = createRecordCollector(MAX_BUNDLE_BYTES, {
+    cutoffMs,
+    cutoffNanos: BigInt(cutoffMs) * 1_000_000n,
+    maxRecordBytes: MAX_BUNDLE_BYTES
+  })
+  for (let i = 0; i < maxFiles; i++) {
+    const file = i === 0 ? path : `${path}.${i}`
+    let text: string
+    try {
+      const { size, mtimeMs } = await stat(file)
+      if (skipTraceFile(size, mtimeMs, cutoffMs)) {
+        continue
+      }
+      text = await readFile(file, 'utf8')
+    } catch {
+      continue
+    }
+    if (!records.append(text)) {
+      break
+    }
+  }
+  return records.result.lines
+}
+
+export function collectBundle(
+  opts: CollectBundleOptions,
+  cutoffMs = bundleCutoffMs(opts.lookbackMinutes)
+): CollectedBundle {
   const cutoffNanos = BigInt(cutoffMs) * 1_000_000n
   const bundleSubmissionId = generateBundleSubmissionId()
   const header: BundleHeader = {
@@ -173,11 +223,11 @@ export function collectBundle(opts: CollectBundleOptions): CollectedBundle {
 
   const headerLine = JSON.stringify({ type: 'bundle-header', ...header })
   const headerBytes = Buffer.byteLength(`${headerLine}\n`)
-  const nativeLine = opts.nativeHangRecord
-    ? JSON.stringify(redactValue(opts.nativeHangRecord, 'server'))
-    : null
-  const nativeBytes = nativeLine ? Buffer.byteLength(nativeLine) + 1 : 0
-  if (headerBytes + nativeBytes > MAX_BUNDLE_BYTES) {
+  const fixedLines = [opts.nativeHangRecord, opts.relayHistoryRecord]
+    .filter((record) => record !== undefined)
+    .map((record) => JSON.stringify(redactValue(record, 'server')))
+  const fixedBytes = fixedLines.reduce((sum, line) => sum + Buffer.byteLength(line) + 1, 0)
+  if (headerBytes + fixedBytes > MAX_BUNDLE_BYTES) {
     throw new Error('Saved freeze report exceeds the diagnostic attachment size limit.')
   }
   const recordWindow = {
@@ -187,8 +237,10 @@ export function collectBundle(opts: CollectBundleOptions): CollectedBundle {
   }
 
   // Reserve daemon space so busy traces cannot crowd out OOM diagnostics.
-  const available = MAX_BUNDLE_BYTES - headerBytes - nativeBytes
-  const traceReservation = nativeLine ? Math.min(256 * 1024, Math.floor(available / 2)) : 0
+  const available = MAX_BUNDLE_BYTES - headerBytes - fixedBytes
+  const traceReservation = opts.nativeHangRecord
+    ? Math.min(256 * 1024, Math.floor(available / 2))
+    : 0
   // Collect up to the full cap, reserve the daemon floor, then return unused trace space.
   const daemonAll = opts.daemonLogFilePath
     ? collectNewestRecords(
@@ -201,15 +253,25 @@ export function collectBundle(opts: CollectBundleOptions): CollectedBundle {
     daemonAll.lines,
     Math.min(DAEMON_LOG_BUDGET_BYTES, available - traceReservation)
   )
-  const traces = collectNewestRecords(
+  const traceBudget = available - reserved.bytes
+  let traces = collectNewestRecords(
     listRotatedFiles(opts.traceFilePath, opts.maxFiles),
-    available - reserved.bytes,
+    traceBudget,
     recordWindow
   )
+  if (opts.coreTraceLines?.length) {
+    // Keep half for each busy family, returning unused space to either one.
+    const core = takeNewestLines(
+      opts.coreTraceLines,
+      traceBudget - Math.min(traces.bytes, Math.floor(traceBudget / 2))
+    )
+    const kept = takeNewestLines(traces.lines, traceBudget - core.bytes)
+    traces = { lines: [...kept.lines, ...core.lines], bytes: kept.bytes + core.bytes }
+  }
   const daemon = takeNewestLines(daemonAll.lines, available - traces.bytes)
-  const lines = [headerLine, ...(nativeLine ? [nativeLine] : []), ...traces.lines, ...daemon.lines]
+  const lines = [headerLine, ...fixedLines, ...traces.lines, ...daemon.lines]
   const spanCount = traces.lines.length + daemon.lines.length
-  const currentBytes = headerBytes + nativeBytes + traces.bytes + daemon.bytes
+  const currentBytes = headerBytes + fixedBytes + traces.bytes + daemon.bytes
 
   const payload = `${lines.join('\n')}\n`
   return {

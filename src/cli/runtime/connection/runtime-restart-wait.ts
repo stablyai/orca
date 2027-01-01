@@ -5,10 +5,10 @@ import {
   parseFreshRuntimeRestartMarker,
   RUNTIME_RESTART_OVERDUE_MS,
   type RuntimeRestartMarker
-} from '../../../shared/remote-runtime/bootstrap/runtime-restart-marker'
+} from '#shared/remote-runtime/bootstrap/runtime-restart-marker'
 import { isProcessRunning } from './runtime-pid-liveness'
 
-export const RUNTIME_RESTART_WAIT_BUDGET_MS = 30_000
+const RUNTIME_RESTART_WAIT_BUDGET_MS = 30_000
 const RUNTIME_RESTART_POLL_MS = 1_000
 // A restarted runtime publishes metadata about half a second before its graph serves; back off from there.
 export const RUNTIME_GRAPH_READY_FIRST_POLL_MS = 250
@@ -42,7 +42,7 @@ export async function readActiveRuntimeRestart(
   return marker
 }
 
-export type RuntimeRestartWaitOptions = {
+type RuntimeRestartWaitOptions = {
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   budgetMs?: number

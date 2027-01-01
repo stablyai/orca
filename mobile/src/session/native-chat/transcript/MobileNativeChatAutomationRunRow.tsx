@@ -1,8 +1,8 @@
 import { useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
-import type { AutomationRunMessage } from '../../../../../src/shared/automations/automation-run-message'
-import { automationRunInstructions } from '../../../../../src/shared/automations/automation-run-message'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
+import { automationRunInstructions } from '#shared/automations/automation-run-message'
 import {
   automationRunAccess,
   automationRunEventCopyText,
@@ -14,16 +14,16 @@ import {
   type AutomationRunResend,
   type AutomationRunRowState,
   type AutomationRunWording
-} from '../../../../../src/shared/automations/automation-run-row-words'
+} from '#shared/automations/automation-run-row-words'
 import {
   mergedRunFailures,
   type MergedRunFailure
-} from '../../../../../src/shared/native-chat/transcript/events/native-chat-event-plan'
-import { botAutomationWhenParts } from '../../../../../src/shared/bots/bot-automation-when'
+} from '#shared/native-chat/transcript/events/native-chat-event-plan'
+import { botAutomationWhenParts } from '#shared/bots/automations/bot-automation-when'
 import { formatAutomationScheduleDescriptor } from '../../../automations/automation-schedule-label'
 import { MobileSourceCopyButton } from '../../../components/code-presentation/MobileSourceCopyButton'
-import { automationRunMark } from '../../../../../src/shared/automations/automation-chat-row'
-import { typography } from '../../../theme/mobile-theme'
+import { automationRunMark } from '#shared/automations/automation-chat-row'
+import { pressedStyle, typography } from '../../../theme/mobile-theme'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { MobileAutomationRunInstructions } from './MobileAutomationRunInstructions'
 import {
@@ -31,11 +31,11 @@ import {
   stylesSheet as chatStylesSheet
 } from './messages/mobile-native-chat-message-styles'
 import { mobileNativeChatRowId } from './viewport/mobile-native-chat-reading-place'
-import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { stylesSheet } from './mobile-automation-run-row-styles'
 import { MobileNativeChatBotIdentityContext } from '../mobile-native-chat-bot-identity'
 import { mobileAgentSessionRefusalText } from '../agent-session/mobile-agent-session-refusal-text'
-import { useBotPanelOpener } from '../../../bots/bot-item-open'
+import { useBotPanelOpener } from '../../../bots/items/bot-item-open'
 import { intlLocaleFor } from '../../../i18n/ui-intl-locale'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../../i18n/use-mobile-translation'
@@ -55,7 +55,7 @@ export function useMobileAutomationRowWording(
     const schedule = botAutomationWhenParts(automation).find((part) => part.kind === 'schedule')
     return {
       say: sayAutomationRunEnglish,
-      formatTime: (at) => mobileAutomationWordingTime(at),
+      formatTime: (at) => mobileAutomationWordingTime(at, locale),
       schedule:
         schedule?.kind === 'schedule'
           ? formatAutomationScheduleDescriptor(schedule.schedule, t, locale)
@@ -113,9 +113,9 @@ export function MobileAutomationRunMessage({
   )
 }
 
-/** An automation's run as a notification row: its name, "Ran · <trigger>", the time; or a red card when
- *  it couldn't start, with Send again. Opens to its error, instructions and the event. */
-export function MobileNativeChatAutomationRunRow({
+/** An automation's run on one line: its name, "Ran · <trigger>" or that it couldn't start, and the time.
+ *  Opens to its error, instructions, the event and Send again. */
+function MobileNativeChatAutomationRunRow({
   messageId,
   run,
   state,
@@ -144,8 +144,7 @@ export function MobileNativeChatAutomationRunRow({
   const wording = useMobileAutomationRowWording(run.automation)
   const { say } = wording
   const notStarted = state === 'not-started'
-  // The card's meta stands in for the row's time, so an earlier day's failure keeps its date.
-  const time = useMobileMessageTime(notStarted || Boolean(earlierFailures?.length)).label
+  const time = useMobileMessageTime(Boolean(earlierFailures?.length)).label
   const instructions = automationRunInstructions(text, run)
   const facts = automationRunFacts(run, timestamp, wording)
   const meta = scaledType(typography.metaSize, fontScale, 4)
@@ -162,37 +161,26 @@ export function MobileNativeChatAutomationRunRow({
       : null
   const sendAgain = useMobileAutomationSendAgain(run, resend)
   const sent = sendAgain?.sent ?? resend === 'sent'
-  const failure = notStarted
-    ? {
-        title: t('chat.automation.didNotStart', '{{name}} didn’t start', {
-          name: run.automation.name
-        }),
-        // Why Send again was refused, else when it couldn't start.
-        meta:
-          (!sent ? sendAgain?.error : null) ??
-          [sent ? say('sentAgain') : null, timestamp ? time(timestamp) : null]
-            .filter(Boolean)
-            .join(' · '),
-        action:
-          sendAgain && !sent
-            ? { label: say('sendAgain'), onPress: sendAgain.send, pending: sendAgain.busy }
-            : null
-      }
-    : undefined
+  const refused = !sent ? sendAgain?.error : null
   return (
     <MobileAutomationRowFrame
       testID="automation-run-row"
       mark={automationRunMark(run)}
       name={run.automation.name}
-      preview={[
-        state === 'queued'
-          ? say('queued')
-          : notStarted
-            ? say('couldNotStart')
-            : t('chat.automation.ran', 'Ran'),
-        automationRunLabel(run, say)
-      ].join(' · ')}
-      failure={failure}
+      state={notStarted ? 'not-started' : undefined}
+      preview={
+        notStarted
+          ? [say('couldNotStart'), sent ? say('sentAgain') : null].filter(Boolean).join(' · ')
+          : [
+              state === 'queued' ? say('queued') : t('chat.automation.ran', 'Ran'),
+              automationRunLabel(run, say)
+            ].join(' · ')
+      }
+      fix={
+        sendAgain && !sent
+          ? { label: say('sendAgain'), onPress: sendAgain.send, pending: sendAgain.busy }
+          : null
+      }
       timestamp={timestamp}
       fontScale={fontScale}
       details={
@@ -204,6 +192,11 @@ export function MobileNativeChatAutomationRunRow({
                 {error}
               </Text>
             </>
+          ) : null}
+          {refused ? (
+            <Text selectable style={[styles.error, body]}>
+              {refused}
+            </Text>
           ) : null}
           {earlierFailures?.map((failure) => (
             <View key={failure.id}>
@@ -236,7 +229,11 @@ export function MobileNativeChatAutomationRunRow({
             </>
           ) : null}
           {openAutomation ? (
-            <Pressable accessibilityRole="link" onPress={openAutomation} style={styles.linkRow}>
+            <Pressable
+              accessibilityRole="link"
+              onPress={openAutomation}
+              style={({ pressed }) => [styles.linkRow, pressed && pressedStyle]}
+            >
               <Text style={[styles.link, meta]}>{say('openAutomation')}</Text>
             </Pressable>
           ) : null}
@@ -246,7 +243,7 @@ export function MobileNativeChatAutomationRunRow({
             <Pressable
               accessibilityRole="link"
               onPress={() => openExternalLink(link.url)}
-              style={styles.linkRow}
+              style={({ pressed }) => [styles.linkRow, pressed && pressedStyle]}
             >
               <Text style={[styles.link, meta]}>{link.label}</Text>
               <ArrowUpRight size={12} color={colors.textSecondary} />

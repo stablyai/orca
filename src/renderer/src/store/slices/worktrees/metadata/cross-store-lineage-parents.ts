@@ -3,18 +3,18 @@ import {
   isVisibleLineageStore,
   OWN_LINEAGE_STORE_KEY,
   type CrossStoreLineageView
-} from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getSidebarLineageParentsByIdentity,
   resolveSidebarLineageParentIdentities,
   type SidebarLineageParentIdentities
-} from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
-import { workspaceKeyOfRow } from '../../../../../../shared/worktree/lineage/lineage-row-identity'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { pickFolderLineageRecord } from '../../../../../../shared/worktree/lineage/folder-lineage-parents'
+} from '#shared/sidebar-list/lineage/worktree-lineage-projection'
+import { workspaceKeyOfRow } from '#shared/worktree/lineage/lineage-row-identity'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { pickFolderLineageRecord } from '#shared/worktree/lineage/folder-lineage-parents'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -52,7 +52,7 @@ function storeIdentityKey(view: CrossStoreLineageView): string {
 
 /** A store's identity as the viewer verified it: its own lineage list, or a paired server's descriptor. */
 export function selectLineageStoreInstallationId(
-  state: CrossStoreLineageInputs,
+  state: Pick<CrossStoreLineageInputs, 'removedRuntimeEnvironmentIds' | 'ownLineageInstallationId'>,
   statuses: RuntimeStatuses,
   storeKey: string
 ): string | undefined {

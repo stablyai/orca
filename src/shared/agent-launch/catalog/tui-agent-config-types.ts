@@ -15,8 +15,10 @@ export type DraftPasteMarkerSignal =
   | 'dsh-composer-prompt'
   | 'claude-composer-prompt'
   | 'zcode-composer-prompt'
+  | 'kimi-composer-prompt'
   | 'antigravity-composer-prompt'
   | 'copilot-composer-prompt'
+  | 'qoder-composer-prompt'
 
 /** Submit signals may also ask for a grace (`readyAfterMs`); only the paste waiters honour it. */
 export type DraftPasteReadySignal = DraftPasteMarkerSignal | 'opencode-agent-row'
@@ -38,6 +40,8 @@ export type TuiAgentConfig = {
   promptInjectionMode: AgentPromptInjectionMode
   /** Option terminator required before positional prompts that may look like CLI syntax. */
   argvPromptSeparator?: '--'
+  /** Add the separator only before a prompt that starts with `-`, for CLIs whose older releases read `--` as a flag. */
+  argvPromptSeparatorDashPromptsOnly?: true
   /** Whole prompts the CLI would dispatch as subcommands even after the separator; a trailing space keeps them prompts. */
   argvReservedPrompts?: readonly string[]
   /** Native CLI flag that seeds the input without submitting (e.g. Claude's `--prefill <text>`); preferred over the paste-after-ready path. */

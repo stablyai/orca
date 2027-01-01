@@ -1,12 +1,16 @@
 import { unwrapHostRefusalIpcLines } from './terminal-error-ipc-unwrap'
-import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
+import {
+  PANE_OWNER_SILENT_DAEMON_ERROR,
+  PANE_OWNER_UNASKED_DAEMON_ERROR
+} from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import { translate } from '../../../i18n/i18n'
 import type { Translate } from '../../../i18n/use-translate'
 import {
   humanizeFolderWorkspacePathErrors,
   isFolderWorkspacePathError
 } from '../../../lib/workspace/paths/folder-workspace-path-status'
-import { agentLaunchErrorText } from '../launch-outcome/agent-launch-pane-notice-text'
+import { agentLaunchErrorText } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import { localizeTerminalSpawnHints } from './terminal-spawn-error-display'
 import { localizeWslDistroHoldText } from '../../../runtime/hosts/wsl/wsl-distro-hold-copy'
@@ -36,6 +40,10 @@ const STALE_DAEMON_CWD_MARKERS = [
   "Daemon's working directory is gone",
   'node-pty: daemon_cwd failed: ENOENT'
 ]
+
+// Thrown by daemon-stale-replacement.ts and daemon-preflight-guard.ts; arrives IPC-wrapped.
+const UNANSWERING_DAEMON_MARKER =
+  'Daemon replacement aborted: the existing daemon could not be confirmed stopped'
 
 // Thrown by ipc/pty.ts when a persisted pane owner can't be proven alive or dead (STA-3536).
 const PANE_OWNER_UNVERIFIED_MARKER = 'terminal_pane_owner_unverified'
@@ -71,6 +79,13 @@ const SOURCE_RESTORE_REQUIRED = tokenPattern(
 
 // The pane's saved session is owned by another host connection, e.g. an older build's relay tab.
 const OWNER_HOST_MISMATCH = tokenPattern('terminal_pane_owner_host_mismatch')
+
+// Worded by legacy-wsl-runtime-auth-inspect-outcome.ts: WSL did not answer a login check step in time.
+const WSL_LOGIN_CHECK_TIMEOUT = /Legacy WSL auth drain \w+ failed \(timeout\)/
+
+export function isWslLoginCheckTimeout(error: string): boolean {
+  return WSL_LOGIN_CHECK_TIMEOUT.test(error)
+}
 
 export type TerminalPaneErrorCode = 'ssh-connect-failed'
 export type TerminalPaneErrorOptions = {
@@ -111,6 +126,11 @@ export function shouldOfferDaemonRestart(error: string): boolean {
   )
 }
 
+/** The local daemon does not answer and may still run work, so only a confirmed restart replaces it. */
+export function isUnansweringDaemonError(error: string): boolean {
+  return error.includes(UNANSWERING_DAEMON_MARKER)
+}
+
 export function isExplainedTerminalError(error: string): boolean {
   return error
     .split('\n')
@@ -126,12 +146,17 @@ export function isExplainedTerminalError(error: string): boolean {
     )
 }
 
+/** The pane's start waits for a host stopped idle: a state, not a failure. */
+export function isHostIdleStoppedText(error: string): boolean {
+  return error === RUNTIME_IDLE_STOPPED_MESSAGE
+}
+
 /** The host no longer has this pane's terminal, so nothing can come back into it. */
 export function isRemoteTerminalClosedError(error: string): boolean {
   return error.includes(REMOTE_TERMINAL_CLOSED_MARKER)
 }
 
-export function isPaneOwnerUnverifiedError(error: string): boolean {
+function isPaneOwnerUnverifiedError(error: string): boolean {
   const lines = error.split('\n').filter((line) => line.length > 0)
   return lines.length > 0 && lines.every((line) => line.includes(PANE_OWNER_UNVERIFIED_MARKER))
 }
@@ -139,6 +164,11 @@ export function isPaneOwnerUnverifiedError(error: string): boolean {
 /** Held while a daemon this host never asked may still run the pane; quitting Orca releases it. */
 export function isPaneOwnerUnaskedDaemonError(error: string): boolean {
   return error.includes(PANE_OWNER_UNASKED_DAEMON_ERROR)
+}
+
+/** Held by this app's own terminal service, which does not answer: restarting it is the way out. */
+export function isSilentDaemonError(error: string): boolean {
+  return error.includes(PANE_OWNER_SILENT_DAEMON_ERROR)
 }
 
 /** Owner errors a reattach can recover from: the saved session is kept, and Retry asks again. */
@@ -182,6 +212,12 @@ export function humanizeTerminalError(
   if (isSshSignInRequiredTerminalError(error)) {
     return describeSshSignInRequiredTerminalError(error, t)
   }
+  if (isHostIdleStoppedText(error)) {
+    return t(
+      'auto.components.terminal.pane.TerminalErrorToast.hostStoppedIdle',
+      'This host stopped while idle. Open its workspace or start a terminal to start it again.'
+    )
+  }
   // Hosts send a held start as its code (older) or English sentence (newer); either reads in the user's language.
   const unwrapped = localizeWslDistroMissingText(
     localizeWslDistroHoldText(unwrapHostRefusalIpcLines(error, t), t),
@@ -202,6 +238,12 @@ export function humanizeTerminalError(
           "Orca couldn't verify this terminal's owner."
         )
     humanized = humanized
+      .replaceAll(PANE_OWNER_SILENT_DAEMON_ERROR, () =>
+        t(
+          'auto.components.terminal.pane.TerminalErrorToast.ownerSilentDaemon',
+          "The terminal service isn't responding. This terminal may still be running in it. Restart the service to use terminals again. Restarting ends your open terminals and agents."
+        )
+      )
       .replaceAll(PANE_OWNER_UNASKED_DAEMON_ERROR, () =>
         t(
           'auto.components.terminal.pane.TerminalErrorToast.ownerUnaskedDaemon',

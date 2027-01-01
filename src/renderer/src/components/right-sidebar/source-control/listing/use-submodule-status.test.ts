@@ -1,0 +1,136 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
+import {
+  canDiscardStatusEntry,
+  canStageStatusEntry
+} from '#shared/source-control/listing/source-control-entry-actions'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
+import { useSourceControlSubmoduleStatus } from './use-submodule-status'
+
+const { readSubmodule } = vi.hoisted(() => ({
+  readSubmodule: vi.fn<() => Promise<GitStatusResult>>()
+}))
+vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
+  getRuntimeGitSubmoduleStatus: readSubmodule
+}))
+
+const KEY = 'unstaged::modules/widget'
+const LOCAL_TARGET = { kind: 'local' } as const
+const NO_ENTRIES: GitStatusEntry[] = []
+const gitlink: GitStatusEntry = {
+  path: 'modules/widget',
+  status: 'modified',
+  area: 'unstaged',
+  submodule: { commitChanged: false, trackedChanges: true, untrackedChanges: false }
+}
+
+const inner = (...paths: string[]): GitStatusResult => ({
+  entries: paths.map((path) => ({ path, status: 'modified', area: 'unstaged' })),
+  conflictOperation: 'unknown'
+})
+
+const acceptParentStatus = (worktreeId: string) =>
+  act(async () =>
+    useAppStore
+      .getState()
+      .setGitStatus(worktreeId, { entries: [{ ...gitlink }], conflictOperation: 'unknown' })
+  )
+
+async function renderExpanded() {
+  await acceptParentStatus('wt')
+  await acceptParentStatus('other')
+  const { result } = renderHook(() =>
+    useSourceControlSubmoduleStatus({
+      activeWorktreeId: 'wt',
+      worktreePath: '/repo',
+      activeRepoTarget: LOCAL_TARGET,
+      entries: useAppStore((s) => s.gitStatusByWorktree.wt ?? NO_ENTRIES)
+    })
+  )
+  await act(async () => result.current.toggleSubmodule(gitlink))
+  return result
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  readSubmodule.mockReset()
+  useAppStore.setState({ gitStatusByWorktree: {} })
+})
+
+it('refreshes gitlink actions when only submodule flags change', () => {
+  const refresh = (submodule: GitStatusEntry['submodule']) => {
+    appStoreActions.setGitStatus('wt', {
+      entries: [{ ...gitlink, submodule }],
+      conflictOperation: 'unknown'
+    })
+    return useAppStore.getState().gitStatusByWorktree.wt
+  }
+  const moved = { commitChanged: true, trackedChanges: true, untrackedChanges: false }
+  const recursive = { ...moved, restoreRecurses: true }
+
+  expect(canDiscardStatusEntry(refresh(moved)[0])).toBe(false)
+  const entries = refresh(recursive)
+  expect(canDiscardStatusEntry(entries[0])).toBe(true)
+  expect(refresh({ ...recursive })).toBe(entries)
+  expect(canDiscardStatusEntry(refresh(moved)[0])).toBe(false)
+  expect(canStageStatusEntry(refresh(gitlink.submodule)[0])).toBe(false)
+  expect(canStageStatusEntry(refresh(moved)[0])).toBe(true)
+  expect(refresh(undefined)[0].submodule).toBeUndefined()
+})
+
+it('ends on the inner files read after the last equal parent status', async () => {
+  const first = Promise.withResolvers<GitStatusResult>()
+  readSubmodule.mockReturnValueOnce(first.promise)
+  readSubmodule.mockResolvedValue(inner('src/a.ts', 'src/b.ts'))
+  const result = await renderExpanded()
+
+  await acceptParentStatus('wt')
+  await acceptParentStatus('wt')
+  expect(readSubmodule).toHaveBeenCalledTimes(1)
+  await act(async () => first.resolve(inner('src/a.ts')))
+  expect(readSubmodule).toHaveBeenCalledTimes(2)
+  const loaded = result.current.submoduleStatusByKey[KEY]
+  expect(loaded).toMatchObject({ entries: inner('src/a.ts', 'src/b.ts').entries })
+
+  // An equal re-read must not re-render the panel; a failed one keeps the rows.
+  await acceptParentStatus('wt')
+  expect(result.current.submoduleStatusByKey[KEY]).toBe(loaded)
+  readSubmodule.mockRejectedValueOnce(new Error('timed out'))
+  await acceptParentStatus('wt')
+  expect(result.current.submoduleStatusByKey[KEY]).toBe(loaded)
+  readSubmodule.mockResolvedValueOnce({ ...inner('src/a.ts'), readError: 'fatal: bad index' })
+  await acceptParentStatus('wt')
+  expect(result.current.submoduleStatusByKey[KEY]).toBe(loaded)
+
+  const reads = readSubmodule.mock.calls.length
+  await acceptParentStatus('other')
+  expect(readSubmodule).toHaveBeenCalledTimes(reads)
+})
+
+it('never shows a failed inner read as a clean submodule', async () => {
+  readSubmodule.mockResolvedValueOnce({ ...inner(), readError: 'fatal: bad object' })
+  const result = await renderExpanded()
+  expect(result.current.submoduleStatusByKey[KEY]).toEqual({
+    status: 'error',
+    error: 'fatal: bad object'
+  })
+})
+
+it('drops a reverted inner file when only the commit range cannot be read', async () => {
+  readSubmodule.mockResolvedValueOnce(inner('src/a.ts'))
+  const result = await renderExpanded()
+  readSubmodule.mockResolvedValueOnce({ ...inner(), submoduleRangeReadError: 'fatal: bad object' })
+  await acceptParentStatus('wt')
+  expect(result.current.submoduleStatusByKey[KEY]).toEqual({
+    status: 'error',
+    error: 'fatal: bad object'
+  })
+})

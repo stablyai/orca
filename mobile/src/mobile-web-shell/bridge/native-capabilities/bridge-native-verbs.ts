@@ -20,7 +20,13 @@ import {
   mediaSkippedParamsSchema,
   mediaSkippedResultSchema
 } from './bridge-media-verbs'
+import { APP_PAGE_VERBS, APP_PAGE_VERB_NAMES } from './app-page-verbs'
 import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
+import {
+  isSafeBridgeRelativePath,
+  videoSaveParamsSchema,
+  videoSaveResultSchema
+} from './bridge-video-save-verb'
 import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './bridge-speech-verbs'
 import { BRIDGE_STORE_VERB, storeParamsSchema, storeResultSchema } from './bridge-store-verb'
 import {
@@ -60,26 +66,31 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.pdf.view',
   'native.document.view',
   'native.file.share',
+  'native.video.save',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
   BRIDGE_STORE_VERB,
   'native.a11y.announce',
   'native.link.open',
   BRIDGE_SHARED_AGENTS_VERB,
-  BRIDGE_DIRECT_PAIRINGS_VERB
+  BRIDGE_DIRECT_PAIRINGS_VERB,
+  ...APP_PAGE_VERB_NAMES
 ] as const
 
 export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
 
-// Served by downloading a workspace file for a system viewer or sheet.
+// Served by downloading a workspace file for a system viewer, sheet or the gallery.
 export type BridgeHostFileVerb = Extract<
   BridgeNativeVerb,
-  'native.pdf.view' | 'native.document.view' | 'native.file.share'
+  'native.pdf.view' | 'native.document.view' | 'native.file.share' | 'native.video.save'
 >
 
 export function isBridgeHostFileVerb(verb: BridgeNativeVerb): verb is BridgeHostFileVerb {
   return (
-    verb === 'native.pdf.view' || verb === 'native.document.view' || verb === 'native.file.share'
+    verb === 'native.pdf.view' ||
+    verb === 'native.document.view' ||
+    verb === 'native.file.share' ||
+    verb === 'native.video.save'
   )
 }
 
@@ -139,21 +150,6 @@ export const pdfViewResultSchema = z.strictObject({})
 type OpenParams<T> = T extends { action: 'open' } ? Omit<T, 'action'> : never
 
 export type BridgePdfOpenParams = OpenParams<z.infer<typeof pdfViewParamsSchema>>
-
-function isSafeBridgeRelativePath(relativePath: string): boolean {
-  if (
-    !relativePath ||
-    relativePath.includes('\0') ||
-    relativePath.startsWith('/') ||
-    /^[a-zA-Z]:[\\/]/.test(relativePath)
-  ) {
-    return false
-  }
-  return relativePath
-    .replace(/\\/g, '/')
-    .split('/')
-    .every((part) => part !== '' && part !== '.' && part !== '..')
-}
 
 // As native.pdf.view, for Office files. A separate verb, so a shell that only opens PDFs never advertises it and the page asks for an update.
 export const documentViewParamsSchema = z.union([
@@ -263,6 +259,11 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     result: fileShareResultSchema,
     desktop: true
   },
+  'native.video.save': {
+    params: videoSaveParamsSchema,
+    result: videoSaveResultSchema,
+    desktop: true
+  },
   'native.image.act': {
     params: imageParamsSchema,
     result: imageResultSchema
@@ -290,7 +291,8 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   [BRIDGE_DIRECT_PAIRINGS_VERB]: {
     params: directPairingsParamsSchema,
     result: directPairingsResultSchema
-  }
+  },
+  ...APP_PAGE_VERBS
 }
 
 export function isBridgeNativeMethod(method: string): boolean {

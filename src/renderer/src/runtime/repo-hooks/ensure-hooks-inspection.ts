@@ -24,7 +24,10 @@ export async function readHookScriptContentForApproval(args: {
   createSource?: SetupHooksCreateSource
   preinspectedHooks?: OrcaHooks | null
   pairing?: { isCurrent: () => boolean }
-}): Promise<{ ok: true; scriptContent: string } | { ok: false; approval: HookTrustApproval }> {
+}): Promise<
+  | { ok: true; scriptContent: string; unreadable?: true }
+  | { ok: false; approval: HookTrustApproval }
+> {
   try {
     if (args.scriptKind === 'issueCommand') {
       const result = await readRuntimeIssueCommand(args.inspectedHostId, args.repoId, {
@@ -42,14 +45,17 @@ export async function readHookScriptContentForApproval(args: {
       return { ok: true, scriptContent: getIssueCommandTrustContent(result) }
     }
     const repo = findHookRepo(args.state, args.repoId, args.inspectedHostId)
-    const localScript = repo?.hookSettings?.scripts?.[args.scriptKind]?.trim()
+    const localScripts: Partial<Record<OrcaHookTrustKind, string>> | undefined =
+      repo?.hookSettings?.scripts
+    const localScript = localScripts?.[args.scriptKind]?.trim()
     const sourcePolicy = resolveHookCommandSourcePolicy(repo?.hookSettings?.commandSourcePolicy, {
       hasLocalScript: Boolean(localScript)
     })
-    if (sourcePolicy === 'local-only') {
+    if (args.scriptKind !== 'vmRecipe' && sourcePolicy === 'local-only') {
       return { ok: false, approval: RUN_ANY }
     }
     let yamlHooks: OrcaHooks | null
+    let unreadable = false
     if (args.preinspectedHooks !== undefined) {
       yamlHooks = args.preinspectedHooks
     } else {
@@ -62,14 +68,16 @@ export async function readHookScriptContentForApproval(args: {
         return { ok: false, approval: skipHookApproval('inspection-failed') }
       }
       yamlHooks = (result.hooks as OrcaHooks | null) ?? null
+      unreadable = result.unreadable === true
     }
+    const yamlScripts: Partial<Record<OrcaHookTrustKind, string>> | undefined = yamlHooks?.scripts
     const scriptContent =
       args.scriptKind === 'setup'
         ? getSetupTrustContent(yamlHooks)
         : args.scriptKind === 'vmRecipe'
           ? getVmRecipeTrustContent(yamlHooks)
-          : (yamlHooks?.scripts?.[args.scriptKind] ?? '').trim()
-    return { ok: true, scriptContent }
+          : (yamlScripts?.[args.scriptKind] ?? '').trim()
+    return { ok: true, scriptContent, ...(unreadable ? { unreadable: true } : {}) }
   } catch {
     return { ok: false, approval: skipHookApproval('inspection-failed') }
   }

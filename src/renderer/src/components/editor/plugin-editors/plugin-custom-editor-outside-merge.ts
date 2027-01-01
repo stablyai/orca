@@ -4,7 +4,7 @@
  * text is the merged result. A merge that throws, a disposed session, a remount or silence past
  * the deadline settles with null, and Orca keeps its banner.
  */
-export type PendingOutsideMerge = {
+type PendingOutsideMerge = {
   /** Starts a merge for the document version just sent; a previous one settles with null. */
   begin(version: number, timeoutMs: number): Promise<string | null>
   /** An accepted text edit; true when it is the acknowledgement, which settles the merge. */

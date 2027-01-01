@@ -6,16 +6,16 @@
  * `.git` file and its `worktrees/<id>/gitdir`; it never deletes.
  */
 import { resolve } from 'node:path'
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   gitTooOldForWorktreeRepair,
   type WslWorktreeRepairBlockedRecord,
   type WslWorktreeRepairResult
-} from '../../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 import { isForeignLink } from '../../../git/worktrees/removal/worktree-prune-guard'
 import { checkWorktreeFolder } from '../../../git/worktrees/removal/worktree-git-file-link'
 import {
@@ -23,10 +23,10 @@ import {
   type WslMoveWorktreeRecord
 } from './wsl-move-windows-git-worktrees'
 
-export type WslMoveWorktreeRepairDeps = {
+type WslMoveWorktreeRepairDeps = {
   /** A fresh running check; a stopped distro is never booted by a read or by Git. */
   isDistroRunning: (distro: string) => Promise<boolean>
-  /** Runs Git inside the distro (its own Linux Git); `ok` false on a non-zero exit. */
+  /** Runs the distro's own Git, never starting the distro; `ok` false unless it exits with 0. */
   runHostGit: (
     distro: string,
     linuxCwd: string,
@@ -36,7 +36,7 @@ export type WslMoveWorktreeRepairDeps = {
   readablePath?: (linuxPath: string, distro: string) => string
 }
 
-export type WslMoveWorktreeRepairTarget = {
+type WslMoveWorktreeRepairTarget = {
   /** The repo's saved path, a mapped drive (`W:\…`) or a distro share path. */
   repoPath: string
   distro: string
@@ -125,7 +125,12 @@ export async function repairWslMoveWindowsGitWorktrees(
   }
   // Explicit paths: Git only touches these worktrees' links (plus already-valid ones it leaves).
   const args = ['worktree', 'repair', '--', ...plan.paths]
-  if (!(await deps.runHostGit(distro, linuxRepo, args)).ok) {
+  const { ok } = await deps.runHostGit(distro, linuxRepo, args)
+  // It may have stopped before or while Git ran; the read below would start it.
+  if (!(await deps.isDistroRunning(distro))) {
+    return { outcome: 'distro-stopped', distro }
+  }
+  if (!ok) {
     return { outcome: 'failed', detail: 'git-worktree-repair-failed' }
   }
   // Trust the records, not the exit code: an older Git may exit 0 without fixing a link.

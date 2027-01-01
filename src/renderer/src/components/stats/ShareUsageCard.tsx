@@ -1,19 +1,13 @@
 import { forwardRef } from 'react'
-import type { ClaudeUsageSummary } from '../../../../shared/agent-usage/analytics/claude-usage-types'
-import type { CodexUsageSummary } from '../../../../shared/agent-usage/analytics/codex-usage-types'
-import {
-  BackgroundGlows,
-  CardFooter,
-  formatCost,
-  formatDateRange,
-  getDailySegments,
-  getTotalTokens,
-  getLegendItems,
-  OrcaLogo,
-  RANGE_LABELS
-} from './share-card-utils'
-import type { ClaudeShareData, CodexShareData } from './share-card-utils'
-import { formatTokens } from './usage-formatters'
+import type { ClaudeUsageSummary } from '#shared/agent-usage/analytics/claude-usage-types'
+import type { CodexUsageSummary } from '#shared/agent-usage/analytics/codex-usage-types'
+import { BackgroundGlows, OrcaLogo } from './ShareCardArtwork'
+import { ShareCardFooter } from './ShareCardFooter'
+import type { ClaudeShareData, CodexShareData } from './share-card-data'
+import { getDailySegments, getLegendItems } from './share-card-daily-segments'
+import { formatDateRange, RANGE_LABELS } from './share-card-date-range'
+import { formatCost, formatTokens } from './usage-formatters'
+import { getTotalTokens } from './usage-token-total'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export type ShareUsageCardProps = (ClaudeShareData | CodexShareData) & {
@@ -75,7 +69,7 @@ export const ShareUsageCard = forwardRef<HTMLDivElement, ShareUsageCardProps>(
         <div
           style={{ fontSize: 11, color: '#555', position: 'relative', zIndex: 1, marginBottom: 16 }}
         >
-          {formatDateRange(range, intlLocale)}
+          {formatDateRange(range, intlLocale, t)}
         </div>
 
         <StatsGrid summary={summary} totalTokens={totalTokens} topModel={topModel} />
@@ -87,7 +81,7 @@ export const ShareUsageCard = forwardRef<HTMLDivElement, ShareUsageCardProps>(
           <Legend provider={provider} />
         </div>
 
-        <CardFooter summary={summary} />
+        <ShareCardFooter summary={summary} />
       </div>
     )
   }
@@ -146,7 +140,7 @@ function StatsGrid(props: {
   const intlLocale = useIntlLocale()
   const cards = [
     {
-      value: formatCost(props.summary.estimatedCostUsd ?? null),
+      value: formatCost(props.summary.estimatedCostUsd ?? null, intlLocale),
       label: t('auto.components.stats.ShareUsageCard.beb6f24f37', 'Est. cost'),
       bg: 'rgba(20, 71, 230, 0.1)',
       border: '1px solid rgba(20, 71, 230, 0.2)',

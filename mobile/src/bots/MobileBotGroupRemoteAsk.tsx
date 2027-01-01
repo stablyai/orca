@@ -1,16 +1,16 @@
 // A bot on a paired computer, asked by mail: its answer when it arrives, else one quiet line saying where
 // the question stands, in the desktop's words. No live work, tools or approvals show; they stay on that computer.
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import type { BotGroupRemoteAsk } from '../../../src/shared/bots/bot-group'
-import { botGroupRemoteAskLines } from '../../../src/shared/bots/bot-group-remote-ask-lines'
+import type { BotGroupRemoteAsk } from '#shared/bots/groups/bot-group'
+import { botGroupRemoteAskLines } from '#shared/bots/groups/bot-group-remote-ask-lines'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileNativeChatBotIdentityContext } from '../session/native-chat/mobile-native-chat-bot-identity'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatTurnStatus } from '../session/native-chat/transcript/messages/MobileNativeChatTurnStatus'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
@@ -26,10 +26,13 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 export function MobileBotGroupRemoteAsk({
   ask,
-  fontScale
+  fontScale,
+  children
 }: {
   ask: BotGroupRemoteAsk
   fontScale: number
+  /** What it replies to, over its name. */
+  children?: ReactNode
 }) {
   const messageStyles = useThemedStyles(stylesSheet)
   const styles = useThemedStyles(groupStylesSheet)
@@ -68,6 +71,7 @@ export function MobileBotGroupRemoteAsk({
   return (
     <MobileNativeChatBotIdentityContext.Provider value={identity}>
       <View style={styles.turn}>
+        {children}
         <MobileNativeChatTurnStatus pendingLabel={status} startedAt={null} fontScale={fontScale} />
         {/* No image source: a path in the answer is on that computer, not the group's. */}
         <MobileNativeChatRowOverlaysHost conversation={conversation} linkOpenMode="ask">
