@@ -182,6 +182,16 @@ it('keeps the agent between queued replies and waits for the last answer to be s
   expect(host.hasChildWorkOpen(sessionId)).toBe(false)
 })
 
+it('keeps the page a last answer without words wrote', async () => {
+  const { run, answer } = await queuedAnswer()
+  answer('b', '::orca-visual{file="report.html"}')
+  expect(await run).toEqual({
+    outcome: 'success',
+    message: 'Checking.\n\nFirst.',
+    messageWithPages: 'Checking.\n\nFirst.\n\n::orca-visual{file="report.html"}'
+  })
+})
+
 it('keeps the later answer when tasks from the same request join it', async () => {
   const { run, frame, answer } = await queuedAnswer({ monitored: true })
   frame(assistantText('second-started', 'Checking again.'))

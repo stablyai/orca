@@ -3,6 +3,7 @@ import { shouldHandleTextControlPaste as isRemoteFileBrowserPathResolveTextTooLa
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 import { driveRootOf, isDrivePath, joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   matchComposedSearchText,
@@ -31,8 +32,8 @@ export function filterEntries(entries: DirEntry[], filter: string): DirEntry[] {
   if (!trimmedFilter) {
     return entries
   }
-  const query = toComposedSearchQuery(trimmedFilter)
-  return entries.filter((e) => includesComposedSearchText(e.name.toLowerCase(), query))
+  const query = toComposedSearchQuery(foldSearchText(trimmedFilter))
+  return entries.filter((e) => includesComposedSearchText(foldSearchText(e.name), query))
 }
 
 // Enter prefers a unique folder; otherwise a unique file shows a hint, and ambiguous matches do nothing.
@@ -214,7 +215,7 @@ function entryNameMatches(
   query: ReturnType<typeof toComposedSearchQuery>,
   match: (text: string, query: string) => true | null
 ): boolean {
-  return matchComposedSearchText(name.toLowerCase(), query, match) !== null
+  return matchComposedSearchText(foldSearchText(name), query, match) !== null
 }
 
 export function resolveSegmentStep(
@@ -245,10 +246,16 @@ export function resolveSegmentStep(
     }
   }
   // When literal matching fails, align path resolution with the case-insensitive filter.
-  const query = toComposedSearchQuery(segment)
+  const typedQuery = toComposedSearchQuery(segment)
+  const query = toComposedSearchQuery(foldSearchText(segment))
   // Why: Linux can hold both Unicode spellings of a name; prefer the typed one, but never let a file hide a folder.
   const ciExact =
-    baseEntries.find((e) => e.isDirectory && e.name.toLowerCase() === query.lower) ??
+    baseEntries.find((e) => e.isDirectory && e.name.toLowerCase() === typedQuery.lower) ??
+    baseEntries.find(
+      (e) =>
+        e.isDirectory &&
+        matchComposedSearchText(e.name.toLowerCase(), typedQuery, equalsOrNull) !== null
+    ) ??
     baseEntries.find((e) => e.isDirectory && entryNameMatches(e.name, query, equalsOrNull)) ??
     baseEntries.find((e) => entryNameMatches(e.name, query, equalsOrNull))
   if (ciExact) {

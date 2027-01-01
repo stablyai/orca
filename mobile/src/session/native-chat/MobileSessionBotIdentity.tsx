@@ -18,7 +18,7 @@ export function MobileSessionBotIdentity({
   controller,
   children
 }: {
-  controller: Pick<MobileSessionGroups, 'connection' | 'selection' | 'bot' | 'feedback'>
+  controller: Pick<MobileSessionGroups, 'route' | 'connection' | 'selection' | 'bot' | 'feedback'>
   children: ReactNode
 }): React.JSX.Element {
   const { client, connState } = controller.connection
@@ -37,6 +37,7 @@ export function MobileSessionBotIdentity({
   // Only a chat this bot owns can be its Slack thread's.
   const slackMirror = useMobileSlackMirror(
     turnBot ? (routeBot?.bot ?? null) : null,
+    controller.route.hostId,
     client,
     connState,
     chatSessionId,
