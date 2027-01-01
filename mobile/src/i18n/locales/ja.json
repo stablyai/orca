@@ -241,6 +241,7 @@
       "notificationSettingsFailed": "通知設定を更新できませんでした。もう一度お試しください。",
       "progress": "オンボーディングの進行状況",
       "saveChoiceFailed": "選択内容を保存できませんでした。もう一度お試しください。",
+      "saveChoiceUnconfirmed": "Orca は選択内容が保存されたことを確認できませんでした。",
       "stepProgress": "{{total}} ステップ中 {{step}} ステップ目"
     },
     "notifications": {
@@ -3693,6 +3694,7 @@
       "markRead": "既読にする",
       "markUnread": "未読にする",
       "muteNotifications": "通知をミュート",
+      "muteUnconfirmed": "Orca は通知の変更が保存されたことを確認できませんでした。",
       "unmuteNotifications": "通知のミュートを解除",
       "status": "状態",
       "handOff": "引き継ぐ",
@@ -3701,6 +3703,7 @@
       "workspaceKept": "「{{name}}」を保持しました"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "チェック：キャンセル済み",
       "checksFailing": "チェック：失敗",
       "checksPassing": "チェック：成功",
       "checksPending": "チェック：保留中",
@@ -3810,6 +3813,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "アーカイブスクリプトの信頼設定に失敗しました。",
+      "archiveUnreadable": "アーカイブスクリプトは実行されませんでした。orca.yaml を読み取れません。ワークスペースは保持されています。ファイルを修正するか、もう一度削除するとスクリプトなしで削除されます。",
       "keptUnconfirmed": "Git で確認できなかったため、Orca はワークスペースを保持しました。",
       "keptListed": "Git にこのパスのチェックアウトが登録されているため、Orca はワークスペースを保持しました。",
       "archiveScriptChanged": "アーカイブスクリプトは実行されませんでした。承認後に orca.yaml が変更されました。ワークスペースは保持されています。新しいスクリプトを確認するには、もう一度削除してください。"
@@ -4158,6 +4162,10 @@
       "reopenMr": "MR を再オープン"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "1 つのコミットとしてマージ",
+      "rebaseDetailNoBase": "各コミットを再適用",
+      "subtitleNoBase": "マージ先: PR のターゲットブランチ",
+      "subtitleMrNoBase": "マージ先: MR のターゲットブランチ",
       "squashDetail": "{{base}} に 1 つのコミットとしてマージ",
       "mergeDetail": "すべてのコミットを保持",
       "rebaseDetail": "各コミットを {{base}} 上に再適用",
@@ -5419,6 +5427,7 @@
       "selectAll": "すべて選択"
     },
     "terminalInput": {
+      "notSentAsking": "送信されませんでした。Agent から質問があります",
       "notSentReconnecting": "送信されませんでした。再接続中です"
     }
   },
@@ -7273,7 +7282,29 @@
       "nextRun": "イベント時に実行"
     },
     "eventsWontFire": "スケジュールでのみ実行されます：{{connectors}} コネクターが必要です",
-    "wontFire": "実行されません：{{connectors}} コネクターが必要です"
+    "wontFire": "実行されません：{{connectors}} コネクターが必要です",
+    "results": {
+      "ownerDm": "あなたへの DM",
+      "linearIssueAsk": "Linear Issue…",
+      "useTyped": "「{{place}}」を使う",
+      "connectChatApp": "結果をチャンネルに送信するには、{{name}} をチャットアプリに接続してください。",
+      "loading": "チャンネルを読み込み中…",
+      "searching": "検索中…",
+      "typeChannel": "チャンネル名を入力するか、リンクを貼り付けてください。",
+      "more": "一部のチャンネルは表示されていません。ほかのチャンネルは名前を入力するか、リンクを貼り付けてください。",
+      "noMatch": "検索に一致するチャンネルはありません。",
+      "noChannels": "{{name}} はまだどのチャンネルやグループにも参加していません。チャットアプリで追加してから、このリストを開き直してください。",
+      "issueHelp": "ENG-123 のようなキーを入力するか、リンクを貼り付けてください。",
+      "channels": "チャンネル",
+      "joins": "{{name}} が投稿時に参加",
+      "gone": "{{name}} はこのチャンネルに投稿できなくなりました。別のチャンネルを選んでください。",
+      "noLinear": "{{name}} は Linear に接続されていません。",
+      "threadNeeds": "イベントで起動し、毎回新規の会話を使う場合にのみ機能します。",
+      "threadNeedsCloud": "Orca Cloud はまだ対応していません。",
+      "issueSearch": "Issue キーまたはリンク",
+      "search": "検索またはリンクを貼り付け",
+      "failed": "{{app}} のチャンネルを読み込めませんでした"
+    }
   },
   "auto": {
     "components": {
@@ -7389,6 +7420,10 @@
               "expired": {
                 "label": "サインインの有効期限切れ",
                 "message": "Orca を実行しているコンピュータのターミナルで cursor-agent login を実行し、使用状況の取得を再試行してください。"
+              },
+              "permission": {
+                "label": "未取得",
+                "message": "Mac の Orca で Cursor の使用状況を更新すると読み取れます。macOS が Cursor のキーチェーン項目について確認することがあります。「常に許可」を選ぶと、確認は一度だけになります。"
               }
             },
             "copilot": {
@@ -9510,7 +9545,13 @@
       "composioKeyNeedsPermission": "この Composio のキーには権限が不足しています。{{permission}} が必要です。",
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。",
       "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
-      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
+      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。",
+      "deleteChatsUnavailable": "現在このボットのチャットを開けないため、何も削除されませんでした。",
+      "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
+      "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
+      "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "automations": {
       "couldNotFinish": "完了できませんでした",
@@ -10461,6 +10502,19 @@
         "notYet": "Teams で {{name}} に依頼できる人を選ぶには、先にセットアップを完了してください。",
         "noMatchDetail": "追加できるのは、あなたと {{name}} の両方がいるチームの人だけです。それ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。"
       }
+    },
+    "delete": {
+      "chats": "{{name}} とそのすべてのチャットが完全に削除されます。",
+      "chatsShared": "{{name}} と、全員とのチャットが完全に削除されます。",
+      "trash": "ファイルはゴミ箱に移動します。",
+      "recycleBin": "ファイルはごみ箱に移動します。",
+      "noTrash": "ファイルはそのコンピューターに残ります。",
+      "inUse": "中にプロジェクトまたはワークスペースがあるため、フォルダーは残ります。",
+      "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
+      "changed": "変更があったため、{{name}} はまだ削除されていません。",
+      "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
+      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
     }
   },
   "hostMutation": {

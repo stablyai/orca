@@ -3,8 +3,8 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import type { CopiesTally } from '../codex/history/shared-store/codex-account-copies-tally'
-import { isTelemetryEnabled, track } from './client'
+import type { CopiesTally } from './codex-account-copies-tally'
+import { isTelemetryEnabled, track } from '../../../telemetry/client'
 
 const cap = (value: number, max = 10_000_000): number =>
   Math.min(Math.max(0, Math.round(value)), max)

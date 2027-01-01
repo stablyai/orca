@@ -90,6 +90,7 @@ function HomeBotListRowComponent(props: {
         ]
           .filter(Boolean)
           .join(', ')}
+        aria-current={beside || undefined}
         // The line of an asking bot names its ask, not the chat it last spoke in.
         onPress={() => props.onOpen(row, ask ? undefined : previewPaneKey)}
         style={({ pressed }) => [
