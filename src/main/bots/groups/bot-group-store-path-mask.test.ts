@@ -45,7 +45,10 @@ describe('masking attachment-store paths', () => {
     expect(JSON.parse(mask(history, [windows]))[0].text).toBe(
       'C:\\x.ts keep this [image]，ok\n[image]'
     )
-    expect(mask(`/mnt/b 2${path} ok`, [path])).toBe('[image] ok')
+    for (const folder of ['/mnt/b 2', '/Volumes/备份', '/Volumes/Backup (old)']) {
+      expect(mask(`${folder}${path} ok`, [path])).toBe('[image] ok')
+      expect(mask(JSON.stringify([`${folder}${path} ok`]), [path])).toBe('["[image] ok"]')
+    }
     expect(mask(`saved to${windows} ok`, [windows])).toBe('saved to[image] ok')
   })
 

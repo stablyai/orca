@@ -85,14 +85,25 @@ export async function admitBotGroupMessageAttachments(
   return images
 }
 
-/** The files this host's store holds for the uploads `text` names. */
-export async function knownAttachmentPaths(text: string): Promise<string[]> {
+/** The files this host's store holds for the uploads `text` names. The store opens with the chat
+ *  host, which `ensureHost` starts only when there is an upload to look up. */
+export async function knownAttachmentPaths(
+  text: string,
+  ensureHost: () => Promise<unknown>
+): Promise<string[]> {
+  const uploadIds = storeUploadIds(text)
+  if (uploadIds.size === 0) {
+    return []
+  }
+  if (!getAgentSessionAttachmentStore()) {
+    await ensureHost().catch(() => undefined)
+  }
   const root = getAgentSessionAttachmentStore()?.rootDir
   if (!root) {
     return []
   }
   const paths = await Promise.all(
-    Array.from(storeUploadIds(text), async (uploadId) => {
+    Array.from(uploadIds, async (uploadId) => {
       const names = await readdir(join(root, uploadId)).catch(() => [])
       return names
         .filter((name) => !isAgentSessionAttachmentPartFile(name))

@@ -11,8 +11,9 @@ const PATH_END = /[\s"]/
 const ROOT_BOUNDARY = /[\s"'([]/
 const SLASH = /[\\/]/
 const SLASHES = /[\\/]+/y
-/** What may come right before a known root: anything that can't be the end of a longer path. */
-const BEFORE_KNOWN_ROOT = /(?:^|[^\w.~\\/-]|\\[nrt])$/
+/** What may come right before a known root: a space or a mark that opens a path. Any other character
+ *  may end a folder name of a longer path ("/Volumes/备份/Users/…"). */
+const BEFORE_KNOWN_ROOT = /(?:^|[\s"'`:;,=<>|\p{Ps}\p{Pi}\uFF0C\uFF1A\uFF1B\u3001\u3002]|\\[nrt])$/u
 const URL_ESCAPED_SLASH = /%(?:25)*(?:2f|5c)/gi
 const BEFORE_ROOT = /[\s'~:\uFF1A\p{Ps}]/u
 // Up to the next separator on the line, if a folder name could be that long.
