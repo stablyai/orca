@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
-import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
+import { codexCliReadingIndicatesSignOut } from '#shared/agent-accounts/codex/codex-cli-login-duplicate'
 import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
 import type {
   InactiveAccountUsage,
   ProviderRateLimits
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -49,7 +48,7 @@ import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CODEX_ACCOUNTS: CodexRateLimitAccountsState = emptyCodexAccountsState()
 
-function isHostSystemDefaultSignInRequired(
+export function isHostSystemDefaultSignInRequired(
   codex: ProviderRateLimits,
   accountState: CodexRateLimitAccountsState,
   requestedTarget: CodexStatusRuntimeTarget,
@@ -58,12 +57,15 @@ function isHostSystemDefaultSignInRequired(
   const hostTarget: CodexStatusRuntimeTarget = { runtime: 'host', wslDistro: null }
   const hostActiveSelection = getCodexStatusSelection(accountState, hostTarget)
   const liveAuthFailure = codex.usageMetadata?.authFailureAccount
+  const liveReadingAccount = codex.usageMetadata?.readingAccount
+  const liveBelongsToHostSystem = liveAuthFailure
+    ? liveAuthFailure.accountId === null && liveAuthFailure.runtime === 'host'
+    : liveReadingAccount
+      ? liveReadingAccount.accountId === null && liveReadingAccount.runtime === 'host'
+      : hostActiveSelection === null && requestedTarget.runtime === 'host'
   if (
-    codex.status === 'error' &&
-    isCodexUsageSignInRequired(codex) &&
-    (liveAuthFailure
-      ? liveAuthFailure.accountId === null && liveAuthFailure.runtime === 'host'
-      : hostActiveSelection === null && requestedTarget.runtime === 'host')
+    liveBelongsToHostSystem &&
+    codexCliReadingIndicatesSignOut(codex, { includeStaleToken: true })
   ) {
     return true
   }
@@ -71,7 +73,7 @@ function isHostSystemDefaultSignInRequired(
   const inactiveReading = systemUsageId
     ? inactiveCodexAccounts.find((entry) => entry.accountId === systemUsageId)?.rateLimits
     : undefined
-  return Boolean(inactiveReading && readingNeedsSignIn(inactiveReading))
+  return codexCliReadingIndicatesSignOut(inactiveReading)
 }
 
 export function useCodexSwitcherController(

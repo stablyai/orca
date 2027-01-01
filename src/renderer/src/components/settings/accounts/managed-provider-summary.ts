@@ -12,7 +12,8 @@ import type { AccountsPaneSectionModel } from './accounts-pane-types'
 export function managedProviderSummary(
   model: AccountsPaneSectionModel,
   provider: 'codex' | 'claude',
-  t: Translate
+  t: Translate,
+  codexDuplicate?: ReturnType<typeof codexSystemDefaultDuplicate>
 ) {
   const codex = provider === 'codex'
   const rows = codex ? model.visibleCodexAccounts : model.visibleClaudeAccounts
@@ -37,7 +38,8 @@ export function managedProviderSummary(
   const warning = codex
     ? model.activeCodexAuthWarning
     : current && 'needsSignIn' in current && current.needsSignIn
-  const mergedCodexSystem = codex && systemActive ? codexSystemDefaultDuplicate(model) : null
+  const mergedCodexSystem =
+    codex && systemActive ? (codexDuplicate ?? codexSystemDefaultDuplicate(model)) : null
   const mergedCodexAccount = mergedCodexSystem?.hideSystemDefaultRow
     ? mergedCodexSystem.duplicateAccount
     : null

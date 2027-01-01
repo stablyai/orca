@@ -48,7 +48,8 @@ function CodexAccounts({
 }) {
   const name = 'Codex'
   const { query, match } = useAccountFilter(name)
-  const summary = managedProviderSummary(model, 'codex', t)
+  const duplicate = codexSystemDefaultDuplicate(model)
+  const summary = managedProviderSummary(model, 'codex', t, duplicate)
   const searchText = (account: AccountsPaneSectionModel['visibleCodexAccounts'][number]) => {
     const plan = getObservedCodexAccountPlan(
       model.codexAccountUsage,
@@ -97,12 +98,11 @@ function CodexAccounts({
     codexAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading,
     ({ id }) => id !== summary.accountId && model.pausedAccounts?.isPaused('codex', id) === true
   )
-  const duplicate = codexSystemDefaultDuplicate(model, ordered.accounts)
   const alsoCliLoginLabel = duplicate.mergedIntoSavedAccountId
     ? codexAlsoCliLoginLabel(model, t)
     : null
   const showSystem =
-    codexSystemDefaultIsShown(model, ordered.accounts) &&
+    codexSystemDefaultIsShown(model, duplicate) &&
     match(systemLabel, model.systemCodexIdentity?.email, model.systemCodexIdentity?.workspaceLabel)
   const hiddenDuplicateAccount = duplicate.hideSystemDefaultRow ? duplicate.duplicateAccount : null
   const showHiddenDuplicateNotice =
@@ -194,7 +194,7 @@ function CodexAccounts({
                 )
               }
             />
-            {showSystem && renderCodexSystemDefaultButton(model, t)}
+            {showSystem && renderCodexSystemDefaultButton(model, t, duplicate)}
             {showHiddenDuplicateNotice &&
               hiddenDuplicateAccount &&
               model.setShowDuplicateCodexCliLogin && (

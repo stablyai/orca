@@ -29,8 +29,15 @@ import {
   resolveCodexStatusAccountState
 } from '../../status-bar/accounts/status-bar-codex-accounts'
 import { findLiveUsage } from '../../status-bar/accounts/status-bar-runtime-targets'
-import { codexSystemDefaultIsShown } from './codex/accounts-pane-codex-system-default'
+import { isHostSystemDefaultSignInRequired } from '../../status-bar/accounts/use-codex-switcher-controller'
+import {
+  codexSystemDefaultDuplicate,
+  codexSystemDefaultIsShown
+} from './codex/accounts-pane-codex-system-default'
+import { resolveCodexAccountRowState } from './codex/accounts-pane-codex-account-row'
 import { managedProviderSummary } from './managed-provider-summary'
+import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { cancelAccountAddition, trackAccountAddition } from './sign-in/account-add-cancel-target'
 
@@ -815,5 +822,323 @@ describe('duplicate Codex CLI login hiding and merging', () => {
       managedProviderSummary({ ...activeSystemModel, showDuplicateCodexCliLogin: true }, 'codex', t)
         .current
     ).toBe('Codex CLI login')
+  })
+
+  it('uses the active CLI slot usage, auth state, and workspace-label plan guard on a merged row', () => {
+    const noop = () => {}
+    const asyncNoop = async () => {}
+    const makeReading = (
+      accountId: string | null,
+      usedPercent: number,
+      overrides: Partial<ProviderRateLimits> = {}
+    ): ProviderRateLimits => ({
+      provider: 'codex',
+      planType: 'pro',
+      session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
+      weekly: null,
+      updatedAt: 1_700_000_000_000,
+      error: null,
+      status: 'ok',
+      usageMetadata: { readingAccount: { accountId, runtime: 'host', wslDistro: null } },
+      ...overrides
+    })
+
+    const savedUsage20 = makeReading('work', 20)
+    const cliUsage80 = makeReading(null, 80, { planType: 'pro' })
+    const savedAuthError = makeReading('work', 0, {
+      session: null,
+      status: 'error',
+      error: 'token_revoked'
+    })
+
+    const makeModel = (
+      usage: ReturnType<typeof indexAccountUsageObservations<ProviderRateLimits>>
+    ): AccountsPaneSectionModel => ({
+      settings: getDefaultSettings('/tmp'),
+      accountOwner: { kind: 'local' },
+      updateSettings: noop,
+      updateSettingsOrThrow: asyncNoop,
+      searchQuery: '',
+      recordFeatureInteraction: noop,
+      wslSupportedPlatform: false,
+      wslAvailable: false,
+      wslDistros: [],
+      wslCapabilitiesLoading: false,
+      localAccountRuntime: { runtime: 'host', label: 'This device' },
+      localAccountRuntimeSentenceLabel: 'this device',
+      isRemoteAccountScope: false,
+      remoteServerName: null,
+      accountRuntime: { runtime: 'host', label: 'This device' },
+      accountRuntimeSentenceLabel: 'this device',
+      accountRuntimeUnavailable: false,
+      accountVisibilityOptions: { remoteOwner: false, ownerPlatform: 'darwin' },
+      claudeAccounts: { accounts: [], activeAccountId: null },
+      claudeAction: 'idle',
+      visibleClaudeAccounts: [],
+      claudeAccountsLoaded: true,
+      systemClaudeActive: false,
+      setRemoveClaudeTarget: noop,
+      setRenameTarget: noop,
+      renameAccount: asyncNoop,
+      renamingAccountKeys: new Set<string>(),
+      runClaudeAccountAction: asyncNoop,
+      codexAccounts: {
+        accounts: [savedWork, savedPersonal],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: {} },
+        systemDefault: matchingSystemDefault
+      },
+      codexAction: 'idle',
+      visibleCodexAccounts: [savedWork, savedPersonal],
+      activeCodexAccountId: null,
+      codexAccountsLoaded: true,
+      claudeAccountUsage: new Map(),
+      codexAccountUsage: usage,
+      codexRateLimits: cliUsage80,
+      codexRateLimitTarget: { runtime: 'host', wslDistro: null },
+      codexConfigSync: null,
+      codexConfigSyncWarning: null,
+      systemCodexActive: true,
+      systemCodexIdentity: matchingSystemDefault,
+      systemCodexNeedsSignIn: false,
+      systemCodexMissingSignIn: false,
+      activeCodexAuthWarning: null,
+      setRemoveCodexTarget: noop,
+      runCodexAccountAction: asyncNoop,
+      recordOpenCodeSettingEdit: noop,
+      showDuplicateCodexCliLogin: false
+    })
+
+    // Prefer active CLI usage (80%) over stale saved usage (20%) when merged and CLI is active.
+    const bothUsage = indexAccountUsageObservations(cliUsage80, [
+      { accountId: 'work', rateLimits: savedUsage20 }
+    ])
+    const mergedWithBoth = resolveCodexAccountRowState(savedWork, makeModel(bothUsage), false, true)
+    expect(mergedWithBoth.effectiveActive).toBe(true)
+    expect(mergedWithBoth.canSelect).toBe(false)
+    expect(mergedWithBoth.reading?.session?.usedPercent).toBe(80)
+    // savedWork has workspaceLabel: 'Personal (Pro)', which already names a plan -> suppress duplicate plan.
+    expect(mergedWithBoth.plan).toBeNull()
+
+    // Non-plan workspaceLabel still surfaces the active CLI plan.
+    const teamAccount = { ...savedWork, workspaceLabel: 'Acme' }
+    const mergedTeam = resolveCodexAccountRowState(teamAccount, makeModel(bothUsage), false, true)
+    expect(mergedTeam.plan).toBe('Pro')
+
+    // Saved-account auth error must not suppress healthy active CLI usage on the merged row.
+    const erroredSavedUsage = indexAccountUsageObservations(cliUsage80, [
+      { accountId: 'work', rateLimits: savedAuthError }
+    ])
+    const mergedHealthyCli = resolveCodexAccountRowState(
+      savedWork,
+      makeModel(erroredSavedUsage),
+      false,
+      true
+    )
+    expect(mergedHealthyCli.needsSignIn).toBe(false)
+    expect(mergedHealthyCli.reading?.session?.usedPercent).toBe(80)
+
+    // When not mergedActiveSystem, saved-account reading and auth state remain authoritative.
+    const unmergedHealthy = resolveCodexAccountRowState(
+      savedWork,
+      makeModel(bothUsage),
+      false,
+      false
+    )
+    expect(unmergedHealthy.needsSignIn).toBe(false)
+    expect(unmergedHealthy.reading?.session?.usedPercent).toBe(20)
+
+    const unmergedErrored = resolveCodexAccountRowState(
+      savedWork,
+      makeModel(erroredSavedUsage),
+      false,
+      false
+    )
+    expect(unmergedErrored.needsSignIn).toBe(true)
+    expect(unmergedErrored.reading).toBeNull()
+  })
+
+  it('uses the same display-ordered duplicate account in managedProviderSummary and expanded rows', () => {
+    const t = (_key: string, text: string) => text
+    const noop = () => {}
+    const asyncNoop = async () => {}
+    const first: CodexRateLimitAccountsState['accounts'][number] = {
+      ...savedWork,
+      id: 'dup-a',
+      displayName: 'Alpha'
+    }
+    const second: CodexRateLimitAccountsState['accounts'][number] = {
+      ...savedWork,
+      id: 'dup-b',
+      displayName: 'Beta'
+    }
+    const model: AccountsPaneSectionModel = {
+      settings: getDefaultSettings('/tmp'),
+      accountOrder: { value: { codex: ['dup-b', 'dup-a'] } },
+      accountOwner: { kind: 'local' },
+      updateSettings: noop,
+      updateSettingsOrThrow: asyncNoop,
+      searchQuery: '',
+      recordFeatureInteraction: noop,
+      wslSupportedPlatform: false,
+      wslAvailable: false,
+      wslDistros: [],
+      wslCapabilitiesLoading: false,
+      localAccountRuntime: { runtime: 'host', label: 'This device' },
+      localAccountRuntimeSentenceLabel: 'this device',
+      isRemoteAccountScope: false,
+      remoteServerName: null,
+      accountRuntime: { runtime: 'host', label: 'This device' },
+      accountRuntimeSentenceLabel: 'this device',
+      accountRuntimeUnavailable: false,
+      accountVisibilityOptions: { remoteOwner: false, ownerPlatform: 'darwin' },
+      claudeAccounts: { accounts: [], activeAccountId: null },
+      claudeAction: 'idle',
+      visibleClaudeAccounts: [],
+      claudeAccountsLoaded: true,
+      systemClaudeActive: false,
+      setRemoveClaudeTarget: noop,
+      setRenameTarget: noop,
+      renameAccount: asyncNoop,
+      renamingAccountKeys: new Set<string>(),
+      runClaudeAccountAction: asyncNoop,
+      codexAccounts: {
+        accounts: [first, second],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: {} },
+        systemDefault: matchingSystemDefault
+      },
+      codexAction: 'idle',
+      visibleCodexAccounts: [first, second],
+      activeCodexAccountId: null,
+      codexAccountsLoaded: true,
+      claudeAccountUsage: new Map(),
+      codexAccountUsage: new Map(),
+      codexRateLimits: null,
+      codexRateLimitTarget: { runtime: 'host', wslDistro: null },
+      codexConfigSync: null,
+      codexConfigSyncWarning: null,
+      systemCodexActive: true,
+      systemCodexIdentity: matchingSystemDefault,
+      systemCodexNeedsSignIn: false,
+      systemCodexMissingSignIn: false,
+      activeCodexAuthWarning: null,
+      setRemoveCodexTarget: noop,
+      runCodexAccountAction: asyncNoop,
+      recordOpenCodeSettingEdit: noop,
+      showDuplicateCodexCliLogin: false
+    }
+
+    expect(codexSystemDefaultDuplicate(model).duplicateAccount?.id).toBe('dup-b')
+    expect(managedProviderSummary(model, 'codex', t).current).toBe('Beta')
+  })
+
+  it('keeps the CLI row visible when usage reports unavailable missing-credentials before roster reload', () => {
+    const noop = () => {}
+    const asyncNoop = async () => {}
+    const missingCredsReading: ProviderRateLimits = {
+      provider: 'codex',
+      session: null,
+      weekly: null,
+      updatedAt: 1_700_000_000_000,
+      error: 'Not signed in',
+      status: 'unavailable',
+      usageMetadata: {
+        failureKind: 'missing-credentials',
+        signedOutAt: 1_700_000_000_000,
+        readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
+      }
+    }
+    const state: CodexRateLimitAccountsState = {
+      accounts: [savedWork, savedPersonal],
+      activeAccountId: 'personal',
+      activeAccountIdsByRuntime: { host: 'personal', wsl: {} },
+      systemDefault: matchingSystemDefault
+    }
+    const systemUsageId = hostSystemDefaultUsageId('codex', hostTarget)
+    expect(systemUsageId).not.toBeNull()
+
+    // Status bar switcher detects inactive missing-credentials reading on host system default.
+    expect(
+      isHostSystemDefaultSignInRequired(
+        {
+          provider: 'codex',
+          session: null,
+          weekly: null,
+          updatedAt: 1_700_000_000_000,
+          error: null,
+          status: 'ok'
+        },
+        state,
+        hostTarget,
+        [
+          {
+            accountId: systemUsageId!,
+            rateLimits: missingCredsReading,
+            updatedAt: 1_700_000_000_000,
+            isFetching: false
+          }
+        ]
+      )
+    ).toBe(true)
+
+    // Status bar switcher also detects live missing-credentials reading attributed to host system default.
+    expect(isHostSystemDefaultSignInRequired(missingCredsReading, state, hostTarget, [])).toBe(true)
+
+    // Settings duplicate gate keeps the CLI row visible when its observed reading has missing-credentials.
+    const settingsUsage = indexAccountUsageObservations(missingCredsReading, [])
+    const settingsModel: AccountsPaneSectionModel = {
+      settings: getDefaultSettings('/tmp'),
+      accountOwner: { kind: 'local' },
+      updateSettings: noop,
+      updateSettingsOrThrow: asyncNoop,
+      searchQuery: '',
+      recordFeatureInteraction: noop,
+      wslSupportedPlatform: false,
+      wslAvailable: false,
+      wslDistros: [],
+      wslCapabilitiesLoading: false,
+      localAccountRuntime: { runtime: 'host', label: 'This device' },
+      localAccountRuntimeSentenceLabel: 'this device',
+      isRemoteAccountScope: false,
+      remoteServerName: null,
+      accountRuntime: { runtime: 'host', label: 'This device' },
+      accountRuntimeSentenceLabel: 'this device',
+      accountRuntimeUnavailable: false,
+      accountVisibilityOptions: { remoteOwner: false, ownerPlatform: 'darwin' },
+      claudeAccounts: { accounts: [], activeAccountId: null },
+      claudeAction: 'idle',
+      visibleClaudeAccounts: [],
+      claudeAccountsLoaded: true,
+      systemClaudeActive: false,
+      setRemoveClaudeTarget: noop,
+      setRenameTarget: noop,
+      renameAccount: asyncNoop,
+      renamingAccountKeys: new Set<string>(),
+      runClaudeAccountAction: asyncNoop,
+      codexAccounts: state,
+      codexAction: 'idle',
+      visibleCodexAccounts: [savedWork, savedPersonal],
+      activeCodexAccountId: 'personal',
+      codexAccountsLoaded: true,
+      claudeAccountUsage: new Map(),
+      codexAccountUsage: settingsUsage,
+      codexRateLimits: null,
+      codexRateLimitTarget: { runtime: 'host', wslDistro: null },
+      codexConfigSync: null,
+      codexConfigSyncWarning: null,
+      systemCodexActive: false,
+      systemCodexIdentity: matchingSystemDefault,
+      systemCodexNeedsSignIn: false,
+      systemCodexMissingSignIn: false,
+      activeCodexAuthWarning: null,
+      setRemoveCodexTarget: noop,
+      runCodexAccountAction: asyncNoop,
+      recordOpenCodeSettingEdit: noop,
+      showDuplicateCodexCliLogin: false
+    }
+
+    expect(codexSystemDefaultDuplicate(settingsModel).hideSystemDefaultRow).toBe(false)
+    expect(codexSystemDefaultIsShown(settingsModel)).toBe(true)
   })
 })

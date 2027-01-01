@@ -303,4 +303,54 @@ describe('web UI agentsReadFilter one-time default and storage boundaries', () =
     expect(readLocalWebUIState().agentsReadFilter).toBe('all')
     expect(readLocalWebUIState()._agentsReadFilterDefaultedToUnread).toBe(true)
   })
+
+  it('preserves showDuplicateCodexCliLogin across stale sync broadcasts while its write is pending or in flight', () => {
+    const uiSet = vi.fn().mockResolvedValue(undefined)
+    const store = createUiTestStore(uiSet)
+
+    store
+      .getState()
+      .hydratePersistedUI({ ...getDefaultUIState(), showDuplicateCodexCliLogin: false }, 'startup')
+    expect(store.getState().showDuplicateCodexCliLogin).toBe(false)
+
+    // Local toggle diverges from baseline -> stale sync broadcast must not revert it.
+    store.getState().setShowDuplicateCodexCliLogin(true)
+    expect(store.getState().showDuplicateCodexCliLogin).toBe(true)
+
+    store
+      .getState()
+      .hydratePersistedUI({ ...getDefaultUIState(), showDuplicateCodexCliLogin: false }, 'sync')
+    expect(store.getState().showDuplicateCodexCliLogin).toBe(true)
+
+    // Flip-back while the first write is in flight must survive the older echo broadcast.
+    const firstGen = store.getState().persistedUIWriteBaselineGeneration
+    store.getState().notePersistedUIWriteStarted(['showDuplicateCodexCliLogin'])
+    store.getState().setShowDuplicateCodexCliLogin(false)
+    store
+      .getState()
+      .hydratePersistedUI({ ...getDefaultUIState(), showDuplicateCodexCliLogin: true }, 'sync')
+    expect(store.getState().showDuplicateCodexCliLogin).toBe(false)
+
+    // First write settles at stale generation, then trailing write flushes and folds the baseline.
+    store
+      .getState()
+      .notePersistedUIWriteSettled(
+        ['showDuplicateCodexCliLogin'],
+        { showDuplicateCodexCliLogin: true },
+        { sentAtGeneration: firstGen }
+      )
+    const trailingGen = store.getState().persistedUIWriteBaselineGeneration
+    store.getState().notePersistedUIWriteStarted(['showDuplicateCodexCliLogin'])
+    store
+      .getState()
+      .notePersistedUIWriteSettled(
+        ['showDuplicateCodexCliLogin'],
+        { showDuplicateCodexCliLogin: false },
+        { sentAtGeneration: trailingGen }
+      )
+    store
+      .getState()
+      .hydratePersistedUI({ ...getDefaultUIState(), showDuplicateCodexCliLogin: true }, 'sync')
+    expect(store.getState().showDuplicateCodexCliLogin).toBe(true)
+  })
 })

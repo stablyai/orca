@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { ProviderRateLimits } from '../../agent-usage/rate-limits/rate-limit-types'
 import type {
   CodexManagedAccountSummary,
   CodexSystemDefaultIdentity
 } from '../managed-account-types'
 import {
+  codexCliReadingIndicatesSignOut,
   findDuplicateSavedCodexAccount,
   resolveCodexCliLoginDuplicateDisplay
 } from './codex-cli-login-duplicate'
@@ -335,5 +337,56 @@ describe('codex-cli-login-duplicate', () => {
     expect(keptVisible.duplicateAccount?.id).toBe('work')
     expect(keptVisible.hideSystemDefaultRow).toBe(false)
     expect(keptVisible.mergedIntoSavedAccountId).toBeNull()
+  })
+
+  it('recognizes unavailable missing-credentials readings as signed out alongside confirmed error sign-outs', () => {
+    const base: ProviderRateLimits = {
+      provider: 'codex',
+      session: null,
+      weekly: null,
+      updatedAt: 1_700_000_000_000,
+      error: 'Not signed in',
+      status: 'unavailable'
+    }
+
+    expect(
+      codexCliReadingIndicatesSignOut({
+        ...base,
+        status: 'unavailable',
+        usageMetadata: { failureKind: 'missing-credentials' }
+      })
+    ).toBe(true)
+
+    expect(
+      codexCliReadingIndicatesSignOut({
+        ...base,
+        status: 'error',
+        error: 'token_revoked',
+        usageMetadata: { failureKind: 'stale-token' }
+      })
+    ).toBe(false)
+
+    expect(
+      codexCliReadingIndicatesSignOut(
+        {
+          ...base,
+          status: 'error',
+          error: 'token_revoked',
+          usageMetadata: { failureKind: 'stale-token' }
+        },
+        { includeStaleToken: true }
+      )
+    ).toBe(true)
+
+    expect(
+      codexCliReadingIndicatesSignOut({
+        ...base,
+        status: 'error',
+        error: 'token_revoked'
+      })
+    ).toBe(true)
+
+    expect(codexCliReadingIndicatesSignOut({ ...base, status: 'ok', error: null })).toBe(false)
+    expect(codexCliReadingIndicatesSignOut(null)).toBe(false)
   })
 })

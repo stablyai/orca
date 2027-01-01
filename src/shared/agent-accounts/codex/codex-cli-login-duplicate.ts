@@ -3,6 +3,9 @@ import type {
   CodexManagedAccountSummary,
   CodexSystemDefaultIdentity
 } from '../managed-account-types'
+import type { ProviderRateLimits } from '../../agent-usage/rate-limits/rate-limit-types'
+import { readingNeedsSignIn } from '../../agent-usage/rate-limits/usage-sign-out'
+import { isCodexUsageSignInRequired } from './codex-auth-errors'
 
 type CodexDuplicateCandidateAccount = Pick<
   CodexManagedAccountSummary,
@@ -49,6 +52,26 @@ function workspaceIdsCompatible(
     return false
   }
   return true
+}
+
+/** True when a Codex usage reading proves the CLI login is signed out or missing credentials. */
+export function codexCliReadingIndicatesSignOut(
+  reading: ProviderRateLimits | null | undefined,
+  options: { includeStaleToken?: boolean } = {}
+): boolean {
+  if (!reading || reading.provider !== 'codex') {
+    return false
+  }
+  if (
+    reading.status === 'unavailable' &&
+    reading.usageMetadata?.failureKind === 'missing-credentials'
+  ) {
+    return true
+  }
+  if (options.includeStaleToken) {
+    return reading.status === 'error' && isCodexUsageSignInRequired(reading)
+  }
+  return readingNeedsSignIn(reading)
 }
 
 /** Returns the saved host Codex account proven to match the CLI login, or null when unconfirmed. */

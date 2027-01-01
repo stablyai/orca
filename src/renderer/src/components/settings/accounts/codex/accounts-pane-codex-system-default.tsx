@@ -1,11 +1,14 @@
 import type { Translate } from '@/i18n/use-translate'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
-import { resolveCodexCliLoginDuplicateDisplay } from '#shared/agent-accounts/codex/codex-cli-login-duplicate'
+import {
+  codexCliReadingIndicatesSignOut,
+  resolveCodexCliLoginDuplicateDisplay
+} from '#shared/agent-accounts/codex/codex-cli-login-duplicate'
 import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { normalizeProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
 import { Button } from '../../../ui/button'
 import { AccountTextTooltip } from '../account-cut-text'
 import { AddCliLoginButton, cliLoginIsSaved, NoCliLoginButton } from '../add-cli-login'
-import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { AccountCard } from '../account-card'
 import { SignInStepsButton } from '../account-problem'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
@@ -71,9 +74,17 @@ export function codexAlsoCliLoginLabel(model: AccountsPaneSectionModel, t: Trans
   return t('accounts.cliLogin.alsoThisComputer', "Also this computer's login")
 }
 
+function displayOrderedCodexAccounts(model: AccountsPaneSectionModel) {
+  return model.accountOrder
+    ? normalizeProviderAccountOrder(model.visibleCodexAccounts, model.accountOrder.value.codex)
+    : model.visibleCodexAccounts
+}
+
 export function codexSystemDefaultDuplicate(
   model: AccountsPaneSectionModel,
-  orderedAccounts: readonly AccountsPaneSectionModel['visibleCodexAccounts'][number][] = model.visibleCodexAccounts
+  orderedAccounts: readonly AccountsPaneSectionModel['visibleCodexAccounts'][number][] = displayOrderedCodexAccounts(
+    model
+  )
 ) {
   return resolveCodexCliLoginDuplicateDisplay({
     runtime: model.accountRuntime.runtime,
@@ -89,9 +100,9 @@ export function codexSystemDefaultDuplicate(
 /** Without a login there is nothing to switch back to, except a server's WSL lanes. */
 export function codexSystemDefaultIsShown(
   model: AccountsPaneSectionModel,
-  orderedAccounts: readonly AccountsPaneSectionModel['visibleCodexAccounts'][number][] = model.visibleCodexAccounts
+  duplicate: ReturnType<typeof codexSystemDefaultDuplicate> = codexSystemDefaultDuplicate(model)
 ): boolean {
-  if (codexSystemDefaultDuplicate(model, orderedAccounts).hideSystemDefaultRow) {
+  if (duplicate.hideSystemDefaultRow) {
     return false
   }
   return (
@@ -116,8 +127,9 @@ function codexSystemDefaultSignedOut(model: AccountsPaneSectionModel): boolean {
   const reading = codexSystemDefaultReading(model)
   return (
     model.systemCodexNeedsSignIn ||
+    model.systemCodexMissingSignIn ||
     model.systemCodexIdentity?.authKind === 'none' ||
-    Boolean(reading && readingNeedsSignIn(reading))
+    codexCliReadingIndicatesSignOut(reading)
   )
 }
 
@@ -186,7 +198,8 @@ export function CodexHiddenDuplicateCliLoginNotice({
 
 export function renderCodexSystemDefaultButton(
   model: AccountsPaneSectionModel,
-  t: Translate
+  t: Translate,
+  duplicate: ReturnType<typeof codexSystemDefaultDuplicate> = codexSystemDefaultDuplicate(model)
 ): React.JSX.Element {
   const {
     accountOwner,
@@ -207,7 +220,6 @@ export function renderCodexSystemDefaultButton(
   const reading = codexSystemDefaultReading(model)
   const canAdd =
     Boolean(email) && !codexSystemDefaultSignedOut(model) && !cliLoginIsSaved('codex', model)
-  const duplicate = codexSystemDefaultDuplicate(model)
   const canHideDuplicate =
     Boolean(duplicate.duplicateAccount) && !includesWsl && Boolean(setShowDuplicateCodexCliLogin)
   const identity = systemDefaultIdentity(model, t)

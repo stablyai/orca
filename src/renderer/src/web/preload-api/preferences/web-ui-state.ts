@@ -109,7 +109,7 @@ export function mergeHostWebUIState(
     wslMovedSectionCollapsed: local.wslMovedSectionCollapsed,
     hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys,
     usageMachine: local.usageMachine,
-    showDuplicateCodexCliLogin: local.showDuplicateCodexCliLogin
+    showDuplicateCodexCliLogin: local.showDuplicateCodexCliLogin === true
   } satisfies Record<PairingLocalUiField, unknown> & Partial<PersistedUIState>
   return {
     ...mergeWebUIState(local, incoming),
