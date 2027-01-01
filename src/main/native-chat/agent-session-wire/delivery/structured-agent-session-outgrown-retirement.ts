@@ -159,7 +159,6 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
-  replayAcked: (id: string) => void
   stopOutgrownAgent: RetirementDeps['stopAgent']
 }): StructuredAgentSessionOutgrownRetirement {
   const { deps, sessions } = input
@@ -233,11 +232,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
               { adapter: deps.adapter, sessions },
               sessionId,
               effectiveHandoverExecutionOptions(deps.store.getRecord(sessionId), next),
-              () =>
-                structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId)),
-              (replay) => {
-                void replay.then(() => input.replayAcked(sessionId))
-              }
+              () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
             )
           : 'not-due',
       launchToolsChanged: async () => {

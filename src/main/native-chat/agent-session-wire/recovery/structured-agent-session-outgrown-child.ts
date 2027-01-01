@@ -167,12 +167,7 @@ function canReuseLimitAgent(
   )
 }
 
-export type OutgrownAccountSwitchOutcome =
-  | 'current'
-  | 'retired'
-  | 'deferred'
-  | 'retry-cli'
-  | 'hold-cli'
+export type OutgrownAccountSwitchOutcome = 'current' | 'retired' | 'deferred' | 'retry-cli'
 
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
 export async function retireOutgrownStructuredAgentSessionChild(
@@ -270,7 +265,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
   noteRefusedModels(child, facts)
   const refusedCli = running ? await deps.refusedCliRefresh?.() : 'not-due'
   if (refusedCli === 'pending') {
-    return 'hold-cli'
+    return 'deferred'
   }
   const reason =
     refusedCli === 'due'
@@ -343,7 +338,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     (!spentAccount &&
       structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
-    return refusedCli === 'due' ? 'hold-cli' : 'deferred'
+    return 'deferred'
   }
   // A wake-up or provider write after the work read is new work the stop must not cut.
   const onlyIf = () => unchanged() && !owes()

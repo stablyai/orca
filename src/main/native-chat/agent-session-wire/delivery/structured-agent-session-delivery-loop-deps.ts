@@ -162,8 +162,7 @@ export async function refusedCliRefresh(
   { adapter, sessions }: Pick<StructuredAgentSessionDeliveryLoopDeps, 'adapter' | 'sessions'>,
   sessionId: string,
   options: AgentJournalSubmission['options'],
-  owesWork: () => Promise<boolean>,
-  onReplay?: (replay: Promise<void>) => void
+  owesWork: () => Promise<boolean>
 ): Promise<LaunchToolsRefresh> {
   const { child, params } = sessions.get(sessionId) ?? {}
   if (!child || !params || child.close || !asksRefusedModel(child.refusedModels, options)) {
@@ -174,9 +173,7 @@ export async function refusedCliRefresh(
   if (!newer || (newer === 'unknown' && (await owesWork()))) {
     return 'not-due'
   }
-  const replay = adapter.pendingReplay?.(sessionId)
-  if (replay) {
-    onReplay?.(replay)
+  if (adapter.pendingReplay?.(sessionId)) {
     return 'pending'
   }
   const kept = await adapter.keptLaunchOutgrown?.(sessionId, true, owesWork)

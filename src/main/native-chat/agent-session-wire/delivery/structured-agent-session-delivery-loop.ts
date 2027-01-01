@@ -245,9 +245,6 @@ export class StructuredAgentSessionDeliveryLoop {
     const retired = liveBatch
       ? undefined
       : await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
-    if (retired === 'hold-cli') {
-      return this.stop(sessionId)
-    }
     if (retired === 'retry-cli') {
       return retired
     }
@@ -332,9 +329,6 @@ export class StructuredAgentSessionDeliveryLoop {
     ) {
       const retiringForPermission = this.permissionReplacementRequired(sessionId, awaitedChild)
       const retired = await this.deps.retireOutgrownChild(sessionId, undefined, next)
-      if (retired === 'hold-cli') {
-        return this.stop(sessionId)
-      }
       if (retired === 'retry-cli') {
         return retired
       }

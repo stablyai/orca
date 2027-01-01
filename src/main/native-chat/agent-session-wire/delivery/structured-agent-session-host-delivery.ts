@@ -111,12 +111,6 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     retainedWork,
     readStopping: input.clientDelivery.readStopping,
-    replayAcked: (id) => {
-      const session = sessions.get(id)
-      if (session) {
-        commitWakes.afterCommit(id, session.journal)
-      }
-    },
     stopOutgrownAgent: (id, onlyIf, onEvicted) =>
       input.stopAgent(id, {
         cause: 'evict',
