@@ -1,5 +1,5 @@
 /* oxlint-disable eslint/curly, no-await-in-loop, eslint/max-lines, unicorn/prefer-array-find -- throwaway lab driver, never merged */
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { app, bunMode, hx, hostState, policy, sleep, must, log, step, OUT } from './lib.mjs'
 import fs from 'node:fs'
 import * as ui from './ui.mjs'
@@ -635,10 +635,11 @@ async function nodeCases() {
     must(r.root(`ls -d /proc/${holder}/cwd >/dev/null && echo yes`, { ok: false }) === 'yes', 'the process of the user is gone')
     r.root(`kill ${holder}`)
   })
+  const P = () => `${HOSTS}/runtimes/node-${r.root(`cat '${HOSTS}/orcad-${r.active()}/.runtime-node'`)}/bin/node`
   const starts = () => appLog().split('Could not start the managed Orca server').length - 1
   const CARD = process.env.PART === 'K'
   const SAYS = { write: 'because Orca can’t write to its folder there. Give your account write access to it.', full: 'because the disk there is full. Free up space on it, then connect again.' }
-  const blocked = (name, take, free, proof, file) =>
+  const blocked = (name, take, free, proof, file, lost) =>
     one(name, async (n) => {
       const { daemonPid } = r.facts()
       await fresh(n)
@@ -647,7 +648,8 @@ async function nodeCases() {
       const was = installs(), rx = received(), tried = starts()
       if (file || CARD) await watchCard()
       // What the killed server still held is filled up as well.
-      r.root(`${file === 'NOTHING' ? '' : `rm -rf '${s}${file ? `/${file}` : ''}'; `}${take}; kill -9 ${n.pid}${/full/.test(name) ? `; sleep 0.3; cat /dev/zero > '${HOSTS}/ballast2' 2>/dev/null; true` : ''}`)
+      const program = P()
+      r.root(`${file === 'NOTHING' ? '' : `rm -rf '${lost ?? `${s}${file ? `/${file}` : ''}`}'; `}${take}; kill -9 ${n.pid}${/full/.test(name) ? `; sleep 0.3; cat /dev/zero > '${HOSTS}/ballast2' 2>/dev/null; true` : ''}`)
       n.proof = hx('h1', proof, { ok: false })
       must(n.proof === 'refused', `VOID: still writable: ${n.proof}`)
       n.seen = []
@@ -667,11 +669,13 @@ async function nodeCases() {
       n.lock = r.root(`date; ls -la --time-style=full-iso '${HOSTS}/.orcad-activation-transaction' '${HOSTS}/.orcad-activation-transaction/.install-lock'`, { ok: false }).split('\n')
       n.log = appLog().split('\n').filter((l) => /\[orcad\]/.test(l)).slice(-6)
       n.during = r.facts()
+      n.programSha = r.root(`sha256sum < '${program}' 2>/dev/null | cut -c1-64`, { ok: false })
       const tick = +hx('h1', 'cat /tmp/tick')
       await sleep(3000)
       n.ticks = +hx('h1', 'cat /tmp/tick') - tick
       r.root(free)
       must(n.during.server === 'none', `a server ran: ${n.during.server}`)
+      if (lost) must(!n.programSha || program.includes(n.programSha), `half a program: ${n.programSha}`)
       must(n.reinstalls <= (file === 'NOTHING' ? 0 : 1), `${n.reinstalls} reinstalls`)
       if (CARD) {
         readable(n.card)
@@ -792,6 +796,164 @@ async function nodeCases() {
   await noNode('marker of the Node program unreadable', "chown root:root 'SLOT/.runtime-node'; chmod 600 'SLOT/.runtime-node'", "chown tester:tester 'SLOT/.runtime-node'; chmod 644 'SLOT/.runtime-node'", "test -e 'SLOT/.runtime-node' && ! test -r 'SLOT/.runtime-node' && echo broken")
   const NODE = `'${HOSTS}/runtimes/'node-$(cat 'SLOT/.runtime-node')/bin/node`
   await noNode('shared Node program gone', `mv ${NODE} ${NODE}.away`, `mv ${NODE}.away ${NODE}`, `test -r 'SLOT/.runtime-node' && ! test -e ${NODE} && echo broken`)
+  // From here on: rule-node-repair.txt.
+  const like = (p) => r.root(`stat -c '%i %Y %a %U %s' '${p}' 2>&1; readlink '${p}'; sha256sum < '${p}' 2>/dev/null; ls -A "$(dirname '${p}')"`, { ok: false })
+  const startable = (s) => hx('h1', `M=$(cat '${s}/.runtime-node' 2>/dev/null); [ "\${#M}" = 64 ] && [ -x '${HOSTS}/runtimes/node-'"$M"/bin/node ] && echo usable || echo broken`, { ok: false })
+  const begin = async (n) => {
+    const { daemonPid } = r.facts(), program = P(), sha = program.match(/node-([0-9a-f]{64})/)[1], s = `${HOSTS}/orcad-${r.active()}`
+    must(startable(s) === 'usable' && like(program).includes(sha), 'VOID: not whole before the fault')
+    hx('h1', `cp -p '${program}' /tmp/good-node; cp -p '${s}/.runtime-node' /tmp/good-marker`)
+    await fresh(n)
+    return { daemonPid, program, sha, s, before: like(program) }
+  }
+  const gone = (name, fault, sameProgram) =>
+    one(name, async (n) => {
+      const c = await begin(n)
+      r.root(fault.replaceAll('SLOT', c.s).replaceAll('NODE', c.program))
+      n.proof = startable(c.s)
+      must(n.proof === 'broken', 'VOID: still startable')
+      killIt(n)
+      await repairedOnce(n, name.replace(/[^a-z]+/gi, '-').slice(0, 20), c.daemonPid)
+      n.program = [c.before, like(c.program)]
+      must(startable(c.s) === 'usable' && n.program[1].includes(c.sha), 'the program is not the pinned one')
+      if (sameProgram) must(n.program[0] === n.program[1], 'the program was touched')
+    })
+  await gone('marker not readable', "chown root:root 'SLOT/.runtime-node'; chmod 600 'SLOT/.runtime-node'", true)
+  await gone('marker empty', ": > 'SLOT/.runtime-node'", true)
+  await gone('marker with other text', "echo made-up > 'SLOT/.runtime-node'", true)
+  await gone('marker gone', "rm 'SLOT/.runtime-node'", true)
+  await gone('program gone', "rm 'NODE'")
+  await gone('program folder gone', `rm -r "$(dirname "$(dirname 'NODE')")"`)
+  const kept = (name, fault, mend) =>
+    one(name, async (n) => {
+      const c = await begin(n), was = installs(), tried = starts()
+      const put = (x) => x.replaceAll('SLOT', c.s).replaceAll('NODE', c.program)
+      hx('h1', put(fault))
+      n.proof = startable(c.s)
+      must(n.proof === 'broken', 'VOID: still startable')
+      n.program = [like(c.program)]
+      await watchCard()
+      const k = {}
+      killIt(k)
+      await sleep(60000)
+      n.startsIn1Min = starts() - tried
+      await sleep(120000)
+      dead(k)
+      n.starts = starts() - tried
+      n.server = r.facts().server
+      n.card = (await cardSeen()).seen
+      n.connect = await ui.connect('h1', 60000).catch((e) => `failed: ${e.message.slice(0, 200)}`)
+      await sleep(60000)
+      n.startsAfterConnect = starts() - tried - n.starts
+      n.serverAfterConnect = r.facts().server
+      n.reinstalls = installs() - was
+      n.program.push(like(c.program))
+      n.log = appLog().split('\n').filter((l) => /\[orcad\]|\[ssh\]/.test(l)).slice(-12).map((l) => l.slice(0, 300))
+      hx('h1', put(mend))
+      must(startable(c.s) === 'usable', 'VOID: not put right')
+      const t = Date.now()
+      n.back = {}
+      if (r.facts().server === 'none') await ui.connect('h1', 120000).catch((e) => (n.back.connect = e.message.slice(0, 200)))
+      await settle(n.back, [k.pid], 120000, any)
+      n.backMs = Date.now() - t
+      n.end = {}
+      await ended(n.end, ['node'], name.replace(/[^a-z]+/gi, '-').slice(0, 20)).catch((e) => (n.endError = e.message))
+      const last = n.card.at(-1)[1], after = n.card.filter((_, i) => (n.card[i + 1]?.[0] ?? Infinity) > 15000).map(([, x]) => x)
+      must(n.server === 'none' && n.serverAfterConnect === 'none', `a server ran: ${n.server} ${n.serverAfterConnect}`)
+      must(n.reinstalls === 0, `${n.reinstalls} reinstalls`)
+      must(n.program[0] === n.program[1], 'the program was touched')
+      must(n.starts === 3 && n.startsIn1Min === 3, `${n.startsIn1Min} starts in a minute, ${n.starts} in three`)
+      must(n.startsAfterConnect >= 1 && n.startsAfterConnect <= 3, `${n.startsAfterConnect} starts after Connect`)
+      must(/\bError\b/.test(last) && /couldn’t confirm/.test(last) && !after.some((x) => /\bConnected\b|can’t write|install them again|\.orca-remote|exit \d/.test(x)), `the card: ${JSON.stringify(after)}`)
+      must(!n.back.byHand && !n.endError, `not back after one connect: ${n.endError}`)
+      must(n.end.daemonPid === c.daemonPid, 'another daemon')
+    })
+  const OTHER = "echo 'not a program' > 'NODE.x' && chmod MODE 'NODE.x' && mv -f 'NODE.x' 'NODE'", GOOD = "cp -p /tmp/good-node 'NODE.x' && mv -f 'NODE.x' 'NODE'"
+  await kept('program not executable', "chmod 644 'NODE'", "chmod 755 'NODE'")
+  await kept('program with other content, not executable', OTHER.replace('MODE', '644'), GOOD)
+  await kept('program with other content, marker empty', `${OTHER.replace('MODE', '755')}; : > 'SLOT/.runtime-node'`, `${GOOD}; cp /tmp/good-marker 'SLOT/.runtime-node'`)
+  await kept('a link to nowhere in the place of the program', "rm 'NODE' && ln -s /nowhere/node 'NODE'", `rm 'NODE'; ${GOOD}`)
+  await one('second loss of the program on one connection', async (n) => {
+    const c = await begin(n), lost = () => r.root(`rm '${c.program}'`)
+    n.first = {}
+    lost()
+    killIt(n.first)
+    await repairedOnce(n.first, 'first-loss', c.daemonPid)
+    await watchCard()
+    const k = (n.second = {})
+    lost()
+    killIt(k)
+    await sleep(180000)
+    dead(k)
+    k.reinstalls = installs() - k.installs
+    k.server = r.facts().server
+    k.card = (await cardSeen()).seen
+    must(k.server === 'none' && k.reinstalls === 0, `second loss: ${k.server}, ${k.reinstalls} reinstalls`)
+    must(broken(k.card.at(-1)[1]), `the card ends with ${k.card.at(-1)[1]}`)
+    k.connectMs = await ui.connect('h1', 300000)
+    await settle(k, [k.pid], 300000, any)
+    must(!k.byHand && installs() - k.installs === 1, `${installs() - k.installs} reinstalls after Connect`)
+    n.end = {}
+    await ended(n.end, ['node'], 'second-loss')
+    must(n.end.daemonPid === c.daemonPid && like(c.program).includes(c.sha), 'another daemon or program')
+  })
+  await blocked('program gone, full disk', ...FULL, undefined, `${HOSTS}/runtimes`)
+  await blocked('program gone, no write permission', ...NOWRITE, undefined, `${HOSTS}/runtimes`)
+  await one('two desktops when the program goes', async (n) => {
+    const home = `${process.env.LABHOME}-second`, out = `${OUT}/second`
+    fs.mkdirSync(`${home}/run`, { recursive: true, mode: 0o700 })
+    fs.mkdirSync(out, { recursive: true })
+    for (const f of ['key', 'key.pub']) fs.copyFileSync(`${process.env.LABHOME}/${f}`, `${home}/${f}`)
+    const fd = fs.openSync(`${out}/driver.txt`, 'w')
+    const other = spawn('node', ['second.mjs'], { env: { ...process.env, LABHOME: home, OUT: out }, stdio: ['ignore', fd, fd] })
+    const said = () => fs.readFileSync(`${out}/said.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    try {
+      for (const t = Date.now(); !fs.existsSync(`${out}/said.jsonl`) || !said().at(-1).answers; await sleep(1000)) must(Date.now() - t < 300000 && other.exitCode === null, 'VOID: no second desktop')
+      const c = await begin(n)
+      must(said().at(-1).answers, 'VOID: the second desktop was lost')
+      n.otherInstalls = said().at(-1).installs
+      r.root(`rm '${c.program}'`)
+      killIt(n)
+      await settle(n, [n.pid], 300000, any)
+      dead(n)
+      await sleep(60000)
+      n.reinstalls = [installs() - n.installs, said().at(-1).installs - n.otherInstalls]
+      n.other = said().slice(-10)
+      n.second = said().filter((x, i, a) => x.answers !== a[i - 1]?.answers)
+      n.ends = r.facts()
+      n.program = like(c.program)
+      must(!n.byHand, 'no server came back by itself')
+      const [a, b] = n.reinstalls
+      must(a <= 1 && b <= 1 && a + b >= 1, `reinstalls: ${a} and ${b}`)
+      must(n.other.every((x) => x.answers), 'the second desktop has no server')
+      must(n.program.includes(c.sha) && startable(c.s) === 'usable', 'the program is not the pinned one')
+      await ended(n, ['node'], 'two-desktops')
+      must(n.daemonPid === c.daemonPid, 'another daemon')
+    } finally {
+      fs.writeFileSync(`${out}/stop`, '')
+      for (const t = Date.now(); other.exitCode === null && Date.now() - t < 60000; ) await sleep(500)
+      other.kill()
+    }
+  })
+  await one('commands of a healthy start', async (n) => {
+    r.root('usermod -s /usr/local/bin/logsh tester')
+    await fresh(n)
+    for (const set of ['a', 'b']) {
+      n[set] = []
+      for (let i = 0; i < 3; i++) {
+        r.root('install -m 666 /dev/null /tmp/logsh.full')
+        const k = {}
+        killIt(k)
+        await settle(k, [k.pid], 300000, any)
+        dead(k)
+        const text = spawnSync('docker', ['exec', '-u', 'root', 'h1', 'cat', '/tmp/logsh.full'], { encoding: 'utf8', maxBuffer: 1 << 28 }).stdout
+        must(text.length > 1000 && !k.byHand, 'VOID: no commands written down')
+        fs.writeFileSync(`${OUT}/commands-${set}${i}.txt`, text)
+        n[set].push(text.split('\n').length - 1)
+      }
+    }
+    r.root('rm /tmp/logsh.full')
+  })
 }
 async function startTimes(times = +(process.env.TIMES ?? 20)) {
   await step('start times', async (n) => {
