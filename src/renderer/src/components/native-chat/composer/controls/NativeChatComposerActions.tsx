@@ -25,7 +25,10 @@ import {
   type NativeChatSessionOptionPickersProps
 } from '@/components/native-chat/session/options/controls/NativeChatSessionOptionPickers'
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
-import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
+import {
+  hasNativeChatPermissionPicker,
+  NativeChatComposerPermissionPicker
+} from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
@@ -82,6 +85,8 @@ export type NativeChatComposerActionsProps = {
   agent?: string
   /** A launch prompt: dictation is its only control, or the page's own row; launching is the panel's. */
   launchPrompt?: boolean | NativeChatLaunchToolbar
+  /** Compact single-line mode: inline attach on the left and mic, send, and folded controls on the right. */
+  compactInline?: boolean
 }
 
 // Memoized: typing re-renders the composer per keystroke, and these controls rarely change with it.
@@ -118,7 +123,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   contextUsage,
   focusComposer,
   agent,
-  launchPrompt = false
+  launchPrompt = false,
+  compactInline = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -268,6 +274,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       focusComposer={afterPick}
     />
   )
+  const showsPermissions = hasNativeChatPermissionPicker({
+    surface: sessionOptionsSurface,
+    snapshot: sessionOptionsSnapshot,
+    switchAgent: harnessSwitch?.pendingSwitch?.agent
+  })
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
     ...(roomReplies
@@ -280,12 +291,16 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           }
         ]
       : []),
-    {
-      id: 'permissions',
-      priority: 5,
-      content: permissions(focusComposer),
-      overflow: permissions
-    },
+    ...(showsPermissions
+      ? [
+          {
+            id: 'permissions',
+            priority: 5,
+            content: permissions(focusComposer),
+            overflow: permissions
+          }
+        ]
+      : []),
     ...(mode
       ? [
           {
@@ -378,6 +393,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       left={left}
       focusComposer={focusComposer}
       right={right}
+      compactInline={compactInline}
       primary={
         steerPreview && !editSession && (steerPreview === 'steer-queued' || !sendDisabled) ? (
           <NativeChatComposerPrimaryButton

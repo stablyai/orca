@@ -18,6 +18,8 @@ export type NativeChatAppearanceSettings = {
   contrast?: number
   /** Follow the terminal interface font and theme; absent = false. */
   matchTerminalInterface?: boolean
+  /** Single-line chat box that grows as text wraps or gains lines; absent = false. */
+  compactChatComposer?: boolean
 }
 
 export type AgentDefaultSurface = 'chat' | 'terminal'
@@ -122,7 +124,8 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'lineHeight',
   'width',
   'contrast',
-  'matchTerminalInterface'
+  'matchTerminalInterface',
+  'compactChatComposer'
 ])
 
 export function clampNativeChatFontSize(value: number): number {
@@ -170,6 +173,7 @@ export function normalizeNativeChatAppearanceSettings(
   const contrast = normalizeSize('contrast' in value ? value.contrast : undefined, 50, 150, 100)
   const matchTerminalInterface =
     'matchTerminalInterface' in value && value.matchTerminalInterface === true
+  const compactChatComposer = 'compactChatComposer' in value && value.compactChatComposer === true
   const width =
     'width' in value && (value.width === 'wide' || value.width === 'full') ? value.width : undefined
   const normalized: NativeChatAppearanceSettings = {
@@ -182,7 +186,8 @@ export function normalizeNativeChatAppearanceSettings(
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
     ...(width ? { width } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
-    ...(matchTerminalInterface ? { matchTerminalInterface } : {})
+    ...(matchTerminalInterface ? { matchTerminalInterface } : {}),
+    ...(compactChatComposer ? { compactChatComposer } : {})
   }
   return Object.keys(normalized).length ? normalized : undefined
 }
@@ -198,8 +203,16 @@ export function resolveNativeChatAppearanceSettings(
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
     width: normalized?.width ?? 'comfortable',
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
-    matchTerminalInterface: normalized?.matchTerminalInterface ?? false
+    matchTerminalInterface: normalized?.matchTerminalInterface ?? false,
+    compactChatComposer: normalized?.compactChatComposer ?? false
   }
+}
+
+/** Opt-in single-line chat box that expands as text wraps or gains lines. */
+export function nativeChatUsesCompactComposer(
+  settings: { readonly nativeChatAppearance?: NativeChatAppearanceSettings } | null | undefined
+): boolean {
+  return settings?.nativeChatAppearance?.compactChatComposer === true
 }
 
 /** Effective prose, code and line-height sizes, honoring Match terminal interface. */
