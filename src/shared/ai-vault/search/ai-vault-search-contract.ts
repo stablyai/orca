@@ -99,6 +99,7 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
       createdAt: z.string().nullable().optional(),
       updatedAt: z.string().nullable(),
       subagentSource: z.enum(['orca', 'codex']).optional(),
+      forkedTranscript: z.literal(true).optional().catch(undefined),
       messageCount: z.number().int().nonnegative(),
       score: z.number(),
       source: AiVaultSearchSourceSchema,

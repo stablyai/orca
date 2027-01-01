@@ -29,6 +29,7 @@ import {
   readClaudeParseStateSnapshot
 } from './session-scanner-claude-resume-snapshot'
 import { countSubagentTranscripts } from './session-scanner-subagent-transcripts'
+import { isClaudeForkRecord } from './claude-fork-record'
 import { claudeHarnessTurnPreview, claudeHarnessTurnTitle } from './claude-harness-turn-title'
 import { asRecord } from '../../parsing/session-record-fields'
 import { claudeResponseUsageDelta, type ClaudeUsageTokens } from './claude-response-usage'
@@ -184,11 +185,8 @@ export function consumeClaudeSessionRecord(
     return
   }
 
-  // Claude Code's lineage record; /clear, launches and compaction add links that are not forks.
   if (record.type === 'derived-from') {
-    state.forked =
-      Array.isArray(record.sessions) &&
-      record.sessions.some((source) => asRecord(source)?.via === 'fork')
+    state.forked = isClaudeForkRecord(record)
     return
   }
 
