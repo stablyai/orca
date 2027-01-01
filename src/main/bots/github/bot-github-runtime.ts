@@ -3,7 +3,10 @@ import { join } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Bot } from '#shared/bot-types'
 import { BoundedMap } from '#shared/collections/bounded-map'
-import type { BotGitHubSignIn } from '#shared/bots/connectors/bot-github-sign-in'
+import {
+  gitHubAppUserAddress,
+  type BotGitHubSignIn
+} from '#shared/bots/connectors/bot-github-sign-in'
 import {
   CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE,
   type ConnectorWorksAs
@@ -190,24 +193,35 @@ class BotGitHub {
       }
     }
     const root = join(getAppEnvironment().getPath('userData'), 'bot-github')
+    const own = connected === undefined ? {} : { ...NO_TOKENS, ...commitsAs(connected) }
     try {
-      const user =
-        connected === undefined
-          ? (this.bots.connectorGitHubInstallations?.appUser() ?? null)
-          : connected
-      const standIn = await prepareBotGitHubStandIn(root, env, user)
-      return connected === undefined ? standIn : { ...NO_TOKENS, ...standIn }
+      const appUser = connected === undefined && this.bots.connectorGitHubInstallations?.appUser()
+      return { ...own, ...(await prepareBotGitHubStandIn(root, env, appUser || null)) }
     } catch (error) {
       console.warn("[bots] a chat starts without Orca's GitHub sign-in", error)
       // Git asks Orca all the same; the real gh then finds nobody signed in, not the person.
       return connected === undefined
         ? {}
         : {
-            ...NO_TOKENS,
+            ...own,
             GH_CONFIG_DIR: join(root, 'gh'),
             GIT_CONFIG_PARAMETERS: `${env.GIT_CONFIG_PARAMETERS ?? ''} ${BOT_GIT_PARAMETERS}`.trim()
           }
     }
+  }
+}
+
+/** Before any name git is set to: a connected account's commits are its own. */
+function commitsAs(user: ConnectedGitHubAccount | null): Record<string, string> {
+  if (!user) {
+    return {}
+  }
+  const email = gitHubAppUserAddress(user)
+  return {
+    GIT_AUTHOR_NAME: user.login,
+    GIT_AUTHOR_EMAIL: email,
+    GIT_COMMITTER_NAME: user.login,
+    GIT_COMMITTER_EMAIL: email
   }
 }
 
