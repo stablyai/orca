@@ -127,7 +127,10 @@ function projectRemoteSessionWorker(row: RemoteSessionRow): OrchestrationSession
     taskTitle: row.task_title,
     displayName: row.display_name
   })
-  const result = dispatchWorkerResult(row.task_result, row.last_failure) || row.last_report
+  const result =
+    dispatchWorkerResult(row.task_result, row.last_failure) ||
+    row.last_report ||
+    (row.worker_state === 'failed' ? row.last_failure : null)
   const progress =
     row.status === 'dispatched' &&
     !row.task_settled_here &&

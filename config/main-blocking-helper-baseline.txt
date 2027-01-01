@@ -1137,7 +1137,7 @@
 1 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-still-owned-listing.ts
 1 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-transfer.ts
 4 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-user-keep.ts
-1 src/main/runtime/orchestration/dock/worker-dock-acknowledgment.ts # only on the user's Clear, Clear all or Show in dock again click; no passive caller
+2 src/main/runtime/orchestration/dock/worker-dock-acknowledgment.ts # only on the user's Clear, Clear all or Show in dock again click; no passive caller
 1 src/main/runtime/orchestration/dock/worker-dock-activity.ts
 2 src/main/runtime/orchestration/dock/worker-dock-delegation-wake.ts
 13 src/main/runtime/orchestration/dock/worker-dock-delegations.ts # one-time backfill per database, one page per transaction and per turn: at most 500 bot requests by rowid (no index built), newest first, keeping those of the 30 days before it started, its cursor stored with the page; then one primary-key lookup per pair the page wrote (at most 500); only the first page inside a dock read, later pages on later timer turns; live handoffs write inside the mail's own savepoint # +1: a linked worker's sender pair, written in the start's own transaction so both commit together
@@ -1360,7 +1360,7 @@
 1 src/main/runtime/rpc/methods/orchestration/runs/mutation-request-show.ts
 4 src/main/runtime/rpc/methods/orchestration/runs/reset-methods.ts
 6 src/main/runtime/rpc/methods/orchestration/runs/runs.ts
-13 src/main/runtime/rpc/methods/orchestration/worker-dock-methods.ts
+14 src/main/runtime/rpc/methods/orchestration/worker-dock-methods.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/fleet/worker-list-projection.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/follow-up/worker-follow-up-choice.ts
 4 src/main/runtime/rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture.ts

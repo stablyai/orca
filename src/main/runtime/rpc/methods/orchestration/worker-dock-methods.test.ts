@@ -123,6 +123,31 @@ function ownerContext(db: OrchestrationDb, ctx: Partial<RpcContext>): RpcContext
   } as RpcContext
 }
 
+it("refuses to stop or clear a paired server's own Dispatch from the dock", async () => {
+  const db = new OrchestrationDb(':memory:')
+  databases.push(db)
+  const dispatchId = 'ctx_remote_owned'
+  db.db
+    .prepare(
+      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id)
+       VALUES (?, 'peerconv_1', 'run_remote', 'env_server', 'task_remote')`
+    )
+    .run(dispatchId)
+  const ctx = ownerContext(db, {
+    caller: { kind: 'paired-device', deviceId: 'paired-phone' },
+    clientKind: 'mobile'
+  })
+  await expect(
+    ownerAction('orchestration.workerDockStop', ctx, { ...ownerParams, dispatch: dispatchId })
+  ).rejects.toMatchObject({ code: 'remote_owner_actions_unsupported' })
+  await expect(
+    ownerAction('orchestration.workerDockAcknowledge', ctx, {
+      ...ownerParams,
+      settlements: [{ dispatchId, settlement: 'remote' }]
+    })
+  ).rejects.toMatchObject({ code: 'remote_owner_actions_unsupported' })
+})
+
 it('lets a person on a paired window or phone Clear and Stop from the dock', async () => {
   const db = new OrchestrationDb(':memory:')
   databases.push(db)
