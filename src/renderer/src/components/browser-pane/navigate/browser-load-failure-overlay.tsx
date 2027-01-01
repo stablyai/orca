@@ -239,7 +239,9 @@ export function BrowserLoadFailureOverlay({
               <p className="mt-2 text-sm text-pretty text-muted-foreground">{description}</p>
             ) : null}
             {pairedServerHint ? (
-              <p className="mt-2 text-sm text-pretty text-muted-foreground">{pairedServerHint}</p>
+              <p className="mt-2 text-sm text-pretty wrap-anywhere text-muted-foreground">
+                {pairedServerHint}
+              </p>
             ) : null}
             {failure.errorName ? (
               <p className="mt-3 font-mono text-xs text-muted-foreground">{failure.errorName}</p>

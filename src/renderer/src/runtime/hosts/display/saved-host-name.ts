@@ -27,6 +27,15 @@ export function useSavedHostName(environmentId: string | null): string | undefin
   )
 }
 
+/** `savedHostName`, only while the server is in this user's list: a rename outlives the server. */
+export function useListedHostName(environmentId: string): string | undefined {
+  return useAppStoreFields(['settings', 'runtimeEnvironments'], (state) =>
+    runtimeEnvironmentById(state.runtimeEnvironments, environmentId)
+      ? savedHostName(state, environmentId)
+      : undefined
+  )
+}
+
 /** This user's rename of this computer, if any. */
 export function useLocalHostRename(): string | undefined {
   return useAppStoreKey('settings', (settings) =>

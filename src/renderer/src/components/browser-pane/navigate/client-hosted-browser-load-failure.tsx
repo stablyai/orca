@@ -1,7 +1,7 @@
 import { useBrowserCertificateFailure } from './use-browser-certificate-failure'
 import type { BrowserPage as BrowserPageState } from '#shared/browser/workspaces/browser-workspace-types'
 import { useClientHostViewer } from '@/runtime/browser/client-hosting/use-client-host-viewer'
-import { useRuntimeHostLabel } from '@/runtime/hosts/display/use-runtime-host-label'
+import { useListedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { BrowserLoadFailureOverlay } from './browser-load-failure-overlay'
 import {
   getRemoteRoutedOpenableExternalUrl,
@@ -22,7 +22,7 @@ export function ClientHostedBrowserLoadFailure({
 }): React.JSX.Element | null {
   const certificateFailure = useBrowserCertificateFailure(browserTab.id)
   const viewer = useClientHostViewer(runtimeEnvironmentId)
-  const serverLabel = useRuntimeHostLabel(runtimeEnvironmentId)
+  const serverName = useListedHostName(runtimeEnvironmentId)
   if (!browserTab.loadError) {
     return null
   }
@@ -37,7 +37,7 @@ export function ClientHostedBrowserLoadFailure({
       // The page browses through the server, so its loopback is the server's, not this desktop's.
       externalUrl={getRemoteRoutedOpenableExternalUrl(failedNavigationUrl)}
       // A teammate's host carries only localhost; other sites load from this computer.
-      pairedServerLabel={viewer === 'own-computer' ? serverLabel : null}
+      pairedServerLabel={viewer === 'own-computer' ? serverName : null}
       certificateFailure={certificateFailure}
       expectedBrowserPageId={browserTab.id}
       // This desktop owns the guest session, so certificate decisions use the same local IPC as local browser panes.

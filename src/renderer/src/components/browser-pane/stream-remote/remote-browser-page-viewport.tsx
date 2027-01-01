@@ -25,6 +25,7 @@ import {
   getRemoteBrowserFrameStyle
 } from './stream/remote-browser-frame-style'
 import { useAnswersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import { useListedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { RemoteBrowserLinkStatusBubble } from './remote-browser-link-status-bubble'
 import BrowserFind from '../assemble-chrome/find/BrowserFind'
 import type { RemoteBrowserPageFind } from './use-remote-browser-page-find'
@@ -144,9 +145,9 @@ export function RemoteBrowserPageViewport({
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const teammateDevice = useAnswersAsTeammateDevice(
-    remotePageHandle?.environmentId ?? activeRuntimeEnvironmentId
-  )
+  const pageEnvironmentId = remotePageHandle?.environmentId ?? activeRuntimeEnvironmentId
+  const teammateDevice = useAnswersAsTeammateDevice(pageEnvironmentId)
+  const serverName = useListedHostName(pageEnvironmentId)
   const remoteError = visibleBrowserError(
     paneNotice,
     remoteBrowserStreamNotice(streamStatus, teammateDevice)
@@ -324,6 +325,7 @@ export function RemoteBrowserPageViewport({
             loading: browserTab.loading
           }}
           onOpenExternal={(url) => void window.api.shell.openUrl(url)}
+          pairedServerLabel={teammateDevice ? null : serverName}
           certificateFailure={remoteCertificateTrustSupported ? certificateFailure : null}
           expectedBrowserPageId={
             remotePageHandle?.environmentId === activeRuntimeEnvironmentId
