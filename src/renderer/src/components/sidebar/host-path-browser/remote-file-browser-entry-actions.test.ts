@@ -28,13 +28,28 @@ describe('parsePathInput', () => {
   it.each([
     ['~\\\\Projects', 'win32'],
     ['~/Projects\\/app', 'win32'],
-    ['\\\\server\\share', 'win32'],
+    ['\\\\server\\share\\\\folder', 'win32'],
     ['C:\\\\Projects', 'win32'],
     ['~//Projects', 'posix'],
     ['//srv', 'posix']
   ] as const)('rejects repeated separators in %s on a %s host', (raw, pathFlavor) => {
     expect(parsePathInput(raw, pathFlavor)).toEqual(
       expect.objectContaining({ mode: 'path', invalid: expect.any(String) })
+    )
+  })
+
+  it('accepts Windows UNC share paths', () => {
+    expect(parsePathInput('\\\\server\\share\\folder', 'win32')).toEqual(
+      expect.objectContaining({
+        mode: 'path',
+        base: 'drive',
+        driveRoot: '//server/share/',
+        committedSegments: [],
+        trailingFilter: 'folder'
+      })
+    )
+    expect(typedBrowsePath('\\\\server\\share\\folder', null, 'win32')).toBe(
+      '//server/share/folder'
     )
   })
 

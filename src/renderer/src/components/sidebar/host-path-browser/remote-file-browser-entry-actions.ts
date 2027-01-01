@@ -2,7 +2,12 @@ import { translate } from '@/i18n/i18n'
 import { shouldHandleTextControlPaste as isRemoteFileBrowserPathResolveTextTooLarge } from '@/lib/text-input/paste/text-control-paste'
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
-import { driveRootOf, isDrivePath, joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import {
+  driveRootOf,
+  isDrivePath,
+  isUncBrowsePath,
+  joinHostBrowsePath
+} from '#shared/file-access/host-browse-paths'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
@@ -98,6 +103,11 @@ function withoutCopyAsPathQuotes(raw: string): string {
   return unquoted.endsWith('"') ? unquoted.slice(0, -1) : unquoted
 }
 
+function uncRootOf(path: string): string {
+  const [server, share] = path.split('/').filter(Boolean)
+  return `//${server}/${share}/`
+}
+
 export function parsePathInput(
   raw: string,
   pathFlavor: FilesystemPathFlavor = 'posix'
@@ -126,6 +136,10 @@ export function parsePathInput(
     base = 'drive'
     driveRoot = driveRootOf(path)
     remainder = path.slice(2).replace(/^\//, '')
+  } else if (pathFlavor === 'win32' && isUncBrowsePath(path)) {
+    base = 'drive'
+    driveRoot = uncRootOf(path)
+    remainder = path.slice(driveRoot.length)
   } else if (path.startsWith('/')) {
     base = 'root'
     remainder = path.slice(1)
@@ -138,7 +152,11 @@ export function parsePathInput(
   }
 
   // Reject repeated separators so the resolved path agrees with the visible input.
-  if (path.includes('//')) {
+  const unc = base === 'drive' && driveRoot?.startsWith('//')
+  const repeatedSeparators = unc
+    ? remainder.startsWith('/') || remainder.includes('//')
+    : path.includes('//')
+  if (repeatedSeparators) {
     return {
       mode: 'path',
       base,
