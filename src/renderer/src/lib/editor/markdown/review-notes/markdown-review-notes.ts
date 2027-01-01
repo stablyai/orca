@@ -123,6 +123,13 @@ export function getMarkdownReviewHighlightedText(
   return excerpt.replace(/^> ?/gm, '').trim()
 }
 
+/** A note on a whole quote keeps its source lines; a card shows them without their `>`. */
+export function withoutBlockquoteMarkers(text: string | undefined): string | undefined {
+  return text?.startsWith('>') && !/\n(?![ \t]*>)/.test(text)
+    ? text.replace(/^(?:[ \t]*>)+/gm, '')
+    : text
+}
+
 export function formatMarkdownReviewCardQuote(text: string | null | undefined): string | undefined {
   if (text === null || text === undefined) {
     return undefined
