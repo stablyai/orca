@@ -83,12 +83,13 @@ function canParseLastBlock(previous: MarkdownBlockSplit, source: string): boolea
   if (!previous.tailCutConfirmed || !last.tree) {
     return false
   }
-  // After a blank line, unindented prose cannot grow into a list marker. HTML and definitions can cross blocks.
+  // After a blank line, unindented prose or a fence cannot join what came before.
   const tail = source.slice(last.start)
   return (
     /\n\r?\n$/.test(before.text) &&
-    (/^\p{L}/u.test(tail) || isFinishedProse(before)) &&
-    !/<|\[/.test(tail)
+    (/^(?:\p{L}|```|~~~)/u.test(tail) || isFinishedProse(before)) &&
+    // HTML and definitions make the reply one block, whose math depends on both parts.
+    (!before.literalMath || !/<|\[/.test(tail))
   )
 }
 
