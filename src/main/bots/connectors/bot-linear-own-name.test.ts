@@ -1,0 +1,189 @@
+// A bot no Linear account is connected for must never work through its owner's Linear unnoticed.
+import { mkdtempSync, rmSync } from 'node:fs'
+import type * as os from 'node:os'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import * as z from 'zod'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as sessionCaller from '../../runtime/rpc/orchestration/callers/orchestration-session-caller'
+import {
+  askedBy,
+  caller,
+  journals,
+  message,
+  RANGER_CHAT,
+  RANGER_THREAD,
+  setupBotMail,
+  WORKER
+} from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient.test-fixture'
+import { createOrchestrationRpcHarness } from '../../runtime/rpc/methods/orchestration/rpc-test-harness'
+
+const host = vi.hoisted(() => ({ home: '', unverified: false }))
+vi.mock('node:os', async (actual) => ({ ...(await actual<typeof os>()), homedir: () => host.home }))
+vi.mock(
+  '../chats/bot-session-tabs',
+  async () =>
+    (await import('../../runtime/rpc/methods/orchestration/messaging/bot-recipient.test-fixture'))
+      .botSessionTabsMock
+)
+vi.mock(
+  '../hosts/bot-structured-host',
+  async () =>
+    (await import('../../runtime/rpc/methods/orchestration/messaging/bot-recipient.test-fixture'))
+      .botChatSessionMock
+)
+vi.mock('../../runtime/rpc/orchestration/callers/orchestration-session-caller', async (actual) => ({
+  ...(await actual<typeof sessionCaller>()),
+  readActingSessionRecord: async () => {
+    if (host.unverified) {
+      throw new Error('unverified')
+    }
+  }
+}))
+
+const { clearWorkspaceLogin, keepConnectedLinearLogin } =
+  await import('../../linear/accounts/linear-login-store')
+const { saveLoginEnd } = await import('../../linear/accounts/linear-workspace-registry')
+const { clearToken } = await import('../../linear/accounts/linear-token-store')
+const { insertStartingDispatchContextRow } =
+  await import('../../runtime/orchestration/db/dispatch-row-writer')
+const { structuredWorkerProcessIncarnation } =
+  await import('../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation')
+const { runWithActiveRpcCaller } = await import('../../runtime/rpc/callers/active-call')
+const { underLinearOwnName } = await import('./bot-linear-own-name')
+
+const harness = createOrchestrationRpcHarness()
+const ACME = { workspaceId: 'org-1', workspaceName: 'Acme' }
+let mail: ReturnType<typeof setupBotMail>
+let features: Set<string>
+let onTeam: boolean
+const asked = vi.fn()
+
+beforeEach(() => {
+  host.home = mkdtempSync(join(tmpdir(), 'linear-own-name-'))
+  host.unverified = false
+  features = new Set(['bots.ownName'])
+  onTeam = false
+  asked.mockReset()
+  asked.mockResolvedValue({ ok: true, value: { ok: true, result: { teams: [] } } })
+  mail = setupBotMail(harness)
+  Object.assign(mail.bots[0], { linearWorkspaces: [ACME] })
+  const { bots } = mail.runtime.parts
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the calls below read only these of the cloud.
+  const cloud = { cloudFeatures: () => features, status: () => 'ok', call: asked } as never
+  vi.spyOn(bots, 'getConnectorCloud').mockReturnValue(cloud)
+  vi.spyOn(bots.records.shareRoles, 'onTeam').mockImplementation(() => onTeam)
+})
+
+afterEach(async () => {
+  await clearToken()
+  harness.cleanup()
+  rmSync(host.home, { recursive: true, force: true })
+})
+
+const signIn = () =>
+  keepConnectedLinearLogin(
+    { accessToken: 'a', refreshToken: 'r', expiresAt: 4_000_000_000_000, clientId: 'c' },
+    {
+      identity: { userId: 'u1', name: 'Maya', handle: 'maya' },
+      workspace: { id: ACME.workspaceId, name: 'Acme', urlKey: 'acme' }
+    }
+  )
+
+/** What a command run in `chat` uses, and whom the cloud hears it is for. */
+async function usedBy(chat: string): Promise<unknown> {
+  const used = await runWithActiveRpcCaller(
+    { kind: 'local-cli' },
+    () =>
+      underLinearOwnName<unknown>(
+        { runtime: mail.runtime },
+        {},
+        (own) => own.ask({ op: 'teams' }, z.object({ teams: z.array(z.string()) })),
+        async () => "the computer's Linear"
+      ),
+    chat
+  )
+  return asked.mock.calls.length > 0 ? asked.mock.lastCall?.[1] : used
+}
+
+const turnBy = (chat: string, body: Record<string, unknown>) => {
+  const turn = { kind: 'turn', turnId: 'p1', state: 'running', userItemId: 'u1' }
+  journals[chat] = [message('u1', body), message('t1', turn)]
+}
+
+function startWorker(): string {
+  const { db } = mail
+  const { orcaSessionId } = caller(RANGER_THREAD)
+  const run = db.runs.createRun({
+    objective: 'Ranger run',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: orcaSessionId
+  })
+  const id = 'ctx_guide'
+  insertStartingDispatchContextRow(db.db, {
+    id,
+    runId: run.id,
+    taskId: db.tasks.createTask({ runId: run.id, spec: 'read the guide' }).id,
+    contractVersion: 1,
+    launchTokenHash: null,
+    depth: 1,
+    priorFailures: 0,
+    creatorOrcaSessionId: orcaSessionId
+  })
+  db.db
+    .prepare(
+      "UPDATE dispatch_contexts SET status = 'dispatched', assignee_orca_session_id = ?, process_incarnation = ? WHERE id = ?"
+    )
+    .run(WORKER, structuredWorkerProcessIncarnation(WORKER), id)
+  return id
+}
+
+it("uses the owner's Linear only for their own bot, and only while it is signed in", async () => {
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  await signIn()
+  expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
+  onTeam = true
+  expect(await usedBy(RANGER_CHAT)).toMatchObject({
+    workspaceId: 'org-1',
+    turnFor: 'someone_else',
+    conversation: { source: 'slack' }
+  })
+  // Ended by Linear, nobody signed out: named, with nothing in its place.
+  onTeam = false
+  asked.mockClear()
+  await clearWorkspaceLogin(ACME.workspaceId)
+  await saveLoginEnd(ACME.workspaceId, true)
+  await expect(usedBy(RANGER_CHAT)).rejects.toThrow('The Linear sign-in of Maya stopped working')
+  expect(asked).not.toHaveBeenCalled()
+})
+
+it("holds its workers to the same while their task is open, and leaves a person's chat alone", async () => {
+  await signIn()
+  onTeam = true
+  expect(await usedBy(WORKER)).toBe("the computer's Linear")
+  const task = startWorker()
+  // Whom it works for isn't on record here, so it is nobody the cloud may take for the owner.
+  expect(await usedBy(WORKER)).toMatchObject({ workspaceId: 'org-1', turnFor: 'someone_else' })
+  asked.mockClear()
+  mail.db.dispatchCompletion.completeDispatch(task)
+  expect(await usedBy(WORKER)).toBe("the computer's Linear")
+})
+
+it('refuses a chat Orca cannot verify, and changes nothing while it is off', async () => {
+  await signIn()
+  onTeam = true
+  host.unverified = true
+  await expect(usedBy(RANGER_CHAT)).rejects.toThrow('unverified')
+  features.clear()
+  expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
+  // Switched off in between: the cloud says so itself.
+  features.add('bots.ownName')
+  host.unverified = false
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  asked.mockImplementation(async () => {
+    asked.mockClear()
+    return { ok: false, status: 404, error: 'bot_own_name_off' }
+  })
+  expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
+})
