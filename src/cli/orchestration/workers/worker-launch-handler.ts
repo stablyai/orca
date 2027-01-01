@@ -37,9 +37,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const wakeNote = await readWorkerStartWakeNote(client)
     await refuseAgentServerRoute('worker-start', ctx)
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
-    // An empty override must fail: a dropped flag silently starts an unlinked worker or uses defaults.
-    const model = getPresentNonBlankStringFlag(flags, 'model')
-    const effort = getPresentNonBlankStringFlag(flags, 'effort')
+    const model = getOptionalStringFlag(flags, 'model')
+    const effort = getOptionalStringFlag(flags, 'effort')
     if (model || effort) {
       const status = await client.call('status.get')
       if (
@@ -59,6 +58,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const deps = getPresentNonBlankStringFlag(flags, 'deps')
     // An empty --parent must fail: a dropped parent silently starts a root worker.
     const parent = getPresentStringFlag(flags, 'parent')
+    // An empty --item/--for must fail: a dropped link silently starts an unlinked worker.
     const item = getPresentNonBlankStringFlag(flags, 'item')
     const forQuestion = getPresentNonBlankStringFlag(flags, 'for')
     const on = getPresentStringFlag(flags, 'on')
@@ -81,12 +81,12 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.
       on,
       worktree: getPresentStringFlag(flags, 'worktree'),
-      name: getPresentNonBlankStringFlag(flags, 'name'),
+      name: getOptionalStringFlag(flags, 'name'),
       repo: getPresentStringFlag(flags, 'repo'),
       baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
-      setup: getPresentNonBlankStringFlag(flags, 'setup'),
+      setup: getOptionalStringFlag(flags, 'setup'),
       agent: getPresentNonBlankStringFlag(flags, 'agent'),
       model,
       effort,

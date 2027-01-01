@@ -235,7 +235,7 @@ test.each([
   }
 )
 
-test('worker-start refuses empty or blank link, launch, and naming flags before sending', async () => {
+test('worker-start refuses an empty or blank --item, --for or --agent before sending', async () => {
   const client = new RuntimeClient(tmpdir(), 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async (method) => {
     if (method === 'status.get') {
@@ -268,7 +268,7 @@ test('worker-start refuses empty or blank link, launch, and naming flags before 
     })
 
   try {
-    for (const flag of ['item', 'for', 'agent', 'model', 'effort', 'setup', 'name']) {
+    for (const flag of ['item', 'for', 'agent']) {
       for (const value of ['', '   ']) {
         call.mockClear()
         await expect(run([[flag, value]])).rejects.toThrow(`Missing value for --${flag}`)
@@ -277,26 +277,14 @@ test('worker-start refuses empty or blank link, launch, and naming flags before 
       }
     }
 
-    for (const [extra, expectedError] of [
-      [
-        [
-          ['model', 'gpt-5'],
-          ['item', '   ']
-        ],
-        'Missing value for --item'
-      ],
-      [
-        [
-          ['effort', 'high'],
-          ['model', '   ']
-        ],
-        'Missing value for --model'
-      ]
-    ] as const) {
-      call.mockClear()
-      await expect(run([...extra])).rejects.toThrow(expectedError)
-      expect(call.mock.calls.map(([method]) => method)).not.toContain('orchestration.workerStart')
-    }
+    call.mockClear()
+    await expect(
+      run([
+        ['model', 'gpt-5'],
+        ['item', '   ']
+      ])
+    ).rejects.toThrow('Missing value for --item')
+    expect(call.mock.calls.map(([method]) => method)).not.toContain('orchestration.workerStart')
 
     call.mockClear()
     await run([])
