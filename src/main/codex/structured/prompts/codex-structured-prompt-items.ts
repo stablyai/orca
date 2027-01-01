@@ -5,6 +5,7 @@ import type {
   AgentJournalQuestionItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { CODEX_WRITE_STDIN_TITLE } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { boundInlineText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { boundJournalPromptText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import {
@@ -129,10 +130,10 @@ export function codexApprovalItem(input: {
     }
   }
   const command = commandText(params)
+  const commandTitle = params.kind === 'writeStdin' ? CODEX_WRITE_STDIN_TITLE : CODEX_COMMAND_TITLE
   return {
     kind: 'approval',
-    title:
-      input.method === CODEX_COMMAND_APPROVAL_METHOD ? CODEX_COMMAND_TITLE : 'Approve this action?',
+    title: input.method === CODEX_COMMAND_APPROVAL_METHOD ? commandTitle : 'Approve this action?',
     // The reason stands in for the command then, also before an announced one.
     ...(command === null && readString(params, 'reason') ? { withoutCommand: true } : {}),
     detail: boundNullablePromptText(command ?? otherDetail(params) ?? input.detail),

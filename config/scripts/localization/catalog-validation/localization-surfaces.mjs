@@ -36,6 +36,14 @@ const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY = path.join(
 )
 const BOT_WISH_COPY = path.join('src', 'shared', 'bots', 'wishes', 'bot-wish-card.ts')
 const NATIVE_CHAT_SHARED_FORMATTERS = [
+  path.join(
+    'src',
+    'shared',
+    'native-chat',
+    'input',
+    'approvals',
+    'native-chat-approval-journal-copy.ts'
+  ),
   path.join('src', 'shared', 'bots', 'soul-memory', 'bot-memory-updated-note.ts'),
   path.join('src', 'shared', 'native-chat', 'transcript', 'turns', 'native-chat-duration.ts'),
   path.join(

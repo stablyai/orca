@@ -28,6 +28,14 @@ const PIECES: Record<keyof typeof COPY, (values?: { value0: string }) => string>
     ),
   runCommandTitle: () =>
     translate('components.native-chat.approval.runCommandTitle', COPY.runCommandTitle),
+  writeStdinTitle: () =>
+    translate('components.native-chat.approval.writeStdinTitle', COPY.writeStdinTitle),
+  writeStdinWhitespace: (values) =>
+    translate(
+      'components.native-chat.approval.writeStdinWhitespace',
+      COPY.writeStdinWhitespace,
+      values
+    ),
   approveActionTitle: () =>
     translate('components.native-chat.approval.approveActionTitle', COPY.approveActionTitle),
   allowToolCallTitle: () =>

@@ -3,6 +3,7 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { isPlanApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-contract'
+import { CODEX_WRITE_STDIN_TITLE } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import { CODEX_COMMAND_TITLE } from '../codex/structured/prompts/codex-structured-prompt-items'
 import { closeBlock, fitPromptWords, PROMPT_CUT_LINE } from './cut-prompt-text'
@@ -79,11 +80,13 @@ export function formatConnectorApprovalSummary(
 ): string | undefined {
   const written = body.description?.trim() ?? ''
   const name = body.toolName ?? tool
-  const stored = body.detail?.trim() ? body.detail : ''
+  // A newline alone can submit the current line to a running terminal.
+  const isStdin = name === CODEX_WRITE_STDIN_TITLE
+  const stored = body.detail && (isStdin || body.detail.trim()) ? body.detail : ''
   const shell = readShellApprovalDetail(stored, name, written || undefined)
   const isCommand =
     !isPlanApprovalSubject(body.subject) &&
-    (shell !== null || isCommandToolName(name) || name === CODEX_COMMAND_TITLE)
+    (shell !== null || isCommandToolName(name) || name === CODEX_COMMAND_TITLE || isStdin)
   const inBlock = options.markdown && isCommand
   const command = shell?.rawCommand ?? (isCommand ? stored : stored.trim())
   const others = shell?.otherArguments ?? ''

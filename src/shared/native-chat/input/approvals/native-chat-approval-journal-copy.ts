@@ -22,6 +22,8 @@ export type NativeChatApprovalJournalSay = (
     | 'applyFileChangesTitle'
     | 'writeAccess'
     | 'runCommandTitle'
+    | 'writeStdinTitle'
+    | 'writeStdinWhitespace'
     | 'approveActionTitle'
     | 'allowToolCallTitle',
   values?: { value0: string }
@@ -54,10 +56,13 @@ const OPTION_COPY = new Map<string, NativeChatApprovalOwnOption>([
   [optionKey('no', 'reject_once', 'No'), 'no']
 ])
 
+export const CODEX_WRITE_STDIN_TITLE = 'Send input to a running terminal?'
+
 const TITLE_COPY = new Map<string, JournalCopyId>([
   ['Review proposed plan', 'planReviewTitle'],
   ['Apply file changes?', 'applyFileChangesTitle'],
   ['Run a command?', 'runCommandTitle'],
+  [CODEX_WRITE_STDIN_TITLE, 'writeStdinTitle'],
   ['Approve this action?', 'approveActionTitle'],
   ['Allow this tool call?', 'allowToolCallTitle']
 ])
@@ -92,6 +97,20 @@ export function approvalJournalDescription(
   say: NativeChatApprovalJournalSay
 ): string | undefined {
   const { description } = body
+  // A lone newline can submit a prompt. Keep the original detail intact for the terminal.
+  if (
+    body.title === CODEX_WRITE_STDIN_TITLE &&
+    !body.toolName &&
+    !body.withoutCommand &&
+    !description &&
+    body.detail &&
+    !body.detail.trim()
+  ) {
+    const visible = JSON.stringify(body.detail).replace(/\s/g, (character) =>
+      character === ' ' ? '␠' : `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
+    )
+    return say('writeStdinWhitespace', { value0: visible })
+  }
   return body.title === 'Apply file changes?' && description?.startsWith(WRITE_ACCESS)
     ? say('writeAccess', { value0: description.slice(WRITE_ACCESS.length) })
     : description

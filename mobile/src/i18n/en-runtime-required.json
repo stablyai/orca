@@ -418,6 +418,8 @@
       "stop": "Stop",
       "title": "Allow {{value0}}?",
       "writeAccess": "Write access: {{value0}}",
+      "writeStdinTitle": "Send input to a running terminal?",
+      "writeStdinWhitespace": "Whitespace only ({{value0}})",
       "yes": "Yes"
     },
     "botCards": {
