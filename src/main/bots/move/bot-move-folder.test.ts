@@ -304,8 +304,8 @@ describe('a second copy of the folder', () => {
     rmSync(records())
     const second = await packBotFolder(home, packedAt(), { items: 'newer' }, base)
     const again = { id: ID, byteLength: second.byteLength, sha256: second.sha256 }
-    const land = (copy = 1) =>
-      unpackBotFolder(packedAt(), again, there, records(), { copy, home: first })
+    const land = (copy = 1, room?: Parameters<typeof unpackBotFolder>[5]) =>
+      unpackBotFolder(packedAt(), again, there, records(), { copy, home: first }, room)
     return { first, land, sent: second.byteLength }
   }
 
@@ -325,6 +325,12 @@ describe('a second copy of the folder', () => {
       renameSync(write('swap', '# Nemory'), join(home, 'MEMORY.md'))
     })
     expect(sent).toBeLessThan(5_000)
+    const noRoom = async ([need]: { path: string; bytes: number }[]) => {
+      expect(need!.bytes).toBeGreaterThan(large.length)
+      throw new Error('disk')
+    }
+    await expect(land(1, noRoom)).rejects.toThrow('disk')
+    expect(existsSync(there)).toBe(false)
     expect(await land()).toEqual([])
     expect(readFileSync(join(there, 'files', 'large.bin')).equals(large)).toBe(true)
     expect(lstatSync(join(there, 'files', 'large.bin')).mtimeMs).toBe(1_600_000_000_000)
