@@ -231,6 +231,11 @@ export async function deliverRemoteAsks(
                   ask.chatSessionId,
                   question?.files ?? []
                 )
+                // Stopped while its computer was reached or its files were copied.
+                if (storedAsk(groups, message.id, ask.requestId)?.stopped) {
+                  await settleAsk(groups, message, ask.requestId, { state: 'failed' })
+                  continue
+                }
                 await deliverPeerMail(groups.runtime, server, conversation, {
                   id: ask.requestId,
                   to: `bot:${ask.botId}`,
@@ -264,6 +269,9 @@ export async function deliverRemoteAsks(
     groups.changed(message.groupId)
   }
 }
+
+const storedAsk = (groups: BotGroupRuntime, messageId: string, requestId: string) =>
+  groups.store.message(messageId)?.remoteAsks?.find((ask) => ask.requestId === requestId)
 
 function refusedBeforeAdmission(error: unknown): boolean {
   if (!(error instanceof OrchestrationError)) {

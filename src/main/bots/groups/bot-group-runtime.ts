@@ -329,9 +329,9 @@ export class BotGroupRuntime {
     }
   }
   saveAnswer = (turn: GroupAnswerTurn, text: string) => saveGroupPeerAnswer(this, turn, text)
-  /** A remote member's answer reached the room: members it names take their turns. */
-  remoteAnswerPlaced = (line: BotGroupMessage, ask: BotGroupRemoteAsk): void => {
-    const answer = ask.reply?.kind === 'answer' ? quietBotResultText(ask.reply.text) : ''
+  /** A remote member's answer reached the room: members its whole `body` names take their turns. */
+  remoteAnswerPlaced = (line: BotGroupMessage, ask: BotGroupRemoteAsk, body: string): void => {
+    const answer = ask.reply?.kind === 'answer' ? quietBotResultText(body) : ''
     if (answer.includes('@')) {
       void handOffRemoteAnswerMentions(this, line, ask, answer, this.ownsDatabase).catch(
         (error: unknown) => console.warn('[bot-groups] could not hand off a remote answer', error)

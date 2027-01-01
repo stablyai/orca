@@ -227,10 +227,14 @@ const ATLAS = {
 const ATLAS_KEY = 'remote:env-s:bot-0'
 const STORED = '/home/box/agent-session-attachments/11111111-1111-4111-8111-111111111111/plan.pdf'
 
+type PeerCall = { name: string; messageId: string; to: string; body: string }
+
 /** The room with Atlas on a paired computer, whose calls are recorded and answered here. */
 function pairedRoom() {
   const { groups, store, groupId } = room()
-  const delivered: { messageId: string; to: string; body: string }[] = []
+  const delivered: PeerCall[] = []
+  const uploaded: string[] = []
+  const reached = vi.fn()
   Object.assign(groups.runtime.parts, {
     host: {
       readMachineName: () => 'Studio',
@@ -248,8 +252,16 @@ function pairedRoom() {
       pairingRevision: 1,
       peerFingerprint: 'fp-s'
     }),
-    callOrchestrationWorkerServer: async (_environment: string, method: string, params: never) => {
+    callOrchestrationWorkerServer: async (
+      _environment: string,
+      method: string,
+      params: PeerCall
+    ) => {
+      if (method.endsWith('uploadStart')) {
+        uploaded.push(params.name)
+      }
       if (method === 'status.get') {
+        reached()
         return {
           capabilities: [
             ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
@@ -296,7 +308,7 @@ function pairedRoom() {
     store.messages(groupId).flatMap((line) => (line.mentioned ? [line.text] : []))
   const settled = () =>
     vi.waitFor(() => expect([groups.queues.size, groups.deliveries.size]).toEqual([0, 0]))
-  return { groups, store, groupId, delivered, answer, handOffs, settled }
+  return { groups, store, groupId, delivered, uploaded, reached, answer, handOffs, settled }
 }
 
 it('hands a turn to and from a member on another computer once, until the room is stopped', async () => {
@@ -337,7 +349,7 @@ it('hands a turn to and from a member on another computer once, until the room i
 })
 
 it('sends a member on another computer its own copy of a file, never a path on this one', async () => {
-  const { groups, store, groupId, delivered } = pairedRoom()
+  const { groups, store, groupId, delivered, uploaded } = pairedRoom()
   const directory = mkdtempSync(join(tmpdir(), 'orca room file-'))
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
   const plan = join(directory, 'plan.pdf')
@@ -359,8 +371,36 @@ it('sends a member on another computer its own copy of a file, never a path on t
   await post('from-a-phone', false)
   await vi.waitFor(() => expect(delivered).toHaveLength(2))
   expect(delivered[1].body).toContain('@Atlas read plan.pdf and notes.txt, please')
+  expect(uploaded).toEqual(['plan.pdf'])
   for (const { body } of delivered) {
     expect(body).not.toContain(directory)
     expect(body).not.toContain('/gone')
   }
+})
+
+it('sends nothing to a member on another computer stopped while that computer is reached', async () => {
+  const { groups, store, groupId, delivered, reached } = pairedRoom()
+  reached.mockImplementation(() => {
+    const post = store.message('post')!
+    const remoteAsks = post.remoteAsks!.map((ask) => ({ ...ask, stopped: true as const }))
+    store.update({ ...post, remoteAsks })
+  })
+  const { revision } = store.get(groupId)
+  await groups.send({ groupId, messageId: 'post', revision, text: '@Atlas deploy' })
+  await vi.waitFor(() => expect(store.message('post')?.remoteAsks?.[0].state).toBe('failed'))
+  expect(delivered).toEqual([])
+})
+
+it('sends the file a post names, not one whose name lacks its last mark', async () => {
+  const { groups, store, groupId, delivered, uploaded } = pairedRoom()
+  const directory = mkdtempSync(join(tmpdir(), 'orca-room-file-'))
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
+  for (const name of ['plan.pdf', 'plan.pdf!']) {
+    writeFileSync(join(directory, name), name)
+  }
+  const { revision } = store.get(groupId)
+  const text = `@Atlas read @${join(directory, 'plan.pdf!')}`
+  await groups.send({ groupId, messageId: 'post', revision, text }, { local: true })
+  await vi.waitFor(() => expect(delivered).toHaveLength(1))
+  expect(uploaded).toEqual(['plan.pdf!'])
 })

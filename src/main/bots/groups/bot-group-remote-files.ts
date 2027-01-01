@@ -17,9 +17,12 @@ export function remoteFileName(path: string): string {
   return path.split(separator).findLast(Boolean) ?? path
 }
 
+/** `after`: punctuation an unquoted path ends with, which is the sentence's unless such a file exists. */
+export type FileReference = { path: string; after: string }
+
 /** `text` in order: its words, and each `@path` reference to a file by its full path. */
-export function splitFileReferences(text: string): (string | { path: string })[] {
-  const parts: (string | { path: string })[] = []
+export function splitFileReferences(text: string): (string | FileReference)[] {
+  const parts: (string | FileReference)[] = []
   let last = 0
   for (const match of text.matchAll(FILE_REFERENCE)) {
     const bare = match[3]?.replace(TRAILING_PUNCTUATION, '')
@@ -28,21 +31,22 @@ export function splitFileReferences(text: string): (string | { path: string })[]
     if (!isAbsolute || (bare !== undefined && isModuleAliasReference(`@${bare}`))) {
       continue
     }
-    parts.push(text.slice(last, match.index), { path })
-    last = match.index + (bare === undefined ? match[0].length : bare.length + 1)
+    parts.push(text.slice(last, match.index), { path, after: match[3]?.slice(path.length) ?? '' })
+    last = match.index + match[0].length
   }
   return [...parts, text.slice(last)].filter((part) => part !== '')
 }
 
 /** Copies each file into `sessionId`'s chat on `server`: the path there, by the path here. One that
- *  can't be read or taken is left out, so the question still goes. */
+ *  can't be read or taken is left out, so the question still goes. Each entry of `files` lists the
+ *  paths a reference may mean; the first that exists is the file. */
 export async function copyFilesToRemoteChat(
   runtime: {
     parts: { orchestration: Pick<RuntimeOrchestrationPart, 'callOrchestrationWorkerServer'> }
   },
   server: OrchestrationWorkerServer,
   sessionId: string,
-  paths: readonly string[]
+  files: readonly (readonly string[])[]
 ): Promise<Map<string, string>> {
   const copies = new Map<string, string>()
   const call = (method: string, params: unknown) =>
@@ -54,9 +58,13 @@ export async function copyFilesToRemoteChat(
       undefined,
       { expectedEnvironmentPairingRevision: server.pairingRevision }
     )
-  for (const path of paths) {
+  for (const candidates of files) {
     try {
-      const info = await stat(path)
+      const found = await firstExisting(candidates)
+      if (!found || copies.has(found.path)) {
+        continue
+      }
+      const { path, info } = found
       if (!info.isFile() || info.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
         continue
       }
@@ -72,4 +80,14 @@ export async function copyFilesToRemoteChat(
     }
   }
   return copies
+}
+
+async function firstExisting(paths: readonly string[]) {
+  for (const path of paths) {
+    const info = await stat(path).catch(() => null)
+    if (info) {
+      return { path, info }
+    }
+  }
+  return null
 }

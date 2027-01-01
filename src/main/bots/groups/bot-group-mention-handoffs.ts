@@ -146,14 +146,28 @@ function remoteMemberActive(
   return (
     (room.remoteMembers ?? []).some((member) => botGroupRemoteKey(member) === key) &&
     room.members.some((member) => (member.stoppedThroughSequence ?? 0) < rootSequence) &&
-    !groups.store
-      .roomMessages(room.id, threadId, 40)
-      .some(
-        (line) =>
-          rootOf(line).rootRequestId === rootRequestId &&
-          line.remoteAsks?.some((ask) => ask.stopped && botGroupRemoteKey(ask) === key)
-      )
+    !linesSince(groups, room.id, threadId, rootSequence).some(
+      (line) =>
+        rootOf(line).rootRequestId === rootRequestId &&
+        line.remoteAsks?.some((ask) => ask.stopped && botGroupRemoteKey(ask) === key)
+    )
   )
+}
+
+function linesSince(
+  groups: BotGroupRuntime,
+  groupId: string,
+  threadId: string | undefined,
+  sequence: number
+): BotGroupMessage[] {
+  const lines: BotGroupMessage[] = []
+  let before: number | undefined
+  do {
+    const page = groups.store.roomMessages(groupId, threadId, 40, before)
+    lines.push(...page)
+    before = page[0]?.sequence
+  } while (before !== undefined && before > sequence)
+  return lines
 }
 
 /** In the room's queue: a line for each member `reply` names that can take a turn now. */

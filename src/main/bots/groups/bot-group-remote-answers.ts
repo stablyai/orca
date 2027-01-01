@@ -118,7 +118,7 @@ export function placeRemoteAnswers(
       // The read mark saved with it keeps an answer from being news twice.
       if (placed.news && answer.row.read === 0 && isRecent(answer.row)) {
         noteAnswerNews(groups, answer)
-        groups.remoteAnswerPlaced(placed.news.line, placed.news.ask)
+        groups.remoteAnswerPlaced(placed.news.line, placed.news.ask, answer.row.body)
       }
     } catch (error) {
       console.warn('[bot-groups] could not place a remote member answer', error)
