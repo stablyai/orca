@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from 'sonner'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -17,6 +18,7 @@ import {
   botGroupOwnerMessageBlocks,
   botGroupRoom,
   findBotGroupRoom,
+  type BotGroup,
   type BotGroupMessage
 } from '../../../../../shared/bots/groups/bot-group'
 import { requestNativeChatMessageReveal } from '../../native-chat/composer/reply/native-chat-reply-context'
@@ -52,6 +54,7 @@ import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-t
 import { nativeChatFindQuery } from '../../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
+import { BotGroupManagementTab } from './BotGroupManagementTab'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
@@ -102,6 +105,11 @@ export function BotGroupChat({
     setError
   )
   const group = data?.group ?? found
+  const managementGroup = placeGroup ?? group
+  const [groupView, setGroupView] = useState<'home' | 'management'>('home')
+  useEffect(() => {
+    setGroupView('home')
+  }, [roomId])
   const members = useBotGroupMembers(group ?? null)
   const headerMembers = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
@@ -300,9 +308,19 @@ export function BotGroupChat({
       onSubmitted: jumpToLatest
     })
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
+  const onManagementGroupChanged = useCallback(
+    (next: BotGroup) => apply({ kind: 'group', group: botGroupRoom(next, threadId) }),
+    [apply, threadId]
+  )
+  const managementVisible = groupView === 'management' && !threadId && managementGroup !== undefined
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
-      <NativeChatSurface surface={surface} working={working} data-bot-group={group?.id}>
+      <NativeChatSurface
+        surface={surface}
+        working={working}
+        data-bot-group={group?.id}
+        className="relative"
+      >
         {group
           ? readers.map((turn) => (
               <BotGroupSessionReader
@@ -315,6 +333,27 @@ export function BotGroupChat({
               />
             ))
           : null}
+        {group && !threadId && roomName ? (
+          <Tabs
+            value={groupView}
+            onValueChange={(value) => setGroupView(value as 'home' | 'management')}
+            className="flex-none gap-0"
+            aria-label="Group views"
+          >
+            <TabsList variant="line" size="header" className="h-9 border-b border-border px-2">
+              <TabsTrigger value="home">Home</TabsTrigger>
+              <TabsTrigger value="management">Management</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : null}
+        {managementVisible ? (
+          <div className="absolute inset-x-0 bottom-0 top-9 z-10 flex min-h-0 flex-col bg-background">
+            <BotGroupManagementTab
+              group={managementGroup}
+              onGroupChanged={onManagementGroupChanged}
+            />
+          </div>
+        ) : null}
         {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
           <BotGroupChatHeader members={headerMembers} title={roomName} />
         ) : null}
@@ -414,7 +453,7 @@ export function BotGroupChat({
             </NativeChatTranscriptViewport>
           </NativeChatMentionNamesContext.Provider>
         </NativeChatDockTranscript>
-        <NativeChatDock active={isVisible}>
+        <NativeChatDock active={isVisible && !managementVisible}>
           {group ? (
             <BotGroupApprovalDock
               group={group}

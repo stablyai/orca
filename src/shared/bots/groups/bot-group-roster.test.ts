@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
-import { botGroupMemberBots, resolveRemoteMemberInCatalog } from './bot-group-roster'
+import {
+  botGroupMemberBots,
+  botGroupRosterWithoutMember,
+  resolveRemoteMemberInCatalog
+} from './bot-group-roster'
 
 function makeRemoteMember(overrides: Partial<BotGroupRemoteMember> = {}): BotGroupRemoteMember {
   return {
@@ -65,5 +69,32 @@ describe('resolveRemoteMemberInCatalog', () => {
     ])
     // Stored remoteMembers keep the owning computer's environment IDs untouched.
     expect(group.remoteMembers?.map((m) => m.environmentId)).toEqual(['env-a-to-r1', 'env-a-to-r2'])
+  })
+
+  it('removes a host-qualified remote member while retaining same-id bots on other hosts', () => {
+    const group = makeGroup({
+      members: [{ botId: 'bot-r1', sessionId: 'local-session' }],
+      remoteMembers: [makeRemoteMember({ botId: 'bot-r1' })]
+    })
+
+    expect(
+      botGroupRosterWithoutMember(group, { hostId: 'runtime:env-a-to-r1', id: 'bot-r1' })
+    ).toEqual({
+      botIds: ['bot-r1'],
+      remoteBots: []
+    })
+    expect(botGroupRosterWithoutMember(group, { hostId: 'local', id: 'bot-r1' })).toEqual({
+      botIds: [],
+      remoteBots: [
+        {
+          environmentId: 'env-a-to-r1',
+          botId: 'bot-r1',
+          chatSessionId: 'chat-r1-home',
+          name: 'Worker R1',
+          avatar: null,
+          agent: 'claude'
+        }
+      ]
+    })
   })
 })

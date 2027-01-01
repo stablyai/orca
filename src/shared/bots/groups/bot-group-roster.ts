@@ -12,6 +12,28 @@ import { structuralValuesEqual } from '../../collections/structural-value-equali
 
 type ListedBotRef = { id: string; hostId?: string }
 
+export type BotGroupRemoteRosterEntry = Omit<BotGroupRemoteMember, 'computer' | 'joinedAfter'>
+
+/** The group update roster after removing one host-qualified member. */
+export function botGroupRosterWithoutMember(
+  group: Pick<BotGroup, 'hostId' | 'members' | 'remoteMembers'>,
+  member: ListedBotRef
+): { botIds: string[]; remoteBots?: BotGroupRemoteRosterEntry[] } {
+  const key = botHostKey(member.hostId, member.id)
+  const botIds = group.members
+    .filter((entry) => botHostKey(group.hostId, entry.botId) !== key)
+    .map((entry) => entry.botId)
+  if (group.remoteMembers === undefined) {
+    return { botIds }
+  }
+  const remoteBots = group.remoteMembers
+    .filter(
+      (entry) => botHostKey(toRuntimeExecutionHostId(entry.environmentId), entry.botId) !== key
+    )
+    .map(({ computer: _computer, joinedAfter: _joinedAfter, ...entry }) => entry)
+  return { botIds, remoteBots }
+}
+
 /** A paired computer's member as the room saved it when it joined, for when that computer doesn't list it.
  *  `reachable` false: the room is on another computer, whose pairing this one can't address, so an
  *  upload, which stays on that computer, shows as letters. */
