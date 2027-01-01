@@ -11,7 +11,10 @@ import {
   resendBotItemsCleared
 } from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
-import { isBotNeedsYouItemsReadCurrent } from '@/components/bots/hosts/use-bot-needs-you-items'
+import {
+  botNeedsYouItemsLastRead,
+  isBotNeedsYouItemsReadCurrent
+} from '@/components/bots/hosts/use-bot-needs-you-items'
 import { botHostTakes } from '@/components/bots/hosts/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -186,7 +189,21 @@ export function reopenKeptItem(entry: ItemEntry): ItemEntry {
   }
   const mark = readBotItemMark(useAppStore.getState().botItemActivityMarks, bot, item)
   const seen = Math.max(readThrough, readBotItemsSeen(bot))
-  return { ...entry, readThrough: inboxReadThrough(bot, item, seen, mark) }
+  // The kept snapshot can predate events another device read or marked unread. Follow the item's current
+  // latest non-owner event so a manual unread on it is not swallowed by the read cursor; a stale unread mark
+  // on an older event must not pull the boundary back once a newer event exists.
+  const live = botNeedsYouItemsLastRead(bot)?.find((candidate) => candidate.uid === item.uid)
+  const othersLast = Math.max(
+    botItemOthersLast(item),
+    live ? botItemOthersLast(live) : 0,
+    mark?.seen ?? 0,
+    mark?.unread ?? 0
+  )
+  const current =
+    othersLast === botItemOthersLast(item)
+      ? item
+      : { ...item, othersLastEventId: botItemEventId(othersLast) }
+  return { ...entry, readThrough: inboxReadThrough(bot, current, seen, mark) }
 }
 
 /** The bot's report, when its list is current as of now: only such a list may move shared state. */
