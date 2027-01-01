@@ -59,7 +59,7 @@ export type BotWhoCanAskService = {
   kind: BotAccessConnector
   /** The service, e.g. "Linear", while the bot works there under its own name, not as the owner. */
   ownNameIn?: string
-  /** Its state is still being read, so `ownNameIn` isn't known yet: a linked review waits. */
+  /** Its state is still being read, so `ownNameIn` isn't known yet: a review waits. */
   loading?: boolean
   /** Named in the access confirmation, e.g. "Slack" and its workspace. */
   connector: string
@@ -77,10 +77,12 @@ export type BotWhoCanAskService = {
 /** People who pressed Request access, as their connector vouched for them; the owner decides each. */
 function AccessRequestRows({
   requests,
+  loading,
   onReview,
   onDecline
 }: {
   requests: readonly HostAccessRequest[]
+  loading: boolean | undefined
   onReview: (request: HostAccessRequest) => void
   onDecline: (request: HostAccessRequest) => void
 }): React.JSX.Element {
@@ -101,7 +103,7 @@ function AccessRequestRows({
             <Button size="xs" variant="ghost" onClick={() => onDecline(request)}>
               {t('bots.accessRequest.decline', BOT_ACCESS_COPY.decline)}
             </Button>
-            <Button size="xs" onClick={() => onReview(request)}>
+            <Button size="xs" disabled={loading} onClick={() => onReview(request)}>
               {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
             </Button>
           </li>
@@ -215,7 +217,12 @@ export function BotWhoCanAskList({
   return (
     <>
       {requests.length > 0 ? (
-        <AccessRequestRows requests={requests} onReview={review} onDecline={decline} />
+        <AccessRequestRows
+          requests={requests}
+          loading={service.loading}
+          onReview={review}
+          onDecline={decline}
+        />
       ) : null}
       {/* Requests come through Orca Cloud: signed out, nobody's shows, so say why. */}
       {requestsWaitOnSignIn ? (
