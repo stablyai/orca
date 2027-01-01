@@ -126,6 +126,11 @@ export async function setBotChatShare(
   const before = botChatShares.listBotChatShares([chatId]).get(chatId) ?? NOT_SHARED
   botChatShares.setBotChatShare(botId, chatId, share)
   const people = new Set([...teammatesOf(bot), ...before.accountIds])
+  // "Everyone" counts its own person in too, who keeps the chat whatever the sharing says.
+  const person = chatWorkPerson(readBotConversationActsFor(runtime, chatId))
+  if (person !== 'owner') {
+    people.delete(person.accountId)
+  }
   const had = [...people].filter((accountId) => chatSharedWith(before, accountId))
   const has = [...people].filter((accountId) => chatSharedWith(share, accountId))
   const lost = had.filter((accountId) => !has.includes(accountId))

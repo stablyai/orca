@@ -138,3 +138,39 @@ it('opens the workers of a shared chat with it', async () => {
   await shareAs(r, 'owner-desk', O, [])
   expect(await mateOpens()).toBe(false)
 })
+
+it('takes back the waiting messages of who loses the chat, never those of who shared it', async () => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  // B is Mate's. Other has the bot through the team too, so is a Member.
+  const { records } = r.runtime.parts.bots
+  await records.update(botId, ({ shares = [] }) => ({
+    shares: shares.map((one) =>
+      one.kind === 'account' && one.accountId === OTHER.accountId
+        ? { ...one, shareId: 'team-key-1-other' }
+        : one
+    )
+  }))
+  const { queuedMessages } = (await r.host.conversation(B)).journal
+  for (const id of [accountId, OTHER.accountId]) {
+    await queuedMessages.insert({
+      messageId: id,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Later' }],
+        typedBy: { by: 'device', deviceId: `device-${id}`, accountId: id }
+      }
+    })
+  }
+  const share = async (everyone: boolean, accountIds: string[]) => {
+    expect(await shareAs(r, 'mate-desk', B, accountIds, everyone)).toMatchObject({ ok: true })
+    return (await queuedMessages.list())
+      .filter(({ state }) => state === 'waiting')
+      .map(({ messageId }) => messageId)
+  }
+  expect(await share(true, [])).toEqual([accountId, OTHER.accountId])
+  expect(await share(false, [OTHER.accountId])).toEqual([accountId, OTHER.accountId])
+  expect(await share(true, [])).toEqual([accountId, OTHER.accountId])
+  expect(await share(false, [])).toEqual([accountId])
+})
