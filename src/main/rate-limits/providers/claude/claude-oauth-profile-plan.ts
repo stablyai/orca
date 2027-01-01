@@ -6,6 +6,7 @@ import { requestClaudeOAuth, type ClaudeUsageAccount } from './claude-oauth-usag
 
 const OAUTH_PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile'
 const PROFILE_INTERVAL_MS = 30 * 60 * 1000
+const PROFILE_RETRY_MS = 60 * 1000
 const FIRST_ANSWER_WAIT_MS = 2000
 const MAX_LOGINS = 64
 const KNOWN_PLAN = /^(pro|team|enterprise|max(_\d+x)?)$/i
@@ -35,7 +36,7 @@ async function fetchProfilePlan(
   return plan && KNOWN_PLAN.test(plan) ? plan : undefined
 }
 
-/** The credential's plan is only written at sign-in, so a lookup every half hour corrects it. Only the selected account waits, briefly, while it has no answer yet. */
+/** The credential's plan is only written at sign-in, so a lookup every half hour corrects it. A read waits briefly only while its login has no answer yet. */
 export async function readClaudePlanAndRefresh(
   loginKey: string,
   credentialPlan: string | undefined,
@@ -60,7 +61,9 @@ export async function readClaudePlanAndRefresh(
       (plan) => {
         entry.profilePlan = plan
       },
-      () => undefined
+      () => {
+        entry.nextLookupAt = Date.now() + PROFILE_RETRY_MS
+      }
     )
   }
   if (!skipWait && !login.profilePlan && login.lookup) {

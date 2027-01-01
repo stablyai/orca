@@ -4,7 +4,7 @@ import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runt
 import type { ClaudeUsageAdmissionOutcome } from './claude-usage-holds'
 
 export type ClaudeRateLimitFetchOptions = {
-  /** Accounts read one after another must not each wait for their plan. */
+  /** For a read with its own deadline, which waiting for the plan could miss. */
   skipPlanWait?: boolean
   authPreparation?: ClaudeRuntimeAuthPreparation
   allowPtyFallback?: boolean

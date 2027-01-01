@@ -192,7 +192,10 @@ it('asks again after a refused subscription only once Claude reports newer usage
   const answers = [refusedPlan(), refusedPlan()]
   let sent = 0
   setMainHttpClient({
-    fetch: async () => {
+    fetch: async (url) => {
+      if (url.endsWith('/oauth/profile')) {
+        return Response.json({})
+      }
       sent += 1
       return (
         answers.shift() ??
