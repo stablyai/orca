@@ -54,6 +54,7 @@ export function createBotRecords(
         }
       }
     },
+    connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
       await openMovedCards(host.service.parts.bots.botItems, botId)

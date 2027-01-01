@@ -20,6 +20,18 @@ export type BotMoveIdentity = z.infer<typeof BotMoveIdentity>
  *  deleted the bot here. */
 export type BotMark = { account: string; mark: string; deleted?: true }
 
+/** What the computer a bot leaves has saved about it, by bot. `locked`: whoever uses it calls the move off.
+ *  `open`: the other computer may have it. `gone`: it has, and `bot` is the record that stayed. */
+export type BotDeparture = {
+  move: BotMoveIdentity
+  state: 'locked' | 'open' | 'gone'
+  bot?: Bot
+}
+
+export function departureOf(state: object, botId: string): BotDeparture | undefined {
+  return Reflect.get(state, `botDeparture:${botId}`)
+}
+
 /** What the computer a bot moves to has saved about one move. Once decided it never changes. */
 export type BotArrivalState = {
   move: BotMoveIdentity

@@ -69,6 +69,7 @@ import {
   listAutomationsForScope as listAutomationsForScopeOperation
 } from '../../scheduling-automations/automation-owner-projection'
 
+import { departureOf } from '#shared/bots/move/bot-move'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteFlushBarrierOperations } from '../profile-writing/write-flush-barriers'
 import type { ProfilePreferences } from '../profile-preferences/profile-preferences'
@@ -87,6 +88,11 @@ export class AutomationPersistence {
     private readonly flushBarriers: WriteFlushBarrierOperations,
     private readonly preferences: ProfilePreferences
   ) {}
+
+  /** Its bot is on its way to another computer: it stays due, here or there. */
+  leavesWithBot({ bot }: Pick<Automation, 'bot'>): boolean {
+    return bot !== undefined && departureOf(this.runtime.state, bot.botId) !== undefined
+  }
 
   listAutomations(): Automation[] {
     return listAutomationsOperation(this.runtime.state)

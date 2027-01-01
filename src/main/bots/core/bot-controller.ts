@@ -36,6 +36,8 @@ import type { ChatMoveCreateParams } from '#shared/rpc-contract/chat-move/chat-m
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
+import { botDepartures } from '../move/bot-departure'
+import type { stepBotMove } from '../move/bot-move-server'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -90,6 +92,9 @@ export type BotControllerDependencies = {
   ) => Promise<{ settings: Partial<Bot>; keep: () => () => void; live: () => void }>
   /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
   openMovedCards?: (botId: string) => Promise<void>
+  connectorCloud?: () => Parameters<typeof stepBotMove>[0] | null
+  /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
+  endDepartedChats?: (move: BotMoveIdentity, answer: 'arrived' | 'cancelled') => Promise<void>
   /** Installs a chat of a bot that moved here from its kept file. */
   installArrivedChat?: (chat: ChatMoveCreateParams, file: string, worktree: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
@@ -231,6 +236,15 @@ export class BotController {
     () => this.deps,
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
+
+  /** Bots that go to another computer. */
+  readonly departures = botDepartures(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
+
+  /** The bots that Orca may start something in by itself. */
+  readonly restingHere = (): Bot[] => this.list().filter(({ id }) => !this.departures.isLeaving(id))
 
   /** The new bot with its home written, not yet saved; run inside the queue. */
   private async makeBot(
