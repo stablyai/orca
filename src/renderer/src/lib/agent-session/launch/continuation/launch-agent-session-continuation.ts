@@ -26,6 +26,7 @@ import { translate } from '@/i18n/i18n'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { workspaceNavigationToastAction } from '@/lib/workspace/activation/workspace-navigation-toast-action'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
@@ -35,6 +36,14 @@ import { isInheritedAgentLaunchPreferences } from '@/runtime/agent-launch-settin
 import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+
+type AgentSessionContinuationDeliveredNotice = {
+  agent: TuiAgent
+  agentLabel: string
+  workspaceId: string
+  workspaceName: string
+  executionHostId?: ExecutionHostId
+}
 
 type LaunchAgentSessionContinuationArgs = {
   agent: TuiAgent
@@ -52,6 +61,7 @@ type LaunchAgentSessionContinuationArgs = {
   keepPromptUnsent?: boolean
   replacedSessionId?: string
   cancelUsageLimitContinue?: AgentSessionContinuationRequest['cancelUsageLimitContinue']
+  onPromptDeliveredNotice?: (notice: AgentSessionContinuationDeliveredNotice) => void
 }
 
 /** Detected agents, then those that open as a chat on the workspace's host without their CLI. */
@@ -152,7 +162,8 @@ export async function launchAgentSessionContinuation({
   agentArgs,
   keepPromptUnsent,
   replacedSessionId,
-  cancelUsageLimitContinue
+  cancelUsageLimitContinue,
+  onPromptDeliveredNotice
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
   const label = getAgentLabel(agent)
   // Blind PTY writes do not prove prompt delivery; claiming success can hide a lost handoff (#22479).
@@ -177,28 +188,33 @@ export async function launchAgentSessionContinuation({
         notifyDeliveryUnconfirmed(label, prompt)
         return
       }
-      toast.success(
-        keepPromptUnsent
-          ? translate(
-              'components.agentSessionContinuation.staged',
-              'Session context added to a new {{agent}} session as a draft. Review it, then send it.',
-              { agent: label }
-            )
-          : translate(
-              'components.agentSessionContinuation.sent',
-              'Session context sent to {{agent}} in a new session.',
-              { agent: label }
-            ),
-        {
-          description: workspaceName,
-          duration: Infinity,
-          dismissible: true,
-          action: workspaceNavigationToastAction({
-            workspaceId: worktreeId,
-            executionHostId
-          })
-        }
-      )
+      // An unsent prompt waits in the composer the launch just revealed; nothing was delivered.
+      if (keepPromptUnsent) {
+        toast.success(
+          translate(
+            'components.agentSessionContinuation.staged',
+            'Session context added to a new {{agent}} session as a draft. Review it, then send it.',
+            { agent: label }
+          ),
+          {
+            description: workspaceName,
+            duration: Infinity,
+            dismissible: true,
+            action: workspaceNavigationToastAction({
+              workspaceId: worktreeId,
+              executionHostId
+            })
+          }
+        )
+        return
+      }
+      onPromptDeliveredNotice?.({
+        agent,
+        agentLabel: label,
+        workspaceId: worktreeId,
+        workspaceName,
+        executionHostId
+      })
     }
   }
   const request = {
