@@ -302,7 +302,8 @@ describe('paired host orca.yaml hook trust isolation and persistence (#72334)', 
       'srv-1': {},
       'srv-2': {
         'group-hooks:["runtime:srv-2","team"]': approved,
-        'group-hooks:["runtime:srv-1","team"]': approved
+        'group-hooks:["runtime:srv-1","team"]': approved,
+        'group-hooks:[ "local" , "team" ]': approved
       }
     }
     callRuntimeRpcMock.mockImplementation(async (target, method, params) => {

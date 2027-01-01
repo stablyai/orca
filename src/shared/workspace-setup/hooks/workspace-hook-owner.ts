@@ -50,7 +50,10 @@ export function renameProjectGroupHookTrustHost(
     return null
   }
   const [, id]: [string, string] = JSON.parse(key.slice(GROUP_HOOK_PREFIX.length))
-  return projectGroupHookTrustKey({ id, executionHostId: to })
+  // Any other spelling is no approval on the host either.
+  return projectGroupHookTrustKey({ id, executionHostId: from }) === key
+    ? projectGroupHookTrustKey({ id, executionHostId: to })
+    : null
 }
 
 export function projectGroupHookTrustHost(
