@@ -25,11 +25,11 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
 
   // Named form controls shadow the form's own members (form.id, form.getAttribute, ...).
   function nativeProp(el, key) {
-    return Reflect.get(Element.prototype, key, el);
+    return Reflect.get(Object.getPrototypeOf(el), key, el);
   }
 
   function nativeAttribute(el, name) {
-    return Element.prototype.getAttribute.call(el, name);
+    return nativeProp(el, 'getAttribute').call(el, name);
   }
 
   function getStableClasses(el, maxCount) {
