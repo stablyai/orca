@@ -28,7 +28,6 @@ import {
   isWslDistroRefusal,
   wslStopTripwireForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { onLocalWorktreeScanGenerationForgotten } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { buildWorktreeAdminOptions } from './worktree-admin-options'
@@ -42,8 +41,8 @@ type Entry = {
   sinceStart: boolean
   record?: Registration
   createdAt?: number
-  retry?: boolean
-  retries?: number
+  retryAt?: number
+  retryDelay?: number
 }
 type Catalog = {
   entries: Map<string, Entry>
@@ -52,6 +51,7 @@ type Catalog = {
   work: Promise<void>
 }
 
+// Projects can share a repository. Only a process restart resets first-list membership.
 const catalogs = new Map<string, Catalog>()
 function catalogFor(repoPath: string): Catalog {
   const key = hostPathKey(repoPath)
@@ -66,22 +66,6 @@ function catalogFor(repoPath: string): Catalog {
 function newEntry(sinceStart = false): Entry {
   return { mark: prefix + ++counter, sinceStart }
 }
-
-onLocalWorktreeScanGenerationForgotten((_repoId, repoPath) => {
-  if (!repoPath) {
-    return
-  }
-  const catalog = catalogs.get(hostPathKey(repoPath))
-  if (!catalog) {
-    return
-  }
-  catalog.entries.clear()
-  for (const [key, value] of catalogs) {
-    if (value === catalog) {
-      catalogs.delete(key)
-    }
-  }
-})
 
 function inBackgroundSlot<T>(scopeKey: string, task: () => Promise<T>): Promise<T> {
   return withBackgroundWorktreeFsSlot(task, {
@@ -140,9 +124,9 @@ async function scan(
 }
 
 function retryUnknown(entry: Entry): void {
-  if (!entry.record && (entry.retries ?? 0) < 2) {
-    entry.retry = true
-    entry.retries = (entry.retries ?? 0) + 1
+  if (!entry.record) {
+    entry.retryDelay = entry.retryDelay === undefined ? 5_000 : entry.retryDelay * 4
+    entry.retryAt = performance.now() + entry.retryDelay
   }
 }
 
@@ -228,10 +212,10 @@ export function withCheckoutIds(
     const pathKey = hostPathKey(row.path)
     listed.add(pathKey)
     let entry = catalog.entries.get(pathKey)
-    if (!stale && (!entry || entry.retry)) {
+    if (!stale && (!entry || (entry.retryAt !== undefined && startedAt >= entry.retryAt))) {
       entry ??= newEntry(firstList)
       catalog.entries.set(pathKey, entry)
-      entry.retry = false
+      entry.retryAt = undefined
       if (catalog.scanned) {
         learn(catalog, main, options, { path: row.path, entry })
       }

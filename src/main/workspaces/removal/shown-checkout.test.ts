@@ -77,6 +77,8 @@ it('protects a replacement after a later list recovers an unreadable registratio
   const shown = (await listed()).checkoutId
   await _waitForCheckoutIdLearningForTests(repo)
   renameSync(`${file}.away`, file)
+  const now = performance.now.bind(performance)
+  using _clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + 5_000)
   await listed()
   await _waitForCheckoutIdLearningForTests(repo)
   readd()
