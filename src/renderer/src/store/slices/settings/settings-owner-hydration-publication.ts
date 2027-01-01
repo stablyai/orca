@@ -1,6 +1,9 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
 import {
   hydrateOwnerWorktreeVisibilityDefaults,
