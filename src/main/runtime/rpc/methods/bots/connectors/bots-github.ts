@@ -3,6 +3,8 @@ import { botShareScopedView } from '../../../../../bots/team-share/bot-share-sco
 import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 // `bots.github.*`: the host account's GitHub link and installs, as this host's own Orca account.
 import {
+  BotGitHubAccountBot,
+  BotGitHubConnecting,
   BotGitHubDefaultBot,
   BotGitHubSignInParams,
   BotGitHubUnlink,
@@ -104,6 +106,71 @@ export const BOT_GITHUB_METHODS = [
         throw new InvalidArgumentError(BOT_TOKEN_ENDED)
       }
       return await botGitHubOf(bots).signIn(caller.bot, repository)
+    }
+  }),
+  defineMethod({
+    name: 'bots.github.connectAccount',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotGitHubAccountBot,
+    handler: async (
+      { botId },
+      { runtime }
+    ): Promise<RpcResultByMethod['bots.github.connectAccount']> => {
+      const { bots, host } = runtime.parts
+      const bot = bots.records.list().find((entry) => entry.id === botId)
+      if (!bot || host.servesWithoutWindow() || !botGitHubOf(bots).mayConnect(bot)) {
+        throw new InvalidArgumentError("An account can't be connected to this bot here.")
+      }
+      return await botGitHubOf(bots).connects.start(botId)
+    }
+  }),
+  defineMethod({
+    name: 'bots.github.connectState',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotGitHubConnecting,
+    handler: ({ connectId }, { runtime }): Promise<RpcResultByMethod['bots.github.connectState']> =>
+      botGitHubOf(runtime.parts.bots).connects.state(connectId)
+  }),
+  defineMethod({
+    name: 'bots.github.useAccount',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotGitHubConnecting,
+    handler: async (
+      { connectId },
+      { runtime }
+    ): Promise<RpcResultByMethod['bots.github.useAccount']> => ({
+      connected: await botGitHubOf(runtime.parts.bots).connects.use(connectId)
+    })
+  }),
+  defineMethod({
+    name: 'bots.github.cancelConnect',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotGitHubConnecting,
+    handler: ({ connectId }, { runtime }): RpcResultByMethod['bots.github.cancelConnect'] => {
+      botGitHubOf(runtime.parts.bots).connects.cancel(connectId)
+      return null
+    }
+  }),
+  defineMethod({
+    name: 'bots.github.disconnectAccount',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotGitHubAccountBot,
+    handler: async (
+      { botId },
+      { runtime }
+    ): Promise<RpcResultByMethod['bots.github.disconnectAccount']> => {
+      await botGitHubOf(runtime.parts.bots).disconnect(botId)
+      return null
     }
   }),
   defineMethod({

@@ -20,6 +20,7 @@ import { codexProjectTrustKeys } from '../launch/codex-structured-workspace-trus
 import { findProjectTrustLevelEntries } from '../../trust/toml/config-toml-project-trust-level'
 import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { codexModelProfileFiles } from './codex-configured-provider-models'
 
 const configDigestCache = new BoundedMap<string, string>({ maxEntries: 8 })
 
@@ -94,9 +95,15 @@ export async function createCodexCatalogInputStamper(input: {
     isSharedMirror || isManagedAccount ? systemHome : accountHomePath,
     'config.toml'
   )
-  const configFiles = isManagedAccount
-    ? [...new Set([systemConfigPath, join(accountHomePath, 'config.toml')])]
-    : [systemConfigPath]
+  // An account added in Orca gets ~/.codex's providers from the mirror; its profiles stay there.
+  const modelProfileFiles = await codexModelProfileFiles(dirname(systemConfigPath))
+  const configFiles = [
+    ...new Set([
+      systemConfigPath,
+      ...(isManagedAccount ? [join(accountHomePath, 'config.toml')] : []),
+      ...modelProfileFiles
+    ])
+  ]
   const stampEnv = input.launchDirectory
     ? envWithPathRelativeTo(input.env, input.launchDirectory)
     : input.env
@@ -121,6 +128,9 @@ export async function createCodexCatalogInputStamper(input: {
       },
       // Codex resolves model_catalog_json against config.toml's folder (~ is profile on Windows).
       referencedFileFor: (bytes, file) => {
+        if (modelProfileFiles.includes(file)) {
+          return undefined
+        }
         const path = readCodexTopLevelString(bytes.toString('utf8'), 'model_catalog_json')
         const home =
           process.platform === 'win32' ? homedir() : (input.environment?.HOME ?? homedir())
@@ -134,6 +144,7 @@ export async function createCodexCatalogInputStamper(input: {
   const initial = await compute()
   return {
     isManagedAccount,
+    modelProfileFiles,
     initialStamp: initial.stamp,
     stampAfterPrepare: async (): Promise<string | null> => {
       const next = await compute()
