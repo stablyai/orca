@@ -45,6 +45,9 @@ const SCOPE: AgentSessionExecutionLocation = {
   workspaceKind: 'folder'
 }
 
+// Late cards outlive a rig, and every rig's turn has the same number.
+const ownThread = (name: string) => ({ ...THREAD, externalId: `T0DEMO:C0DEMO:${name}:U0DEMO` })
+
 type TurnCompletionEvent = {
   type: 'completion'
   completion: {
@@ -543,11 +546,11 @@ describe('non-blocking async question state rule', () => {
     ['never answers about the card: the answer still asks', 'network', QUESTION]
   ])('queues card and answer before the cloud %s', async (_, status, asked) => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-late-card-'))
-    const r = (active = createRig({ postCard: false }))
+    const r = (active = createRig({ postCard: false, conversation: ownThread(String(status)) }))
     const queue = new ConnectorTurnEvents(dir, 'ada')
     try {
       await r.startTurn()
-      r.ask('ask-color-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+      r.ask(`ask-${status}`, [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
       await r.endTurn()
       await r.flush()
       r.events.forEach((event) => queue.observe(event))
@@ -602,6 +605,45 @@ describe('non-blocking async question state rule', () => {
       answerDeliveryId: 'd1',
       outcome: 'quiet'
     })
+  })
+
+  it('keeps the answer within the length the cloud takes, and a retry the same after a later turn', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-late-card-'))
+    const r = (active = createRig({ postCard: false, conversation: ownThread('long') }))
+    const queue = new ConnectorTurnEvents(dir, 'ada')
+    try {
+      queue.useCloudFeatures(new Set(['answers.long']))
+      await r.startTurn()
+      r.ask('ask-long', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }], 'a'.repeat(34_000))
+      await r.endTurn()
+      await r.flush()
+      r.events.forEach((event) => queue.observe(event))
+      let head = queue.next(1)
+      for (; head && head.batch[0]?.kind !== 'turn-ended'; head = queue.next(1)) {
+        const request = queue.requestsFor(head.batch)
+        request?.requestStarted(false)
+        request?.requestSettled(204)
+        queue.accepted(head.stamp)
+      }
+      const first = JSON.stringify(head?.batch[0])
+      expect(first).not.toContain('Pick a color?')
+      const end = head?.batch[0]
+      const words = end?.kind === 'turn-ended' ? end.lastAssistantMessage : undefined
+      expect(Buffer.byteLength(words ?? '')).toBeGreaterThan(30_000)
+      expect(Buffer.byteLength(words ?? '')).toBeLessThanOrEqual(32 * 1024)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expectCard reads only readTurn and turnId.
+      const later = { news: { readTurn: async () => ({}) }, ended: { turnId: 9 } } as unknown
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+      expectCard(
+        later as Parameters<typeof expectCard>[0],
+        { ...ownThread('long') } as ExternalConversationLink,
+        'ask-next'
+      )
+      expect(JSON.stringify(queue.next(1)?.batch[0])).toBe(first)
+    } finally {
+      queue.clear()
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('says a question was answered only when somebody wrote words of their own', async () => {

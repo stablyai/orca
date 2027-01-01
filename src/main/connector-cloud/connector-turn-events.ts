@@ -157,6 +157,7 @@ export class ConnectorTurnEvents {
     })
     this.outbox = new ConnectorOutbox<ConnectorEvent>({
       headSize: eventsHeadSize,
+      settleFirst: withoutShownCard,
       initial: this.stored.read(),
       bound: (queued, sent) => {
         // A superseded activity is no loss, so it owes no snapshot.
@@ -350,10 +351,7 @@ export class ConnectorTurnEvents {
   next(helloRev: number): ConnectorOutboxHead<ConnectorEvent> | null {
     const head = this.outbox.next(helloRev)
     return (
-      head && {
-        ...head,
-        batch: head.batch.map((event) => answerFor(withoutShownCard(event), this.cloudFeatures))
-      }
+      head && { ...head, batch: head.batch.map((event) => answerFor(event, this.cloudFeatures)) }
     )
   }
 
