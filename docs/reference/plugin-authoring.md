@@ -635,7 +635,8 @@ it as a full page when it sets `"placement": "page"`. `--editor <file>` opens a 
 plugin's custom editor. It never brings the window forward.
 
 Orca cannot capture a full page yet: a panel shot of one fails with `page_capture_unsupported`, and
-`dev watch --shot` turns itself off. To see one, open it and use `orca plugin shot --window`.
+`dev watch --shot` turns itself off. To see one, open it and use
+`orca plugin shot <plugin-key> --window`.
 
 These need the Orca desktop app, and all but a full page need a workspace showing; `orca serve`
 has no window and refuses them. A shot never changes the view, so while Orca shows Settings or

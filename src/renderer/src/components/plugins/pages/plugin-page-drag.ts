@@ -88,19 +88,27 @@ export function startPluginPageDrag(
     const swallow = (click: MouseEvent): void => click.stopPropagation()
     group.addEventListener('click', swallow, { capture: true })
     const release = new AbortController()
-    const stop = (): void => {
+    const unblock = (): void => {
       release.abort()
-      setTimeout(() => group.removeEventListener('click', swallow, { capture: true }), 0)
+      group.removeEventListener('click', swallow, { capture: true })
     }
     const stopOnRelease = (other: PointerEvent): void => {
       if (isDragPointer(other)) {
-        stop()
+        setTimeout(unblock, 0)
       }
     }
     window.addEventListener('pointerup', stopOnRelease, { signal: release.signal })
     window.addEventListener('pointercancel', stopOnRelease, { signal: release.signal })
-    // A window that lost focus may never see the release.
-    window.addEventListener('blur', stop, { signal: release.signal })
+    // A window that lost focus may see the release late or never, so the next press also ends the wait.
+    window.addEventListener(
+      'blur',
+      () => {
+        const next = { signal: release.signal, capture: true }
+        window.addEventListener('pointerdown', unblock, next)
+        window.addEventListener('keydown', unblock, next)
+      },
+      { signal: release.signal }
+    )
   }
   window.addEventListener(
     'pointermove',

@@ -82,6 +82,32 @@ describe('leaving a plugin page', () => {
     expect(place(store.getState())).toEqual(['terminal', 0])
   })
 
+  it('returns to a reopened view that history never recorded', () => {
+    const store = storeWith({
+      worktreeNavHistory: ['artifacts', page('a')],
+      worktreeNavHistoryIndex: 1,
+      previousViewBeforePlugins: 'tasks'
+    })
+    store.getState().closePluginsPage()
+    expect(place(store.getState())).toEqual(['tasks', 0])
+  })
+
+  it('reaches the workspace by closing Tasks and a page opened from each other', () => {
+    const store = storeWith({
+      activeView: 'tasks',
+      worktreeNavHistory: ['tasks', page('a'), 'tasks'],
+      worktreeNavHistoryIndex: 2,
+      previousViewBeforeTasks: 'plugins',
+      previousViewBeforePlugins: 'tasks'
+    })
+    store.getState().closeTaskPage()
+    store.getState().closePluginsPage()
+    expect(place(store.getState())).toEqual(['tasks', 0])
+    store.getState().closeTaskPage()
+    store.getState().closePluginsPage()
+    expect(place(store.getState())).toEqual(['terminal', 0])
+  })
+
   it('goes Back to a running page whose plugin is also listed as off', () => {
     const store = storeWith({
       activeView: 'tasks',
@@ -135,5 +161,16 @@ describe('leaving a plugin page', () => {
     }
     expect(selectPersistedActiveView(open)).toBe('tasks')
     expect(selectPersistedActiveView({ ...open, worktreeNavHistory: ['plugins'] })).toBe('plugins')
+
+    // Back to an older page: the recorded opener belongs to a later one.
+    const store = storeWith({
+      ...open,
+      worktreeNavHistory: ['artifacts', page('a'), 'tasks', page('b')],
+      worktreeNavHistoryIndex: 1
+    })
+    expect(selectPersistedActiveView(store.getState())).toBe('artifacts')
+    store.getState().setAppRailIntroStage('preview')
+    store.setState({ activeView: 'terminal', worktreeNavHistoryIndex: 2 })
+    expect(selectPersistedActiveView(store.getState())).toBe('artifacts')
   })
 })
