@@ -133,6 +133,45 @@ describe('rich markdown typed urls left unlinked', () => {
     ).toBe('[https://example.com/docs](https://example.com/docs)![](https://example.com/x.png)')
   })
 
+  it.each([
+    ['<a href="https://example.com">https://example.com</a>', '[Guide](https://example.com)'],
+    [
+      '<a href="https://other.com">https://example.com</a>',
+      '[https://example.com](https://other.com)'
+    ],
+    [
+      '<a href="https://example.com" title="Docs">https://example.com</a>',
+      '[https://example.com](https://example.com "Docs")'
+    ]
+  ])('pasting %s over Guide produces %s', (html, expected) => {
+    const markdown = saved((editor) => {
+      editor.commands.setTextSelection({ from: 1, to: 6 })
+      editor.view.pasteHTML(html)
+    }, 'Guide')
+    expect(markdown).toBe(expected)
+  })
+
+  it('updates a selected link destination when pasting a plain-text URL', () => {
+    const markdown = saved((editor) => {
+      editor.commands.setTextSelection({ from: 1, to: 6 })
+      editor.view.pasteText('example.com')
+    }, '[Guide](https://old.com)')
+    expect(markdown).toBe('[Guide](http://example.com)')
+  })
+
+  it('keeps the destination of a copied link with a URL-like label pasted over selected text', () => {
+    const href = 'https://github.com/stablyai/orca/blob/main/README.md'
+    const html = withEditor(`[README.md](${href})`, (editor) => {
+      editor.commands.selectAll()
+      return editor.view.serializeForClipboard(editor.state.selection.content()).dom.innerHTML
+    })
+    const markdown = saved((editor) => {
+      editor.commands.selectAll()
+      editor.view.pasteHTML(html)
+    }, 'Guide')
+    expect(openedLinks(markdown)).toEqual([`README.md -> ${href}`])
+  })
+
   it('pastes web text without the page style of its links and headings, keeping real formatting', () => {
     const page = `<h2 style="font-weight: 600"><span style="font-weight: bold">Install</span> <i>it</i></h2>
       <p>See <a href="https://example.com/a" style="text-decoration: underline">a <b>b</b></a>,
