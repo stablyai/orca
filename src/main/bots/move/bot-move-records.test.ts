@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
-import { openMovedCards } from './bot-move-records'
+import { BotItemsStore } from '../items/bot-items-store'
+import { openMovedCards, readMovingRecords, writeMovedRecords } from './bot-move-records'
 
 // Passed over, the cards would stay the old computer's for good: nothing asks for them again.
 it('fails, to be tried again, while this computer cannot say its id', async () => {
@@ -25,4 +26,47 @@ it('fails, to be tried again, while this computer cannot say its id', async () =
   initOrcaProfilePaths()
   await open()
   expect(opened).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)])
+})
+
+// Else a picture in a comment points at a folder of the computer the bot left.
+it('leads the pictures in item comments to where they lie here', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-move-pictures-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  initOrcaProfilePaths()
+  const computer = (name: string) => {
+    const store = BotItemsStore.open(join(root, `${name}.sqlite`))
+    const numbers = { saw: () => {} }
+    const existingStore = async () => store
+    const all = { existingStore, store: () => store, numbers, chatRootOf: (id: string) => id }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the steps read only these
+    const botItems = all as unknown as Parameters<typeof writeMovedRecords>[0]
+    return { store, botItems, uploads: join(root, name, 'agent-session-attachments') }
+  }
+  const [old, here] = [computer('old'), computer('here')]
+  onTestFinished(() => {
+    old.store.dispose()
+    here.store.dispose()
+    rmSync(root, { recursive: true, force: true })
+  })
+  const upload = '10000000-0000-0000-0000-000000000001'
+  mkdirSync(join(old.uploads, upload), { recursive: true })
+  const path = join(old.uploads, upload, 'a b.png')
+  writeFileSync(path, 'pixels')
+  const by = { kind: 'bot', botId: 'scout', chatId: 'chat' } as const
+  const item = { ownerBotId: 'scout', chatId: 'chat', title: 'Look', status: 'working' } as const
+  const { uid } = old.store.add({ ...item, source: { kind: 'chat', title: null }, links: [] }, by)
+  old.store.ownerComment(uid, 'This one', { kind: 'owner' }, [{ path, name: 'a b.png', bytes: 6 }])
+  const records = await readMovingRecords(old.botItems, 'scout', root, ['chat'], old.uploads)
+  const file = join(root, 'records.json')
+  writeFileSync(file, JSON.stringify(records))
+  const move = {
+    moveId: 'move',
+    botId: 'scout',
+    installationId: 'old',
+    targetInstallationId: 'here'
+  }
+  await writeMovedRecords(here.botItems, move, file, { chat: 'new-chat' }, here.uploads)
+  const comment = here.store.events(uid, 0, 50).find(({ kind }) => kind === 'commented')!
+  const there = join(here.uploads, upload, 'a b.png')
+  expect(comment.data.images).toMatchObject([{ path: there }])
 })

@@ -147,7 +147,13 @@ it("keeps a bot's chat through a clean-up and a failed install", async () => {
       }
     }
     mocks.host.mockResolvedValue(host)
-    const parts = { bots: { records: { arrivals: { keepChat } } } }
+    const ids = { ids: {}, numbers: { 3: 5 }, events: 100 }
+    const botItems = {
+      existingStore: async () => ({
+        movedItemIds: async (move: string) => (move === chat.botMove ? ids : null)
+      })
+    }
+    const parts = { bots: { botItems, records: { arrivals: { keepChat } } } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these calls read only the arrivals and the mocked host
     const ctx = { runtime: { parts } } as unknown as RpcContext
     const piece = (text: string) => {
@@ -182,7 +188,8 @@ it("keeps a bot's chat through a clean-up and a failed install", async () => {
 
     const importing = (end: () => unknown) =>
       mocks.commit.mockImplementation(({ prepared }) => {
-        const { file } = prepared.attachParams.move
+        const { file, items } = prepared.attachParams.move
+        expect(items).toEqual(ids)
         return importChatFile(root, file, async () => {
           expect(await readFile(chatMovePath(root, file, 'in'), 'utf8')).toBe('rows')
           return end()

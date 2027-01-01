@@ -55,6 +55,8 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   commentAttachmentUploads: 'none',
   prWatchByPr: 'none',
   readMovingItems: 'none',
+  movedItemIds: 'none',
+  botCommentUploads: 'none',
   openMovedCards: 'none',
   takesMovedItems: 'none',
   // Writes outside the items table: PR watches, and the mail flag on events.

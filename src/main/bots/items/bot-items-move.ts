@@ -7,7 +7,16 @@ import type SyncDatabase from '../../sqlite/sync-database'
 import { reconcileSlackIntents } from './bot-item-slack-intents'
 import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
-import type { MovedItemRow as Row, MovedItems } from './bot-moved-items'
+import {
+  moveText,
+  type MoveStore
+} from '../../native-chat/agent-session-journal/forks/chat-move-paths'
+import {
+  MovedItemIds,
+  moveItemLinks,
+  type MovedItemRow as Row,
+  type MovedItems
+} from './bot-moved-items'
 
 type Table = keyof MovedItems['rows']
 const OF_ITEMS = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
@@ -31,9 +40,9 @@ const NAMES = Object.keys(TABLES) as Table[]
 const IDS = 'chat_id root_chat_id chatId rootChatId hostId sessionId askedInConversation'.split(' ')
 /** What people and agents write, where links to items are; never a file's name, which may look like one. */
 const PROSE =
-  'description done_means doneMeans close_note note text answeredText prompt from to'.split(' ')
-/** A link to an item, as an agent writes one. */
-const ITEM_LINK = /\]\(item:(\d+)\)/g
+  'description done_means doneMeans close_note note text answeredText context prompt label detail from to'.split(
+    ' '
+  )
 /** Numbers in the JSON that name an event; `ask` is a card's question. */
 const JSON_EVENTS = ['ownerEventId', 'scannedEventId', 'ask']
 
@@ -71,19 +80,32 @@ export function takesMovedItems(db: SyncDatabase, { version, rows }: MovedItems)
   )
 }
 
+/** Where the files that comments name lay on the old computer, by upload, and where they lie here. */
+export type MovedUploads = {
+  from: MoveStore & { names: Record<string, string[]> }
+  to: MoveStore
+}
+
+/** What an earlier write of this move called them here. */
+export function movedItemIds(db: SyncDatabase, moveId: string): MovedItemIds | null {
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS item_moves (move_id TEXT PRIMARY KEY, ids TEXT NOT NULL) WITHOUT ROWID'
+  )
+  const row = db.prepare('SELECT ids FROM item_moves WHERE move_id = ?').get(moveId)
+  return row ? MovedItemIds.parse(JSON.parse(String(row.ids))) : null
+}
+
 /** In the caller's transaction, once for each move. `ids`: what the bot's chats, and the computer itself, are
  *  called here instead. Returns the newest item number since. */
 export function writeMovedItems(
   db: SyncDatabase,
   { moveId, botId }: { moveId: string; botId: string },
   { rows }: MovedItems,
-  ids: Readonly<Record<string, string>>
+  ids: Readonly<Record<string, string>>,
+  uploads?: MovedUploads
 ): number {
-  db.exec(
-    'CREATE TABLE IF NOT EXISTS item_moves (move_id TEXT PRIMARY KEY, events INTEGER NOT NULL) WITHOUT ROWID'
-  )
   const newest = () => Number(db.prepare('SELECT MAX(number) AS n FROM items').get()?.n ?? 0)
-  if (db.prepare('SELECT 1 FROM item_moves WHERE move_id = ?').get(moveId)) {
+  if (movedItemIds(db, moveId)) {
     return newest()
   }
   // Before the events below, which plan no card here: what they asked was asked there.
@@ -96,10 +118,10 @@ export function writeMovedItems(
   const before = db.prepare(`SELECT uid, number FROM items WHERE uid ${among}`).all(uids)
   const known = new Map(before.map(({ uid, number }) => [uid, Number(number)]))
   let next = newest()
-  const numbers = new Map(
+  const numbers = Object.fromEntries(
     rows.items
       .toSorted((a, b) => Number(a.number) - Number(b.number))
-      .map(({ uid, number }) => [Number(number), known.get(uid!) ?? ++next])
+      .map(({ uid, number }) => [String(number), known.get(uid!) ?? ++next])
   )
   const derived = hasKeptWaitingAsks(db) ? ['item_waiting_asks'] : []
   for (const table of [...NAMES.filter((name) => name !== 'items'), ...derived, 'items']) {
@@ -112,16 +134,18 @@ export function writeMovedItems(
   const events = Number(last?.seq ?? 0)
   // 0 and null name no event.
   const eventHere = (id: number) => (id > 0 ? id + events : id)
+  const files = uploads && { ...uploads.from, names: new Map(Object.entries(uploads.from.names)) }
+  const filesHere = (text: string, raw = false) =>
+    files ? moveText(text, files, uploads.to, raw) : text
   const textHere = (key: string, text: string) => {
     if (IDS.includes(key)) {
       return Object.hasOwn(ids, text) ? ids[text]! : text
     }
     if (PROSE.includes(key)) {
-      return text.replace(ITEM_LINK, (_link, number: string) => {
-        const here = numbers.get(Number(number))
-        // Another bot's item, which stayed there.
-        return here === undefined ? ']' : `](item:${here})`
-      })
+      return filesHere(moveItemLinks(text, numbers))
+    }
+    if (key === 'path') {
+      return filesHere(text, true)
     }
     const event = key === 'answers' ? parseBotItemEventId(text) : null
     return event === null ? text : botItemEventId(eventHere(event))
@@ -143,7 +167,7 @@ export function writeMovedItems(
   const valueHere = (table: Table, column: string, value: Row[string]) => {
     if (typeof value === 'number') {
       const isEvent = TABLES[table].events.includes(column)
-      return isEvent ? eventHere(value) : column === 'number' ? numbers.get(value)! : value
+      return isEvent ? eventHere(value) : column === 'number' ? numbers[value]! : value
     }
     if (value === null) {
       return null
@@ -166,7 +190,8 @@ export function writeMovedItems(
     `UPDATE item_slack_intents SET desired_event = (SELECT COALESCE(MAX(id), 0) FROM item_events)
      WHERE item_uid = '' AND cycle = 0`
   ).run()
-  db.prepare('INSERT INTO item_moves VALUES (?, ?)').run(moveId, events)
+  const moved: MovedItemIds = { ids, numbers, events }
+  db.prepare('INSERT INTO item_moves VALUES (?, ?)').run(moveId, JSON.stringify(moved))
   return newest()
 }
 

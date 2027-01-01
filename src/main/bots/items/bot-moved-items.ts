@@ -15,5 +15,26 @@ export const MovedItems = lazyZodSchema(() => {
     })
   })
 })
+/** What a move called the bot's chats and the computer, its items' numbers and their events here. */
+export const MovedItemIds = lazyZodSchema(() =>
+  z.strictObject({
+    ids: z.record(z.string(), z.string()),
+    numbers: z.record(z.string(), z.number()),
+    events: z.number()
+  })
+)
+export type MovedItemIds = z.infer<typeof MovedItemIds>
+
+/** A link to an item, as an agent writes one. */
+const ITEM_LINK = /(?:\[([^[\]]*))?\]\(item:(\d+)\)/g
+/** One to another bot's item, which stayed there, is words with the number it has there. */
+export const moveItemLinks = (text: string, numbers: MovedItemIds['numbers']) =>
+  text.replace(ITEM_LINK, (_link, title: string | undefined, number: string) => {
+    const here = numbers[number]
+    return here === undefined
+      ? `${title ?? ']'} (item ${number})`
+      : `${title === undefined ? '' : `[${title}`}](item:${here})`
+  })
+
 export type MovedItems = z.infer<typeof MovedItems>
 export type MovedItemRow = MovedItems['rows']['items'][number]

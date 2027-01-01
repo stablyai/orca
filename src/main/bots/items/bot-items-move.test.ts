@@ -221,6 +221,11 @@ describe('the items of a bot that moves', () => {
     ]
     const words = 'See [third](item:3), [another](item:2), item 3, old-chat'
     store.comment(first, words, scout('old-chat'), [], 2000)
+    // Without their numbers the two would be one question, and lose their choices.
+    const options = [{ label: '[Third](item:3)' }, { label: 'No' }]
+    const questions = [1, 2].map((n) => ({ prompt: `Merge [PR](item:${n + 3})?`, options }))
+    const ask = { context: 'About [another](item:2)', questions }
+    store.set(first, { status: 'needs_you', ask }, scout('old-chat'), 2000)
     store.comment(first, 'old-chat', scout('old-chat'), [], 2000)
     store.link(
       first,
@@ -237,9 +242,15 @@ describe('the items of a bot that moves', () => {
       of.events(first, 0, 50).flatMap(({ kind, data }) => (kind === 'commented' ? [data.text] : []))
     expect([first, third].map((uid) => there.store.get(uid)!.number)).toEqual([2, 3])
     expect(said(there.store)).toEqual([
-      'See [third](item:3), [another], item 3, old-chat',
+      'See [third](item:3), another (item 2), item 3, old-chat',
+      expect.stringContaining('another (item 2)'),
       'old-chat'
     ])
+    const asked = there.store.events(first, 0, 50).find(({ data }) => data.ask)!.data.ask
+    expect(asked).toMatchObject({
+      context: 'About another (item 2)',
+      questions: [{ prompt: 'Merge PR (item 4)?' }, { prompt: 'Merge PR (item 5)?' }]
+    })
     expect(
       there.store
         .links(first)
@@ -252,6 +263,30 @@ describe('the items of a bot that moves', () => {
     store.writeMovedItems(back, sent(there.store), {})
     expect(store.get(first)!.number).toBe(1)
     expect(store.get(third)).toBeNull()
+  })
+
+  it('name the files in their comments where they lie here, also when a name has a space', () => {
+    const upload = '10000000-0000-0000-0000-000000000001'
+    const from = { root: '/old/agent-session-attachments', windows: false }
+    const to = { root: 'C:\\new data\\agent-session-attachments', windows: true }
+    const { store } = computer()
+    const uid = add(store, scout('old-chat'), 'Look')
+    const path = `${from.root}/${upload}/a b.png`
+    store.ownerComment(uid, `"${path}"`, OWNER, [{ path, name: 'a b.png', bytes: 6 }], 2000)
+    expect(store.botCommentUploads('scout', from.root)).toEqual([upload])
+    expect(store.botCommentUploads('robin', from.root)).toEqual([])
+    const there = computer()
+    const files = { from: { ...from, names: { [upload]: ['a b.png'] } }, to }
+    there.store.writeMovedItems(MOVE, sent(store), IDS, files)
+    const here = `${to.root}\\${upload}\\a b.png`
+    const said = there.store.events(uid, 0, 50).find(({ kind }) => kind === 'commented')!
+    expect(said.data).toMatchObject({ text: `"${here}"`, images: [{ path: here }] })
+    expect(there.store.movedItemIds('move-1')).toEqual({
+      ids: IDS,
+      numbers: { 1: 1 },
+      events: expect.any(Number)
+    })
+    expect(there.store.movedItemIds('move-2')).toBeNull()
   })
 
   it('ask nothing again that was asked and answered where it was', () => {
