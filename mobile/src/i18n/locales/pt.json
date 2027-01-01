@@ -5815,6 +5815,7 @@
         "undo": "Desfazer"
       },
       "githubStatus": {
+        "ipAllowList": "Bloqueado pela lista de IPs permitidos",
         "notInstalled": "Orca não instalado",
         "unlinked": "Não vinculado"
       },
@@ -8981,11 +8982,9 @@
       "actionFor": "{{action}}: {{title}}",
       "open": "Abrir",
       "access": "{{person}} pediu acesso",
-      "fixConnector": "Abrir {{name}}",
+      "appsNeedYou": "{{count}} apps precisam de você",
       "pairedAsk": "{{from}} quer enviar mensagens para {{name}}",
-      "connectorFix": "Entre ou corrija",
       "questions": "{{count}} perguntas",
-      "signInApps": "Entrar em {{count}} apps",
       "listSeparator": ", ",
       "sent": "“{{answer}}” enviado",
       "answer": "Responder…",
