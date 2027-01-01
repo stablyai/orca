@@ -1,3 +1,4 @@
+import { turnsOnSleepingBotFilter } from '#shared/bots/sidebar/bot-sidebar-view'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice } from './ui-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
@@ -241,7 +242,11 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           }
         }
         // After the local overlay, so a pending local show keeps its reveal.
-        if (s.sleepingBotsRevealed && !hydrated.showSleepingWorkspaces) {
+        if (
+          s.sleepingBotsRevealed &&
+          (!hydrated.showSleepingWorkspaces ||
+            turnsOnSleepingBotFilter(s.botSidebarView, hydrated.botSidebarView))
+        ) {
           Object.assign(hydrated, { sleepingBotsRevealed: false })
         }
         if (s.appRailPreview) {
