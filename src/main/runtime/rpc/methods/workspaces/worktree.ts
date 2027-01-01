@@ -1,5 +1,5 @@
 import { notPendingMessage } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import { differentCheckoutAtPathError } from '../../../../../shared/worktree/removal/removal'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 import {
