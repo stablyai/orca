@@ -33,11 +33,11 @@ import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 function reviewerStateLabel(
   item: GitHubWorkItemDetails['item'],
   login: string,
-  requestedLogins: ReadonlySet<string>,
+  requested: boolean,
   t: Translate
 ): { label: string; approved: boolean } {
   const normalized = reviewerLoginKey(login)
-  if (requestedLogins.has(normalized)) {
+  if (requested) {
     return { label: t('pullRequest.reviewersSection.requested', 'Requested'), approved: false }
   }
   const review = item.latestReviews?.find((entry) => reviewerLoginKey(entry.login) === normalized)
@@ -116,20 +116,35 @@ export function PrReviewersSheet({
         : requestedLogins,
     [gitlabReviewers, requestedLogins, tab.provider]
   )
-  const rows = useMemo(
-    () =>
-      details
-        ? getGitHubPRReviewerRows(details.item).map((row) => ({
-            ...row,
-            ...reviewerStateLabel(details.item, row.login, requestedLogins, t)
-          }))
-        : [],
-    [details, requestedLogins, t]
-  )
   const hasRequest = (login: string) => assignedLogins.has(reviewerLoginKey(login))
   const isRequested = (login: string) => actions.resolveReviewerRequested(login, hasRequest(login))
-  // Keep review history visible while hiding requests being removed.
-  const visibleRows = rows.filter((row) => !hasRequest(row.login) || isRequested(row.login))
+  const isGitLab = tab.provider === 'gitlab'
+  const visibleRows = details
+    ? getGitHubPRReviewerRows(details.item).flatMap((row) => {
+        const key = reviewerLoginKey(row.login)
+        const requested = isRequested(row.login)
+        // A GitHub review outlives its request; an unassigned GitLab reviewer leaves with their review.
+        const shown =
+          requested ||
+          (isGitLab
+            ? !hasRequest(row.login)
+            : details.item.latestReviews?.some((entry) => reviewerLoginKey(entry.login) === key))
+        return shown
+          ? [
+              {
+                ...row,
+                requested,
+                ...reviewerStateLabel(
+                  details.item,
+                  row.login,
+                  isGitLab ? requestedLogins.has(key) : requested,
+                  t
+                )
+              }
+            ]
+          : []
+      })
+    : []
   // A click from an outgoing or departed presentation sends nothing.
   const requestReviewer = (login: string) => {
     if (tab.ownsSheet(request)) {
@@ -141,7 +156,7 @@ export function PrReviewersSheet({
       actions.removeReviewer(login)
     }
   }
-  const approvals = rows.filter((row) => row.approved).length
+  const approvals = visibleRows.filter((row) => row.approved).length
 
   const matches = useMemo(() => {
     if (!users) {
@@ -234,7 +249,7 @@ export function PrReviewersSheet({
                   </Text>
                 }
                 accessory={
-                  isRequested(row.login) ? (
+                  row.requested ? (
                     <ReadFirst alike>
                       <Pressable
                         onPress={() => removeReviewer(row.login)}
