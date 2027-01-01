@@ -26,8 +26,10 @@ const TILDE_USER = String.raw`(?:(?<![\p{L}\p{N}])|${FLAG_LOOKBEHIND})~[A-Za-z_]
 const HOME = String.raw`(?:${TILDE_USER}|~|\$HOME|\/${ROOT_DIR}|\/(?:${USERS}|${HOME_DIR})\/${SEGMENT}|\/(?:mnt|cygdrive)\/[A-Za-z]\/${USERS}\/${SEGMENT}|\/[A-Za-z]\/${USERS}\/${SEGMENT}|[A-Za-z]:[\\/](?:${USERS}|${DOCS_AND_SETTINGS})[\\/]${WINDOWS_OWNER}|${WSL_DISTRO}[\\/](?:${HOME_DIR}[\\/]${SEGMENT}|${ROOT_DIR}))`
 const LOCAL_ROOT = String.raw`(?:${FILE_ROOT})?(?:${HOME}|\/(?:${USERS}|${HOME_DIR}|tmp|private|opt|srv|[Vv]olumes|var\/(?:folders|tmp|www|log|lib|run))|\/(?:mnt|cygdrive)\/[A-Za-z](?=\/)|\/[A-Za-z]\/${USERS}|[A-Za-z]:(?=\\|\/(?!\/)))|${UNC_ROOT}`
 // Windows folder names often hold spaces: a spaced word still belongs to the path when a separator follows it.
-const WSL_PART = String.raw`[^\s,<>\[\]{}\x60"'|*]{1,4096}`
-const WSL_PATH = String.raw`${WSL_DISTRO}${END}(?:[\\/]${WSL_PART}(?: {1,64}(?!${URL_SCHEME})${WSL_PART}(?=[\\/]))*)*[\\/]?`
+const wslPath = (guard: string): string => {
+  const part = String.raw`(?:${guard}[^\s,<>\[\]{}\x60"'|*]){1,4096}`
+  return String.raw`${WSL_DISTRO}${END}(?:[\\/]${part}(?: {1,64}(?!${URL_SCHEME})${part}(?=[\\/]))*)*[\\/]?`
+}
 const PATH_CHAR = String.raw`[^\s()<>\[\]{}\x60"'|*]`
 const HOME_PARENT = String.raw`[\\/](?:${USERS}|${HOME_DIR}|User Profiles|Home Folders)[\\/]`
 // A capitalised word before a separator can continue a folder name, never after a file extension or line number.
@@ -36,24 +38,31 @@ const SPACED_PATH_CHAR = String.raw`(?:${PATH_CHAR}|${FOLDER_SPACE})`
 // Unquoted, that word may be another argument, so join only standard folder names and paths that hold a home folder.
 const STANDARD_FOLDER = String.raw`(?<=[\\/](?:My |User (?=Profiles[\\/])|Home (?=Folders[\\/])|Application (?=Support[\\/])|(?:Program|Common) (?=Files[\\/])|Group (?=Containers[\\/])|Mobile (?=Documents[\\/])|Start (?=Menu[\\/])|Local (?=Settings[\\/])|Saved (?=Games[\\/])))`
 const NESTED_HOME = String.raw`(?:(?<=${HOME_PARENT}${SEGMENT} )|(?=${SPACED_PATH_CHAR}{0,256}${HOME_PARENT}${SEGMENT}(?:[\\/]|${FOLDER_SPACE})))`
-const PATH_CHARS = String.raw`(?:${PATH_CHAR}(?:${PATH_CHAR}|${FOLDER_SPACE}(?:${STANDARD_FOLDER}|${NESTED_HOME})){0,4095})?`
+const pathChars = (guard: string): string =>
+  String.raw`(?:${guard}${PATH_CHAR}(?:${guard}${PATH_CHAR}|${FOLDER_SPACE}(?:${STANDARD_FOLDER}|${NESTED_HOME})){0,4095})?`
 const QUOTED_PATH = String.raw`(?<=["'])(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END}${PATH_CHAR}${SPACED_PATH_CHAR}{0,4095}(?<![\\/])(?=["'])`
 // CommonMark-style: one level of balanced brackets in a label (with backslash escapes), parentheses in a destination.
 const LABEL_ATOM = String.raw`(?:\\[^\n]|[^\\[\]\n])`
 const LABEL = String.raw`(?:${LABEL_ATOM}|\[${LABEL_ATOM}{0,1000}\]){0,1000}`
 const DESTINATION = String.raw`(?:[^()\n]|\([^()\n]{0,4096}\)){0,4096}`
+const REMOTE = String.raw`(?<![\w.+-])(?!${FILE_SCHEME})${URL_SCHEME}`
 // Whole references first; remote URL targets are skipped before looking for another reference.
-export const REFERENCE = new RegExp(
-  [
-    String.raw`(?<markdown>!?\[(?<markdownLabel>${LABEL})\]\(\s{0,4096}(?<markdownScheme>(?:(?!${FILE_SCHEME})${URL_SCHEME}|${PROTOCOL_RELATIVE})))`,
-    String.raw`!\[(?<alt>${LABEL})\]\((?<image>${DESTINATION})(?<!\\)\)`,
-    String.raw`\[(?<label>${LABEL})\]\((?<link>${DESTINATION})(?<!\\)\)`,
-    String.raw`<(?<slack>[^<>|\n]{1,4096})(?:\|(?<slackLabel>[^<>\n]{0,1000}))?>`,
-    String.raw`(?<remote>(?<![\w.+-])(?!${FILE_SCHEME})${URL_SCHEME})`,
-    String.raw`(?<bare>${BARE_BOUNDARY}(?:${WSL_PATH}|${QUOTED_PATH}|(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END}${PATH_CHARS}))`
-  ].join('|'),
-  'gu'
-)
+// The guard is checked before each character of a bare path.
+const referenceWith = (guard: string): RegExp =>
+  new RegExp(
+    [
+      String.raw`(?<markdown>!?\[(?<markdownLabel>${LABEL})\]\(\s{0,4096}(?<markdownScheme>(?:(?!${FILE_SCHEME})${URL_SCHEME}|${PROTOCOL_RELATIVE})))`,
+      String.raw`!\[(?<alt>${LABEL})\]\((?<image>${DESTINATION})(?<!\\)\)`,
+      String.raw`\[(?<label>${LABEL})\]\((?<link>${DESTINATION})(?<!\\)\)`,
+      String.raw`<(?<slack>[^<>|\n]{1,4096})(?:\|(?<slackLabel>[^<>\n]{0,1000}))?>`,
+      String.raw`(?<remote>${REMOTE})`,
+      String.raw`(?<bare>${BARE_BOUNDARY}(?:${wslPath(guard)}|${QUOTED_PATH}|(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END}${pathChars(guard)}))`
+    ].join('|'),
+    'gu'
+  )
+export const REFERENCE = referenceWith('')
+/** The same, but a bare path ends where the next URL starts. */
+export const REFERENCE_BEFORE_URL = referenceWith(`(?!${REMOTE})`)
 export const STARTS_LOCAL = new RegExp(String.raw`^(?:${LOCAL_ROOT}|${WSL_DISTRO})${END}`, 'u')
 export const HOME_PREFIX = new RegExp(String.raw`^(?:${FILE_ROOT})?${HOME}(?=[\\/]|$)`, 'u')
 
