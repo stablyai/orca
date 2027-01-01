@@ -42,6 +42,17 @@ export class CheckpointNeeds {
     this.continuity.add(sessionId)
   }
 
+  /** A full save is on disk; whoever owed it clears `full`. */
+  noteSaved(sessionId: string, rows: number): void {
+    this.lastFullAt.set(sessionId, Date.now())
+    this.savedRows.set(sessionId, rows)
+    this.dropHeldScreens(sessionId)
+    this.otherShellFiles.delete(sessionId)
+    this.unreadableFiles.delete(sessionId)
+    this.live.delete(sessionId)
+    this.continuity.delete(sessionId)
+  }
+
   dropHeldScreens(sessionId: string): void {
     this.sleptScreens.delete(sessionId)
     this.refusedScreens.delete(sessionId)

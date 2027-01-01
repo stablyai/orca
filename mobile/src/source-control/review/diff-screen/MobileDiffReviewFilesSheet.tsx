@@ -24,6 +24,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { DisclosureChevron } from '../../../components/list/DisclosureChevron'
 import { MobileSearchField } from '../../../components/controls/MobileSearchField'
+import { SheetTopFade } from '../../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MiddleCutFileName } from '../../../components/text/MiddleCutFileName'
@@ -111,6 +112,7 @@ export function MobileDiffReviewFilesSheet({
         placeholder={t('components.diffReviewFilesSheet.search', 'Jump to file')}
         style={styles.search}
       />
+      <SheetTopFade list={list} />
       <FlatList
         ref={list}
         data={rows}
@@ -164,6 +166,7 @@ function FolderRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ expanded }}
+      aria-expanded={expanded}
       style={({ pressed }) => [
         styles.folderRow,
         { paddingLeft: spacing.lg + node.depth * INDENT },
@@ -208,6 +211,8 @@ function FileRow({
         // One path can be both staged and unstaged, so the label names which one this row opens.
         accessibilityLabel={`${item.filePath}, ${mobileDiffReviewItemSubtitle(item.scope, t)}`}
         accessibilityState={{ selected: current }}
+        // The page reads only the aria form.
+        aria-current={current || undefined}
         style={({ pressed }) => [styles.fileMain, pressed && pressedStyle]}
       >
         <Text style={[styles.status, { color: statusColor(item.status, colors) }]}>

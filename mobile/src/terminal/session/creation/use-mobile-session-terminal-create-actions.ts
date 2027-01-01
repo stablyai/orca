@@ -45,6 +45,7 @@ import { showPendingTerminal } from './pending-terminal-tab'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { TERMINAL_HIDDEN } from '#shared/terminal/input/terminal-question'
 import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
@@ -310,7 +311,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
                 enter: options.enter !== false,
                 deviceToken: deviceTokenRef.current
               }),
-              interactivePromptSeen: null
+              interactivePromptSeen: null,
+              screenQuestionSeen: TERMINAL_HIDDEN
             })
             .then((sendResponse) => {
               if (!sendResponse.ok) {

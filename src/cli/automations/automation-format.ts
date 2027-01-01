@@ -16,6 +16,7 @@ import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
@@ -72,15 +73,20 @@ function formatBotAgent(target: NonNullable<Automation['bot']>): string {
   return `agent: ${[setup.agent, ...choices].join(' · ')} (own)`
 }
 
+function hasNoNextRun(automation: Automation, botPaused: boolean): boolean {
+  return !automation.enabled || botPaused
+}
+
 function formatNextRun(automation: Automation, botPaused: boolean): string {
-  return automation.enabled && !botPaused ? new Date(automation.nextRunAt).toISOString() : 'none'
+  return hasNoNextRun(automation, botPaused) ? 'none' : new Date(automation.nextRunAt).toISOString()
 }
 
 // An event-only automation keeps a schedule no Orca reaches; show what starts it instead.
 function formatWhen(automation: Automation, botPaused: boolean): string {
   const events = (automation.on ?? []).map(describeAutomationEventTrigger)
   if (automation.once) {
-    return `${formatOnce(automation)}${events.length > 0 ? `: ${events.join('; ')}` : ''}`
+    const once = `${formatOnce(automation)}${events.length > 0 ? `: ${events.join('; ')}` : ''}`
+    return hasNoNextRun(automation, botPaused) ? `${once}  next: none` : once
   }
   if (!hasAutomationSchedule(automation)) {
     return events.length > 0 ? `runs on events: ${events.join('; ')}` : 'never runs'
@@ -197,7 +203,9 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     }`,
     ...(hasAutomationSchedule(automation)
       ? [`nextRunAt: ${formatNextRun(automation, botPaused)}`]
-      : []),
+      : automation.once && hasNoNextRun(automation, botPaused)
+        ? ['nextRunAt: none']
+        : []),
     ...projectLines,
     `workspaceMode: ${automation.workspaceMode}`,
     // The saved choice only: what an unset choice does depends on the host's Orca version.
@@ -250,7 +258,13 @@ function formatAutomationRunFollowUp(
   automationId: string,
   target: AutomationRunFollowUpTarget
 ): string {
-  const command = ['orca', 'automations', 'runs', '--id', quoteCliCommandArgument(automationId)]
+  const command = [
+    resolveInvokedCliCommand(),
+    'automations',
+    'runs',
+    '--id',
+    quoteCliCommandArgument(automationId)
+  ]
   // Windows shells can expand a label even inside double quotes.
   const safeEnvironment =
     target.environment &&

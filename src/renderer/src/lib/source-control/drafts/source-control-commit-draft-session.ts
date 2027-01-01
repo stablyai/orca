@@ -2,6 +2,8 @@ import {
   COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX,
   REVIEW_TEXT_DRAFT_SCOPE_PREFIX
 } from '#shared/native-chat/input/drafts/draft-namespace'
+import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-host-rows'
+import { listNativeChatComposerDraftScopes } from '@/store/native-chat/drafts/native-chat-composer-draft-listing'
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   readNativeChatDraftCache,
@@ -13,6 +15,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 
@@ -52,6 +55,26 @@ export function clearCommitDraft(draftKey: string): void {
   deleteNativeChatComposerDraft(commitDraftScope(sentCommitKey(draftKey)))
   deleteNativeChatComposerDraft(commitDraftScope(draftKey))
   deleteNativeChatComposerDraft(reviewTextScope(draftKey))
+}
+
+/** Commit messages lost with this host; a removed server takes the WSL hosts reached through it too. */
+export function countCommitMessagesOfRemovedHost(
+  hostId: ExecutionHostId,
+  /** Removal clears listed workspaces only. */
+  listedWorkspaceIds: ReadonlySet<string>
+): number {
+  const host = parseExecutionHostId(hostId)
+  const removedServers = new Set(host?.kind === 'runtime' ? [host.environmentId] : [])
+  return listNativeChatComposerDraftScopes(COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX).filter((scope) => {
+    // A commit under way keeps a second copy under `sent::`; only the first one counts.
+    const draftKey = scope.slice(COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX.length)
+    const draftHostId = draftKey.split('::', 1)[0]
+    return (
+      (draftHostId === hostId || isRemovedRuntimeHostId(draftHostId, removedServers)) &&
+      listedWorkspaceIds.has(draftKey.slice(draftHostId.length + 2)) &&
+      readNativeChatDraftCache(scope).trim() !== ''
+    )
+  }).length
 }
 
 /** Tells of saved text that loads late and of changes made in another window. */

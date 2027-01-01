@@ -60,12 +60,14 @@ export function SwitchRow(props: {
   indent?: boolean
   detail?: string
   disabled?: boolean
+  wrapTitle?: boolean
   /** When the label alone does not say what the switch does. */
   accessibilityLabel?: string
 }) {
   return (
     <ListRow
       title={props.label}
+      wrapTitle={props.wrapTitle}
       subtitle={props.detail}
       // An empty leading slot indents the row under the option it qualifies.
       leading={props.indent ? <View /> : undefined}

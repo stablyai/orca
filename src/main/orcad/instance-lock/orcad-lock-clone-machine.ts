@@ -16,7 +16,7 @@ const CLONE_OWN_DATA_HINT =
   'shared home applies it everywhere; for `orca serve` set ORCA_USER_DATA.'
 
 /** Lock heartbeats refresh the record's mtime well inside this window. */
-export const ORCAD_LOCK_HEARTBEAT_MS = 60_000
+const ORCAD_LOCK_HEARTBEAT_MS = 60_000
 export const ORCAD_LOCK_FRESH_MS = 5 * ORCAD_LOCK_HEARTBEAT_MS
 
 /**

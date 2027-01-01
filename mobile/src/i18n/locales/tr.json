@@ -2154,6 +2154,7 @@
       "unlockHint": "Telefonunuzun kilidini açın, ardından yeniden denemek için dokunun",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} etkin",
       "offlineSameWifiOnly": "Çevrimdışı · yalnızca aynı Wi-Fi",
+      "tapToConnect": "Bağlan",
       "tapToPairAgain": "Yeniden eşleştirmek için dokunun",
       "serverTooLarge": "{{name}}: listelenemeyecek kadar çok çalışma alanı"
     },
@@ -3422,8 +3423,8 @@
         "useTool": "{{tool}} kullanmak istiyor"
       },
       "moreWaiting": "{{count}} tane daha bekliyor",
-      "previousAsk": "Seni bekleyen önceki",
-      "nextAsk": "Seni bekleyen sonraki",
+      "previousAsk": "Sizi bekleyen önceki",
+      "nextAsk": "Sizi bekleyen sonraki",
       "askPosition": "{{at}} / {{count}}"
     },
     "bottomBar": {
@@ -3613,6 +3614,8 @@
       "markRead": "Okundu Olarak İşaretle",
       "markUnread": "Okunmadı Olarak İşaretle",
       "deleteFailed": "“{{name}}” silinemedi",
+      "archiveScriptFailed": "Arşivleme betiği tamamlanamadı.",
+      "archiveScriptUnconfirmed": "Arşivleme betiğinin tamamlandığı doğrulanamadı.",
       "muteNotifications": "Bildirimleri sessize al",
       "muteUnconfirmed": "Orca, bildirim değişikliğinizin kaydedildiğini doğrulayamadı.",
       "unmuteNotifications": "Bildirimlerin sesini aç",
@@ -3676,12 +3679,12 @@
     "workspaceOptionsSheet": {
       "backToOptions": "Çalışma alanı seçenekleri bölümüne dön",
       "cardDisplay": "Kart görünümü",
-      "showSleeping": "Uyuyanlar",
-      "showDefaultBranch": "Varsayılan branch",
-      "showAutomationWorkspaces": "Otomasyonlar",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "Diğer aygıtlar",
-      "showNoBranch": "Branch'i olmayanlar",
+      "hideSleeping": "Uyuyanları gizle",
+      "hideDefaultBranch": "Varsayılan branch'i gizle",
+      "hideAutomationWorkspaces": "Otomasyonla oluşturulanları gizle",
+      "hideCliWorkspaces": "CLI ile oluşturulanları gizle",
+      "hideOtherDevicesWorkspaces": "Diğer cihazların oluşturduklarını gizle",
+      "hideNoBranch": "Detached HEAD durumundakileri gizle",
       "cardLayout": "Kart düzeni",
       "exceptDefaultBranch": "Varsayılan branch hariç",
       "groupBy": "Gruplama ölçütü",
@@ -3690,7 +3693,7 @@
       "localWindows": "Yerel Windows",
       "projectOrder": "Proje sırası",
       "projects": "Projeler",
-      "show": "Göster",
+      "filters": "Filtreler",
       "showProperties": "Özellikleri göster",
       "sortBy": "Sıralama ölçütü",
       "thisComputer": "Bu bilgisayar",
@@ -4089,8 +4092,7 @@
       "removeReviewer": "{{login}} kullanıcısını kaldır",
       "requested": "İstendi",
       "reviewed": "İncelendi",
-      "title": "İnceleyenler",
-      "loadFailed": "İnceleyenler yüklenemedi. Yeniden denemek için Yenile’ye dokunun."
+      "title": "İnceleyenler"
     },
     "tab": {
       "updated": "{{time}} güncellendi",
@@ -4614,6 +4616,7 @@
       "startNoAnswerStep": "Aşırı yük altında olup olmadığını kontrol edin, ardından mesajınızı tekrar gönderin.",
       "startNoAnswerHint": "Linux’ta kullanıcı hizmeti (systemd) yanıt vermiyor olabilir.",
       "startServiceRestarted": "Bu sohbet başlarken Orca’nın arka plan hizmeti yeniden başlatıldı.",
+      "startModelProviderMissing": "{{agent}} bu sohbetin model sağlayıcısını bulamıyor. Onu config.toml dosyasına geri ekleyin veya yeni bir sohbet başlatın.",
       "startServerLog": "Sunucu günlüğünde daha fazla bilgi var: o bilgisayardaki Orca veri klasöründe logs/orcad.trace.ndjson.",
       "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
       "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
@@ -5598,9 +5601,13 @@
         "tidied_one": "{{count}} satır düzenlendi",
         "tidied_other": "{{count}} satır düzenlendi",
         "tidyUp": "Temizlik · Geri al işlemi, MEMORY.md dosyasında bu temizlikle yapılan tüm değişiklikleri geri alır",
+        "approved": "Onaylayan: {{name}}, isteyen: {{asker}}",
+        "theOwner": "sahibi",
+        "somebody": "birisi",
         "undo": "Geri al"
       },
       "githubStatus": {
+        "ipAllowList": "IP izin listesi tarafından engellendi",
         "notInstalled": "Orca kurulu değil",
         "unlinked": "Bağlı değil"
       },
@@ -6206,7 +6213,7 @@
       "versusBase": "{{base}} ile karşılaştır"
     },
     "diff": {
-      "truncatedPreview": "... mobil önizleme için diff kısaltıldı ...",
+      "truncatedPreview": "… mobil önizleme için diff kısaltıldı …",
       "noFinalNewline": "Dosya sonunda yeni satır yok"
     },
     "reviewErrors": {
@@ -7227,7 +7234,9 @@
       "letBotReactHelp": "Her sonuç yeni bir sohbet turu başlatır; böylece {{name}} sonuca göre işlem yapabilir.",
       "time": "Saat",
       "minute": "Dakika",
-      "runs": "Çalıştırmalar"
+      "runs": "Çalıştırmalar",
+      "changedSinceTyped": "Bunu yazdığınızdan beri kayıtlı metin değişti. Kaydederseniz onun yerini alır.",
+      "useStoredText": "Kayıtlı metni kullan"
     },
     "botEvents": {
       "label": "Olay",
@@ -7576,6 +7585,7 @@
     },
     "list": {
       "updateOrcaOn": "{{host}} üzerindeki Orca'yı güncelle",
+      "openInFeed": "Bağlanmak için Akış'ta {{host}} adlı bilgisayarı açın.",
       "cantReach": "{{host}} yanıt vermiyor. Yeniden bağlandığında botları görünür.",
       "waitingFor": "{{host}} bekleniyor…",
       "notConnected": "{{host}} bağlı değil. Bilgisayarınızda kontrol edin.",
@@ -7593,6 +7603,43 @@
       "showMoreBots_other": "{{count}} bot daha göster",
       "paused": "Duraklatıldı",
       "pausedSummary": "{{title}}, {{count}} bot, {{attention}} tanesi sizi bekliyor"
+    },
+    "wish": {
+      "soul": "Kişilik",
+      "memory": "Hafıza",
+      "listConflict": "{{file}} çakışması: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Bu değişiklik yapılsın mı?",
+      "askChange": "Bu satır değiştirilsin mi?",
+      "askRemember": "Bu hatırlansın mı?",
+      "askForget": "Bu unutulsun mu?",
+      "askAdd": "Bu satır eklensin mi?",
+      "askRemove": "Bu satır kaldırılsın mı?",
+      "somebody": "Biri",
+      "approve": "Onayla",
+      "decline": "Reddet",
+      "wantedBy": "İsteyen: {{name}}",
+      "there": "Bu zaten kaydedilmiş.",
+      "close": "Kapat",
+      "unread": "{{file}} şu anda okunamıyor.",
+      "both": "İkisi de, {{bot}} bunları birleştirir",
+      "lineGone": "Bu satır o zamandan beri değiştirilmiş veya kaldırılmış.",
+      "askGone": "Ne yapılsın?",
+      "todayFor": "{{file}} dosyasının bugünkü hâli, {{name}} için onaylandı",
+      "conflict": "{{name}} tarafından yapılan öneri, {{other}} tarafından yapılan daha yeni değişiklikle çakışıyor.",
+      "original": "Orijinal satır",
+      "askConflict": "Hangisi kalsın?",
+      "theirs": "{{name}} tarafından önerilen sürüm",
+      "wordsGo": "{{name}} tarafından eklenen “{{words}}” kaldırılır.",
+      "today": "Bugünkü satır",
+      "declines": "{{name}} tarafından iletilen istek reddedilir.",
+      "working": "{{name}} bunun üzerinde çalışıyor",
+      "saving": "Orca bunun kaydedilip kaydedilmediğini henüz bilmiyor",
+      "about": "{{what}}, isteyen: {{name}}",
+      "before": "Önce: {{text}}",
+      "after": "Sonra: {{text}}",
+      "emptyLine": "boş bir satır",
+      "write": "{{name}} için yanıt"
     },
     "chat": {
       "nothingToReport": "Bildirilecek bir şey yok",
@@ -7653,6 +7700,7 @@
       "reachLinear": "Linear’da sizin adınıza iş kayıtları oluşturma, güncelleme ve bunlara yorum yazma",
       "reachSlack": "Slack'te {{name}} olarak mesaj gönderme",
       "reachGitHub": "GitHub’da sizin adınıza yorum yapma, değişiklikleri inceleme ve kod gönderme",
+      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
       "reachGoogleEmail": "E-postalarınızı okuma ve sizin adınıza e-posta gönderme",
       "reachGoogleCalendar": "Takviminizi kullanma",
       "reachGoogleDrive": "Drive dosyalarınızı kullanma",
@@ -8113,6 +8161,34 @@
       "ghSignedOut": {
         "line": "{{host}} üzerinde gh oturumu kapalı. Orada gh auth login komutunu çalıştırın.",
         "copy": "{{text}} komutunu kopyala"
+      },
+      "worksAs": {
+        "account": "@{{name}} olarak çalışır; gh oturumu: {{host}}.",
+        "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için gh auth login komutunu çalıştırın ({{host}}).",
+        "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
+        "connected": "@{{name}} olarak çalışır.",
+        "stopped": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz.",
+        "appTeam": "orca-bots olarak çalışır.",
+        "none": "{{bot}} henüz GitHub’da çalışamıyor ({{host}})."
+      },
+      "connectAccount": {
+        "title": "GitHub hesabı bağlayın",
+        "note": "{{bot}} hangi hesabı kullanacaksa GitHub’da o hesapla oturum açın, ardından bu kodu girin. Herhangi bir tarayıcı olur.",
+        "starting": "Kod alınıyor…",
+        "expired": "Kodun süresi doldu.",
+        "denied": "Oturum açma GitHub’da iptal edildi.",
+        "failed": "GitHub’a ulaşılamadı.",
+        "newCode": "Yeni kod alın",
+        "useTitle": "@{{login}} olarak oturum açıldı",
+        "useNote": "Bu hesap {{bot}} için kullanılsın mı?",
+        "someoneElse": "Başka bir hesapla oturum açın",
+        "use": "@{{login}} hesabını kullanın",
+        "menu": "Başka bir hesapla çalışın…",
+        "again": "Yeniden bağlanın",
+        "disconnectMenu": "@{{login}} bağlantısını kesin…",
+        "disconnectTitle": "@{{login}} bağlantısı kesilsin mi?",
+        "disconnectNote": "{{bot}} artık GitHub’da @{{login}} olarak çalışmaz.",
+        "disconnect": "Bağlantıyı kesin"
       }
     },
     "connect": {
@@ -8132,6 +8208,7 @@
       "turnOnShort": "Aç"
     },
     "google": {
+      "cleanupUnconfirmed": "Bot silindi. Bazı Google kurulum bilgileri hâlâ ana bilgisayarda kayıtlı olabilir.",
       "isOn": "{{name}} için Google erişimi açık",
       "continuesInChat": "Google kurulumu {{name}} ile sohbette devam ediyor.",
       "file": {
@@ -9226,16 +9303,14 @@
     },
     "needs": {
       "access": "{{person}} erişim istedi",
+      "appsNeedYou": "{{count}} uygulama sizi bekliyor",
       "permission": "İzin gerekiyor",
       "waiting": "Sizi bekliyor",
       "whereItRuns": "{{need}} · çalıştığı yerde açın",
       "actionFor": "{{action}}: {{title}}",
       "open": "Aç",
-      "fixConnector": "{{name}} öğesini aç",
       "pairedAsk": "{{from}}, {{name}} botuna mesaj göndermek istiyor",
-      "connectorFix": "Oturum açın veya sorunu düzeltin",
       "questions": "{{count}} soru",
-      "signInApps": "{{count}} uygulamada oturum açın",
       "listSeparator": ", ",
       "sent": "“{{answer}}” gönderildi",
       "answer": "Yanıtla…",
@@ -9861,7 +9936,7 @@
       "deleteWorkerRunning": "Klasöründe onun başlatmadığı bir worker hâlâ çalışıyor. Önce onu durdurun, sonra botu silin.",
       "deleteSharedWorkspace": "Başka bir bot bu botun çalışma alanını kullanıyor, bu yüzden silinemez.",
       "deleteTrashFailed": "Dosyaları Çöp Sepeti’ne taşınamadı, bu yüzden hiçbir şey silinmedi.",
-      "deleteRecycleBinFailed": "Dosyaları Geri Dönüşüm Kutusu’na taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteRecycleBinFailed": "Bir program dosyalarından birini hâlâ açık tutuyor olabilir, bu yüzden hiçbir şey silinmedi. Programı kapatıp yeniden deneyin.",
       "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "automations": {
@@ -9980,8 +10055,10 @@
         "invitedYou": "{{owner}} sizi davet etti",
         "view": "Daveti gör",
         "sharedWithYou": "{{owner}} sizinle paylaştı",
+        "ownChats": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "membersSeeOwnChats": "{{name}} ajanını değiştirebilenler tüm sohbetlerini görür. Diğerleri yalnızca kendi sohbetlerini görür.",
         "pausesThere": "O bilgisayar kapalıyken duraklar.",
         "uses": "Kullanır"
       },

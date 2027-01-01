@@ -10,7 +10,11 @@ import type {
   AgentPromptWaitTextCache
 } from './agent-prompt-submission-verification'
 import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
-import { agentComposerProvablyOccupied, composerOccupiedRefusal } from './occupied-agent-composer'
+import {
+  agentComposerProvablyOccupied,
+  composerOccupiedRefusal,
+  editorOpenRefusal
+} from './occupied-agent-composer'
 import type {
   RuntimeVisibleTerminalState,
   RuntimeHeadlessTerminal
@@ -33,6 +37,8 @@ type AgentPromptPermissionGuardsHost = {
   getRecipientAgent(ptyId: string): TerminalAgent | null
   /** Whether Pi's input box holds text, as Orca's Pi extension last reported it. */
   readReportedDraft(ptyId: string, agent: TerminalAgent | null): boolean | undefined
+  /** Whether a person writes in an editor the agent opened, which the prompt would be typed into. */
+  readEditorOpen(ptyId: string): Promise<boolean>
   /** A mail notice is being typed into this pane now. */
   hasMailFlight(ptyId: string): boolean
 }
@@ -83,6 +89,12 @@ export class AgentPromptPermissionGuards {
     const restoring = options.refuseComposerDraft && this.host.catchUpRestoringScreen(ptyId)
     if (restoring) {
       await waitForAgentPromptPromise(restoring, admissionSignal)
+    }
+    if (
+      options.refuseComposerDraft &&
+      (await waitForAgentPromptPromise(this.host.readEditorOpen(ptyId), admissionSignal))
+    ) {
+      throw editorOpenRefusal(handle)
     }
     let baseline = this.host.getActivity(handle, ptyId)
     if (needsCatchUp(null, baseline)) {

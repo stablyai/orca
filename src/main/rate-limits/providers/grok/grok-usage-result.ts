@@ -23,7 +23,7 @@ const grokCliUsageSchema = lazyZodSchema(() =>
 )
 
 export type GrokMoneyVal = { val?: string | number }
-export type GrokUsagePeriod = { type?: string; start?: string; end?: string }
+type GrokUsagePeriod = { type?: string; start?: string; end?: string }
 export type GrokBillingConfig = {
   creditUsagePercent?: number
   currentPeriod?: GrokUsagePeriod

@@ -340,6 +340,7 @@ function Tile(props: {
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ checked: props.checked, disabled: props.disabled }}
+      aria-checked={props.checked}
       accessibilityLabel={props.label}
       disabled={props.disabled}
       onPress={() => {
