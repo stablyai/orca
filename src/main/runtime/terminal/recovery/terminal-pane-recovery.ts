@@ -12,7 +12,7 @@ import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-live
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { TerminalHandleRecord } from '../identity/terminal-handle-records'
 
-export type TerminalPaneRecoveryHost = {
+type TerminalPaneRecoveryHost = {
   getPaneKeyForHandle(handle: string): string | null
   getHandleRecord(handle: string): TerminalHandleRecord | undefined
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined

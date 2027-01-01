@@ -95,10 +95,12 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
+    withoutGitHub: _withoutGitHub,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     modelFromBotChat: _modelFromBotChat,
     effortFromBotChat: _effortFromBotChat,
     inheritedWorktree: _inheritedWorktree,
+    inheritedCustomAcpAgent: _inheritedCustomAcpAgent,
     ...options
   } = params
   return options
@@ -114,7 +116,8 @@ export async function startRemoteOwnedWorker(
   runtime: OrcaRuntimeService,
   startParams: StartParams,
   ctx: StartContext,
-  callerRequestId: string | undefined
+  callerRequestId: string | undefined,
+  gitHub: { withoutGitHub?: true } = {}
 ): Promise<unknown> {
   if (startParams.terminal) {
     throw new OrchestrationError(
@@ -207,7 +210,8 @@ export async function startRemoteOwnedWorker(
     adoptTaskId: task.id,
     ...remoteLinkage,
     ...lineage,
-    ...noFallback
+    ...noFallback,
+    ...gitHub
   }
   let retryWarning = launch.warning
   let receipt: unknown

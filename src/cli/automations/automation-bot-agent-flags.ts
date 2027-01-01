@@ -1,9 +1,7 @@
 // A bot automation's own agent flags: --agent, --model, --effort and --bot-fallback.
-import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent } from '#shared/bot-types'
 import {
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
-  getPresentStringFlag
+  getPresentNonBlankStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
@@ -12,10 +10,10 @@ import type { BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 export function getBotAgentSetupEdit(
   flags: Map<string, string | boolean>
 ): BotAgentSetupEdit | undefined {
-  // An empty --agent must fail: a dropped override silently runs the automation on the bot's own agent.
-  const agent = getPresentStringFlag(flags, 'agent')
-  const model = getOptionalStringFlag(flags, 'model')
-  const effort = getOptionalStringFlag(flags, 'effort')
+  // Blank --agent/--model/--effort must fail instead of falling back to the bot's default.
+  const agent = getPresentNonBlankStringFlag(flags, 'agent')
+  const model = getPresentNonBlankStringFlag(flags, 'model')
+  const effort = getPresentNonBlankStringFlag(flags, 'effort')
   if (agent === undefined && model === undefined && effort === undefined) {
     return undefined
   }
@@ -27,16 +25,6 @@ export function getBotAgentSetupEdit(
       )
     }
     return { kind: 'clear' }
-  }
-  if (agent !== undefined) {
-    const rawAgent: string = agent
-    if (!isBotAgent(agent)) {
-      const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === rawAgent)
-      throw new RuntimeClientError(
-        'invalid_argument',
-        `Bots can't run on ${rawAgent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
-      )
-    }
   }
   return { kind: 'set', ...(agent ? { agent } : {}), model, effort }
 }

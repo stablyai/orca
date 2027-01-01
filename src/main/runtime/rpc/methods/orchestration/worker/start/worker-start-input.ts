@@ -26,6 +26,8 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   effortFromBotChat?: true
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
   inheritedWorktree?: boolean
+  /** Set internally when `agent` was inherited from a local custom ACP `--retry-of` Dispatch, never supplied by callers. */
+  inheritedCustomAcpAgent?: boolean
   /** Set internally when `forQuestion` is the caller's only open question, never supplied by callers. */
   questionInferred?: boolean
   /** Set internally when Orca moves a Task to the next fallback agent, never supplied by callers. */

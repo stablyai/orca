@@ -1,6 +1,7 @@
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import { threadKey, type ThreadIdentity } from '#shared/threads/thread-record'
+import { threadKey, type ThreadIdentity, type ThreadRecord } from '#shared/threads/thread-record'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { openThreadIdentity } from './open-thread-states'
 import type { ThreadsDeps } from './threads-contract'
 
@@ -56,4 +57,23 @@ export function readThreadTabs({ host, agents }: Pick<ThreadsDeps, 'host' | 'age
     isShown: (thread) => shown.has(threadKey(thread)),
     panesOf: (thread) => held.get(threadKey(thread)) ?? []
   }
+}
+
+/** Its row can be gone from the lists while it still has its tab. */
+export function threadStillRuns(
+  { agents, records }: Pick<ThreadsDeps, 'agents' | 'records'>,
+  { chat, pane, provider }: ThreadRecord
+): boolean {
+  if (chat) {
+    const chats = getStructuredAgentSessionHost()?.deps.store
+    return !!chats && !chats.getConversation(chat)
+  }
+  const identity = agents.readPaneAgentIdentity(pane)
+  return (
+    !!identity &&
+    !identity.ended &&
+    // A Claude that moved to the background goes on as another session, which the pane only shows.
+    (identity.status.providerSession?.id === provider || identity.executionHost === 'shared') &&
+    records.hasLiveTerminalForPaneKey(pane)
+  )
 }

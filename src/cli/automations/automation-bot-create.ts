@@ -26,6 +26,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { resolveBotAgentId } from '../bots/bot-agent-id'
 import { findBot } from '../bots/bot-client'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
@@ -61,6 +62,17 @@ const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
     '--provider cannot be used with --bot; use --agent <agent> (with --model/--effort) to run this automation on another agent.',
   'extra-agent-args':
     "A bot's runs are chats and take no agent arguments; use --model and --effort."
+}
+
+/** The edit with a custom ACP agent's name as its ID. */
+export async function resolveBotAgentSetupEdit(
+  client: HandlerContext['client'],
+  flags: Map<string, string | boolean>
+): Promise<BotAgentSetupEdit | undefined> {
+  const edit = getBotAgentSetupEdit(flags)
+  return edit?.kind === 'set' && edit.agent
+    ? { ...edit, agent: await resolveBotAgentId(client, edit.agent) }
+    : edit
 }
 
 /** The target with an agent edit applied; one that continues a chat keeps that chat's agent. */
@@ -163,7 +175,7 @@ export async function getBotTargetFlags(
   once?: AutomationOnce
 ): Promise<{ bot: Bot; target: AutomationBotTarget } | null> {
   const selector = getPresentStringFlag(flags, 'bot')
-  const agentEdit = getBotAgentSetupEdit(flags)
+  const agentEdit = await resolveBotAgentSetupEdit(client, flags)
   if (!selector) {
     // Only a bot's automations start on events.
     if (flags.has('runs-in') || flags.has('results-to') || flags.has('on') || once) {

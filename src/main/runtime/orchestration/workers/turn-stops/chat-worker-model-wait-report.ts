@@ -27,20 +27,21 @@ export function clearChatWorkerModelWaitStalls(state: ChatWorkerModelWaitReportS
   state.clearStalls.clear()
 }
 
-/** When a planned sleep that outlasts `activityAt` ends, or ended; it writes no journal row. */
+/** When a planned sleep that outlasts `silentSince` ends, or ended; it writes no journal row. */
 export function chatSleepEndAfter(
   deps: ChatWorkerModelWaitDeps,
   sessionId: string,
-  activityAt: number
+  silentSince: number
 ): number | undefined {
   const sleepEnd = deps.chatSleepingUntil?.(sessionId) ?? 0
-  return sleepEnd > activityAt ? sleepEnd : undefined
+  return sleepEnd > silentSince ? sleepEnd : undefined
 }
 
 type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
-  activityAt: number
+  /** When the silence began, by the wall clock. */
+  silentSince: number
   lastRetry?: string
   earlyWaitingReported: boolean
   quietReported: boolean
@@ -61,7 +62,7 @@ export function reportChatWorkerModelWaitElapsed(
     state.earlyWaitingReported &&
     waitedMs >= WORKER_MODEL_WAIT_FOLLOWUP_MS
   clearChatWorkerModelWaitStalls(state)
-  const { activityAt } = state
+  const { silentSince } = state
   if (
     !toolName &&
     waitedMs < BACKGROUND_COMMAND_WAIT_MS &&
@@ -71,10 +72,13 @@ export function reportChatWorkerModelWaitElapsed(
   }
   const sent = reportChatWorkerModelWait(deps, sessionId, state, {
     kind: toolName ? 'tool-quiet' : followup ? 'waiting-followup' : 'waiting',
-    stretchKey: followup ? `${sessionId}:${state.turnItemId}` : `${state.turnKey}:${activityAt}`,
+    stretchKey: followup
+      ? `${sessionId}:${state.turnItemId}`
+      : `${state.turnKey}:${state.silentSince}`,
+    since: state.silentSince,
     waitedMs,
     ...(toolName ? { toolName } : followup ? {} : { lastSeen: state.lastRetry }),
-    stillSilent: () => chatSleepEndAfter(deps, sessionId, activityAt) === undefined,
+    stillSilent: () => chatSleepEndAfter(deps, sessionId, silentSince) === undefined,
     ...(state.toolsUnread ? { toolsUnread: true as const } : {}),
     onStallRecorded: (clear) => state.clearStalls.add(clear)
   })

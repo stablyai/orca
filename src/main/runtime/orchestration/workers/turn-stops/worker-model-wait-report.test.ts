@@ -117,7 +117,9 @@ describe('the model-wait notice', () => {
         },
         isWaitingForMail: () => false
       },
-      journal
+      journal,
+      undefined,
+      Date.now
     )
     watch.observe(SESSION, 'working')
     feed.onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
@@ -193,7 +195,9 @@ describe('the model-wait notice', () => {
           onItems = listener
           return () => {}
         }
-      }
+      },
+      undefined,
+      Date.now
     )
     const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
     const startedAt = Date.now()
@@ -274,7 +278,9 @@ describe('the model-wait notice', () => {
           observer.helperBackgroundCommand?.().running === true,
         chatSleepingUntil: () => observer.helperBackgroundCommand?.().endedAt
       },
-      { observe: () => () => {} }
+      { observe: () => () => {} },
+      undefined,
+      Date.now
     )
     try {
       await observer.readyForTest

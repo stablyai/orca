@@ -210,7 +210,7 @@ function AddExport({
   const t = useTranslate()
   const { browserLabel, browserFamily } = source
   const fileKinds = files.kinds.filter((kind) => !source.available[kind] && !enabled[kind])
-  if (browserFamily === 'file' || files.files.passwords || (!fileKinds.length && !files.error)) {
+  if (browserFamily === 'file' || (!fileKinds.length && !files.error)) {
     return null
   }
   return (

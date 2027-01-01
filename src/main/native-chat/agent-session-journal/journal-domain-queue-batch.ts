@@ -1,5 +1,7 @@
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
+import { isTeammatesMessage } from '#shared/agent-session/journal/agent-journal-typed-by'
+import { QueuedMessageNotOwedError } from './queued-messages/queued-message-consume-error'
 import type Database from '../../sqlite/sync-database'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -184,6 +186,12 @@ export function admitJournalQueueBatch(
   )
   if (compatible.block) {
     refuseBatch(compatible.block)
+  }
+  const teammates = operation.teammatesMayRun
+    ? undefined
+    : rows.find(({ card }) => isTeammatesMessage(card.body.typedBy))
+  if (teammates) {
+    throw new QueuedMessageNotOwedError(teammates.card.messageId, 'unavailable')
   }
   const rowById = new Map(rows.map((row) => [row.card.messageId, row]))
   const runs = compatible.runs.map((run) => ({

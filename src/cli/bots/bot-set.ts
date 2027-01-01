@@ -1,7 +1,7 @@
 import { sharedPrimaryEdit, sharedPrimaryFollowers } from '#shared/bots/settings/bot-shared-primary'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
-import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
+import { BOT_AGENTS, type Bot } from '../../shared/bot-types'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   BOT_WORK_CHOICE_NAMES,
@@ -13,6 +13,7 @@ import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../argument
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { resolveBotAgentId } from './bot-agent-id'
 import { callBots, findBot } from './bot-client'
 import { readCallerBot } from './caller-bot'
 import { formatBotFallbackLine, formatBotShow } from './bot-fallback-format'
@@ -82,7 +83,10 @@ async function readSharedFallback(
   }
 }
 
-function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdit | undefined {
+async function parseBotSetSetupEdit({
+  flags,
+  client
+}: Pick<HandlerContext, 'flags' | 'client'>): Promise<BotSetupEdit | undefined> {
   const rawAgent = getPresentNonBlankStringFlag(flags, 'agent')
   const rawModel = getPresentNonBlankStringFlag(flags, 'model')
   const rawEffort = getPresentNonBlankStringFlag(flags, 'effort')
@@ -97,17 +101,8 @@ function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdi
   if (rawAgent === 'bot') {
     invalid(`--agent bot is only for bot automations; pass one of: ${BOT_AGENTS.join(', ')}.`)
   }
-  if (rawAgent !== undefined) {
-    const agentLabel: string = rawAgent
-    if (!isBotAgent(rawAgent)) {
-      const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === agentLabel)
-      invalid(
-        `Bots can't run on ${agentLabel}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
-      )
-    }
-  }
   const parsed = BotSetupEditSchema.safeParse({
-    ...(rawAgent !== undefined ? { agent: rawAgent } : {}),
+    ...(rawAgent !== undefined ? { agent: await resolveBotAgentId(client, rawAgent) } : {}),
     ...(rawModel !== undefined ? { model: defaultToNull(rawModel) } : {}),
     ...(rawEffort !== undefined ? { effort: defaultToNull(rawEffort) } : {})
   })
@@ -207,7 +202,7 @@ async function setSharedPrimary({ flags, client, json }: HandlerContext) {
   if (flags.has('bot') || flags.has('fallback')) {
     invalid('Set the shared model separately from --bot and --fallback.')
   }
-  const choice = parseBotSetSetupEdit(flags)
+  const choice = await parseBotSetSetupEdit({ flags, client })
   const clear = choice?.model === null && !choice.agent && choice.effort === undefined
   const setup =
     choice?.agent && choice.model
@@ -303,7 +298,7 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     const fallback = parseBotSetFallback(flags)
-    const setupEdit = parseBotSetSetupEdit(flags)
+    const setupEdit = await parseBotSetSetupEdit(ctx)
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined
     const result = await onNewEnoughHost(

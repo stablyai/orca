@@ -40,7 +40,12 @@ export class BotItemsWrites {
     >,
     private readonly steps: Pick<
       BotItemSteps,
-      'endSnooze' | 'insertLinks' | 'moveToWorking' | 'picksUpOnWorker' | 'writeStatus'
+      | 'closedLinksAdvice'
+      | 'endSnooze'
+      | 'insertLinks'
+      | 'moveToWorking'
+      | 'picksUpOnWorker'
+      | 'writeStatus'
     >
   ) {}
 
@@ -122,9 +127,10 @@ export class BotItemsWrites {
     return this.transactions.run(() => {
       const item = this.tables.requireItem(uid)
       assertBotItemAttach(item, actor, links, (dispatchId) => startedBy[dispatchId] ?? null)
+      const closed = this.steps.closedLinksAdvice(links)
       const fresh = uniqueBotItemLinks(links, this.tables.links(uid))
       if (fresh.length === 0) {
-        return { uid, eventId: null, unchanged: true }
+        return { uid, eventId: null, unchanged: true, ...closed }
       }
       const mail = mailsItemChat(item, actor)
       const kept = automations.filter((facts) =>
@@ -143,7 +149,7 @@ export class BotItemsWrites {
       ) {
         eventId = this.steps.moveToWorking(item, actor, mail, now)
       }
-      return { uid, eventId }
+      return { uid, eventId, ...closed }
     })
   }
 

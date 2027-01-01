@@ -1,5 +1,5 @@
 import { useWslBridgeDistroRegistryWatch } from '@/components/wsl-move/wsl-bridge-distro-registry'
-import { useWslBridgeOfflineStep } from '@/components/wsl-move/use-wsl-bridge-offline-step'
+import { useWslBridgeOfflineStep } from '@/components/wsl-move/distro-offline/use-wsl-bridge-offline-step'
 import { useTranslate } from '@/i18n/use-translate'
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { useWslHostsMovesPaused } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'

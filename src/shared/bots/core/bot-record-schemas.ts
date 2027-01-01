@@ -33,7 +33,6 @@ import { SavedBotFallbackEntriesSchema } from '../bot-fallback-entry-schema'
 
 export {
   BOT_AGENTS,
-  BOT_HELD_BACK_AGENTS,
   BotAgentSchema,
   isValidBotAgent,
   type BotAgent,

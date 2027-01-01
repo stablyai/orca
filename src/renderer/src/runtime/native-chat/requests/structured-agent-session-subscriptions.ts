@@ -43,7 +43,7 @@ export function subscribeStructuredAgentSession(
 /** Every structured session's projected status on one runtime, as the host publishes it. */
 export function subscribeStructuredAgentSessionStatus(
   target: RuntimeClientTarget,
-  onEvent: (event: AgentSessionStatusEvent) => void,
+  onEvent: (event: AgentSessionStatusEvent, runtimeId?: string) => void,
   onError: (error: unknown) => void,
   onClose: () => void
 ): Promise<{ unsubscribe: () => void }> {

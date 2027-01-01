@@ -28,7 +28,9 @@ import {
 } from './bot-run-background-work'
 import {
   createLimitFollower,
-  type LimitContinuationHost
+  sendTakenBack,
+  type LimitContinuationHost,
+  type LimitFollowKind
 } from '../../automations/observation/limit-continuation'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
@@ -54,7 +56,11 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd = { followedLimit?: true; followedFallback?: true } & (
+export type BotTurnEnd = {
+  followedLimit?: LimitFollowKind
+  gaveUpWait?: true
+  followedFallback?: true
+} & (
   | {
       outcome: AgentJournalTurnOutcome
       turnItemId?: string
@@ -153,6 +159,10 @@ async function readRunTurn(
     return unavailable('shared')
   }
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
+  const turn = 'turn' in placed && placed.turn
+  if (!turn && (await sendTakenBack(host, observed.journal, send.clientMessageId))) {
+    return unavailable('unattributed')
+  }
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
@@ -263,7 +273,9 @@ export function watchBotTurnEnds(host: BotTurnHost, options?: WatchOptions): Bot
 function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   const waitForBackground = options?.waitForBackgroundWork === true
   const bgLimitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
-  const turnEnds = new Map<string, number>()
+  // Only this session's changes: a turn that ended before next() is read there, not counted.
+  let watched: string | undefined
+  let changes = 0
   const abort = new AbortController()
   let ended = false
   let wake = (): void => {}
@@ -277,8 +289,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         abort.abort(stopped())
         disposeJournal()
       } else if (event.type === 'completion') {
-        const { sessionId } = event.completion
-        turnEnds.set(sessionId, (turnEnds.get(sessionId) ?? 0) + 1)
+        changes += Number(event.completion.sessionId === watched)
       } else {
         return
       }
@@ -288,7 +299,6 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   const dispose = (): void => {
     ended = true
     abort.abort(stopped())
-    turnEnds.clear()
     disposeJournal()
     wake()
     unsubscribeCompletions()
@@ -299,8 +309,8 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       if (ended) {
         throw stopped()
       }
+      watched = send.sessionId
       watchChatClosingOnItsOwnTurn(send, abort.signal)
-      let changes = 0
       let lastWorkSignature: string | undefined
       let undecidedIn: string | undefined
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
@@ -357,7 +367,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       const followed = options?.followsLimit
       const followLimit = () => followed && createLimitFollower(followed, send.sessionId)
       let limit = followLimit()
-      let followedLimit = false
+      let followedLimit: LimitFollowKind | undefined
       let followedFallback = false
       let shared = false
       const stopLimit = followed?.usageLimitContinue.onDispositionChange((id) => {
@@ -366,10 +376,9 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           wake()
         }
       })
-      const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
       try {
         while (!ended) {
-          const before = seen()
+          const before = changes
           // A journal that can't be read can't tell which turn was the run's.
           const read = await readRunTurn(
             host,
@@ -390,7 +399,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             fallbackWait.restart()
             bgWait.restart()
             // It remembers turns before the move, whose continuation would take the run back.
-            followedLimit ||= limit?.followed === true
+            followedLimit = limit?.followed ?? followedLimit
             limit = followLimit()
             continue
           }
@@ -408,7 +417,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                     abort.signal
                   )
                 : null
-            if (limit && (ended || before !== seen())) {
+            if (limit && (ended || before !== changes)) {
               continue
             }
             if (next && next !== 'waiting') {
@@ -426,14 +435,18 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                     ? unavailable('shared')
                     : { ...end, shared, message: '' }
                   : end
+              const way = limit?.followed ?? followedLimit
               return {
                 ...result,
                 ...(followedFallback ? { followedFallback: true as const } : {}),
-                ...(followedLimit || limit?.followed ? { followedLimit: true as const } : {})
+                ...(way ? { followedLimit: way } : {}),
+                ...('outcome' in result && limit?.gaveUp(result.turnItemId ?? limit.lastTurn)
+                  ? { gaveUpWait: true as const }
+                  : {})
               }
             }
           }
-          while (!ended && seen() === before) {
+          while (!ended && changes === before) {
             await new Promise<void>((resolve) => (wake = resolve))
           }
         }
