@@ -77,6 +77,9 @@ export async function runPluginWindowAction(
     if (action.kind === 'save') {
       return await services.saveFile(pluginKey, action.input, scope)
     }
+    if (action.kind === 'insert-chat-input') {
+      return await services.insertChatInput(pluginKey, action.input, scope)
+    }
     const result = await services.openExternal(pluginKey, action.url, scope)
     scope.assertActive()
     return { ...result, remember, log }

@@ -11,7 +11,7 @@ afterEach(() => {
 
 it('keeps an open launch card menu alive when clicking or focusing a plugin panel surface', () => {
   const pluginSurface = document.createElement('div')
-  pluginSurface.setAttribute('data-plugin-panel-surface', 'plugin:local.sideby-sessions/sessions')
+  pluginSurface.setAttribute('data-plugin-panel-surface', 'plugin:samples.demo/panel')
   const guest = document.createElement('button')
   pluginSurface.append(guest)
   document.body.append(pluginSurface)
@@ -59,7 +59,7 @@ it('keeps an open launch card menu alive when clicking or focusing a plugin pane
     if (prevDescriptor) {
       Object.defineProperty(window, 'event', prevDescriptor)
     } else {
-      delete (window as { event?: unknown }).event
+      Reflect.deleteProperty(window, 'event')
     }
   }
 })

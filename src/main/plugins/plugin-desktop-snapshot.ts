@@ -1,5 +1,6 @@
 import type { PluginViewDesktop } from './view/plugin-view-desktop'
 import type {
+  PluginChatInput,
   PluginLinkClick,
   PluginViewRequestBody
 } from '#shared/plugins/view/plugin-view-protocol'
@@ -29,6 +30,7 @@ export type PluginWindowAction = { pluginKey: string } & (
     }
   | { kind: 'external'; caller: number; url: string; click?: PluginLinkClick; granted: boolean }
   | { kind: 'save'; caller: number; input: Parameters<PluginDesktopFrameServices['saveFile']>[1] }
+  | { kind: 'insert-chat-input'; caller: number; input: PluginChatInput }
 )
 
 export type PluginDevAction = {

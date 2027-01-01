@@ -25,7 +25,7 @@ const SLOW_SKILL_LIST_WAIT_MS = 20_000
 
 /** The one skill the chat lists as `token`; null when it can never be one, undefined while the list
  *  cannot say. A `suffix` is the file written after it, which must be the skill's own. */
-export type FindPastedSkill = (
+type FindPastedSkill = (
   token: string,
   suffix: string,
   leading: boolean
@@ -78,10 +78,13 @@ export function useNativeChatPastedSkills(args: {
         sessionSkills,
         acceptsCommandText
       })
-    let atStart: ReturnType<typeof list> | undefined
-    let inside: ReturnType<typeof list> | undefined
+    const catalogs = new Map<boolean, ReturnType<typeof list>>()
     return (token, suffix, leading) => {
-      const items = leading ? (atStart ??= list(true)) : (inside ??= list(false))
+      let items = catalogs.get(leading)
+      if (!items) {
+        items = list(leading)
+        catalogs.set(leading, items)
+      }
       const listed =
         items.get(token) ??
         // Pi and OMP run `/skill:<name>` only; copied from elsewhere it is the bare `/<name>`.

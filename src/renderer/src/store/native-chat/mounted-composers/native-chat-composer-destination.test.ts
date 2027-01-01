@@ -13,19 +13,25 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+function readyHandle(): NativeChatComposerHandle {
+  return {
+    acceptsText: () => true,
+    insertAgentReferences: () => false,
+    focus: () => false,
+    insertTypedText: () => false,
+    appendText: () => {},
+    handlePasteEvent: () => {},
+    pasteFromClipboard: () => {},
+    contains: () => false
+  }
+}
+
 function mountBox(surface: string, { primary = true, used = false } = {}): HTMLElement {
   const root = document.createElement('div')
   root.setAttribute(surface, 'true')
   const box = root.appendChild(document.createElement('div'))
   document.body.append(root)
-  const handle: Partial<NativeChatComposerHandle> = { acceptsText: () => true }
-  releases.push(
-    registerNativeChatComposerDestination(
-      box,
-      { current: handle as NativeChatComposerHandle },
-      primary
-    )
-  )
+  releases.push(registerNativeChatComposerDestination(box, { current: readyHandle() }, primary))
   if (used) {
     box.dispatchEvent(new Event('focusin', { bubbles: true }))
   }
@@ -61,7 +67,7 @@ it.each(['data-agent-launch-card', 'data-start-page'])(
     const handle: { current: NativeChatComposerHandle | null } = { current: null }
     releases.push(registerNativeChatComposerDestination(box, handle, true))
     expect(nativeChatComposerInFront()).toBeNull()
-    handle.current = { acceptsText: () => true } as NativeChatComposerHandle
+    handle.current = readyHandle()
     box.dispatchEvent(new Event('focusin', { bubbles: true }))
     expect(nativeChatComposerInFront()?.element).toBe(box)
 

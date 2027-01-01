@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { useAppStore } from '@/store'
+import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
@@ -21,10 +22,8 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floati
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useNativeChatPickerState } from '../pickers/use-native-chat-picker-state'
 import { useNativeChatSkills } from '../pickers/use-native-chat-skills'
-import {
-  insertNativeChatPastedText,
-  type NativeChatComposerInput
-} from './native-chat-composer-input'
+import { insertNativeChatPastedText } from './native-chat-composer-input'
+import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
 import { promptSkillRefs, promptText, promptTextOffset } from './native-chat-prompt-document'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
@@ -89,11 +88,11 @@ function mountPrompt(
     scopeKey: SCOPE,
     adopted: { current: undefined },
     applyPosition: () => {},
-    textPositions: {} as Parameters<typeof createNativeChatPromptInput>[0]['textPositions'],
+    textPositions: createPromptTextPositionTracking(),
     readMentionHost,
     pasteText: (text) => hook.result.current.paste(text)
   })
-  const textareaRef = { current: input as NativeChatComposerInput }
+  const textareaRef = { current: input }
   const isComposing = vi.fn(() => false)
   const hook = renderHook(
     ({ scope }) => {
@@ -476,14 +475,14 @@ it.each(['opencode', 'antigravity'] as const)(
   'reads the skills for a paste made before the folder of a %s chat is known',
   async (agent) => {
     discover.mockImplementation(async () => scan('rubric'))
-    const tab = {
+    const tab = makeStructuredChatTab({
       id: 'floating-chat',
       entityId: 'session-1',
-      contentType: 'agent-session',
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       agentSessionAgent: agent
-    }
+    })
     useAppStore.setState({
-      unifiedTabsByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: [tab as never] }
+      unifiedTabsByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: [tab] }
     })
     const discovery = renderHook(() => useNativeChatSkills(agent, tab.id))
     expect(discovery.result.current.lastRead()).toBeUndefined()

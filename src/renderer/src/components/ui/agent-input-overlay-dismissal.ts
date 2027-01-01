@@ -20,8 +20,8 @@ function isPluginPanelTarget(target: EventTarget | null): boolean {
 }
 
 function originalDismissTarget(event: Event): EventTarget | null {
-  const detail = (event as CustomEvent<{ originalEvent?: Event }>).detail
-  return detail?.originalEvent?.target ?? null
+  const target: unknown = event instanceof CustomEvent ? event.detail?.originalEvent?.target : null
+  return target instanceof Element ? target : null
 }
 
 /** Agent browser input borrows focus and returns it, and a plugin panel clicked while a launch
