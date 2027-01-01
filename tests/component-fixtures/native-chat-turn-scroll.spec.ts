@@ -9,7 +9,7 @@ import type { NativeChatTurnActivity } from '#shared/native-chat/transcript/turn
 // Allowed to move down, so left out: the fold and Stop at a turn's end, a retry as it clears, a
 // question that opens or is answered, and a waiting message as the agent takes it (7 px).
 type Step =
-  | { play: 'say'; words: string; chunk?: number; holdAt?: number; thenMs?: number }
+  | { play: 'say'; words: string; chunk?: number; holdAt?: number; thenMs?: number; rests?: true }
   | { play: 'think'; open?: true }
   | { play: 'quick'; calls?: number }
   | { play: 'tool' | 'agent' | 'roster' | 'task' | 'image' | 'compact' | 'compacted' }
@@ -68,7 +68,8 @@ const LIVE_LINES = seq(
   [r("I'll check the existing utilities, then run the tests."), think, say(), think],
   [r('- one\n- two'), think, r(CODE), think, tool, roster, think, r('Running them now.'), tool]
 )
-const THINKING_RETURNS = [r('Checking.'), roster, p('image'), compacted, r('Running them now.')]
+const CHECKING: Step = { play: 'say', words: 'Checking.', rests: true }
+const THINKING_RETURNS = [CHECKING, roster, p('image'), compacted, r('Running them now.')]
 const SHORT_THOUGHTS = [think, say('OK.', 2), think, r('Done.'), tool, say(), think, tool]
 const FENCE_HOLD: Step = { play: 'say', words: CODE, chunk: 3, holdAt: 6 }
 const TURNS: Record<string, Step[]> = {
@@ -189,6 +190,10 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       (each) => last.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING
     )!
     return cmd.getBoundingClientRect().top - last.getBoundingClientRect().bottom
+  }
+  const thinkingRests = () => {
+    const line = column.querySelector('[data-native-chat-activity-line]')
+    return bottomGap() <= 1 && line?.textContent?.includes('Thinking') === true
   }
   const spaceBelow = () => {
     const bottoms = [...column.querySelectorAll(`${ROW_SEL},[data-native-chat-message-id]`)].map(
@@ -312,10 +317,9 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   for (const [index, played] of steps.entries()) {
     const id = `step-${index}`
     step = `${id} ${played.play}`
-    const line = column.querySelector('[data-native-chat-activity-line]')
     const watches = ['roster', 'image', 'compacted', 'say'].includes(played.play)
     returnWatch =
-      watches && bottomGap() <= 1 && line?.textContent?.includes('Thinking')
+      watches && thinkingRests()
         ? { step, movedAt: null, waitForReveal: played.play === 'say' }
         : null
     if (played.play === 'say') {
@@ -388,6 +392,11 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
     let space = spaceBelow()
     for (let last = Number.NaN; last !== space; space = spaceBelow()) {
       last = space
+      await wait(60)
+    }
+    // A one-word reply holds Thinking back; the next row is timed only from where it rests.
+    const rests = played.play === 'say' && played.rests
+    for (let tries = 0; rests && tries < 25 && !thinkingRests(); tries += 1) {
       await wait(60)
     }
     if (returnWatch?.movedAt !== null && returnWatch) {
