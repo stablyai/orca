@@ -21,11 +21,12 @@ export function railKeyStep(key: string, index: number, count: number): number |
   return key === 'End' ? count - 1 : null
 }
 
+type WheelStart = { index: number; preview: (next: number) => void }
+
 export function useNativeChatRailInput({
   railRef,
   marksRef,
-  enabled,
-  openerId,
+  canHover,
   previewId,
   ticks,
   open,
@@ -37,8 +38,7 @@ export function useNativeChatRailInput({
 }: {
   railRef: React.RefObject<HTMLDivElement | null>
   marksRef: React.RefObject<HTMLDivElement | null>
-  enabled: boolean
-  openerId: string | null
+  canHover: boolean
   previewId: string | null
   ticks: readonly (NativeChatRailItem | undefined)[]
   open: boolean
@@ -48,7 +48,7 @@ export function useNativeChatRailInput({
   move: (index: number) => void
   onHoverOpen: (item: NativeChatRailItem, slot: number) => void
 }): {
-  browse: (event: React.WheelEvent) => void
+  browse: (event: React.WheelEvent, startAt?: WheelStart) => void
   resetWheel: () => void
   stepTo: (index: number) => void
   cancelHover: () => void
@@ -87,14 +87,14 @@ export function useNativeChatRailInput({
     }
   }
 
-  // A wait must not outlive the rail, its visibility, or a search.
+  // Cancel a pending preview when the rail hides, search opens or hover is turned off.
   useLayoutEffect(() => {
     const pending = hover.current
     return () => {
       window.clearTimeout(pending.timer)
       pending.id = ''
     }
-  }, [enabled, openerId])
+  }, [canHover])
 
   const resetWheel = (): void => {
     window.clearTimeout(wheel.current.timer)
@@ -102,9 +102,10 @@ export function useNativeChatRailInput({
     marksRef.current?.style.removeProperty('--rail-fraction')
   }
 
-  const browse = (event: React.WheelEvent): void => {
+  const browse = (event: React.WheelEvent, startAt?: WheelStart): void => {
     cancelHover()
-    if (event.ctrlKey || !event.deltaY || index == null || !count) {
+    const from = startAt?.index ?? index
+    if (event.ctrlKey || !event.deltaY || from == null || !count) {
       return
     }
     const input = wheel.current
@@ -112,9 +113,9 @@ export function useNativeChatRailInput({
     const steps = railWheelSteps(event.nativeEvent, pageSize)
     const direction = Math.sign(steps)
     // Respond to the first nudge immediately, then accumulate travel between wheel events.
-    const start = input.direction !== direction
+    const start = !!startAt || input.direction !== direction
     const distance = start && Math.abs(steps) < 1 ? direction : steps
-    const previous = start ? index : input.position
+    const previous = start ? from : input.position
     input.direction = direction
     input.position = Math.max(0, Math.min(count - 1, previous + distance))
     const next = Math.round(input.position)
@@ -122,7 +123,9 @@ export function useNativeChatRailInput({
       marksRef.current?.style.setProperty('--rail-fraction', String(input.position - next))
     }
     input.timer = window.setTimeout(resetWheel, 140)
-    if (next !== Math.round(previous)) {
+    if (startAt) {
+      startAt.preview(next)
+    } else if (next !== Math.round(previous)) {
       move(next)
     }
   }
