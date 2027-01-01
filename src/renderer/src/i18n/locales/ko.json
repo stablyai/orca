@@ -834,6 +834,9 @@
       "permissionOverrideMore_other": "외 {{count}}개",
       "permissionOverridesUse": "{{mode}} 사용",
       "approveForMe": "대신 승인",
+      "agentStatusHooks": {
+        "wslDescription": "에이전트의 작업 중, 대기 중, 완료 상태를 표시합니다. 끄면 이 WSL 호스트에서 Orca의 상태 훅이 중지되며, Windows 브리지와 공유된 훅 항목은 그대로 유지됩니다."
+      },
       "codexHistorySharing": {
         "title": "계정 간 Codex 기록 공유",
         "description": "~/.codex를 포함한 여러 Codex 계정에서 채팅을 이어갑니다. 꺼도 공유된 기록은 유지됩니다.",
@@ -1344,6 +1347,7 @@
       },
       "noLinearBots": "아직 Linear에 봇 없음",
       "githubStatus": {
+        "ipAllowList": "IP 허용 목록에 의해 차단됨",
         "checking": "확인 중",
         "unknown": "확인할 수 없음",
         "unlinked": "연결되지 않음",
@@ -2986,7 +2990,7 @@
           "5366d13eec": "워크스페이스가 삭제되었고 브랜치는 유지되었습니다",
           "2e17f825d4": "워크트리가 삭제되었고 브랜치는 유지되었습니다",
           "runtimeScopeForbiddenTitle": "이 연결은 제한된(모바일) 액세스입니다",
-          "runtimeScopeForbiddenDescription": "모바일 범위 페어링에서는 워크스페이스를 사용할 수 없습니다. 설정 → 원격 Orca 서버 → 이 Orca 서버 공유에서 브라우저 액세스 링크로 다시 연결하세요.",
+          "runtimeScopeForbiddenDescription": "모바일 액세스로는 워크스페이스를 사용할 수 없습니다. Orca가 실행 중인 컴퓨터에서 ‘설정 → 원격 호스트 → 이 컴퓨터’로 이동해 링크를 만드세요. 이 링크를 사용해 여기에서 다시 연결하세요.",
           "createdWithoutParentNesting": "\"{{value0}}\" 아래에 중첩하지 않고 생성했습니다",
           "createdWithoutParentNestingUnnamed": "선택한 상위 워크스페이스 아래에 중첩하지 않고 생성했습니다",
           "createdWithoutParentNestingDetail": "상위 워크스페이스를 더 이상 사용할 수 없습니다. 워크스페이스 메뉴에서 설정할 수 있습니다.",
@@ -24758,6 +24762,7 @@
         "showServer": "{{server}} 앱 표시"
       },
       "duration": {
+        "hoursMinutes": "{{hours}}시간 {{minutes}}분",
         "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
         "minutesSeconds": "{{minutes}}분 {{seconds}}초",
         "seconds": "{{seconds}}초"
@@ -25088,7 +25093,6 @@
       "noContext": "새 세션에서 계속할 세션 컨텍스트가 없습니다.",
       "agentDisabled": "에이전트 설정에서 {{agent}}이(가) 비활성화되어 있습니다.",
       "agentUnavailable": "이 워크스페이스 호스트에서 {{agent}}을(를) 찾지 못했습니다.",
-      "sent": "세션 컨텍스트를 새 {{agent}} 세션으로 보냈습니다.",
       "deliveryFailed": "새 {{agent}} 세션은 시작되었지만 컨텍스트를 보내지 못했습니다.",
       "launchFailed": "새 {{agent}} 세션을 시작할 수 없습니다.",
       "deliveryUnconfirmed": "Orca가 {{agent}}이(가) 세션 컨텍스트를 받았는지 확인하지 못했습니다. 새 세션을 확인하고 입력이 비어 있으면 직접 붙여넣으세요.",
@@ -25099,7 +25103,10 @@
       "modeLatestStatus": "최신 상태(권장)",
       "modeFullTranscript": "전체 기록",
       "modeFullCost": "더 느리고 요금제나 API 크레딧을 더 많이 사용합니다.",
-      "startSessionSentence": "세션 시작"
+      "startSessionSentence": "세션 시작",
+      "sentShort": "{{agent}}에 컨텍스트를 보냈습니다",
+      "openWorkspaceNamed": "{{workspace}} 열기",
+      "openWorkspace": "열기"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -28394,6 +28401,11 @@
       "empty": "하위 모듈에 변경 사항 없음",
       "loadFailed": "하위 모듈 변경 사항을 불러오지 못했습니다"
     },
+    "detachedHead": {
+      "sidebarLabel": "분리된 HEAD @ {{head}}",
+      "label": "분리된 HEAD · {{head}}",
+      "tooltip": "{{head}}에 있는 분리된 HEAD"
+    },
     "branchPicker": {
       "switch": "브랜치 전환: {{branch}}",
       "search": "브랜치 검색",
@@ -29808,6 +29820,12 @@
     "attachments": {
       "updateRuntime": "워크스페이스 링크를 변경하려면 원격 런타임을 업데이트하세요",
       "updateRuntimeSafely": "워크스페이스 링크를 안전하게 변경하려면 원격 런타임을 업데이트하세요"
+    },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}}에서 #{{number}}을(를) 확인할 수 없습니다.",
+      "more": "외 {{count}}개",
+      "pickOne": "#{{number}}이(가) {{repos}}에 있습니다. 하나를 선택하세요.",
+      "pickFound": "찾은 항목을 사용하려면 선택하세요."
     },
     "activity": {
       "active": "활성",
@@ -33935,7 +33953,6 @@
     "hover": {
       "asksQuestion": "답변을 기다리는 중",
       "wantsApproval": "승인을 요청하는 중",
-      "signIn": "로그인이 필요합니다",
       "access": "접근 권한을 요청했습니다",
       "review": "검토",
       "openHome": "{{name}}의 홈 열기",
@@ -34016,15 +34033,12 @@
     "needs": {
       "access": "{{person}}님이 접근 권한을 요청함",
       "chat": "{{name}} 채팅",
-      "connector": "{{name}}에 다시 로그인하거나 문제를 해결해야 합니다.",
       "fixConnector": "{{name}} 열기",
       "open": "열기",
       "openRun": "실행 열기",
       "permission": "권한 필요",
       "runSignIn": "로그인할 때까지 실행할 수 없습니다.",
       "waiting": "내 응답 대기 중",
-      "signIn": "{{name}}에 로그인해야 합니다.",
-      "signInAgain": "{{name}}에 다시 로그인해야 합니다.",
       "actionFor": "{{action}}: {{title}}",
       "worker": "워커: {{name}}",
       "permissionTool": "권한 · {{tool}}",
@@ -35467,7 +35481,7 @@
       "deleteWorkerRunning": "이 봇이 시작하지 않은 워커가 아직 폴더에서 실행 중입니다. 중지한 다음 봇을 삭제하세요.",
       "deleteSharedWorkspace": "다른 봇이 이 봇의 워크스페이스를 사용하고 있어 삭제할 수 없습니다.",
       "deleteTrashFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
-      "deleteRecycleBinFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
+      "deleteRecycleBinFailed": "다른 프로그램에서 파일을 아직 열어 둔 것일 수 있어 아무것도 삭제되지 않았습니다. 프로그램을 닫은 후 다시 시도하세요.",
       "deleteUnfinished": "이 봇의 채팅 하나를 삭제하지 못했습니다. 봇을 다시 삭제하면 마무리됩니다."
     },
     "templateSkills": {
@@ -36857,6 +36871,15 @@
     "loading": "불러오는 중…",
     "choose": "선택…",
     "automaticHelp": "세션 사이에 지원되는 CLI 업데이트",
+    "automaticDefaultHelp": "Claude Code를 업데이트합니다. 더 추가하려면 다시 선택하세요.",
+    "autoHelpLabel": "에이전트 CLI 자동 업데이트 정보",
+    "autoHelpTitle": "‘자동 업데이트’ 적용 범위",
+    "autoHelpScope": "페어링된 서버를 포함해 macOS와 Linux에서 세션 사이에 실행됩니다.",
+    "autoHelpDefaultLabel": "기본값",
+    "autoHelpDefaultBody": "네이티브 Claude Code 설치본.",
+    "autoHelpExplicitLabel": "‘자동 업데이트’를 선택한 후",
+    "autoHelpExplicitBody": "검증된 OpenCode 2 설치, macOS의 Claude Code 앱 번들, Apple Silicon Mac에서 npm으로 ~/.local에 설치한 Codex도 포함됩니다.",
+    "autoHelpManualNote": "다른 CLI, 패키지 관리자를 통한 다른 설치, Windows에서의 설치는 수동으로 업데이트해야 합니다.",
     "automaticOnceChosen": "자동으로 업데이트하려면 설정에서 ‘{{mode}}’를 다시 선택하세요: {{clis}}",
     "veto": "{{host}}에서 자동 업데이트를 사용할 수 없습니다",
     "saved": "저장됨",

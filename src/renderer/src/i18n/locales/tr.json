@@ -2178,6 +2178,9 @@
       "permissionOverrideMore_other": "ve {{count}} ajan daha",
       "permissionOverridesUse": "{{mode}} ayarını kullan",
       "approveForMe": "benim yerime onayla",
+      "agentStatusHooks": {
+        "wslDescription": "Ajanların çalıştığını, beklediğini veya tamamladığını gösterin. Kapatmak bu WSL ana bilgisayarındaki Orca durum kancalarını durdurur; Windows köprüsüyle paylaşılan kanca girdileri yerinde kalır."
+      },
       "codexHistorySharing": {
         "title": "Codex geçmişini hesaplar arasında paylaş",
         "description": "~/.codex dahil, Codex hesapları arasında sohbetleri sürdürün. Kapatmak, paylaşılan geçmişi silmez.",
@@ -2994,6 +2997,7 @@
       },
       "noLinearBots": "Linear’da henüz bot yok",
       "githubStatus": {
+        "ipAllowList": "IP izin listesi tarafından engellendi",
         "checking": "Kontrol ediliyor",
         "unknown": "Kontrol edilemiyor",
         "unlinked": "Bağlı değil",
@@ -4325,7 +4329,7 @@
           "5366d13eec": "Çalışma alanı silindi, branch korundu",
           "2e17f825d4": "Worktree silindi, branch korundu",
           "runtimeScopeForbiddenTitle": "Bu bağlantının sınırlı (mobil) erişimi var",
-          "runtimeScopeForbiddenDescription": "Mobil kapsamlı bir eşleştirmede çalışma alanları kullanılamaz. Ayarlar → Çalışma Zamanı Ortamları → Bu Orca Sunucusunu Paylaş üzerinden tarayıcı erişim bağlantısını kullanarak yeniden bağlanın.",
+          "runtimeScopeForbiddenDescription": "Mobil erişimde çalışma alanları kullanılamaz. Orca’nın çalıştığı bilgisayarda Ayarlar → Uzak ana makineler → Bu bilgisayar yolunu izleyin ve bir bağlantı oluşturun. Bu bağlantıyı kullanarak burada yeniden bağlanın.",
           "a17f4d2e93": "Bu çalışma alanı güncellenemedi.",
           "preservedBranchCleanupHostAmbiguous": "\"{{value0}}\" için birden fazla korunan branch temizliği bekliyor; sunucuyu belirtin.",
           "metadata": {
@@ -26111,6 +26115,7 @@
         "messageTrust": "Bu sohbette bu uygulama için tekrar sorma"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} sa {{minutes}} dk",
         "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
         "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
         "seconds": "{{seconds}} sn"
@@ -26430,7 +26435,6 @@
       "noContext": "Yeni bir oturumda devam etmek için kullanılabilir oturum bağlamı yok.",
       "agentDisabled": "{{agent}}, Ajan ayarlarında devre dışı.",
       "agentUnavailable": "{{agent}}, bu çalışma alanı ana makinesinde tespit edilmedi.",
-      "sent": "Oturum bağlamı yeni bir {{agent}} oturumuna gönderildi.",
       "deliveryFailed": "Yeni {{agent}} oturumu başladı ancak bağlamı gönderilemedi.",
       "deliveryUnconfirmed": "Orca, {{agent}} ajanının oturum bağlamını aldığını doğrulayamadı. Yeni oturumu kontrol edin ve girdi alanı boşsa bağlamı kendiniz yapıştırın.",
       "copyPrompt": "İstemi kopyala",
@@ -26441,7 +26445,10 @@
       "modeLatestStatus": "Son durum (önerilen)",
       "modeFullTranscript": "Tam döküm",
       "modeFullCost": "Daha yavaştır ve planınızdan ya da API kredilerinizden daha fazla kullanır.",
-      "startSessionSentence": "Oturumu başlat"
+      "startSessionSentence": "Oturumu başlat",
+      "sentShort": "Bağlam şuraya gönderildi: {{agent}}",
+      "openWorkspaceNamed": "Aç: {{workspace}}",
+      "openWorkspace": "Aç"
     },
     "status": {
       "bar": {
@@ -28428,6 +28435,11 @@
       "empty": "Alt modülde değişiklik yok",
       "loadFailed": "Alt modül değişiklikleri yüklenemedi"
     },
+    "detachedHead": {
+      "sidebarLabel": "Ayrık HEAD @ {{head}}",
+      "label": "Ayrık HEAD · {{head}}",
+      "tooltip": "{{head}} üzerinde ayrık HEAD"
+    },
     "branchPicker": {
       "switch": "Branch değiştir: {{branch}}",
       "search": "Branch'lerde ara",
@@ -29822,6 +29834,12 @@
     "attachments": {
       "updateRuntime": "Çalışma alanı bağlantılarını değiştirmek için uzak çalışma zamanını güncelleyin",
       "updateRuntimeSafely": "Çalışma alanı bağlantılarını güvenle değiştirmek için uzak çalışma zamanını güncelleyin"
+    },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} içinde #{{number}} kontrol edilemedi.",
+      "more": "{{count}} tane daha",
+      "pickOne": "#{{number}} şuralarda var: {{repos}}. Birini seçin.",
+      "pickFound": "Bulunan sonucu kullanmak için seçin."
     },
     "activity": {
       "active": "Etkin",
@@ -33166,7 +33184,6 @@
     "hover": {
       "asksQuestion": "Yanıtınızı bekliyor",
       "wantsApproval": "Onayınızı istiyor",
-      "signIn": "Oturum açmanız gerekiyor",
       "access": "Erişim istedi",
       "review": "İncele",
       "openHome": "{{name}} için Ana sayfa bölümünü aç",
@@ -33248,15 +33265,12 @@
       "chat": "{{name}} ile sohbetiniz",
       "worker": "Çalışan: {{name}}",
       "access": "{{person}} erişim istedi",
-      "connector": "{{name}} için yeniden oturum açmanız veya sorunu gidermeniz gerekiyor.",
       "fixConnector": "{{name}} öğesini aç",
       "open": "Aç",
       "openRun": "Çalıştırmayı aç",
       "permission": "İzin gerekiyor",
       "runSignIn": "Oturum açmanız gerektiği için çalıştırılamadı.",
       "waiting": "Sizi bekliyor",
-      "signIn": "{{name}} için oturum açmanız gerekiyor.",
-      "signInAgain": "{{name}} için yeniden oturum açmanız gerekiyor.",
       "actionFor": "{{action}}: {{title}}",
       "permissionTool": "İzin · {{tool}}",
       "whereItRuns": "{{need}} · çalıştığı yerde açın",
@@ -34328,7 +34342,7 @@
       "deleteWorkerRunning": "Klasöründe onun başlatmadığı bir worker hâlâ çalışıyor. Önce onu durdurun, sonra botu silin.",
       "deleteSharedWorkspace": "Başka bir bot bu botun çalışma alanını kullanıyor, bu yüzden silinemez.",
       "deleteTrashFailed": "Dosyaları Çöp Sepeti’ne taşınamadı, bu yüzden hiçbir şey silinmedi.",
-      "deleteRecycleBinFailed": "Dosyaları Geri Dönüşüm Kutusu’na taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteRecycleBinFailed": "Bir program dosyalarından birini hâlâ açık tutuyor olabilir, bu yüzden hiçbir şey silinmedi. Programı kapatıp yeniden deneyin.",
       "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "google": {
@@ -36883,6 +36897,15 @@
     "loading": "Yükleniyor…",
     "choose": "Seç…",
     "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
+    "automaticDefaultHelp": "Claude Code'u günceller. Daha fazlasını eklemek için yeniden seçin.",
+    "autoHelpLabel": "Ajan CLI otomatik güncellemeleri hakkında",
+    "autoHelpTitle": "“Otomatik güncelle” neleri kapsar",
+    "autoHelpScope": "Eşleştirilmiş sunucular dahil, macOS ve Linux'ta oturumlar arasında çalışır.",
+    "autoHelpDefaultLabel": "Varsayılan olarak",
+    "autoHelpDefaultBody": "Native Claude Code kurulumları.",
+    "autoHelpExplicitLabel": "“Otomatik güncelle” seçildikten sonra",
+    "autoHelpExplicitBody": "Doğrulanmış OpenCode 2 kurulumlarını, macOS'teki Claude Code uygulama paketlerini ve Apple Silicon Mac'lerde npm ile ~/.local altına yüklenmiş Codex'i de kapsar.",
+    "autoHelpManualNote": "Diğer CLI'lar, paket yöneticisiyle yapılan diğer kurulumlar ve Windows'taki kurulumlar elle güncellenir.",
     "automaticOnceChosen": "Otomatik güncellemek için Ayarlar’da “{{mode}}” seçeneğini yeniden seçin: {{clis}}",
     "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
     "saved": "Kaydedildi",
