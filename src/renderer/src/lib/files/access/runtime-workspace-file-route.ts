@@ -6,7 +6,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { findRuntimeWorkspaceFileOwner } from '#shared/file-access/runtime-workspace-file-owner'
-import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
 import type { workspaceOwnerKeys } from '../../workspace/ownership/worktree-runtime-owner-state'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -38,6 +38,15 @@ function workspaceMatchesExecutionHost(
   if (parsedHost?.kind === 'runtime') {
     // Why: a twin matches neither host, so a server's path never opens as the other twin's file.
     return runtimeEnvironmentIdUnlessTwin(state, workspaceId) === parsedHost.environmentId
+  }
+  if (parsedHost?.kind === 'ssh' && parseWorkspaceKey(workspaceId)?.type === 'folder') {
+    // Why: folder workspaces live outside worktree/repo catalogs, so resolve their own owner and reject twins.
+    const owner = resolveOwner(state, { workspaceId })
+    return (
+      owner.kind === 'resolved' &&
+      owner.owner.endpoint.kind === 'self' &&
+      owner.owner.at === parsedHost.id
+    )
   }
   const explicit = resolveExplicitWorktreeOperationRouteResult(state, workspaceId)
   if (explicit.kind === 'resolved') {

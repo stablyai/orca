@@ -278,6 +278,37 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(queue.pausedKeys().includes(KEY)).toBe(false)
   })
 
+  // Race: joining would answer one workspace's delete with another's outcome.
+  it('does not join a pinned delete meant for another workspace at the path', async () => {
+    const runtime = {
+      parts: {
+        queries: { listTerminals: async () => [] },
+        workspaces: { workspaceLifecycle: new WorkspaceLifecycleQueue() }
+      }
+    }
+    const lookup = deferred()
+    const checkout = { id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt' }
+    const remove = (worktreeInstanceId: string) =>
+      queueWorkspaceDelete(
+        runtime,
+        'id:repo-1::/wt',
+        'local',
+        { worktreeInstanceId },
+        async () => {
+          await lookup.promise
+          return checkout
+        },
+        async () => worktreeInstanceId
+      )
+    const first = remove('seen')
+    const second = expect(remove('replacement')).rejects.toThrow(
+      'Worktree deletion already in progress: repo-1::/wt'
+    )
+    lookup.resolve()
+    await second
+    await expect(first).resolves.toBe('seen')
+  })
+
   it('keeps a wake behind a pinned delete whose Git lookup is pending', async () => {
     const queue = new WorkspaceLifecycleQueue()
     const lookup = deferred()

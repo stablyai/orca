@@ -42,12 +42,6 @@ export type PulledItem = {
   payload: string
 }
 
-export const PAIRED_SERVER_ITEM_KINDS: ReadonlySet<string> = new Set([
-  'client_ask',
-  'client_reply',
-  'client_ask_withdraw'
-])
-
 function isSettled(db: OrchestrationDb, conversationId: string, messageId: string): boolean {
   return (
     db.db

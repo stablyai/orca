@@ -176,7 +176,7 @@ export function nativeChatQuestionSurfaceClassName(
   look?: NativeChatQuestionCardLook
 ): string {
   return cn(
-    'native-chat-question-card-surface native-chat-needs-you-tone native-chat-needs-you-edge relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-question-card-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
+    'native-chat-question-card-surface native-chat-needs-you-glow relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-question-card-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
     joined ? 'rounded-t-none' : 'shadow-sm',
     look?.surfaceClassName
   )

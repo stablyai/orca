@@ -207,7 +207,7 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
     let creates = 0
     mockExec.mockImplementation(async (_conn, command) => {
       const answer = execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
-      if (command.startsWith(`if mkdir '${lockPath}'`)) {
+      if (command.startsWith('lock_made=')) {
         creates += 1
         if (creates === 1) {
           utimesSync(lockPath, aged, aged)
@@ -245,7 +245,7 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
     // The create froze before its token write, another install took over, then the write landed there.
     mockExec.mockImplementation(async (_conn, command) => {
       const answer = execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
-      if (command.startsWith(`if mkdir '${lockPath}'`)) {
+      if (command.startsWith('lock_made=')) {
         vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 21 * 60_000)
         throw new Error('timed out')
       }

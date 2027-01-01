@@ -384,6 +384,7 @@ function AgentListRowContent(props: AgentListRowProps) {
             accessibilityState={
               props.workersOpen === undefined ? undefined : { expanded: props.workersOpen }
             }
+            aria-current={beside || undefined}
             accessibilityActions={[
               { name: 'longpress', label: actionsLabel },
               ...(workersAction ? [workersAction] : [])

@@ -188,12 +188,12 @@ export function useFileExplorerInlineInput({
         inlineInput?.type === 'rename'
           ? renamedFileName(value, inlineInput.existingName ?? '')
           : value.trim()
+      // Enter closes the field from inside it; after a click elsewhere the focus belongs there.
+      const field = document.activeElement
+      if (field instanceof HTMLInputElement && scrollRef.current?.contains(field)) {
+        scheduleScrollFocus()
+      }
       if (!inlineInput || !name || !activeWorktreeId || !worktreePath) {
-        // Enter closes the field from inside it; after a click elsewhere the focus belongs there.
-        const field = document.activeElement
-        if (field instanceof HTMLInputElement && scrollRef.current?.contains(field)) {
-          scheduleScrollFocus()
-        }
         setInlineInput(null)
         return
       }
@@ -299,7 +299,6 @@ export function useFileExplorerInlineInput({
       }
       void run()
       setInlineInput(null)
-      scheduleScrollFocus()
     },
     [
       inlineInput,

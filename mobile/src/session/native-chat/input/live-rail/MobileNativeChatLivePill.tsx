@@ -20,6 +20,7 @@ const LOGO = 14
 const MAX_FACES = 3
 
 export type LivePillStop = {
+  taskId: string
   accessibilityLabel: string
   pending: boolean
   onPress: () => void
@@ -103,6 +104,8 @@ export function MobileNativeChatLivePill({
           {stop ? (
             <View style={styles.stop}>
               <MobileNativeChatStopCircle
+                // The next task that runs takes this one's place.
+                key={stop.taskId}
                 accessibilityLabel={stop.accessibilityLabel}
                 pending={stop.pending}
                 onPress={stop.onPress}
