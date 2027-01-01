@@ -3312,7 +3312,6 @@
         "someOn_other": "{{name}} turned on for {{count}} agents",
         "someOff_one": "{{name}} turned off for {{count}} agent",
         "someOff_other": "{{name}} turned off for {{count}} agents",
-        "agentsPartial": "Changed {{name}} for {{changed}} of {{total}} agents before an error: {{reason}}",
         "addedMany_one": "{{count}} server added",
         "addedMany_other": "{{count}} servers added",
         "newSessionsAllBusy_one": "Applies to new sessions. {{count}} running session is still working.",

@@ -2949,7 +2949,6 @@
     "settings.mcpServers.status.unreachable",
     "settings.mcpServers.toast.agentOff",
     "settings.mcpServers.toast.agentOn",
-    "settings.mcpServers.toast.agentsPartial",
     "settings.mcpServers.toast.allOff",
     "settings.mcpServers.toast.allOn",
     "settings.mcpServers.toast.newSessions",

@@ -140,24 +140,11 @@ export function McpServerAgentsGroup({
         changed.push(agent)
       }
     } catch (error) {
-      if (changed.length === 0) {
-        throw error
+      if (changed.length > 0) {
+        // Not awaited: the stale-session read on a dropped host would delay the error.
+        void showMcpServerChangeToast(target, changeTitle(server, changed, false, on, t))
       }
-      // One toast for both: the sessions of the agents that did change still need the restart offer.
-      await showMcpServerChangeToast(
-        target,
-        t(
-          'settings.mcpServers.toast.agentsPartial',
-          'Changed {{name}} for {{changed}} of {{total}} agents before an error: {{reason}}',
-          {
-            name: mcpServerTitle(server.name),
-            changed: changed.length,
-            total: changing.length,
-            reason: botToolErrorMessage(error)
-          }
-        )
-      )
-      return
+      throw error
     }
     if (changed.length > 0) {
       const allChanged = changed.length === changing.length
