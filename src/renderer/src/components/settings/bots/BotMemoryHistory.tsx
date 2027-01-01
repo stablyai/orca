@@ -17,14 +17,15 @@ import {
   type BotMemoryHistoryKind
 } from '#shared/bots/soul-memory/bot-memory-history-copy'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 function dayLabel(at: number, now: Date, dayFormat: Intl.DateTimeFormat): string {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  if (at >= today) {
+  const year = now.getFullYear()
+  const month = now.getMonth()
+  const day = now.getDate()
+  if (at >= new Date(year, month, day).getTime()) {
     return translate('settings.bots.memoryHistory.today', 'Today')
   }
-  if (at >= today - DAY_MS) {
+  // Yesterday can span 23 or 25 hours when the clocks change.
+  if (at >= new Date(year, month, day - 1).getTime()) {
     return translate('settings.bots.memoryHistory.yesterday', 'Yesterday')
   }
   const date = new Date(at)
