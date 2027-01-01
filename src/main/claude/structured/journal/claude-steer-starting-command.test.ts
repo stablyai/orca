@@ -10,6 +10,8 @@ import {
   type QueuedMessageTestRig
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import type { StructuredAgentSessionAdmitFreshInput } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { ClaudeControlRequestError } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import { openClaudeSessionHarness } from './claude-steer-handoff.test-support'
 
 // A message sent as `now` makes Claude drop a command it has called but not begun, and the command
@@ -23,8 +25,9 @@ afterEach(async () => {
 })
 
 /** A Claude chat in its first turn. */
-async function working() {
+async function working(interrupt?: () => Promise<undefined>) {
   const claude = openClaudeSessionHarness({
+    interrupt,
     onSettled: (settlement) => void rig?.host.mutations.settleLateDispatch(settlement)
   })
   const current = await createQueuedMessageTestRig({
@@ -156,15 +159,75 @@ it('keeps a command an approval has only just started', async () => {
   expect(chat.claude.moved).toEqual(['one'])
 })
 
-it('does not move a command of the turn after a Stop', async () => {
+/** Sends past the queue, with `admission` as the host's last check before the write. */
+function dispatchWith(
+  chat: Awaited<ReturnType<typeof working>>,
+  admission: StructuredAgentSessionAdmitFreshInput
+) {
+  return chat.claude.adapter.dispatch({
+    sessionId: SESSION,
+    clientMessageId: 'steer',
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'first' }] },
+    fence: 1,
+    admitFreshInput: admission
+  })
+}
+
+it('moves a command called, or called and reported, while the message is let in', async () => {
+  const chat = await working()
+  await dispatchWith(chat, async (enqueue) => {
+    chat.begin('one')
+    chat.report('one')
+    chat.begin('two')
+    return enqueue('own', true)
+  })
+  expect(chat.got()).toEqual([['first', 'next']])
+  expect(chat.claude.moved).toEqual(['one'])
+  chat.report('two')
+  expect(chat.claude.moved).toEqual(['one', 'two'])
+})
+
+it('moves nothing for a message that was never written', async () => {
   const chat = await working()
   chat.begin('one')
+  await expect(dispatchWith(chat, async () => ({ kind: 'acquire' }))).rejects.toThrow()
+  chat.claude.failNextWrite(() => chat.report('one'))
+  await expect(dispatchWith(chat, async (enqueue) => enqueue('own', true))).resolves.toMatchObject({
+    state: 'rejected'
+  })
+  expect(chat.got()).toEqual([])
+  expect(chat.claude.moved).toEqual([])
+})
+
+it('moves nothing after a Stop, unless Claude refuses the Stop', async () => {
+  const answers: (() => void)[] = []
+  const refused = new ClaudeControlRequestError('interrupt', 'no')
+  let refuse = true
+  const chat = await working(
+    () =>
+      new Promise((resolve, reject) => {
+        answers.push(() => (refuse ? reject(refused) : resolve(undefined)))
+      })
+  )
+  const stop = () => chat.claude.adapter.cancelTurn({ sessionId: SESSION, fence: 1 })
+  chat.begin('one')
+  chat.begin('two')
   await chat.rig.send('first').result
   await eventually(() => expect(chat.got()).toEqual([['first', 'next']]))
-  await chat.rig.stop()
-  chat.emit({ type: 'result', subtype: 'success', is_error: false, result: '' })
 
-  chat.begin('two')
-  chat.report('two')
+  const first = stop()
+  await eventually(() => expect(answers).toHaveLength(1))
+  chat.report('one')
   expect(chat.claude.moved).toEqual([])
+  answers[0]()
+  expect(await first).toMatchObject({ cancelled: false })
+  expect(chat.claude.moved).toEqual(['one'])
+
+  refuse = false
+  const second = stop()
+  await eventually(() => expect(answers).toHaveLength(2))
+  answers[1]()
+  expect(await second).toEqual({ cancelled: true })
+  chat.report('two')
+  expect(chat.claude.moved).toEqual(['one'])
 })

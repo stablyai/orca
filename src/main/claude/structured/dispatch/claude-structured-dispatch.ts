@@ -15,6 +15,11 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import {
+  awaitClaudeSteerMoves,
+  moveClaudeWorkForWaitingSteers,
+  type ClaudeSteerMoveWait
+} from '../turns/claude-steer-background-work'
 import { admitClaudeModelCommand, type ClaudeModelCommand } from '../turns/claude-model-command'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import {
@@ -137,7 +142,11 @@ export async function dispatchClaudeTurn(
     body: AgentJournalMessageItem
     sentUuid?: string
   },
-  beforeDispatch?: () => Promise<{ steers: boolean; modelCommand?: ClaudeModelCommand }>
+  /** `moveWork` is set for a steer. */
+  beforeDispatch?: () => Promise<{
+    moveWork?: ClaudeSteerMoveWait['move']
+    modelCommand?: ClaudeModelCommand
+  }>
 ): Promise<AgentSessionDispatchOutcome> {
   let content: unknown[]
   try {
@@ -205,10 +214,11 @@ export async function dispatchClaudeTurn(
     dispatchInput.assertLiveInputTurn(input.liveTurnId, active)
   }
   const pending = { replay: beforeDispatch ? undefined : arm() }
+  let moveWait: ClaudeSteerMoveWait | undefined
   const authorize = beforeDispatch
     ? async () => {
         checkTarget()
-        const { steers, modelCommand } = await beforeDispatch()
+        const { moveWork, modelCommand } = await beforeDispatch()
         await admission.admitStructuredAgentSessionInput(input.admitFreshInput, () => {
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
@@ -221,14 +231,15 @@ export async function dispatchClaudeTurn(
           ) {
             input.onModelCommandAdmitted?.()
           }
-          if (steers) {
+          if (moveWork) {
             // `now` ends the running step at once; its open turn carries on with this message. It
             // would also abort and restart Claude's compaction, so `next` joins the request after
             // the summary. Read at commit, after admission's wait, so the write sees current state.
             // `now` also makes Claude drop a command it has called but not begun; `next` waits
             // for that step, which ends once Claude reports the command and it is moved.
+            moveWait = awaitClaudeSteerMoves(session, pending.replay.waiter, moveWork)
             message.priority =
-              session.childWork.startingCommands.any ||
+              moveWait ||
               (session.compacting &&
                 claudeNextJoinsCompactedRequest(session.translator?.cliVersion))
                 ? 'next'
@@ -242,6 +253,10 @@ export async function dispatchClaudeTurn(
     await (authorize
       ? session.connection.send(message, authorize)
       : session.connection.send(message))
+    if (moveWait) {
+      moveWait.written = true
+      moveClaudeWorkForWaitingSteers(session)
+    }
   } catch (error) {
     const replay = pending.replay
     if (!replay) {

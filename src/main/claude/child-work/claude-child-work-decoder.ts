@@ -19,7 +19,7 @@ import { ClaudeWorkflowMemberTasks } from '../background-tasks/claude-workflow-m
 import { ClaudeAgentWaitCalls } from './claude-agent-wait-calls'
 import { childWorkEndedEvidence, claudeChildWake } from './claude-child-wake-lease'
 import { ClaudeChildOwnerIndex } from './claude-child-owner-index'
-import { ClaudeStartingCommands } from './claude-starting-commands'
+import { ClaudeForegroundMoves } from './claude-foreground-moves'
 // tf: the decoder's task-frame rules (roster starts, turn ends, survivors).
 import * as tf from './claude-child-work-roster'
 import {
@@ -47,7 +47,7 @@ export class ClaudeChildWorkDecoder {
   private readonly agentWaits = new ClaudeAgentWaitCalls()
   /** The task tracker reads this too, after the decoder has seen the frame. */
   readonly workflowMembers = new ClaudeWorkflowMemberTasks()
-  readonly startingCommands = new ClaudeStartingCommands()
+  readonly moves = new ClaudeForegroundMoves()
   private readonly wake = claudeChildWake({
     endedOwner: (id) => this.ended.get(id),
     showWorking: (id, task) => this.upsert(id, { ...task, running: true }, {}, true),
@@ -59,7 +59,7 @@ export class ClaudeChildWorkDecoder {
 
   observe(message: Record<string, unknown>, ownerOf?: ClaudeToolOwner): void {
     this.taskInvocations.observe(message)
-    this.startingCommands.observe(message)
+    this.moves.observe(message)
     for (const [id, task] of this.workflowMembers.observe(message, this.live, ownerOf)) {
       this.upsert(id, { ...task, backgrounded: true }, {})
     }
@@ -164,7 +164,7 @@ export class ClaudeChildWorkDecoder {
     this.childrenByOwner.clear()
     this.agentWaits.clear()
     this.workflowMembers.clear()
-    this.startingCommands.clear()
+    this.moves.clear()
     this.wake.clear()
     this.waiting = new Set()
     this.pending.push((observedAt) => ({ type: 'session-ended', observedAt }))

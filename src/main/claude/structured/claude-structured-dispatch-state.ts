@@ -1,6 +1,7 @@
 import type { AgentJournalDispatchRejection } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalAnsweredTurnIdentity } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ClaudeSteerMoveWait } from './turns/claude-steer-background-work'
 
 export type ClaudeStartedSend = { clientMessageId: string; requestedAt?: number }
 
@@ -31,6 +32,7 @@ export type ClaudeDispatchWaiter = {
   settledUuid?: string
   /** Sent as a steer: the open turn carries on with this send. */
   steers?: true
+  moveWait?: ClaudeSteerMoveWait
   /** The turn already open when this was sent, which it therefore cannot have opened. */
   openTurnIdAtSend?: string | null
   /** Settled with no echo (failed write, child exit, doubt after start); a replay may name it. */

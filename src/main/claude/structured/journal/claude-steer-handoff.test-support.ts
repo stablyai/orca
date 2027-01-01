@@ -9,6 +9,7 @@ import type {
   ClaudeStreamJsonConnection,
   ClaudeStreamJsonConnectionHandlers
 } from '../../claude-stream-json-connection'
+import { claudeUnwrittenUserMessageError } from '../../sdk-transport/claude-agent-sdk-user-message-queue'
 import { ClaudeStructuredSessionAdapter } from '../claude-structured-session-adapter'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../launch/claude-structured-launch-resolution'
@@ -19,6 +20,7 @@ const root = { session_id: SESSION, parent_tool_use_id: null }
 
 export function openClaudeSessionHarness(options?: {
   holdInterrupt?: boolean
+  interrupt?: () => Promise<undefined>
   onSettled?: (settlement: { sessionId: string } & ClaudeLateDispatchOutcome) => void
 }) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
@@ -27,6 +29,7 @@ export function openClaudeSessionHarness(options?: {
   const itemsById = new Map<string, AgentJournalRenderItem>()
   const heldChanges: string[][] = []
   const moved: string[] = []
+  let failingWrite: (() => void) | undefined
   const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
 
   const sink: StructuredAgentSessionEventSink = {
@@ -79,11 +82,18 @@ export function openClaudeSessionHarness(options?: {
           if (beforeDispatch) {
             await beforeDispatch()
           }
+          if (failingWrite) {
+            failingWrite()
+            failingWrite = undefined
+            throw claudeUnwrittenUserMessageError(new Error('closed'))
+          }
           sent.push(message)
         },
         close: async () => true,
         interrupt: () =>
-          options?.holdInterrupt ? new Promise(() => {}) : Promise.resolve(undefined),
+          options?.holdInterrupt
+            ? new Promise(() => {})
+            : (options?.interrupt?.() ?? Promise.resolve(undefined)),
         cancelAsyncMessage: async () => false,
         setModel: async () => {},
         setPermissionMode: async () => {},
@@ -162,6 +172,10 @@ export function openClaudeSessionHarness(options?: {
     itemsById,
     lateSettlements,
     heldChanges,
-    moved
+    moved,
+    /** `during` runs before the write fails. */
+    failNextWrite: (during: () => void) => {
+      failingWrite = during
+    }
   }
 }

@@ -17,7 +17,10 @@ import {
 } from '../permissions/claude-permission-mode-ladder'
 import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { claudeStartedUnechoedSend } from '../turns/claude-command-lifecycle'
-import { backgroundClaudeWorkForSteer } from '../turns/claude-steer-background-work'
+import {
+  backgroundClaudeWorkForSteer,
+  type ClaudeSteerMoveWait
+} from '../turns/claude-steer-background-work'
 import { claudeModelCommand, readClaudeModelCommand } from '../turns/claude-model-command'
 import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
 import { dispatchClaudeTurn } from '../dispatch/claude-structured-dispatch'
@@ -272,8 +275,9 @@ export async function dispatchClaudeMessage(
       let steers =
         session.translator?.openTurnHasInputWork === true &&
         input.body.from?.orchestration?.message !== 'mail-notice'
+      let moveWork: ClaudeSteerMoveWait['move'] | undefined
       if (steers) {
-        await waitForPromiseWithSignal(
+        moveWork = await waitForPromiseWithSignal(
           backgroundClaudeWorkForSteer(session, input, logger),
           input.signal
         )
@@ -325,7 +329,7 @@ export async function dispatchClaudeMessage(
       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
         delete ranOptions.model
       }
-      return { steers, ...(modelCommand ? { modelCommand } : {}) }
+      return { moveWork: steers ? moveWork : undefined, ...(modelCommand ? { modelCommand } : {}) }
     } catch (error) {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'applying Claude message choices failed',

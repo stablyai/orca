@@ -16,6 +16,7 @@ import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-sessi
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import { takeBackClaudeSteerMoves } from './claude-steer-background-work'
 import { CLAUDE_STOP_GRACE_MS } from './claude-request-end-wait'
 
 const INTERRUPT_CANCEL_QUEUED_CAPABILITY = 'interrupt_cancel_queued_v1'
@@ -34,11 +35,13 @@ async function interruptMarkingOpenCards<T>(
   interrupt: () => Promise<T>
 ): Promise<T> {
   const unmark = session.translator?.journalPrompts.markTurnStopped()
+  const restoreMoves = takeBackClaudeSteerMoves(session)
   try {
     return await interrupt()
   } catch (error) {
     if (error instanceof ClaudeControlRequestError) {
       unmark?.()
+      restoreMoves()
     }
     throw error
   }
