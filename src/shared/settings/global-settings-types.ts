@@ -492,6 +492,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   voice?: VoiceSettings
   /** One-shot migration flag for the Auto dictation-mode default; after migration an explicit Toggle sticks. */
   voiceDictationModeDefaultedToAuto?: boolean
+  /** One-shot migration flag for the 5-minute model unload default; after migration an explicit 15 sticks. */
+  voiceModelUnloadDefaultedToFive?: boolean
   /** Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in. */
   aiVaultSearch?: AiVaultSearchSettings
 }

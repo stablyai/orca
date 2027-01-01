@@ -385,13 +385,13 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
         seedPass &&
         isTerminalHermesChildState(child.state) &&
         (child.endedAt ?? child.startedAt) < this.attachedAtSec
-      if (skippedByWorker && this.liveChildIds.has(child.id)) {
+      if (skippedByWorker && this.liveChildIds.has(child.subagentId ?? child.id)) {
         // Live completion raced with seedBeforeSec: let the next non-seed poll read its transcript.
         needsFollowUp = true
         changed = true
         continue
       }
-      if (this.roster.applySnapshot(child, skippedByWorker)) {
+      if (this.roster.applySnapshot(child, skippedByWorker, seedPass)) {
         changed = true
       }
     }

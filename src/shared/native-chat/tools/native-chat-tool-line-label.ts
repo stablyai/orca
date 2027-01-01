@@ -194,6 +194,12 @@ const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
   ...ANTIGRAVITY_SUBAGENT_ROWS
 ])
 
+function antigravityTaskRow(call: NativeChatToolCallBlock): NativeChatTaskRow | undefined {
+  return nativeChatToolCategory(call.name, call.mcpIdentity) === 'mcpToolCall'
+    ? undefined
+    : ANTIGRAVITY_TASK_ROWS.get(call.name.trim().toLowerCase())
+}
+
 // Claude's WebFetch, Grok/Copilot's web_fetch, and Antigravity's read_url_content fetch one URL.
 const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'web_fetch', 'read_url_content'])
 
@@ -204,10 +210,7 @@ export function nativeChatToolLineLabel(
 ): NativeChatToolLineLabel {
   const category = nativeChatToolCategory(call.name, call.mcpIdentity)
   const command = category === 'unknown'
-  const taskRow =
-    category === 'mcpToolCall'
-      ? undefined
-      : ANTIGRAVITY_TASK_ROWS.get(call.name.trim().toLowerCase())
+  const taskRow = antigravityTaskRow(call)
   const running = call.state === 'running'
   const completed =
     call.state !== 'failed' &&
