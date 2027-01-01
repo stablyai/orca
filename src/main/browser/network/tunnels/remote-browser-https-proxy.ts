@@ -17,6 +17,13 @@ export function createRemoteBrowserHttpsProxy(open: Open): {
   certificate: string
 } {
   const { key, cert, fingerprint } = browserProxyCertificate()
+  const openUpstream: Open = async (target) => {
+    const stream = await open(normalizeListenerWildcard(target))
+    if (stream instanceof Socket) {
+      stream.setNoDelay(true)
+    }
+    return stream
+  }
   const agents = new WeakMap<Socket, Agent>()
   const server = createServer(
     {
@@ -37,7 +44,7 @@ export function createRemoteBrowserHttpsProxy(open: Open): {
         // Connection-bound authentication must never cross browser sockets.
         let agent = agents.get(req.socket)
         if (!agent) {
-          agent = tunnelAgent(open, req.socket)
+          agent = tunnelAgent(openUpstream, req.socket)
           agents.set(req.socket, agent)
         }
         forward(req, res, url, agent)
@@ -53,11 +60,12 @@ export function createRemoteBrowserHttpsProxy(open: Open): {
       return
     }
     client.on('error', () => client.destroy())
-    void connect(open, req, client, head).catch(() => client.destroy())
+    void connect(openUpstream, req, client, head).catch(() => client.destroy())
   })
   return {
     certificate: fingerprint,
     serve(socket) {
+      socket.setNoDelay(true)
       server.emit('connection', socket)
     }
   }
@@ -74,9 +82,7 @@ async function connect(
   head: Buffer
 ): Promise<void> {
   const url = new URL(`https://${req.url}`)
-  const upstream = await open(
-    normalizeListenerWildcard({ host: hostname(url), port: Number(url.port || 443) })
-  )
+  const upstream = await open({ host: hostname(url), port: Number(url.port || 443) })
   if (socket.destroyed) {
     upstream.destroy()
     return
@@ -85,7 +91,6 @@ async function connect(
   upstream.once('error', () => socket.destroy())
   upstream.once('close', () => socket.destroySoon())
   socket.setTimeout(0)
-  socket.setNoDelay(true)
   socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
   if (head.length) {
     upstream.write(head)
@@ -99,12 +104,16 @@ function tunnelAgent(open: Open, client: Socket): Agent {
   client.once('close', () => agent.destroy())
   // Tunnel duplexes have no OS socket to ref or configure TCP keepalive on.
   agent.keepSocketAlive = (stream) => !stream.destroyed
-  agent.reuseSocket = () => {}
   agent.createConnection = ({ host, port }, done) => {
-    void open(normalizeListenerWildcard({ host: String(host), port: Number(port) })).then(
+    void open({ host: String(host), port: Number(port) }).then(
       (stream) => {
         if (client.destroyed) {
           stream.destroy()
+        }
+        // A pooled stream must close on remote EOF. CONNECT stays half-open.
+        stream.allowHalfOpen = false
+        if (!('ref' in stream)) {
+          Object.assign(stream, { ref: () => stream })
         }
         done!(null, stream)
       },
@@ -125,9 +134,14 @@ function endToEndHeaders(message: IncomingMessage): string[] {
     'proxy-connection',
     'te',
     'trailer',
-    'transfer-encoding',
     'upgrade'
   ])
+  if (message.headers['transfer-encoding']) {
+    skip.add('content-length')
+  }
+  if (message.statusCode) {
+    skip.add('transfer-encoding')
+  }
   for (const token of message.headers.connection?.split(',') ?? []) {
     skip.add(token.trim().toLowerCase())
   }
