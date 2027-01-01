@@ -43,7 +43,11 @@ export async function readRunAgentShellReturn(
     if (!identity.ended || launch) {
       return null
     }
-    return identity.resumeKept ? 'failed' : 'quit'
+    if (!identity.resumeKept) {
+      return 'quit'
+    }
+    const sentAt = run.dispatchedAt ?? run.startedAt ?? run.createdAt
+    return (await agents.checkTerminalAgentPresence(handle, sentAt)) === 'exited' ? 'failed' : null
   }
   // An agent that never reports status looks the same whether it worked or failed to start.
   if (
