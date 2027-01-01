@@ -426,6 +426,8 @@
         "gitBlameKeywordAuthor": "作者",
         "gitBlameKeywordCommit": "提交",
         "gitBlameToggleDescription": "查看当前行最后由谁在何时修改。点击可打开对应提交。",
+        "traeToggleTitleDesc": "在状态栏显示 TRAE CLI 积分余额。",
+        "traeToggleDescription": "本机 TRAE CLI 的积分余额。",
         "antigravityToggleDescription": "当前工作区的订阅用量。",
         "deepseekToggleDescription": "API 预付余额。",
         "copilotToggleDescription": "Copilot CLI 账户剩余的 AI 额度。",

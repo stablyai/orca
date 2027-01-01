@@ -34,8 +34,8 @@ export function useUsageRosterSwitch({
   machineKey
 }: {
   loading: UsageRosterLoading
-  /** Providers in drawn order. */
-  order: readonly UsageRowShape['provider'][]
+  /** Row keys in drawn order (excluding waiting skeleton rows, which follow). */
+  order: readonly string[]
   mode: StatusBarUsageMode
   machineKey: string
 }): {

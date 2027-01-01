@@ -36,6 +36,8 @@ import { sortUsageRosterProviders } from './usage/usage-headline-sections'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { useWaitingUsageRows, withUnreadChipWidths } from './usage/usage-row-shape'
+import { TRAE_USAGE_LABEL, type TraeUsage } from '#shared/agent-usage/trae-usage'
+import { formatTraeUsageSummary, TraeUsageMeter } from './usage/TraeUsageMeter'
 import { UsageWaitingChip } from './usage/UsageRosterSkeleton'
 import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
@@ -121,6 +123,46 @@ type UsageAreaProps = {
   menu?: StatusBarController
 }
 
+function traeChipFacts(traeUsage: TraeUsage): UsageChipFacts[] {
+  if (!traeUsage) {
+    return []
+  }
+  const remaining = traeUsage.status === 'available' ? traeUsage.remainingPercent : undefined
+  return [
+    {
+      provider: 'trae',
+      urgent: remaining === 0,
+      percentage: [remaining != null, remaining != null, remaining != null]
+    }
+  ]
+}
+
+function TraeMeasurementChips({
+  traeUsage,
+  traeChip
+}: {
+  traeUsage: TraeUsage
+  traeChip: (tight: boolean) => React.ReactNode
+}): React.JSX.Element | null {
+  if (!traeUsage) {
+    return null
+  }
+  return (
+    <>
+      {(['wide', 'medium', 'tight'] as const).map((slot, index) => (
+        <span
+          key={slot}
+          data-measure-chip="trae"
+          data-measure-level={index}
+          className="inline-flex"
+        >
+          {traeChip(USAGE_ROW_LEVELS[index]?.tightestOnly ?? false)}
+        </span>
+      ))}
+    </>
+  )
+}
+
 /** The status bar's usage chips, their roster popover and the refresh button. */
 export function StatusBarUsageArea(props: UsageAreaProps): React.JSX.Element {
   if (!props.menu) {
@@ -168,7 +210,10 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
     ]
   }))
   const waiting = useWaitingUsageRows(rosterProviders, chipFacts, view)
-  const allChips = [...chipFacts, ...waiting.map((row) => row.chip)]
+  const { traeUsage } = view
+  const remaining = traeUsage?.status === 'available' ? traeUsage.remainingPercent : undefined
+  const hasPercent = remaining != null
+  const allChips = [...chipFacts, ...waiting.map((row) => row.chip), ...traeChipFacts(traeUsage)]
   const usageWidths = measuredWidths && withUnreadChipWidths(measuredWidths, waiting)
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, allChips)
@@ -179,7 +224,11 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
   const shownWaiting = waiting.filter((row) => !usageLayout.collapsed.includes(row.provider))
   const hiddenWaiting = waiting.filter((row) => usageLayout.collapsed.includes(row.provider))
+  const traeCollapsed = usageLayout.collapsed.includes('trae')
+  const traeChip = (tight: boolean) =>
+    traeUsage && <TraeUsageMeter usage={traeUsage} display={usagePercentageDisplay} tight={tight} />
   const showUnitLabel =
+    (!traeCollapsed && hasPercent) ||
     shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t)) ||
     shownWaiting.some((row) => row.chip.percentage[usageLayout.level])
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
@@ -191,11 +240,15 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
   const readingsId = useId()
   const [readingsSpoken, setReadingsSpoken] = useState(false)
   // Why on focus: the hover tooltips sit on the chips, which keyboard and screen reader focus never enter.
-  const describeReadings = (): string =>
-    rosterProviders
+  const describeReadings = (): string => {
+    const descriptions = rosterProviders
       .filter((p) => !getUsageChipDescription(p, t))
       .map((p) => formatUsageChipReading(p, usagePercentageDisplay, t, intlLocale, { named: true }))
-      .join('. ')
+    if (traeUsage) {
+      descriptions.push(formatTraeUsageSummary(traeUsage, usagePercentageDisplay, t))
+    }
+    return descriptions.join('. ')
+  }
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
   const usageTriggerRef = useRef<HTMLButtonElement>(null)
@@ -278,6 +331,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                     hostLabel={remoteOwner?.label}
                   />
                 ))}
+                {!traeCollapsed && traeChip(USAGE_ROW_LEVELS[usageLayout.level].tightestOnly)}
                 {shownWaiting.map((row) => (
                   <UsageWaitingChip
                     key={row.provider}
@@ -289,7 +343,10 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                 {usageLayout.collapsed.length > 0 ? (
                   <UsageOverflowChip
                     hidden={hiddenProviders}
-                    waitingNames={hiddenWaiting.map((row) => row.name)}
+                    waitingNames={[
+                      ...hiddenWaiting.map((row) => row.name),
+                      ...(traeCollapsed ? [TRAE_USAGE_LABEL] : [])
+                    ]}
                     providerCount={allChips.length}
                     display={usagePercentageDisplay}
                     hostLabel={remoteOwner?.label}
@@ -346,7 +403,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                     recoveryEnabled={false}
                     fallback={
                       <UsageRosterChunkFallback
-                        rowCount={Math.max(1, rosterProviders.length + waiting.length)}
+                        rowCount={Math.max(1, allChips.length)}
                         compact={compactBar}
                       />
                     }
@@ -416,6 +473,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
               </span>
             ))
           )}
+          <TraeMeasurementChips traeUsage={traeUsage} traeChip={traeChip} />
           <span data-measure-more="" className="inline-flex">
             <UsageOverflowChip
               hidden={[]}

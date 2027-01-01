@@ -1,10 +1,10 @@
 import { Activity, GitCommitHorizontal, Plug, Server } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { Translate } from '@/i18n/use-translate'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
-import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
+import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import {
   isAntigravityStatusBarItemAvailable,
@@ -25,7 +25,8 @@ export function statusBarVisibilityItems(
   t: Translate,
   detectedAgentIds: TuiAgent[] | null,
   rateLimits: RateLimitState,
-  disabledTuiAgents: readonly TuiAgent[] | undefined
+  disabledTuiAgents: readonly TuiAgent[] | undefined,
+  traeAvailable: boolean
 ): StatusBarVisibilityItem[] {
   const items: StatusBarVisibilityItem[] = [
     {
@@ -113,6 +114,12 @@ export function statusBarVisibilityItems(
       feature: 'usage-tracking'
     },
     {
+      id: 'trae',
+      icon: <AgentIcon agent="trae" size={14} />,
+      label: t('auto.components.status.bar.StatusBar.traeUsageMenu', 'TRAE Usage'),
+      feature: 'usage-tracking'
+    },
+    {
       id: 'ssh',
       icon: <Server className="size-3.5" />,
       label: t('auto.components.status.bar.StatusBar.24ac89df1a', 'Remote Hosts'),
@@ -137,6 +144,9 @@ export function statusBarVisibilityItems(
     }
   ]
   return items.filter(({ id }) => {
+    if (id === 'trae') {
+      return traeAvailable
+    }
     if (id === 'antigravity') {
       return isAntigravityStatusBarItemAvailable(
         detectedAgentIds,

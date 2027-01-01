@@ -9,6 +9,24 @@ export const getStatusBarToggles = createLocalizedCatalog((): readonly StatusBar
   ...getTokenUsageStatusBarToggles(),
   ...getPlanUsageStatusBarToggles(),
   {
+    id: 'trae',
+    title: translate('auto.components.status.bar.StatusBar.traeUsageMenu', 'TRAE Usage'),
+    description: translate(
+      'settings.appearance.statusBar.traeToggleTitleDesc',
+      'Show TRAE CLI credit balance in the status bar.'
+    ),
+    keywords: searchKeywords([
+      ['settings.appearance.statusBar.traeKeywordStatusBar', 'status bar'],
+      ['settings.appearance.statusBar.traeKeywordTrae', 'trae'],
+      ['settings.appearance.statusBar.traeKeywordTraeCn', 'trae cn'],
+      ['settings.appearance.statusBar.traeKeywordCredits', 'credits']
+    ]),
+    toggleDescription: translate(
+      'settings.appearance.statusBar.traeToggleDescription',
+      'Credit balance for TRAE CLI on this computer.'
+    )
+  },
+  {
     id: 'ssh',
     title: translate('auto.components.settings.appearance.search.20b33a61c8', 'Remote hosts'),
     description: translate(

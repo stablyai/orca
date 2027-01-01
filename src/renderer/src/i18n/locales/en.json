@@ -1737,6 +1737,12 @@
         "gitBlameKeywordAuthor": "author",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "See who last changed the current line and when. Click to open the commit.",
+        "traeToggleTitleDesc": "Show TRAE CLI credit balance in the status bar.",
+        "traeToggleDescription": "Credit balance for TRAE CLI on this computer.",
+        "traeKeywordStatusBar": "status bar",
+        "traeKeywordTrae": "trae",
+        "traeKeywordTraeCn": "trae cn",
+        "traeKeywordCredits": "credits",
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
         "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
@@ -8091,7 +8097,8 @@
             "resetMinuteSuffix": "m",
             "resetHourSuffix": "h",
             "resetDaySuffix": "d",
-            "mistralVibeUsageMenu": "Mistral Vibe Usage"
+            "mistralVibeUsageMenu": "Mistral Vibe Usage",
+            "traeUsageMenu": "TRAE Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",

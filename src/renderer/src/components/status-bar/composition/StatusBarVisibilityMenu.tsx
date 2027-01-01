@@ -29,7 +29,8 @@ export function StatusBarVisibilityMenu({
     recordFeatureInteraction,
     setMenuOpen,
     statusBarItems,
-    toggleStatusBarItem
+    toggleStatusBarItem,
+    traeAvailable
   } = controller
   // Plugins moved here from its status bar icon; with the app rail on it lives on the rail instead.
   const showPlugins =
@@ -50,7 +51,8 @@ export function StatusBarVisibilityMenu({
           t,
           detectedAgentIds,
           ownerUsage.rateLimits,
-          disabledTuiAgents
+          disabledTuiAgents,
+          traeAvailable
         ).map(({ id, icon, label, feature }) => (
           <DropdownMenuCheckboxItem
             key={id}
