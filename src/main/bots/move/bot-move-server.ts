@@ -1,6 +1,7 @@
 // What this computer and Orca Cloud say to each other about bots that move. The cloud gives such a bot a mark,
 // new each time it goes to a computer, and that one sends it with every list: a list without it says nothing
-// about the bot. Once a bot has a mark, only the word "deleted" deletes it there.
+// about the bot. Once a bot has a mark, only the word "deleted" deletes it there. These notes go along with a
+// hello that is sent anyway, and what an answer leaves open goes with the next one.
 import { z } from 'zod'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
@@ -12,8 +13,9 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 export type BotMarkStore = Pick<RuntimeStore, 'getBots'> &
   StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotMarks' | 'hasBotId' }>
 
-/** By bot. `deleted`: the marks of those a person deleted here, until the cloud knows. */
-export type BotMarksSaid = {
+/** Marks by bot. `deleted`: of those a person deleted here, each with the mark it had then. The cloud's answer
+ *  has the newer `marks` of the bots listed, and the `deleted` it has read. */
+export type BotMarkNotes = {
   marks?: Record<string, string>
   deleted?: Record<string, string>
 }
@@ -21,8 +23,8 @@ export type BotMarksSaid = {
 const isHere = (store: BotMarkStore, botId: string) =>
   store.getBots().some(({ id }) => id === botId)
 
-/** What the next list says beside its bots. Another account's cloud gave none of these marks. */
-export function botMarksSaid(store: BotMarkStore, account: string): BotMarksSaid {
+/** What a whole list says beside its bots. Another account's cloud gave none of these marks. */
+export function botMarksSaid(store: BotMarkStore, account: string): BotMarkNotes {
   const rows = store.parts.bots.getBotMarks().filter(([, row]) => row.account === account)
   const marks = rows.flatMap(([id, row]) => (isHere(store, id) ? [[id, row.mark]] : []))
   // One that this version can't read is still here.
@@ -35,25 +37,26 @@ export function botMarksSaid(store: BotMarkStore, account: string): BotMarksSaid
   }
 }
 
-/** The answer to a list. `named`: the marks that the list had wrong or left out; absent from a cloud that
- *  read none of what was said, so a deletion is said again. */
+/** The answer to that list. A row that changed meanwhile, as in a step of a move, knows better. */
 export function botMarksHeard(
   store: BotMarkStore,
   account: string,
-  said: BotMarksSaid,
-  named?: Readonly<Record<string, string>>
+  said: BotMarkNotes,
+  answer: BotMarkNotes
 ): void {
   const { bots } = store.parts
-  for (const [botId, mark] of Object.entries((named && said.deleted) ?? {})) {
+  for (const [botId, mark] of Object.entries(answer.deleted ?? {})) {
     const row = bots.getBotOfferRow('botMark', botId)
     if (row?.deleted && row.account === account && row.mark === mark) {
-      // Done, or the bot has gone to another computer since and isn't this one's to delete.
+      // Done, or the bot went on since and isn't this computer's to delete.
       bots.saveBotOfferRow('botMark', botId)
     }
   }
-  for (const [botId, mark] of Object.entries(named ?? {})) {
+  for (const [botId, mark] of Object.entries(answer.marks ?? {})) {
+    const row = bots.getBotOfferRow('botMark', botId)
+    const known = row?.account === account ? row.mark : undefined
     // Else it is another Orca profile's, or went on to another computer.
-    if (isHere(store, botId)) {
+    if (isHere(store, botId) && known === said.marks?.[botId]) {
       bots.saveBotOfferRow('botMark', botId, { account, mark })
     }
   }

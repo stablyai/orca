@@ -232,16 +232,13 @@ export class ConnectorPollClient {
     return this.stopped.signal.aborted ? [] : shareIds.filter((id) => this.shares.held.has(id))
   }
 
-  private readonly saidNow = () =>
-    connectorHelloSaid(this.options.machine, this.features, this.options.events.account)
-
   /** Resolves after the current hello and all work settle, or once stopped. */
   settled(): Promise<void> {
     const ready = () =>
       this.idle &&
       this.options.events.owed === 0 &&
       this.helloRev !== null &&
-      JSON.stringify(this.saidNow()) === this.helloSaid
+      JSON.stringify(connectorHelloSaid(this.options.machine, this.features)) === this.helloSaid
     return this.until(ready, this.stopped.signal)
   }
 
@@ -362,12 +359,18 @@ export class ConnectorPollClient {
     this.pollBackoff.clearForegroundHello()
     const { machine, events } = this.options
     await machine.sharesSaved?.()
-    const said = this.saidNow()
+    const said = connectorHelloSaid(machine, this.features)
     const saidJson = JSON.stringify(said)
     if (this.helloRev !== null && saidJson === this.helloSaid && !events.needsSnapshot) {
       return null
     }
-    const sent = await sayConnectorHello(machine, said, this.transport, this.stopped.signal)
+    const sent = await sayConnectorHello(
+      machine,
+      said,
+      this.transport,
+      this.stopped.signal,
+      events.account
+    )
     if (!sent.ok) {
       // A cloud rolled back to one without pages: ask again what it takes.
       this.features = said.paged && sent.status === 404 ? null : this.features
@@ -395,7 +398,6 @@ export class ConnectorPollClient {
     this.helloRev = null
     this.options.events.useCloudFeatures(this.features, answer.helloRev)
     this.wake.offer(answer.wake ?? null)
-    machine.botMarks?.heard(events.account, said, answer.marks)
     machine.helloAnswered?.(answer, this.deliveries.webhookEnded)
     // A fresh watch's first event is the snapshot, which opens this hello's numbered events.
     this.watch({ rev: answer.helloRev, again, current })
@@ -403,7 +405,7 @@ export class ConnectorPollClient {
     this.eventSender.resume()
     this.deliveries.resume()
     // The answer's features can change what to say, e.g. bots left out until it said it takes pages.
-    const changed = JSON.stringify(this.saidNow()) !== this.helloSaid
+    const changed = JSON.stringify(connectorHelloSaid(machine, this.features)) !== this.helloSaid
     return again && changed ? this.helloIfOwed(false) : null
   }
 

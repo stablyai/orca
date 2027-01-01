@@ -192,7 +192,8 @@ export class FakeConnectorCloud {
       }
     }
     const said = isRecord(marks) ? marks : {}
-    return Object.fromEntries([...this.botMarks].filter(([botId, mark]) => said[botId] !== mark))
+    const newer = [...this.botMarks].filter(([botId, mark]) => said[botId] !== mark)
+    return { ...(newer.length ? { marks: Object.fromEntries(newer) } : {}), deleted }
   }
 
   private async route(
@@ -301,7 +302,7 @@ export class FakeConnectorCloud {
           features: this.features,
           webhookTombstones: this.webhookTombstones,
           sharesHeld: this.sharesHeld,
-          marks: this.namedMarks(fields, listed),
+          ...this.namedMarks(fields, listed),
           wake: this.wakeOffer
         }
       }

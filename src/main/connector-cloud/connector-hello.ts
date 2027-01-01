@@ -35,7 +35,6 @@ import {
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
-import type { BotMarksSaid } from '../bots/move/bot-move-server'
 import { jsonBytes } from './connector-snapshot'
 
 // turnCancel: a cancel naming a turn is refused once that turn is no longer current. trigger: trigger
@@ -85,7 +84,8 @@ const ConnectorHelloAnswer = lazyZodSchema(() =>
     wake: ConnectorHelloWakeOfferSchema,
     // Absent from a cloud that doesn't say which shares it holds; unreadable, it holds none.
     sharesHeld: z.array(z.string()).optional().catch([]),
-    marks: z.record(z.string(), z.string()).optional().catch(undefined)
+    marks: z.record(z.string(), z.string()).optional().catch(undefined),
+    deleted: z.record(z.string(), z.string()).optional().catch(undefined)
   })
 )
 
@@ -107,7 +107,7 @@ type ConnectorHelloSaid = {
   teams?: true
   /** The cloud lists Teams, by its own answer alone. */
   teamsRead?: true
-} & BotMarksSaid
+}
 
 /**
  * What the next hello says to a cloud whose last answer listed `cloudFeatures` (null before one).
@@ -117,8 +117,7 @@ type ConnectorHelloSaid = {
  */
 export function connectorHelloSaid(
   machine: ConnectorMachine,
-  cloudFeatures: ReadonlySet<string> | null,
-  account: string | null = null
+  cloudFeatures: ReadonlySet<string> | null
 ): ConnectorHelloSaid {
   const bots = machine.bots()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
@@ -131,12 +130,7 @@ export function connectorHelloSaid(
   // Before the first answer they go with the bots, so a restart never tells the cloud that they are gone.
   const takesTeamsRules = cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE) ?? teams
   const triggers = machine.triggers().filter(({ source }) => source !== 'teams' || takesTeamsRules)
-  const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   const same = {
-    // Only beside a list: without one the cloud reads none of it.
-    ...(account !== null && (cloudFeatures || bots.length <= maxHelloBots)
-      ? machine.botMarks?.said(account)
-      : {}),
     triggers,
     hostKey,
     itemAskCard,
@@ -144,6 +138,7 @@ export function connectorHelloSaid(
     ...(teams ? { teams: true as const } : {}),
     ...(listsTeams(cloudFeatures) ? { teamsRead: true as const } : {})
   }
+  const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   if (bots.length <= maxHelloBots) {
     return { bots, paged: false, cut: false, ...same }
   }
@@ -180,7 +175,8 @@ export async function sayConnectorHello(
   machine: ConnectorMachine,
   said: ConnectorHelloSaid,
   transport: ConnectorTransport,
-  signal: AbortSignal
+  signal: AbortSignal,
+  account: string
 ): Promise<ConnectorResult<{ answer: z.infer<typeof ConnectorHelloAnswer>; trimmed: boolean }>> {
   const botPages = helloBotPages(said)
   if (botPages && said.bots) {
@@ -199,10 +195,18 @@ export async function sayConnectorHello(
     }
   }
   const { body, trimmed } = connectorHello(machine, said, botPages)
-  const answer = await transport.call(CONNECTOR_PATHS.hello, body, ConnectorHelloAnswer, {
-    method: 'PUT',
-    signal
-  })
+  // Only beside a whole list. They are no part of `said`: nothing waits for them, and none sends a hello.
+  const isWhole = said.bots !== null && !said.cut
+  const notes = (isWhole && machine.botMarks?.said(account)) || {}
+  const answer = await transport.call(
+    CONNECTOR_PATHS.hello,
+    { ...body, ...notes },
+    ConnectorHelloAnswer,
+    { method: 'PUT', signal }
+  )
+  if (answer.ok) {
+    machine.botMarks?.heard(account, notes, answer.value)
+  }
   return answer.ok ? { ok: true, value: { answer: answer.value, trimmed } } : answer
 }
 
@@ -248,9 +252,7 @@ export function connectorHello(
       ...(said.teams ? [CONNECTOR_TEAMS_ACCESS_REQUESTS_FEATURE] : [])
     ],
     sources: said.teams ? [...SOURCES, 'teams'] : SOURCES,
-    ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {}),
-    ...(said.marks ? { marks: said.marks } : {}),
-    ...(said.deleted ? { deleted: said.deleted } : {})
+    ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})
   }
   let bytes = jsonBytes({ ...envelope, triggers: [], triggersTruncated: false })
   const fitting = <T>(entries: readonly T[]): T[] => {
