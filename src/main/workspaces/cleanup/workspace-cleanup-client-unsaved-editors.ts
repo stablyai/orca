@@ -1,14 +1,22 @@
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+export type ClientUnsavedEditorsRuntime = {
+  readonly parts: {
+    readonly events: {
+      readonly subscriptions: {
+        register: (key: string, cleanup: () => void, connectionId?: string) => void
+      }
+    }
+  }
+}
 
 // Per host runtime, per client socket, per reporting window: the workspaces holding unsaved editor buffers.
 const reportsByRuntime = new WeakMap<
-  OrcaRuntimeService,
+  ClientUnsavedEditorsRuntime,
   Map<string, Map<string, ReadonlySet<string>>>
 >()
 
 /** Replaces what one client window reported; every report on a socket goes away when it closes. */
 export function reportClientUnsavedEditors(
-  runtime: OrcaRuntimeService,
+  runtime: ClientUnsavedEditorsRuntime,
   connectionId: string,
   reporterId: string,
   worktreeIds: readonly string[]
@@ -35,7 +43,9 @@ export function reportClientUnsavedEditors(
 }
 
 /** Workspaces any connected client has unsaved editor buffers in. */
-export function listClientUnsavedEditorWorktreeIds(runtime: OrcaRuntimeService): Set<string> {
+export function listClientUnsavedEditorWorktreeIds(
+  runtime: ClientUnsavedEditorsRuntime
+): Set<string> {
   const ids = new Set<string>()
   for (const byReporter of reportsByRuntime.get(runtime)?.values() ?? []) {
     for (const reported of byReporter.values()) {

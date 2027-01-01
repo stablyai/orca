@@ -1,13 +1,19 @@
 import { afterEach, expect, it } from 'vitest'
+import {
+  listUnsavedCombinedDiffWorktreeIds,
+  subscribeUnsavedCombinedDiffWorktreeIds
+} from '@/lib/workspace/sleep/workspace-unsaved-edits'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { buildCombinedDiffSections } from './build-combined-diff-sections'
 import {
   type CombinedDiffViewSuccession,
   claimCombinedDiffView,
   clearCombinedDiffViewMemory,
+  forgetCombinedDiffViewsForWorktrees,
   readCombinedDiffViewMemory,
   releaseCombinedDiffView,
-  rememberCombinedDiffView
+  rememberCombinedDiffView,
+  renameCombinedDiffViewOwner
 } from './combined-diff-view-cache'
 
 // Two of these together pass the 6M inactive body budget; one alone does not.
@@ -136,4 +142,38 @@ it('retains a claimed draft missing from the other split preview when rebuilding
   expect(sections.find((section) => section.path === 'older.ts')?.modifiedContent).toBe(
     'older draft'
   )
+})
+
+it('notifies combined-diff dirty worktree subscribers only when the dirty worktree set changes', () => {
+  const snapshots: (readonly string[])[] = []
+  const stop = subscribeUnsavedCombinedDiffWorktreeIds(() => {
+    snapshots.push(listUnsavedCombinedDiffWorktreeIds())
+  })
+  try {
+    const lease = claimCombinedDiffView('dirty-track', 'wt-a')
+    rememberCombinedDiffView(lease, {
+      view: {
+        entrySignature: '',
+        gitStatusSignature: '',
+        sections: [loadedSection('a.ts', { dirty: true })],
+        sectionHeights: {},
+        loadedIndices: []
+      }
+    })
+    // Repeated keystrokes on an already-dirty worktree must not emit duplicate notifications.
+    rememberCombinedDiffView(lease, {
+      view: {
+        entrySignature: '',
+        gitStatusSignature: '',
+        sections: [loadedSection('a.ts', { dirty: true, modifiedContent: 'updated' })],
+        sectionHeights: {},
+        loadedIndices: []
+      }
+    })
+    renameCombinedDiffViewOwner('wt-a', 'wt-b')
+    forgetCombinedDiffViewsForWorktrees(['wt-b'])
+    expect(snapshots).toEqual([['wt-a'], ['wt-b'], []])
+  } finally {
+    stop()
+  }
 })

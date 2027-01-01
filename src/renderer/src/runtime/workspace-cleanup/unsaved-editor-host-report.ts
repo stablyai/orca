@@ -15,6 +15,11 @@ import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runt
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
+import {
+  getUnsavedCombinedDiffWorktreeIdsVersion,
+  listUnsavedCombinedDiffWorktreeIds,
+  subscribeUnsavedCombinedDiffWorktreeIds
+} from '@/lib/workspace/sleep/workspace-unsaved-edits'
 import { onServerControlConnected } from '../workspace-layout/server/server-layout-view-report'
 import { subscribeRuntimeHostContactRegained } from '../hosts/connections/runtime-host-contact-regained'
 import {
@@ -41,30 +46,52 @@ function signatureOf(report: HostReport): string {
   return report.signature
 }
 
+function recordUnsavedWorktree(
+  byHost: Map<string, Set<string>>,
+  state: UnsavedReportState,
+  hasLocalRuntime: boolean,
+  worktreeId: string,
+  runtimeEnvironmentId?: string | null
+): void {
+  // An empty id names no workspace, and the host would reject the whole list for it.
+  if (!worktreeId) {
+    return
+  }
+  // Restored tabs may lack the owner stamp; resolve it from the workspace like file operations do.
+  const target = getRuntimeTargetForFileOwner(state, worktreeId, runtimeEnvironmentId)
+  // The session keeps only edit-mode drafts, after a save delay; this app's cleanup sees diff buffers and fresh edits only here.
+  const host =
+    target?.kind === 'environment'
+      ? target.environmentId
+      : target?.kind === 'local' && hasLocalRuntime
+        ? LOCAL_HOST
+        : null
+  if (host !== null) {
+    const ids = byHost.get(host) ?? new Set<string>()
+    ids.add(worktreeId)
+    byHost.set(host, ids)
+  }
+}
+
 function unsavedWorktreeIdsByHost(
   state: UnsavedReportState,
   hasLocalRuntime: boolean
 ): Map<string, HostReport> {
   const byHost = new Map<string, Set<string>>()
   for (const file of state.openFiles) {
-    // An empty id names no workspace, and the host would reject the whole list for it.
-    if ((!file.isDirty && state.editorDrafts[file.id] === undefined) || !file.worktreeId) {
+    if (!file.isDirty && state.editorDrafts[file.id] === undefined) {
       continue
     }
-    // Restored tabs may lack the owner stamp; resolve it from the workspace like file operations do.
-    const target = getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)
-    // The session keeps only edit-mode drafts, after a save delay; this app's cleanup sees diff buffers and fresh edits only here.
-    const host =
-      target?.kind === 'environment'
-        ? target.environmentId
-        : target?.kind === 'local' && hasLocalRuntime
-          ? LOCAL_HOST
-          : null
-    if (host !== null) {
-      const ids = byHost.get(host) ?? new Set<string>()
-      ids.add(file.worktreeId)
-      byHost.set(host, ids)
-    }
+    recordUnsavedWorktree(
+      byHost,
+      state,
+      hasLocalRuntime,
+      file.worktreeId,
+      file.runtimeEnvironmentId
+    )
+  }
+  for (const worktreeId of listUnsavedCombinedDiffWorktreeIds()) {
+    recordUnsavedWorktree(byHost, state, hasLocalRuntime, worktreeId)
   }
   const reports = new Map<string, HostReport>()
   for (const [host, ids] of byHost) {
@@ -136,8 +163,8 @@ function windowReporterId(): string {
   }
 }
 
-/** Reports changes per host, and again whenever contact with it is regained: a host drops a closed socket's report. */
-function installUnsavedEditorHostReport(): () => void {
+/** Exported for unit tests. Reports changes per host, and again whenever contact with it is regained: a host drops a closed socket's report. */
+export function installUnsavedEditorHostReport(): () => void {
   // Defer sessionStorage read until first send so window mount avoids synchronous storage init.
   let reporterId: string | undefined
   // A web client's local target is its paired host, which already gets this window's report.
@@ -151,13 +178,19 @@ function installUnsavedEditorHostReport(): () => void {
   let disposed = false
   // Checked against the store at every read, so no send depends on store-listener order.
   let reportInputs: readonly unknown[] | null = null
+  let combinedDiffVersion = -1
   let reports = new Map<string, HostReport>()
   const currentReports = (): ReadonlyMap<string, HostReport> => {
     const state = useAppStore.getState()
+    const nextCombinedDiffVersion = getUnsavedCombinedDiffWorktreeIdsVersion()
     const inputs = readReportInputs.map((read) => read(state))
-    if (reportInputs?.every((value, index) => value === inputs[index]) !== true) {
+    if (
+      combinedDiffVersion !== nextCombinedDiffVersion ||
+      reportInputs?.every((value, index) => value === inputs[index]) !== true
+    ) {
       reports = unsavedWorktreeIdsByHost(state, hasLocalRuntime)
       reportInputs = inputs
+      combinedDiffVersion = nextCombinedDiffVersion
     }
     return reports
   }
@@ -253,6 +286,7 @@ function installUnsavedEditorHostReport(): () => void {
   noteEnvironments(useAppStore.getState(), hostStatuses.readStatuses())
   sync()
   // Routing reads no host status, so a status write only owes a first report to a newly seen host.
+  const stopCombinedDiff = subscribeUnsavedCombinedDiffWorktreeIds(sync)
   const stopStatuses = hostStatuses.subscribeStatusChanges((change) =>
     syncHosts(noteEnvironments(useAppStore.getState(), hostStatuses.readStatuses(), change.ids))
   )
@@ -266,6 +300,7 @@ function installUnsavedEditorHostReport(): () => void {
   })
   return () => {
     disposed = true
+    stopCombinedDiff()
     stopStatuses()
     stopStore()
     for (const stop of stopWatches.values()) {

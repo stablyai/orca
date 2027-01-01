@@ -13,7 +13,10 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 import { worktreeIdentityKey } from '#shared/worktree/id'
 import type { WorkspaceSleepTarget } from '#shared/workspace/lifecycle/workspace-sleep'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { listClientUnsavedEditorWorktreeIds } from '../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
+import {
+  listClientUnsavedEditorWorktreeIds,
+  type ClientUnsavedEditorsRuntime
+} from '../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
 import type { WorkspaceBeforeSuspendResult } from '../../../ephemeral-vm/workspace-before-suspend'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
@@ -173,7 +176,7 @@ export async function runWorkspaceSleepPreStopChecks(
 
 /** Checks connected client reports and persisted session drafts without blocking on any renderer. */
 export function hasHostWorkspaceUnsavedEdits(
-  host: { store?: RuntimeHost['store']; service?: RuntimeHost['service'] } | undefined,
+  host: { store?: RuntimeHost['store']; service?: ClientUnsavedEditorsRuntime } | undefined,
   target: WorkspaceSleepTarget
 ): boolean {
   if (!host) {

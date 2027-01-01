@@ -20,6 +20,10 @@ import { Store } from '../../../persistence/loading-store/store'
 import { resolveRuntimeRecipeContextAsync } from '../../../ephemeral-vm/runtime-recipe-context'
 import { beforeSuspendEphemeralVmWorkspace } from '../../../ephemeral-vm/workspace-before-suspend'
 import {
+  reportClientUnsavedEditors,
+  type ClientUnsavedEditorsRuntime
+} from '../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
+import {
   clearRuntimeEnvironmentContactLoss,
   noteRuntimeEnvironmentSharedControlContact,
   RUNTIME_CONTACT_LOST_AFTER_MS
@@ -730,5 +734,65 @@ describe('beforeSuspendEphemeralVmWorkspace runtime integration and trust bounda
         }
       )
     ).toBe(false)
+  })
+
+  it('refuses phone/CLI-initiated sleep when a desktop client reported unsaved combined-diff edits and allows sleep once cleared', async () => {
+    const cleanups: (() => void)[] = []
+    const service: ClientUnsavedEditorsRuntime = {
+      parts: {
+        events: {
+          subscriptions: {
+            register: (_key: string, cleanup: () => void) => {
+              cleanups.push(cleanup)
+            }
+          }
+        }
+      }
+    }
+
+    try {
+      reportClientUnsavedEditors(service, 'conn-desktop', 'win-1', [WS])
+
+      const blocked = createHarness({
+        hasUnsavedEdits: (target) => hasHostWorkspaceUnsavedEdits({ service }, target)
+      })
+      const blockedOutcome = await sleepWorkspace(
+        blocked.deps,
+        blocked.target,
+        true,
+        batchGate(),
+        () => false
+      )
+      expect(blockedOutcome.failureCode).toBe('sleepUnsavedEdits')
+      expect(blocked.events).toEqual([])
+      expect(blocked.deps.sleepOwnTerminals).not.toHaveBeenCalled()
+      expect(blocked.deps.stopOwnChats).not.toHaveBeenCalled()
+      expect(blocked.deps.suspendVm).not.toHaveBeenCalled()
+
+      reportClientUnsavedEditors(service, 'conn-desktop', 'win-1', [])
+
+      const allowed = createHarness({
+        hasUnsavedEdits: (target) => hasHostWorkspaceUnsavedEdits({ service }, target)
+      })
+      const allowedOutcome = await sleepWorkspace(
+        allowed.deps,
+        allowed.target,
+        true,
+        batchGate(),
+        () => false
+      )
+      expect(allowedOutcome.failure).toBeUndefined()
+      expect(allowed.events).toEqual([
+        'notify:started',
+        'stop-terminals',
+        'stop-chats',
+        'suspend-vm',
+        'notify:ended'
+      ])
+    } finally {
+      for (const cleanup of cleanups) {
+        cleanup()
+      }
+    }
   })
 })
