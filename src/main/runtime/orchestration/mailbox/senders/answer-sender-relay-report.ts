@@ -1,13 +1,20 @@
 import { z } from 'zod'
+import { CUSTOM_ACP_AGENT_ID_MAX_LENGTH } from '#shared/acp/custom-acp-agent-id'
+import { AGENT_TYPE_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { readAnswerSenderSnapshot } from '#shared/agent-session/journal/answer-sender-snapshot'
 import { agentMessageSenderName } from '#shared/agent-session/journal/agent-session-message-source'
+
+const RELAY_REPORT_AGENT_MAX_LENGTH = Math.max(
+  AGENT_TYPE_MAX_LENGTH,
+  CUSTOM_ACP_AGENT_ID_MAX_LENGTH
+)
 
 const reportSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
     name: z.string().max(200).nullable(),
-    agent: z.string().min(1).max(40).optional(),
+    agent: z.string().min(1).max(RELAY_REPORT_AGENT_MAX_LENGTH).optional(),
     relation: z.enum(['worker', 'coordinator', 'none']).optional()
   })
 )

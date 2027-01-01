@@ -52,9 +52,15 @@ export function renderStarterPreview(ed: Editor, id: RichMarkdownPageStarterId) 
     [...el.childNodes].filter((node) => node instanceof Text)
   )
   texts.forEach((text) => text.replaceWith(...text.data.split(/(\s+)/).map(wrap)))
-  const words = out.querySelectorAll<HTMLElement>('.rich-markdown-page-starter-word')
-  const step = Math.min(18, 570 / words.length)
-  words.forEach((word, i) => (word.style.animationDelay = `${Math.round(i * step)}ms`))
+  const word = '.rich-markdown-page-starter-word'
+  const step = Math.min(18, 570 / out.querySelectorAll(word).length)
+  let index = 0
+  // List items and checkboxes share the delay of the word after them, so none shows before its text.
+  const timed = `li, label, .rich-markdown-cell-checkbox, ${word}`
+  out.querySelectorAll<HTMLElement>(timed).forEach((el) => {
+    el.style.animationDelay = `${Math.round(index * step)}ms`
+    index += el.matches(word) ? 1 : 0
+  })
   return out
 }
 

@@ -149,7 +149,10 @@ export function formatTerminalRead(
     typeof terminal.oldestCursor === 'string' ? [`oldest cursor: ${terminal.oldestCursor}`] : []
   const latestCursor =
     typeof terminal.latestCursor === 'string' ? [`latest cursor: ${terminal.latestCursor}`] : []
-  const limitedWarning = formatTerminalReadLimitedWarning(terminal, invocation)
+  const limitedWarning = formatTerminalReadLimitedWarning(terminal, {
+    ...invocation,
+    terminal: invocation.terminal ?? terminal.handle
+  })
   const header = [
     `handle: ${terminal.handle}`,
     `status: ${terminal.status}`,

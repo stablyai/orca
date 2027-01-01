@@ -77,7 +77,7 @@ export function registerGitHubPRMutationHandlers(
         args.method,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        normalizePRCheckHeadSha(args.expectedHeadSha) ?? null,
+        { headSha: normalizePRCheckHeadSha(args.expectedHeadSha) },
         ...getGitHubLocalGitOptionArgs(store, repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)

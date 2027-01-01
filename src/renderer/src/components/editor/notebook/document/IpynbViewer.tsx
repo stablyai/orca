@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
+import { useViewerPendingFocus } from '../../commands/use-viewer-pending-focus'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { IpynbCellToolbar } from '../cells/IpynbCellToolbar'
@@ -121,6 +122,10 @@ export default function IpynbViewer({
   })
   useIpynbScrollRestoration(rootRef, scrollCacheKey, parsed.notebook !== null)
   useIpynbLineReveal(rootRef, parsed.notebook, reveal, { fileId, worktreeId, viewStateId })
+  useViewerPendingFocus(
+    parsed.notebook ? { file: { id: fileId, worktreeId }, viewStateId } : null,
+    rootRef
+  )
   const fontSize = computeEditorFontSize(13, editorFontZoomLevel)
 
   const saveNotebook = useCallback(async (): Promise<void> => {

@@ -2,10 +2,7 @@ import { handleMoveWindowAction } from './backend-wsl-move-windows'
 import { refusedWindowRelaySend } from './backend-window-relay-send'
 import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { routeWslHostSend } from './backend-host-signals'
-import {
-  setInstalledBunAotRuntimePath,
-  setBunAotHelpersHeld
-} from '#shared/runtime/desktop-bun-aot-runtime'
+import { applyBunAotRuntimeState } from '#shared/runtime/desktop-bun-aot-runtime'
 import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { acceptSavedBrowserTabs } from '../../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
@@ -229,18 +226,8 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'profileRelaunch') {
     return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
   }
-  if (parsed.op === 'openExternal') {
-    try {
-      const { allowedAccountUrl } = await import('./backend-account-url')
-      const url = allowedAccountUrl(parsed.url, parsed.consoleOrigin)
-      if (url && !signal?.aborted) {
-        await shell.openExternal(url)
-        return null
-      }
-    } catch {
-      // Shell failures can include the entire sign-in or console link.
-    }
-    throw new Error('orca_cloud_auth_browser_open_failed')
+  if (parsed.op === 'openExternal' || parsed.op === 'openSignInPage') {
+    return (await import('./backend-account-url')).openBackendDesktopUrl(parsed, signal)
   }
   if (parsed.op === 'sshHolds') {
     retainBackendSshHolds(parsed.value)
@@ -349,6 +336,16 @@ export async function handleDesktopHostAction(
     receiveNotificationEvent(parsed.event)
     return null
   }
+  if (parsed.op === 'profileSaveFailure') {
+    const { ProfileStateWriterError } =
+      await import('../../persistence/profile-state/writer/profile-state-writer-errors')
+    const { reportProfileStateWriteFailure } =
+      await import('../../startup/profile-startup/profile-state-write-failure')
+    reportProfileStateWriteFailure(
+      new ProfileStateWriterError('profile-state-write-failed', parsed.message, parsed.outcome)
+    )
+    return null
+  }
   if (parsed.op === 'backgroundRunAwake') {
     backgroundRunAwake.update(parsed.sequence, parsed.held)
     return null
@@ -368,8 +365,7 @@ export async function handleDesktopHostAction(
     return null
   }
   if (parsed.op === 'bunAotRuntime') {
-    setBunAotHelpersHeld(parsed.held)
-    setInstalledBunAotRuntimePath(parsed.path)
+    applyBunAotRuntimeState(parsed)
     return null
   }
   if (parsed.op === 'profileSaveDelay') {

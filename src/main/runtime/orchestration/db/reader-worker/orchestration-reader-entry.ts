@@ -20,6 +20,7 @@ import {
   readDispatchWorkerListing,
   readWorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
+import { readUnsettledDispatchChains } from '../dispatch-context/unsettled-dispatch-chains-read'
 import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
 import {
   batchDispatchReports,
@@ -128,8 +129,18 @@ function runRead(
       })
     case 'workerLineageRows':
       return readWorkerLineageRows(connection, request.args.dispatchIds)
+    case 'unsettledDispatchChains':
+      return readUnsettledDispatchChains(connection, request.args.limit)
     case 'serverOwnedWorkerRows':
       return readServerOwnedWorkerRows(connection, request.args.dispatchIds)
+    case 'unreadReportDispatches':
+      return connection.db
+        .prepare(
+          `SELECT DISTINCT dispatch_id FROM unread_worker_report_dispatches
+             WHERE dispatch_id IN (SELECT value FROM json_each(?))`
+        )
+        .all(JSON.stringify(request.args.dispatchIds))
+        .map((row) => String(row.dispatch_id))
     case 'workerAttentionInputs':
       return readWorkerAttentionInputs(connection, request.args.dispatchIds)
     case 'linkedWorkerPrints':

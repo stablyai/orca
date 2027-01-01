@@ -32,8 +32,8 @@ export async function moveLauncherDraft(
   if (from === to) {
     return { project }
   }
-  const source = durableDraftRowKey('workspaceCreate', '', from)
-  const target = durableDraftRowKey('workspaceCreate', '', to)
+  const source = durableDraftRowKey(from, 'workspaceCreate', '', from)
+  const target = durableDraftRowKey(to, 'workspaceCreate', '', to)
   const loaded = await Promise.all([
     loadDurableDraftFields(source, from, 'retry'),
     loadDurableDraftFields(target, to, 'retry')
