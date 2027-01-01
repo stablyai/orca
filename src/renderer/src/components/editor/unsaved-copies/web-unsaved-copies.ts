@@ -9,7 +9,7 @@ import { unsavedTextOfTab } from '@/runtime/workspace-layout/server/held-draft-e
 import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
 import {
   flushEditorViewsForSave,
-  pendingEditorText,
+  pendingEditorTexts,
   subscribePendingEditorInput
 } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { editorModelSiblingTabs } from '../save/queue/editor-save-disk-precondition'
@@ -30,6 +30,8 @@ import {
 } from './web-unsaved-copy-notice'
 
 const WRITE_DELAY_MS = 1_000
+/** How long a page without locks gets to answer before its text is taken over. */
+const SECOND_LOOK_MS = 2_000
 
 type CopiedFile = Pick<
   PersistedOpenFile,
@@ -183,38 +185,58 @@ const closedCopy = ({ pageId: _page, ...copy }: UnsavedCopy): UnsavedCopy => ({
   id: createNonSecureContextUuid()
 })
 
+/** One file can hold several texts: split panes with cells open on it. The first has the plain key. */
+const nthKey = (key: string, index: number): string => (index ? `${key}\u0000${index}` : key)
+const fileKeyPart = (key: string): string => key.split('\u0000')[0]
+
+/** An unstaged diff saves its editable side to the file, so it holds the file's unsaved text too. */
+function textOfTab(state: Pick<AppState, 'editorDrafts'>, file: OpenFile): string | undefined {
+  const isUnstagedDiff = file.mode === 'diff' && file.diffSource === 'unstaged'
+  return unsavedTextOfTab(state, isUnstagedDiff ? { ...file, mode: 'edit' } : file)
+}
+
+type HeldTexts = { file: OpenFile; typed: Set<string>; behind: Set<string>; draft?: string }
+
 function dirtyFiles(state: Pick<AppState, 'openFiles' | 'editorDrafts'>): {
   texts: Map<string, UnsavedCopy>
   openKeys: Set<string>
 } {
-  const texts = new Map<string, UnsavedCopy>()
+  const held = new Map<string, HeldTexts>()
   const openKeys = new Set<string>()
-  const pendingKeys = new Set<string>()
   for (const file of state.openFiles) {
     const key = fileKeyOf(file)
     openKeys.add(key)
-    const pending = pendingEditorText(file.id)
-    const text = unsavedTextOfTab(
-      pending === undefined ? state : { editorDrafts: { [file.id]: pending } },
-      file
+    const draft = textOfTab(state, file)
+    const pending = pendingEditorTexts(file.id).filter(
+      ({ text }) => textOfTab({ editorDrafts: { [file.id]: text } }, file) !== undefined
     )
-    // Another tab of the same file does not have what is still being typed in this one.
-    if (text === undefined || (pending === undefined && pendingKeys.has(key))) {
+    if (draft === undefined && pending.length === 0) {
       continue
     }
-    if (pending !== undefined) {
-      pendingKeys.add(key)
+    const texts = held.get(key) ?? { file, typed: new Set(), behind: new Set() }
+    held.set(key, texts)
+    texts.draft ??= draft
+    for (const { text, isBehind } of pending) {
+      ;(isBehind ? texts.behind : texts.typed).add(text)
     }
-    const known = dirty.get(key)
-    texts.set(
-      key,
-      known?.content === text && known.diskSignature === file.lastKnownDiskSignature
-        ? known
-        : {
-            ...copyOf(file, `${unsavedCopyPageId}:${key}`, text),
-            pageId: unsavedCopyPageId
-          }
-    )
+  }
+  const texts = new Map<string, UnsavedCopy>()
+  for (const [key, { file, typed, behind, draft }] of held) {
+    // The draft lacks what is still being typed, so typed text stands in for it.
+    const current = typed.size > 0 ? [...typed] : draft === undefined ? [] : [draft]
+    Array.from(new Set([...current, ...behind])).forEach((text, index) => {
+      const at = nthKey(key, index)
+      const known = dirty.get(at)
+      texts.set(
+        at,
+        known?.content === text && known.diskSignature === file.lastKnownDiskSignature
+          ? known
+          : {
+              ...copyOf(file, `${unsavedCopyPageId}:${at}`, text),
+              pageId: unsavedCopyPageId
+            }
+      )
+    })
   }
   return { texts, openKeys }
 }
@@ -256,7 +278,11 @@ function followStore(state: AppState): void {
     leftTexts.add(copy.content)
     removedIds.push(copy.id)
     // Saved or dropped here: its tab is still open, only clean. A tab gone with its text keeps it.
-    if (!strandedKeys.has(key) && !openKeys.has(key) && !movedTexts.has(copy.content)) {
+    if (
+      !strandedKeys.has(fileKeyPart(key)) &&
+      !openKeys.has(fileKeyPart(key)) &&
+      !movedTexts.has(copy.content)
+    ) {
       written.push(closedCopy(copy))
     }
   }
@@ -366,6 +392,27 @@ export function discardUnsavedCopy(copy: UnsavedCopy): void {
   void store({ consumed: [copy] })
 }
 
+/** Without locks a busy page can miss the first roll call, so ask again before taking its text. */
+async function isStillTypedElsewhere({ pageId }: UnsavedCopy): Promise<boolean> {
+  if (!pageId || navigator.locks) {
+    return false
+  }
+  const pages = await openUnsavedCopyPages(SECOND_LOOK_MS)
+  if (!pages.has(pageId)) {
+    return false
+  }
+  livePages = pages
+  updateCopies(() => {})
+  return true
+}
+
+/** The banner's Discard. */
+export async function discardOfferedCopy(copy: UnsavedCopy): Promise<void> {
+  if (!(await isStillTypedElsewhere(copy))) {
+    discardUnsavedCopy(copy)
+  }
+}
+
 /** The open file, while text can be put into it. */
 function writableFile(fileId: string): OpenFile | undefined {
   return useAppStore
@@ -403,6 +450,9 @@ export async function restoreUnsavedCopy(
   copy: UnsavedCopy,
   isChangedOnDisk: boolean
 ): Promise<void> {
+  if (await isStillTypedElsewhere(copy)) {
+    return
+  }
   // A view can refuse to hand over an edit in progress, such as a cell the file cannot hold.
   if (!(await backUpTypedText(file.id, copy.content).catch(() => false))) {
     showNotRestoredNotice()

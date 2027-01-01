@@ -12,6 +12,7 @@ const browser = vi.hoisted(() => {
     livePages: new Set<string>(),
     pages: 0,
     pageId: '',
+    pending: Array<{ text: string; isBehind: boolean }>(),
     subscriber: (): void => {},
     state
   }
@@ -29,12 +30,12 @@ vi.mock('@/web/runtime/client/web-active-environment-ref', () => ({
 vi.mock('@/runtime/workspace-layout/server/held-draft-entries', () => ({
   unsavedTextOfTab: (
     { editorDrafts }: { editorDrafts: Record<string, string> },
-    file: { id: string; isDirty: boolean }
-  ) => (file.isDirty ? editorDrafts[file.id] : undefined)
+    file: { id: string; isDirty: boolean; mode: string }
+  ) => (file.isDirty && file.mode === 'edit' ? editorDrafts[file.id] : undefined)
 }))
 vi.mock('@/store/slices/editor/buffers/editor-pending-flush', () => ({
   flushEditorViewsForSave: async () => true,
-  pendingEditorText: () => undefined,
+  pendingEditorTexts: () => browser.pending,
   subscribePendingEditorInput: () => () => {}
 }))
 vi.mock('../save/queue/editor-save-disk-precondition', () => ({
@@ -120,6 +121,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   browser.stored.clear()
   browser.refuses = false
+  browser.pending = []
 })
 
 afterEach(() => {
@@ -215,4 +217,29 @@ it('does not offer a discarded text again when the browser refuses to remove it'
   document.dispatchEvent(new Event('visibilitychange'))
   await settle()
   expect(storedTexts()).toEqual([])
+})
+
+it('keeps text edited in an unstaged diff', async () => {
+  await openPage()
+  setState({
+    openFiles: [{ ...file, id: 'file', mode: 'diff', diffSource: 'unstaged', isDirty: true }],
+    editorDrafts: { file: 'from the diff' }
+  })
+  await settle()
+  expect(storedTexts()).toEqual(['from the diff'])
+})
+
+it('keeps every pane typing, beside the draft a cell has fallen behind', async () => {
+  await openPage()
+  browser.pending = [
+    { text: 'old file with my cell', isBehind: true },
+    { text: 'other pane', isBehind: false }
+  ]
+  type('newer draft')
+  await settle()
+  expect(storedTexts()).toEqual(['other pane', 'old file with my cell'])
+  browser.pending = []
+  type('newer draft')
+  await settle()
+  expect(storedTexts()).toEqual(['newer draft'])
 })

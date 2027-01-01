@@ -10,6 +10,7 @@ import { basename } from '@/lib/path'
 import { downloadNativeChatBlob } from '@/components/native-chat/media/files/native-chat-attachment-save'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import {
+  discardOfferedCopy,
   discardUnsavedCopy,
   offeredUnsavedCopy,
   restoreUnsavedCopy,
@@ -144,7 +145,12 @@ function OfferBanner({
             {t('components.editor.unsavedCopy.download', 'Download text')}
           </Button>
         )}
-        <Button type="button" size="xs" variant="ghost" onClick={() => discardUnsavedCopy(copy)}>
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          onClick={() => void discardOfferedCopy(copy)}
+        >
           {t('components.editor.unsavedCopy.discard', 'Discard')}
         </Button>
       </div>

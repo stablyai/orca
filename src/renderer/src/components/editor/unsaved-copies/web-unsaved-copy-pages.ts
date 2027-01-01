@@ -10,7 +10,7 @@ const ANSWER_MS = 200
 export const unsavedCopyPageId = createNonSecureContextUuid()
 
 let channel: BroadcastChannel | null = null
-let answered: Set<string> | null = null
+const answered = new Set<Set<string>>()
 let onChanged = (): void => {}
 const watched = new Set<string>()
 
@@ -25,7 +25,7 @@ export function joinUnsavedCopyPages(onCopiesChanged: () => void): void {
     if (kind === 'who') {
       channel?.postMessage(`here ${unsavedCopyPageId}`)
     } else if (kind === 'here') {
-      answered?.add(page)
+      answered.forEach((pages) => pages.add(page))
     } else if (kind === 'changed') {
       onChanged()
     }
@@ -61,7 +61,7 @@ export function announceCopiesChanged(): void {
 }
 
 /** The other pages still open: the texts they type on are theirs. */
-export async function openUnsavedCopyPages(): Promise<ReadonlySet<string>> {
+export async function openUnsavedCopyPages(answerMs = ANSWER_MS): Promise<ReadonlySet<string>> {
   if (navigator.locks) {
     const held = (await navigator.locks.query()).held ?? []
     const pages = new Set(
@@ -70,11 +70,10 @@ export async function openUnsavedCopyPages(): Promise<ReadonlySet<string>> {
     pages.forEach(watchPage)
     return pages
   }
-  const pages = (answered ??= new Set())
+  const pages = new Set<string>()
+  answered.add(pages)
   channel?.postMessage('who')
-  await new Promise((resolve) => setTimeout(resolve, ANSWER_MS))
-  if (answered === pages) {
-    answered = null
-  }
+  await new Promise((resolve) => setTimeout(resolve, answerMs))
+  answered.delete(pages)
   return pages
 }

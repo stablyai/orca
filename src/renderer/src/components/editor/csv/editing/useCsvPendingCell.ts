@@ -35,8 +35,13 @@ export function useCsvPendingCell({
   onSessionChange: (session: CsvCellEditSession) => void
 }) {
   const latest = useRef({ commit, document, onContentChange, onSessionChange })
+  // The document the open cell was typed in: another pane or a reload can replace it meanwhile.
+  const cellDocument = useRef<CsvTextDocument | null>(null)
   useLayoutEffect(() => {
     latest.current = { commit, document, onContentChange, onSessionChange }
+    if (document && editingRef.current?.source === document.source) {
+      cellDocument.current = document
+    }
   })
   const pendingText = useRef<PendingCellText | null>(null)
   useEffect(() => {
@@ -54,7 +59,9 @@ export function useCsvPendingCell({
       () => preservePendingCell(editingRef, latest.current),
       () => {
         const draft = editingRef.current
-        const { document } = latest.current
+        const current = latest.current.document
+        const isBehind = draft !== null && draft.source !== current?.source
+        const document = isBehind ? cellDocument.current : current
         if (!draft || !document || !isPendingCellChanged(draft, document)) {
           pendingText.current = null
           return undefined
@@ -62,7 +69,7 @@ export function useCsvPendingCell({
         if (pendingText.current?.draft !== draft || pendingText.current.document !== document) {
           pendingText.current = { draft, document, text: textWithPendingCell(draft, document) }
         }
-        return pendingText.current.text
+        return { text: pendingText.current.text, isBehind }
       }
     )
     const saved = (event: Event): void => {

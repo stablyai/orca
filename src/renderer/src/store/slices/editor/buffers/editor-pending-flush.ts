@@ -7,8 +7,12 @@ type PendingEditor = {
   flush: () => void
   hasChange?: () => boolean
   preserve?: () => void
-  text?: () => string | undefined
+  text?: () => PendingEditorText | undefined
 }
+
+/** A file's text with a view's pending input in it. `isBehind`: built on an older text than the draft. */
+type PendingEditorText = { text: string; isBehind: boolean }
+
 const pendingEditorFlushes = new Map<string, Set<PendingEditor>>()
 const pendingInputListeners = new Set<() => void>()
 
@@ -19,7 +23,7 @@ export function registerPendingEditorFlush(
   /** Keeps pending input as draft text when the view closes and `flush` can't commit it. */
   preserve?: () => void,
   /** The file's text with the pending input in it, leaving that input as it is. */
-  text?: () => string | undefined
+  text?: () => PendingEditorText | undefined
 ): () => void {
   const entry = { flush, hasChange, preserve, text }
   const entries = pendingEditorFlushes.get(fileId) ?? new Set<PendingEditor>()
@@ -42,19 +46,17 @@ export function subscribePendingEditorInput(listener: () => void): () => void {
   return () => void pendingInputListeners.delete(listener)
 }
 
-/** What the view would hand over now, or undefined while it holds nothing back. */
-export function pendingEditorText(viewId: string): string | undefined {
-  for (const entry of pendingEditorFlushes.get(viewId) ?? []) {
+/** What each pane of the view would hand over now; empty while none holds anything back. */
+export function pendingEditorTexts(viewId: string): PendingEditorText[] {
+  return [...(pendingEditorFlushes.get(viewId) ?? [])].flatMap((entry) => {
     try {
-      const text = entry.text?.()
-      if (text !== undefined) {
-        return text
-      }
+      const pending = entry.text?.()
+      return pending ? [pending] : []
     } catch (error) {
       console.error('[editor] reading pending edits failed', error)
+      return []
     }
-  }
-  return undefined
+  })
 }
 
 /** The mounted views that can hold typed text the drafts do not have yet. */
