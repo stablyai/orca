@@ -5,10 +5,10 @@ import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { BotChatsShare } from '#shared/rpc-contract/bots-params'
 import { isShareableBotChat } from '../../../../../bots/chat-tree/bot-chat-tree-host'
 import {
+  chatShareablePeople,
   narrowsChatShare,
-  setBotChatShare,
-  teammatesOf
-} from '../../../../../bots/team-share/bot-chat-shares'
+  setBotChatShare
+} from '../../../../../bots/team-share/bot-chat-share-changes'
 import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats'
 import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
 import { chatWorkPerson } from '../../../../../bots/team-share/chat-work-person'
@@ -42,9 +42,9 @@ export const BOT_CHATS_SHARE_METHOD = defineMethod({
     const teammate = actingTeammateOf(context)
     const isTheirs = teammate ? isWorkOf(person, teammate) : isOwnerWork(person)
     if (!isTheirs && (teammate || !narrowsChatShare(runtime, chatId, share))) {
-      throw new InvalidArgumentError('Only who started this chat can share it.')
+      throw new InvalidArgumentError('Only the person who started this chat can share it.')
     }
-    const people = teammatesOf(bot).filter((id) => person === 'owner' || id !== person.accountId)
+    const people = chatShareablePeople(runtime, bot, chatId)
     if (!share.accountIds.every((id) => people.includes(id))) {
       throw new InvalidArgumentError('A chat can be shared only with people who have this bot.')
     }
