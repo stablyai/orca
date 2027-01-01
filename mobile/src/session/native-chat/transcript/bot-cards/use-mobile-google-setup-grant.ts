@@ -51,7 +51,7 @@ function grantFor(
   { run, access }: MobileGoogleSetupScope,
   face: 'connect' | 'connected',
   { status, unread }: PhoneGoogle
-): { kind: 'reading' | 'sign-in' } | { kind: 'turn-on'; account?: string } | null {
+): { kind: 'sign-in' } | { kind: 'reading' | 'turn-on'; account?: string } | null {
   const accounts = status?.accounts ?? []
   if (face === 'connect') {
     const ready =
@@ -70,7 +70,7 @@ function grantFor(
   }
   if (!status) {
     // The page Turn on opens reads again, and says so when it can't.
-    return unread ? { kind: 'turn-on', account: run.account } : { kind: 'reading' }
+    return { kind: unread ? 'turn-on' : 'reading', account: run.account }
   }
   const account = googleSetupAccount(run, accounts)
   return account && account.status !== 'reconnect'
@@ -104,18 +104,19 @@ export function useMobileGoogleSetupGrant(
       }
     }
   }
-  const account = grant.kind === 'turn-on' ? grant.account : undefined
+  const { account } = grant
+  const isReading = grant.kind === 'reading'
   // An older host turns every account on, so the card names one only when there is no other.
-  const grantsOne = keepsAccounts || (google?.accounts?.length ?? 0) <= 1
+  const grantsOne = keepsAccounts || (!isReading && (google?.accounts?.length ?? 0) <= 1)
   return {
     google,
     grantCard: {
       title: t('bots.google.turnOn.title', 'Turn on Google for {{name}}?', { name: scope.botName }),
       text: !turnOn ? onComputer : grantsOne ? account : null,
-      actionsUnread: grant.kind === 'reading',
+      actionsUnread: turnOn !== null && isReading,
       actions: [
         turnOn &&
-          grant.kind === 'turn-on' && {
+          !isReading && {
             label: t('bots.google.turnOn.confirm', 'Turn on'),
             onPress: () => turnOn(account)
           }

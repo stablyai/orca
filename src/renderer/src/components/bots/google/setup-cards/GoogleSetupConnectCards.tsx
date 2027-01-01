@@ -257,7 +257,9 @@ export function GoogleSetupConnectedCard({
             </p>
             {host.status === 'failed' ? (
               <div className="mt-1 flex items-center gap-3">
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground">{host.error}</p>
+                <p className="min-w-0 flex-1 text-xs wrap-anywhere text-muted-foreground">
+                  {host.error}
+                </p>
                 <Button
                   size="xs"
                   variant="outline"
