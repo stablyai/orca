@@ -1563,6 +1563,9 @@
     "waitForSettings": "Aguardar as configurações novamente",
     "waitAgain": "Aguardar novamente",
     "taskSearchLoading": "Buscando tarefas…",
+    "taskAndChatSearchLoading": "Buscando tarefas e chats…",
+    "chatSearchLoading": "Buscando chats…",
+    "messageSearchSlow": "Buscando nas mensagens…",
     "taskSearchFailed": "Não foi possível buscar em algumas fontes de tarefas",
     "taskSearchRetry": "Tentar novamente",
     "noMatches": "Nenhum resultado",
@@ -2995,6 +2998,7 @@
         "editTooltip": "Editar",
         "removeAria": "Remover {{name}}",
         "removeTooltip": "Remover",
+        "removeDescription": "O Orca exclui o comando, as variáveis de ambiente e outras configurações deste agente em {{host}}. Esta ação não pode ser desfeita.",
         "probeFailed": "Não foi possível alcançar o agente ACP.",
         "probeTitle": "Verificação de conexão",
         "probing": "Testando…",
@@ -12824,6 +12828,9 @@
           "updating": "Atualizando Orca em {{host}}…",
           "starting": "Iniciando Orca em {{host}}…",
           "notServing": "O Orca não conseguiu confirmar se o servidor em {{host}} está respondendo.",
+          "programMissing": "O servidor do Orca não está em execução em {{host}} porque os arquivos dele estão ausentes ou não podem ser lidos. Conecte para instalá-los novamente.",
+          "hostDiskFull": "O servidor do Orca não está em execução em {{host}} porque o disco está cheio. Libere espaço e conecte novamente.",
+          "hostNoWrite": "O servidor do Orca não está em execução em {{host}} porque o Orca não consegue gravar na pasta dele. Dê à sua conta acesso de gravação a ela. Se o servidor não iniciar sozinho, conecte novamente.",
           "hostNewer": "Executa uma versão do servidor Orca mais recente que este aplicativo; essa versão será mantida.",
           "failureDetails": "Detalhes",
           "cause": {
@@ -38927,6 +38934,13 @@
     "queued": "Na fila",
     "readyForReview": "Pronto para revisão",
     "resolveComments": "Resolver comentários",
-    "resolveConflicts": "Resolver conflitos"
+    "resolveConflicts": "Resolver conflitos",
+    "copyLink": "Copiar link",
+    "copyLinkFailed": "Não foi possível copiar o link",
+    "editTitle": "Editar título",
+    "linkCopied": "Link copiado",
+    "notLinked": "Este {{review}} não está vinculado a este espaço de trabalho.",
+    "openedAt": "Aberto em {{date}}",
+    "refreshing": "Atualizando…"
   }
 }

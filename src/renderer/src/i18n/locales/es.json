@@ -194,6 +194,7 @@
         "editTooltip": "Editar",
         "removeAria": "Quitar {{name}}",
         "removeTooltip": "Quitar",
+        "removeDescription": "Orca elimina el comando, las variables de entorno y los demás ajustes de este agente en {{host}}. Esta acción no se puede deshacer.",
         "probeFailed": "No se pudo conectar con el agente ACP.",
         "probeTitle": "Comprobación de conexión",
         "probing": "Probando…",
@@ -2846,6 +2847,9 @@
     "waitForSettings": "Seguir esperando los ajustes",
     "waitAgain": "Seguir esperando",
     "taskSearchLoading": "Buscando tareas…",
+    "taskAndChatSearchLoading": "Buscando tareas y chats…",
+    "chatSearchLoading": "Buscando chats…",
+    "messageSearchSlow": "Buscando en los mensajes…",
     "taskSearchFailed": "No se pudo buscar en algunas fuentes de tareas",
     "taskSearchRetry": "Reintentar",
     "goToWebsite": "Ir a {{value0}}",
@@ -15336,6 +15340,9 @@
           "updating": "Actualizando Orca en {{host}}…",
           "starting": "Iniciando Orca en {{host}}…",
           "notServing": "Orca no pudo confirmar que su servidor en {{host}} esté respondiendo.",
+          "programMissing": "El servidor de Orca no se está ejecutando en {{host}} porque sus archivos faltan o no se pueden leer. Conéctate para volver a instalarlos.",
+          "hostDiskFull": "El servidor de Orca no se está ejecutando en {{host}} porque el disco está lleno. Libera espacio y vuelve a conectarte.",
+          "hostNoWrite": "El servidor de Orca no se está ejecutando en {{host}} porque Orca no puede escribir en su carpeta. Da a tu cuenta permiso de escritura en ella. Si el servidor no se inicia solo, vuelve a conectarte.",
           "hostNewer": "Ejecuta una versión del servidor de Orca más reciente que esta app; conserva esa versión.",
           "failureDetails": "Detalles",
           "cause": {
@@ -38911,6 +38918,13 @@
     "queued": "En cola",
     "readyForReview": "Pasar a revisión",
     "resolveComments": "Resolver comentarios",
-    "resolveConflicts": "Resolver conflictos"
+    "resolveConflicts": "Resolver conflictos",
+    "copyLink": "Copiar enlace",
+    "copyLinkFailed": "No se pudo copiar el enlace",
+    "editTitle": "Editar título",
+    "linkCopied": "Enlace copiado",
+    "notLinked": "Este {{review}} no está vinculado a este espacio de trabajo.",
+    "openedAt": "Abierto el {{date}}",
+    "refreshing": "Actualizando…"
   }
 }
