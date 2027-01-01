@@ -36,6 +36,7 @@ type WebRuntimeConnectionFrameContext = {
   sendAuth: (handshake: PairedE2EEClientHandshake) => void
   setConnected: () => void
   authRejected: (reply: Extract<PairedE2EEAuthReply, { kind: 'rejected' }>) => void
+  downgradeRefused?: (socket: WebSocket | null, handshake: PairedE2EEClientHandshake) => void
 }
 
 function sealWebRuntimeAuth(
@@ -73,6 +74,14 @@ export async function routeWebRuntimeConnectionFrame(
     if (raw === null || !handshake) {
       return
     }
+    const refuseDowngrade = (): void => {
+      const socket = sourceWs ?? context.getSocket()
+      if (context.downgradeRefused) {
+        context.downgradeRefused(socket, handshake)
+      } else {
+        socket?.close()
+      }
+    }
     // The authenticated control frame is encrypted, so anything but a ready is decrypted below.
     const readyVerdict = handshake.acceptReadyText(raw)
     if (readyVerdict === 'accepted') {
@@ -86,6 +95,10 @@ export async function routeWebRuntimeConnectionFrame(
       ;(sourceWs ?? context.getSocket())?.close()
       return
     }
+    if (readyVerdict === 'downgrade_refused') {
+      refuseDowngrade()
+      return
+    }
     const plaintext = handshake.channel.openText(raw)
     if (plaintext === null) {
       return
@@ -94,6 +107,8 @@ export async function routeWebRuntimeConnectionFrame(
     const reply = handshake.classifyAuthReply(plaintext)
     if (reply.kind === 'authenticated') {
       context.setConnected()
+    } else if (reply.kind === 'downgrade_refused') {
+      refuseDowngrade()
     } else if (
       reply.kind === 'rejected' &&
       (reply.type === 'e2ee_error' || reply.errorCode === 'unauthorized')

@@ -45,6 +45,7 @@ export type PairedE2EEAuthReply =
   | { kind: 'authenticated' }
   // errorDeviceId: the device a sealed verdict names (device_revoked); a client acts only on its own.
   | { kind: 'rejected'; type: string | null; errorCode: string | null; errorDeviceId?: string }
+  | { kind: 'downgrade_refused' }
   | { kind: 'invalid' }
 
 export type PairedE2EEChannel = {
@@ -171,7 +172,11 @@ function createLegacyHandshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEC
         return { kind: 'invalid' }
       }
       const type = readStringField(reply, 'type')
-      return type === 'e2ee_authenticated' ? { kind: 'authenticated' } : rejectedReply(reply)
+      if (type === 'e2ee_authenticated') {
+        // Another socket may have latched v2 while auth was in flight; fail closed before dispatch.
+        return mayUseLegacy() ? { kind: 'authenticated' } : { kind: 'downgrade_refused' }
+      }
+      return rejectedReply(reply)
     }
   }
 }

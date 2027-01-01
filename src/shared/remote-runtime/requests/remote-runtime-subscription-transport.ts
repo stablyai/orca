@@ -7,7 +7,10 @@ import {
 import { createRemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
 import { serializeRemoteRuntimeRpcRequest } from '../remote-runtime-memory-limits'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
-import { dialRemoteRuntimeSubscription } from './remote-runtime-subscription-dial'
+import {
+  dialRemoteRuntimeSubscription,
+  subscriptionStartTimeoutError
+} from './remote-runtime-subscription-dial'
 import type {
   RemoteRuntimeSubscriptionOptions,
   RemoteRuntimeTransportSubscription,
@@ -42,9 +45,15 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     idlePassive: options?.idlePassive
   })
   const deadline = performance.now() + timeoutMs
-  for (let retried = false; ; retried = true) {
-    const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64)
-    const attemptTimeoutMs = retried ? Math.ceil(deadline - performance.now()) : timeoutMs
+  const seenRefusals = new Set<'older-host' | 'cipher-fallback' | 'v2-latched'>()
+  for (let attempt = 0; ; attempt += 1) {
+    const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64, {
+      probeV2: true
+    })
+    const attemptTimeoutMs = attempt > 0 ? deadline - performance.now() : timeoutMs
+    if (attempt > 0 && attemptTimeoutMs <= 0) {
+      throw subscriptionStartTimeoutError()
+    }
     try {
       return await dialRemoteRuntimeSubscription({
         connection,
@@ -53,17 +62,21 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
         requestId,
         serializedRequest,
         timeoutMs: attemptTimeoutMs,
+        retryDeadlineMs: attempt > 0 ? deadline : undefined,
         callbacks,
         options
       })
     } catch (error) {
-      if (
-        retried ||
-        options?.signal?.aborted ||
-        handshake.v2Refusal(error) !== 'cipher-fallback' ||
-        deadline - performance.now() <= 0
-      ) {
+      const refusal = options?.signal?.aborted ? null : handshake.v2Refusal(error)
+      if (!refusal || refusal === 'latched-host' || seenRefusals.has(refusal)) {
         throw error
+      }
+      if (deadline - performance.now() <= 0) {
+        throw subscriptionStartTimeoutError()
+      }
+      seenRefusals.add(refusal)
+      if (refusal === 'v2-latched') {
+        seenRefusals.add('older-host')
       }
     }
   }

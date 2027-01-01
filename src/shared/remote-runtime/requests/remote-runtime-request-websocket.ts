@@ -1,21 +1,27 @@
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
-import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
-import { createRemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
+import {
+  createRemoteRuntimeClientHandshake,
+  type RemoteRuntimeClientHandshake
+} from '../remote-runtime-client-framing'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import {
   remoteRuntimeConnectFailureMessage,
   remoteRuntimeConnectOptions
 } from '../remote-runtime-connect-bound'
 import { REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES } from '../remote-runtime-memory-limits'
-import { remoteRuntimeUnavailableError } from './remote-runtime-request-frames'
+import {
+  remoteRuntimeTimeoutError,
+  remoteRuntimeUnavailableError,
+  toRemoteRuntimeHandshakeError
+} from './remote-runtime-request-frames'
 import { relayOnlyEndpointRefusal } from '../pairing/runtime-relay-endpoint'
 import { readSealedFrame, type RemoteRuntimeSealedFrame } from '../remote-runtime-sealed-frame'
 import { errorMessage } from '../../errors/error-message'
 
 export type RemoteRuntimeWebSocket = {
   ws: WebSocket
-  handshake: PairedE2EEClientHandshake
+  handshake: RemoteRuntimeClientHandshake
   cleanup: () => void
 }
 
@@ -29,6 +35,7 @@ type RemoteRuntimeWebSocketCallbacks = {
   // Pongs and heartbeat pings expose half-open tunnels that never emit close (#7718).
   onPong?: (ws: WebSocket) => void
   onPing?: (ws: WebSocket) => void
+  retryDeadlineMs?: number
 }
 
 export function openRemoteRuntimeWebSocket(
@@ -37,7 +44,7 @@ export function openRemoteRuntimeWebSocket(
   // Override for connect-bound tests without waiting the production timeout.
   connectTimeoutMs?: number
 ): { ok: true; socket: RemoteRuntimeWebSocket } | { ok: false; error: RemoteRuntimeClientError } {
-  const opened = createSocket(connection, connectTimeoutMs)
+  const opened = createSocket(connection, connectTimeoutMs, callbacks.retryDeadlineMs)
   if (!opened.ok) {
     return opened
   }
@@ -45,7 +52,12 @@ export function openRemoteRuntimeWebSocket(
 
   let cleanedUp = false
   const onOpen = (): void => {
-    ws.send(handshake.helloText())
+    try {
+      ws.send(handshake.helloText())
+    } catch (error) {
+      callbacks.onError(ws, toRemoteRuntimeHandshakeError(error))
+      return
+    }
     callbacks.onOpen?.(ws)
   }
   const onError = (error: Error): void => {
@@ -90,15 +102,16 @@ function ignoreLateSocketError(): void {}
 
 function createSocket(
   connection: PairedRuntimeConnection,
-  connectTimeoutMs?: number
+  connectTimeoutMs?: number,
+  retryDeadlineMs?: number
 ):
-  | { ok: true; ws: WebSocket; handshake: PairedE2EEClientHandshake }
+  | { ok: true; ws: WebSocket; handshake: RemoteRuntimeClientHandshake }
   | { ok: false; error: RemoteRuntimeClientError } {
   const relayOnly = relayOnlyEndpointRefusal(connection.endpoint)
   if (relayOnly) {
     return { ok: false, error: relayOnly }
   }
-  let handshake: PairedE2EEClientHandshake
+  let handshake: RemoteRuntimeClientHandshake
   try {
     handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64)
   } catch (error) {
@@ -110,6 +123,10 @@ function createSocket(
         `Invalid remote pairing key: ${message}`
       )
     }
+  }
+  if (retryDeadlineMs !== undefined && retryDeadlineMs - performance.now() <= 0) {
+    const msg = 'Timed out connecting to the remote Orca runtime.'
+    return { ok: false, error: remoteRuntimeTimeoutError(msg, { data: { requestSent: false } }) }
   }
   try {
     return {

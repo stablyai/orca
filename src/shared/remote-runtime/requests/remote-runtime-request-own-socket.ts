@@ -31,6 +31,10 @@ import { readSealedFrame } from '../remote-runtime-sealed-frame'
 import { startRemoteRuntimeRequestSocketLiveness } from './remote-runtime-request-socket-liveness'
 import { RemoteRuntimeRequestResponseRouter } from './remote-runtime-request-response-router'
 import {
+  remoteRuntimeTimeoutError,
+  toRemoteRuntimeHandshakeError
+} from './remote-runtime-request-frames'
+import {
   prepareRuntimeSocketRequest,
   prepareCurrentRuntimeRequest
 } from './remote-runtime-request-preparation'
@@ -44,6 +48,10 @@ import type {
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import { isSafeTimerDelayMs, MAX_TIMER_DELAY_MS } from '../../concurrency/timer-delay'
 import { errorMessage } from '../../errors/error-message'
+
+type LatchedHostCheck =
+  | RemoteRuntimeClientHandshake
+  | { handshake: RemoteRuntimeClientHandshake; deadline: number }
 
 function socketFailureOf(error: Error, connected: boolean): RemoteRuntimeSocketFailure {
   if (connected) {
@@ -68,7 +76,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   requestSelection?: RuntimeRequestSelection,
   prepareRequest?: RuntimeRequestPreparation,
   // Internal: the framing fallback's legacy status check on a latched host uses exactly this dial.
-  latchedHostCheck?: RemoteRuntimeClientHandshake,
+  latchedHostCheck?: LatchedHostCheck,
   prepareGuard?: RuntimeRequestGuard,
   /** Replaces timeoutMs once the host authenticates, so only a reachable host gets a long reply wait. */
   responseTimeoutMs?: number,
@@ -82,6 +90,8 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       `Runtime request timeout must be an integer between 0 and ${MAX_TIMER_DELAY_MS}ms.`
     )
   }
+  // Why a redial is safe: nothing but the handshake is sent before the host authenticates us.
+  const dialDeadline = resolveDialDeadline(latchedHostCheck, timeoutMs)
   const { requestId, statusRequestId, serializedStatusRequest, prepare, pendingRequest } =
     prepareRuntimeSocketRequest(
       connection,
@@ -92,9 +102,14 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       Boolean(validateStatus),
       Boolean(requestSelection)
     )
-  // Why a redial is safe: nothing but the handshake is sent before the host authenticates us.
-  const attempt = (handshake: RemoteRuntimeClientHandshake) =>
-    new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
+  let attemptCount = 0
+  const attempt = (handshake: RemoteRuntimeClientHandshake) => {
+    const enforceDeadline = attemptCount++ > 0 || Boolean(latchedHostCheck)
+    const remainingTimeoutMs = enforceDeadline ? dialDeadline - performance.now() : timeoutMs
+    if (enforceDeadline && remainingTimeoutMs <= 0) {
+      return Promise.reject(dialAttemptExpiredError())
+    }
+    return new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
       let settled = false
       let ws: WebSocket | null = null
       let network: Socket | undefined
@@ -118,9 +133,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         }
       }
 
-      let phaseTimeoutMs = timeoutMs
-      let deadline = performance.now() + timeoutMs
-      let timeout = setTimeout(onTimeout, timeoutMs)
+      let phaseTimeoutMs = remainingTimeoutMs
+      let deadline = enforceDeadline ? dialDeadline : performance.now() + remainingTimeoutMs
+      let timeout = setTimeout(onTimeout, remainingTimeoutMs)
 
       /** Any transport failure or timeout before the requested frame leaves marks it unsent. */
       function failUnanswered(
@@ -252,7 +267,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         requestId,
         statusRequestId,
         validateStatus,
-        send: (frame) => ws?.send(frame),
+        send: (frame) => ws?.readyState === WebSocket.OPEN && ws.send(frame),
         sendRequestedRpc,
         refreshTimeout,
         finishError: (error) =>
@@ -269,6 +284,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       const dial = (): void => {
         if (settled || signal?.aborted) {
           return
+        }
+        if (enforceDeadline && dialDeadline - performance.now() <= 0) {
+          return finishError(dialAttemptExpiredError())
         }
         try {
           ws = new WebSocket(
@@ -310,7 +328,12 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
             socketFailure: 'host_silent'
           })
         )
-        ws?.send(handshake.helloText())
+        try {
+          ws?.send(handshake.helloText())
+        } catch (error) {
+          const err = toRemoteRuntimeHandshakeError(error, { pairingStage: router.pairingStage })
+          finishError(withRemoteRuntimeRequestUnsent(err))
+        }
       }
 
       function onError(error: Error): void {
@@ -330,25 +353,37 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         router.handleFrame(readSealedFrame(data, isBinary))
       }
     })
+  }
   const dialed = latchedHostCheck
-    ? attempt(latchedHostCheck)
+    ? attempt('handshake' in latchedHostCheck ? latchedHostCheck.handshake : latchedHostCheck)
     : withRemoteRuntimeFramingFallback(connection.hostPublicKeyB64, {
         attempt,
         signal,
-        readStatus: (handshake) =>
-          sendRemoteRuntimeRequestOnOwnSocket<RuntimeStatus>(
+        readStatus: (handshake) => {
+          const remainingMs = dialDeadline - performance.now()
+          if (remainingMs <= 0) {
+            return Promise.reject(dialAttemptExpiredError())
+          }
+          return sendRemoteRuntimeRequestOnOwnSocket<RuntimeStatus>(
             connection,
             'status.get',
             undefined,
-            timeoutMs,
+            Math.max(0, Math.floor(remainingMs)),
             undefined,
             undefined,
             signal,
             clientCapabilities,
             undefined,
             undefined,
-            handshake
+            { handshake, deadline: dialDeadline }
           )
+        }
       })
   return await dialed.finally(() => releaseRemoteRuntimePreparedRequest(pendingRequest))
 }
+
+const resolveDialDeadline = (check: LatchedHostCheck | undefined, timeoutMs: number): number =>
+  check && 'deadline' in check ? check.deadline : performance.now() + timeoutMs
+
+const dialAttemptExpiredError = (): RemoteRuntimeClientError =>
+  remoteRuntimeTimeoutError(undefined, { pairingStage: 'connect', data: { requestSent: false } })

@@ -4,7 +4,10 @@ import type {
   WebRuntimeConnectionAuth
 } from './web-runtime-connection-auth'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import {
+  PairedE2EEDowngradeError,
+  type PairedE2EEClientHandshake
+} from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-source'
 import type { WebRuntimeConnectionTimers } from './web-runtime-connection-timers'
 import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -15,6 +18,7 @@ export function installWebRuntimeSocket({
   auth,
   timers,
   owner,
+  now,
   noteInboundFrame,
   rejectUnavailable,
   assertCurrent
@@ -23,19 +27,22 @@ export function installWebRuntimeSocket({
   plan: WebRuntimeAuthPlan
   auth: WebRuntimeConnectionAuth
   timers: WebRuntimeConnectionTimers
-  owner: Pick<
-    WebRuntimeConnectionTransport,
-    'ws' | 'state' | 'handshake' | 'setState' | 'handleSocketClosed' | 'handleSocketMessage'
-  >
+  owner: WebRuntimeConnectionTransport
+  now: () => number
   noteInboundFrame: () => void
   rejectUnavailable: () => void
   assertCurrent?: () => void
 }): void {
+  const failSocket = (): void => (socket.close(), owner.handleSocketClosed(socket))
+  const replacementDeadlineMs = owner.handshakeDeadlineMs
   owner.setState('connecting')
-  timers.arm('connect', 12_000, () => {
+  const connectMs =
+    replacementDeadlineMs !== null
+      ? Math.min(12_000, Math.max(0, replacementDeadlineMs - now()))
+      : 12_000
+  timers.arm('connect', connectMs, () => {
     if (owner.ws === socket && socket.readyState === WebSocket.CONNECTING) {
-      socket.close()
-      owner.handleSocketClosed(socket)
+      failSocket()
     }
   })
   socket.onopen = () => {
@@ -44,14 +51,27 @@ export function installWebRuntimeSocket({
     }
     assertCurrent?.()
     timers.clear('connect')
+    const deadlineMs = (owner.handshakeDeadlineMs = replacementDeadlineMs ?? now() + 10_000)
+    if (deadlineMs - now() <= 0) {
+      return failSocket()
+    }
     owner.setState('handshaking')
-    const handshake = auth.createHandshake(plan)
-    owner.handshake = handshake
-    socket.send(handshake.helloText())
-    timers.arm('handshake', 10_000, () => {
+    const handshake = (owner.handshake = auth.createHandshake(plan))
+    try {
+      socket.send(handshake.helloText())
+    } catch (error) {
+      if (error instanceof PairedE2EEDowngradeError && owner.replaceForV2Latch(socket, handshake)) {
+        return
+      }
+      return failSocket()
+    }
+    const handshakeMs = Math.min(10_000, deadlineMs - now())
+    if (handshakeMs <= 0) {
+      return failSocket()
+    }
+    timers.arm('handshake', handshakeMs, () => {
       if (owner.ws === socket && (owner.state === 'handshaking' || owner.state === 'migrating')) {
-        socket.close()
-        owner.handleSocketClosed(socket)
+        failSocket()
       }
     })
   }
@@ -78,7 +98,7 @@ export function sendWebRuntimeSocketAuth(
     authOwner,
     lifecycle
   }: {
-    owner: Pick<WebRuntimeConnectionTransport, 'ws' | 'handshake' | 'state'>
+    owner: WebRuntimeConnectionTransport
     connection: PairedRuntimeConnection
     authOwner: WebRuntimeConnectionAuth
     lifecycle: WebRuntimeConnectionLifecycle
@@ -98,8 +118,16 @@ export function sendWebRuntimeSocketAuth(
       lifecycle.assertCurrent?.()
       socket?.send(frame)
     },
-    fail: () => {
+    fail: (error) => {
+      if (
+        socket &&
+        error instanceof PairedE2EEDowngradeError &&
+        owner.replaceForV2Latch(socket, handshake)
+      ) {
+        return
+      }
       socket?.close()
+      void (socket && owner.handleSocketClosed(socket))
     }
   })
 }

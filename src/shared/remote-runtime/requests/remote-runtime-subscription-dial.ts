@@ -19,6 +19,10 @@ import {
 } from '../remote-runtime-memory-limits'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
 import { RemoteRuntimeSubscriptionFrameRouter } from './remote-runtime-subscription-frame-router'
+import {
+  remoteRuntimeTimeoutError,
+  toRemoteRuntimeHandshakeError
+} from './remote-runtime-request-frames'
 import { RemoteRuntimeSubscriptionOutbound } from './remote-runtime-subscription-outbound'
 import { RemoteRuntimeSubscriptionRequestChannel } from './remote-runtime-subscription-request-channel'
 import {
@@ -39,6 +43,7 @@ type DialRemoteRuntimeSubscriptionParams<TResult> = {
   requestId: string
   serializedRequest: string
   timeoutMs: number
+  retryDeadlineMs?: number
   callbacks: RemoteRuntimeTransportSubscriptionCallbacks<TResult>
   options?: RemoteRuntimeSubscriptionOptions
 }
@@ -50,6 +55,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
   requestId,
   serializedRequest,
   timeoutMs,
+  retryDeadlineMs,
   callbacks,
   options
 }: DialRemoteRuntimeSubscriptionParams<TResult>): Promise<RemoteRuntimeTransportSubscription> {
@@ -79,10 +85,10 @@ export function dialRemoteRuntimeSubscription<TResult>({
         handshake.sealAuth(connection.credential, {
           clientCapabilities: remoteRuntimeClientCapabilities(options?.clientCapabilities)
         }),
-      isSettled: () => terminalFailure || closing,
+      isSettled: () => settled || terminalFailure || closing,
       serializedRequest,
       requestId,
-      send: (frame) => ws?.send(frame),
+      send: (frame) => void (ws?.readyState === WebSocket.OPEN && ws.send(frame)),
       fail: (error) => fail(error),
       onAuthenticated: () => succeed(),
       resolvePendingRequest: (response) => requestChannel.resolveResponse(response),
@@ -117,14 +123,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
       closeRemoteRuntimeSocket(cleanupSocketListeners())
     }
 
-    const timeout = setTimeout(() => {
-      fail(
-        new RemoteRuntimeClientError(
-          'runtime_timeout',
-          'Timed out waiting for the remote Orca runtime subscription to start.'
-        )
-      )
-    }, timeoutMs)
+    const timeout = setTimeout(() => fail(subscriptionStartTimeoutError()), timeoutMs)
 
     const close = (): void => {
       if (closing) {
@@ -207,6 +206,10 @@ export function dialRemoteRuntimeSubscription<TResult>({
       onAbort()
       return
     }
+    if (retryDeadlineMs !== undefined && retryDeadlineMs - performance.now() <= 0) {
+      fail(subscriptionStartTimeoutError())
+      return
+    }
     const perMessageDeflate = method === 'browser.screencast' ? false : options?.perMessageDeflate
     const connectOptions = remoteRuntimeConnectOptions(
       {
@@ -224,7 +227,11 @@ export function dialRemoteRuntimeSubscription<TResult>({
     }
 
     function onOpen(): void {
-      ws?.send(handshake.helloText())
+      try {
+        ws?.send(handshake.helloText())
+      } catch (error) {
+        fail(toRemoteRuntimeHandshakeError(error))
+      }
     }
 
     function onError(error: Error): void {
@@ -299,3 +306,9 @@ export function dialRemoteRuntimeSubscription<TResult>({
     })
   })
 }
+
+export const subscriptionStartTimeoutError = (): RemoteRuntimeClientError =>
+  remoteRuntimeTimeoutError(
+    'Timed out waiting for the remote Orca runtime subscription to start.',
+    { data: { requestSent: false } }
+  )

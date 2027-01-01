@@ -6,7 +6,7 @@ export type RemoteRuntimeRequestReadyWaiter = {
 }
 
 export function waitForRemoteRuntimeRequestReady(
-  waiters: RemoteRuntimeRequestReadyWaiter[],
+  waiters: Set<RemoteRuntimeRequestReadyWaiter>,
   signal?: AbortSignal
 ): Promise<void> {
   if (signal?.aborted) {
@@ -15,10 +15,7 @@ export function waitForRemoteRuntimeRequestReady(
   return new Promise<void>((resolve, reject) => {
     let waiter!: RemoteRuntimeRequestReadyWaiter
     const remove = (): void => {
-      const index = waiters.indexOf(waiter)
-      if (index !== -1) {
-        waiters.splice(index, 1)
-      }
+      waiters.delete(waiter)
       signal?.removeEventListener('abort', onAbort)
     }
     const onAbort = (): void => {
@@ -35,7 +32,7 @@ export function waitForRemoteRuntimeRequestReady(
         reject(error)
       }
     }
-    waiters.push(waiter)
+    waiters.add(waiter)
     signal?.addEventListener('abort', onAbort, { once: true })
     if (signal?.aborted) {
       onAbort()
@@ -45,20 +42,24 @@ export function waitForRemoteRuntimeRequestReady(
 
 /** The socket is ready: its waiters go, then `onReady` hears it whatever request opened it. */
 export function resolveRemoteRuntimeRequestReadyWaiters(
-  waiters: RemoteRuntimeRequestReadyWaiter[],
+  waiters: Set<RemoteRuntimeRequestReadyWaiter>,
   onReady?: () => void
 ): void {
-  for (const waiter of waiters.splice(0)) {
+  const list = [...waiters]
+  waiters.clear()
+  for (const waiter of list) {
     waiter.resolve()
   }
   onReady?.()
 }
 
 export function rejectRemoteRuntimeRequestReadyWaiters(
-  waiters: RemoteRuntimeRequestReadyWaiter[],
+  waiters: Set<RemoteRuntimeRequestReadyWaiter>,
   error: Error
 ): void {
-  for (const waiter of waiters.splice(0)) {
+  const list = [...waiters]
+  waiters.clear()
+  for (const waiter of list) {
     waiter.reject(error)
   }
 }

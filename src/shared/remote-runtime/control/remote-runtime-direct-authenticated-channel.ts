@@ -23,7 +23,7 @@ import type {
   AuthenticatedRuntimeChannelOpener
 } from './remote-runtime-authenticated-channel'
 import { openSharedControlSocket } from './remote-runtime-shared-control-open'
-import { toRemoteRuntimeClientError } from './remote-runtime-shared-control-protocol'
+import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { pairedRuntimeTokenCredential } from '../pairing/paired-runtime-connection'
 
 /** What a control connection opens: its own opener (e.g. Relay), else a direct socket. */
@@ -61,14 +61,48 @@ function openDirectRuntimeChannel(
   let phase: 'awaiting_ready' | 'awaiting_authenticated' | 'ready' = 'awaiting_ready'
   let socket: RemoteRuntimeWebSocket | null = null
   let ended = false
+  let retriedForV2Latch = false
+  let transportOpened = false
+
+  const detachSocket = (): void => {
+    const old = socket
+    socket = null
+    try {
+      old?.cleanup()
+      old?.ws.close()
+    } catch {
+      // Best-effort close of the control socket.
+    }
+  }
+
   const end: AuthenticatedRuntimeChannelEvents['onClosed'] = (error, cause, close) => {
     if (!ended) {
       ended = true
       events.onClosed(error, cause, close)
     }
   }
-  const protocolError = (error: ReturnType<typeof toRemoteRuntimeClientError>): void =>
-    end(error, 'protocol_error')
+  const maybeReplaceForV2Latch = (error: RemoteRuntimeClientError): boolean => {
+    if (
+      ended ||
+      phase === 'ready' ||
+      retriedForV2Latch ||
+      socket?.handshake.v2Refusal(error) !== 'v2-latched'
+    ) {
+      return false
+    }
+    retriedForV2Latch = true
+    detachSocket()
+    phase = 'awaiting_ready'
+    const reopened = openSocket()
+    if (!reopened.ok) {
+      end(reopened.error, 'socket_error')
+    } else {
+      socket = reopened.socket
+    }
+    return true
+  }
+  const protocolError = (error: RemoteRuntimeClientError): void =>
+    void (!maybeReplaceForV2Latch(error) && end(error, 'protocol_error'))
 
   const onFrame = (frame: RemoteRuntimeSealedFrame): void => {
     const current = socket
@@ -89,9 +123,10 @@ function openDirectRuntimeChannel(
         handshake,
         credential: pairedRuntimeTokenCredential(connection),
         clientCapabilities: config.clientCapabilities,
-        stillAwaiting: () => !ended && phase === 'awaiting_authenticated' && ws.readyState === 1,
+        stillAwaiting: () =>
+          !ended && socket === current && phase === 'awaiting_authenticated' && ws.readyState === 1,
         send: (sealed) => ws.send(sealed),
-        fail: (error) => protocolError(toRemoteRuntimeClientError(error))
+        fail: (error) => !ended && socket === current && protocolError(error)
       })
       return
     }
@@ -121,25 +156,28 @@ function openDirectRuntimeChannel(
     }
   }
 
-  const opened = openSharedControlSocket(connection, {
-    getCurrentSocket: () => (ended ? null : (socket?.ws ?? null)),
-    onSocketClosed: end,
-    onOpened: events.onTransportOpen,
-    onFrame,
-    onActivity: events.onActivity,
-    liveness: { options: config.liveness, onRoundTrip: events.onRoundTrip }
-  })
+  const openSocket = () =>
+    openSharedControlSocket(connection, {
+      getCurrentSocket: () => (ended ? null : (socket?.ws ?? null)),
+      onSocketClosed: (error, cause, close) =>
+        !maybeReplaceForV2Latch(error) && end(error, cause, close),
+      onOpened: () => !transportOpened && ((transportOpened = true), events.onTransportOpen()),
+      onFrame,
+      onActivity: events.onActivity,
+      liveness: { options: config.liveness, onRoundTrip: events.onRoundTrip }
+    })
+  const opened = openSocket()
   if (!opened.ok) {
     return opened
   }
   socket = opened.socket
-  const { ws, handshake, cleanup } = opened.socket
-  const send = (frame: () => string | Uint8Array): boolean => {
-    if (ended || ws.readyState !== 1) {
+  const send = (frame: (current: RemoteRuntimeWebSocket) => string | Uint8Array): boolean => {
+    const current = socket
+    if (ended || phase !== 'ready' || !current || current.ws.readyState !== 1) {
       return false
     }
     try {
-      ws.send(frame())
+      current.ws.send(frame(current))
       return true
     } catch {
       return false
@@ -147,17 +185,16 @@ function openDirectRuntimeChannel(
   }
   const channel: AuthenticatedRuntimeChannel = {
     state: () =>
-      ended || ws.readyState > 1 ? 'closed' : ws.readyState === 1 ? 'open' : 'connecting',
-    sendText: (plaintext) => send(() => handshake.channel.sealText(plaintext)),
-    sendBinary: (plaintext) => send(() => handshake.channel.sealBinary(plaintext)),
+      ended || !socket || socket.ws.readyState > 1
+        ? 'closed'
+        : socket.ws.readyState === 1
+          ? 'open'
+          : 'connecting',
+    sendText: (plaintext) => send((current) => current.handshake.channel.sealText(plaintext)),
+    sendBinary: (plaintext) => send((current) => current.handshake.channel.sealBinary(plaintext)),
     close: () => {
       ended = true
-      try {
-        cleanup()
-        ws.close()
-      } catch {
-        // Best-effort close of the control socket.
-      }
+      detachSocket()
     }
   }
   return { ok: true, channel }

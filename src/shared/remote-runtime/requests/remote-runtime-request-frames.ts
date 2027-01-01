@@ -7,10 +7,12 @@ import {
 } from '../../json-stream/json-text-structure-limit'
 import {
   PAIRED_E2EE_HOST_KEY_MISMATCH_MESSAGE,
+  PairedE2EEDowngradeError,
   type PairedE2EEAuthReply,
   type PairedE2EEReadyVerdict
 } from '../e2ee/paired-e2ee-client-handshake'
 import type { RemoteRuntimePairingStage } from '../remote-runtime-client-error'
+import { errorMessage } from '../../errors/error-message'
 
 export const REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 256 * 1024,
@@ -45,11 +47,11 @@ export function remoteRuntimeUnavailableError(
   return new RemoteRuntimeClientError('remote_runtime_unavailable', message)
 }
 
-export function remoteRuntimeTimeoutError(): RemoteRuntimeClientError {
-  return new RemoteRuntimeClientError(
-    'runtime_timeout',
-    'Timed out waiting for the remote Orca runtime to respond.'
-  )
+export function remoteRuntimeTimeoutError(
+  message = 'Timed out waiting for the remote Orca runtime to respond.',
+  details?: { pairingStage?: RemoteRuntimePairingStage; data?: Record<string, unknown> }
+): RemoteRuntimeClientError {
+  return new RemoteRuntimeClientError('runtime_timeout', message, details)
 }
 
 export function invalidRemoteRuntimeResponseError(message: string): RemoteRuntimeClientError {
@@ -104,6 +106,24 @@ export function hostKeyMismatchError(): RemoteRuntimeClientError {
   )
 }
 
+// data.reason when a legacy handshake was refused because this host is latched to E2EE v2.
+export const E2EE_DOWNGRADE_REFUSED_REASON = 'e2ee_downgrade_refused'
+
+export function isE2EEDowngradeRefusedError(error: unknown): boolean {
+  return hasErrorReason(error, E2EE_DOWNGRADE_REFUSED_REASON)
+}
+
+export function toRemoteRuntimeHandshakeError(
+  error: unknown,
+  details?: { pairingStage?: RemoteRuntimePairingStage }
+): RemoteRuntimeClientError {
+  return error instanceof PairedE2EEDowngradeError
+    ? remoteRuntimeReadyError('downgrade_refused', details)!
+    : error instanceof RemoteRuntimeClientError
+      ? error
+      : new RemoteRuntimeClientError('remote_runtime_unavailable', errorMessage(error), details)
+}
+
 export function remoteRuntimeReadyError(
   verdict: PairedE2EEReadyVerdict,
   details?: { pairingStage?: RemoteRuntimePairingStage }
@@ -123,7 +143,7 @@ export function remoteRuntimeReadyError(
       return new RemoteRuntimeClientError(
         'invalid_runtime_response',
         'Remote Orca runtime attempted an E2EE downgrade.',
-        details
+        { ...details, data: { reason: E2EE_DOWNGRADE_REFUSED_REASON } }
       )
     case 'unexpected':
       return new RemoteRuntimeClientError(
@@ -139,6 +159,9 @@ export function remoteRuntimeAuthReplyError(
 ): RemoteRuntimeClientError | null {
   if (reply.kind === 'authenticated') {
     return null
+  }
+  if (reply.kind === 'downgrade_refused') {
+    return remoteRuntimeReadyError('downgrade_refused')!
   }
   if (reply.kind === 'invalid') {
     return invalidRemoteRuntimeResponseError(

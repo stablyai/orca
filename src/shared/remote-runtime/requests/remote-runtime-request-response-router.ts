@@ -6,6 +6,7 @@ import { isKeepaliveFrame, parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-en
 import {
   parseRemoteRuntimeReplyText,
   remoteRuntimeReadyError,
+  toRemoteRuntimeHandshakeError,
   unparsedRemoteRuntimeFrameError
 } from './remote-runtime-request-frames'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
@@ -84,24 +85,28 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
   }
 
   private async sendAuth(): Promise<void> {
-    let frame: string
     try {
-      frame = await this.options.sealAuth()
+      const frame = await this.options.sealAuth()
+      if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
+        this.options.send(frame)
+      }
     } catch (error) {
-      this.options.finishError(
-        error instanceof Error
-          ? error
-          : new RemoteRuntimeClientError('runtime_error', String(error))
-      )
-      return
-    }
-    if (!this.options.isSettled()) {
-      this.options.send(frame)
+      if (!this.options.isSettled()) {
+        this.options.finishError(
+          toRemoteRuntimeHandshakeError(error, { pairingStage: 'host-identity' })
+        )
+      }
     }
   }
 
   private handleAuthenticatedFrame(plaintext: string): void {
     const authenticated = this.options.handshake.classifyAuthReply(plaintext)
+    if (authenticated.kind === 'downgrade_refused') {
+      this.options.finishError(
+        remoteRuntimeReadyError('downgrade_refused', { pairingStage: 'host-identity' })!
+      )
+      return
+    }
     if (authenticated.kind === 'invalid') {
       this.options.finishError(
         new RemoteRuntimeClientError(

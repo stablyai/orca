@@ -2,29 +2,30 @@ import type {
   PairedE2EEClientHandshake,
   PairedE2EETokenCredential
 } from './e2ee/paired-e2ee-client-handshake'
+import type { RemoteRuntimeClientError } from './remote-runtime-client-error'
+import { toRemoteRuntimeHandshakeError } from './requests/remote-runtime-request-frames'
 
 export type RemoteRuntimeHandshakeState = 'awaiting_ready' | 'awaiting_authenticated' | 'ready'
 
-// Async auth sealing may outlive socket close/replacement; recheck stillAwaiting before send and route sealing errors to fail.
+// Async auth sealing may outlive socket close/replacement; recheck stillAwaiting before send and route sealing/write errors to fail.
 export async function sendRemoteRuntimeTokenAuth(args: {
   handshake: PairedE2EEClientHandshake
   credential: PairedE2EETokenCredential
   clientCapabilities: readonly string[]
   stillAwaiting: () => boolean
   send: (frame: string) => void
-  fail: (error: unknown) => void
+  fail: (error: RemoteRuntimeClientError) => void
 }): Promise<void> {
-  let frame: string
   try {
-    frame = await args.handshake.sealAuth(args.credential, {
+    const frame = await args.handshake.sealAuth(args.credential, {
       clientCapabilities: args.clientCapabilities
     })
-  } catch (error) {
-    args.fail(error)
-    return
-  }
-  if (args.stillAwaiting()) {
+    if (!args.stillAwaiting()) {
+      return
+    }
     args.send(frame)
+  } catch (error) {
+    args.fail(toRemoteRuntimeHandshakeError(error))
   }
 }
 

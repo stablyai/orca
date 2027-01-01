@@ -10,6 +10,7 @@ import { installBackendProviderRoutes, prepareBackendDaemon } from './core-daemo
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { configureRemoteRuntimeE2EEV2HostLatch } from '#shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import {
   describeOrcadBindExposure,
   resolveOrcadBindHost
@@ -144,6 +145,8 @@ export async function activateBackendRuntime(
   const { startOrcadDesktopPushService } = await import('../orcad/host-runtime/orcad-desktop-push')
 
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
+  const e2eeV2HostLatch = configureRemoteRuntimeE2EEV2HostLatch(runtimeUserDataPath)
+  registerCleanup(() => e2eeV2HostLatch.flush(true))
   const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
   startEventLoopDelayProbe('orcad', runtimeUserDataPath)
   await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {

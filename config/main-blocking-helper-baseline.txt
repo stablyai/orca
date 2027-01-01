@@ -75,7 +75,7 @@
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
 2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime and acquireProfileStateRuntimeAdmission
 1 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
-12 src/main/backend/core-runtime-activation.ts # +1 one-shot: registerRuntimeMetadataCleanup, which only runs its delete at the end of shutdown
+13 src/main/backend/core-runtime-activation.ts # +2 one-shot: registerRuntimeMetadataCleanup at shutdown; configureRemoteRuntimeE2EEV2HostLatch at startup
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
@@ -1706,7 +1706,7 @@
 9 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
 2 src/shared/file-write/windows-transient-lock-removal.ts # removeTreeSync repeats removeTreeKeepingLinkTargetsSync
 4 src/shared/plugins/declarative/testing/orca-testing.ts
-7 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts
+4 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts
 4 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor.ts
 4 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner.ts
 1 src/shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep.ts
@@ -1727,7 +1727,7 @@
 1 src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts
 3 src/shared/remote-runtime/host-store/runtime-environment-wsl-host-operations.ts
 2 src/shared/remote-runtime/host-store/wsl-host-deployment-store.ts
-6 src/shared/remote-runtime/remote-runtime-client-framing.ts
+5 src/shared/remote-runtime/remote-runtime-client-framing.ts
 1 src/shared/remote-runtime/requests/remote-runtime-request-own-socket.ts # moved unchanged from remote-runtime-request-socket.ts
 1 src/shared/remote-runtime/requests/remote-runtime-request-websocket.ts
 1 src/shared/remote-runtime/requests/remote-runtime-subscription-transport.ts
