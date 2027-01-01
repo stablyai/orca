@@ -101,7 +101,8 @@
 2 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration.ts
 2 src/renderer/src/store/terminals/hydration/workspace-terminal-reconnect.ts
 5 src/renderer/src/store/terminals/layout/terminal-layout-state.ts
-3 src/renderer/src/store/terminals/pty/terminal-pty-bindings.ts
+2 src/renderer/src/store/terminals/pty/terminal-pty-bindings.ts
+1 src/renderer/src/store/terminals/pty/terminal-pty-handle-rotation.ts # split from terminal-pty-bindings.ts (3 -> 2 + 1)
 2 src/renderer/src/store/terminals/pty/terminal-pty-release.ts
 6 src/renderer/src/store/terminals/retirement/terminal-orphan-cleanup.ts
 6 src/renderer/src/store/terminals/retirement/terminal-tab-close.ts
