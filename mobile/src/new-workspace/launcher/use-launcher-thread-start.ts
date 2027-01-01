@@ -103,7 +103,7 @@ export function useLauncherThreadStart(args: {
         !bot && place && client && agent && prompt.trim()
           ? await reserveLauncherStartId(
               args.draftKey,
-              JSON.stringify([place.worktreeId, agent, args.sessionOptions]),
+              JSON.stringify([hostId, server, place.worktreeId, agent, args.sessionOptions]),
               prompt
             )
           : null
