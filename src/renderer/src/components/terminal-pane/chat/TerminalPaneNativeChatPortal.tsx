@@ -1,6 +1,8 @@
 import type { PaneEndActions } from '@/components/pane-header/PaneExpandAndClose'
+import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { NativeChatView } from '@/components/native-chat/lazy-native-chat-view'
+import { NativeChatViewTabContext } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { canContinueAgentSessionInNewSession } from '../session-continuation/terminal-agent-session-continuation'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
@@ -20,9 +22,14 @@ export function TerminalPaneNativeChatPortal({
   TerminalPaneGroups,
   'tabSurface' | 'expansion' | 'chat' | 'paneMenu' | 'activeView' | 'chatView'
 > & { paneEndActions: (paneId: number) => PaneEndActions }): React.JSX.Element | null {
-  const { isActive, isRendererVisible, tabId } = tabSurface
+  const { isActive, isRendererVisible, tabId, worktreeId } = tabSurface
   const { expandedPaneId } = expansion
-  const { effectiveChatViewMode, readNativeChatTerminalDraft, switchNativeChatToTerminal } = chat
+  const {
+    unifiedTabId,
+    effectiveChatViewMode,
+    readNativeChatTerminalDraft,
+    switchNativeChatToTerminal
+  } = chat
   const { contextMenu } = paneMenu
   const { managedPanes } = activeView
   const {
@@ -34,10 +41,23 @@ export function TerminalPaneNativeChatPortal({
     activePaneIsChatLeaf,
     resolveAgentForLeaf
   } = chatView
+  const chatPaneLeafId = chatPane?.leafId
   const chatPaneSessionId = useAppStore((state) =>
     effectiveChatViewMode && chatPane
       ? resolvePaneAgentSessionId(state, makePaneKey(tabId, chatPane.leafId))
       : null
+  )
+  // Keeps the chat's view state (the live step's clock among it) with the tab while a hidden tab is parked.
+  const viewTab = useMemo(
+    () =>
+      unifiedTabId && chatPaneLeafId !== undefined
+        ? {
+            tabId: unifiedTabId,
+            worktreeId,
+            conversation: `${makePaneKey(tabId, chatPaneLeafId)}:${chatPaneSessionId ?? ''}`
+          }
+        : null,
+    [unifiedTabId, worktreeId, tabId, chatPaneLeafId, chatPaneSessionId]
   )
   if (!effectiveChatViewMode || !chatPane?.container) {
     return null
@@ -63,20 +83,22 @@ export function TerminalPaneNativeChatPortal({
 
   return createPortal(
     <NativeChatPaneCover pane={chatPane}>
-      <NativeChatView.WithFallback
-        fallback={null}
-        terminalTabId={tabId}
-        isVisible={isRendererVisible}
-        isFocusedGroup={isActive && activePaneIsChatLeaf}
-        paneKey={makePaneKey(tabId, chatPane.leafId)}
-        targetPtyId={chatPanePtyId}
-        launchAgent={chatPaneLaunchAgent}
-        resolvedAgent={chatPaneResolvedAgent}
-        ownsTabWideLaunchDraft={chatPaneOwnsTabWideLaunchDraft}
-        onSwitchToTerminal={switchNativeChatToTerminal}
-        readTerminalDraft={readNativeChatTerminalDraft}
-        contextMenuActions={contextMenuActions}
-      />
+      <NativeChatViewTabContext value={viewTab}>
+        <NativeChatView.WithFallback
+          fallback={null}
+          terminalTabId={tabId}
+          isVisible={isRendererVisible}
+          isFocusedGroup={isActive && activePaneIsChatLeaf}
+          paneKey={makePaneKey(tabId, chatPane.leafId)}
+          targetPtyId={chatPanePtyId}
+          launchAgent={chatPaneLaunchAgent}
+          resolvedAgent={chatPaneResolvedAgent}
+          ownsTabWideLaunchDraft={chatPaneOwnsTabWideLaunchDraft}
+          onSwitchToTerminal={switchNativeChatToTerminal}
+          readTerminalDraft={readNativeChatTerminalDraft}
+          contextMenuActions={contextMenuActions}
+        />
+      </NativeChatViewTabContext>
     </NativeChatPaneCover>,
     chatPane.container,
     `native-chat-${tabId}-${chatPane.leafId}`

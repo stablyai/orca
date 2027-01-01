@@ -183,7 +183,8 @@ export function nativeChatLiveTail(
       lastStep ??= {
         id: lastToolStepId(row, content),
         afterTool: true,
-        call: row.blocks.findLast(isToolCallBlock)
+        call: row.blocks.findLast(isToolCallBlock),
+        startedAt: row.completedAt
       }
     }
     const toPairLater = blocksToPairLater(row, content)

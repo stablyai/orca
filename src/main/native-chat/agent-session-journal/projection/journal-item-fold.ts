@@ -60,6 +60,25 @@ export function upsertJournalItem(
   getJournalInputOrder(state)?.noteItem(state, itemId)
 }
 
+/** A revision that ends a running call carries the host's time for that end; observedAt stays its start. */
+function toolCallRevisionBody(
+  existing: AgentJournalItemBody,
+  next: AgentJournalItemBody,
+  revisionAt: number
+): AgentJournalItemBody | null {
+  if (existing.kind !== 'tool-call' || next.kind !== 'tool-call' || next.state === 'running') {
+    return null
+  }
+  if (existing.state === 'running') {
+    return next.completedAt === undefined ? { ...next, completedAt: revisionAt } : null
+  }
+  // A later revision of an ended call keeps the end it was first seen with.
+  if (existing.completedAt !== undefined && next.completedAt === undefined) {
+    return { ...next, completedAt: existing.completedAt }
+  }
+  return null
+}
+
 /** Revisions preserve the current placement, including a handover or rejection's later move. */
 export function journalItemRevisionValue(
   existing: AgentJournalRenderItem,
@@ -69,11 +88,12 @@ export function journalItemRevisionValue(
     existing.body.kind === 'message' &&
     existing.body.role === 'user' &&
     parseAgentJournalItemKey(existing.itemId)?.provider === 'orca'
+  const completed = toolCallRevisionBody(existing.body, next.body, next.observedAt)
   const { sequenceIndex: _revisedAt, ...revised } = next
   return {
     ...revised,
     ...(namesAgentJournalProducer(next) ? {} : agentJournalLinkageFields(existing)),
-    body: submitted ? existing.body : next.body,
+    body: submitted ? existing.body : (completed ?? next.body),
     sequence: existing.sequence,
     ...(existing.sequenceIndex !== undefined ? { sequenceIndex: existing.sequenceIndex } : {}),
     observedAt: existing.observedAt,
