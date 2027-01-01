@@ -365,7 +365,13 @@ import {
   BotToolsList,
   BotToolsSetHostMcpServers
 } from './bots-tools-params'
-import { BotWishesDecide, BotWishesList, BotWishesShow } from './bots-wishes-params'
+import {
+  BotWishesAsk,
+  BotWishesDecide,
+  BotWishesList,
+  BotWishesSay,
+  BotWishesShow
+} from './bots-wishes-params'
 import { BotWorkForget, BotWorkList } from './bots-work-params'
 import {
   AudioMuted,
@@ -1791,9 +1797,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.upNext.seen': BotUpNextSeen,
   'bots.upNext.unseen': null,
   'bots.update': BotUpdate,
+  'bots.wishes.ask': BotWishesAsk,
   'bots.wishes.decide': BotWishesDecide,
   'bots.wishes.list': BotWishesList,
+  'bots.wishes.say': BotWishesSay,
   'bots.wishes.show': BotWishesShow,
+  'bots.wishes.soulHistory': BotWishesList,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
   'browser.addWordToDictionary': PageMenuWord,
