@@ -4,7 +4,7 @@ import { translate } from '../../../i18n/i18n'
 import type { Translate } from '../../../i18n/use-translate'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 
-export function formatBrowserTabUrlLabel(url: string, t: Translate = translate): string {
+function formatBrowserTabUrlLabel(url: string, t: Translate = translate): string {
   if (isBlankBrowserUrl(url)) {
     return t('auto.components.browser.pane.BrowserPane.366bf5d62c', 'New Tab')
   }

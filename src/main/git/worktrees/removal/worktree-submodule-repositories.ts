@@ -1,5 +1,5 @@
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -43,7 +43,7 @@ export async function readWorktreeSubmodules(
   const deletedRoots = await Promise.all([realpath(hostWorktreePath), realpath(adminDirectory)])
   const [checkoutRoot, adminRoot] = deletedRoots
   const scan: RepositoryScan = { repositories: new Set(), directories: 0 }
-  if (!(await collectRepositories(join(adminRoot, 'modules'), scan))) {
+  if (!(await collectStoredRepositories(adminRoot, scan))) {
     return null
   }
   // Repositories embedded in, or relocated by, a checkout are reachable only through its gitlinks.
@@ -228,7 +228,26 @@ async function addRepository(repository: string, scan: RepositoryScan): Promise<
     return false
   }
   scan.repositories.add(repository)
-  return collectRepositories(join(repository, 'modules'), scan)
+  return collectStoredRepositories(repository, scan)
+}
+
+/** Git counts only a folder named `modules`; an unreadable path still counts, so removal stays refused. */
+export async function hasSubmoduleStore(gitDirectory: string): Promise<boolean> {
+  try {
+    return (await stat(join(gitDirectory, 'modules'))).isDirectory()
+  } catch (error) {
+    return !isDefinitiveAbsence(error)
+  }
+}
+
+async function collectStoredRepositories(
+  gitDirectory: string,
+  scan: RepositoryScan
+): Promise<boolean> {
+  return (
+    !(await hasSubmoduleStore(gitDirectory)) ||
+    collectRepositories(join(gitDirectory, 'modules'), scan)
+  )
 }
 
 /** Slash-separated submodule names nest plain directories, so descend until a repository is found. */

@@ -8,18 +8,18 @@ import {
   OfflineWslFolderWorkspace,
   OfflineWslRepo,
   type WslBridgeOfflineProject
-} from './OfflineWslProject'
-import { useLocalFolderWorkspace } from './use-local-folder-workspace'
-import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
+} from './distro-offline/OfflineWslProject'
+import { useLocalFolderWorkspace } from './distro-offline/use-local-folder-workspace'
+import { useWslBridgeOfflineStep } from './distro-offline/use-wsl-bridge-offline-step'
 import { useWslBridgeDistroRegistryWatch } from './wsl-bridge-distro-registry'
-import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
-import { useWslMoveRefusesRepo } from './use-wsl-move-refuses-repo'
-import { wslMoveSeeWhyNotLabel } from './wsl-move-scope-refusal-copy'
+import { useWslBridgeOfflineActions } from './distro-offline/wsl-bridge-offline-actions'
+import { useWslMoveRefusesRepo } from './start-move/use-wsl-move-refuses-repo'
+import { wslMoveSeeWhyNotLabel } from './move-dialog/wsl-move-scope-refusal-copy'
 import {
   openWslMoveDialogFor,
   useWslMoveTargetForPath,
   useWslMoveTargetForRepo
-} from './wsl-move-entry'
+} from './start-move/wsl-move-entry'
 
 function MoveItem({
   target,

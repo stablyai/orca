@@ -136,6 +136,7 @@ export function HostScreenOverlays({
           visible={actionTarget != null}
           dismissible={
             !renameUnsaved &&
+            !handToBot.hasGoal &&
             !(handToBot.busy && actionTarget != null && handToBot.target === actionTarget)
           }
           {...menuFollowUp.drawerProps}
