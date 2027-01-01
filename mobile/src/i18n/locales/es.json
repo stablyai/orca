@@ -2610,6 +2610,7 @@
       },
       "botRequest": {
         "asked": "Le preguntó a",
+        "answered": "respondió",
         "handedTo": "Se lo pasó a"
       },
       "clientAsk": {

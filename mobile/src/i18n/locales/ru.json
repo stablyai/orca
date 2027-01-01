@@ -2577,6 +2577,7 @@
       },
       "botRequest": {
         "asked": "Вопрос боту",
+        "answered": "ответил(а)",
         "handedTo": "Передано боту"
       },
       "clientAsk": {

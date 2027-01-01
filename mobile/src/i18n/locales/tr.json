@@ -2447,6 +2447,7 @@
       },
       "botRequest": {
         "asked": "Soru yöneltilen:",
+        "answered": "yanıtladı",
         "handedTo": "Devredilen:"
       },
       "clientAsk": {

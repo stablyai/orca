@@ -2610,6 +2610,7 @@
       },
       "botRequest": {
         "asked": "Demandé à",
+        "answered": "a répondu",
         "handedTo": "Confié à"
       },
       "clientAsk": {

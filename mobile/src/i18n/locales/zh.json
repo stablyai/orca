@@ -2467,6 +2467,7 @@
       },
       "botRequest": {
         "asked": "已询问",
+        "answered": "已回答",
         "handedTo": "已交给"
       },
       "clientAsk": {

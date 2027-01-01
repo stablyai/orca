@@ -2120,6 +2120,7 @@
       },
       "botRequest": {
         "asked": "Asked",
+        "answered": "answered",
         "handedTo": "Handed to"
       },
       "clientAsk": {

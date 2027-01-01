@@ -2531,6 +2531,7 @@
       },
       "botRequest": {
         "asked": "질문 대상",
+        "answered": "답변함",
         "handedTo": "인계 대상"
       },
       "clientAsk": {

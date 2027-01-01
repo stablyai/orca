@@ -2536,6 +2536,7 @@
       },
       "botRequest": {
         "asked": "質問先",
+        "answered": "が回答",
         "handedTo": "引き継ぎ先"
       },
       "clientAsk": {

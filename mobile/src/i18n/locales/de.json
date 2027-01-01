@@ -2543,6 +2543,7 @@
       },
       "botRequest": {
         "asked": "Anfrage an",
+        "answered": "hat geantwortet",
         "handedTo": "Übergeben an"
       },
       "clientAsk": {

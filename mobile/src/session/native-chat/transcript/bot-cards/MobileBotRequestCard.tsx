@@ -288,7 +288,11 @@ function ClientAskRequestRow({
     <MobileBotRequestFace
       testID={`bot-request-card:${cardId}`}
       leading={SEND_GLYPH}
-      title={answer ? card.toBotName : `${view.heading} ${card.toBotName}`}
+      title={
+        answer
+          ? `${card.toBotName} ${t('components.native-chat.botRequest.answered', 'answered')}`
+          : `${view.heading} ${card.toBotName}`
+      }
       preview={answerLine ?? (subject || null)}
       state={answer ? null : stands}
       subject={subject}
@@ -398,7 +402,11 @@ function HostBotRequestRow({
           SEND_GLYPH
         )
       }
-      title={view.answer ? name : `${view.heading} ${name}`}
+      title={
+        view.answer
+          ? `${name} ${t('components.native-chat.botRequest.answered', 'answered')}`
+          : `${view.heading} ${name}`
+      }
       preview={answerLine ?? (subject || null)}
       state={view.answer ? null : stands}
       subject={subject}

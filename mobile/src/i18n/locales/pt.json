@@ -2584,6 +2584,7 @@
       },
       "botRequest": {
         "asked": "Perguntado",
+        "answered": "respondeu",
         "handedTo": "Passado para"
       },
       "clientAsk": {
