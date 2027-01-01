@@ -27,20 +27,28 @@ type LocalStep = (
 /** "Nothing changed" is good this long: then the bot is compared again before it is given away. */
 const UNCHANGED_MS = 5_000
 const ASK_AGAIN_MS = 1_000
+/** The longest between two tries while nothing changes. */
+const TRY_AGAIN_MS = 15_000
 /** The longest that a bot rests in one try. 0.2 to 3.6 s were measured, and 15 s for 69 MB that all changed
  *  again at 50 Mbit/s: the 200 MB that may come along take 45 s. */
 const REST_MS = 60_000
 /** Then nobody here knows who has it. Both computers go on asking the cloud by themselves. */
 const ENDING_MS = 60_000
-/** Something came in between: the move begins again. 'cancelled' without Cancel: the old computer called it off. */
-const AGAIN: ReadonlySet<string> = new Set([
-  'changed',
-  'busy',
-  'mail',
-  'rewind',
-  'command',
-  'cancelled'
-])
+type Phase = Extract<BotMoveProgress, { phase: string }>['phase']
+/** These go away without the person, or show in the bot itself: the move begins again, and says meanwhile what
+ *  it waits for. 'cancelled' without Cancel: the old computer called it off. */
+const AGAIN: Readonly<Record<string, Phase | null>> = {
+  changed: null,
+  cancelled: null,
+  busy: 'works',
+  mail: 'works',
+  rewind: 'works',
+  command: 'works',
+  offline: 'offline',
+  bot_move_unreachable: 'cloud',
+  bot_move_changed: null,
+  bot_move_other_account: null
+}
 
 class Stopped extends Error {
   constructor(
@@ -63,9 +71,9 @@ async function inTime<T>(work: Promise<T>, signal: AbortSignal): Promise<T | Lat
   return Promise.race([work, late.promise]).finally(() => signal.removeEventListener('abort', stop))
 }
 
-const refusal = (reply: BotMoveStepReply) =>
+const refusal = (reply: BotMoveStepReply, at: 'source' | 'target' = 'source') =>
   'reason' in reply
-    ? new Stopped(reply.reason)
+    ? new Stopped(reply.reason, reply.reason === 'disk' ? at : undefined)
     : new Stopped('invalid', 'refused' in reply ? reply.refused : undefined)
 
 async function driveBotMove(
@@ -91,22 +99,26 @@ async function driveBotMove(
       ? readMove(env, 'botMove.step', step, BotMoveStepReply, active, keepOpen)
       : inTime(local.step(ctx, step, active), active)
 
-  /** The one that both computers are signed in to, or why the bot stays. */
-  const sharedAccount = async (remote: string, active: AbortSignal): Promise<string | Result> => {
+  /** What it waited for after the last try, and how many in a row never got to rest the bot. */
+  let waits: Phase | null = null
+  let idle = 0
+  /** The one that both computers are signed in to, or why the bot stays. Null: one wasn't heard. */
+  const sharedAccount = async (
+    remote: string,
+    active: AbortSignal
+  ): Promise<string | Result | null> => {
     const [its, there] = await Promise.all([
       call(from, { action: 'account', installationId: from ? remote : here }, active),
       call(to, { action: 'account', installationId: from ? here : remote }, active)
     ])
     if (!('account' in its) || !('account' in there)) {
       const { reason } = refusal('account' in its ? there : its)
-      return { result: 'stayed', reason: signal.aborted ? 'cancelled' : reason }
+      return reason === 'offline' ? null : { result: 'stayed', reason }
     }
     if (!its.account || !there.account) {
-      return { result: 'stayed', reason: 'signed-out' }
+      return { result: 'stayed', reason: 'signed-out', detail: its.account ? 'target' : 'source' }
     }
-    return its.account === there.account
-      ? its.account
-      : { result: 'stayed', reason: 'invalid', detail: 'bot_move_other_account' }
+    return its.account === there.account ? its.account : { result: 'stayed', reason: 'account' }
   }
 
   /** Null: something came in between, and it begins again. */
@@ -126,8 +138,8 @@ async function driveBotMove(
     const tooLong = new AbortController()
     const active = AbortSignal.any([connected, tooLong.signal])
     let rests: NodeJS.Timeout | undefined
-    const say = (phase: 'copying' | 'works' | 'asks' | 'moving' | 'ending') =>
-      tell({ phase, tries })
+    const say = (phase: Phase) => tell({ phase, tries })
+    let isPaused = false
     const look = async () => {
       const seen = await call(
         from,
@@ -137,6 +149,7 @@ async function driveBotMove(
       if (!('sessionIds' in seen)) {
         throw refusal(seen)
       }
+      isPaused = seen.paused
       return seen
     }
     let leftOut: string[] = []
@@ -156,7 +169,8 @@ async function driveBotMove(
       if ('reason' in sent) {
         // Which copy is there is no longer sure.
         copies.there = undefined
-        throw new Stopped(sent.reason, 'path' in sent ? sent.path : undefined)
+        const path = 'path' in sent ? sent.path : undefined
+        throw new Stopped(sent.reason, path ?? (sent.reason === 'disk' ? 'target' : undefined))
       }
       leftOut = sent.leftOut
       copies.there = copy
@@ -190,7 +204,7 @@ async function driveBotMove(
             throw refusal(locked)
           }
         }
-        say(asks ? 'asks' : 'works')
+        say(asks ? 'asks' : works ? 'works' : 'message')
         await delay(ASK_AGAIN_MS, undefined, { signal: active })
       }
     }
@@ -219,7 +233,7 @@ async function driveBotMove(
           return
         }
         if ('refused' in taken && taken.refused !== 'not_yet') {
-          throw refusal(taken)
+          throw refusal(taken, 'target')
         }
         const now = await call(from, { action: 'hear', move }, active)
         if ('state' in now && now.state !== 'open') {
@@ -231,11 +245,11 @@ async function driveBotMove(
 
     let why = new Stopped('changed')
     try {
-      say('copying')
+      say(waits && waits !== 'offline' ? waits : 'copying')
       const seen = await look()
       const room = await call(to, { action: 'arrive', move, bot: seen.bot }, active)
       if (!('answer' in room)) {
-        throw refusal(room)
+        throw refusal(room, 'target')
       }
       // What an earlier try left there.
       copies.there = room.copy
@@ -277,7 +291,12 @@ async function driveBotMove(
       // Whoever was first at the cloud: a bot that was taken in time has moved, whatever failed here.
       if (mayBeLocked) {
         say('ending')
-        const ended = await call(from, { action: 'call-off', move }, ending)
+        let ended = await call(from, { action: 'call-off', move }, ending)
+        while (!('state' in ended) && !ending.aborted) {
+          // The connection may come back.
+          await delay(ASK_AGAIN_MS)
+          ended = await call(from, { action: 'call-off', move }, ending)
+        }
         if ('state' in ended && ended.state === 'gone') {
           return { result: 'moved', leftOut, left: ended.left }
         }
@@ -289,29 +308,47 @@ async function driveBotMove(
     } finally {
       release?.()
     }
-    if (signal.aborted || !AGAIN.has(why.reason)) {
+    const next = AGAIN[why.reason === 'invalid' ? (why.detail ?? '') : why.reason]
+    if (signal.aborted || next === undefined) {
       await call(to, { action: 'give-up', move }, ending)
       const reason = signal.aborted ? 'cancelled' : why.reason
       return { result: 'stayed', reason, ...(why.detail ? { detail: why.detail } : {}) }
     }
+    waits = why.reason === 'mail' && isPaused ? 'paused' : next
+    idle = mayBeLocked ? 0 : idle + 1
     return null
   }
 
-  let result: Result | undefined
-  const answer = await withRemoteHost((from ?? to)!, here, signal, async (remote, active) => {
-    for (let tries = 1; !result; tries++) {
+  let result: Result | null = null
+  for (let tries = 1; !result;) {
+    const answer = await withRemoteHost((from ?? to)!, here, signal, async (remote, active) => {
       const account = await sharedAccount(remote, active)
-      result =
-        typeof account === 'string'
-          ? ((await attempt(remote, account, active, tries)) ?? undefined)
-          : account
-      if (!result) {
-        await delay(ASK_AGAIN_MS, undefined, { signal: active }).catch(() => {})
+      if (typeof account !== 'string') {
+        result = account
+        return { reason: 'offline' as const }
       }
+      result = await attempt(remote, account, active, tries++)
+      return null
+    })
+    if (signal.aborted) {
+      return result ?? { result: 'stayed', reason: 'cancelled' }
     }
-    return result
-  })
-  return result ?? ('result' in answer ? answer : { result: 'stayed', reason: answer.reason })
+    if (!result && answer) {
+      if (answer.reason !== 'offline') {
+        return { result: 'stayed', reason: answer.reason }
+      }
+      waits = 'offline'
+      idle++
+    }
+    if (!result) {
+      if (waits) {
+        tell({ phase: waits, tries })
+      }
+      const ms = Math.min(ASK_AGAIN_MS * 2 ** idle, TRY_AGAIN_MS)
+      await delay(ms, undefined, { signal }).catch(() => {})
+    }
+  }
+  return result
 }
 
 /** By bot. A move goes on when the window that asked for it closes. */

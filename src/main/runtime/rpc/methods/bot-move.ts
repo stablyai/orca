@@ -13,6 +13,8 @@ import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
+import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
+import { botMoveFault } from '../../../bots/move/bot-move-fault'
 import { changedInMovingBot } from './bot-move-copy'
 
 const refusedWith = (error: unknown): BotMoveStepReply => {
@@ -22,7 +24,12 @@ const refusedWith = (error: unknown): BotMoveStepReply => {
   }
   // Only what this move's own code says no with: anything else is a fault, and is told as one.
   if (/^bot_\w+$/.test(code)) {
-    return code === 'bot_move_unreachable' ? { reason: 'offline' } : { refused: code }
+    return { refused: code }
+  }
+  // What is wrong with its files is told by the next copy of them.
+  const fault = error instanceof BotFolderRefused ? 'changed' : botMoveFault(error)
+  if (fault) {
+    return { reason: fault }
   }
   throw error
 }
@@ -42,7 +49,8 @@ async function look(ctx: RpcContext, bot: Bot, signal: AbortSignal) {
         : [sessionId]
     ),
     works: works.some(({ working }) => working),
-    asks: works.some(({ asks }) => asks)
+    asks: works.some(({ asks }) => asks),
+    paused: bot.paused
   }
 }
 
@@ -99,7 +107,7 @@ async function runBotStep(
     case 'hear': {
       const answer = await departures[step.action](step.move)
       return answer === null
-        ? { reason: 'offline' }
+        ? { refused: 'bot_move_unreachable' }
         : typeof answer === 'string'
           ? { state: answer, left: departures.leftBehind(botId) }
           : answer

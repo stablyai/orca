@@ -31,6 +31,7 @@ import {
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { defineStreamingMethod, type RpcContext } from '../core'
+import { botMoveFault } from '../../../bots/move/bot-move-fault'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
 export async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
@@ -225,8 +226,17 @@ export async function runStep(
       return { reason: 'unsupported' }
     }
     if (botMove && step.action === 'create') {
-      await keepBotChat(ctx, host, step)
-      return { identity, answer: 'absent' }
+      const fault = await keepBotChat(ctx, host, step).then(
+        () => null,
+        (error: unknown) => {
+          const reason = botMoveFault(error)
+          if (!reason) {
+            throw error
+          }
+          return { reason }
+        }
+      )
+      return fault ?? { identity, answer: 'absent' }
     }
     // A bot's chat is here only with its bot; until then the old computer keeps it and asks again.
     if (botMove && !(await ctx.runtime.parts.bots.records.arrivals.settled(botMove))) {
