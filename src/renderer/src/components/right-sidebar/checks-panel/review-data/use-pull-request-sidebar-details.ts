@@ -35,6 +35,7 @@ type SidebarDetailsPR = Pick<PRInfo, 'number' | 'prRepo' | 'url'> &
 
 type PendingReadRevision = {
   dispatchedRevision: string
+  updatedAt?: string
   followUpPR?: SidebarDetailsPR
 }
 
@@ -187,7 +188,7 @@ function startSidebarDetailsFetch(
   const target = resolveSidebarDetailsTarget(pr)
   const dispatchedAt = Date.now()
   const dispatchedRevision = getPRCardRevision(pr)
-  const revisionState: PendingReadRevision = { dispatchedRevision }
+  const revisionState: PendingReadRevision = { dispatchedRevision, updatedAt: pr.updatedAt }
   const followUpIfNeeded = (details: GitHubWorkItemDetails | null) => {
     const next = revisionState.followUpPR
     if (!next || (details && !didPRCardMove(next, details))) {
@@ -308,6 +309,9 @@ export function usePullRequestSidebarDetails(
     if (current?.pending) {
       const pendingMeta = pendingReadRevisions.get(current.pending)
       if (cardChanged && pendingMeta && pendingMeta.dispatchedRevision !== currentRevision) {
+        if (isNewEntry && Date.parse(p.updatedAt ?? '') < Date.parse(pendingMeta.updatedAt ?? '')) {
+          return
+        }
         pendingMeta.followUpPR = p
       }
       return
