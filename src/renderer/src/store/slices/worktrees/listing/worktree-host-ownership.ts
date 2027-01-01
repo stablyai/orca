@@ -130,7 +130,7 @@ export function getProjectHostSetupForRepoHost(
   )
 }
 
-export const repoHostSummariesByRepos = new WeakMap<readonly Repo[], Map<string, RepoHostSummary>>()
+const repoHostSummariesByRepos = new WeakMap<readonly Repo[], Map<string, RepoHostSummary>>()
 
 export function getRepoHostSummaries(repos: readonly Repo[]): Map<string, RepoHostSummary> {
   const cached = repoHostSummariesByRepos.get(repos)
@@ -151,7 +151,7 @@ export function getRepoHostSummaries(repos: readonly Repo[]): Map<string, RepoHo
   return summaries
 }
 
-export function unhostedWorktreesMatchRefreshHost(
+function unhostedWorktreesMatchRefreshHost(
   state: { repos: readonly Repo[] },
   repoId: string,
   hostId: ExecutionHostId
