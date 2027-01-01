@@ -83,6 +83,14 @@ export function runVirtualizedScrollAnchorRestore<
     el.scrollTop = scrollTop
   }
 
+  if (holdAnchor && index === 0 && offset <= 0 && anchor.scrollTop === 0) {
+    // A list held at its very top stays there when content above its first row appears or resizes.
+    writeScrollTop(0)
+    scrollOffsetRef.current = el.scrollTop
+    pendingRestoreRef.current = true
+    return
+  }
+
   const restoreFromDomElement = (): boolean => {
     if (!itemElementSelector || !getItemElementKey) {
       return false

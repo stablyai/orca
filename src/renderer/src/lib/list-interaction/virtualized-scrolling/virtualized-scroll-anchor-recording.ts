@@ -4,6 +4,11 @@ export type ScrollAnchorItemRect = Pick<DOMRectReadOnly, 'top' | 'bottom' | 'hei
   isSticky?: boolean
 }
 
+type AnchorOffsetOptions = {
+  /** Keep the real offset of a first row that starts below the viewport top, under other content. */
+  allowNegativeOffset?: boolean
+}
+
 type VirtualScrollItem = {
   end: number
   index: number
@@ -11,12 +16,13 @@ type VirtualScrollItem = {
 }
 
 export function findVirtualizedDomScrollAnchor<TItemElement extends Element>({
+  allowNegativeOffset = false,
   getItemElementKey,
   getItemElementRect,
   itemElementSelector,
   rowIndexByKey,
   scrollElement
-}: {
+}: AnchorOffsetOptions & {
   getItemElementKey: (element: TItemElement) => string | null
   getItemElementRect?: (element: TItemElement) => ScrollAnchorItemRect
   itemElementSelector: string
@@ -55,7 +61,10 @@ export function findVirtualizedDomScrollAnchor<TItemElement extends Element>({
     fallbackKeys: [...visibleItems.slice(1), ...stickyFallbacks].map((item) => item.key),
     fallbackOffsets: visibleItems.slice(1).map((item) => scrollRect.top - item.rect.top),
     key: firstVisible.key,
-    offset: Math.min(firstVisible.rect.height, Math.max(0, scrollRect.top - firstVisible.rect.top)),
+    offset: Math.min(
+      firstVisible.rect.height,
+      Math.max(allowNegativeOffset ? -Infinity : 0, scrollRect.top - firstVisible.rect.top)
+    ),
     scrollTop: scrollElement.scrollTop
   }
 }
@@ -73,11 +82,12 @@ export function anchorToVisibleRow(
 }
 
 export function getVirtualizedScrollAnchorForOffset<TRow>({
+  allowNegativeOffset = false,
   getRowKey,
   rows,
   scrollTop,
   virtualItems
-}: {
+}: AnchorOffsetOptions & {
   getRowKey: (row: TRow) => string
   rows: readonly TRow[]
   scrollTop: number
@@ -96,7 +106,7 @@ export function getVirtualizedScrollAnchorForOffset<TRow>({
     fallbackKeys: following.map((item) => getRowKey(rows[item.index])),
     fallbackOffsets: following.map((item) => scrollTop - item.start),
     key: getRowKey(row),
-    offset: Math.max(0, scrollTop - firstVisible.start),
+    offset: Math.max(allowNegativeOffset ? -Infinity : 0, scrollTop - firstVisible.start),
     scrollTop
   }
 }

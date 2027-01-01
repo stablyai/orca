@@ -41,6 +41,7 @@ import {
 } from './review-controls/combined-diff-skipped-conflicts'
 import { useCombinedDiffSectionActions } from './review-controls/use-combined-diff-section-actions'
 import { useCombinedDiffViewPreferences } from './review-controls/use-combined-diff-view-preferences'
+import { useElementSize } from '@/hooks/use-element-size'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { appStoreActions } from '@/store/actions'
 
@@ -161,12 +162,15 @@ export default function CombinedDiffViewer({
     scrollbarThumbRef,
     updateScrollbar
   } = useCombinedDiffScrollbar({ markDirectScrollInput, scrollContainerRef })
+  const { ref: noticeRef, size: noticeSize } = useElementSize<HTMLDivElement>()
+  const noticeHeight = noticeSize?.height ?? 0
   const virtualizer = useCombinedDiffVirtualizer({
     generation,
     programmaticScrollMarks,
     renderedIndicesRef: registry.renderedIndicesRef,
     rowKeys: sectionRowKeys.rowKeys,
     scrollContainerRef,
+    scrollMargin: noticeHeight,
     scrollOffsetRef: restore.scrollOffsetRef,
     sectionHeights,
     sections,
@@ -187,7 +191,7 @@ export default function CombinedDiffViewer({
     sectionsRef: registry.sectionsRef,
     sideBySide: preferences.sideBySide,
     structureRevision: sectionRowKeys.structureRevision,
-    totalSize: virtualizer.getTotalSize(),
+    totalSize: noticeHeight + virtualizer.getTotalSize(),
     memoryLeaseRef: restore.memoryLeaseRef,
     virtualizer
   })
@@ -359,10 +363,13 @@ export default function CombinedDiffViewer({
   }
 
   const skippedConflictNotice = skippedConflicts?.length ? (
-    <CombinedDiffSkippedConflictNotice
-      onReviewConflicts={reviewSkippedConflicts}
-      skippedConflicts={skippedConflicts}
-    />
+    // flow-root counts the notice's margin in the measured height.
+    <div ref={noticeRef} className="flow-root">
+      <CombinedDiffSkippedConflictNotice
+        onReviewConflicts={reviewSkippedConflicts}
+        skippedConflicts={skippedConflicts}
+      />
+    </div>
   ) : null
 
   return (

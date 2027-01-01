@@ -70,6 +70,7 @@ export function useCombinedDiffScrollAnchors({
   const recordVirtualScrollAnchor = useCallback(
     (scrollTop: number): void => {
       scrollAnchorRef.current = getVirtualizedScrollAnchorForOffset({
+        allowNegativeOffset: true,
         getRowKey: getCombinedDiffSectionKey,
         rows: sectionsRef.current,
         scrollTop,
@@ -117,6 +118,7 @@ export function useCombinedDiffScrollAnchors({
     const anchor =
       container && !placeHeldRef.current
         ? findVirtualizedDomScrollAnchor<HTMLElement>({
+            allowNegativeOffset: true,
             getItemElementKey: getCombinedDiffSectionElementKey,
             itemElementSelector: COMBINED_DIFF_ROW_SELECTOR,
             rowIndexByKey: sectionIndexByKey,

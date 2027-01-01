@@ -115,13 +115,14 @@ export function useVirtualizedScrollAnchor<
   const recordVirtualScrollAnchor = useCallback(
     (scrollTop: number) => {
       anchorRef.current = getVirtualizedScrollAnchorForOffset({
+        allowNegativeOffset: holdAnchor,
         getRowKey,
         rows,
         scrollTop,
         virtualItems: virtualizer.getVirtualItems()
       })
     },
-    [anchorRef, getRowKey, rows, virtualizer]
+    [anchorRef, getRowKey, holdAnchor, rows, virtualizer]
   )
 
   const recordScrollAnchor = useCallback(
@@ -132,6 +133,7 @@ export function useVirtualizedScrollAnchor<
       const scrollElement = scrollElementRef.current
       if (scrollElement && itemElementSelector && getItemElementKey) {
         const domAnchor = findVirtualizedDomScrollAnchor<TItemElement>({
+          allowNegativeOffset: holdAnchor,
           getItemElementKey,
           getItemElementRect,
           itemElementSelector,
@@ -150,6 +152,7 @@ export function useVirtualizedScrollAnchor<
       }
 
       anchorRef.current = getVirtualizedScrollAnchorForOffset({
+        allowNegativeOffset: holdAnchor,
         getRowKey,
         rows,
         scrollTop,
@@ -161,6 +164,7 @@ export function useVirtualizedScrollAnchor<
       getItemElementKey,
       getItemElementRect,
       getRowKey,
+      holdAnchor,
       itemElementSelector,
       rowIndexByKey,
       rows,
