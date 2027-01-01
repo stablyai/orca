@@ -11,22 +11,16 @@ function normalizeRepoPath(rawPath: string): string {
   return rawPath.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
 }
 
-export function buildComparePrUrl(
-  remoteUrl: string,
-  branch: string,
-  gitOptions: LocalGitExecOptions = {}
-): string | null {
-  const trimmed = remoteUrl
-    .trim()
-    .replace(/^git\+/i, '')
-    .replace(/^ssh\+git:/i, 'ssh:')
+type WebRemote = { protocol: 'http:' | 'https:'; host: string; repoPath: string }
+
+function parseRemote(remoteUrl: string): WebRemote | null {
   let protocol: 'http:' | 'https:' = 'https:'
   let host: string | undefined
   let repoPath: string | undefined
 
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(remoteUrl)) {
     try {
-      const parsed = new URL(trimmed)
+      const parsed = new URL(remoteUrl)
       if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
         protocol = parsed.protocol
         // Use parsed.host (never userinfo) so embedded HTTPS credentials never leak into browser URLs.
@@ -42,13 +36,30 @@ export function buildComparePrUrl(
     }
   } else {
     // Reject `@`, `?`, `#`, `\` inside host/path so malformed SCP remotes cannot inject userinfo or queries.
-    const sshMatch = /^[^@/\s]+@(\[[^\]]+\]|[^:@/?#\\\s]+):([^?#\\\s]+)$/.exec(trimmed)
+    const sshMatch = /^[^@/\s]+@(\[[^\]]+\]|[^:@/?#\\\s]+):([^?#\\\s]+)$/.exec(remoteUrl)
     host = sshMatch?.[1] ? normalizeForgeWebHost(sshMatch[1]) : undefined
     repoPath = sshMatch?.[2] ? normalizeRepoPath(sshMatch[2]) : undefined
   }
   if (!host || !repoPath) {
     return null
   }
+  return { protocol, host, repoPath }
+}
+
+export function buildComparePrUrl(
+  remoteUrl: string,
+  branch: string,
+  gitOptions: LocalGitExecOptions = {}
+): string | null {
+  const trimmed = remoteUrl
+    .trim()
+    .replace(/^git\+/i, '')
+    .replace(/^ssh\+git:/i, 'ssh:')
+  const remote = parseRemote(trimmed)
+  if (!remote) {
+    return null
+  }
+  const { protocol, host, repoPath } = remote
   const encodedBranch = encodeURIComponent(branch)
   let candidate: string
   if (
