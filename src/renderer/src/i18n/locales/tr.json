@@ -24665,7 +24665,6 @@
       },
       "agentMessage": {
         "automationsSender": "Otomasyonlar",
-        "itemsSender": "Öğeler",
         "backgroundTasksSender": "Arka plan görevleri",
         "sideChatSender": "Yan sohbet",
         "unnamedSender": "bir ajan",
@@ -33892,6 +33891,7 @@
         "view": "Daveti gör",
         "sharedWithYou": "{{owner}} sizinle paylaştı",
         "uses": "Kullanır",
+        "ownChats": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
         "pausesThere": "O bilgisayar kapalıyken duraklar."
@@ -35521,6 +35521,8 @@
       "noMatch": "{{query}} için eşleşme yok",
       "owner": "Sahip",
       "peopleWithAccess": "Erişimi olan kişiler",
+      "accessWarningTeam": "Paylaştığınız kişiler, {{host}} ve hesaplarınız için sizinle aynı erişime sahip olabilir.",
+      "fullAccess": "Tam erişim",
       "remove": "Kaldır",
       "removePerson": "{{name}} kişisini kaldır",
       "resendInvite": "Daveti yeniden gönder",
@@ -35540,6 +35542,7 @@
       "discardTitleOne": "Davetten vazgeçilsin mi?",
       "discardTitleMany": "{{count}} davetten vazgeçilsin mi?",
       "removeAccess": {
+        "stillTeam": "{{firstName}}, {{agent}} ajanını ekip üzerinden yeniden alabilir.",
         "title": "{{name}} adlı kişinin erişimi kaldırılsın mı?",
         "body": "{{firstName}} artık {{agent}} ajanına erişemeyecek ve cihazlarının bağlantısı kesilecek. Bilgisayarınızdaki çalışma alanı terminalleriyle birlikte kapanacak ve bu kişi için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak.",
         "confirm": "Erişimi kaldır"
@@ -35559,7 +35562,17 @@
         "confirm": "Erişim ver",
         "warning": "Bu bilgisayarda sizinle aynı erişime sahip olacaklar."
       },
-      "teammate": "Ekip arkadaşı"
+      "teammate": "Ekip arkadaşı",
+      "everyone": {
+        "title": "Ekipteki herkes",
+        "tooMany": "{{team}} ekibinde çok fazla kişi var. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
+        "paused": "Duraklatıldı, çünkü Orca şu anda {{team}} ekibinde kimlerin olduğunu kontrol edemiyor.",
+        "unreadable": "Orca şu anda {{agent}} ajanına ekip üzerinden kimlerin sahip olduğunu okuyamıyor.",
+        "leftOutOne": "{{team}} ekibinden 1 kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
+        "leftOutMany": "{{team}} ekibinden {{people}} kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
+        "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri onu değiştirebilir ve şunu da kullanabilir: {{host}}."
+      },
+      "member": "Üye"
     },
     "sharingPage": {
       "teammates": "Ekip arkadaşları",
