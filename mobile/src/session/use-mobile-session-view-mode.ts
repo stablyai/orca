@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router'
 import {
   flushPendingSessionViewOverrides,
   loadDefaultSessionView,
+  readPendingSessionViewOverrides,
   readSessionViewOverridesPreference,
   updateSessionViewOverride,
   type MobileSessionView,
@@ -75,7 +76,13 @@ export function useMobileSessionViewMode(args: {
       worktreeId: scopeWorktreeId,
       loadPromise: settleSessionPreferenceRead(
         readSessionViewOverridesPreference(scopeHostId, scopeWorktreeId)
-      ).then((preference) => preference ?? { overrides: new Map(), loaded: false }),
+      ).then(
+        (preference) =>
+          preference ?? {
+            overrides: readPendingSessionViewOverrides(scopeHostId, scopeWorktreeId),
+            loaded: false
+          }
+      ),
       currentOverrides: new Map()
     }
     viewOverridesRuntimeRef.current = next

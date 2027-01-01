@@ -67,8 +67,10 @@ vi.mock('expo-router', async () => {
 
 function createComputerDeviceStore(options?: {
   rows?: Map<string, string>
-  read?: (keys: readonly string[]) => PageDeviceStoreRead
-  write?: (ops: readonly { key: string; value: string | null }[]) => PageDeviceStoreWriteResult
+  read?: (keys: readonly string[]) => PageDeviceStoreRead | Promise<PageDeviceStoreRead>
+  write?: (
+    ops: readonly { key: string; value: string | null }[]
+  ) => PageDeviceStoreWriteResult | Promise<PageDeviceStoreWriteResult>
 }): { store: PageDeviceStore; rows: Map<string, string> } {
   const rows = options?.rows ?? new Map<string, string>()
   const store: PageDeviceStore = {
@@ -253,5 +255,60 @@ describe('useMobileSessionViewMode', () => {
       ['tab-home', 'terminal'],
       ['tab-1', 'terminal']
     ])
+  })
+
+  it('keeps a pending chat selection visible when remount hydration hits the read timeout', async () => {
+    vi.useFakeTimers()
+    const hostId = 'host-3'
+    const worktreeId = 'wt-3'
+    const rowKey = draftStoreKey('sessionView', worktreeId, '')
+    const initialRow = encodeDeviceStoreValue(JSON.stringify({ 'tab-1': 'terminal' }))
+
+    let mode: 'ok' | 'unavailable' | 'hang' = 'ok'
+    let releaseHungRead: (() => void) | null = null
+    const { store, rows } = createComputerDeviceStore({
+      rows: new Map([[rowKey, initialRow]]),
+      read: async (keys) => {
+        if (mode === 'unavailable') {
+          return { status: 'unavailable' }
+        }
+        if (mode === 'hang') {
+          await new Promise<void>((resolve) => {
+            releaseHungRead = resolve
+          })
+        }
+        return { status: 'ok', values: keys.map((key) => rows.get(key) ?? null) }
+      }
+    })
+    publishPageDeviceStore(store)
+
+    const getController = mountViewMode(hostId, worktreeId)
+    await flushMicrotasks()
+    expect(getController().isTabChatView('tab-1')).toBe(false)
+
+    mode = 'unavailable'
+    act(() => {
+      getController().setTabView('tab-1', 'chat')
+    })
+    await flushMicrotasks()
+    expect(getController().isTabChatView('tab-1')).toBe(true)
+
+    // Remount while the recovery read hangs past the 5s hydration timeout.
+    mode = 'hang'
+    act(() => renderer?.unmount())
+    const getRemountedController = mountViewMode(hostId, worktreeId)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_500)
+    })
+    expect(getRemountedController().ready).toBe(true)
+    expect(getRemountedController().isTabChatView('tab-1')).toBe(true)
+
+    // Once the slow read finishes, both the mounted hook and storage agree on chat.
+    mode = 'ok'
+    releaseHungRead!()
+    await flushMicrotasks()
+    expect(getRemountedController().isTabChatView('tab-1')).toBe(true)
+    const persisted = await readSessionViewOverridesPreference(hostId, worktreeId)
+    expect([...persisted.overrides]).toEqual([['tab-1', 'chat']])
   })
 })

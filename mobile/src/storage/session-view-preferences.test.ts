@@ -16,14 +16,23 @@ import {
 
 const asyncStorage = vi.hoisted(() => {
   const values = new Map<string, string>()
+  let failGetItem = false
   let failSetItem = false
   return {
     values,
+    setFailGetItem: (fail: boolean) => {
+      failGetItem = fail
+    },
     setFailSetItem: (fail: boolean) => {
       failSetItem = fail
     },
     storage: {
-      getItem: async (key: string) => values.get(key) ?? null,
+      getItem: async (key: string) => {
+        if (failGetItem) {
+          throw new Error('AsyncStorage read failed')
+        }
+        return values.get(key) ?? null
+      },
       setItem: async (key: string, value: string) => {
         if (failSetItem) {
           throw new Error('AsyncStorage unavailable')
@@ -75,6 +84,7 @@ function createComputerDeviceStore(options?: {
 afterEach(() => {
   vi.useRealTimers()
   resetSessionViewOverridesForTests()
+  asyncStorage.setFailGetItem(false)
   asyncStorage.setFailSetItem(false)
   asyncStorage.values.clear()
   publishPageDeviceStore(null)
@@ -296,12 +306,17 @@ describe('session view overrides storage', () => {
     const worktreeId = 'wt-6'
     const rowKey = draftStoreKey('sessionView', worktreeId, '')
     const initialRow = encodeDeviceStoreValue(JSON.stringify({ 'tab-1': 'chat' }))
+    let markReadStarted!: () => void
+    const readStarted = new Promise<void>((resolve) => {
+      markReadStarted = resolve
+    })
     let releaseRead: (() => void) | null = null
     let writeCount = 0
     const { store, rows } = createComputerDeviceStore({
       rows: new Map([[rowKey, initialRow]]),
       read: async (keys) => {
         if (!releaseRead) {
+          markReadStarted()
           await new Promise<void>((resolve) => {
             releaseRead = resolve
           })
@@ -323,14 +338,47 @@ describe('session view overrides storage', () => {
     publishPageDeviceStore(store)
 
     const first = updateSessionViewOverride(hostId, worktreeId, 'tab-1', 'terminal')
+    await readStarted
     const second = updateSessionViewOverride(hostId, worktreeId, 'tab-1', 'chat')
-    await Promise.resolve()
     releaseRead!()
     await Promise.all([first, second])
 
     expect(writeCount).toBe(1)
     const persisted = await readSessionViewOverridesPreference(hostId, worktreeId)
     expect([...persisted.overrides]).toEqual([['tab-1', 'chat']])
+  })
+
+  it('keeps the device-store requirement when AsyncStorage.getItem rejects and the device store then disconnects', async () => {
+    vi.useFakeTimers()
+    const hostId = 'host-8'
+    const worktreeId = 'wt-8'
+    const asyncKey = sessionViewOverridesKey(hostId, worktreeId)
+    const rowKey = draftStoreKey('sessionView', worktreeId, '')
+    const initialRow = encodeDeviceStoreValue(JSON.stringify({ 'tab-1': 'chat' }))
+
+    let storeAvailable = true
+    const { store, rows } = createComputerDeviceStore({
+      rows: new Map([[rowKey, initialRow]])
+    })
+    publishPageDeviceStore({ ...store, available: () => storeAvailable })
+    asyncStorage.setFailGetItem(true)
+
+    await expect(
+      updateSessionViewOverride(hostId, worktreeId, 'tab-1', 'terminal')
+    ).rejects.toThrow('Session view overrides could not be read')
+
+    // AsyncStorage recovers while the device store is disconnected: must not drop pending via an AsyncStorage-only write.
+    asyncStorage.setFailGetItem(false)
+    storeAvailable = false
+    await vi.advanceTimersByTimeAsync(250)
+    expect(asyncStorage.values.get(asyncKey)).toBeUndefined()
+    expect(rows.get(rowKey)).toBe(initialRow)
+
+    // Once the device store returns, the pending choice flushes cleanly to both stores.
+    storeAvailable = true
+    await vi.advanceTimersByTimeAsync(1_000)
+    const recovered = await readSessionViewOverridesPreference(hostId, worktreeId)
+    expect([...recovered.overrides]).toEqual([['tab-1', 'terminal']])
   })
 
   it('keeps Home page loaded=false during an unread outage while surfacing pending picks until recovery', async () => {

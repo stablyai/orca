@@ -169,7 +169,11 @@ async function readSessionViewOverridesStorage(
     const loaded = state !== 'unread' || row?.store.followOtherPages === undefined
     return { overrides, loaded, ...(row ? { row: { ...row, state } } : {}) }
   } catch {
-    return { overrides: new Map(), loaded: false }
+    return {
+      overrides: new Map(),
+      loaded: false,
+      ...(row ? { row: { ...row, state: 'unread' } } : {})
+    }
   }
 }
 
@@ -293,6 +297,14 @@ function recordPendingOverride(
   clearScopeTimer(scope)
   scope.retryAttempt = 0
   scope.retryable = true
+  scope.requireDeviceStore ||= sessionViewRow(hostId, worktreeId) !== null
+}
+
+export function readPendingSessionViewOverrides(
+  hostId: string,
+  worktreeId: string
+): Map<string, MobileSessionView> {
+  return applyPendingOverrides(sessionViewOverridesKey(hostId, worktreeId), new Map())
 }
 
 function applyPendingOverrides(
@@ -327,6 +339,11 @@ function scheduleRetry(key: string, scope: PendingOverrideScope, source: ScopeFl
   }, delay)
 }
 
+function dropScope(key: string, scope: PendingOverrideScope): void {
+  clearScopeTimer(scope)
+  pendingOverrideScopes.delete(key)
+}
+
 function toSaveError(error?: unknown): Error {
   return error instanceof Error ? error : new Error('Session view override could not be saved')
 }
@@ -344,8 +361,7 @@ async function attemptScopeFlush(key: string, source: ScopeFlushSource): Promise
   const scope = pendingOverrideScopes.get(key)
   if (!scope || scope.overrides.size === 0) {
     if (scope) {
-      clearScopeTimer(scope)
-      pendingOverrideScopes.delete(key)
+      dropScope(key, scope)
     }
     return { ok: true, preference: null }
   }
@@ -363,8 +379,7 @@ async function attemptScopeFlush(key: string, source: ScopeFlushSource): Promise
     return evicted()
   }
   if (scope.overrides.size === 0) {
-    clearScopeTimer(scope)
-    pendingOverrideScopes.delete(key)
+    dropScope(key, scope)
     return {
       ok: true,
       preference: { overrides: new Map(current.overrides), loaded: current.loaded }
@@ -450,8 +465,7 @@ async function attemptScopeFlush(key: string, source: ScopeFlushSource): Promise
   }
   scope.retryAttempt = 0
   if (scope.overrides.size === 0) {
-    clearScopeTimer(scope)
-    pendingOverrideScopes.delete(key)
+    dropScope(key, scope)
   }
   applyPendingOverrides(key, nextOverrides)
   return { ok: true, preference: { overrides: nextOverrides, loaded: true } }
@@ -493,11 +507,7 @@ export async function flushPendingSessionViewOverrides(
   if (scope?.inFlightFlush) {
     return (await scope.inFlightFlush).ok
   }
-  if (!scope?.retryable) {
-    return !scope
-  }
-  const result = await enqueueScopeFlush(key, 'flush')
-  return result.ok
+  return scope?.retryable ? (await enqueueScopeFlush(key, 'flush')).ok : !scope
 }
 
 // Distinguish empty preferences from unavailable storage.
@@ -507,22 +517,19 @@ export async function readSessionViewOverridesPreference(
 ): Promise<SessionViewOverridesPreference> {
   const key = sessionViewOverridesKey(hostId, worktreeId)
   const activeScope = pendingOverrideScopes.get(key)
-  if (activeScope?.inFlightFlush) {
-    const flushed = await activeScope.inFlightFlush
-    if (flushed.preference) {
-      return flushed.preference
-    }
+  const activeFlush = activeScope?.inFlightFlush ? await activeScope.inFlightFlush : null
+  if (activeFlush?.preference) {
+    return activeFlush.preference
   }
   await overrideUpdateBarriers.get(key)
-  if (pendingOverrideScopes.get(key)?.retryable) {
-    const flushed = await enqueueScopeFlush(key, 'flush')
-    if (flushed.preference) {
-      return flushed.preference
-    }
+  const flushed = pendingOverrideScopes.get(key)?.retryable
+    ? await enqueueScopeFlush(key, 'flush')
+    : null
+  if (flushed?.preference) {
+    return flushed.preference
   }
   const { overrides, loaded } = await readSessionViewOverridesStorage(hostId, worktreeId)
-  applyPendingOverrides(key, overrides)
-  return { overrides, loaded }
+  return { overrides: applyPendingOverrides(key, overrides), loaded }
 }
 
 // Apply one mutation without replacing another mount’s sibling overrides.
