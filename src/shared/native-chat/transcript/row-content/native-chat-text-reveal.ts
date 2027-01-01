@@ -7,7 +7,7 @@ function isSpacelessScriptChar(char: string): boolean {
   return SPACELESS_SCRIPT_CHAR.test(char)
 }
 
-const NATIVE_CHAT_TEXT_REVEAL_DELAY_MS = 350
+export const NATIVE_CHAT_TEXT_REVEAL_DELAY_MS = 350
 
 type TextArrival = { from: number; to: number; at: number }
 
@@ -36,7 +36,7 @@ export type NativeChatTextRevealFrames = {
   redrawsWhole?: () => boolean
 }
 
-function endsWord(char: string): boolean {
+export function endsNativeChatWord(char: string): boolean {
   return /\s/.test(char) || isSpacelessScriptChar(char)
 }
 
@@ -46,14 +46,14 @@ function pacedTextEnd(text: string, position: number, holdPartialWord: boolean):
     return text.length
   }
   let end = from
-  while (end < text.length && !endsWord(text[end])) {
+  while (end < text.length && !endsNativeChatWord(text[end])) {
     end += 1
   }
   if (end < text.length || !holdPartialWord) {
     return end
   }
   let start = from
-  while (start > 0 && !endsWord(text[start - 1])) {
+  while (start > 0 && !endsNativeChatWord(text[start - 1])) {
     start -= 1
   }
   return start
@@ -109,12 +109,13 @@ function advanceNativeChatText(
   }
 }
 
-/** Resume remembered reveal position on remount; begun marks replies first seen while the reader watched. */
+/** Resume remembered reveal position on remount; `beginAt` is set for a reply first seen while the
+ *  reader watched: how much of its text shows at once. */
 export function startNativeChatTextReveal(
   text: string,
   streaming: boolean,
   remembered: NativeChatTextReveal | undefined,
-  begun: boolean,
+  beginAt: number | undefined,
   now: number,
   revealMs = NATIVE_CHAT_TEXT_REVEAL_DELAY_MS
 ): NativeChatTextReveal {
@@ -129,7 +130,7 @@ export function startNativeChatTextReveal(
   if (remembered?.source === text && streaming) {
     return advanceNativeChatText(remembered, now, revealMs)
   }
-  const shown = streaming && !remembered && begun ? 0 : text.length
+  const shown = streaming && !remembered ? (beginAt ?? text.length) : text.length
   return arriveNativeChatText(
     {
       ...(remembered ? keptMode(remembered) : {}),

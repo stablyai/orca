@@ -2,6 +2,7 @@ import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import { nativeChatReplyMayEndQuiet } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import { nativeChatReplyUndrawn } from '../../markdown/native-chat-first-drawn'
 import type { Translate } from '@/i18n/use-translate'
 import {
   noteRevisedInPlace,
@@ -107,6 +108,7 @@ function drawnFacts(message: NativeChatMessage): string {
     // Nor does a reply still held back.
     nativeChatReplyMayEndQuiet(message, true),
     nativeChatReplyMayEndQuiet(message, false),
+    nativeChatReplyUndrawn(message),
     content.tools.length,
     content.subagentGroups.length,
     content.backgroundTasks.length

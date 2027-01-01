@@ -190,6 +190,7 @@ export function NativeChatMessageList({
   // Only unshown prompts need a waiting tail row; prompt cards explain their own wait.
   const tail = useNativeChatTranscriptTail(displayWorking, awaitingInput, {
     shown,
+    unresolvedRowIds: turnRows.unresolvedRowIds,
     liveTurnKey,
     deliveryNotices,
     journalSubmissions,

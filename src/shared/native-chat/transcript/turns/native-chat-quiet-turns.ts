@@ -22,6 +22,7 @@ import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
 } from '../row-content/native-chat-row-content'
+import { NATIVE_CHAT_STREAMING_ID } from '../streaming/native-chat-streaming'
 import { fromOtherAgent, opensWithoutAsking } from './native-chat-turn-opened-without-asking'
 import type { NativeChatQuietAnswers } from './native-chat-acting-turns'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
@@ -332,27 +333,59 @@ export function nativeChatReplyMayEndQuiet(row: NativeChatMessage, botAnswer: bo
   )
 }
 
-/** The reply being written while it may still become the marker, or -1. Anything of the turn's drawn
- *  after it (another reply, a notice) means it ended or may have, so it draws; so does a thought,
- *  unless the reply already is the whole marker. */
-function heldReply(
-  rows: readonly NativeChatMessage[],
-  { working, botAnswers }: { working: (index: number) => boolean; botAnswers: boolean }
-): number {
-  const newest = rows.findLastIndex(
-    (row) =>
+/** A transcript holds only whole messages; a journal's reply grows until its agent ends it. */
+export function nativeChatReplyMayGrow(row: NativeChatMessage): boolean {
+  return row.journalRevision === undefined
+    ? row.id === NATIVE_CHAT_STREAMING_ID
+    : row.state !== 'completed'
+}
+
+type HeldReplyTurns = {
+  working: (index: number) => boolean
+  botAnswers: boolean
+  /** Also hold a reply while this holds, where the row it would take stays in view meanwhile. */
+  holdUndrawn?: (row: NativeChatMessage) => boolean
+}
+
+/** The newest row that could be a reply still held back, or -1, and whether a thought follows it.
+ *  Reads no reply text, so it holds while one streams. */
+export function nativeChatHeldReplyCandidate(rows: readonly NativeChatMessage[]): {
+  at: number
+  thoughtAfter: boolean
+} {
+  let thoughtAfter = false
+  const at = rows.findLastIndex((row) => {
+    thoughtAfter ||= row.role === 'reasoning'
+    return (
       row.role === 'assistant' ||
       isAgentSessionWakeupBoundary(row) ||
       (row.role !== 'user' &&
         row.role !== 'reasoning' &&
         !isNativeChatOrcaCard(row) &&
         nativeChatRowRendersContent(row.blocks))
-  )
-  if (newest === -1 || !working(newest) || !nativeChatReplyMayEndQuiet(rows[newest]!, botAnswers)) {
+    )
+  })
+  return { at, thoughtAfter }
+}
+
+/** The reply being written while it may still become the marker, or -1. Anything of the turn's drawn
+ *  after it (another reply, a notice) means it ended or may have, so it draws; so does a thought,
+ *  unless the reply already is the whole marker. */
+export function nativeChatHeldReply(
+  rows: readonly NativeChatMessage[],
+  { working, botAnswers, holdUndrawn }: HeldReplyTurns,
+  { at: newest, thoughtAfter } = nativeChatHeldReplyCandidate(rows)
+): number {
+  if (newest === -1 || !working(newest)) {
     return -1
   }
-  const ended = rows.slice(newest + 1).some((row) => row.role === 'reasoning')
-  return ended && !drawsOnlyQuietMarker(rows[newest]!) ? -1 : newest
+  if (holdUndrawn?.(rows[newest]!)) {
+    return newest
+  }
+  if (!nativeChatReplyMayEndQuiet(rows[newest]!, botAnswers)) {
+    return -1
+  }
+  return thoughtAfter && !drawsOnlyQuietMarker(rows[newest]!) ? -1 : newest
 }
 
 /** Replies that take no row, so they leave no gap and never split a tool run: the one still held
@@ -361,15 +394,15 @@ function heldReply(
 export function nativeChatUndrawnQuietAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
-  turns: NativeChatQuietAnswers & {
-    automationTurns: ReadonlySet<string>
-    working: (index: number) => boolean
-    /** Other rows that draw nothing, added as the set is built so no caller copies it. */
-    toldRows?: readonly number[]
-  }
+  turns: NativeChatQuietAnswers &
+    HeldReplyTurns & {
+      automationTurns: ReadonlySet<string>
+      /** Other rows that draw nothing, added as the set is built so no caller copies it. */
+      toldRows?: readonly number[]
+    }
 ): ReadonlySet<number> {
   const undrawn = undrawnMarkerAnswers(rows, turnKeys, turns)
-  const held = heldReply(rows, turns)
+  const held = nativeChatHeldReply(rows, turns)
   if (held !== -1) {
     undrawn.add(held)
   }
