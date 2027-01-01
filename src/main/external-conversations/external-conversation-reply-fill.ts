@@ -77,7 +77,7 @@ export type FilledTurn = {
 
 /** Whether the bot's owner sent the message that admitted a row (its journal body's asker): the
  *  owner proof of an older build's row a continuation claimed, whose own stamps carry none. */
-export type AskedByOwner = (sessionId: string, messageId: string) => Promise<boolean>
+type AskedByOwner = (sessionId: string, messageId: string) => Promise<boolean>
 
 /** AskedByOwner over a chat's journal: the asker of the send that admitted the row, or, for a
  *  queued card's row (whose id is the card's), of the send the card was handed over as. */
