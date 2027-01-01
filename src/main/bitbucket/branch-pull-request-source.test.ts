@@ -167,26 +167,38 @@ it('fetches fork PR build statuses from the source fork repository instead of th
   expect(requestedPaths).not.toContain('/2.0/repositories/team/repo/commit/forksha1/statuses')
 })
 
-it('does not query target repo commit statuses when a fork PR source repository is null', async () => {
-  const pull = review(12, null, 'team/repo')
-  const source = { ...pull.source, commit: { hash: 'deletedforksha' } }
-  const requestedPaths: string[] = []
-  setMainHttpClient({
-    fetch: async (input) => {
-      const { pathname } = new URL(input)
-      requestedPaths.push(pathname)
-      if (pathname.endsWith('/repositories/team/repo/pullrequests/12')) {
-        return Response.json({ ...pull, source })
-      }
-      return Response.json({ values: [{ key: 'wrong', refname: 'fix', state: 'FAILED' }] })
-    },
-    proxySession: () => null
-  })
+it.each([
+  { source: 'contrib/fork', forkReply: 'not found', statusReads: ['contrib/fork', 'team/repo'] },
+  { source: 'contrib/fork', forkReply: 'empty', statusReads: ['contrib/fork', 'team/repo'] },
+  { source: null, forkReply: 'not found', statusReads: ['team/repo'] },
+  { source: 'Team/Repo', forkReply: 'not found', statusReads: ['team/repo'] }
+])(
+  'reads destination statuses when source $source has none to read ($forkReply)',
+  async ({ source, forkReply, statusReads }) => {
+    const pull = review(12, source)
+    const reads: string[] = []
+    setMainHttpClient({
+      fetch: async (input) => {
+        const { pathname } = new URL(input)
+        if (pathname.endsWith('/pullrequests/12')) {
+          return Response.json({ ...pull, source: { ...pull.source, commit: { hash: 'sha12' } } })
+        }
+        const repo = pathname.match(/repositories\/(.+)\/commit\/sha12\/statuses$/)?.[1] ?? pathname
+        reads.push(repo)
+        if (repo === 'team/repo') {
+          return Response.json({ values: [{ key: 'ci', refname: 'fix', state: 'FAILED' }] })
+        }
+        return forkReply === 'empty'
+          ? Response.json({ values: [] })
+          : new Response(null, { status: 404 })
+      },
+      proxySession: () => null
+    })
 
-  await expect(getBitbucketPullRequestForBranch('/repo', 'fix', 12)).resolves.toMatchObject({
-    number: 12,
-    headSha: 'deletedforksha',
-    status: 'neutral'
-  })
-  expect(requestedPaths).not.toContain('/2.0/repositories/team/repo/commit/deletedforksha/statuses')
-})
+    await expect(getBitbucketPullRequestForBranch('/repo', 'fix', 12)).resolves.toMatchObject({
+      status: 'failure',
+      checksSummary: { total: 1, failed: 1 }
+    })
+    expect(reads).toEqual(statusReads)
+  }
+)

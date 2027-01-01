@@ -121,40 +121,26 @@ function allStateFilter(): string {
   return `(${ALL_PULL_REQUEST_STATES.map((state) => `state = "${state}"`).join(' OR ')})`
 }
 
-function parseBitbucketFullName(fullName: string): BitbucketRepoRef | null {
-  const parts = fullName.split('/').map((part) => part.trim())
-  if (parts.length !== 2 || !parts[0] || !parts[1]) {
-    return null
-  }
-  return { workspace: parts[0], repoSlug: parts[1] }
-}
-
-/** Fork PR commit statuses live on the source repository, not the destination repository. */
-function resolveBuildStatusRepo(
-  destinationRepo: BitbucketRepoRef,
+/** A commit's statuses belong to the repository they were posted to, for a fork's PR usually the fork. */
+function forkSourceRepo(
+  repo: BitbucketRepoRef,
   raw: RawBitbucketPullRequest
 ): BitbucketRepoRef | null {
-  if (raw.source?.repository === null) {
+  const source = raw.source?.repository?.full_name?.trim()
+  const destination =
+    raw.destination?.repository?.full_name?.trim() || `${repo.workspace}/${repo.repoSlug}`
+  if (!source || source.toLowerCase() === destination.toLowerCase()) {
     return null
   }
-  const sourceFullName = raw.source?.repository?.full_name?.trim()
-  if (!sourceFullName) {
-    return destinationRepo
-  }
-  return parseBitbucketFullName(sourceFullName)
+  const [workspace, repoSlug] = source.split('/')
+  return workspace && repoSlug ? { workspace, repoSlug } : null
 }
 
-async function getBuildStatus(
-  repo: BitbucketRepoRef | null,
-  headSha: string | undefined,
+async function readBuildStatuses(
+  repo: BitbucketRepoRef,
+  headSha: string,
   sourceBranch: string | undefined
-): Promise<{
-  status: CheckStatus
-  checksSummary?: ProviderCheckSummary
-}> {
-  if (!repo || !headSha) {
-    return { status: 'neutral' }
-  }
+): Promise<{ statuses: RawBitbucketBuildStatus[]; complete: boolean }> {
   const path = `/repositories/${encodedRepoPath(repo)}/commit/${encodeURIComponent(headSha)}/statuses`
   const statuses: RawBitbucketBuildStatus[] = []
   // Other branches can have unrelated builds on the same commit.
@@ -169,10 +155,7 @@ async function getBuildStatus(
     }
     statuses.push(...data.values)
     if (!data.next) {
-      return {
-        status: deriveBitbucketBuildStatus(statuses),
-        checksSummary: summarizeBitbucketBuildStatuses(statuses)
-      }
+      return { statuses, complete: true }
     }
     // Reuse only the cursor query so credentials never follow a response-supplied host or path.
     const next = URL.parse(data.next)
@@ -181,7 +164,31 @@ async function getBuildStatus(
     }
     searchParams = { ...Object.fromEntries(next.searchParams), ...branchFilter }
   }
-  const status = deriveBitbucketBuildStatus(statuses)
+  return { statuses, complete: false }
+}
+
+async function getBuildStatus(
+  repo: BitbucketRepoRef,
+  raw: RawBitbucketPullRequest
+): Promise<{
+  status: CheckStatus
+  checksSummary?: ProviderCheckSummary
+}> {
+  const headSha = raw.source?.commit?.hash?.trim()
+  if (!headSha) {
+    return { status: 'neutral' }
+  }
+  const sourceBranch = raw.source?.branch?.name
+  const fork = forkSourceRepo(repo, raw)
+  let read = await readBuildStatuses(fork ?? repo, headSha, sourceBranch)
+  // The token may not reach the fork, and some CI posts to the destination instead.
+  if (fork && read.statuses.length === 0) {
+    read = await readBuildStatuses(repo, headSha, sourceBranch)
+  }
+  const status = deriveBitbucketBuildStatus(read.statuses)
+  if (read.complete) {
+    return { status, checksSummary: summarizeBitbucketBuildStatuses(read.statuses) }
+  }
   // Unread pages may contain failing checks, so a successful prefix is not a green build.
   return { status: status === 'success' ? 'neutral' : status }
 }
@@ -190,13 +197,7 @@ async function normalizePullRequest(
   repo: BitbucketRepoRef,
   raw: RawBitbucketPullRequest
 ): Promise<BitbucketPullRequestInfo | null> {
-  const headSha = raw.source?.commit?.hash?.trim()
-  const statusRepo = resolveBuildStatusRepo(repo, raw)
-  const { status, checksSummary } = await getBuildStatus(
-    statusRepo,
-    headSha,
-    raw.source?.branch?.name
-  )
+  const { status, checksSummary } = await getBuildStatus(repo, raw)
   return mapBitbucketPullRequest(raw, status, checksSummary)
 }
 
