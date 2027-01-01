@@ -26,7 +26,7 @@ const refused: AgentJournalSubmission = {
 
 it('says a refused turn did not start, though its message is still held, and a waiting one is queued', () => {
   const label = (state: 'returned' | 'waiting') => {
-    const refusal = botGroupTurnRefusal('post', [refused], {
+    const refusal = botGroupTurnRefusal('post', refused, {
       holds: () => true,
       cards: [{ messageId: 'post', state }]
     })

@@ -1,4 +1,8 @@
+import { readWholeAgentSessionFailureFact } from '../../agent-session/failures/agent-session-failure'
+import type { AgentSessionWriteNoticePart } from '../../agent-session/failures/agent-session-write-notice-copy'
+import { structuredAgentSessionRejectionParts } from '../../agent-session/failures/structured-agent-session-rejection-words'
 import type { AgentJournalSubmission } from '../../agent-session/journal/agent-session-journal-types'
+import { dispatchWasWithdrawn } from '../../agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
   queuedMessageCardNeedsAttention,
   type QueuedMessageCard
@@ -7,16 +11,12 @@ import {
 /** The refusal a turn's message ended with; none while Orca still sends the message again by itself. */
 export function botGroupTurnRefusal(
   operationId: string,
-  submissions: readonly AgentJournalSubmission[],
+  submission: AgentJournalSubmission | undefined,
   queued: {
     holds: (messageId: string) => boolean
     cards: readonly Pick<QueuedMessageCard, 'messageId' | 'state' | 'pausedReason'>[]
   }
 ): AgentJournalSubmission | null {
-  // Each new attempt of a queued message comes after the refused one.
-  const submission = submissions.findLast(
-    (item) => item.clientMessageId === operationId || item.queuedMessageId === operationId
-  )
   if (submission?.dispatchState !== 'rejected') {
     return null
   }
@@ -24,4 +24,19 @@ export function botGroupTurnRefusal(
     (card) => card.messageId === operationId && queuedMessageCardNeedsAttention(card)
   )
   return queued.holds(operationId) && !returned ? null : submission
+}
+
+/** Why the message was refused, for the client's own words; none when it was taken back. */
+export function botGroupRefusalParts(
+  refused: AgentJournalSubmission,
+  agentName: string
+): AgentSessionWriteNoticePart[] {
+  return dispatchWasWithdrawn(refused)
+    ? []
+    : structuredAgentSessionRejectionParts(
+        refused.reason,
+        'send',
+        readWholeAgentSessionFailureFact(refused.rejection),
+        { agentName }
+      )
 }

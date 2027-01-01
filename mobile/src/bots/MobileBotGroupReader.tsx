@@ -4,12 +4,13 @@ import {
   botGroupOperationAdmitted,
   botGroupWokenOperation,
   createBotGroupJournalIndexer,
-  type BotGroupLiveReader
+  type BotGroupSessionTurnReader
 } from '#shared/bots/groups/bot-group'
 import { botGroupTakesOverOf } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { latestStructuredAgentSessionRequest } from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import { agentSessionComposerStartFailureFacts } from '#shared/agent-session/failures/agent-session-composer-start-failure'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { createKeyedUpdateListeners } from '../host-screen/identity/updates/keyed-update-listeners'
@@ -25,7 +26,7 @@ const HISTORY_RETRY_INITIAL_MS = 500
 const HISTORY_RETRY_MAX_MS = 4_000
 
 export type MobileBotGroupSession = StructuredMobileSession & {
-  groupTurnItems: BotGroupLiveReader
+  groupTurnItems: BotGroupSessionTurnReader
   /** The failed start the room's composer says, as the member's own chat would. */
   startFailure: NativeChatMessage | null
   startFailureFacts: readonly AgentSessionFailureFact[]
@@ -225,7 +226,11 @@ export const MobileBotGroupReader = memo(function Reader({
         : (session.session.messages.findLast((message) => message.id === startFailureId) ?? null),
     [session.session.messages, startFailureId]
   )
-  const startFailureFacts = useMemo(() => agentSessionComposerStartFailureFacts(items), [items])
+  const structure = rowsBesideStreamedText(items)
+  const startFailureFacts = useMemo(
+    () => agentSessionComposerStartFailureFacts(structure),
+    [structure]
+  )
   const view = useMemo(
     () => ({ ...session, groupTurnItems, startFailure, startFailureFacts }),
     [session, groupTurnItems, startFailure, startFailureFacts]

@@ -16,7 +16,7 @@ import {
 } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import {
   createBotGroupJournalIndexer,
-  type BotGroupLiveReader,
+  type BotGroupSessionTurnReader,
   type BotGroupTurn
 } from '../../../../../shared/bots/groups/bot-group'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
@@ -39,7 +39,7 @@ export type BotGroupMemberAsyncQuestion = {
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   agent: string
-  groupTurnItems: BotGroupLiveReader
+  groupTurnItems: BotGroupSessionTurnReader
   asyncQuestion: BotGroupMemberAsyncQuestion | null
   /** What still queues a posted answer: the member's queue cards and the steers its host holds. */
   answerCards: readonly Pick<QueuedMessageCard, 'messageId' | 'hold'>[]

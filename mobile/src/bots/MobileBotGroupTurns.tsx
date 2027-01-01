@@ -51,8 +51,12 @@ import {
 } from '../../../src/shared/bots/groups/bot-group-limit-line'
 import { isQuietBotGroupWake } from '../../../src/shared/bots/groups/bot-group-quiet-wake'
 import { withLatestBotGroupReconnects } from '#shared/bots/groups/bot-group-reconnects'
-import { botGroupTurnRefusal } from '#shared/bots/groups/bot-group-refused-turn'
+import {
+  botGroupRefusalParts,
+  botGroupTurnRefusal
+} from '#shared/bots/groups/bot-group-refused-turn'
 import { agentSessionFailureStatedByRow } from '#shared/agent-session/failures/agent-session-visible-failures'
+import { mobileAgentSessionWriteNoticeText } from '../session/native-chat/agent-session/agent-session-write-notice-copy'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { MobileBotGroupLimitLine } from './MobileBotGroupLimitLine'
 import {
@@ -102,7 +106,11 @@ export const MobileBotGroupTurn = memo(function MobileBotGroupTurn({
   const { operationId } = display.turn
   const queued = session?.queued.holds(operationId)
   const refused = session
-    ? botGroupTurnRefusal(operationId, session.submissions, session.queued)
+    ? botGroupTurnRefusal(
+        operationId,
+        session.groupTurnItems.readOperation(operationId).submission,
+        session.queued
+      )
     : null
   return (
     <MobileBotGroupTurnBody
@@ -183,9 +191,12 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   const { working, settled, notStarted } = header
   const refusalText = turn.error
     ? botCodedText(turn.error, turn.failure, t)
-    : refusalInComposer
-      ? null
-      : refused?.reason
+    : refused && !refusalInComposer
+      ? mobileAgentSessionWriteNoticeText(
+          botGroupRefusalParts(refused, mobileTuiAgentLabel(turn.agent)),
+          t
+        )
+      : null
   const stopped = isNativeChatTurnStopped(header.verdict)
   const limit = botGroupLimitTurn(items)
   const source = useMemo(() => ({ client, sessionId: turn.sessionId }), [client, turn.sessionId])
