@@ -695,6 +695,101 @@ describe('startAiVaultTabTitleSync', () => {
       expect(resolveUnfetched).toHaveBeenCalledTimes(1)
     } finally {
       stopUnfetched()
+      resetStore()
+    }
+
+    // Case 6: unsupported dirty tab does not schedule repeated passes on unrelated updates
+    // (even alongside a supported non-dirty tab), and still syncs once support returns.
+    const claudePeerPaneKey = `tab-claude-peer:${LEAF_ID}`
+    currentStatuses = makeStatuses(fullCaps)
+    useAppStore.setState({
+      activeWorktreeId: WORKTREE_ID,
+      activeWorkspaceExecutionHostId: 'runtime:env-1',
+      tabsByWorktree: {
+        [WORKTREE_ID]: [makeTab('tab-agy', 0), makeTab('tab-claude-peer', 1)]
+      },
+      agentStatusByPaneKey: acceptedAgentStatuses([
+        [agyPaneKey, makeLiveEntry('tab-agy', 'antigravity', 'sess-agy', 'working', 1)],
+        [
+          claudePeerPaneKey,
+          makeLiveEntry('tab-claude-peer', 'claude', 'sess-claude-peer', 'waiting', 1)
+        ]
+      ])
+    })
+    const resolveUnsupportedDirty = vi.fn(
+      async (args: AiVaultSessionTitlesArgs): Promise<AiVaultSessionTitlesResult> => ({
+        titles: args.requests.map((request) => ({
+          agent: request.agent,
+          sessionId: request.sessionId,
+          title: `Title ${request.sessionId}`,
+          kind: 'named'
+        }))
+      })
+    )
+    const scheduleReconcileSpy = vi.fn((run: () => void) => {
+      let cancelled = false
+      queueMicrotask(() => {
+        if (!cancelled) {
+          run()
+        }
+      })
+      return () => {
+        cancelled = true
+      }
+    })
+    const stopUnsupportedDirty = startAiVaultTabTitleSync({
+      getState: useAppStore.getState,
+      subscribe: (listener) => {
+        const unsubStore = useAppStore.subscribe((state, previous) =>
+          listener(state, previous, currentStatuses, currentStatuses)
+        )
+        statusListeners.add(listener)
+        return () => {
+          unsubStore()
+          statusListeners.delete(listener)
+        }
+      },
+      subscribeLiveTitles: () => () => {},
+      readStatuses: () => currentStatuses,
+      resolveSessionTitles: resolveUnsupportedDirty,
+      scheduleReconcile: scheduleReconcileSpy,
+      setTimer: (callback, delay) => setTimeout(callback, delay),
+      clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>)
+    })
+    try {
+      await flushMicrotasks()
+      expect(resolveUnsupportedDirty).toHaveBeenCalledTimes(1)
+
+      // Tab leaves working (marks dirty and queues deferred pass), then host loses antigravity title
+      // support (while still supporting claude) before the pass runs.
+      useAppStore.setState({
+        agentStatusByPaneKey: acceptedAgentStatuses([
+          [agyPaneKey, makeLiveEntry('tab-agy', 'antigravity', 'sess-agy', 'waiting', 2)],
+          [
+            claudePeerPaneKey,
+            makeLiveEntry('tab-claude-peer', 'claude', 'sess-claude-peer', 'waiting', 1)
+          ]
+        ])
+      })
+      setStatuses(makeStatuses([AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY]))
+      await flushMicrotasks()
+      expect(resolveUnsupportedDirty).toHaveBeenCalledTimes(1)
+
+      // Unrelated store updates must not keep scheduling full passes while dirty only holds unsupported tabs.
+      const schedulesBeforeUnrelated = scheduleReconcileSpy.mock.calls.length
+      useAppStore.setState({ runtimePaneTitlesByTabId: { 'tab-unrelated': { 1: 'Other' } } })
+      await flushMicrotasks()
+      expect(scheduleReconcileSpy.mock.calls.length).toBe(schedulesBeforeUnrelated)
+
+      // Restoring host capability retains the dirty key and runs the pending final sync.
+      setStatuses(makeStatuses(fullCaps))
+      await flushMicrotasks()
+      expect(resolveUnsupportedDirty).toHaveBeenCalledTimes(2)
+      expect(
+        resolveUnsupportedDirty.mock.calls[1]?.[0].requests.map((request) => request.sessionId)
+      ).toEqual(['sess-agy'])
+    } finally {
+      stopUnsupportedDirty()
     }
   })
 })

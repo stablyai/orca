@@ -95,6 +95,25 @@ function markWorkingTransitions(
   return marked
 }
 
+function hasSupportedDirtyRequest(
+  dirty: ReadonlySet<string>,
+  requests: Iterable<AiVaultTitleRequest>,
+  statuses: RuntimeStatuses
+): boolean {
+  if (dirty.size === 0) {
+    return false
+  }
+  for (const request of requests) {
+    if (
+      dirty.has(aiVaultTitleRequestKey(request)) &&
+      supportsAiVaultTitleRequest(statuses, request)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 function nextScheduledTitlePass(
   state: AppState,
   statuses: RuntimeStatuses,
@@ -417,7 +436,7 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
       }
     }
     if (
-      dirty.size > 0 ||
+      hasSupportedDirtyRequest(dirty, requestsTracker.byTabId.values(), statuses) ||
       synced.changed ||
       hostSupportChanged ||
       storedAiVaultTitlesChanged(state, previous, requestsTracker.byTabId)
