@@ -76,7 +76,7 @@ export class SharedBotHosts {
       deps.onlyAccount ? deps.account : undefined
     )
     this.now = deps.now ?? Date.now
-    this.ownersLeft = new SharedBotOwnersLeft(this.now)
+    this.ownersLeft = new SharedBotOwnersLeft(this.now, this.store)
     this.held = new SharedBotHeldSends({
       store: this.store,
       cloud: deps.cloud,
@@ -176,10 +176,7 @@ export class SharedBotHosts {
 
   /** A host's own answer to a call the paired path took to it. */
   noteAnswer(environmentId: string, method: string, response: RuntimeRpcResponse<unknown>): void {
-    const entry = this.entryFor(environmentId)
-    if (entry) {
-      this.ownersLeft.hear(entry.shareId, method, response)
-    }
+    this.ownersLeft.hear(environmentId, method, response)
   }
 
   /** The user opened the agent or is sending to it: a refused host is dialed now, not after its wait. */
@@ -484,7 +481,7 @@ export class SharedBotHosts {
             return
           }
           if (previous === 'live') {
-            this.ownersLeft.linkDropped(entry.shareId)
+            this.ownersLeft.linkDropped(entry.environmentId)
           }
           this.publish()
           if (next === 'unpaired' || (previous === 'live' && next === 'offline')) {

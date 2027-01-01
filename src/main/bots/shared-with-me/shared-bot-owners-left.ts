@@ -12,7 +12,7 @@ import {
 } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { isAnsweredWhilePaused } from '../../runtime/rpc/callers/rpc-caller-scope'
-import type { SharedBotHostEntry } from './shared-bot-host-store'
+import type { SharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
 import { sharedBotCard } from './shared-bot-mine-apply'
 import type { MineShare } from './shared-bot-pairing'
 
@@ -25,36 +25,45 @@ export class SharedBotOwnersLeft {
   private readonly heard = new Map<string, { left: BotOwnerLeft; endsAt: number }>()
   private readonly ended = new Map<string, EndedView>()
 
-  constructor(private readonly now: () => number) {}
+  constructor(
+    private readonly now: () => number,
+    private readonly store: Pick<SharedBotHostStore, 'list'>
+  ) {}
 
   /** What a host's answer says of its owner: gone from the team, or not (back on it, or unsure). */
-  hear(shareId: string, method: string, response: RuntimeRpcResponse<unknown>): void {
+  hear(environmentId: string, method: string, response: RuntimeRpcResponse<unknown>): void {
     if (response.ok) {
       if (!isAnsweredWhilePaused(method)) {
-        this.heard.delete(shareId)
+        this.heard.delete(environmentId)
       }
       return
     }
     const paused = readBotTeamPausedRefusal(response.error.data)
-    if (paused?.ownerLeft && isTeamShareId(shareId)) {
+    if (paused?.ownerLeft && this.isOfTeam(environmentId)) {
       const { endsInMs, ...left } = paused.ownerLeft
-      this.heard.set(shareId, { left, endsAt: this.now() + endsInMs })
+      this.heard.set(environmentId, { left, endsAt: this.now() + endsInMs })
     } else if (paused) {
-      this.heard.delete(shareId)
+      this.heard.delete(environmentId)
     }
   }
 
+  private isOfTeam(environmentId: string): boolean {
+    return this.store
+      .list()
+      .some((entry) => entry.environmentId === environmentId && isTeamShareId(entry.shareId))
+  }
+
   /** The host is out of reach: unless the end was due, it may change its word unheard. */
-  linkDropped(shareId: string): void {
-    if (!this.endedForIt(shareId)) {
-      this.heard.delete(shareId)
+  linkDropped(environmentId: string): void {
+    if (!this.endedForIt(environmentId)) {
+      this.heard.delete(environmentId)
     }
   }
 
   /** Before the share is dropped. One that ends early was ended by its owner, who needs no reason. */
   shareEnded(entry: SharedBotHostEntry, share: MineShare | undefined): void {
-    const left = this.endedForIt(entry.shareId)
-    this.heard.delete(entry.shareId)
+    const left = this.endedForIt(entry.environmentId)
+    this.heard.delete(entry.environmentId)
     if (left) {
       const reach = { link: 'unpaired' as const, holds: false, held: [] }
       const view = sharedBotHostView(sharedBotCard(entry, share), reach)
@@ -83,8 +92,8 @@ export class SharedBotOwnersLeft {
     this.ended.clear()
   }
 
-  private endedForIt(shareId: string): BotOwnerLeft | undefined {
-    const heard = this.heard.get(shareId)
+  private endedForIt(environmentId: string): BotOwnerLeft | undefined {
+    const heard = this.heard.get(environmentId)
     return heard && this.now() >= heard.endsAt - ENDS_EARLY_MS ? heard.left : undefined
   }
 }
