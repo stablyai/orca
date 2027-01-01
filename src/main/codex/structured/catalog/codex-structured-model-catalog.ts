@@ -97,6 +97,7 @@ export type CodexModelCatalogListing = {
   complete?: boolean
   canPersistVerification?: false
   usesLocalModelCatalog?: true
+  ownProviderKey?: true
   configured?: { model?: string; effort?: string; serviceTier?: string }
   /** Retain installed tiers when the current child's model row overrides its controls. */
   listedServiceTiers?: readonly string[]
@@ -220,6 +221,7 @@ export async function fetchCodexModelCatalogListing(input: {
       ? { canPersistVerification: false }
       : {}),
     ...(configured?.usesLocalModelCatalog ? { usesLocalModelCatalog: true as const } : {}),
+    ...(configured?.ownProviderKey ? { ownProviderKey: true as const } : {}),
     ...(configured
       ? {
           configured: {

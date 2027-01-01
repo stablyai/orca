@@ -201,7 +201,11 @@ export function createCodexModelCatalogProbe(
               assertStructuredAgentResolutionCurrent(runOperation)
               latest = next
               // Keep progress incomplete until account/read and models_cache.json settle.
-              publish?.({ ...successFromListing(next, unavailable), complete: false }, accountKnown)
+              // Signed out counts only once config shows the provider has no key of its own.
+              publish?.(
+                { ...successFromListing(next, undefined), complete: false },
+                accountKnown && !unavailable
+              )
             }
             const account = rpc
               .request('account/read', { refreshToken: false }, { timeoutMs: null })
@@ -245,6 +249,10 @@ export function createCodexModelCatalogProbe(
               throw error
             })
             await account
+            if (listing.ownProviderKey && unavailable) {
+              unavailable = undefined
+              accountRead = 'custom'
+            }
             return { listing, unavailable, accountKnown, accountRead }
           }
         ).catch((error: unknown) => {

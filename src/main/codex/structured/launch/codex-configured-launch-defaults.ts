@@ -26,6 +26,8 @@ type CodexConfiguredLaunchDefaults = {
   modelProviders?: ReadonlyMap<string, string>
   /** The provider Codex starts on, when config names one other than OpenAI. */
   ownProvider?: string
+  /** That provider names its own key, which Codex sends whether or not an OpenAI account is signed in. */
+  ownProviderKey?: true
 }
 
 const workloadMarkers = [
@@ -110,6 +112,18 @@ function configuredModelProviders(providers: unknown): Map<string, string> {
   return names
 }
 
+function providerNamesItsKey(providers: unknown, id: string): boolean {
+  const provider: unknown =
+    typeof providers === 'object' && providers !== null ? Reflect.get(providers, id) : null
+  return (
+    typeof provider === 'object' &&
+    provider !== null &&
+    (('env_key' in provider && configuredText(provider.env_key) !== null) ||
+      ('experimental_bearer_token' in provider &&
+        configuredText(provider.experimental_bearer_token) !== null))
+  )
+}
+
 export async function readCodexConfiguredLaunchDefaults(
   connection: Pick<CodexAppServerConnection, 'request'>,
   timeoutMs: number | null = CONFIG_READ_TIMEOUT_MS,
@@ -158,6 +172,11 @@ export async function readCodexConfiguredLaunchDefaults(
       effort:
         'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null,
       ...(ownProvider && ownProvider !== 'openai' ? { ownProvider } : {}),
+      ...(ownProvider &&
+      'model_providers' in config &&
+      providerNamesItsKey(config.model_providers, ownProvider)
+        ? { ownProviderKey: true as const }
+        : {}),
       ...('model_providers' in config
         ? { modelProviders: configuredModelProviders(config.model_providers) }
         : {})
