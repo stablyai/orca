@@ -58,6 +58,18 @@ type PackRepackMaintenanceArgs = {
   onActiveWriter?: (termination: Promise<void>) => void
 }
 
+/** True when Git would not run as a plain host process on this repo: a deleting repack must never
+ *  cross a WSL login shell, 9p or a mapped drive, or follow a redirected host environment. */
+function leavesPlainHostGit(args: PackRepackMaintenanceArgs): boolean {
+  return Boolean(
+    args.wslDistro ||
+    isWslUncPath(args.repoPath) ||
+    wslDistroForPath(args.repoPath) ||
+    hasRelocatingGitEnv() ||
+    hasCustomGitExecPath()
+  )
+}
+
 export async function repackRepoPacks(
   args: PackRepackMaintenanceArgs
 ): Promise<PackRepackMaintenanceOutcome> {
@@ -79,14 +91,7 @@ export async function repackRepoPacks(
   if (deferred() || !(await isMappedDriveClassificationVerified(args.repoPath)) || deferred()) {
     return outcome('deferred')
   }
-  // Never run deleting geometric repacks across WSL login-shell/9p/mapped-drive boundaries or redirected host environments.
-  if (
-    args.wslDistro ||
-    isWslUncPath(args.repoPath) ||
-    wslDistroForPath(args.repoPath) ||
-    hasRelocatingGitEnv() ||
-    hasCustomGitExecPath()
-  ) {
+  if (leavesPlainHostGit(args)) {
     return outcome('protected')
   }
   const offlineEnv = offlineGitEnv()
