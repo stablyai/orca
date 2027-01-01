@@ -1,4 +1,3 @@
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch
@@ -10,7 +9,7 @@ import type { IssueCommandLaunch } from '@/lib/workspace/activation/initial-surf
 
 export type WorktreeActivationSurfaceSelection = {
   /** The create picker's selection; null means Blank Terminal. */
-  agent?: TuiAgent | null
+  agent?: string | null
   /** A navigation caller is about to open its own editor, diff, or other non-terminal surface. */
   providesInitialSurface?: boolean
   /** Set only where the user deliberately opened this existing workspace; absent keeps the shell seed. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { trackPtyStart } from '../pty/spawn/pty-starts-in-progress'
+import { trackPtyStart } from '../../pty/spawn/pty-starts-in-progress'
 import { holdForTerminalStarts } from './wsl-move-terminal-starts-hold'
 
 const MOVING = 'repo-1::/home/dev/repo-1'

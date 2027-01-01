@@ -31,6 +31,7 @@ export type SshFileTransferHost = {
   /** Connection instance identity used to scope per-connection transfer capability caches. */
   connectionKey?: object
   usesSystemSshTransport: () => boolean
+  requestsSsh2Compression: () => boolean
   getConnectGeneration?: () => number
   systemOperationSignal: () => AbortSignal
   systemSshBuildArgsOptions: () => SystemSshBuildArgsOptions
@@ -78,7 +79,12 @@ export async function uploadSshDirectory(
   await withLinkedSftpTransfer(host, remoteDir, options, {
     sftp: async (sftp, targetDir, signal, endSession) => {
       const { uploadDirectory } = await import('./sftp/sftp-upload')
-      await uploadDirectory(sftp, localDir, targetDir, localDir, { signal, endSession })
+      const { sftpUploadWindowBytes } = await import('./sftp/sftp-file-upload')
+      await uploadDirectory(sftp, localDir, targetDir, localDir, {
+        signal,
+        endSession,
+        windowBytes: sftpUploadWindowBytes(host.requestsSsh2Compression())
+      })
     },
     system: (signal) =>
       uploadDirectoryViaSystemSsh(host.target, localDir, remoteDir, {
@@ -118,10 +124,11 @@ export async function createSshFileUploadSession(
 ): Promise<FileUploadSession> {
   if (!host.usesSystemSshTransport()) {
     const sftp = await host.sftp()
-    const { uploadFile } = await import('./sftp/sftp-file-upload')
+    const { sftpUploadWindowBytes, uploadFileWithWindow } = await import('./sftp/sftp-file-upload')
+    const windowBytes = sftpUploadWindowBytes(host.requestsSsh2Compression())
     return {
       uploadFile: (localPath, remotePath, uploadOptions) =>
-        uploadFile(sftp, localPath, remotePath, uploadOptions),
+        uploadFileWithWindow(sftp, localPath, remotePath, windowBytes, uploadOptions),
       close: () => sftp.end()
     }
   }

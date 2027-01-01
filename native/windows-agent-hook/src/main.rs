@@ -482,6 +482,20 @@ fn parse_endpoint(port: &str, token: &str) -> Option<u16> {
     (port != 0 && valid_token).then_some(port)
 }
 
+// Accept only custom Claude routes; keep spaces and control bytes out of the HTTP request line.
+fn hook_path(source: &str, custom_path: &str) -> String {
+    if source == "claude"
+        && custom_path
+            .strip_prefix("/hook/custom/claude/")
+            .is_some_and(|id| !id.is_empty())
+        && custom_path.bytes().all(|b| b.is_ascii_graphic())
+    {
+        custom_path.to_string()
+    } else {
+        format!("/hook/{source}")
+    }
+}
+
 fn post(
     source: &str,
     port: &str,
@@ -514,7 +528,7 @@ fn post(
     if body.len() > REQUEST_BYTE_LIMIT {
         return PostOutcome::Failed;
     }
-    let request = http_request(&format!("/hook/{source}"), port, token, &body);
+    let request = http_request(&hook_path(source, &var("ORCA_CUSTOM_HOOK_PATH")), port, token, &body);
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     // Do not start a new request once the run's limit has passed (e.g. during the late report).
     if Instant::now() >= deadline {
@@ -640,8 +654,8 @@ fn append_form_field(body: &mut Vec<u8>, name: &str, value: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::{
-        admit_and_load_coordinates, agent, append_form_field, identity_value, send_request,
-        vetoes_reporting, PostOutcome, CLAUDE_REPLY, HANDLED_EXIT_CODE, PANE_KEY,
+        admit_and_load_coordinates, agent, append_form_field, hook_path, identity_value,
+        send_request, vetoes_reporting, PostOutcome, CLAUDE_REPLY, HANDLED_EXIT_CODE, PANE_KEY,
         REQUEST_BYTE_LIMIT,
     };
     use std::cell::Cell;
@@ -649,6 +663,19 @@ mod tests {
     use std::net::TcpListener;
     use std::thread;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn hook_path_uses_safe_custom_path_only_for_claude() {
+        let custom = "/hook/custom/claude/work-claude";
+        assert_eq!(hook_path("claude", custom), custom);
+        assert_eq!(hook_path("claude", ""), "/hook/claude");
+        assert_eq!(hook_path("claude", "/hook/custom/claude/"), "/hook/claude");
+        assert_eq!(hook_path("claude", "/hook/custom/pi/my-pi"), "/hook/claude");
+        assert_eq!(hook_path("claude", "/hook/custom/status/my-http"), "/hook/claude");
+        assert_eq!(hook_path("claude", "/hook/custom/claude/a\r\nX-Injected: 1"), "/hook/claude");
+        assert_eq!(hook_path("claude", "/hook/custom/claude/a b"), "/hook/claude");
+        assert_eq!(hook_path("codex", custom), "/hook/codex");
+    }
 
     #[test]
     fn only_claude_restores_a_scrubbed_pane_key_from_its_alias() {
