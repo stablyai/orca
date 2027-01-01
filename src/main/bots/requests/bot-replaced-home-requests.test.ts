@@ -186,6 +186,11 @@ function request(
   return id
 }
 
+const patchRecord = (id: string, patch: object) =>
+  db.db
+    .prepare('UPDATE bot_requests SET record=json_patch(record,?) WHERE message_id=?')
+    .run(JSON.stringify(patch), id)
+
 async function replaceHome(next: OrcaSessionId): Promise<void> {
   const replaced = home
   home = next
@@ -302,11 +307,7 @@ function limitedHandoff(ids: string[], target?: string) {
   const messages = ids.map((id) => ({ messageId: request(id, OLD_HOME, 'handoff', runId) }))
   db.inbox.markAsReadAndDelivered(ids, { kind: 'session', sessionId: OLD_HOME })
   if (target?.startsWith('room')) {
-    db.db
-      .prepare(
-        "UPDATE bot_requests SET record=json_set(record,'$.group',json_object('id','room','name','Room'))"
-      )
-      .run()
+    ids.forEach((id) => patchRecord(id, { group: { id: 'room', name: 'Room' } }))
   }
   const opener = {
     itemId: 'mail',
@@ -453,9 +454,9 @@ function limitedHandoff(ids: string[], target?: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test supplies only the host reads used by the mailbox.
   setStructuredAgentSessionHost(host as never)
   return {
-    finish: async (turnId: string, newest = turnId) => {
+    finish: async (turnId: string, newest = turnId, awaitingUser?: true) => {
       latestTurn = { turnId: newest, state: newest === turnId ? 'completed' : 'running' }
-      await settleBotRequestTurn(runtime, OLD_HOME, turnId, { outcome: 'success' })
+      await settleBotRequestTurn(runtime, OLD_HOME, turnId, { outcome: 'success', awaitingUser })
     },
     withMailTurn: (turnId: string, mailIds: string[]) => {
       const messages = mailIds.map((messageId) => ({ messageId }))
@@ -502,12 +503,15 @@ function limitedHandoff(ids: string[], target?: string) {
 const expectAnsweredEnded = () =>
   expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeTruthy()
 
-it('settles a superseded handoff only at the latest idle end, including answered work', async () => {
-  const { finish } = limitedHandoff(['msg_first', 'msg_answered', 'msg_passed_on'])
+it.each(['a', 'idle'])('settles superseded handoffs only at an idle end: %s', async (end) => {
+  const { finish, setWaitingPerson } = limitedHandoff([
+    'msg_first',
+    'msg_answered',
+    'msg_passed_on'
+  ])
   request('msg_parent', NEW_HOME, 'handoff')
-  db.db.exec(
-    `UPDATE bot_requests SET record=json_set(record,'$.answersRequest','msg_parent') WHERE message_id='msg_passed_on'`
-  )
+  // Asked from another conversation, so it has no card that would keep an end silent.
+  patchRecord('msg_passed_on', { answersRequest: 'msg_parent', askedInConversation: 'other' })
   db.botRequestOutcomes.recordBotAnswer('msg_answered')
   await finish('person', 'newer')
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBeNull()
@@ -520,9 +524,13 @@ it('settles a superseded handoff only at the latest idle end, including answered
   // A passed-on handoff waits only while the request it answers is open.
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_passed_on')).toBeNull()
   db.botRequestOutcomes.recordBotAnswer('msg_parent')
-  await finish('idle')
+  setWaitingPerson({})
+  await finish(end, end, end === 'a' || undefined)
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_passed_on')).toBeNull()
+  setWaitingPerson(undefined)
+  await finish(end)
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_passed_on')).toBe('unanswered')
-  // Card-backed handoffs settle passively, without waking the sender.
+  // These settle passively, without waking the sender.
   expect(askerTold()).toEqual([])
 })
 
@@ -641,11 +649,7 @@ it('settles deferred handoffs on an idle worker-report turn once remote work, wa
     'msg_open',
     'msg_answered'
   ])
-  db.db
-    .prepare(
-      "UPDATE bot_requests SET record = json_set(record, '$.fromWorker', json('true')) WHERE message_id = 'msg_open'"
-    )
-    .run()
+  patchRecord('msg_open', { fromWorker: true })
   db.botRequestOutcomes.recordBotAnswer('msg_answered')
   const runId = handoffRun(OLD_HOME)
   const report = db.messages.insertMessage({
@@ -779,11 +783,7 @@ it.each(['quit', 'restart', 'unreadable first', 'room hold'])(
     const { fail, end } = limitedHandoff(['msg_a'], story)
     if (story === 'unreadable first') {
       request('msg_0', NEW_HOME, 'handoff')
-      db.db
-        .prepare(
-          "UPDATE bot_requests SET record=json_set(record,'$.limitSession',?,'$.limitTurn','z') WHERE message_id='msg_0'"
-        )
-        .run(NEW_HOME)
+      patchRecord('msg_0', { limitSession: NEW_HOME, limitTurn: 'z' })
     }
     await fail(story === 'quit' ? 'moved' : 'held')
     if (story !== 'room hold') {
