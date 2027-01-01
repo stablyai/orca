@@ -15,7 +15,7 @@ import {
   sendUsageLimitContinue,
   type UsageLimitContinueSendCut
 } from './structured-agent-session-usage-limit-send'
-import { expect, it, vi } from 'vitest'
+import { afterEach, assert, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -38,6 +38,10 @@ import {
   CUT,
   reading
 } from './structured-agent-session-usage-limit-account-hold.test-fixture'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 it('targets the selected account only for a moved cut with a current witness', async () => {
   const admitted: [string, string | null | undefined][] = []
@@ -276,7 +280,8 @@ it('keeps the limit on its own account while previewing a move to the selected a
     expect(system?.env.CLAUDE_CONFIG_DIR).toBeUndefined()
     const b = recordFor('second', 'b')
     const raw = { ...CUT, chain: 0, turnEndedAt: ENDED, resetsAt: SWITCHED + 7200000 }
-    const holds = new UsageLimitAccountHolds()
+    const picked = new Set<string>()
+    const holds = new UsageLimitAccountHolds(undefined, undefined, (id) => picked.has(id))
     let witness = 'same-selection'
     let saved: typeof raw | 'unreadable' = raw
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the session lookup, account routing and current quota reading are used.
@@ -351,6 +356,11 @@ it('keeps the limit on its own account while previewing a move to the selected a
     expect(room).toHaveBeenCalledTimes(1)
     expect(usage).toHaveBeenCalledTimes(1)
     expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(false)
+    // Picked by hand while Orca switches by itself: it goes on there, though Keep is on.
+    picked.add(a.sessionId)
+    await holds.attribute(a.sessionId, host, raw, SWITCHED)
+    expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(true)
+    picked.clear()
     await holds.attribute(a.sessionId, host, raw, SWITCHED, true)
     expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(true)
     expect(
@@ -380,9 +390,40 @@ it('keeps the limit on its own account while previewing a move to the selected a
     await expect(stopped.rows.get(a.sessionId)!()).rejects.toThrow('chat history')
   } finally {
     accounts.uninstall()
-    vi.restoreAllMocks()
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+it('keeps its target while only the settings or shell environment around the account change', async () => {
+  vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(true)
+  vi.spyOn(cuts, 'isUsageLimitChatOpen').mockReturnValue(true)
+  let [witness, selected] = ['before', 'b']
+  const accountHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/a' }
+  const record = agentSessionRecordFixture({
+    sessionId: 'limited',
+    provider: 'claude',
+    accountHome,
+    launchedAccount: { route: 'managed', accountId: 'a', accountHome, fence: CUT.fence }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chosen target reads only the record, the witness and the selected account.
+  const host = {
+    store: { getRecord: () => record },
+    usageLimitAutoContinue: {
+      accountWitness: () => witness,
+      automaticSwitchAdapters: new Map([
+        ['claude', { idle: () => true, terminal: { hostAccount: () => selected } }]
+      ])
+    }
+  } as unknown as UsageLimitContinueDeps['host']
+  const cut = { ...CUT, chain: 0, turnEndedAt: ENDED, resetsAt: SWITCHED }
+  const { runtimeFence } = record.lease
+  const binding = { witness, runtimeFence, launchFence: CUT.fence }
+  const choice = selectedMoveTarget(host)({ record, provider: 'claude', binding, cut })
+  assert(choice.kind === 'move')
+  witness = 'after'
+  expect(choice.target.current()).toBe(true)
+  selected = 'c'
+  expect(choice.target.current()).toBe(false)
 })
 
 it('settles each named chat by its own message and looks up only that chat', async () => {
