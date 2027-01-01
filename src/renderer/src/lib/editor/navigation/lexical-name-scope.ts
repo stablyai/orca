@@ -215,6 +215,46 @@ function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): G
   }
 }
 
+// A write can replace the CommonJS loader without declaring a new binding.
+export function replacesRequire(sourceText: string, callee: Node): boolean {
+  if (sourceText.indexOf('require') === sourceText.lastIndexOf('require')) {
+    return false
+  }
+  for (const node of matchingNames(sourceText, 'require', callee.tree)) {
+    if (node.type !== 'identifier' && node.type !== 'shorthand_property_identifier_pattern') {
+      continue
+    }
+    let target = node
+    while (target.parent && /^(?:\w+_pattern|parenthesized_expression)$/.test(target.parent.type)) {
+      target = target.parent
+    }
+    const parent = target.parent
+    if (
+      parent &&
+      /^(?:assignment_expression|augmented_assignment_expression|for_in_statement)$/.test(
+        parent.type
+      ) &&
+      parent.childForFieldName('left')?.id === target.id
+    ) {
+      if (
+        parent.startIndex > callee.startIndex &&
+        findScope(callee)?.type === 'program' &&
+        findScope(parent)?.type === 'program'
+      ) {
+        continue
+      }
+      if (
+        !findNameBindings(sourceText, 'require', node).some(
+          (binding) => binding.node.id !== node.id
+        )
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 /** The whole target that holds a name, as in `del (a, b)`. */
 function assignmentTarget(name: Node): Node {
   let target = name
@@ -278,6 +318,26 @@ function findBindingScope(binder: Node): Node | null {
     scope = findScope(scope)
   }
   return scope
+}
+
+// A block's var may reach the module, but not through a function, namespace or declare global.
+export function isHoistedProgramVar(name: Node): boolean {
+  const variable = findBinder(name)
+  if (
+    variable?.type !== 'variable_declarator' ||
+    variable.parent?.type !== 'variable_declaration'
+  ) {
+    return false
+  }
+  for (let node = variable.parent.parent; node; node = node.parent) {
+    if (node.type === 'internal_module' || node.type === 'ambient_declaration') {
+      return false
+    }
+    if (SCOPE_TYPE.test(node.type) && !BLOCK_SCOPE_TYPE.test(node.type)) {
+      return node.type === 'program'
+    }
+  }
+  return false
 }
 
 /** Whether `user` can name what `scope` holds. A Python class body hides its names from the functions, classes and

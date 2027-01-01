@@ -114,6 +114,8 @@ export type ConnectorBot = {
   sharedAppWorkspaces?: ConnectorBotWorkspace[]
   /** The Orca accounts and invited emails it is shared with; absent, it isn't shared. */
   sharedWith?: ConnectorBotShare[]
+  /** The team it is shared with everyone of; gives nobody access. */
+  sharedWithEveryoneOf?: string
   /** What it is for, shown to the people it is shared with; absent when it says nothing. */
   botPurpose?: string
   /** Its mascot and services, for the invite of someone it is shared with; absent when not shared. */
