@@ -11,11 +11,12 @@ import { compareNaturalLocaleText } from '../../i18n/locale-text-collators'
 export function sortAiVaultSessions(
   sessions: readonly AiVaultSession[],
   sort: AiVaultSort,
-  direction: AiVaultSortDirection = defaultAiVaultSortDirection(sort)
+  direction: AiVaultSortDirection = defaultAiVaultSortDirection(sort),
+  nameOf?: (session: AiVaultSession) => string
 ): AiVaultSession[] {
   const sign = direction === 'asc' ? 1 : -1
   return sessions
-    .map((session) => sessionSortKey(session, sort))
+    .map((session) => sessionSortKey(session, sort, nameOf))
     .sort((left, right) =>
       sort === 'name'
         ? compareNamesMissingLast(left.name, right.name, sign) ||
@@ -28,13 +29,17 @@ export function sortAiVaultSessions(
 type SessionSortKey = { session: AiVaultSession; time: number; name: string | null }
 
 // Keys are computed once per session, not per comparison.
-function sessionSortKey(session: AiVaultSession, sort: AiVaultSort): SessionSortKey {
+function sessionSortKey(
+  session: AiVaultSession,
+  sort: AiVaultSort,
+  nameOf?: (session: AiVaultSession) => string
+): SessionSortKey {
   const value = sort === 'created' ? session.createdAt : session.updatedAt
   const time = Date.parse(value ?? session.modifiedAt)
   return {
     session,
     time: Number.isNaN(time) ? Date.parse(session.modifiedAt) : time,
-    name: sort === 'name' ? session.title.trim() || null : null
+    name: sort === 'name' ? (nameOf?.(session) ?? session.title).trim() || null : null
   }
 }
 

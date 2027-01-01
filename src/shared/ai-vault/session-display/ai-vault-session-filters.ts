@@ -54,6 +54,8 @@ export type AiVaultSessionFilterState = {
   sort: AiVaultSort
   /** Absent means the sort's natural direction (`defaultAiVaultSortDirection`). */
   sortDirection?: AiVaultSortDirection
+  /** Desktop rows can show a room or local name instead of the stored title. */
+  nameOf?: (session: AiVaultSession) => string
   activeWorktreePaths: readonly string[]
   activeProjectKey?: string | null
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
@@ -129,7 +131,7 @@ export function filterAiVaultSessions(
   if (filtered.length < 2) {
     return filtered
   }
-  return sortAiVaultSessions(filtered, filters.sort, filters.sortDirection)
+  return sortAiVaultSessions(filtered, filters.sort, filters.sortDirection, filters.nameOf)
 }
 
 export function groupAiVaultSessions(

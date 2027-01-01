@@ -7,6 +7,7 @@ import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-c
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useRepos } from '@/store/repos/use-repository-catalog'
 import { useAiVaultPanelSessions } from '../session-list/ai-vault-session-filters'
+import { useAiVaultSortName } from '../session-list/use-ai-vault-session-display-title'
 import {
   deriveAiVaultScopeSessionPaths,
   deriveAiVaultWorkspaceScopePaths
@@ -273,6 +274,11 @@ export default function AiVaultPanel({
     sessionLimit
   })
 
+  const nameOf = useAiVaultSortName(
+    sort === 'name' && !(searching && searchSort === 'newest'),
+    resolverSessions,
+    paneActions.getOriginalPaneTarget
+  )
   const { filteredSessions, counts, groups, loadedCount } = useAiVaultPanelSessions(
     sessions,
     listMode,
@@ -283,6 +289,7 @@ export default function AiVaultPanel({
       scope,
       sort: searching && searchSort === 'newest' ? 'updated' : sort,
       sortDirection: searching && searchSort === 'newest' ? 'desc' : sortDirection,
+      nameOf,
       activeWorktreePaths,
       activeProjectKey,
       sessionProjectById,
