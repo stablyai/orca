@@ -11,8 +11,11 @@ const ENV = 'env-1'
 const HOST = 'runtime:env-1'
 const WORKTREE = 'repo-1::/work/tree'
 const LEAF = '11111111-1111-4111-8111-111111111111'
+const OTHER_LEAF = '22222222-2222-4222-8222-222222222222'
 const MIRRORED_TAB = 'web-terminal-host-tab'
+const MOVED_MIRRORED_TAB = 'web-terminal-host-tab-2'
 const MIRRORED_PTY = 'remote:env-1@@term-1'
+const OTHER_PTY = 'remote:env-1@@term-old'
 const AUTHORITY: AutomationAuthorityRef = {
   kind: 'runtime',
   environmentId: ENV,
@@ -79,6 +82,53 @@ const mirroredPane = {
   ptyId: MIRRORED_PTY
 }
 
+const movedPairedState: Parameters<typeof resolveAutomationRunTarget>[0] = {
+  ...pairedState,
+  unifiedTabsByWorktree: {
+    [WORKTREE]: [
+      ...(pairedState.unifiedTabsByWorktree[WORKTREE] ?? []),
+      {
+        id: MOVED_MIRRORED_TAB,
+        entityId: MOVED_MIRRORED_TAB,
+        groupId: 'group-1',
+        worktreeId: WORKTREE,
+        executionHostId: HOST,
+        contentType: 'terminal',
+        label: 'Run',
+        customLabel: null,
+        color: null,
+        sortOrder: 1,
+        createdAt: 2
+      }
+    ]
+  },
+  terminalLayoutsByTabId: {
+    [MIRRORED_TAB]: {
+      root: { type: 'leaf', leafId: OTHER_LEAF },
+      activeLeafId: OTHER_LEAF,
+      expandedLeafId: null,
+      ptyIdsByLeafId: { [OTHER_LEAF]: OTHER_PTY }
+    },
+    [MOVED_MIRRORED_TAB]: {
+      root: { type: 'leaf', leafId: LEAF },
+      activeLeafId: LEAF,
+      expandedLeafId: null,
+      ptyIdsByLeafId: { [LEAF]: MIRRORED_PTY }
+    }
+  },
+  ptyIdsByTabId: {
+    [MIRRORED_TAB]: [OTHER_PTY],
+    [MOVED_MIRRORED_TAB]: [MIRRORED_PTY]
+  }
+}
+
+const movedMirroredPane = {
+  tabId: MOVED_MIRRORED_TAB,
+  paneKey: `${MOVED_MIRRORED_TAB}:${LEAF}`,
+  leafId: LEAF,
+  ptyId: MIRRORED_PTY
+}
+
 let stopRoutes: (() => void) | undefined
 
 /** The server's frames draw the workspace and bind the run's pane to `ptyId`, in the server's own ids. */
@@ -121,6 +171,57 @@ afterEach(() => {
   stopRoutes?.()
   stopRoutes = undefined
 })
+
+/** The server's frames show the run's pane in a second tab while the old tab keeps only another pane. */
+function serverMovesRunPaneToAnotherTab(): void {
+  const layout: PublishedWorkspaceLayout = {
+    worktreeId: WORKTREE,
+    groups: [{ id: 'group-1', tabIds: ['host-tab', 'host-tab-2'] }],
+    tabs: [
+      {
+        id: 'host-tab',
+        kind: 'terminal',
+        entityId: 'host-tab',
+        executionHostId: 'local',
+        createdAt: 1,
+        customTitle: null,
+        color: null,
+        terminal: {
+          root: { type: 'leaf', leafId: OTHER_LEAF },
+          panes: [{ leafId: OTHER_LEAF, ptyId: 'host-pty-other', terminalHandle: 'term-old' }]
+        }
+      },
+      {
+        id: 'host-tab-2',
+        kind: 'terminal',
+        entityId: 'host-tab-2',
+        executionHostId: 'local',
+        createdAt: 2,
+        customTitle: null,
+        color: null,
+        terminal: {
+          root: { type: 'leaf', leafId: LEAF },
+          panes: [{ leafId: LEAF, ptyId: 'host-pty-run', terminalHandle: 'term-1' }]
+        }
+      }
+    ],
+    editorFiles: [],
+    browserTabs: []
+  }
+  stopRoutes = provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+    worktreeId === WORKTREE
+      ? {
+          environmentId: ENV,
+          serverTabId: (desktopTabId) =>
+            desktopTabId === MOVED_MIRRORED_TAB ? 'host-tab-2' : 'host-tab',
+          desktopTabId: (serverTabId) =>
+            serverTabId === 'host-tab-2' ? MOVED_MIRRORED_TAB : MIRRORED_TAB,
+          redraw: () => {},
+          serverLayout: () => layout
+        }
+      : null
+  )
+}
 
 // Opening a reused pane as the run sends the user's next keystrokes to an unrelated process.
 describe('paired automation run terminal identity', () => {
@@ -170,6 +271,16 @@ describe('paired automation run terminal identity', () => {
       ownerEnvironmentId: null,
       paneRebound: true,
       viewState: { canOpen: false }
+    })
+  })
+
+  it('finds the run pane in the mirror tab the server moved it to', () => {
+    serverMovesRunPaneToAnotherTab()
+
+    expect(resolveAutomationRunTarget(movedPairedState, pairedRun, AUTHORITY)).toMatchObject({
+      terminalTarget: movedMirroredPane,
+      paneRebound: false,
+      viewState: { availability: 'terminal', canOpen: true }
     })
   })
 })

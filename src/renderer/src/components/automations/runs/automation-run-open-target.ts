@@ -111,6 +111,31 @@ function resolveMovedAutomationRunPane(
   return { tabId: matches[0], paneKey: makePaneKey(matches[0], leafId), leafId, ptyId }
 }
 
+// A paired mirror holds the server's terminal handle, so the run's own PTY id cannot name it.
+function resolveMovedPairedAutomationRunPane(
+  ownerEnvironmentId: string,
+  leafId: string,
+  terminals: AutomationRunTerminalState
+): AutomationRunPaneTarget | null {
+  const matches: AutomationRunPaneTarget[] = []
+  for (const tabId of terminals.workspaceTerminalTabIds()) {
+    const layout = terminals.terminalLayoutsByTabId[tabId]
+    const ptyId = layout?.ptyIdsByLeafId?.[leafId]
+    if (
+      !layout?.root ||
+      !ptyId ||
+      !terminalLayoutContainsLeaf(layout.root, leafId) ||
+      parseRemoteRuntimePtyId(ptyId)?.environmentId !== ownerEnvironmentId ||
+      !(terminals.ptyIdsByTabId[tabId] ?? []).includes(ptyId) ||
+      !terminals.hasTerminalTab(tabId)
+    ) {
+      continue
+    }
+    matches.push({ tabId, paneKey: makePaneKey(tabId, leafId), leafId, ptyId })
+  }
+  return matches.length === 1 ? matches[0] : null
+}
+
 /** True only when the server's own layout binds the pane to another PTY; missing layout data (an older server, an unloaded workspace) proves nothing. */
 function isServerPaneRebound(
   environmentId: string,
@@ -168,7 +193,9 @@ function resolveAutomationRunTerminalTarget(
     parseRemoteRuntimePtyId(mirroredPtyId)?.environmentId !== ownerEnvironmentId ||
     !(terminals.ptyIdsByTabId[mirroredTabId] ?? []).includes(mirroredPtyId)
   ) {
-    return null
+    return run.terminalPtyId
+      ? resolveMovedPairedAutomationRunPane(ownerEnvironmentId, parsed.leafId, terminals)
+      : null
   }
   return {
     tabId: mirroredTabId,
