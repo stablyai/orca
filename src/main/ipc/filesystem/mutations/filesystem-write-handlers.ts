@@ -149,5 +149,5 @@ export function registerFilesystemWriteHandlers(
   )
 
   registerFilesystemMutationHandlers(store, ipc)
-  registerAgentSessionAttachmentUploadHandlers(ipc)
+  registerAgentSessionAttachmentUploadHandlers(ipc, context.isHostWindowDocument)
 }

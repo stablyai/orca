@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type { AppState } from '../../../store/types'
 import { translate } from '@/i18n/i18n'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import {
   markLiveCodexSessionsForRestart,
   resolveCodexRestartPromptAccountLabel
@@ -111,12 +112,14 @@ export async function signInCodexAccount(
     }
     console.error('Failed to re-authenticate Codex account from status bar:', error)
     toast.error(
-      translate(
-        'auto.components.status.bar.StatusBar.codexSignInFailedOnRuntime',
-        'Codex sign-in failed on {{runtime}}.',
-        { runtime: runtimeLabel }
-      ),
-      { description: getCodexAccountErrorDescription(error) }
+      ...uncodedFailureToastText(
+        translate(
+          'auto.components.status.bar.StatusBar.codexSignInFailedOnRuntime',
+          'Codex sign-in failed on {{runtime}}.',
+          { runtime: runtimeLabel }
+        ),
+        getCodexAccountErrorDescription(error)
+      )
     )
   } finally {
     if (mountedRef.current) {

@@ -96,6 +96,7 @@ export class SshConnection {
       target,
       connectionKey: this,
       usesSystemSshTransport: () => this.systemSsh.isInUse,
+      requestsSsh2Compression: () => this.ssh2.resolvedConfig?.compression === true,
       getConnectGeneration: () => attempts.generation,
       systemOperationSignal: () => this.systemSsh.operationSignal,
       systemSshBuildArgsOptions: () => this.systemSsh.buildArgsOptions(),
