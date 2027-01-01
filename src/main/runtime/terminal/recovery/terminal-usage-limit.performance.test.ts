@@ -158,6 +158,7 @@ it.each([300, 3000])('checks only the failed terminal among %i panes', async (co
   for (let i = 0; i < 100; i++) {
     limits.observe(heldEnd)
   }
+  expect((await limits.awaitLimitSwitch(PANE_KEY, row.stateStartedAt))?.outcome).toBe('unmoved')
   expect({ reads, scans, attempts }).toEqual({ reads: 100, scans: 0, attempts: 1 })
 })
 
