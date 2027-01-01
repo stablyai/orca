@@ -13,6 +13,7 @@ import {
   getVirtualizedScrollAnchorForOffset,
   type ScrollAnchorItemRect
 } from './virtualized-scroll-anchor-recording'
+import { hasLayoutBox } from '../virtualized-hidden-row-measurement'
 import { createVirtualizedScrollAnchorListener } from './virtualized-scroll-anchor-listener'
 import { reanchorAfterReorder } from './virtualized-scroll-anchor-reorder'
 import { runVirtualizedScrollAnchorRestore } from './virtualized-scroll-anchor-restore'
@@ -287,6 +288,7 @@ export function useVirtualizedScrollAnchor<
     // Otherwise only stable values: cleanup on every row change would overwrite the pre-delete anchor.
   }, [anchorRef, hasRows, holdAnchor, restoreOffsetOnAttach, scrollElementRef, scrollOffsetRef])
 
+  const holdsInHiddenList = holdAnchor && virtualizer.scrollRect?.height === 0
   useLayoutEffect(() => {
     const el = scrollElementRef.current
     const signalChanged = prevRestoreSignalRef.current !== restoreSignal
@@ -328,6 +330,10 @@ export function useVirtualizedScrollAnchor<
       // Arm before input guards so skipped structural restores retry; the scroll listener disarms on user input.
       pendingRestoreRef.current = true
     }
+    if (holdAnchor && !hasLayoutBox(el)) {
+      // A hidden list reads as scrolled to 0; its place waits until it shows again.
+      return
+    }
     if (virtualizer.isScrolling && hasDirectScrollInputRef.current?.() === true) {
       // Avoid fighting active wheel input; programmatic remount scrolls still need anchor correction.
       return
@@ -357,6 +363,7 @@ export function useVirtualizedScrollAnchor<
     getItemElementKey,
     getItemElementRect,
     holdAnchor,
+    holdsInHiddenList,
     itemElementSelector,
     keepPlaceOnReorder,
     recordScrollAnchor,
