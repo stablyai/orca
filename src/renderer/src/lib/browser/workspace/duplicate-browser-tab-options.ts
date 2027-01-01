@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { runtimeHostsPagesOnThisDesktop } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { createWebRuntimeSessionBrowserTabOnHost } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import { useAppStore } from '@/store/index'
@@ -57,9 +58,10 @@ export async function duplicateRemoteBrowserTab(
   }
   let focusOnCreate: boolean | undefined
   if (pageId && !clientHosted && !handle?.staged) {
+    const pairing = captureRuntimeTargetPairing({ kind: 'environment', environmentId })
     // Not `browser.tabShow`: it waits until the page has loaded.
     const listed = await callRuntimeRpc(
-      { kind: 'environment', environmentId },
+      pairing.target,
       'browser.tabList',
       { worktree: toRuntimeWorktreeSelector(worktreeId) },
       { timeoutMs: 5_000, suppressFeatureInteraction: true }
@@ -68,6 +70,8 @@ export async function duplicateRemoteBrowserTab(
         tabs.find((tab) => tab.browserPageId === (handle?.remotePageId ?? pageId))
       )
       .catch(() => undefined)
+    // The create below would use a new pairing, which can be another server.
+    pairing.assertCurrent()
     const openable = listed?.url ? normalizeBrowserNavigationUrl(listed.url) : null
     if (
       listed?.profileId &&
