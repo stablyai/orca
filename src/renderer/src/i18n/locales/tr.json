@@ -16897,6 +16897,8 @@
         "PluginContributionActionPanel": {
           "open": "Paneli aç",
           "openName": "Paneli aç: {{value0}}",
+          "openPage": "Sayfayı aç",
+          "openPageName": "Sayfayı aç: {{value0}}",
           "needsWorkspace": "Açık bir çalışma alanı gerekir"
         },
         "PluginContributionActionSyntax": {
@@ -16946,7 +16948,7 @@
           "typeIconTheme": "Dosya simgesi teması",
           "typeSyntax": "Söz dizimi vurgulama",
           "typeInstructions": "Ajan talimatları",
-          "typePanel": "Kenar çubuğu paneli",
+          "typePanel": "Panel",
           "typeWorker": "Arka plan kodu",
           "adds": "Orca'ya ekledikleri",
           "replaces": "{{value0}} için kısayolunuzun yerini alır",
@@ -16958,6 +16960,7 @@
           "retry": "Tekrar dene",
           "customEditor": "Düzenleyici",
           "panel": "Kenar çubuğu paneli",
+          "page": "Tam sayfa",
           "recipe": "Makine tarifi",
           "mcpServer": "MCP sunucusu",
           "chatApp": "Sohbet uygulaması",
@@ -23774,6 +23777,7 @@
         "startNoAnswerStep": "Aşırı yük altında olup olmadığını kontrol edin, ardından mesajınızı tekrar gönderin.",
         "startNoAnswerHint": "Linux’ta kullanıcı hizmeti (systemd) yanıt vermiyor olabilir.",
         "startServiceRestarted": "Bu sohbet başlarken Orca’nın arka plan hizmeti yeniden başlatıldı.",
+        "startModelProviderMissing": "{{agent}} bu sohbetin model sağlayıcısını bulamıyor. Onu config.toml dosyasına geri ekleyin veya yeni bir sohbet başlatın.",
         "startServerLog": "Sunucu günlüğünde daha fazla bilgi var: o bilgisayardaki Orca veri klasöründe logs/orcad.trace.ndjson.",
         "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
         "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
@@ -29416,6 +29420,18 @@
       "usageOnly": "Yalnızca kullanım",
       "openBrowser": "Tarayıcıyı aç",
       "approveAccess": "Erişimi onayladığınızda Orca hesabı ekler."
+    },
+    "googleSignIn": {
+      "title": "Antigravity'de oturum aç",
+      "openDetail": "Google ile oturum açın, ardından size verilen kodu yapıştırın.",
+      "continue": "Google ile devam et",
+      "opening": "Google açılıyor…",
+      "pasteTitle": "Kodunuzu yapıştırın",
+      "pasteDetail": "Oturum açtığınızda Google kodu gösterir.",
+      "verifyDetail": "Antigravity kodunuzu kontrol ediyor.",
+      "openAgain": "Google'ı yeniden aç",
+      "failedTitle": "Oturum açma tamamlanmadı",
+      "retry": "Yeniden dene"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -36981,6 +36997,12 @@
       "workerOwed": "Bir orkestrasyon hâlâ bu sohbeti bekliyor",
       "home": "Yönetilen bir ajanın ana sohbeti silinemez"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Eklenti sayfaları",
+    "more": "Diğer eklenti sayfaları",
+    "moveOutOfMore": "“Diğer” menüsünün dışına taşı",
+    "description": "{{name}} eklentisinin sayfası"
   },
   "activityBar": {
     "moveUp": "Yukarı taşı",
