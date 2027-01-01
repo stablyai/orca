@@ -5,6 +5,7 @@ import { themedStyleSheet } from '../../../../theme/themed-styles'
 
 export const mobileNativeChatNoticeStylesSheet = themedStyleSheet((colors) => ({
   dividerLink: { textDecorationLine: 'underline' },
+  offerUnderDivider: { gap: spacing.lg },
   onTextColumn: { marginLeft: TRANSCRIPT_TEXT_INDENT },
   commandOutput: {
     marginLeft: TRANSCRIPT_TEXT_INDENT,

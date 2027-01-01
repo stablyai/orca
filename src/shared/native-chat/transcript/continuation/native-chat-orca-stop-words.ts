@@ -27,12 +27,12 @@ const sayNativeChatOrcaStopEnglish: NativeChatOrcaStopSay = (id, machine) =>
 export function nativeChatOrcaStopRowText(
   cause: AgentSessionOrcaStopCause,
   machine: string,
-  options: { continueAvailable: boolean; remoteHost: boolean; cameAlong?: boolean },
+  options: { continueAvailable: boolean; remoteHost: boolean },
   say: NativeChatOrcaStopSay = sayNativeChatOrcaStopEnglish
 ): string {
-  // Shown only beside Continue. A chat that stayed after a failed move did not move.
+  // Shown only beside the Continue of a chat that stayed; "Moved from" has its own words.
   if (cause === 'move') {
-    return say(options.cameAlong ? 'move' : 'canContinue')
+    return say('canContinue')
   }
   // The unnamed server's words fit after "The app on", not at a sentence's start.
   const unnamedReboot = cause === 'reboot' && machine === say('unnamedServer')
