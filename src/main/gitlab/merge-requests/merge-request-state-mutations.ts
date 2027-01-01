@@ -144,7 +144,7 @@ async function mergeKeepingCommits(
     return merge()
   }
   refuseMovedHead(before)
-  if (!before.squash || !before.squash_on_merge) {
+  if (!before.squash || before.squash_on_merge === false) {
     return merge()
   }
   try {
