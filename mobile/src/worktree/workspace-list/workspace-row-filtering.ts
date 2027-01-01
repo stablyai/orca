@@ -16,8 +16,8 @@ import {
   toComposedSearchQuery
 } from '../../../../src/shared/quick-open/quick-open-path-search'
 import type { FilterState, Worktree } from './workspace-list-types'
-import type { WorkspaceStatusDefinition } from '../../../../src/shared/worktree/types'
-import { DEFAULT_WORKSPACE_STATUSES } from '../../../../src/shared/workspace/status/workspace-status-defaults'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
+import { DEFAULT_WORKSPACE_STATUSES } from '#shared/workspace/status/workspace-status-defaults'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
 import { shortBranchName } from '../row-presentation/worktree-display-name'

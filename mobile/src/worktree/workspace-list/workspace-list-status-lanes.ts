@@ -1,15 +1,15 @@
-import { prGroupOfPsLinkedPR } from '../../../../src/shared/sidebar-list/feed-facts/workspace-review-facts'
-import type { WorkspaceStatusDefinition } from '../../../../src/shared/worktree/types'
+import { prGroupOfPsLinkedPR } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
 import {
   getWorkspaceStatus,
   getWorkspaceStatusGroupKey,
   withDefaultWorkspaceStatuses
-} from '../../../../src/shared/workspace/status/workspace-statuses'
+} from '#shared/workspace/status/workspace-statuses'
 import {
   getPRLaneKey,
   PR_GROUP_ORDER,
   type PRGroupKey
-} from '../../../../src/shared/workspace-view/workspace-pr-groups'
+} from '#shared/workspace-view/workspace-pr-groups'
 import type { Worktree } from './workspace-list-types'
 
 function bucketBy<K>(rows: readonly Worktree[], keyOf: (w: Worktree) => K): Map<K, Worktree[]> {

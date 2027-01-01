@@ -1,4 +1,4 @@
-import { workspaceStatusFilterChoices } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import { workspaceStatusFilterChoices } from '#shared/workspace-view/workspace-row-filters'
 import { SwitchRow } from './workspace-option-rows'
 import type { WorkspaceOptionProps } from './workspace-option-controls'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
