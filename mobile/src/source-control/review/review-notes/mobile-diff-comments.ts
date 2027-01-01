@@ -1,3 +1,4 @@
+import { commentBodyKeepingBlockIndent } from '#shared/github/comments/comment-body-indent'
 import type {
   DiffComment,
   DiffReviewScope
@@ -46,7 +47,8 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
     const id = typeof candidate.id === 'string' ? candidate.id : ''
     const filePath = typeof candidate.filePath === 'string' ? candidate.filePath : ''
     const lineNumber = typeof candidate.lineNumber === 'number' ? candidate.lineNumber : Number.NaN
-    const body = typeof candidate.body === 'string' ? candidate.body.trim() : ''
+    const body =
+      typeof candidate.body === 'string' ? commentBodyKeepingBlockIndent(candidate.body) : ''
     const createdAt = typeof candidate.createdAt === 'number' ? candidate.createdAt : Date.now()
     if (!id || !filePath || !body) {
       return []
@@ -82,7 +84,7 @@ function hostAcceptedNote(comment: DiffComment): DiffComment[] {
 }
 
 function createMobileDiffComment(id: string, input: NewMobileDiffComment): DiffComment | null {
-  const body = input.body.trim()
+  const body = commentBodyKeepingBlockIndent(input.body)
   if (!body) {
     return null
   }
