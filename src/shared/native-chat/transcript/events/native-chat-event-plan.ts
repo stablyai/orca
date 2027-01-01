@@ -25,7 +25,7 @@ function eventSubject(
   message: NativeChatMessage,
   workers: readonly OrchestrationSessionWorker[]
 ): string | null {
-  if (message.queued && !message.from) {
+  if (message.queued) {
     return null
   }
   const run =

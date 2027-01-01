@@ -64,6 +64,7 @@ export function wireStructuredAgentSessionQueuedMessages(
     conversationFence: (sessionId) =>
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
+    publishWaiting: (sessionId, journal) => republish(context(), sessionId, journal),
     keptAgentPending,
     restartContinued: () => restartContinued,
     // Claiming a pick while the chat owes work would stage a switch that blocks that very work.

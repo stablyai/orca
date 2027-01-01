@@ -17,6 +17,7 @@ import {
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import { queueBatchRevision } from '../../agent-session-journal/queued-messages/queue-batch-revision'
+import { withoutArrivingAgentMail } from './structured-agent-session-arriving-mail'
 import { isUnpickedAgentMail } from './structured-agent-session-queued-send-pick'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import {
@@ -320,8 +321,12 @@ export async function readQueuePublication(
           ? 'editing'
           : undefined
     const list = publishBatchBlock(memo, resumable !== null && !limitOnly, record, batchBlock)
-    const queuedMessages = limitOnly && shown ? markLimitHeld(list, batchSourceLists) : list
     const previous = publications.get(journal)
+    const queuedMessages = withoutArrivingAgentMail(
+      journal,
+      limitOnly && shown ? markLimitHeld(list, batchSourceLists) : list,
+      previous?.queuedMessages
+    )
     if (
       previous &&
       previous.queuedMessages === queuedMessages &&

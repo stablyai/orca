@@ -6,7 +6,6 @@ import { NativeChatTranscriptColumn } from './NativeChatTranscriptColumn'
 import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNewRowsMarker'
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
-import { useNativeChatJoiningAgentMail } from './conversation/slots/use-native-chat-joining-agent-mail'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
 import { useCallback, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -17,8 +16,15 @@ import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-
 import { NativeChatLoadedMessagesContext } from './tools/tasks/native-chat-launch-call-context'
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
-import { NativeChatTranscriptTailLine } from './messages/reasoning/NativeChatTranscriptTailLine'
-import { useNativeChatHeldSettledTurns } from './messages/reasoning/NativeChatSwitchingAccountsLine'
+import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
+import {
+  NativeChatLiveLineSpace,
+  NativeChatTurnActivityLine
+} from './messages/reasoning/NativeChatTurnActivityLine'
+import {
+  NativeChatSwitchingAccountsLine,
+  useNativeChatHeldSettledTurns
+} from './messages/reasoning/NativeChatSwitchingAccountsLine'
 import {
   NativeChatTranscriptItems,
   NativeChatWaitingTranscriptItems
@@ -139,13 +145,7 @@ export function NativeChatMessageList({
     hasOlder: hasMore,
     isWorking
   })
-  const { agentId: subagentId, messages, working, rowsInOrder } = scope
-  const { turnRows, mailJoins } = useNativeChatJoiningAgentMail(scope.turnRows, {
-    open: working && subagentId === null && !session.returnToLive && awaitingInput === null,
-    journalItems,
-    journalSubmissions,
-    latestTurn
-  })
+  const { agentId: subagentId, messages, turnRows, working, rowsInOrder } = scope
   useRereadWorkersOnNewRows(journalItems?.length ?? 0)
   // Pending reads cannot page, and failed ones only by hand; recovery remounts the sentinel to recheck its range.
   const showOlderHistory =
@@ -475,20 +475,24 @@ export function NativeChatMessageList({
                   isFollowingEnd={transcriptScroll.isFollowingEnd}
                   newRowsMarker={newRows.marker}
                 />
-                {barLine ? null : (
-                  <NativeChatTranscriptTailLine
-                    transcript={transcript}
-                    awaitsInput={tail.tailRow === 'awaiting-input'}
-                    agent={subagentId === null ? session.agent : null}
-                    above={slots.at(-1)}
+                {barLine ? null : transcript.liveLine ? (
+                  <NativeChatTurnActivityLine
+                    line={transcript.liveLine}
                     context={rowContext}
+                    above={slots.at(-1)}
                   />
+                ) : tail.tailRow === 'awaiting-input' ? (
+                  <NativeChatAwaitingInputRow subject={null} pending />
+                ) : (
+                  <NativeChatSwitchingAccountsLine
+                    agent={subagentId === null ? session.agent : null}
+                  >
+                    {transcript.keepsLineSpace ? (
+                      <NativeChatLiveLineSpace above={slots.at(-1)} />
+                    ) : null}
+                  </NativeChatSwitchingAccountsLine>
                 )}
-                <NativeChatWaitingTranscriptItems
-                  slots={waitingSlots}
-                  context={rowContext}
-                  mailJoins={mailJoins}
-                />
+                <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
               </NativeChatTranscriptColumn>
             </div>
           </NativeChatTranscriptViewport>

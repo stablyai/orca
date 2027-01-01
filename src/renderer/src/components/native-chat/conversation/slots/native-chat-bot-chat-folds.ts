@@ -4,7 +4,6 @@
 // which survives a merge that replaces its first row. Anything that isn't an update (the owner's words,
 // the bot's turns and bars, receipts, diffs, Needs you cards, failures) ends the fold.
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentMessageSessionWorker } from '#shared/agent-session/view/messages/agent-message-dispatch'
 import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import { mailNoticeMessageIds } from '#shared/bots/requests/bot-request-card-view'
@@ -96,12 +95,7 @@ function oldestId(message: NativeChatMessage): string {
 }
 
 export function botUpdateMemberIds(message: NativeChatMessage): string[] {
-  return [message, ...(message.mergedEvents ?? [])].flatMap((member) =>
-    // Delivered mail has a new id; the queued one it arrived under keeps its row's key.
-    member.queuedMessageId
-      ? [member.id, agentJournalSubmissionKey(member.queuedMessageId)]
-      : [member.id]
-  )
+  return [message.id, ...(message.mergedEvents?.map((event) => event.id) ?? [])]
 }
 
 /** What a fold's open state is kept by: its oldest row, which no later arrival or merge replaces. */

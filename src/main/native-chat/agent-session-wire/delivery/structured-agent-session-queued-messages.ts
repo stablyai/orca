@@ -23,6 +23,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
 import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
+import { endQueueLook, startQueueLook } from './structured-agent-session-arriving-mail'
 import {
   admitQueuedMessage,
   hasQueuedAgentMail,
@@ -44,6 +45,8 @@ type QueuedMessageDrainDeps = {
     journal: SqlAgentSessionJournal
   ) => Promise<JournalAutomaticSelection>
   wakeDelivery: (sessionId: string) => void
+  /** Publish again: mail left out until the drain looked at it waits after all. */
+  publishWaiting?: (sessionId: string, journal: SqlAgentSessionJournal) => void
   /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
   keptAgentPending?: (sessionId: string) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
@@ -82,6 +85,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
+    startQueueLook(journal)
     if (this.scheduled.has(sessionId)) {
       return
     }
@@ -91,6 +95,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
         this.scheduled.delete(sessionId)
         return this.step(sessionId)
       })
+      // After a claim the next look is already scheduled, and takes the next card.
+      .then((claimed) => claimed && this.scheduled.has(sessionId))
       .catch((error: unknown) => {
         this.scheduled.delete(sessionId)
         this.deps.logger.warn('draining queued messages failed', {
@@ -98,6 +104,11 @@ export class StructuredAgentSessionQueuedMessageDrain {
           sessionId,
           error
         })
+      })
+      .then((looksAgain) => {
+        if (!looksAgain && endQueueLook(journal)) {
+          this.deps.publishWaiting?.(sessionId, journal)
+        }
       })
   }
 
@@ -126,7 +137,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
     }
   }
 
-  private async step(sessionId: string): Promise<void> {
+  /** True when it claimed a card. */
+  private async step(sessionId: string): Promise<boolean | undefined> {
     const session = this.deps.sessions.get(sessionId)
     if (this.disposed || !session || moving.has(session.journal) || this.knownPaused(sessionId)) {
       return
@@ -230,5 +242,6 @@ export class StructuredAgentSessionQueuedMessageDrain {
     } else if (result.kind === 'failed') {
       throw restoreJournalSqlFailure(result.failure)
     }
+    return result.kind === 'claimed'
   }
 }

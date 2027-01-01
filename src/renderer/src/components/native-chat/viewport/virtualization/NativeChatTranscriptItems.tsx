@@ -172,15 +172,12 @@ export function NativeChatTranscriptItems({
 export function NativeChatWaitingTranscriptItems({
   slots,
   context,
-  agentMail = true,
-  mailJoins = false
+  agentMail = true
 }: {
   slots: readonly NativeChatTranscriptSlot[]
   context: NativeChatTranscriptRowContext
   /** Ends with other agents' waiting mail; rows stacked outside a conversation have none. */
   agentMail?: boolean
-  /** That mail already stands among the turn's rows. */
-  mailJoins?: boolean
 }): React.JSX.Element {
   return (
     <>
@@ -207,7 +204,7 @@ export function NativeChatWaitingTranscriptItems({
           </div>
         )
       })}
-      {agentMail ? <NativeChatWaitingAgentMailRows drawn={!mailJoins} /> : null}
+      {agentMail ? <NativeChatWaitingAgentMailRows /> : null}
     </>
   )
 }

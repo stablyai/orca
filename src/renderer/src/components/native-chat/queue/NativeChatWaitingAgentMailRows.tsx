@@ -31,33 +31,23 @@ const NO_REFOLD = (): void => {}
 const NO_WORKERS: readonly OrchestrationSessionWorker[] = []
 
 /** Other agents' waiting mail, after the conversation's live activity: it is not part of the turn.
- *  Memoized on one flag, so a streaming update redraws it only when the mail or its actions change.
+ *  Memoized with no props, so a streaming update redraws it only when the mail or its actions change.
  *  Polite, as the queue it replaces was, and mounted while empty so the first arrival is announced. */
-export const NativeChatWaitingAgentMailRows = memo(function NativeChatWaitingAgentMailRows({
-  drawn = true
-}: {
-  /** False while the transcript draws the mail; its arrival is still announced from here. */
-  drawn?: boolean
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const rows = useContext(NativeChatWaitingAgentMailRowsContext)
-  if (!rows) {
-    return null
-  }
-  return (
-    <div aria-live="polite" className="contents">
-      {rows.map((message) =>
-        drawn ? (
+export const NativeChatWaitingAgentMailRows = memo(
+  function NativeChatWaitingAgentMailRows(): React.JSX.Element | null {
+    const rows = useContext(NativeChatWaitingAgentMailRowsContext)
+    if (!rows) {
+      return null
+    }
+    return (
+      <div aria-live="polite" className="contents">
+        {rows.map((message) => (
           <NativeChatWaitingAgentMailRow key={message.id} message={message} />
-        ) : message.from ? (
-          <span key={message.id} data-native-chat-find-skip="" className="sr-only">
-            {heldRowLabel(message, message.from, t)}
-          </span>
-        ) : null
-      )}
-    </div>
-  )
-})
+        ))}
+      </div>
+    )
+  }
+)
 
 /** One waiting row. Far from view it keeps only its height and none of its card, so its sender's
  *  status, name and worker reach only rows near view. Held, it is still a named stop for Tab and
