@@ -11,6 +11,7 @@ import type { CodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 export type CodexTurnHost = {
   account?: AgentSessionAccountKind
   modelProvider?: string
+  modelProviderDefaultEndpoint?: boolean
   launchedCli?: Pick<NonNullable<CodexSession['launchedCli']>, 'runningVersion'>
   /** The last SOUL.md and rules entries this thread was sent. */
   sentStanding?: {

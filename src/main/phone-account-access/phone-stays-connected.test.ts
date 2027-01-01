@@ -478,6 +478,7 @@ describe('a phone opened by sign-in, once connected', () => {
       await acceptBotShare(
         {
           bots: runtime.parts.bots.records,
+          accessOf: () => 'full',
           mintOffer: (ask) => server.mintBotShareOffer(ask),
           revokeDevices: async () => true,
           putOffer: async (_bot, _share, { sealedOffer }) => {
