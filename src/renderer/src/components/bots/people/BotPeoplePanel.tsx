@@ -73,8 +73,9 @@ export default function BotPeoplePanel(): React.JSX.Element | null {
   )
 }
 
-/** When each person's chats were last active, by account; the owner's (no person) by
- *  OWNER_VIEW_ACCOUNT. */
+/** When each person's own chats were last active, by account; the owner's (no person) by
+ *  OWNER_VIEW_ACCOUNT. A viewer's tabs and chats in someone's workspace are the viewer's, so they
+ *  never read as that person's. */
 function useLastActive(bot: Bot): ReadonlyMap<string, number> {
   const tree = useBotOwnChatTree(bot)
   return useMemo(() => {
@@ -232,7 +233,7 @@ function PeopleList({
   const opensOthers = seesOthersWorkspaces(bot)
   const ownerOpens = useCanViewOwner(bot) && ownerKey !== null && opensOthers
   // The owner's list is watched as anyone's is, where his host lets them open it.
-  const changes = useTeammateTabChanges(
+  const fresh = useTeammateTabChanges(
     useMemo(
       () =>
         opensOthers
@@ -265,12 +266,9 @@ function PeopleList({
   const matches = (...names: string[]): boolean =>
     needle.lower.length === 0 ||
     names.some((name) => includesComposedSearchText(foldSearchText(name), needle))
-  // Their last tab change, as their host stamps it; an older host's lists show their last chat.
-  const changedAt = (person: Teammate): number =>
-    changes.changedAt.get(person.key) ?? person.lastActiveAt
   const shown = teammates
     .filter((person) => matches(person.name, person.email))
-    .sort((a, b) => changedAt(b) - changedAt(a))
+    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   const waitingShown = waiting.filter((person) =>
     matches(teamSharePersonName(person), person.email)
   )
@@ -318,8 +316,8 @@ function PeopleList({
               name={owner.name}
               description={owner.name === ownerLabel ? null : ownerLabel}
               selected={viewed === ownerKey}
-              fresh={ownerKey !== null && changes.fresh.has(ownerKey)}
-              changedAt={(ownerKey && changes.changedAt.get(ownerKey)) || owner.lastActiveAt}
+              fresh={ownerKey !== null && fresh.has(ownerKey)}
+              lastActiveAt={owner.lastActiveAt}
               onOpen={
                 ownerOpens
                   ? () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'people-row')
@@ -353,8 +351,8 @@ function PeopleList({
                   .join(' · ') || null
               }
               selected={viewed === person.key}
-              fresh={changes.fresh.has(person.key)}
-              changedAt={changedAt(person)}
+              fresh={fresh.has(person.key)}
+              lastActiveAt={person.lastActiveAt}
               onOpen={
                 opensOthers
                   ? () => viewTeammateWorkspace(bot, person.accountId, 'people-row')
