@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { isRecord } from '#shared/validation/record'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import {
   pollClientHarness,
@@ -147,6 +148,24 @@ describe('the mark of a bot that ever moved', () => {
     client.sayChanged()
     await settle(1_000)
     expect(said()[3]).toBeUndefined()
+    client.stop()
+  })
+
+  it('says what it knew of the bots as it began to send a long list', async () => {
+    h.fake.features = ['bots.pages']
+    const { bots, connect, other, store } = await deleted(21)
+    store.parts.bots.saveBotOfferRow('botMark', other, { account: 'ada', mark: 'its' })
+    h.fake.holdBefore.add(CONNECTOR_PATHS.botPages)
+    const client = connect()
+    await settle(1_000)
+    await bots.delete({ botId: other, deleteFolder: true })
+    h.fake.release(CONNECTOR_PATHS.botPages)
+    await settle(1_000)
+    // The list still has the bot.
+    const paged = h.fake.hellos.map(marksIn).find(({ marks }) => marks)
+    expect(paged).toMatchObject({ marks: { [other]: 'its' } })
+    expect(paged!.deleted).not.toHaveProperty(other)
+    expect(botMarksSaid(store, 'ada').deleted).toEqual({ [other]: 'its' })
     client.stop()
   })
 

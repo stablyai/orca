@@ -178,6 +178,10 @@ export async function sayConnectorHello(
   signal: AbortSignal,
   account: string
 ): Promise<ConnectorResult<{ answer: z.infer<typeof ConnectorHelloAnswer>; trimmed: boolean }>> {
+  // Only beside a whole list. They are no part of `said`: nothing waits for them, and none sends a hello.
+  // Read with the list: a bot deleted while its pages go out is in the next one.
+  const isWhole = said.bots !== null && !said.cut
+  const notes = (isWhole && machine.botMarks?.said(account)) || {}
   const botPages = helloBotPages(said)
   if (botPages && said.bots) {
     const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
@@ -195,9 +199,6 @@ export async function sayConnectorHello(
     }
   }
   const { body, trimmed } = connectorHello(machine, said, botPages)
-  // Only beside a whole list. They are no part of `said`: nothing waits for them, and none sends a hello.
-  const isWhole = said.bots !== null && !said.cut
-  const notes = (isWhole && machine.botMarks?.said(account)) || {}
   const answer = await transport.call(
     CONNECTOR_PATHS.hello,
     { ...body, ...notes },
