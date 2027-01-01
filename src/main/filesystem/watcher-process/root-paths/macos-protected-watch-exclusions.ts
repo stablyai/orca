@@ -19,7 +19,7 @@ function isStrictAncestor(root: string, target: string): boolean {
   return fromRoot !== '' && !leavesRoot && !isAbsolute(fromRoot)
 }
 
-export function hostHomes(): string[] {
+function hostHomes(): string[] {
   // A host may run with HOME pointed at a separate profile; the account's own Library still holds other apps' data.
   const homes: string[] = []
   for (const read of [() => homedir(), () => userInfo().homedir]) {
@@ -34,10 +34,7 @@ export function hostHomes(): string[] {
 
 /** Library paths inside `watchRoot`, which must already be canonical, that a recursive watch must not stat.
  *  Parcel stats each changed path, so a home-rooted watch would prompt once per write another app makes. */
-export function macosProtectedWatchExclusions(
-  watchRoot: string,
-  deps: ProtectedExclusionDeps
-): string[] {
+function macosProtectedWatchExclusions(watchRoot: string, deps: ProtectedExclusionDeps): string[] {
   if ((deps.platform ?? process.platform) !== 'darwin') {
     return []
   }

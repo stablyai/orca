@@ -70,6 +70,7 @@ export async function dispatchSafely(
       fence: ctx.fence,
       requestedAt,
       onInputPreparation: ctx.recordRanOptions?.prepareInput,
+      onModelCommandAdmitted: ctx.recordRanOptions?.modelCommand,
       onExecutionSnapshot: ctx.recordRanOptions?.checkpoint
     })
     return outcome

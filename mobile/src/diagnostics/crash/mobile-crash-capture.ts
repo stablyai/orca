@@ -216,8 +216,7 @@ function isSavedJsFatal(entry: Record<string, unknown>, build: string | undefine
     mobileCrashStore.takeNativeEcho({
       from: entry.from - IOS_ECHO_LEAD_MS,
       to: entry.to + IOS_ECHO_LAG_MS,
-      // The build number alone: MetricKit's version string is not known to match the app's own.
-      ...(build ? { build: build.slice(build.indexOf(' ') + 1) } : {})
+      ...(build ? { build } : {})
     })
   )
 }

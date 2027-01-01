@@ -36,7 +36,7 @@ export function withOpenedEntry(
     return [...entries, { ...opened, gone: true }]
   }
   // Listed again only once it no longer waits on you, so it is no to-do now.
-  const { todo: _wasToDo, ...rest } = opened
+  const { todo: _wasToDo, result: _wasUnread, ...rest } = opened
   return [
     ...entries,
     {

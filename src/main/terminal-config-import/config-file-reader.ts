@@ -2,9 +2,9 @@ import { readFile, stat } from 'node:fs/promises'
 import { translateMain } from '../i18n/main-i18n'
 
 // Bound config reads to avoid loading arbitrarily large files into main.
-export const MAX_CONFIG_BYTES = 1_000_000
+const MAX_CONFIG_BYTES = 1_000_000
 
-export type ConfigFileRead =
+type ConfigFileRead =
   | { ok: true; content: string }
   | { ok: false; error: string; missing?: boolean }
 

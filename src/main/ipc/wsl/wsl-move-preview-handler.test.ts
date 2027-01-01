@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -125,11 +126,7 @@ it("reports a failed preview in the dialog as the user's", async () => {
   const driverDeps = (): never => {
     throw new Error('wsl_move_already_in_flight')
   }
-  registerWslMoveHandlers(
-    () => '/nowhere',
-    () => true,
-    driverDeps
-  )
+  registerWslMoveHandlers(ipcMain, '/nowhere', () => true, driverDeps)
   const preview = state.handlers.get('wslMove:preview')
   await expect(preview?.({ sender: { id: 1 } }, { distro: 'Ubuntu' })).rejects.toThrow(
     'wsl_move_already_in_flight'
@@ -152,11 +149,7 @@ it('counts failed tries from zero only after a check of everything left', async 
   const orchestrator = new WslMoveOrchestrator(ports)
   state.orchestrator = orchestrator
   await orchestrator.trigger('Ubuntu', 'connect')
-  registerWslMoveHandlers(
-    () => '/nowhere',
-    () => true,
-    catalogOnly
-  )
+  registerWslMoveHandlers(ipcMain, '/nowhere', () => true, catalogOnly)
   const triesAfter = async (repoIds: string[], more: object = {}) => {
     state.preview = Object.assign(ready('Ubuntu'), { repoIds, ...more })
     const request = { distro: 'Ubuntu', repoIds, folderWorkspaceIds: [] }
@@ -221,11 +214,7 @@ it.each<[string, string[], Partial<WslMoveOrchestratorRecord>, string[]]>([
   const held = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
   const orchestrator = new WslMoveOrchestrator(fakePorts({ ...held, now: () => DAY * 2 }))
   state.orchestrator = orchestrator
-  registerWslMoveHandlers(
-    () => userData,
-    () => true,
-    catalogOnly
-  )
+  registerWslMoveHandlers(ipcMain, userData, () => true, catalogOnly)
   const moves = async (id: string, ids: string[], extra = {}) => {
     seedWslMoveCutover(userData, wslMoveCutoverFixture(id, 'retained', extra, { repoIds: ids }))
     const request = { distro: 'Ubuntu', repoIds: ids, folderWorkspaceIds: [] }

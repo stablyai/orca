@@ -2,7 +2,10 @@ import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
-import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
+import {
+  agentCommandOverrideRefusal,
+  formatDroppedInheritedLaunchWarning
+} from './worker-launch-preferences'
 import {
   prepareLocalWorkerStart,
   type prepareFederationAttachmentWorkerStart
@@ -39,23 +42,27 @@ export async function resolveLocalWorkerStartLaunch(args: {
   createsWorktree: boolean
   existingWorktree: string
   reopensTerminal?: true
+  reopensChat: boolean
   targetLabel: WorkerStartSelectorLabel
   runtime: OrcaRuntimeService
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
 }) {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
   const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-    resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget)
+    resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget, {
+      customAcp: args.reopensChat || args.params.inheritedCustomAcpAgent ? 'recorded' : 'start'
+    })
   )
   let openCodeModelLaunchSupported = false
-  let probeDropWarning: string | undefined
+  let resumeDropWarning: string | undefined
+  let terminalRefusal: string | undefined
   if (
     args.reopensTerminal &&
     launchParams.agent === 'opencode' &&
     (launchParams.model || launchParams.effort)
   ) {
     // A follow-up's model and effort are always inherited, so they drop rather than refuse.
-    probeDropWarning = formatDroppedInheritedLaunchWarning(
+    resumeDropWarning = formatDroppedInheritedLaunchWarning(
       launchParams,
       OPENCODE_RESUME_PREFERENCES_REFUSAL
     )
@@ -72,14 +79,14 @@ export async function resolveLocalWorkerStartLaunch(args: {
         error instanceof OrchestrationError &&
         error.code === 'capability_unsupported'
       ) {
-        probeDropWarning = formatDroppedInheritedLaunchWarning(launchParams, error.message)
+        terminalRefusal = error.message
       } else {
         throw error
       }
     }
   }
   const prepared = await prepareLocalWorkerStart({
-    params: probeDropWarning
+    params: resumeDropWarning
       ? { ...launchParams, model: undefined, effort: undefined, inheritedLaunchPreferences: false }
       : launchParams,
     createsWorktree,
@@ -87,8 +94,19 @@ export async function resolveLocalWorkerStartLaunch(args: {
     openCodeModelLaunchSupported,
     listedEfforts: await readAntigravityListedEfforts(runtime, launchParams, resolveTarget)
   })
-  const warning = probeDropWarning ?? prepared.launch.warning
-  return { ...prepared, ...(warning ? { warning } : {}) }
+  // A resume runs the worker's recorded command, not the one in Settings.
+  if (launchParams.inheritedLaunchPreferences && !args.reopensTerminal && prepared.agent) {
+    terminalRefusal ??= agentCommandOverrideRefusal(
+      runtime.parts.host,
+      prepared.agent,
+      prepared.launch.preferences ?? {}
+    )
+  }
+  return {
+    ...prepared,
+    ...(terminalRefusal ? { launch: { ...prepared.launch, terminalRefusal } } : {}),
+    ...(resumeDropWarning ? { warning: resumeDropWarning } : {})
+  }
 }
 
 export async function prepareFederationWorkerLaunchOnHost(

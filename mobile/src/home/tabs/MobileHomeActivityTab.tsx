@@ -28,6 +28,7 @@ import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-home'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { RowBoundary } from '../../components/feedback/RowBoundary'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { ListMoves } from '../../components/motion/ListMoves'
@@ -41,7 +42,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors, useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import type { MobileHomeData } from '../use-mobile-home-data'
-import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
+import { MobileHomeTabEmpty, MobileHomeTabOffline } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useOrderHold, useStillWhileHeld } from './use-list-order-hold'
@@ -208,15 +209,17 @@ export function MobileHomeActivityTab(props: {
   const hostById = useMemo(() => new Map(hosts.map((host) => [host.id, host])), [hosts])
   const renderItem = useCallback(
     ({ item }: { item: ActivityEntry }) => (
-      <MobileActivityRow
-        entry={item}
-        project={item.kind === 'agent' && !item.row.entry.bot ? projectOf(item.row) : null}
-        host={item.kind === 'agent' ? (hostById.get(item.row.hostId) ?? null) : null}
-        nameDesktop={nameDesktop}
-        handlers={agentHandlers}
-        onOpenBot={openBotEntry}
-        onClearItem={clearItem}
-      />
+      <RowBoundary of={[item]}>
+        <MobileActivityRow
+          entry={item}
+          project={item.kind === 'agent' && !item.row.entry.bot ? projectOf(item.row) : null}
+          host={item.kind === 'agent' ? (hostById.get(item.row.hostId) ?? null) : null}
+          nameDesktop={nameDesktop}
+          handlers={agentHandlers}
+          onOpenBot={openBotEntry}
+          onClearItem={clearItem}
+        />
+      </RowBoundary>
     ),
     [agentHandlers, clearItem, hostById, nameDesktop, openBotEntry, projectOf]
   )
@@ -248,13 +251,7 @@ export function MobileHomeActivityTab(props: {
       return awaitingDesktop ? (
         <MobileStateView loading title={t('activity.empty.loading', 'Loading activity…')} />
       ) : (
-        <ActivityEmpty
-          title={t('agents.list.noComputerTitle', 'No computer connected')}
-          message={t(
-            'activity.empty.noComputerBody',
-            'Activity shows up here once a computer connects.'
-          )}
-        />
+        <MobileHomeTabOffline icon={Bell} />
       )
     }
     return unreadOnly ? (

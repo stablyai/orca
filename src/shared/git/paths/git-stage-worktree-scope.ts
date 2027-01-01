@@ -85,12 +85,29 @@ export async function stageGitWorktreeScope(
   ).filter((path) => !unresolvedSet.has(path))
   const listUntracked = ['ls-files', '-z', '--others', '--exclude-standard', ...untrackedPathspecs]
   const untracked = scope === 'all' ? nulSeparatedPaths((await runGit(listUntracked)).stdout) : []
-  const paths = [...new Set([...tracked, ...untracked])]
-  if (paths.length > 0) {
-    await runGit(
-      ['add', '--ignore-errors', '--pathspec-from-file=-', '--pathspec-file-nul'],
-      encodeGitPathspecs(paths.map((path) => `:(literal)${path}`))
-    )
+  let partialFailure: unknown
+  // Why: plain add exits 1 for a tracked file inside an ignored folder; --update stages it cleanly.
+  for (const [flags, paths] of [
+    [['--update'], tracked],
+    [[], untracked]
+  ]) {
+    if (paths.length === 0) {
+      continue
+    }
+    try {
+      await runGit(
+        ['add', '--ignore-errors', ...flags, '--pathspec-from-file=-', '--pathspec-file-nul'],
+        encodeGitPathspecs(paths.map((path) => `:(literal)${path}`))
+      )
+    } catch (error) {
+      if (!isPartialStageFailure(error)) {
+        throw error
+      }
+      partialFailure = error
+    }
+  }
+  if (partialFailure !== undefined) {
+    throw partialFailure
   }
   return { stagedScope: scope }
 }

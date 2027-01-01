@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { StyleSheet, type ViewStyle } from 'react-native'
 import { GLASS_ON } from '../../../components/glass/glass-surface'
+import { roomAround } from '../../../components/motion/room-around'
 import {
   CHAT_UNDER,
   CHAT_UNDER_EVENT,
@@ -13,9 +14,14 @@ import {
 const TOUCHING_PX = 1.5
 const isBox = (node: unknown): node is HTMLElement => node instanceof HTMLElement
 
+/** Where the chat is laid out. Drawn, it is elsewhere while its column slides with the keyboard. */
+function laidTop(wrap: HTMLElement, column: HTMLElement): number {
+  const place = column.parentElement ?? column
+  return place.getBoundingClientRect().top + roomAround(wrap, column).above
+}
+
 /** The header right above the chat, or null while a banner or another pane stands between them. */
-function headerAbove(wrap: HTMLElement): HTMLElement | null {
-  const top = wrap.getBoundingClientRect().top
+function headerAbove(wrap: HTMLElement, top: number): HTMLElement | null {
   for (let node = wrap.parentElement; node; node = node.parentElement) {
     const bar = node.querySelector<HTMLElement>('[data-nav-bar]')
     if (bar) {
@@ -78,14 +84,12 @@ export function useMobileNativeChatUnderlay(): {
     if (!root || !wrap.current || !holder.current) {
       return
     }
-    const under = Math.max(
-      0,
-      Math.round(root.getBoundingClientRect().bottom - wrap.current.getBoundingClientRect().bottom)
-    )
+    const under = Math.max(0, Math.round(roomAround(wrap.current, root).under))
     // Set on each element: a variable on the list would restyle every message as the composer moves.
     holder.current.style.bottom = `${-under}px`
-    const header = headerAbove(wrap.current)
-    const over = header ? Math.round(wrap.current.getBoundingClientRect().top) : 0
+    const top = laidTop(wrap.current, root)
+    const header = headerAbove(wrap.current, top)
+    const over = header ? Math.round(top) : 0
     const scroller = holder.current.querySelector<HTMLElement>('[data-chat-end-anchored]')
     if (scroller) {
       scroller.style.paddingBottom = `${under}px`

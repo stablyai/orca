@@ -9,6 +9,7 @@ import {
   type RefObject
 } from 'react'
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -21,6 +22,8 @@ import { Check } from 'lucide-react-native'
 import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { RouteModal } from '../../navigation/route-modal'
+import { BACKDROP_BUTTON } from '../bottom-drawer/bottom-drawer-styles'
+import { SecondTapCover } from '../bottom-drawer/second-tap-guard'
 import { RouteBackActiveContext } from '../../navigation/route-shown'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
@@ -244,7 +247,7 @@ export function PullDownMenu({
   const content = (
     <>
       <Pressable
-        style={StyleSheet.absoluteFill}
+        style={BACKDROP_BUTTON}
         onPress={onClose}
         disabled={!visible}
         accessibilityRole="button"
@@ -292,6 +295,7 @@ export function PullDownMenu({
           </View>
         </PullDownMenuPanel>
       ) : null}
+      {visible && placement?.covers ? <SecondTapCover button={placement.covers} /> : null}
     </>
   )
   if (keyboardInset !== undefined) {
@@ -347,10 +351,15 @@ function PullDownMenuRow({
       disabled={disabled || action.disabled || action.loading}
       {...pressReadAhead}
       onPress={onPress}
-      accessibilityRole="menuitem"
+      // ARIA allows aria-checked only on menuitemcheckbox; native keeps menuitem.
+      accessibilityRole={
+        Platform.OS === 'web' && action.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'
+      }
       accessibilityLabel={action.status ? `${action.label}, ${action.status}` : action.label}
       accessibilityHint={action.hint}
       accessibilityState={action.checked === undefined ? undefined : { checked: action.checked }}
+      // The page reads only the aria form.
+      aria-checked={action.checked}
     >
       {({ pressed }) => (
         <MotionView
@@ -373,7 +382,7 @@ function PullDownMenuRow({
           <View style={styles.labelBlock}>
             <Text
               style={[styles.label, wrapLabels && styles.labelWrapped, { color: tint }]}
-              numberOfLines={wrapLabels ? undefined : stacked || largerText ? 2 : 1}
+              numberOfLines={wrapLabels ? undefined : 2}
             >
               {action.label}
             </Text>

@@ -152,9 +152,9 @@ ORCA_MOBILE_WS_URL=ws://127.0.0.1:6769 pnpm exec tsx scripts/test-subscribe.ts <
 You can pass a worktree selector as the third argument:
 
 ```bash
-pnpm exec tsx scripts/test-subscribe.ts <deviceToken> <serverPublicKeyB64> "id:<worktreeId>"
-pnpm exec tsx scripts/test-subscribe.ts <deviceToken> <serverPublicKeyB64> "path:/absolute/worktree/path"
-pnpm exec tsx scripts/test-subscribe.ts <deviceToken> <serverPublicKeyB64> "name:my-worktree"
+ORCA_MOBILE_WS_URL=ws://127.0.0.1:6769 pnpm exec tsx scripts/test-subscribe.ts <deviceToken> <serverPublicKeyB64> "id:<worktreeId>"
+ORCA_MOBILE_WS_URL=ws://127.0.0.1:6769 pnpm exec tsx scripts/test-subscribe.ts <deviceToken> <serverPublicKeyB64> "path:/absolute/worktree/path"
+ORCA_MOBILE_WS_URL=ws://127.0.0.1:6769 pnpm exec tsx scripts/test-subscribe.ts <deviceToken> <serverPublicKeyB64> "name:my-worktree"
 ```
 
 The expected result includes:

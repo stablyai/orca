@@ -109,7 +109,15 @@ function useTaskPageGroups(): TaskPageGroups {
     ...source,
     codeHostDetail
   })
-  const { linearTeams, jiraProjectList } = useTaskPageProviderMetadata(source)
+  const {
+    jiraSavedFilterState,
+    jiraFavouriteState,
+    jiraQuickFilterState,
+    jiraSearch,
+    jiraView,
+    jiraLoad
+  } = useTaskPageJiraListState(source)
+  const { linearTeams, jiraProjectList } = useTaskPageProviderMetadata({ ...source, jiraLoad })
   const {
     linearAttachments,
     linearTeamChoice,
@@ -128,14 +136,6 @@ function useTaskPageGroups(): TaskPageGroups {
     linearProject,
     linearCustomViews
   })
-  const {
-    jiraSavedFilterState,
-    jiraFavouriteState,
-    jiraQuickFilterState,
-    jiraSearch,
-    jiraView,
-    jiraLoad
-  } = useTaskPageJiraListState(source)
   useTaskPageResumeRestoration({
     ...source,
     githubSearch,
@@ -166,6 +166,7 @@ function useTaskPageGroups(): TaskPageGroups {
     activeLinearList
   })
   const linearListPage = useTaskPageLinearListProjection({
+    ...source,
     linearIssueList,
     linearView,
     linearProject,

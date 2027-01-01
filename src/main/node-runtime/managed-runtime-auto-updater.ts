@@ -45,7 +45,7 @@ export type AutomaticInstall = {
 }
 
 /** What the updater reads from, and starts installs on, in its installation. */
-export type AutoUpdateHost = {
+type AutoUpdateHost = {
   enabled(): boolean
   busy(): boolean
   hostHasBuild?(): boolean

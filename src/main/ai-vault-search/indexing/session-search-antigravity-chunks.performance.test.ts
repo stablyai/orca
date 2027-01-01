@@ -156,3 +156,25 @@ it('avoids full chunk readdir/stat on warm scans and resumes chunked parses incr
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('reuses dev=0 nonzero-ino stats only when allowed, rejecting dev=0 with ino=0 and omitting nlink', () => {
+  const dir = '/wsl-dir'
+  const wslPath = join(dir, 'a.jsonl')
+  const zeroPath = join(dir, 'b.jsonl')
+  const rows = new Map([
+    [wslPath, { mtimeMs: QUIET_TIME_MS, sizeBytes: 42, identity: { dev: 0, ino: 99 } }],
+    [zeroPath, { mtimeMs: QUIET_TIME_MS, sizeBytes: 42, identity: { dev: 0, ino: 0 } }]
+  ])
+  const statCache = new SessionDiscoveryStatCache((path) => rows.get(path))
+  statCache.beginPass(QUIET_CUTOFF_MS, false)
+  statCache.observeDirectory(dir, QUIET_TIME_MS)
+  statCache.endPass()
+  statCache.beginPass(QUIET_CUTOFF_MS, true)
+  statCache.observeDirectory(dir, QUIET_TIME_MS)
+  expect(statCache.reusable(wslPath, false)).toBeUndefined()
+  const reused = statCache.reusable(wslPath, true)
+  expect(reused?.file.sizeBytes).toBe(42)
+  expect(reused?.file.nlink).toBeUndefined()
+  expect(statCache.reusable(zeroPath, true)).toBeUndefined()
+  statCache.endPass()
+})

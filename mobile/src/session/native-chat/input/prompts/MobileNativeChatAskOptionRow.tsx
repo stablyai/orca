@@ -48,6 +48,7 @@ export function MobileNativeChatAskOptionRow({
       <Pressable
         accessibilityRole={multi ? 'checkbox' : 'radio'}
         accessibilityState={{ checked: selected, disabled }}
+        aria-checked={selected}
         style={({ pressed }) => [
           card.row,
           description ? card.rowTwoLine : null,
@@ -125,7 +126,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     columnGap: spacing.xsm,
     rowGap: spacing.xxs
   },
-  title: { flexShrink: 1 },
+  title: { flexShrink: 1, minWidth: 0 },
   badge: {
     ...type.badge,
     overflow: 'hidden',

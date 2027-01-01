@@ -47,7 +47,7 @@ type BotHomeTabMove =
   | { kind: 'order'; groupId: string; tabOrder: string[] }
 
 /** Groups of `(hostId, worktreeId)` claimed by another window (tab windows); undefined when none. */
-function claimedElsewhereGroupIds(
+export function claimedElsewhereGroupIds(
   snapshot: WindowOwnershipSnapshot,
   hostId: ExecutionHostId,
   worktreeId: string,

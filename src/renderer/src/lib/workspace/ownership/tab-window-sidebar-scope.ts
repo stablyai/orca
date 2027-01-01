@@ -48,7 +48,7 @@ export type TabWindowSidebarScope =
       readonly label: string | null
     }
 
-type ResolveTabWindowSidebarScopeInput = {
+export type ResolveTabWindowSidebarScopeInput = {
   readonly tabRef: WindowWorkspaceRef | null
   readonly botsEnabled: boolean
   readonly bots: readonly Bot[]
