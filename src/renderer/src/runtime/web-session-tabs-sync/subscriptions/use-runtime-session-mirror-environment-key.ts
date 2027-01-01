@@ -10,7 +10,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
 
-export type RuntimeSessionMirrorTargetInputs = Pick<
+type RuntimeSessionMirrorTargetInputs = Pick<
   AppState,
   | 'repos'
   | 'worktreesByRepo'
@@ -39,7 +39,7 @@ export function selectRuntimeSessionMirrorTargetInputs(
   }
 }
 
-export type RuntimeSessionMirrorEnvironmentKeys = {
+type RuntimeSessionMirrorEnvironmentKeys = {
   // All retained-state stamps derive from this identity; transport flaps must not invalidate it (#19647).
   environmentKey: string
   // Reconnect reinstalls dead-transport subscriptions without changing environmentKey or frame stamps.
