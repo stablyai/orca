@@ -1,36 +1,65 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   HostedReviewPropertiesParams,
   HostedReviewPropertiesResult
-} from '../../../../shared/rpc-contract/source-control/hosted-review-params'
+} from '#shared/rpc-contract/source-control/hosted-review-params'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
-import { readGitHubGraphQLResponse } from '../check/pr-check-graphql-read'
+import { readGitHubGraphQLErrors, readGitHubGraphQLResponse } from '../check/pr-check-graphql-read'
 import {
   GITHUB_REVIEWER_FIELDS,
   githubReviewerFields,
   mapGitHubReviewers
 } from './pr-review-reviewers'
 
-const reviewAccessQuery = `query($owner: String!, $repo: String!, $number: Int!) {
+const reviewAccessQuery = (
+  includeReviewers: boolean
+) => `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     viewerPermission
     pullRequest(number: $number) {
       number viewerCanClose viewerCanReopen viewerCanUpdate viewerCanLabel
+      author { login }
       labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
-      ${GITHUB_REVIEWER_FIELDS}
+      ${includeReviewers ? GITHUB_REVIEWER_FIELDS : ''}
     }
   }
 }`
+
+function isReviewerScopeError(payload: unknown): boolean {
+  const errors = readGitHubGraphQLErrors(payload)
+  return (
+    errors.length > 0 &&
+    errors.every(
+      ({ type, message, path }) =>
+        (type === 'FORBIDDEN' && path?.includes('reviewRequests')) ||
+        (type === 'INSUFFICIENT_SCOPES' &&
+          (/'(?:slug|combinedSlug)'/.test(message ?? '') ||
+            /\bread:(?:org|discussion)\b/.test(message ?? '')))
+    )
+  )
+}
+
+const REVIEW_REQUESTER_PERMISSIONS = new Set(['TRIAGE', 'MODERATE', 'WRITE', 'MAINTAIN', 'ADMIN'])
+
+function canRequestGitHubReviewers(viewerPermission: string | null): boolean | null {
+  if (viewerPermission === null) {
+    return null
+  }
+  if (REVIEW_REQUESTER_PERMISSIONS.has(viewerPermission)) {
+    return true
+  }
+  return viewerPermission === 'READ' ? false : null
+}
 
 const reviewAccessResponse = lazyZodSchema(() =>
   z.object({
     errors: z.array(z.unknown()).length(0).optional(),
     data: z.object({
       repository: z.object({
-        viewerPermission: z.enum(['ADMIN', 'MAINTAIN', 'WRITE', 'TRIAGE', 'READ']).nullable(),
+        viewerPermission: z.string().nullable(),
         pullRequest: z.object({
           number: z.number(),
           viewerCanClose: z.boolean(),
@@ -68,12 +97,20 @@ export async function readGitHubReviewAccess(
 
   await acquire()
   try {
-    const { payload, failure } = await readGitHubGraphQLResponse(
+    let { payload, failure } = await readGitHubGraphQLResponse(
       ownerRepo,
       ghOptions,
-      reviewAccessQuery,
+      reviewAccessQuery(true),
       ['-F', `number=${target.number}`]
     )
+    if (isReviewerScopeError(payload)) {
+      ;({ payload, failure } = await readGitHubGraphQLResponse(
+        ownerRepo,
+        ghOptions,
+        reviewAccessQuery(false),
+        ['-F', `number=${target.number}`]
+      ))
+    }
     if (failure) {
       throw failure.error
     }
@@ -96,8 +133,7 @@ export async function readGitHubReviewAccess(
       canReopen: pullRequest.viewerCanReopen,
       canChangeDraft: pullRequest.viewerCanUpdate,
       canEditLabels: pullRequest.viewerCanLabel,
-      canRequestReviewers:
-        viewerPermission && ['WRITE', 'MAINTAIN', 'ADMIN'].includes(viewerPermission),
+      canRequestReviewers: canRequestGitHubReviewers(viewerPermission),
       allowsMultipleReviewers: true
     }
   } finally {

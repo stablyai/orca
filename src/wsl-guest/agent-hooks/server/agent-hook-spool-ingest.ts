@@ -3,17 +3,17 @@ import {
   type RelayHookAdmissionOptions
 } from '../status/agent-hook-event-admission'
 import { admitRelayOpenCodeTui } from './agent-hook-request'
-import { checkHookOwnerPresence } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
-import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
-import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
-import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import { checkHookOwnerPresence } from '#shared/agent-hook-listener/presence/agent-hook-owner-presence'
+import type { HookRootEvidenceReader } from '#shared/agent-hook-listener/presence/hook-process-root-evidence'
+import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import {
   isAgentHookSource,
   type AgentHookRelayEnvelope,
   type AgentHookSource,
   type AgentHookUnavailableEnvelope
-} from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import {
   buildCachedPaneReplayEnvelope,
   selectReplayableCachedPanes,
@@ -24,15 +24,16 @@ import {
   buildSpoolHookBody,
   drainAgentHookSpoolAsync,
   type SpoolRecord
-} from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
+} from '#shared/agent-hook-listener/transport/agent-hook-spool'
 import { hookBodyEnv, hookBodyVersion } from '../publication/agent-hook-envelope-build'
-import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
+import { hookRootAnswerDeadline } from '#shared/agent-hook-listener/presence/hook-root-attempts'
 import type { RelayProviderHookNormalization } from '../status/agent-hook-provider-normalization'
-import { prefetchAntigravityHookTranscriptReadsWithin } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-hook-transcript-prefetch'
+import { prefetchAntigravityHookTranscriptReadsWithin } from '#shared/agent-hook-listener/providers/antigravity/antigravity-hook-transcript-prefetch'
 import {
   withPrefetchedAntigravityTranscriptReads,
   type PrefetchedAntigravityTranscriptReads
-} from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
+} from '#shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
+import { errorMessage } from '#shared/errors/error-message'
 
 const MAX_SPOOL_BACKLOG = 1024
 const CLAUDE_TOOL_HOOK_EVENTS = new Set([
@@ -276,8 +277,6 @@ export async function drainRelayHookSpool(
     })
   } catch (err) {
     // Keep the listener starting on downstream failure; the intact spool can retry next restart.
-    process.stderr.write(
-      `[relay-hook-server] spool replay failed: ${err instanceof Error ? err.message : String(err)}\n`
-    )
+    process.stderr.write(`[relay-hook-server] spool replay failed: ${errorMessage(err)}\n`)
   }
 }

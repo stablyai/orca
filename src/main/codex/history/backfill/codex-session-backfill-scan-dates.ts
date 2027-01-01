@@ -16,7 +16,7 @@ export function isCodexSessionBackfillDate(value: unknown): value is CodexSessio
   )
 }
 
-export function toCodexSessionBackfillDateKey(date: CodexSessionBackfillDate): string {
+function toCodexSessionBackfillDateKey(date: CodexSessionBackfillDate): string {
   return date.join('-')
 }
 
@@ -100,7 +100,10 @@ export function resolveCodexSessionBackfillScanPlan(
   return {
     boundedScan: true,
     scanFrom:
-      options.fullScanRequired || !baseline.hasBaseline || !baseline.scanFrom
+      options.fullScanRequired ||
+      !baseline.hasBaseline ||
+      !baseline.scanFrom ||
+      baseline.compressedRolloutWalkOwed
         ? undefined
         : scanFrom,
     scanCursor: baseline.scanCursor

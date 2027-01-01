@@ -1,5 +1,5 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { scanUntilNotOvertaken } from '../../../ipc/worktrees/listing/overtaken-scan-rerun'
+import { scanUntilNotOvertaken } from '../../../workspaces/catalog/overtaken-scan-rerun'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../../persistence/tracking-repos/local-worktree-metadata-scan-expectation'
 import {
   getLocalWorktreeScanGeneration,
@@ -14,12 +14,13 @@ import {
   observationForRuntimeResult
 } from './runtime-worktree-catalog-read'
 import { isCurrentWorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
-import { claimWorktreeCatalogHygiene } from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
+import { claimWorktreeCatalogHygiene } from '../../../workspaces/catalog/worktree-catalog-observation-hygiene'
 
 export type WitnessedRuntimeWorktreeScan = RuntimeWorktreeScanResult & {
   /** A concurrent worktree change made these scan rows stale. */
   superseded: boolean
   scanGeneration: number
+  selectedCheckoutCanonicalPath?: string
   metadataPruneExpectation: NativeLocalWorktreeMetadataScanExpectation | undefined
   /** Lineage prunes once per observation; null when another read of these rows already did. */
   lineagePrune: { scanGeneration: number } | null
@@ -32,9 +33,6 @@ function captureLocalMetadataPruneExpectation(
   store: RuntimeStore,
   repo: Repo
 ): NativeLocalWorktreeMetadataScanExpectation | undefined {
-  if (typeof store.captureNativeLocalWorktreeMetadataScanExpectation !== 'function') {
-    return undefined
-  }
   try {
     if (getLocalProjectWorktreeGitOptions(store as unknown as Store, repo).wslDistro) {
       return undefined
@@ -80,6 +78,9 @@ async function scanRuntimeWorktreesWithMutationWitness(
   }
   return {
     ...scan,
+    ...(observation?.selectedCheckoutCanonicalPath
+      ? { selectedCheckoutCanonicalPath: observation.selectedCheckoutCanonicalPath }
+      : {}),
     // Failed scans are already non-authoritative.
     superseded:
       scan.ok &&

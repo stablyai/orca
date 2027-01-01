@@ -4,21 +4,21 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import {
   isLayoutSessionField,
   withoutLayoutSessionFields
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   windowViewRecordOf,
   type WindowViewRecord
-} from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 import {
   buildKeyedLayoutSlice,

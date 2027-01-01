@@ -1,9 +1,9 @@
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type {
   AgentHookRelayEnvelope,
   AgentHookSource
-} from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import type { ClaudeSettledRequest } from '../../../shared/agent-hook-listener/claude-settled-permission-requests'
+} from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import type { ClaudeSettledRequest } from '#shared/agent-hook-listener/claude-settled-permission-requests'
 import { buildRelayHookEnvelope } from '../publication/agent-hook-envelope-build'
 
 export type CachedPaneEnvelopeMeta = {
@@ -13,7 +13,7 @@ export type CachedPaneEnvelopeMeta = {
   claudeSettledRequests?: readonly ClaudeSettledRequest[]
 }
 
-export type CachedPaneReplaySelection = {
+type CachedPaneReplaySelection = {
   event: AgentHookEventPayload
   meta: CachedPaneEnvelopeMeta
 }

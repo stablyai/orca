@@ -1,7 +1,8 @@
+import type { RefObject } from 'react'
 import type {
   BrowserAnnotateToolKey,
   GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import type { GrabModeHook } from '../grab/useGrabMode'
 import type { MarkupShape } from '../drawing/markup-drawing-model'
 
@@ -18,6 +19,8 @@ export type BrowserAnnotateToolSwitch = {
   selectToolByKey: (key: BrowserAnnotateToolKey) => void
   /** Leave the mode; saved notes stay in the notes list, an unsaved comment card is dropped. */
   exit: () => void
+  /** Whether `exit` ended the mode, and not the page (a new document, or the picked element gone). */
+  leftByUserRef: RefObject<boolean>
   /** The page the picker runs in. */
   toolTargetId: string
   /** Draw reports its strokes here, so leaving Draw with a drawing can offer Undo. */

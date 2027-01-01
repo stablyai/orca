@@ -6,7 +6,6 @@ import {
   type RepoWorkspaceCleanupPolicy,
   type WorkspaceCleanupRules
 } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupPreview } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -90,7 +89,7 @@ export function RepositoryWorkspaceCleanupSection({
       : next
 
   const previewPolicy = (candidate: Policy) =>
-    callRuntimeRpc<WorkspaceCleanupPreview>(
+    callRuntimeRpc(
       target,
       'workspaceCleanup.preview',
       { repoOverride: { repoId: repo.id, policy: serialize(candidate) } },

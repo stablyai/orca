@@ -12,7 +12,7 @@ const INPUT_PATHS = [
 
 const TEST_SOURCE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/
 
-function collectInputs(targetPath, relativePath, files) {
+function collectInputs(targetPath, relativePath, addFile) {
   let stat
   try {
     stat = statSync(targetPath, { bigint: true })
@@ -21,7 +21,7 @@ function collectInputs(targetPath, relativePath, files) {
   }
   const mtimeMs = Number(stat.mtimeNs) / 1e6
   if (!stat.isDirectory()) {
-    files.push([
+    addFile([
       relativePath,
       ...[stat.mtimeNs, stat.ctimeNs, stat.dev, stat.ino, stat.size].map(String)
     ])
@@ -40,19 +40,25 @@ function collectInputs(targetPath, relativePath, files) {
     }
     latest = Math.max(
       latest,
-      collectInputs(join(targetPath, entry.name), join(relativePath, entry.name), files)
+      collectInputs(join(targetPath, entry.name), join(relativePath, entry.name), addFile)
     )
   }
   return latest
 }
 
-export function captureDevWebClientInputs(root) {
-  const files = []
+function captureDevWebClientInputs(root) {
+  // Stream the same JSON array as existing snapshots without retaining every path and stat.
+  const hash = createHash('sha256').update('[')
+  let separator = ''
+  function addFile(file) {
+    hash.update(separator + JSON.stringify(file))
+    separator = ','
+  }
   const latestMtime = Math.max(
-    ...INPUT_PATHS.map((input) => collectInputs(join(root, input), input, files))
+    ...INPUT_PATHS.map((input) => collectInputs(join(root, input), input, addFile))
   )
   return {
-    signature: createHash('sha256').update(JSON.stringify(files)).digest('hex'),
+    signature: hash.update(']').digest('hex'),
     latestMtime
   }
 }
@@ -73,28 +79,29 @@ export function recordDevWebClientInputs(root, inputs) {
   }
 }
 
-export function isDevWebClientFresh(root) {
+/** Return the inputs to record after a successful build, or null if the output is fresh. */
+export function getDevWebClientBuildInputs(root) {
   let output
   try {
     output = outputIdentity(root)
   } catch {
-    return false
-  }
-  if (output[0] === 0) {
-    return false
+    return captureDevWebClientInputs(root)
   }
   const inputs = captureDevWebClientInputs(root)
+  if (output[0] === 0) {
+    return inputs
+  }
   try {
     const previous = JSON.parse(readFileSync(join(root, 'out', 'web', SNAPSHOT_FILENAME), 'utf8'))
     if (previous.version === 1 && JSON.stringify(previous.output) === JSON.stringify(output)) {
-      return previous.signature === inputs.signature
+      return previous.signature === inputs.signature ? null : inputs
     }
   } catch {
     // Existing standalone and projected builds can be adopted without rebuilding.
   }
   if (inputs.latestMtime > output[0]) {
-    return false
+    return inputs
   }
   recordDevWebClientInputs(root, inputs)
-  return true
+  return null
 }

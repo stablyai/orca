@@ -1,7 +1,6 @@
 import React from 'react'
 import { ChevronDown, Clipboard, FolderOpen, GitBranch } from 'lucide-react'
 
-import '@/components/task-page/linear/item-drawer/LinearItemDrawer'
 import { LinearIssueEditSection } from '@/components/task-page/linear/item-drawer/linear-item-drawer-edit-section'
 import type { LinearEditState } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -9,8 +8,8 @@ import { buildLinearIssueContextSnapshot } from '@/lib/work-items/linear/linear-
 import { buildContainedLinkedContextBlock } from '@/lib/work-items/linked-work-item-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildLinearIssueBranchName } from '@/components/task-page/linear/issue-workspace/linear-issue-workspace-text'
-import type { LinearComment, LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { copyLinearIssueText } from './linear-issue-clipboard'
 import { LinearIssueProjectSelector } from './linear-issue-project-selector'
 
@@ -140,6 +139,7 @@ export function LinearIssueWorkspaceSidebar({
   return (
     <aside className="space-y-3 lg:sticky lg:top-6 lg:self-start">
       <LinearIssueEditSection
+        key={issue.id}
         issue={issue}
         editState={editState}
         layout="properties"

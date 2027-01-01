@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   ensurePrivateDir,
   PRIVATE_DIR_MODE,
@@ -10,6 +10,7 @@ import {
 } from '../endpoint/publication/daemon-private-file-modes'
 import { scheduleTerminalHistoryPermissionRepair } from '../history/storage/terminal-history-permission-repair'
 import { getDaemonLogFilePath } from '../../observability/logs-directory'
+import { daemonSocketConnectPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { daemonRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
@@ -27,8 +28,12 @@ export function getDaemonRuntimeDir(): string {
   return dir
 }
 
+export function getDaemonHistoryDirPath(): string {
+  return join(getAppEnvironment().getPath('userData'), 'terminal-history')
+}
+
 export function getDaemonHistoryDir(): string {
-  const dir = join(getAppEnvironment().getPath('userData'), 'terminal-history')
+  const dir = getDaemonHistoryDirPath()
   ensurePrivateDir(dir)
   // Schedule one deferred permission sweep per host, including WSL and SSH servers.
   void scheduleTerminalHistoryPermissionRepair(dir)
@@ -40,7 +45,7 @@ export async function repairExistingDaemonHistoryDirPermissions(): Promise<void>
   if (process.platform === 'win32') {
     return
   }
-  const dir = join(getAppEnvironment().getPath('userData'), 'terminal-history')
+  const dir = getDaemonHistoryDirPath()
   try {
     await access(dir)
   } catch {
@@ -92,7 +97,7 @@ export async function probeDaemonSocket(
     }
   }
   return new Promise<boolean>((resolve) => {
-    const socket = connect({ path: socketPath })
+    const socket = connect({ path: daemonSocketConnectPath(socketPath) })
     let settled = false
     let timer: ReturnType<typeof setTimeout>
     const finish = (alive: boolean, destroy = false): void => {
@@ -121,9 +126,20 @@ export async function getAliveDaemonSessionCount(
   socketPath: string,
   tokenPath: string,
   recoveryDeadlineMs: number,
-  protocolVersion = PROTOCOL_VERSION
+  protocolVersion = PROTOCOL_VERSION,
+  onLiveOwnerObserved?: (owner: NonNullable<ReturnType<DaemonClient['getDaemonIdentity']>>) => void,
+  onFailure?: (error: unknown) => void
 ): Promise<number | null> {
-  const client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
+  const client = new DaemonClient({
+    socketPath,
+    tokenPath,
+    protocolVersion,
+    assertControlIdentity: (identity) => {
+      if (identity) {
+        onLiveOwnerObserved?.(identity)
+      }
+    }
+  })
   // Share one budget so a wedged handshake cannot leave the request a fresh 30 seconds.
   const probeTimeoutMs = daemonRecoveryProbeTimeoutMs(recoveryDeadlineMs)
   const probeDeadlineMs = Date.now() + probeTimeoutMs
@@ -135,7 +151,8 @@ export async function getAliveDaemonSessionCount(
       remainingDaemonRequestTimeoutMs(probeDeadlineMs)
     )
     return countLiveDaemonSessions(result)
-  } catch {
+  } catch (error) {
+    onFailure?.(error)
     return null
   } finally {
     client.disconnect()

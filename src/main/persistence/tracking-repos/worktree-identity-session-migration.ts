@@ -1,18 +1,19 @@
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserWorktreeRefMatches,
   remapBrowserWorktreeRef
-} from '../../../shared/browser/workspaces/browser-page-doc-location'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/browser/workspaces/browser-page-doc-location'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+} from '#shared/worktree/host-qualified-identity'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { moveMarkdownPreviewOwner } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { repointRowArrays, repointRowRecord } from './worktree-identity-row-repoint'
 
 /** A new session with the worktree moved, or null; published sessions are never edited. */
@@ -106,6 +107,33 @@ export function migrateWorkspaceSessionWorktreeIdentity(
     'unifiedTabs',
     moveSessionKey(session.unifiedTabs, (tabs) => tabs.map(withNewWorktreeId))
   )
+  // A preview's id names its document's owner, whichever workspace shows it.
+  const unifiedTabs = (next ?? session).unifiedTabs ?? {}
+  const withNewPreviewOwner = (fileId: string): string =>
+    moveMarkdownPreviewOwner(fileId, oldWorktreeId, newWorktreeId)
+  const movedPreviews = Object.entries(unifiedTabs).filter(([, tabs]) =>
+    tabs.some((tab) => withNewPreviewOwner(tab.entityId) !== tab.entityId)
+  )
+  if (movedPreviews.length > 0) {
+    setField('unifiedTabs', {
+      ...unifiedTabs,
+      ...Object.fromEntries(
+        movedPreviews.map(([key, tabs]) => [
+          key,
+          tabs.map((tab) => ({ ...tab, entityId: withNewPreviewOwner(tab.entityId) }))
+        ])
+      )
+    })
+    setField(
+      'activeFileIdByWorktree',
+      Object.fromEntries(
+        Object.entries((next ?? session).activeFileIdByWorktree ?? {}).map(([key, fileId]) => [
+          key,
+          fileId && withNewPreviewOwner(fileId)
+        ])
+      )
+    )
+  }
   setField(
     'tabGroups',
     moveSessionKey(session.tabGroups, (groups) => groups.map(withNewWorktreeId))

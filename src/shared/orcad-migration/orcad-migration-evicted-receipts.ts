@@ -1,5 +1,5 @@
 /** Keep enough of evicted receipts to answer committed; derive the remaining receipt from its manifest. */
-import { isRecord } from './orcad-migration-manifest-fields'
+import { isPlainRecord } from '../validation/plain-record'
 
 export const MAX_ORCAD_MIGRATION_EVICTED_RECEIPTS = 4_096
 
@@ -18,7 +18,7 @@ export function normalizeOrcadMigrationEvictedReceipts(
   return value
     .filter(
       (entry): entry is OrcadMigrationEvictedReceipt =>
-        isRecord(entry) &&
+        isPlainRecord(entry) &&
         typeof entry.migrationId === 'string' &&
         entry.migrationId.length > 0 &&
         typeof entry.manifestSha256 === 'string' &&

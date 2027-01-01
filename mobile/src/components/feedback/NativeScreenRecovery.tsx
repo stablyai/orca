@@ -1,10 +1,13 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router'
 import { discardInitialLaunchIntent } from '../../navigation/initial-launch-intent'
 import { recordNativeRenderError } from '../../diagnostics/native-render-log'
+import { recordNativeScreenCrash } from '../../diagnostics/crash/mobile-crash-capture'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
+import { SheetPrimaryButton } from '../sheets/SheetPrimaryButton'
+import { SheetSecondaryButton } from '../sheets/SheetSecondaryButton'
+import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
 type NativeScreenRecoveryProps = ErrorBoundaryProps & {
@@ -26,6 +29,7 @@ export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecov
 
   useEffect(() => {
     recordNativeRenderError(error, route.current)
+    recordNativeScreenCrash(error, route.current)
   }, [error])
 
   useEffect(() => {
@@ -57,28 +61,22 @@ export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecov
         {t('components.nativeScreenRecovery.title', 'Something went wrong')}
       </Text>
       {canRetryCurrentScreen ? (
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.retryButton, pressed && pressedStyle]}
-          onPress={() => void retry()}
-        >
-          <Text style={styles.retryText}>
-            {t('components.nativeScreenRecovery.tryAgain', 'Try again')}
-          </Text>
-        </Pressable>
-      ) : null}
-      <Pressable
-        accessibilityRole="button"
-        style={({ pressed }) => [
-          canRetryCurrentScreen ? styles.homeButton : styles.retryButton,
-          pressed && pressedStyle
-        ]}
-        onPress={handleGoHome}
-      >
-        <Text style={canRetryCurrentScreen ? styles.homeText : styles.retryText}>
-          {t('components.nativeScreenRecovery.home', 'Home')}
-        </Text>
-      </Pressable>
+        <>
+          <SheetPrimaryButton
+            label={t('components.nativeScreenRecovery.tryAgain', 'Try again')}
+            onPress={() => void retry()}
+          />
+          <SheetSecondaryButton
+            label={t('components.nativeScreenRecovery.home', 'Home')}
+            onPress={handleGoHome}
+          />
+        </>
+      ) : (
+        <SheetPrimaryButton
+          label={t('components.nativeScreenRecovery.home', 'Home')}
+          onPress={handleGoHome}
+        />
+      )}
     </View>
   )
 }
@@ -142,14 +140,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '600',
     textAlign: 'center',
     marginBottom: spacing.sm
-  },
-  retryButton: {
-    backgroundColor: colors.surfaceBright,
-    borderRadius: radii.control,
-    padding: spacing.md,
-    alignItems: 'center'
-  },
-  retryText: { color: colors.bgBase, fontSize: typography.bodySize, fontWeight: '600' },
-  homeButton: { padding: spacing.md, alignItems: 'center' },
-  homeText: { color: colors.textPrimary, fontSize: typography.bodySize }
+  }
 }))

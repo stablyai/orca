@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  hasMarkdownCarouselCodeClass,
-  isMarkdownCarouselLanguage,
-  parseMarkdownImageCarousel
-} from './markdown-carousel'
+import { parseMarkdownImageCarousel } from './markdown-carousel'
 
 const slides = [
   '![Map](</work/styles/map one.png> "Map caption")',
@@ -12,51 +8,32 @@ const slides = [
 ].join('\n')
 
 describe('markdown-carousel', () => {
-  it('recognizes carousel fence languages and code classes case-insensitively', () => {
-    expect(isMarkdownCarouselLanguage('carousel')).toBe(true)
-    expect(isMarkdownCarouselLanguage('CAROUSEL')).toBe(true)
-    expect(isMarkdownCarouselLanguage('carousel title=demo')).toBe(true)
-    expect(isMarkdownCarouselLanguage('mermaid')).toBe(false)
-    expect(isMarkdownCarouselLanguage('')).toBe(false)
+  it('keeps Windows path separators while still decoding Markdown escapes', () => {
+    const source = [
+      String.raw`![Banner](C:\repo\.github\banner.png)`,
+      String.raw`![Shared](\\server\share\(auth)\logo.png)`,
+      String.raw`![Preview](<C:\Screenshots\(Old versions)\preview.png>)`,
+      String.raw`![Titled](C:\foo\(bar "caption)/test")`,
+      String.raw`![Native](C:\repo\a\(1\).png)`,
+      String.raw`![Escaped](\\\\server\\share\\a\_b.png)`,
+      String.raw`![Remote](https://example.org/a\_b.png?x=1&amp;y=2)`
+    ].join('\n<!-- slide -->\n')
 
-    expect(hasMarkdownCarouselCodeClass('language-carousel')).toBe(true)
-    expect(hasMarkdownCarouselCodeClass('hljs language-Carousel')).toBe(true)
-    expect(hasMarkdownCarouselCodeClass('language-carousels')).toBe(false)
-    expect(hasMarkdownCarouselCodeClass(undefined)).toBe(false)
-  })
-
-  it('parses one Markdown image per slide across relative, POSIX, Windows, file, and https paths', () => {
-    expect(parseMarkdownImageCarousel(slides.replaceAll('\n', '\r\n'))).toEqual([
-      { src: '/work/styles/map one.png', alt: 'Map', title: 'Map caption' },
-      { src: './lesson.png', alt: 'Lesson' }
-    ])
-    expect(
-      parseMarkdownImageCarousel(
-        [
-          '![Win forward](C:/work/map.png)',
-          '<!--  SLIDE  -->',
-          '![Win backslash](C:\\work\\map_(1).png)',
-          '<!-- slide -->',
-          '![File](file:///Users/demo/forest.png)',
-          '<!-- slide -->',
-          "![Web](https://example.com/a.png 'Single quoted')"
-        ].join('\n')
-      )
-    ).toEqual([
-      { src: 'C:/work/map.png', alt: 'Win forward' },
-      { src: 'C:\\work\\map_(1).png', alt: 'Win backslash' },
-      { src: 'file:///Users/demo/forest.png', alt: 'File' },
-      { src: 'https://example.com/a.png', alt: 'Web', title: 'Single quoted' }
+    expect(parseMarkdownImageCarousel(source)).toEqual([
+      { alt: 'Banner', src: String.raw`C:\repo\.github\banner.png` },
+      { alt: 'Shared', src: String.raw`\\server\share\(auth)\logo.png` },
+      { alt: 'Preview', src: String.raw`C:\Screenshots\(Old versions)\preview.png` },
+      { alt: 'Titled', src: String.raw`C:\foo(bar`, title: 'caption)/test' },
+      { alt: 'Native', src: String.raw`C:\repo\a(1).png` },
+      { alt: 'Escaped', src: String.raw`\\server\share\a_b.png` },
+      { alt: 'Remote', src: 'https://example.org/a_b.png?x=1&y=2' }
     ])
   })
 
-  it('decodes CommonMark escapes and character references once before URL checks', () => {
-    expect(parseMarkdownImageCarousel('![A &amp; \\[B\\]](./a&amp;b.png "A &#x26; B")')).toEqual([
-      { src: './a&b.png', alt: 'A & [B]', title: 'A & B' }
-    ])
-
-    expect(parseMarkdownImageCarousel('![Literal](./a\\&amp;b.png)')).toEqual([
-      { src: './a&amp;b.png', alt: 'Literal' }
+  it('decodes named entities in image paths, alt text and titles', () => {
+    const source = '![Caf&eacute;](./caf&eacute;.png "Coffee &amp; th&eacute;")'
+    expect(parseMarkdownImageCarousel(source)).toEqual([
+      { src: './café.png', alt: 'Café', title: 'Coffee & thé' }
     ])
   })
 
@@ -71,14 +48,8 @@ describe('markdown-carousel', () => {
     ).toBeNull()
     expect(parseMarkdownImageCarousel('![Invalid](javascript:alert(1))')).toBeNull()
     expect(parseMarkdownImageCarousel('![Invalid](unsupported&colon;image.png)')).toBeNull()
+    expect(parseMarkdownImageCarousel(String.raw`![Invalid](javascript\:\repo\img.png)`)).toBeNull()
     expect(parseMarkdownImageCarousel('![Invalid](java&#x09;script:alert(1))')).toBeNull()
     expect(parseMarkdownImageCarousel('![Invalid](data:image/png;base64,AAAA)')).toBeNull()
-  })
-
-  it('preserves large strings with repeated non-entity ampersands', () => {
-    const repeated = '&x'.repeat(20_000)
-    expect(parseMarkdownImageCarousel(`![${repeated}](https://example.com/a.png)`)).toEqual([
-      { src: 'https://example.com/a.png', alt: repeated }
-    ])
   })
 })

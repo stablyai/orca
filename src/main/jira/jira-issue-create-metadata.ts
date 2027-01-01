@@ -4,7 +4,7 @@ import type {
   JiraIssueType,
   JiraPriority,
   JiraUser
-} from '../../shared/jira/jira-types'
+} from '#shared/jira/jira-types'
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest } from './authenticated-request'
 import { clearToken, getClients, isAuthError } from './client'
@@ -53,10 +53,7 @@ export async function listIssueTypes(
       throw error
     }
     console.warn('[jira] listIssueTypes failed:', error)
-    if (strict) {
-      throw error
-    }
-    return []
+    throw error
   } finally {
     release()
   }
@@ -108,10 +105,7 @@ export async function listCreateFields(
       throw error
     }
     console.warn('[jira] listCreateFields failed:', error)
-    if (strict) {
-      throw error
-    }
-    return []
+    throw error
   } finally {
     release()
   }
@@ -190,7 +184,10 @@ async function searchAssignableUsers(
     return []
   }
   const isServer = entry.site.authType === 'server'
-  const params = new URLSearchParams({ ...scope, maxResults: '50' })
+  // Cloud applies assignability after taking this user range, so 50 scanned users can
+  // produce an empty picker even when later users are assignable. Scan its supported
+  // 1,000-user window, then retain the existing 50-result picker limit.
+  const params = new URLSearchParams({ ...scope, maxResults: isServer ? '50' : '1000' })
   if (query?.trim()) {
     // Server/DC filters assignable users by `username`; `query` is Cloud-only.
     params.set(isServer ? 'username' : 'query', query.trim())
@@ -201,17 +198,17 @@ async function searchAssignableUsers(
       entry,
       `${apiBasePath(entry.site)}/user/assignable/search?${params.toString()}`
     )
-    return response.map(mapUser).filter((user): user is JiraUser => !!user)
+    return response
+      .map(mapUser)
+      .filter((user): user is JiraUser => !!user)
+      .slice(0, 50)
   } catch (error) {
     if (isAuthError(error)) {
       await clearToken(entry)
       throw error
     }
     console.warn(`[jira] ${label} failed:`, error)
-    if (strict) {
-      throw error
-    }
-    return []
+    throw error
   } finally {
     release()
   }

@@ -22,9 +22,7 @@
           "installedVersion": "v0.57.0",
           "fixedVersion": null,
           "severity": "UNKNOWN",
-          "goAdvisoryIds": [
-            "GO-2026-5932"
-          ],
+          "goAdvisoryIds": ["GO-2026-5932"],
           "binaryReachability": "symbol"
         }
       ]
@@ -47,9 +45,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": null,
           "severity": "UNKNOWN",
-          "goAdvisoryIds": [
-            "GO-2026-5932"
-          ],
+          "goAdvisoryIds": ["GO-2026-5932"],
           "binaryReachability": "module"
         },
         {
@@ -59,9 +55,7 @@
           "installedVersion": "v1.27.2",
           "fixedVersion": "1.26.10, 1.27.3",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6809"
-          ],
+          "goAdvisoryIds": ["GO-2026-6809"],
           "binaryReachability": "symbol"
         }
       ]
@@ -76,9 +70,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6611"
-          ],
+          "goAdvisoryIds": ["GO-2026-6611"],
           "binaryReachability": "symbol"
         },
         {
@@ -88,9 +80,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6603"
-          ],
+          "goAdvisoryIds": ["GO-2026-6603"],
           "binaryReachability": "symbol"
         },
         {
@@ -100,9 +90,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6610"
-          ],
+          "goAdvisoryIds": ["GO-2026-6610"],
           "binaryReachability": "symbol"
         },
         {
@@ -112,9 +100,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6612"
-          ],
+          "goAdvisoryIds": ["GO-2026-6612"],
           "binaryReachability": "symbol"
         },
         {
@@ -124,9 +110,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6617"
-          ],
+          "goAdvisoryIds": ["GO-2026-6617"],
           "binaryReachability": "symbol"
         },
         {
@@ -136,9 +120,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.10, 1.27.3",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6809"
-          ],
+          "goAdvisoryIds": ["GO-2026-6809"],
           "binaryReachability": "symbol"
         },
         {
@@ -148,9 +130,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6609"
-          ],
+          "goAdvisoryIds": ["GO-2026-6609"],
           "binaryReachability": "symbol"
         },
         {
@@ -160,9 +140,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6611"
-          ],
+          "goAdvisoryIds": ["GO-2026-6611"],
           "binaryReachability": "symbol"
         },
         {
@@ -172,9 +150,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6607"
-          ],
+          "goAdvisoryIds": ["GO-2026-6607"],
           "binaryReachability": "symbol"
         },
         {
@@ -184,9 +160,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6605"
-          ],
+          "goAdvisoryIds": ["GO-2026-6605"],
           "binaryReachability": "symbol"
         },
         {
@@ -196,9 +170,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6603"
-          ],
+          "goAdvisoryIds": ["GO-2026-6603"],
           "binaryReachability": "symbol"
         },
         {
@@ -208,9 +180,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6610"
-          ],
+          "goAdvisoryIds": ["GO-2026-6610"],
           "binaryReachability": "symbol"
         },
         {
@@ -220,9 +190,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6612"
-          ],
+          "goAdvisoryIds": ["GO-2026-6612"],
           "binaryReachability": "symbol"
         },
         {
@@ -232,9 +200,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6613"
-          ],
+          "goAdvisoryIds": ["GO-2026-6613"],
           "binaryReachability": "symbol"
         },
         {
@@ -244,9 +210,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6608"
-          ],
+          "goAdvisoryIds": ["GO-2026-6608"],
           "binaryReachability": "symbol"
         },
         {
@@ -256,9 +220,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6599"
-          ],
+          "goAdvisoryIds": ["GO-2026-6599"],
           "binaryReachability": "symbol"
         },
         {
@@ -268,9 +230,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6600"
-          ],
+          "goAdvisoryIds": ["GO-2026-6600"],
           "binaryReachability": "symbol"
         },
         {
@@ -280,9 +240,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6617"
-          ],
+          "goAdvisoryIds": ["GO-2026-6617"],
           "binaryReachability": "symbol"
         },
         {
@@ -300,9 +258,7 @@
           "installedVersion": "v1.44.0",
           "fixedVersion": "1.45.0",
           "severity": "LOW",
-          "goAdvisoryIds": [
-            "GO-2026-6505"
-          ],
+          "goAdvisoryIds": ["GO-2026-6505"],
           "binaryReachability": "module"
         },
         {
@@ -312,9 +268,7 @@
           "installedVersion": "v0.55.0",
           "fixedVersion": "0.56.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6355"
-          ],
+          "goAdvisoryIds": ["GO-2026-6355"],
           "binaryReachability": "symbol"
         },
         {
@@ -324,9 +278,7 @@
           "installedVersion": "v0.55.0",
           "fixedVersion": "0.56.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6354"
-          ],
+          "goAdvisoryIds": ["GO-2026-6354"],
           "binaryReachability": "symbol"
         },
         {
@@ -336,9 +288,7 @@
           "installedVersion": "v0.55.0",
           "fixedVersion": null,
           "severity": "UNKNOWN",
-          "goAdvisoryIds": [
-            "GO-2026-5932"
-          ],
+          "goAdvisoryIds": ["GO-2026-5932"],
           "binaryReachability": "symbol"
         },
         {
@@ -348,9 +298,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6611"
-          ],
+          "goAdvisoryIds": ["GO-2026-6611"],
           "binaryReachability": "symbol"
         },
         {
@@ -360,9 +308,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6603"
-          ],
+          "goAdvisoryIds": ["GO-2026-6603"],
           "binaryReachability": "symbol"
         },
         {
@@ -372,9 +318,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6610"
-          ],
+          "goAdvisoryIds": ["GO-2026-6610"],
           "binaryReachability": "symbol"
         },
         {
@@ -384,9 +328,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6612"
-          ],
+          "goAdvisoryIds": ["GO-2026-6612"],
           "binaryReachability": "symbol"
         },
         {
@@ -396,9 +338,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6617"
-          ],
+          "goAdvisoryIds": ["GO-2026-6617"],
           "binaryReachability": "symbol"
         },
         {
@@ -408,9 +348,7 @@
           "installedVersion": "v1.26.9",
           "fixedVersion": "1.26.10, 1.27.3",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6809"
-          ],
+          "goAdvisoryIds": ["GO-2026-6809"],
           "binaryReachability": "symbol"
         },
         {
@@ -420,9 +358,7 @@
           "installedVersion": "v0.56.0",
           "fixedVersion": null,
           "severity": "UNKNOWN",
-          "goAdvisoryIds": [
-            "GO-2026-5932"
-          ],
+          "goAdvisoryIds": ["GO-2026-5932"],
           "binaryReachability": "symbol"
         },
         {
@@ -432,9 +368,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6611"
-          ],
+          "goAdvisoryIds": ["GO-2026-6611"],
           "binaryReachability": "symbol"
         },
         {
@@ -444,9 +378,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6603"
-          ],
+          "goAdvisoryIds": ["GO-2026-6603"],
           "binaryReachability": "symbol"
         },
         {
@@ -456,9 +388,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6610"
-          ],
+          "goAdvisoryIds": ["GO-2026-6610"],
           "binaryReachability": "symbol"
         },
         {
@@ -468,9 +398,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6612"
-          ],
+          "goAdvisoryIds": ["GO-2026-6612"],
           "binaryReachability": "symbol"
         },
         {
@@ -480,9 +408,7 @@
           "installedVersion": "v0.58.0",
           "fixedVersion": "0.60.0",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6617"
-          ],
+          "goAdvisoryIds": ["GO-2026-6617"],
           "binaryReachability": "symbol"
         },
         {
@@ -492,9 +418,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.10, 1.27.3",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6809"
-          ],
+          "goAdvisoryIds": ["GO-2026-6809"],
           "binaryReachability": "symbol"
         },
         {
@@ -504,9 +428,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6609"
-          ],
+          "goAdvisoryIds": ["GO-2026-6609"],
           "binaryReachability": "symbol"
         },
         {
@@ -516,9 +438,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6611"
-          ],
+          "goAdvisoryIds": ["GO-2026-6611"],
           "binaryReachability": "symbol"
         },
         {
@@ -528,9 +448,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "HIGH",
-          "goAdvisoryIds": [
-            "GO-2026-6607"
-          ],
+          "goAdvisoryIds": ["GO-2026-6607"],
           "binaryReachability": "symbol"
         },
         {
@@ -540,9 +458,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6605"
-          ],
+          "goAdvisoryIds": ["GO-2026-6605"],
           "binaryReachability": "symbol"
         },
         {
@@ -552,9 +468,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6603"
-          ],
+          "goAdvisoryIds": ["GO-2026-6603"],
           "binaryReachability": "symbol"
         },
         {
@@ -564,9 +478,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6610"
-          ],
+          "goAdvisoryIds": ["GO-2026-6610"],
           "binaryReachability": "symbol"
         },
         {
@@ -576,9 +488,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6612"
-          ],
+          "goAdvisoryIds": ["GO-2026-6612"],
           "binaryReachability": "symbol"
         },
         {
@@ -588,9 +498,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6613"
-          ],
+          "goAdvisoryIds": ["GO-2026-6613"],
           "binaryReachability": "symbol"
         },
         {
@@ -600,9 +508,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6608"
-          ],
+          "goAdvisoryIds": ["GO-2026-6608"],
           "binaryReachability": "symbol"
         },
         {
@@ -612,9 +518,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6599"
-          ],
+          "goAdvisoryIds": ["GO-2026-6599"],
           "binaryReachability": "symbol"
         },
         {
@@ -624,9 +528,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6600"
-          ],
+          "goAdvisoryIds": ["GO-2026-6600"],
           "binaryReachability": "symbol"
         },
         {
@@ -636,9 +538,7 @@
           "installedVersion": "v1.26.8",
           "fixedVersion": "1.26.9, 1.27.2",
           "severity": "MEDIUM",
-          "goAdvisoryIds": [
-            "GO-2026-6617"
-          ],
+          "goAdvisoryIds": ["GO-2026-6617"],
           "binaryReachability": "symbol"
         },
         {

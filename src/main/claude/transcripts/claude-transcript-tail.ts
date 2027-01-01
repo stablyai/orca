@@ -1,7 +1,7 @@
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { createClaudeReusedMessageIdObserver } from './claude-reused-message-ids'
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { open } from 'node:fs/promises'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 
@@ -9,14 +9,19 @@ import { claudeRecord } from '../structured/journal/claude-structured-item-trans
 
 let detachedReads = 0
 const CHUNK_BYTES = 64 * 1024
-/** One read's budget; an outside stretch larger than this is not caught up. */
+/** One read's budget; an outside stretch larger than this is not caught up whole. */
 export const CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES = 16 * 1024 * 1024
+/** A cut tail's chain is planned synchronously, so a budget full of tiny rows must not stall main. */
+const NEWEST_CHAIN_MAX_ROWS = 8_192
 
 export type ClaudeTranscriptTail = {
   /** The main chain from the saved leaf (exclusive) to the newest row, oldest first. */
   rows: Record<string, unknown>[]
   // The chain leaves this stretch before the saved leaf, indicating an external rewind or edit.
   rewound: boolean
+  /** The read budget ran out before the chain reached the saved leaf: older rows were not read. */
+  partial?: true
+  leafMessageId?: string
 }
 
 /** The rows written after `leafUuid`, or null when its row is not within the budget. */
@@ -28,9 +33,13 @@ export async function readClaudeTranscriptTail(input: {
   maxRecords?: number
   /** Reject unterminated trailing lines or corrupt JSON in the suffix instead of skipping them. */
   strictSuffix?: boolean
+  requireLinearSession?: string
+  expectedFile?: { ino: bigint; size: number; mtimeMs: number }
   onInvalidSuffix?: () => void
   check: () => void
   onLeafAbsent?: () => void
+  /** Past the budget, return the newest main chain read (`partial` unless it reaches the leaf). */
+  newestWindow?: boolean
   /** Instead of `leafUuid`: a message whose saved text may be partial (a streamed block's), so the
    *  tail starts at its own rows, read again. */
   throughMessage?: string
@@ -52,7 +61,17 @@ export async function readClaudeTranscriptTail(input: {
   try {
     const handle = await wait(opening)
     input.check()
-    const { size } = await wait(handle.stat())
+    const info = await wait(handle.stat({ bigint: true }))
+    const size = Number(info.size)
+    const expected = input.expectedFile
+    if (
+      expected &&
+      (info.ino !== expected.ino ||
+        size !== expected.size ||
+        Number(info.mtimeNs) / 1_000_000 !== expected.mtimeMs)
+    ) {
+      throw new Error('Claude transcript changed before read')
+    }
     input.check()
     const newestFirst: Record<string, unknown>[] = []
     // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
@@ -64,6 +83,15 @@ export async function readClaudeTranscriptTail(input: {
           return null
         }
         const tail = mainChain(newestFirst.toReversed(), input.leafUuid)
+        if (input.requireLinearSession) {
+          const chain = new Set(tail.rows)
+          if (
+            row.sessionId !== input.requireLinearSession ||
+            newestFirst.some((entry) => isClaudeConversationEntry(entry) && !chain.has(entry))
+          ) {
+            tail.rewound = true
+          }
+        }
         if (strictSuffix) {
           const ids = createClaudeReusedMessageIdObserver()
           const firstTurn = new Map<string, number>()
@@ -74,6 +102,9 @@ export async function readClaudeTranscriptTail(input: {
             }
             const id = entry.type === 'assistant' && claudeRecord(entry.message)?.id
             if (typeof id === 'string' && id) {
+              if (entry === row) {
+                tail.leafMessageId = id
+              }
               ids.observe(entry)
               firstTurn.set(id, firstTurn.get(id) ?? turn)
               if (ids.has(id) || firstTurn.get(id) !== turn) {
@@ -89,6 +120,13 @@ export async function readClaudeTranscriptTail(input: {
         return null
       }
       return seen.through ? mainChain(newestFirst.toReversed(), parentOf(seen.through)) : null
+    }
+    const newestChain = (): ClaudeTranscriptTail => {
+      const through = seen.through ? parentOf(seen.through) : ''
+      return newestMainChain(
+        newestFirst,
+        input.throughMessage === undefined ? input.leafUuid : through
+      )
     }
     // Retain split-line chunks newest first while reading backward.
     let pieces: Buffer[] = []
@@ -118,7 +156,7 @@ export async function readClaudeTranscriptTail(input: {
     while (position > 0) {
       input.check()
       if (size - position >= maxBytes) {
-        return null
+        return input.newestWindow ? newestChain() : null
       }
       const length = Math.min(CHUNK_BYTES, position)
       position -= length
@@ -246,4 +284,38 @@ export function mainChain(rows: Record<string, unknown>[], leafUuid: string): Cl
     row = next
   }
   return { rows: chain.toReversed(), rewound }
+}
+
+/** `mainChain` for a cut read: one pass, as Claude writes a parent before its children. */
+function newestMainChain(
+  newestFirst: readonly Record<string, unknown>[],
+  leafUuid: string
+): ClaudeTranscriptTail {
+  const chain: Record<string, unknown>[] = []
+  const tail = (end: { rewound: boolean; partial?: true }) => ({ rows: chain.toReversed(), ...end })
+  let parent: string | null = null
+  for (const row of newestFirst) {
+    const linked =
+      parent === null
+        ? isClaudeConversationEntry(row)
+        : row.uuid === parent && row.isSidechain !== true && row.parent_tool_use_id == null
+    if (!linked) {
+      continue
+    }
+    // Older Claude versions link progress rows into the chain; they carry no conversation.
+    if (row.type !== 'progress') {
+      chain.push(row)
+    }
+    parent = parentOf(row)
+    if (parent === '') {
+      return tail({ rewound: true, partial: true })
+    }
+    if (parent === leafUuid) {
+      return tail({ rewound: false })
+    }
+    if (chain.length === NEWEST_CHAIN_MAX_ROWS) {
+      break
+    }
+  }
+  return tail({ rewound: false, partial: true })
 }

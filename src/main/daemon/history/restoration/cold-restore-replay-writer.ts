@@ -13,10 +13,15 @@ export class ColdRestoreReplayWriter {
   private busyMs = 0
   private readonly startedAt = performance.now()
   private totalChars = 0
+  private totalBytes = 0
   private totalOperations = 0
   private resizes = 0
 
   constructor(private readonly emulator: HeadlessEmulator) {}
+
+  get replayedBytes(): number {
+    return this.totalBytes
+  }
 
   async write(data: string): Promise<boolean> {
     let offset = 0
@@ -40,7 +45,9 @@ export class ColdRestoreReplayWriter {
         end += end === offset + 1 ? 1 : -1
       }
       const started = performance.now()
-      const written = this.emulator.writeSync(data.slice(offset, end))
+      const slice = data.slice(offset, end)
+      const written = this.emulator.writeSync(slice)
+      this.totalBytes += Buffer.byteLength(slice)
       this.countOperation(started, end - offset)
       if (!written) {
         return false

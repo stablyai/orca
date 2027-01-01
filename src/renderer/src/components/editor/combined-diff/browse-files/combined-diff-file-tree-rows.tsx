@@ -10,6 +10,8 @@ import {
 } from './combined-diff-file-tree-row'
 import type { CombinedDiffTreeNode } from './combined-diff-file-tree-model'
 
+const getTreeRowKey = (node: CombinedDiffTreeNode): string => node.key
+
 /** Window large reviews; keep small trees in natural flow to preserve their markup. */
 export function CombinedDiffFileTreeRows({
   rows,
@@ -42,7 +44,7 @@ export function CombinedDiffFileTreeRows({
       scrollElement={scrollElement}
       estimateRowHeightPx={COMBINED_DIFF_TREE_ROW_HEIGHT_PX}
       fixedRowHeight
-      getRowKey={(node) => node.key}
+      getRowKey={getTreeRowKey}
       renderRow={(node) => (
         <CombinedDiffFileTreeRow
           key={node.key}

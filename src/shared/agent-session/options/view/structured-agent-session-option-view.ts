@@ -9,7 +9,10 @@ import {
   structuredAgentSessionDescribedModel,
   structuredAgentSessionDisplayCatalog
 } from './structured-agent-session-option-snapshot'
-import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
+import {
+  remembersInteractiveChatPicks,
+  type SessionOptionDescriptor
+} from '../../../native-chat/input/native-chat-session-options'
 import {
   cloneStructuredAgentSessionOptionRecord,
   createStructuredAgentSessionOptionRecord,
@@ -113,10 +116,37 @@ function withCarriedEffort(
     : view
 }
 
+// A Cursor CLI id sets thinking on or off. Only the picker may replace it with the listed model.
+function cursorPickerView(
+  view: StructuredAgentSessionOptionState
+): StructuredAgentSessionOptionState {
+  const { cursorPicker, catalog, acceptedInputSources: accepted } = view
+  if (
+    !cursorPicker ||
+    !catalog ||
+    accepted?.model !== 'saved' ||
+    view.record.values.model?.value !== cursorPicker.id
+  ) {
+    return view
+  }
+  const { id, model, effort, fastMode } = cursorPicker
+  return modelOptionView(
+    { ...view, catalog: { ...catalog, models: catalog.models.filter((row) => row.id !== id) } },
+    undefined,
+    {
+      model,
+      ...(effort && accepted.effort !== 'picked' && view.record.values.effort?.value !== effort
+        ? { effort }
+        : {}),
+      ...(fastMode && !accepted.fastMode ? { fastMode } : {})
+    }
+  )
+}
+
 export function structuredAgentSessionShownSnapshot(
   state: StructuredAgentSessionOptionState
 ): SessionOptionDescriptor[] {
-  const view = structuredAgentSessionOptionView(state, undefined, {})
+  const view = cursorPickerView(structuredAgentSessionOptionView(state, undefined, {}))
   const snapshot = structuredAgentSessionOptionSnapshot(view)
   const modelOption = snapshot.find((descriptor) => descriptor.id === 'model')
   const model = modelOption?.kind.currentValue
@@ -139,8 +169,9 @@ export function structuredAgentSessionShownSnapshot(
   const fallback =
     declaration !== undefined
       ? declaration
-      : view.record.agent === 'codex' &&
-          view.verifiedModelIds?.includes(model) &&
+      : // Cursor lists each model's own default, which a saved list keeps without the declaration.
+        (view.record.agent === 'cursor' ||
+            (view.record.agent === 'codex' && view.verifiedModelIds?.includes(model))) &&
           effort?.type === 'select' &&
           effort.defaultIsCliDefault
         ? effort.defaultValue
@@ -189,7 +220,17 @@ function modelOptionView(
     record: cloneStructuredAgentSessionOptionRecord(state.record)
   }
   if (unconfirmedSeed) {
-    view = commitStructuredAgentSessionOptionValues(view, seed, 'seeded')
+    let initial = seed
+    if (
+      remembersInteractiveChatPicks(state.record.agent) &&
+      seed.model &&
+      held.model &&
+      held.model !== seed.model
+    ) {
+      const { effort: _effort, ...rest } = seed
+      initial = rest
+    }
+    view = commitStructuredAgentSessionOptionValues(view, initial, 'seeded')
   }
   return commitStructuredAgentSessionOptionValues(view, held)
 }
@@ -232,6 +273,7 @@ export function structuredAgentSessionSendSelection(
 const MESSAGE_SELECTION_OPTION_IDS = [
   'model',
   'effort',
+  'ultracode',
   'fastMode',
   'serviceTier',
   'interactionMode'
@@ -270,6 +312,20 @@ export function structuredAgentSessionMessageSelection(
     if (value !== undefined) {
       selection[id] = String(value)
     }
+  }
+  const selector = view.savedModelSelector
+  if (
+    selector &&
+    selection.model &&
+    selection.effort &&
+    view.acceptedInputSources?.model === 'saved' &&
+    view.acceptedInputSources.effort === 'saved' &&
+    selector.startsWith(`${selection.model}#`)
+  ) {
+    if (selector === `${selection.model}#${selection.effort}`) {
+      delete selection.effort
+    }
+    selection.model = selector
   }
   return selection
 }

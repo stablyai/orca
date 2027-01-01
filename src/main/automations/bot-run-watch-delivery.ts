@@ -1,11 +1,9 @@
-import type {
-  Automation,
-  AutomationBotResultsTo
-} from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { Bot } from '../../shared/bot-types'
-import type { BotRunCompletion } from '../bots/bot-run-results'
-import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
+import { reportLimitRun } from './observation/limit-continuation'
+import type { Automation, AutomationBotResultsTo } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
+import type { BotRunCompletion } from '../bots/runs/bot-run-results'
+import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { BotAutomationSessions, BotRunResults } from './bot-automation-launch'
 import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
@@ -72,21 +70,28 @@ export async function watchAndDeliverBotRun({
       sessionId: send.sessionId,
       ended
     })
+    if (ended.followedLimit) {
+      const answered = 'outcome' in ended && ended.outcome === 'success'
+      reportLimitRun(
+        bot.agent,
+        'bot',
+        delivered.status === 'completed' ? 'completed' : answered ? 'not_delivered' : 'failed'
+      )
+    }
     completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
     return delivered
   } finally {
     signal?.removeEventListener('abort', onAbort)
     // Only a conversation the run started is its own to release.
     if (ownsConversation && !signal?.aborted) {
+      // Each event is its own work, also when Run now replays it: no other run supersedes it.
       const reconcile =
-        resultsTo !== 'thread' &&
-        run.trigger !== 'event' &&
-        !automation.on?.length &&
-        completionSucceeded !== undefined
+        resultsTo !== 'thread' && !run.event && completionSucceeded !== undefined
           ? {
               automationId: automation.id,
               bot,
               scheduledFor: run.scheduledFor,
+              rerun: run.rerun !== undefined,
               succeeded: completionSucceeded
             }
           : undefined

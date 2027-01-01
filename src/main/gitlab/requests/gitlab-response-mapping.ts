@@ -69,7 +69,6 @@ type GitLabMRRaw = {
   url?: string
   updated_at?: string
   updatedAt?: string
-  created_at?: string
   sha?: string
   has_conflicts?: boolean
   /** Absent from list responses; null until GitLab persists a diff with commits. */
@@ -94,7 +93,6 @@ export function mapMRInfo(data: GitLabMRRaw, pipelineStatus: CheckStatus): MRInf
     url: data.web_url ?? data.url ?? '',
     pipelineStatus: settleManualPipelineStatus(data, pipelineStatus),
     updatedAt: data.updated_at ?? data.updatedAt ?? '',
-    ...(data.created_at ? { createdAt: data.created_at } : {}),
     mergeable,
     ...(mergeStateStatus ? { mergeStateStatus } : {}),
     headSha: data.sha,
@@ -192,6 +190,7 @@ type GitLabMRRawForWorkItem = {
   work_in_progress?: boolean
   web_url?: string
   url?: string
+  created_at?: string
   updated_at?: string
   source_branch?: string
   target_branch?: string
@@ -221,6 +220,7 @@ export function mapMRToWorkItem(
     state: mapMRState(data.state, data.draft || data.work_in_progress),
     url: data.web_url ?? data.url ?? '',
     labels,
+    ...(data.created_at ? { createdAt: data.created_at } : {}),
     updatedAt: data.updated_at ?? '',
     author: data.author?.username ?? null,
     branchName: data.source_branch,
@@ -244,6 +244,7 @@ type GitLabIssueRawForWorkItem = {
   state: string
   web_url?: string
   url?: string
+  created_at?: string
   updated_at?: string
   author?: { username?: string | null } | null
   labels?: ({ name: string } | string)[]
@@ -265,6 +266,7 @@ export function mapIssueToWorkItem(
     state,
     url: data.web_url ?? data.url ?? '',
     labels,
+    ...(data.created_at ? { createdAt: data.created_at } : {}),
     updatedAt: data.updated_at ?? '',
     author: data.author?.username ?? null,
     repoId,

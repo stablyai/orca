@@ -1,11 +1,12 @@
 import { session } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { isManagedBrowserProfileOf } from '../../../../shared/browser/profiles/browser-profile-scope'
-import { getOrcaProfileBrowserSessionPartition } from '../../../../shared/orca-profiles/orca-profiles'
+import { isManagedBrowserProfileOf } from '#shared/browser/profiles/browser-profile-scope'
+import { getOrcaProfileBrowserSessionPartition } from '#shared/orca-profiles/orca-profiles'
 import type {
   BrowserSessionProfile,
+  BrowserSessionProfileChange,
   BrowserSessionProfileScope
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { installBrowserSessionPartitionPolicies } from '../partition-policies/browser-session-partition-policies'
 import {
   forgetBrowserSessionProfileMeta,
@@ -21,9 +22,11 @@ export type BrowserSessionProfileLifecycleContext = {
   lazyInit: BrowserSessionLazyInitializer
   hydrateProfiles: () => void
   persistMeta: (updates: BrowserSessionMetaUpdate) => void
+  getDefaultProfileId: () => string | null
+  setDefaultProfileId: (profileId: string | null) => void
   defaultPartition: string
   clearPendingCookieImport: (partition: string) => Promise<void>
-  onProfilesChanged: () => void
+  onProfilesChanged: (change?: BrowserSessionProfileChange) => void
   activeOrcaProfileId: string
 }
 
@@ -63,6 +66,34 @@ export async function createBrowserSessionProfile(
   ctx.lazyInit.markCreated(profile.partition, session.fromPartition(profile.partition))
   ctx.onProfilesChanged()
   return profile
+}
+
+export function setDefaultBrowserSessionProfile(
+  ctx: BrowserSessionProfileLifecycleContext,
+  profileId: string | null
+): BrowserSessionProfile | null {
+  const next = !profileId || profileId === 'default' ? null : profileId
+  ctx.hydrateProfiles()
+  const target = ctx.profiles.get(next ?? 'default') ?? null
+  if (!target || ctx.getDefaultProfileId() === next) {
+    return target
+  }
+  try {
+    ctx.persistMeta((cur) => {
+      if (next !== null && !cur.profiles.some((e) => e?.id === next)) {
+        throw new Error('browser_profile_deleted')
+      }
+      return { defaultProfileId: next }
+    })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'browser_profile_deleted') {
+      return null
+    }
+    throw error
+  }
+  ctx.setDefaultProfileId(next)
+  ctx.onProfilesChanged({ defaultProfileSet: true })
+  return target
 }
 
 export function updateBrowserSessionProfileSource(
@@ -133,10 +164,13 @@ export async function deleteBrowserSessionProfile(
     ctx.persistMeta(meta)
     return false
   }
+  if (ctx.getDefaultProfileId() === profileId) {
+    ctx.setDefaultProfileId(null)
+  }
   ctx.profiles.delete(profileId)
   const pendingCookieRestore = ctx.lazyInit.forget(profile.partition)
   const fenced = retirement.fenceDeletedBrowserSessionProfileSync(profile)
-  ctx.onProfilesChanged()
+  ctx.onProfilesChanged({ deletedProfileId: profileId })
   await retirement.retireDeletedBrowserSessionProfile(
     profile,
     onProfileDeleted,
@@ -186,4 +220,13 @@ export async function clearBrowserProfileCookies(
   } finally {
     releaseClear()
   }
+}
+
+export async function clearProfilePendingCookieImport(
+  metadataPath: string,
+  defaultPartition: string,
+  partition: string
+): Promise<void> {
+  const s = await import('../../cookies/staging/browser-session-cookie-staging')
+  await s.clearPendingBrowserCookieImport({ metadataPath, defaultPartition, partition })
 }

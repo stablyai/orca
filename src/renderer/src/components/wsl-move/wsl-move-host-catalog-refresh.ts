@@ -4,7 +4,7 @@
  * host's projects then, so its rows stayed hidden until an unrelated host change.
  */
 import { useAppStore } from '@/store'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 /**
  * True when a live update ended a Move to host or finished a move. A Move to host's release that

@@ -6,6 +6,7 @@ import {
   type RuntimeEnvironmentRegistration,
   onRuntimeEnvironmentRevisionsPublished
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export function bundledSkillRegistration(
   target: BundledSkillTarget | null
@@ -15,16 +16,12 @@ export function bundledSkillRegistration(
   return id === null ? undefined : getRuntimeEnvironmentRegistration(id)
 }
 
-function subscribeDisabled(): () => void {
-  return () => {}
-}
-
 /** A saved server ID can name a new machine while a plan or install is pending. */
 export function useBundledSkillRegistration(
   target: BundledSkillTarget | null
 ): RuntimeEnvironmentRegistration | undefined {
   return useSyncExternalStore(
-    target?.kind === 'environment' ? onRuntimeEnvironmentRevisionsPublished : subscribeDisabled,
+    target?.kind === 'environment' ? onRuntimeEnvironmentRevisionsPublished : subscribeToNothing,
     () => bundledSkillRegistration(target),
     () => undefined
   )

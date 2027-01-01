@@ -1,10 +1,10 @@
 import type {
   HostedReviewLabel,
-  HostedReviewReviewerCandidates,
   HostedReviewPropertiesParams,
-  HostedReviewPropertiesResult
-} from '../../../../shared/rpc-contract/source-control/hosted-review-params'
-import { parseRoutableExecutionHostId } from '../../../../shared/execution-host/execution-host'
+  HostedReviewPropertiesResult,
+  HostedReviewReviewerCandidates
+} from '#shared/rpc-contract/source-control/hosted-review-params'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import { readGitHubReviewAccess } from '../../../github/client/lookup/pr-review-access'
 import {
   readGitHubLabelCandidates,

@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { richMarkdownAnnotationHighlightPluginKey } from './rich-markdown-annotation-highlight'
 import { getRichMarkdownAnnotationHighlightRanges } from './rich-markdown-review-annotations'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 
 type UseRichMarkdownReviewEditorEffectsOptions = {
   canAnnotateRichMarkdown: boolean
@@ -10,6 +10,7 @@ type UseRichMarkdownReviewEditorEffectsOptions = {
   editor: Editor | null
   markdownComments: DiffComment[]
   markdownSourceLineOffset: number
+  reopenKeptAnnotation: (editor: Editor) => void
   scrollContainerRef: RefObject<HTMLDivElement | null>
   syncAnnotationTarget: (editor: Editor) => void
 }
@@ -20,9 +21,16 @@ export function useRichMarkdownReviewEditorEffects({
   editor,
   markdownComments,
   markdownSourceLineOffset,
+  reopenKeptAnnotation,
   scrollContainerRef,
   syncAnnotationTarget
 }: UseRichMarkdownReviewEditorEffectsOptions): void {
+  useEffect(() => {
+    if (editor && canAnnotateRichMarkdown) {
+      reopenKeptAnnotation(editor)
+    }
+  }, [canAnnotateRichMarkdown, editor, reopenKeptAnnotation])
+
   useEffect(() => {
     if (!editor || !canAnnotateRichMarkdown) {
       return

@@ -1,373 +1,374 @@
-import {
-  forgeCredentialTarget,
-  forgeOwnerHostIdForWorkspace
-} from '@/runtime/source-control/forge/forge-credential-target'
-import React, { useMemo } from 'react'
+import React, { useCallback } from 'react'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import { Collapse } from '@/components/ui/collapse'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
+import HostedReviewActions from '../../hosted-review/provider-actions/HostedReviewActions'
 import { GitHubPRStackMap } from '../../hosted-review/provider-actions/GitHubPRStackMap'
-import { SourceControlAgentActionDialog } from '../../source-control/ai/SourceControlAgentActionDialog'
+import { ChecksPanelUpdatedAtMetadata } from './checks-panel-updated-at-metadata'
+import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import {
-  checksPanelReviewStableKey,
-  clearPendingPRCommentAiAck
+  clearPendingPRCommentAiAck,
+  resolvePRReviewReplyTarget
 } from '../comments/pr-comments-ai-launch-ack'
-import {
-  getBrokenChecks,
-  isBrokenCheck
-} from '../../../../../../shared/source-control/checks/pr-checks-fix-prompt'
-import { classifyCheckOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
-import {
-  groupPRComments,
-  isResolvedPRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { PullRequestActivitySection } from './pull-request-activity-section'
+import { getBrokenChecks, isBrokenCheck } from '#shared/source-control/checks/pr-checks-fix-prompt'
+import { PRTriageStrip } from './triage-strip'
+import { ConflictingFilesSection, MergeConflictNotice } from './conflict-summary'
+import { ChecksList } from './checks-list'
+import { PRCommentsList } from '../comments/comments-list'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
-import { useTranslate } from '@/i18n/use-translate'
-import type { ChecksPanelActiveContentModel } from './active-content-props'
-import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
-import { PullRequestProperties } from './pull-request-properties'
-import { PullRequestDescriptionSection } from './pull-request-description-section'
-import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
-import { derivePullRequestSidebarDetailsState } from '../review-data/pull-request-sidebar-detail-state'
-import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
-import type { HostedReviewActionModel } from '../../hosted-review/provider-actions/HostedReviewActions'
-import { useHostedReviewAccess } from '../review-data/use-hosted-review-access'
-import { PullRequestStatusRow } from './pull-request-status-row'
-import { PullRequestActionScope, PullRequestHeaderWithActions } from './pull-request-action-scope'
+import { isDetailedChecksPanelReviewProvider } from '../review-state/checks-panel-review'
+import { ChecksPanelAgentActionDialog } from './agent-action-dialog'
+import { prCommentImageUploadAddresses } from '../comments/pr-comment-image-upload-addresses'
+import { ChecksPanelReviewHeader } from './review-header'
+import { ChecksPanelReviewTitle } from './review-title'
+import { SummaryOnlyHostedReviewChecks } from './summary-only-review-section'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function ChecksPanelActiveContent({
-  model,
+  workspace,
+  checksRead,
+  commentsRead,
+  refreshState,
+  agentLaunch,
+  title,
+  review,
+  eligibility,
+  activeRead,
+  reviewData,
+  manualRefresh,
+  titleActions,
+  commentResolution,
+  commentActions,
+  aiActions,
+  reviewActions,
   refreshError,
   coldChecks,
   coldComments,
-  commentsError,
-  onBack,
-  hideLinkActions,
-  hideDeleteWorkspace
-}: {
-  model: ChecksPanelActiveContentModel
+  commentsError
+}: Pick<
+  ChecksPanelGroups,
+  | 'workspace'
+  | 'checksRead'
+  | 'commentsRead'
+  | 'refreshState'
+  | 'agentLaunch'
+  | 'title'
+  | 'review'
+  | 'eligibility'
+  | 'activeRead'
+  | 'reviewData'
+  | 'manualRefresh'
+  | 'titleActions'
+  | 'commentResolution'
+  | 'commentActions'
+  | 'aiActions'
+  | 'reviewActions'
+> & {
   refreshError: string | null
   coldChecks: boolean
   coldComments: boolean
   commentsError: string | null
-  onBack?: () => void
-  hideLinkActions?: boolean
-  hideDeleteWorkspace?: boolean
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const {
     activeConnectionId,
-    activeConflictReview,
-    activeGitLabReview,
-    activeReview,
     activeSourceControlLaunchPlatform,
     activeWorktree,
     activeWorktreeId,
+    detachedHeadDisplay,
+    repo,
+    settings
+  } = workspace
+  const { checks, checksError, checksLoaded, checksLoading, gitLabPipelineCheck } = checksRead
+  const { comments, commentsLoaded, commentsLoading, commentsSelectionClearRequest } = commentsRead
+  const { conflictDetailsRefreshing, isRefreshing } = refreshState
+  const {
     agentComposerState,
+    claimedCommentResolutionRef,
+    commentResolutionLaunchAcceptedRef,
+    pendingCommentResolutionRef,
+    saveLaunchActionDefault,
+    setAgentComposerState
+  } = agentLaunch
+  const { editingTitle, titleDraft, titleInputRef, titleSaving, setTitleDraft } = title
+  const {
+    activeConflictReview,
+    activeGitLabReview,
+    activeReview,
+    hostedReviewActionState,
+    pr,
+    setChecksPanelContentRef
+  } = review
+  const { sourceControlAiActionsVisible } = eligibility
+  const { stateRequestKey } = activeRead
+  const { getGitLabProjectRef, handleLoadCheckDetails } = reviewData
+  const { handleRefresh, manualRefreshError } = manualRefresh
+  const {
+    handleCancelEdit,
+    handleSaveTitle,
+    handleStartEdit,
+    handleTitleKeyDown,
+    refreshHostedReviewAfterMutation
+  } = titleActions
+  const {
     aiActionDisabledReason,
     fixChecksDisabledReason,
     canTargetPRComments,
-    checks,
-    checksLoaded,
-    claimedCommentResolutionRef,
-    commentResolutionLaunchAcceptedRef,
-    comments,
-    commentsLoaded,
     commentsDisabledReason,
-    commentsLoading,
-    commentsSelectionClearRequest,
-    detachedHeadDisplay,
-    gitLabPipelineCheck,
+    handleResolve
+  } = commentResolution
+  const {
     handleAddPRComment,
     handleDeleteComment,
     handleEditComment,
-    handleFixChecksWithAI,
-    handleOpenStackPR,
     handleReplyToComment,
-    handleResolve,
+    handleSetReaction
+  } = commentActions
+  const handleReply = useCallback(
+    (comment: PRComment, body: string) =>
+      handleReplyToComment(resolvePRReviewReplyTarget(comments, comment), body),
+    [comments, handleReplyToComment]
+  )
+  const {
     handleResolveCommentsWithAI,
     handleResolveConflictsWithAI,
-    handleSetReaction,
-    isFixingChecksWithAI,
-    isPanelVisible,
     isResolvingConflictsWithAI,
-    manualRefreshError,
-    pendingCommentResolutionRef,
-    pr,
-    repo,
-    resolveCommentsWithAIDisabledReason,
-    saveLaunchActionDefault,
-    setAgentComposerState,
-    setChecksPanelContentRef,
-    sourceControlAiActionsVisible,
-    stateRequestKey
-  } = model
-
-  const githubPr = activeReview?.provider === 'github' ? pr : null
+    resolveCommentsWithAIDisabledReason
+  } = aiActions
   const {
-    details,
-    loading: detailsLoading,
-    error: detailsError,
-    reloadDetails,
-    setBody
-  } = usePullRequestSidebarDetails(repo, githubPr, isPanelVisible, model.prFetchedAt)
-  const access = useHostedReviewAccess(repo, activeReview, pr?.prRepo, isPanelVisible)
-  const detailStates = derivePullRequestSidebarDetailsState({
-    isGitHub: Boolean(githubPr && repo),
-    details,
-    detailsLoading,
-    detailsError,
-    reviewDecision: activeReview?.reviewDecision,
-    checks,
-    gitLabPipelineCheck,
-    checksLoaded,
-    checksLoading: model.checksLoading,
-    coldChecks,
-    checksError: manualRefreshError ? null : model.checksError,
-    commentsCount: comments.length,
-    commentsLoaded,
-    commentsLoading,
-    coldComments,
-    commentsError: manualRefreshError ? null : commentsError
-  })
-  const stableReviewKey = checksPanelReviewStableKey(stateRequestKey)
-  const unresolvedCommentGroups = useMemo(
-    () => groupPRComments(comments).filter((group) => !isResolvedPRCommentGroup(group)),
-    [comments]
-  )
+    canUnlinkReview,
+    handleFixChecksWithAI,
+    handleLinkAnotherReview,
+    handleOpenPR,
+    handleOpenStackPR,
+    handleUnlinkReview,
+    isFixingChecksWithAI
+  } = reviewActions
   if (!activeReview) {
     return null
   }
-  const pipelineFailed = gitLabPipelineCheck !== null && isBrokenCheck(gitLabPipelineCheck)
-  const brokenCheckCount = getBrokenChecks(checks).length
-  const hasBrokenChecks =
-    pipelineFailed ||
-    brokenCheckCount > 0 ||
-    (checks.length === 0 && !checksLoaded && activeReview.status === 'failure')
-  const hasPendingChecks =
-    !hasBrokenChecks &&
-    (checks.some((c) => classifyCheckOutcome(c) === 'pending') ||
-      (checks.length === 0 && activeReview.status === 'pending'))
-  const aiBlocker = sourceControlAiActionsVisible
-    ? selectPullRequestAiActions(
-        activeConflictReview && {
-          label: t('pullRequestSidebar.resolveConflicts', 'Resolve conflicts'),
-          busy: isResolvingConflictsWithAI,
-          disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
-          disabledReason: aiActionDisabledReason,
-          onClick: () => void handleResolveConflictsWithAI()
-        },
-        hasBrokenChecks && {
-          label: t('pullRequestSidebar.fixChecks', 'Fix checks'),
-          busy: isFixingChecksWithAI,
-          disabled:
-            isFixingChecksWithAI ||
-            Boolean(fixChecksDisabledReason) ||
-            (brokenCheckCount === 0 && !pipelineFailed),
-          disabledReason: fixChecksDisabledReason,
-          onClick: () => void handleFixChecksWithAI()
-        },
-        activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
-          unresolvedCommentGroups.length > 0 && {
-            label: t('pullRequestSidebar.addressWithAgent', 'Resolve comments'),
-            busy: false,
-            disabled: Boolean(resolveCommentsWithAIDisabledReason),
-            disabledReason: resolveCommentsWithAIDisabledReason,
-            onClick: () => handleResolveCommentsWithAI(unresolvedCommentGroups)
-          }
-      )
-    : null
-  // The review carries it for every provider, so it shows before details load.
-  const createdAt = activeReview.createdAt ?? details?.item.createdAt
-  const renderTop = (actions: HostedReviewActionModel | null) => (
-    <>
-      {actions ? (
-        <PullRequestHeaderWithActions
-          {...{ model, actions, aiBlocker, hasPendingChecks, onBack, hideLinkActions }}
-          hideDeleteWorkspace={hideDeleteWorkspace}
-          titleInputRef={model.titleInputRef}
-          author={details?.item.author}
-          authorAvatarUrl={details?.item.authorAvatarUrl}
-          createdAt={createdAt}
-        />
-      ) : (
-        <PullRequestSidebarHeader
-          {...{ model, onBack, hideLinkActions }}
-          review={activeReview}
-          titleInputRef={model.titleInputRef}
-          author={details?.item.author}
-          authorAvatarUrl={details?.item.authorAvatarUrl}
-          createdAt={createdAt}
-        />
-      )}
-      {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (
-        <div className="space-y-2 border-t border-border px-4 py-2.5">
-          {detachedHeadDisplay && <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />}
-          {activeReview.provider === 'github' && pr?.stack ? (
-            <GitHubPRStackMap
-              stack={pr.stack}
-              currentPRNumber={pr.number}
-              onOpenPullRequest={handleOpenStackPR}
-            />
-          ) : null}
-        </div>
-      )}
-      <div className="h-px bg-border" />
-      <PullRequestProperties
-        key={`props:${stableReviewKey}`}
-        model={model}
-        details={details}
-        detailsLoading={detailsLoading}
-        detailsError={detailsError}
-        coldChecks={coldChecks}
-        onReloadDetails={reloadDetails}
-        access={access.access}
-        accessError={access.error}
-        accessLoading={access.loading}
-        onReloadAccess={() => {
-          access.reload()
-          reloadDetails()
-        }}
-        onLabelsSaved={(labels) => {
-          access.setLabels(labels)
-          access.reload()
-        }}
-        statusRow={
-          <PullRequestStatusRow
-            review={activeReview}
-            actions={actions}
-            access={access.access}
-            accessError={access.error}
-            onRetryAccess={access.reload}
-          />
-        }
-      />
-    </>
+  const isDetailedReviewProvider = isDetailedChecksPanelReviewProvider(activeReview.provider)
+  const reviewShortLabel = activeReview.provider === 'gitlab' ? 'MR' : 'PR'
+  // A failed GitLab parent leads even when its partial job list passes; failed jobs keep their Fix.
+  const shouldShowReviewTriageStrip =
+    activeConflictReview !== null ||
+    (gitLabPipelineCheck !== null && isBrokenCheck(gitLabPipelineCheck)) ||
+    getBrokenChecks(checks).length > 0
+  const hostedReviewModifierHintDestination = resolveChecksPanelHostedReviewModifierDestination(
+    settings,
+    Boolean(activeWorktreeId)
   )
+  const commentImageAddresses = prCommentImageUploadAddresses({
+    pr,
+    repo,
+    worktree: activeWorktree
+  })
+  const closeAgentActionDialog = (): void => {
+    setAgentComposerState(null)
+    // Keep accepted-launch payloads; other closes must drop them so later actions cannot post stale replies.
+    if (!commentResolutionLaunchAcceptedRef.current) {
+      pendingCommentResolutionRef.current = null
+      claimedCommentResolutionRef.current = null
+      clearPendingPRCommentAiAck()
+    }
+  }
+  const hasConflictingFiles =
+    activeConflictReview?.mergeable === 'CONFLICTING' &&
+    (activeConflictReview.conflictSummary?.files.length ?? 0) > 0
+  const showMergeConflictNotice =
+    activeConflictReview?.mergeable === 'CONFLICTING' && !hasConflictingFiles
   return (
-    <div ref={setChecksPanelContentRef} className="@container flex-1 overflow-auto scrollbar-sleek">
-      {refreshError && (
-        <div
-          role="alert"
-          className="border-b border-border/50 bg-destructive/10 px-4 py-2 text-xs text-destructive"
-        >
-          {refreshError}
-        </div>
-      )}
-      {activeWorktree && repo ? (
-        <PullRequestActionScope key={`actions:${stableReviewKey}`} model={model}>
-          {renderTop}
-        </PullRequestActionScope>
+    <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
+      <Collapse open={Boolean(refreshError)}>
+        {refreshError ? (
+          <div
+            role="alert"
+            className="border-b border-border/50 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          >
+            {refreshError}
+          </div>
+        ) : null}
+      </Collapse>
+      <div className="px-3 py-3 border-b border-border space-y-2.5">
+        <ChecksPanelReviewHeader
+          review={activeReview}
+          isRefreshing={isRefreshing}
+          canUnlinkReview={canUnlinkReview}
+          canLinkAnotherReview={isDetailedReviewProvider}
+          modifierHintDestination={hostedReviewModifierHintDestination}
+          onRefresh={() => void handleRefresh()}
+          onOpenReview={handleOpenPR}
+          onUnlinkReview={handleUnlinkReview}
+          onLinkAnotherReview={handleLinkAnotherReview}
+        />
+
+        {detachedHeadDisplay && <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />}
+
+        {activeReview.provider === 'github' && pr?.stack ? (
+          <GitHubPRStackMap
+            stack={pr.stack}
+            currentPRNumber={pr.number}
+            onOpenPullRequest={handleOpenStackPR}
+          />
+        ) : null}
+
+        <ChecksPanelReviewTitle
+          key={activeReview.url}
+          title={activeReview.title}
+          editable={isDetailedReviewProvider}
+          editing={editingTitle}
+          draft={titleDraft}
+          saving={titleSaving}
+          inputRef={titleInputRef}
+          onStartEdit={handleStartEdit}
+          onDraftChange={setTitleDraft}
+          onKeyDown={handleTitleKeyDown}
+          onSave={() => void handleSaveTitle()}
+          onCancel={handleCancelEdit}
+        />
+
+        {activeReview.updatedAt && (
+          <ChecksPanelUpdatedAtMetadata
+            reviewShortLabel={reviewShortLabel}
+            updatedAt={activeReview.updatedAt}
+          />
+        )}
+        {activeReview && activeWorktree && repo && (
+          <HostedReviewActions
+            review={activeReview}
+            githubPR={pr}
+            repo={repo}
+            worktree={activeWorktree}
+            actionState={hostedReviewActionState}
+            onRefreshReview={refreshHostedReviewAfterMutation}
+          />
+        )}
+      </div>
+
+      <Collapse
+        open={
+          isDetailedReviewProvider && shouldShowReviewTriageStrip && sourceControlAiActionsVisible
+        }
+      >
+        <PRTriageStrip
+          review={activeConflictReview ?? activeReview}
+          reviewKind={reviewShortLabel}
+          checks={checks}
+          pipelineCheck={gitLabPipelineCheck}
+          isResolvingConflictsWithAI={isResolvingConflictsWithAI}
+          onResolveConflictsWithAI={() => void handleResolveConflictsWithAI()}
+          resolveConflictsDisabled={Boolean(aiActionDisabledReason)}
+          resolveConflictsDisabledReason={aiActionDisabledReason}
+          isFixingChecksWithAI={isFixingChecksWithAI}
+          onFixChecksWithAI={() => void handleFixChecksWithAI()}
+          fixChecksDisabled={Boolean(fixChecksDisabledReason)}
+          fixChecksDisabledReason={fixChecksDisabledReason}
+        />
+      </Collapse>
+      <ChecksPanelConflictBanners
+        activeConflictReview={activeConflictReview}
+        hasConflictingFiles={hasConflictingFiles}
+        showMergeConflictNotice={showMergeConflictNotice}
+        isRefreshingConflictDetails={isRefreshing || conflictDetailsRefreshing}
+      />
+      {!isDetailedReviewProvider ? (
+        <SummaryOnlyHostedReviewChecks review={activeReview} />
       ) : (
-        renderTop(null)
-      )}
-      <PullRequestDescriptionSection
-        key={`desc:${stableReviewKey}`}
-        repo={repo}
-        pr={githubPr}
-        descriptionState={detailStates.description}
-        onRetry={reloadDetails}
-        onBodySaved={setBody}
-      />
-      <PullRequestActivitySection
-        key={`act:${stableReviewKey}`}
-        review={activeReview}
-        pr={githubPr}
-        details={details}
-        checks={checks}
-        gitLabPipelineCheck={gitLabPipelineCheck}
-        imageUploadAddress={
-          githubPr && model.repo
-            ? () => ({
-                runtime: forgeCredentialTarget({
-                  repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
-                    model.repo!,
-                    activeWorktree
-                  )
-                }),
-                target: {
-                  kind: 'repo',
-                  repo: model.repo!.id,
-                  source: 'origin',
-                  ownerRepo: githubPr.prRepo ?? undefined
-                }
-              })
-            : undefined
-        }
-        editImageUploadAddress={
-          githubPr?.prRepo && model.repo
-            ? () => ({
-                runtime: forgeCredentialTarget({
-                  repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
-                    model.repo!,
-                    activeWorktree
-                  )
-                }),
-                target: { kind: 'slug', ...githubPr.prRepo!, wakeWslDistro: true }
-              })
-            : undefined
-        }
-        comments={comments}
-        commentsError={manualRefreshError ? null : commentsError}
-        commentsLoading={commentsLoading}
-        commentsRead={commentsLoaded}
-        loadingSkeleton={coldComments}
-        commentsDisabled={!canTargetPRComments}
-        commentsDisabledReason={commentsDisabledReason}
-        selectionContextKey={stateRequestKey}
-        selectionClearRequest={commentsSelectionClearRequest}
-        resolveCommentsWithAIDisabled={Boolean(resolveCommentsWithAIDisabledReason)}
-        resolveCommentsWithAIDisabledReason={resolveCommentsWithAIDisabledReason}
-        onAddComment={githubPr ? handleAddPRComment : undefined}
-        onResolveSelectedCommentsWithAI={
-          sourceControlAiActionsVisible ? handleResolveCommentsWithAI : undefined
-        }
-        onReply={githubPr ? handleReplyToComment : undefined}
-        onResolve={githubPr || activeGitLabReview ? handleResolve : undefined}
-        onEditComment={githubPr ? handleEditComment : undefined}
-        onDeleteComment={githubPr ? handleDeleteComment : undefined}
-        onSetReaction={canTargetPRComments ? handleSetReaction : undefined}
-        onOpenLocation={
-          activeWorktree
-            ? (path, line) =>
-                openAnnotationLocation({
-                  worktreeId: activeWorktree.id,
-                  executionHostId: activeWorktree.hostId,
-                  path,
-                  line
-                })
-            : undefined
-        }
-      />
-      <SourceControlAgentActionDialog
-        open={sourceControlAiActionsVisible && agentComposerState !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setAgentComposerState(null)
-            // Keep accepted-launch payloads; other closes must drop them so later actions cannot post stale replies.
-            if (!commentResolutionLaunchAcceptedRef.current) {
-              pendingCommentResolutionRef.current = null
-              claimedCommentResolutionRef.current = null
-              clearPendingPRCommentAiAck()
+        <>
+          {/* Conflicts can prevent checks running; do not claim no checks are configured before resolving them. */}
+          {(!activeConflictReview ||
+            checks.length > 0 ||
+            gitLabPipelineCheck ||
+            coldChecks ||
+            (checksError && !manualRefreshError)) && (
+            <ChecksList
+              checks={checks}
+              pipelineCheck={gitLabPipelineCheck}
+              checksError={manualRefreshError ? null : checksError}
+              checksLoading={checksLoading}
+              loadingSkeleton={coldChecks}
+              checksRead={checksLoaded}
+              checkDetailsContextKey={stateRequestKey}
+              onLoadCheckDetails={handleLoadCheckDetails}
+              githubRepository={pr?.prRepo ?? null}
+              getGitLabProjectRef={getGitLabProjectRef}
+            />
+          )}
+          <PRCommentsList
+            {...commentImageAddresses}
+            comments={comments}
+            commentsError={manualRefreshError ? null : commentsError}
+            commentsLoading={commentsLoading}
+            loadingSkeleton={coldComments}
+            commentsRead={commentsLoaded}
+            reviewKind={reviewShortLabel}
+            commentsDisabled={!canTargetPRComments}
+            commentsDisabledReason={commentsDisabledReason}
+            selectionContextKey={stateRequestKey}
+            selectionClearRequest={commentsSelectionClearRequest}
+            resolveCommentsWithAIDisabled={Boolean(resolveCommentsWithAIDisabledReason)}
+            resolveCommentsWithAIDisabledReason={resolveCommentsWithAIDisabledReason}
+            onAddComment={pr ? handleAddPRComment : undefined}
+            onResolveSelectedCommentsWithAI={
+              sourceControlAiActionsVisible ? handleResolveCommentsWithAI : undefined
             }
-          }
-        }}
-        actionId={agentComposerState?.actionId ?? 'fixChecks'}
-        title={
-          agentComposerState?.title ??
-          t('auto.components.right.sidebar.ChecksPanel.7fad8509fe', 'Fix')
-        }
-        description={agentComposerState?.description ?? ''}
-        baseCommandInput={agentComposerState?.prompt ?? ''}
+            onReply={pr ? handleReply : undefined}
+            onResolve={pr || activeGitLabReview ? handleResolve : undefined}
+            onEditComment={pr ? handleEditComment : undefined}
+            onDeleteComment={pr ? handleDeleteComment : undefined}
+            onSetReaction={canTargetPRComments ? handleSetReaction : undefined}
+            onOpenLocation={
+              activeWorktree
+                ? (path, line) =>
+                    openAnnotationLocation({
+                      worktreeId: activeWorktree.id,
+                      executionHostId: activeWorktree.hostId,
+                      path,
+                      line
+                    })
+                : undefined
+            }
+          />
+        </>
+      )}
+      <ChecksPanelAgentActionDialog
+        open={sourceControlAiActionsVisible && agentComposerState !== null}
+        action={agentComposerState}
+        onClose={closeAgentActionDialog}
         worktreeId={activeWorktreeId}
-        groupId={activeWorktreeId}
         connectionId={activeConnectionId}
         repoId={repo?.id ?? null}
-        promptDelivery="submit-after-ready"
         launchPlatform={activeSourceControlLaunchPlatform}
-        launchSource={agentComposerState?.launchSource ?? 'task_page'}
         onSaveAgentDefault={saveLaunchActionDefault}
-        {...agentComposerState?.launchContext}
       />
     </div>
+  )
+}
+
+function ChecksPanelConflictBanners({
+  activeConflictReview,
+  hasConflictingFiles,
+  showMergeConflictNotice,
+  isRefreshingConflictDetails
+}: {
+  activeConflictReview: React.ComponentProps<typeof ConflictingFilesSection>['pr'] | null
+  hasConflictingFiles: boolean
+  showMergeConflictNotice: boolean
+  isRefreshingConflictDetails: boolean
+}): React.JSX.Element {
+  return (
+    <>
+      {/* The triage strip owns Resolve; these sections only provide conflict information. */}
+      <Collapse open={hasConflictingFiles}>
+        {activeConflictReview ? <ConflictingFilesSection pr={activeConflictReview} /> : null}
+      </Collapse>
+      <Collapse open={showMergeConflictNotice}>
+        {activeConflictReview ? (
+          <MergeConflictNotice
+            pr={activeConflictReview}
+            isRefreshingConflictDetails={isRefreshingConflictDetails}
+          />
+        ) : null}
+      </Collapse>
+    </>
   )
 }

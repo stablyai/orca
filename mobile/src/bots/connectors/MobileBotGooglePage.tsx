@@ -1,7 +1,7 @@
 // Google's page in Connectors: the desktop's BotGoogleCard with GoogleAccountSettings' readiness, default,
 // Share setup and Disconnect, each account on its own page. Each fix runs here; Allow again, Reconnect and
 // Add another Google account open Google's sign-in page (MobileBotGoogleSignIn).
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import { ArrowUpRight, Ellipsis, Plus, Share } from 'lucide-react-native'
@@ -20,7 +20,7 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import type { GoogleSignInAsk } from './connector-pages'
 import { googleBotSet } from './bot-connector-account-operations'
 import {
@@ -35,6 +35,7 @@ import {
 } from './phone-google-accounts'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** What a new account asks for: what this one has, as the desktop's Add another Google account. */
 function accountChoices(account: GoogleAccount) {
@@ -91,7 +92,8 @@ export function MobileBotGooglePage(props: {
   })
   // Absent from a host too old to keep a default, where the accounts show as before.
   const defaultAccount = google.status?.defaultAccount
-  const failed = () => props.showToast(t('bots.errors.generic', 'Something went wrong. Try again.'))
+  const failed = () =>
+    failToast(props.showToast, t('bots.errors.generic', 'Something went wrong. Try again.'))
   const { makeDefault, shareSetup } = useGoogleAccountCalls(props.client, google, (message) =>
     message ? props.showToast(message) : failed()
   )

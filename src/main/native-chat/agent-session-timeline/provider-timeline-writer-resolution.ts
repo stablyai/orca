@@ -1,18 +1,20 @@
 // The writer decides request incarnations, turn eligibility and settlement at its own write position.
 
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isDeepStrictEqual } from 'node:util'
+import type { AgentJournalMcpApp } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalApprovalSubject,
   type AgentJournalItemBody
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { URL_APPROVAL_OPEN_OPTION_ID } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { URL_APPROVAL_OPEN_OPTION_ID } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   agentJournalTurnBody,
   readAgentJournalTurn
-} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { cancelledJournalPromptBody } from '../agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import type {
   JournalLifecycleIdentityMutationInput,
@@ -32,6 +34,23 @@ import {
   type ProviderTimelineSettlementScope,
   type ProviderTimelineTurnEnd
 } from './provider-timeline-settlement'
+
+export type MissingMcpAppResolution = {
+  kind: 'missing-mcp-app'
+  identity: AgentJournalItemIdentity
+  app: AgentJournalMcpApp
+}
+
+/** A missing-file check may finish after the call has already acquired a replacement. */
+export function resolveMissingMcpApp(
+  view: JournalTimelineView,
+  { identity, app }: MissingMcpAppResolution
+) {
+  const body = view.item(agentJournalItemKey(identity))?.body
+  return body?.kind === 'tool-call' && isDeepStrictEqual(body.mcpApp, app)
+    ? { identity, body: { ...body, mcpApp: undefined } }
+    : null
+}
 
 export type UrlApprovalSubjectResolution = {
   kind: 'approval-subject'

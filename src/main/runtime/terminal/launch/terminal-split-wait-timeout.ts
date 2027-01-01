@@ -1,4 +1,4 @@
-/** waitForLeafInTab's timeout; the pending-split error keeps it as its prefix for existing callers. */
+/** waitForPaneHandle's timeout; the pending-split error keeps it as its prefix for existing callers. */
 export const SPLIT_PANE_WAIT_TIMEOUT_MESSAGE = 'Timed out waiting for split pane handle'
 /** How long a window has to list the new pane. */
 export const SPLIT_PANE_APPEAR_TIMEOUT_MS = 10_000

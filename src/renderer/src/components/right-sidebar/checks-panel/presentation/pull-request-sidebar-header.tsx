@@ -1,356 +1,182 @@
-import React, { useEffect, useState } from 'react'
-import {
-  ArrowLeft,
-  Check,
-  Copy,
-  Ellipsis,
-  ExternalLink,
-  Link,
-  LoaderCircle,
-  Pencil,
-  RefreshCw,
-  X
-} from 'lucide-react'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import type React from 'react'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
-import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedReviewUnlinkMenuItem'
+import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
+import {
+  localizedHostedReviewCopy,
+  resolveSupportedHostedReviewCopyProvider
+} from '@/i18n/hosted-review-localized-copy'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useNow } from '@/lib/window-activity/use-now'
-import type { CopyTranslate } from '../../../../../../shared/i18n/english-translate'
-import { formatPrCommentRelativeTime } from '../../../../../../shared/source-control/review-comments/pr-comment-time'
-import { parseGitHubItemRepository } from '../../../../../../shared/github/work-items/work-item-target'
-import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { formatPrCommentRelativeTime } from '#shared/source-control/review-comments/pr-comment-time'
 import {
   getTerminalUrlOrcaBrowserHint,
   getTerminalUrlSystemBrowserHint
-} from '../../../terminal-pane/links/terminal-link-open-hints'
-import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
-import type { PullRequestHeaderOverflowAction } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
-import { HostedReviewActionError } from '../../hosted-review/provider-actions/HostedReviewStateActions'
-import { useHeaderRefreshFit } from '../../hosted-review/provider-actions/header-action-fit'
-import type { ChecksPanelActiveContentModel } from './active-content-props'
-import { MetaDivider } from './meta-divider'
+} from '@/components/terminal-pane/links/terminal-link-open-hints'
+import { HostedReviewActionError } from '@/components/right-sidebar/hosted-review/provider-actions/HostedReviewStateActions'
+import { PullRequestPrimaryButton } from '@/components/right-sidebar/hosted-review/provider-actions/pull-request-primary-button'
+import type { PullRequestHeaderActions } from '@/components/right-sidebar/hosted-review/provider-actions/use-pull-request-header-actions'
+import type { ChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
+import { PullRequestBranchLine } from './pull-request-branch-line'
+import { PullRequestHeaderMenu, type PullRequestLinkActions } from './pull-request-header-menu'
+import { PullRequestHeaderTitle, type PullRequestTitleEdit } from './pull-request-header-title'
 
-const MIN_REFRESH_SPIN_MS = 500
+const FULL_DATE: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 
-/** Icon-only and fixed width, so refreshing never moves the row; a quick refresh still spins visibly. */
-function HeaderRefreshButton(p: {
-  refreshing: boolean
-  onRefresh: () => Promise<void>
-  label: string
-}) {
-  const [held, setHeld] = useState(false)
-  useEffect(() => {
-    if (!held) {
-      return
-    }
-    const timer = window.setTimeout(() => setHeld(false), MIN_REFRESH_SPIN_MS)
-    return () => window.clearTimeout(timer)
-  }, [held])
-  const busy = p.refreshing || held
-  return (
-    <Button
-      type="button"
-      size="icon-toolbar"
-      variant="ghost-muted"
-      className="shrink-0"
-      data-fit-refresh
-      aria-label={p.label}
-      title={p.label}
-      disabled={busy}
-      onClick={() => {
-        setHeld(true)
-        void p.onRefresh()
-      }}
-    >
-      <RefreshCw className={cn('size-3.5', busy && SPIN)} />
-    </Button>
-  )
-}
-
-const FULL_DATE_OPTIONS: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
-const SPIN = 'animate-spin motion-reduce:animate-none'
-
-export function formatPullRequestHeaderAge(
-  iso: string | null | undefined,
-  now: number,
-  t?: CopyTranslate
-): string | null {
-  if (!iso) {
+function OpenedTime({ createdAt }: { createdAt: string }): React.JSX.Element | null {
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  const age = formatPrCommentRelativeTime(createdAt, useNow(60_000), t)
+  if (!age) {
     return null
   }
-  return formatPrCommentRelativeTime(iso, now, t) || null
+  const date = uiDateTimeFormat(FULL_DATE, locale).format(new Date(createdAt))
+  return (
+    <time
+      dateTime={createdAt}
+      title={t('pullRequestSidebar.openedAt', 'Opened {{date}}', { date })}
+      className="shrink-0 not-first:before:mr-2 not-first:before:content-['|']"
+    >
+      {age}
+    </time>
+  )
 }
 
-export function PullRequestSidebarHeader(props: {
-  review: ChecksPanelReview
-  model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
+export type PullRequestSidebarHeaderProps = {
+  review: Pick<HostedReviewInfo, 'provider' | 'number' | 'title' | 'url'>
+  author: { login: string; avatarUrl?: string | null } | null
+  createdAt: string | null
+  headBranch: string | null
+  baseBranch: string | null
+  detachedHead: React.ComponentProps<typeof DetachedHeadBadge>['display'] | null
+  /** Replaces the number when the workspace has several reviews to pick from. */
+  pickerSlot?: React.ReactNode
+  titleEdit: PullRequestTitleEdit | null
   titleInputRef: React.RefObject<HTMLInputElement | null>
-  author?: string | null
-  authorAvatarUrl?: string | null
-  createdAt?: string | null
-  onBack?: () => void
-  hideLinkActions?: boolean
-  inlineActions?: React.ReactNode
-  overflowAction?: PullRequestHeaderOverflowAction | null
-  actionError?: string | null
-}): React.JSX.Element {
-  const { review, model, titleInputRef } = props
+  isRefreshing: boolean
+  onRefresh: () => void
+  onOpen: (event: React.MouseEvent<HTMLButtonElement>) => void
+  modifierHintDestination: ChecksPanelHostedReviewModifierDestination
+  links: PullRequestLinkActions
+  actions: PullRequestHeaderActions
+  /** The panel that menus and tooltips stay inside. */
+  boundary: Element | null
+}
+
+/** The top of the Pull request page: number or picker, actions, title, author and branches. */
+export function PullRequestSidebarHeader({
+  review,
+  author,
+  createdAt,
+  headBranch,
+  baseBranch,
+  detachedHead,
+  pickerSlot,
+  titleEdit,
+  titleInputRef,
+  isRefreshing,
+  onRefresh,
+  onOpen,
+  modifierHintDestination,
+  links,
+  actions,
+  boundary
+}: PullRequestSidebarHeaderProps): React.JSX.Element {
   const t = useTranslate()
-  const { rowRef, refreshInMenu } = useHeaderRefreshFit()
-  const intlLocale = useIntlLocale()
-  const now = useNow(60_000)
   const isGitLab = review.provider === 'gitlab'
-  const [numberLabel, hostLabel, shortLabel] = isGitLab
-    ? [`!${review.number}`, 'GitLab', 'MR']
-    : [`#${review.number}`, 'GitHub', 'PR']
-  const slugRef =
-    review.githubRepository ??
-    review.gitlabProject?.path ??
-    (review.url ? parseGitHubItemRepository(review.url) : null)
-  const repoSlug =
-    typeof slugRef === 'string' ? slugRef : slugRef && `${slugRef.owner}/${slugRef.repo}`
-  const moreLabel = isGitLab
-    ? t('auto.components.right.sidebar.ChecksPanel.gitlabMoreActions', 'More MR actions')
-    : t('auto.components.right.sidebar.ChecksPanel.653c105ecc', 'More PR actions')
-  const openLabel = t(
+  const numberLabel = `${isGitLab ? '!' : '#'}${review.number}`
+  const { providerName, shortLabel, reviewLabel } = localizedHostedReviewCopy(
+    resolveSupportedHostedReviewCopyProvider(review.provider),
+    t
+  )
+  const openOnHost = t(
     'auto.components.right.sidebar.ChecksPanel.5c88c6db07',
     'Open on {{value0}}',
-    { value0: hostLabel }
+    { value0: providerName }
   )
-  const modDest = resolveChecksPanelHostedReviewModifierDestination(
-    model.settings,
-    Boolean(model.activeWorktreeId)
-  )
-  const hint =
-    modDest &&
-    (modDest === 'orca' ? getTerminalUrlOrcaBrowserHint() : getTerminalUrlSystemBrowserHint())
-  // When the PR was opened, as GitHub pairs it with the author.
-  const ageText = formatPullRequestHeaderAge(props.createdAt, now, t)
-  const createdTs = props.createdAt ? Date.parse(props.createdAt) : Number.NaN
-  const fullDateTooltip = Number.isFinite(createdTs)
-    ? uiDateTimeFormat(FULL_DATE_OPTIONS, intlLocale).format(new Date(createdTs))
-    : null
-  const refreshLabel = t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')
-  const hasLinkItems = Boolean(props.overflowAction || review.url || !props.hideLinkActions)
-  const editTitleLabel = t('pullRequestSidebar.editTitle', 'Click to edit title')
-  const iconBtn = { type: 'button', size: 'icon-xs' } as const
-  const SaveIcon = model.titleSaving ? LoaderCircle : Check
-  const copyLink = () =>
-    void window.api.ui.writeClipboardText(review.url!).then(
-      () => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')),
-      () => toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link'))
-    )
-  const headerLinkTooltip = [
-    repoSlug ? `${repoSlug} ${numberLabel}` : numberLabel,
-    hint ? `${openLabel}. ${hint}` : openLabel
-  ].join(' | ')
+  const modifierHint =
+    modifierHintDestination &&
+    (modifierHintDestination === 'orca'
+      ? getTerminalUrlOrcaBrowserHint()
+      : getTerminalUrlSystemBrowserHint())
+  const openLabel = modifierHint ? `${openOnHost}. ${modifierHint}` : openOnHost
   return (
-    <div className="flex flex-col px-4 pt-2 pb-[14px]">
-      {model.editingTitle ? (
-        <div className="flex items-center gap-1">
-          <ImeInput
-            ref={titleInputRef}
-            aria-label={editTitleLabel}
-            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
-            value={model.titleDraft}
-            onChange={(e) => model.setTitleDraft(e.target.value)}
-            onKeyDown={model.handleTitleKeyDown}
-            disabled={model.titleSaving}
-          />
-          <Button
-            {...iconBtn}
-            variant="ghost"
-            aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
-            onClick={() => void model.handleSaveTitle()}
-            disabled={model.titleSaving}
-          >
-            <SaveIcon
-              className={cn('size-3.5', model.titleSaving ? SPIN : 'text-status-success')}
-            />
-          </Button>
-          <Button
-            {...iconBtn}
-            variant="ghost-muted"
-            aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
-            onClick={model.handleCancelEdit}
-            disabled={model.titleSaving}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="group/title -mx-1 flex cursor-pointer items-start gap-1.5 rounded-[5px] px-1 py-0.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          title={editTitleLabel}
-          onClick={model.handleStartEdit}
-        >
-          <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
-            {review.title}
-          </span>
-          <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
-        </button>
-      )}
-      <div ref={rowRef} className="mt-1 flex min-h-7 items-center gap-1.5">
-        {props.onBack && (
-          <Button
-            {...iconBtn}
-            variant="ghost-muted"
-            className="-ml-1 shrink-0"
-            aria-label={t('pullRequestSidebar.backToList', 'Back to pull requests')}
-            onClick={props.onBack}
-          >
-            <ArrowLeft className="size-3.5" />
-          </Button>
-        )}
-        <div
-          data-fit-byline
-          className="flex min-w-0 flex-1 items-center whitespace-nowrap text-xs text-muted-foreground"
-        >
-          {props.author && (
-            <>
-              <GitHubUserAvatar
-                login={props.author}
-                avatarUrl={props.authorAvatarUrl ?? null}
-                className="size-4 shrink-0 text-3xs"
-              />
-              <span className="ms-1.5 min-w-0 truncate">{props.author}</span>
-              <MetaDivider />
-            </>
-          )}
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  className="shrink-0 cursor-pointer rounded-[4px] tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  aria-label={headerLinkTooltip}
-                  onClick={model.handleOpenPR}
-                >
-                  {numberLabel}
-                </button>
-              </TooltipTrigger>
-              <TooltipContent
-                side="bottom"
-                align="start"
-                sideOffset={4}
-                className="max-w-64 break-words"
-              >
-                {headerLinkTooltip}
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-          {ageText && (
-            <>
-              <MetaDivider />
-              <time
-                dateTime={props.createdAt ?? undefined}
-                title={fullDateTooltip ?? undefined}
-                className="shrink-0"
-              >
-                {ageText}
-              </time>
-            </>
-          )}
-        </div>
-        {!refreshInMenu && (
-          <HeaderRefreshButton
-            refreshing={model.isRefreshing}
-            onRefresh={model.handleRefresh}
-            label={refreshLabel}
-          />
-        )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
+    <div className="flex flex-col px-3 pt-3 pb-2 text-[13px] leading-5">
+      <div
+        className={cn(actions.actionError ? 'mb-1.5' : 'mb-3', 'flex flex-wrap items-center gap-2')}
+      >
+        {/* Grows far faster than the main button, which fills the row only once it wraps. */}
+        <div className="flex h-8 min-w-0 grow-[99999] items-center">
+          {pickerSlot ?? (
+            <button
               type="button"
-              size="icon-toolbar"
-              variant="ghost-muted"
-              className="shrink-0"
-              data-fit-menu
-              aria-label={moreLabel}
-              title={moreLabel}
+              className="cursor-pointer rounded text-muted-foreground tabular-nums outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              title={openLabel}
+              onClick={onOpen}
             >
-              <Ellipsis className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52 [&_svg]:size-3.5">
-            {refreshInMenu && (
-              <>
-                <DropdownMenuItem
-                  disabled={model.isRefreshing}
-                  onSelect={() => void model.handleRefresh()}
-                >
-                  <RefreshCw /> {refreshLabel}
-                </DropdownMenuItem>
-                {hasLinkItems && <DropdownMenuSeparator />}
-              </>
-            )}
-            {props.overflowAction && (
-              <>
-                <DropdownMenuItem
-                  disabled={props.overflowAction.disabled}
-                  onSelect={props.overflowAction.onSelect}
-                >
-                  {props.overflowAction.icon}
-                  {props.overflowAction.label}
-                </DropdownMenuItem>
-                {props.overflowAction.extraItems}
-                {review.url && <DropdownMenuSeparator />}
-              </>
-            )}
-            {review.url && (
-              <>
-                <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
-                  <ExternalLink /> {openLabel}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={copyLink}>
-                  <Copy /> {t('pullRequestSidebar.copyLink', 'Copy link')}
-                </DropdownMenuItem>
-              </>
-            )}
-            {!props.hideLinkActions && (
-              <>
-                {(props.overflowAction || review.url) && <DropdownMenuSeparator />}
-                <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
-                  <Link />
-                  {isGitLab
-                    ? t(
-                        'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
-                        'Link another MR'
-                      )
-                    : t('auto.components.right.sidebar.ChecksPanel.07871c0589', 'Link another PR')}
-                </DropdownMenuItem>
-                <HostedReviewUnlinkMenuItem
-                  reviewLabel={shortLabel}
-                  reviewIdentifier={numberLabel}
-                  providerLabel={hostLabel}
-                  disabled={review.provider !== 'github' && model.linkedGitLabMR === null}
-                  onSelect={model.handleUnlinkReview}
-                />
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {numberLabel}
+            </button>
+          )}
+        </div>
+        <PullRequestHeaderMenu
+          isGitLab={isGitLab}
+          url={review.url}
+          shortLabel={shortLabel}
+          numberLabel={numberLabel}
+          providerName={providerName}
+          isRefreshing={isRefreshing}
+          onRefresh={onRefresh}
+          links={links}
+          boundary={boundary}
+        />
+        <PullRequestPrimaryButton
+          header={actions}
+          reviewLabel={reviewLabel}
+          boundary={boundary}
+          className="flex-[1_0_auto]"
+        />
       </div>
-      {/* Full width under the byline; Delete Workspace and the queue status stay label-sized. */}
-      {props.inlineActions && <div className="mt-2 flex">{props.inlineActions}</div>}
-      {props.actionError && (
-        <div className="mt-1.5">
-          <HostedReviewActionError message={props.actionError} />
+      {actions.actionError && (
+        <div className="mb-3 min-w-0 leading-normal" role="alert">
+          <HostedReviewActionError message={actions.actionError} />
+        </div>
+      )}
+      <PullRequestHeaderTitle
+        title={review.title}
+        openLabel={openLabel}
+        onOpen={onOpen}
+        edit={titleEdit}
+        inputRef={titleInputRef}
+      />
+      {(author || createdAt) && (
+        <div className="mt-2 flex h-6 min-w-0 items-center gap-2 whitespace-nowrap text-muted-foreground">
+          {author && (
+            <>
+              {/* Only GitHub logins have a GitHub avatar to fall back to. */}
+              <GitHubUserAvatar
+                login={review.provider === 'github' ? author.login : ''}
+                name={author.login}
+                avatarUrl={author.avatarUrl}
+                className="size-5"
+              />
+              <span className="min-w-0 truncate" title={author.login}>
+                {author.login}
+              </span>
+            </>
+          )}
+          {createdAt && <OpenedTime createdAt={createdAt} />}
+        </div>
+      )}
+      {headBranch && (
+        <div className="mt-1">
+          <PullRequestBranchLine head={headBranch} base={baseBranch} boundary={boundary} />
+        </div>
+      )}
+      {detachedHead && (
+        <div className="mt-2 flex">
+          <DetachedHeadBadge display={detachedHead} side="bottom" />
         </div>
       )}
     </div>

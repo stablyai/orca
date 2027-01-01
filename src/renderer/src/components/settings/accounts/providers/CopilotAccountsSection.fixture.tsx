@@ -1,10 +1,10 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { createEmptyRateLimitState } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import {
   COPILOT_AIC_BUCKET_NAME,
   COPILOT_CHAT_BUCKET_NAME,
   COPILOT_COMPLETIONS_BUCKET_NAME
-} from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
+} from '#shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { CopilotAccountsSection } from './CopilotAccountsSection'
 
 const RESETS_AT = Date.parse('2027-01-01T00:00:00.000Z')

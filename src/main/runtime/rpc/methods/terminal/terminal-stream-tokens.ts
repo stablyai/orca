@@ -31,7 +31,9 @@ export function registerTerminalStreamToken(
 ): TerminalStreamToken {
   const token = randomUUID()
   // Phone streams keep the PTY's published output so a later subscribe can resume from them.
-  const ring = stream.isMobile ? stream.runtime.retainPublishedTerminalOutput(stream.ptyId) : null
+  const ring = stream.isMobile
+    ? stream.runtime.parts.output.retainPublishedTerminalOutput(stream.ptyId)
+    : null
   const resume = ring && {
     ledger: new TerminalStreamResumeLedger(stream.ptyId, ring.ring),
     releaseRing: ring.release

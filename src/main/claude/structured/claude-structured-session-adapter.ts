@@ -100,6 +100,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
             payload
           ),
         emit: (session, _events, event) => this.emit(session, event),
+        recordExitEnding: (sessionId, attempt, error) =>
+          claudeExit.recordClaudeExitEnding(this.exitLifecycle, sessionId, attempt, error),
         handleExit: (sessionId, attempt, error) =>
           claudeExit.observeClaudeSessionExit(this.exitLifecycle, sessionId, attempt, error),
         finishClose: (sessionId, attempt) =>
@@ -165,9 +167,12 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     dispatchClaudeMessage(this.session(input.sessionId), input, this.deps)
 
   forkForRewind = claudeForkForRewind
-  copyConversation = copyClaudeConversation
+  copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (
+    input
+  ) => copyClaudeConversation(input, (await this.deps.resolveLaunchEnv?.()) ?? {})
   catchUpGoneRun = claudeGoneRun.catchUpClaudeGoneRun
   proveGoneRunUsageLimit = claudeGoneRun.proveClaudeGoneRunUsageLimit
+  proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
   reconcileAtRestHistory = this.atRestHistory.reconcile
   forgetAtRestHistory = this.atRestHistory.forget
   stopProviderNaming = (): void => this.naming?.stop()
@@ -205,6 +210,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       timeoutMs: this.deps.requestTimeoutMs
     })
   backgroundTaskStops = controlActions.claudeBackgroundTaskStops(this.sessions)
+  awaitsSchedule = controlActions.claudeAwaitsScheduleOf(this.sessions)
   relayOpenWork = controlActions.claudeRelayOpenWorkOf(this.sessions)
   readCommands = (id: string) => mcpSkills.claudeSessionCommands(this.sessions.get(id))
   refreshCommands = (id: string) => mcpSkills.refreshClaudeMcpSkills(this.sessions.get(id))
@@ -215,6 +221,20 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   holdsDispatch = (sessionId: string): boolean => claudeHoldsDispatch(this.sessions.get(sessionId))
   requiresModelTransitionRestart = claudeOptions.claudeModelTransitionRestart(this.sessions)
   permissionModeRequiresAcquisition = keptPermission.requiresAcquisition(this.sessions)
+  newerCliInstalled = async (sessionId: string): Promise<boolean> => {
+    const session = this.sessions.get(sessionId)
+    return (
+      !session ||
+      !this.deps.newerCli ||
+      this.deps.newerCli.check({
+        sessionId,
+        generation: session.acquisitionGeneration,
+        version: session.translator?.cliVersion ?? null,
+        cwd: session.initialization.cwd
+      })
+    )
+  }
+  noteCliUpdated = (): void => this.deps.newerCli?.noteUpdated()
   keptLaunchOutgrown = keptPermission.launchOutgrown(this.sessions)
   applyPermissionMode = keptPermission.applyLive(this.sessions, () => this.deps.requestTimeoutMs)
   permissionPickedWhileStarting = keptPermission.pickedWhileStarting(this.sessions)
@@ -223,6 +243,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   liveTurnId = (id: string) => this.sessions.get(id)?.translator?.currentTurnId
   promptCacheClock = (id: string) => this.sessions.get(id)?.translator?.promptCache.current ?? null
   heldSends = liveChild.claudeHeldSendsOf(this.sessions, this.exits, this.settledExitErrors)
+  readOwnTitle = liveChild.claudeOwnTitleOf(this.sessions)
   holdsLiveProviderProcess = liveChild.claudeHoldsLiveProviderProcess(this.sessions)
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (request) =>
     settleClaudePromptFreeingChild(this.asker(request), answerClaudeStructuredPrompt)
@@ -291,14 +312,28 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       ...this.deps
     })
 
-  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (id, _, options) =>
-    this.releaseAcquisition({ sessionId: id, closeOptions: options }).finally(() => {
+  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (
+    id,
+    observe,
+    options
+  ) => {
+    const connection =
+      options?.forMove &&
+      observe &&
+      (this.sessions.get(id)?.connection ?? this.acquisitions.get(id)?.connection)
+    return this.releaseAcquisition({ sessionId: id, closeOptions: options }).finally(() => {
+      if (connection && observe) {
+        const { root, tree, outcomeLost } = connection.exitVerdict
+        observe({ root, workload: tree, ...(outcomeLost ? { outcomeLost } : {}) })
+      }
       if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(id))) {
         this.settledExitErrors.delete(id)
       }
     })
+  }
 
   closeAll = (): Promise<void> => {
+    this.deps.newerCli?.dispose()
     this.endings.clear()
     this.childWork.closeAll()
     this.atRestHistory.clear()

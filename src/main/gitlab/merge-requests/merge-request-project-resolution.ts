@@ -1,38 +1,47 @@
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import {
   getGlabKnownHosts,
-  getGlabPartialHosts,
+  glabRunKey,
   type LocalGitExecOptions
 } from '../projects/gitlab-known-host-probe'
+import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
+import { glabHostnameArgs } from '../projects/gitlab-project-ref-resolution'
 import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
-import {
-  DEFAULT_GITLAB_HOSTS,
-  normalizeGitLabHost,
-  type ProjectRef
-} from '../projects/project-ref-parser'
+import { glabRepoFlag, isAuthorizedGlabProject } from '../projects/ssh-aliased-glab-hosts'
+import { normalizeGitLabHost, type ProjectRef } from '../projects/project-ref-parser'
 
 export async function resolveExactGitLabReviewProject(
+  repoPath: string,
   projectRef: ProjectRef | null | undefined,
   connectionId?: string | null,
-  localGitOptions?: LocalGitExecOptions
+  localGitOptions: LocalGitExecOptions = {}
 ): Promise<ProjectRef | null> {
   if (typeof projectRef?.host !== 'string' || typeof projectRef.path !== 'string') {
     return null
   }
   const host = normalizeGitLabHost(projectRef.host)
   const path = projectRef.path.trim()
-  if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d+)?$/.test(host) || !path) {
+  if (!host || !path) {
     return null
   }
-  // Probe the existing credential inventory without passing the untrusted hostname to glab.
+  const project = await resolveAuthorizedGlabProjectRef(
+    repoPath,
+    { ...projectRef, host, path },
+    connectionId,
+    localGitOptions
+  )
+  if (!project) {
+    return null
+  }
+  const runKey = glabRunKey(repoPath, connectionId, localGitOptions)
+  // Refuse exact operations if the target host cannot be pinned in this execution context.
   if (
-    host !== DEFAULT_GITLAB_HOSTS[0] &&
-    !(await getGlabKnownHosts(connectionId, localGitOptions)).includes(host) &&
-    !getGlabPartialHosts(connectionId, localGitOptions).includes(host)
+    !isAuthorizedGlabProject(project, runKey) ||
+    glabHostnameArgs(project, repoPath, connectionId, localGitOptions).length === 0
   ) {
     return null
   }
-  return { ...projectRef, host, path }
+  return project
 }
 
 export async function withProjectRef<T>(
@@ -44,19 +53,27 @@ export async function withProjectRef<T>(
   fallback: T,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<T> {
-  const projectRef =
-    explicitProjectRef ??
-    (
-      await resolveIssueSource(
-        repoPath,
-        preference,
-        await getGlabKnownHosts(connectionId, localGitOptions),
-        connectionId,
-        localGitOptions
-      )
-    ).source
+  const runKey = glabRunKey(repoPath, connectionId, localGitOptions)
+  const projectRef = explicitProjectRef
+    ? isAuthorizedGlabProject(explicitProjectRef, runKey)
+      ? explicitProjectRef
+      : await resolveAuthorizedGlabProjectRef(
+          repoPath,
+          explicitProjectRef,
+          connectionId,
+          localGitOptions
+        )
+    : (
+        await resolveIssueSource(
+          repoPath,
+          preference,
+          await getGlabKnownHosts(connectionId, localGitOptions),
+          connectionId,
+          localGitOptions
+        )
+      ).source
   if (!projectRef) {
     return fallback
   }
-  return fn(projectRef, projectRef.path)
+  return fn(projectRef, glabRepoFlag(projectRef, runKey))
 }

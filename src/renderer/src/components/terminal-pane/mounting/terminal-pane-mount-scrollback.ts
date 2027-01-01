@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
-import { hasPendingPaneStart } from '../layout/ownership/terminal-layout-active-leaf'
-import { normalizeTerminalLayoutSnapshot } from '../layout/terminal-layout-normalization'
+import { hasPendingPaneStart } from '@/lib/terminal/layout/terminal-layout-active-leaf'
+import { normalizeTerminalLayoutSnapshot } from '@/lib/terminal/layout/terminal-layout-normalization'
 import {
   hydrateTerminalScrollbackRefs,
   restoreRetainedInlineScrollback

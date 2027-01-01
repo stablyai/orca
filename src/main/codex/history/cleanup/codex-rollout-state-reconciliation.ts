@@ -1,7 +1,7 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { WorkspaceCleanupCodexReconciliationReason as Reason } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import type { WorkspaceCleanupCodexReconciliationReason as Reason } from '#shared/workspace-cleanup/workspace-cleanup-run'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   CODEX_DELETE_SESSION_ID_PATTERN,
   deleteCodexSessionWithCli,
@@ -22,7 +22,6 @@ import {
   mergeCodexReconciliationSummaries,
   probeCodexDeleteSupport,
   readHomeStateDbStatus,
-  recordCodexReconciliationIssue,
   rolloutPathWithZstTwin,
   type CodexDeleteSupportProbe,
   type DbGroup,
@@ -35,7 +34,7 @@ import {
   pathKey
 } from './codex-rollout-reconcile-unlink'
 
-export { mergeCodexReconciliationSummaries, recordCodexReconciliationIssue }
+export { mergeCodexReconciliationSummaries }
 export type CodexSessionCliDeleter = (args: {
   homePath: string
   sessionId: string

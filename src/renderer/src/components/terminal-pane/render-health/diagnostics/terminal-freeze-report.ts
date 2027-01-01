@@ -1,10 +1,10 @@
 // Production DevTools freeze report combines renderer/main state and breadcrumbs over invoke, which can survive dead push delivery.
-import { getTerminalFreezeBreadcrumbs } from './terminal-freeze-breadcrumbs'
+import { getTerminalFreezeBreadcrumbs } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 import { getTerminalDeliveryWatchdogDiagnostics } from '../../pty-transport/delivery/terminal-delivery-watchdog'
-import { isDocumentVisibilityProvenStale } from '../../viewport/visibility/stale-document-visibility'
+import { isDocumentVisibilityProvenStale } from '@/lib/window-activity/stale-document-visibility'
 import { getAllPaneRenderingDiagnostics } from '@/lib/pane-manager/pane-manager-registry'
 
-export type TerminalFreezeReport = {
+type TerminalFreezeReport = {
   capturedAt: string
   renderer: {
     documentVisibilityState: string | null
@@ -19,7 +19,7 @@ export type TerminalFreezeReport = {
   main: unknown
 }
 
-export async function buildTerminalFreezeReport(): Promise<TerminalFreezeReport> {
+async function buildTerminalFreezeReport(): Promise<TerminalFreezeReport> {
   const hasDocument = typeof document !== 'undefined'
   // Capture failed invoke as diagnostic data; never lose the whole report.
   const main = await window.api?.pty

@@ -1,22 +1,26 @@
 // Shared by the bot mail tests: two bots on one host, their sessions and journals, and a send as one
 // of their chats. Each test file mocks the modules below with these factories.
-import type { BotHomeOf } from '../../../../../../shared/bots/bot-home-of'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
+import { captureAutomationRunMessage } from '../../../../../automations/automation-run-message-capture'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
+import type { BotHomeOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../../../../orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { vi, type Mock } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { latestStructuredAgentSessionUserItem } from '../../../../../../shared/agent-session/requests/structured-agent-session-latest-request'
+import { isRunningAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { RpcContext } from '../../../core'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
-import type { BotItemsStore } from '../../../../../bots/bot-items-store'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
+import type { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import {
   BOT_ITEMS_OPS,
   callBotItemsOp,
   type BotItemsRemote
-} from '../../../../../bots/bot-items-ops'
+} from '../../../../../bots/items/bot-items-ops'
 import type * as RecipientRouting from './recipient-routing'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -60,6 +64,12 @@ export const botSessionTabsMock = {
 }
 export const botChatSessionMock = {
   requireStructuredHost: async () => ({
+    currentWork: async (sessionId: string) => ({
+      activeTurn: () => {
+        const item = journals[sessionId]?.findLast((one) => isRunningAgentJournalTurn(one.body))
+        return item ? { item } : null
+      }
+    }),
     journalReads: async (sessionId: string) => {
       const items = journals[sessionId] ?? []
       return {
@@ -68,7 +78,7 @@ export const botChatSessionMock = {
           latestStructuredAgentSessionUserItem(end === 'first' ? items.toReversed() : items)
       }
     },
-    setUserConversationName
+    mutations: { setUserConversationName }
   }),
   runtimeBotChats: () => ({ withChat }),
   // Records whom the conversation acts for, as the real start does.
@@ -79,7 +89,9 @@ export const botChatSessionMock = {
   ) => {
     const sessionId = await startBotSession()
     if (input?.actsFor) {
-      runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
+      runtime.parts.orchestration
+        .getOrchestrationDb()
+        .botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
     }
     return sessionId
   },
@@ -87,7 +99,8 @@ export const botChatSessionMock = {
 }
 export const botChatMailHoldMock = {
   chatHoldsAgentMail: async (_runtime: unknown, sessionId: string) =>
-    failureHeldChats.has(sessionId)
+    failureHeldChats.has(sessionId),
+  heldChatContinuesAt: async () => undefined
 }
 export const botChatStatusLineMock = {
   noteInChat: (sessionId: string | undefined, text: string) => {
@@ -158,10 +171,10 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
       members: [{ id: 'U_DANA', name: 'Dana', source: 'slack', workspaceId: 'T1' }]
     })
   ]
-  vi.spyOn(runtime.bots, 'list').mockImplementation(() => bots)
-  vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => bots)
+  vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.commands.automations, 'listRuns').mockReturnValue([])
   const seam = {
     replyTarget: () => ({
       key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
@@ -171,11 +184,13 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
     conversationTurn: vi.fn((_chats: unknown, _sessionId: string) => false)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot path reads only replyTarget and conversationTurn from the seam.
-  const seamStub = seam as unknown as ReturnType<OrcaRuntimeService['getExternalConversationSeam']>
-  vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(seamStub)
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  const seamStub = seam as unknown as ReturnType<RuntimeBotsPart['getExternalConversationSeam']>
+  vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(seamStub)
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   // A `--chat new` chat's tab, shown in the bot's home.
-  const publishTab = vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
+  const publishTab = vi
+    .spyOn(runtime.parts.chats, 'publishStructuredAgentSessionTab')
+    .mockResolvedValue()
   startBotSession.mockClear()
   closeBotSession.mockClear()
   setUserConversationName.mockClear()
@@ -220,6 +235,7 @@ export function serveLiveChats(): void {
     [RANGER_THREAD, DOCS_CHAT, WORKER].map((id) => [id, botChat('Chat', id).record])
   )
   const host = {
+    readStatusSummary: () => null,
     deps: {
       store: {
         getConversation: (id: string) => records.get(id) ?? null,
@@ -233,14 +249,14 @@ export function serveLiveChats(): void {
 
 /** WORKER dispatched on a Run that Ranger's thread coordinates. */
 export function dispatchWorker(db: OrchestrationDb) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Ranger run',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
   })
-  const task = db.createTask({ runId: run.id, spec: 'ask Docs' })
-  return db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: run.id, spec: 'ask Docs' })
+  return db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `orca_session_id:${WORKER}`,
     creator: { kind: 'system' },
@@ -256,3 +272,26 @@ export function memoryBotItemsRemote(items: BotItemsStore): BotItemsRemote {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one async wrapper per op of the real store, as the DB worker answers them.
   return remote as unknown as BotItemsRemote
 }
+
+const savedDigest = {
+  id: 'auto-1',
+  name: 'Digest',
+  prompt: 'Read the guide',
+  enabled: true,
+  nextRunAt: 1,
+  updatedAt: 1,
+  dtstart: 1,
+  rrule: 'FREQ=DAILY',
+  workspaceId: 'folder:ranger'
+}
+
+/** A run of an automation saved with `bot`, as its message in the chat records it. */
+export const runOf = (bot: AutomationBotTarget) => ({
+  memorySource: 'Digest',
+  automationRun: captureAutomationRunMessage(
+    { ...savedDigest, bot },
+    { id: 'run-1', trigger: 'scheduled', scheduledFor: 1 },
+    savedDigest.prompt,
+    null
+  )
+})

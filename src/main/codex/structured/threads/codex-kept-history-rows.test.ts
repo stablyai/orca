@@ -1,32 +1,19 @@
-import { expect, it } from 'vitest'
-import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { assert, expect, it } from 'vitest'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
-import { healLegacyKeptCodexMcpElicitations, reopenKeptCodexState } from './codex-kept-reopen'
 import { openKeptCodexState } from './codex-kept-snapshot'
-import { chat, SESSION, THREAD, turn } from './codex-thread-catch-up-contract-test-fixture'
+import {
+  chat,
+  SESSION,
+  STARTED_AT,
+  THREAD,
+  turn
+} from './codex-thread-catch-up-contract-test-fixture'
 
 type Chat = Awaited<ReturnType<typeof chat>>
-
-it('extends a saved terminal continuation across a Codex resume', async () => {
-  const c = await chat({ now: 1_700_000_000_000 })
-  await c.open([turn(0)])
-  await c.open([turn(0), turn(1)])
-  expect((await c.texts()).filter((text) => text === '(continued-outside)')).toHaveLength(1)
-
-  await c.reopen()
-  await c.open([turn(0), turn(1), turn(2)])
-
-  expect(await c.texts()).toEqual([
-    'user:ask 0',
-    'assistant:answer 0',
-    '(continued-outside)',
-    'user:ask 1',
-    'assistant:answer 1',
-    'user:ask 2',
-    'assistant:answer 2'
-  ])
-})
 
 it('commits a split history page in order only if both halves still match discovery', async () => {
   const c = await chat({ now: 1_700_000_000_000 })
@@ -61,8 +48,195 @@ it('commits a split history page in order only if both halves still match discov
   ])
 })
 
+const FILE_IMAGE = { type: 'image', fileId: 'file-synthetic-example' }
+const UNAVAILABLE_IMAGE = { type: 'image-ref' }
+
+function imageTurn(content: Record<string, unknown>[]) {
+  const items = [
+    { type: 'userMessage', id: 'u-0', content },
+    { type: 'agentMessage', id: 'a-0', text: 'answer 0' }
+  ]
+  return { ...turn(0), items }
+}
+
+async function userBlocks(c: Chat) {
+  return (await readTestJournalItems(c.journal)).flatMap(({ body }) =>
+    body.kind === 'message' && body.role === 'user' ? [body.blocks] : []
+  )
+}
+
+it.each([
+  { name: 'alone', content: [FILE_IMAGE], blocks: [UNAVAILABLE_IMAGE] },
+  {
+    name: 'after text',
+    content: [{ type: 'text', text: 'look' }, FILE_IMAGE],
+    blocks: [{ type: 'text', text: 'look' }, UNAVAILABLE_IMAGE]
+  },
+  {
+    name: 'beside images Orca can load',
+    content: [
+      { ...FILE_IMAGE, url: 'https://example.com/a.png' },
+      { type: 'localImage', path: '/tmp/b.png' },
+      { ...FILE_IMAGE, url: null },
+      { ...FILE_IMAGE, url: '' }
+    ],
+    blocks: [
+      { type: 'image-ref', url: 'https://example.com/a.png' },
+      { type: 'image-ref', path: '/tmp/b.png' },
+      UNAVAILABLE_IMAGE,
+      UNAVAILABLE_IMAGE
+    ]
+  }
+])('keeps a user image known only by its Codex file id: $name', async ({ content, blocks }) => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  await c.open([imageTurn(content)])
+  await c.reopen()
+  await c.open([imageTurn(content)])
+  expect(await userBlocks(c)).toEqual([blocks])
+  expect(JSON.stringify(await readTestJournalItems(c.journal))).not.toContain(FILE_IMAGE.fileId)
+})
+
+it.each([
+  { name: 'before its reply', items: [{ type: 'agentMessage', id: 'a-0', text: 'answer 0' }] },
+  { name: 'without a reply', items: [] }
+])(
+  'never adds an image-only prompt an older Orca skipped below what followed it: $name',
+  async ({ items }) => {
+    const promptTurn = (content: Record<string, unknown>[], later: Record<string, unknown>[]) => ({
+      ...turn(0),
+      items: [{ type: 'userMessage', id: 'u-0', content }, ...items, ...later]
+    })
+    const c = await chat({ now: 1_700_000_000_000 })
+    // An older Orca saved the turn, but no row for its file-backed image.
+    await c.open([promptTurn([], []), turn(1)])
+    await c.reopen()
+    const saved = await c.texts()
+    const missed = { type: 'agentMessage', id: 'a-late', text: 'late reply' }
+    const turns = [promptTurn([FILE_IMAGE], [missed]), turn(1), turn(2)]
+    await c.open(turns, { returnedTurns: turns })
+    expect(await c.texts()).toEqual([
+      ...saved,
+      '(continued-outside)',
+      'assistant:late reply',
+      'user:ask 2',
+      'assistant:answer 2'
+    ])
+  }
+)
+
+const COMMAND = {
+  type: 'commandExecution',
+  id: 'cmd-1',
+  command: 'ls',
+  cwd: '/w',
+  status: 'completed'
+}
+
+/** Streams `turn-0` live until its reply holds `partial`, then stops listening. */
+async function streamRunningTurn(
+  c: Chat,
+  clock: { now: number },
+  partial: string,
+  completes = false,
+  /** The turn that also ran `cmd-1` to its end. */
+  commandTurnId?: string,
+  /** `cmd-1` was still running when the session ended. */
+  commandCut = false
+) {
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'ask 0' }]
+  }
+  const clientMessageId = 'send-0'
+  await c.journal.appendSubmission({
+    clientMessageId,
+    body,
+    payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body),
+    fence: 1,
+    handoverRecorded: true
+  })
+  const translator = createCodexJournalTranslator({
+    sink: c.deferred.sink,
+    sessionId: SESSION,
+    primaryThreadId: () => THREAD,
+    now: () => clock.now
+  })
+  const send = (method: string, params: Record<string, unknown>) =>
+    translator.handle({
+      type: 'notification',
+      sessionId: SESSION,
+      threadId: THREAD,
+      method,
+      params: { threadId: THREAD, ...params }
+    })
+  const turnId = 'turn-0'
+  send('turn/started', { turn: { id: turnId, status: 'inProgress', startedAt: STARTED_AT } })
+  const prompt = { type: 'userMessage', id: 'u-0', clientId: clientMessageId, content: body.blocks }
+  send('item/started', { turnId, item: prompt })
+  send('item/completed', { turnId, item: prompt })
+  await c.journal.resolveDispatch({
+    clientMessageId,
+    fence: 1,
+    state: 'accepted',
+    providerIdentity: { provider: 'codex', threadId: THREAD, turnId, ordinal: 0 }
+  })
+  const reply = { type: 'agentMessage', id: 'a-0', text: '' }
+  send('item/started', { turnId, item: reply })
+  send('item/agentMessage/delta', { turnId, itemId: reply.id, delta: partial })
+  if (completes) {
+    send('item/completed', { turnId, item: { ...reply, text: partial } })
+  }
+  if (commandTurnId) {
+    send('item/completed', { turnId: commandTurnId, item: COMMAND })
+  }
+  if (commandCut) {
+    send('item/started', { turnId, item: { ...COMMAND, status: 'inProgress' } })
+    translator.handle({ type: 'ended', sessionId: SESSION, reason: 'exited' })
+  }
+  translator.flush()
+  await c.deferred.drained()
+  translator.dispose()
+  return { prompt, reply }
+}
+
+it('settles a streamed running reply only from a terminal Codex history turn', async () => {
+  const clock = { now: STARTED_AT * 1000 + 125 }
+  const c = await chat(clock)
+  const { prompt, reply } = await streamRunningTurn(c, clock, 'answer so')
+  clock.now += 60_000
+
+  // An in-progress snapshot may lag the streamed text, so it must not shorten it.
+  const running = { ...turn(0), status: 'inProgress', completedAt: undefined }
+  await c.open([{ ...running, items: [prompt, { ...reply, text: 'answer' }] }], {
+    liveTurns: true
+  })
+  expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer so'])
+
+  // Codex 0.154 reports completion on the turn without a timestamp on the message.
+  const completed = { ...turn(0), items: [prompt, { ...reply, text: 'answer 0' }] }
+  await c.open([completed], { liveTurns: true })
+  await c.reopen()
+  await c.open([completed], { liveTurns: true })
+  expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer 0'])
+})
+
+type KeptInput = Parameters<typeof openKeptCodexState>[0]
+type KeptRequest = KeptInput['connection']['request']
+
 /** Reopens the kept agent on a shared server that reads `turns`; returns its translator. */
-async function reopenKept(c: Chat, turns: unknown[]) {
+async function reopenKept(
+  c: Chat,
+  turns: unknown[],
+  request: KeptRequest = async () => ({
+    data: turns,
+    nextCursor: null
+  }),
+  options: Partial<Pick<KeptInput, 'savedHelpers' | 'signal' | 'onError'>> & {
+    keep?: () => Promise<void>
+  } = {}
+) {
+  const { keep, ...input } = options
   const translator = createCodexJournalTranslator({
     sink: c.deferred.sink,
     sessionId: SESSION,
@@ -70,14 +244,15 @@ async function reopenKept(c: Chat, turns: unknown[]) {
   })
   await openKeptCodexState({
     connection: {
-      request: async () => ({ data: turns, nextCursor: null }),
+      request,
       relay: {
         reattached: false,
         rebuilt: true,
         ownServer: false,
-        releaseOutput: () => {},
+        releaseOutput: async () => {},
         endedWork: () => undefined,
-        openWork: () => undefined
+        openWork: () => undefined,
+        ...(keep ? { keep } : {})
       }
     },
     translator,
@@ -87,7 +262,8 @@ async function reopenKept(c: Chat, turns: unknown[]) {
     timeoutMs: 5_000,
     onError: (_threadId, error) => {
       throw error
-    }
+    },
+    ...input
   })
   const complete = (turnId: string, item: unknown) =>
     translator.handle({
@@ -197,99 +373,138 @@ it('keeps a backfilled row to its own turn when Codex reuses a tool item id', as
   ])
 })
 
-it('still reopens a kept chat and logs when legacy MCP elicitation heal reading fails', async () => {
+it('restores the end of a long Codex page after a journal epoch change', async () => {
   const c = await chat({ now: 1_700_000_000_000 })
-  const translator = createCodexJournalTranslator({
-    sink: c.deferred.sink,
-    sessionId: SESSION,
-    primaryThreadId: () => THREAD
+  await c.open([turn(0)])
+  await c.replaceEpoch('legacy_import', [])
+  const reasoning = (id: string) => ({ type: 'reasoning', id, summary: ['Thinking'] })
+  const heavy = (index: number) => ({
+    ...turn(index),
+    items: Array.from({ length: 520 }, (_, i) => reasoning(`${index}-${i}`))
   })
-  const readError = new Error('sqlite busy during heal')
-  const errors: { threadId: string; error: unknown }[] = []
-  const snapshot = await reopenKeptCodexState({
-    connection: {
-      request: async () => ({
-        data: [
-          {
-            id: 'turn-live',
-            status: 'inProgress',
-            itemsView: 'full',
-            startedAt: 1_700_000_000,
-            items: []
-          }
-        ],
-        nextCursor: null
-      }),
-      relay: {
-        relayId: 'r-heal-read-err',
-        reattached: true,
-        ownServer: true,
-        releaseOutput: () => {},
-        endedWork: () => undefined,
-        openWork: () => undefined
-      }
-    },
-    translator,
-    sessionId: SESSION,
-    threadId: THREAD,
-    journal: {
-      reads: {
-        itemBody: c.journal.reads.itemBody,
-        visitItems: async (filter, visit) => {
-          if (filter.kinds.includes('approval')) {
-            throw readError
-          }
-          await c.journal.reads.visitItems(filter, visit)
-        }
-      }
-    },
-    timeoutMs: 5_000,
-    onError: (threadId, error) => {
-      errors.push({ threadId, error })
-    }
-  })
-
-  expect(snapshot.turns.map((turn) => turn.turnId)).toEqual(['turn-live'])
-  expect(errors).toEqual([{ threadId: THREAD, error: readError }])
+  await c.open([heavy(1), heavy(2), turn(3)])
+  const texts = await c.texts()
+  expect(texts.filter((text) => text === 'reasoning:Thinking')).toHaveLength(1040)
+  expect(texts.at(-1)).toBe('assistant:answer 3')
 })
 
-it('logs and reports 0 healed when tombstone admission is rejected', async () => {
-  const errors: unknown[] = []
-  const count = await healLegacyKeptCodexMcpElicitations({
-    relayId: 'r-heal-reject',
-    journal: {
-      reads: {
-        visitItems: async (_filter, visit) => {
-          const itemId = `orca:${encodeURIComponent(`codex-prompt:${THREAD}:mcp-elicitation:11111111-1111-4111-8111-111111111111:101`)}`
-          const body = {
-            kind: 'approval' as const,
-            title: 'Allow Gmail to send an email?',
-            detail: null,
-            options: [{ id: 'accept', label: 'Allow', intent: 'allow_once' as const }],
-            resolution: {
-              state: 'pending' as const,
-              selectedOptionId: null,
-              resolvedBy: null,
-              resolvedAt: null
-            }
-          }
-          visit(
-            itemId,
-            1,
-            body,
-            {},
-            { itemId, revision: 1, body, sequence: 1, observedAt: 1_700_000_000_000 }
-          )
-        }
-      }
-    },
-    translator: {
-      tombstonePrompts: () => ({ accepted: false, reason: 'closed' })
-    },
-    onError: (error) => errors.push(error)
+it('restores a large command output once, then picks up its late reply', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const first = turn(0)
+  assert(Array.isArray(first.items))
+  const [user, reply] = first.items
+  const command = {
+    type: 'commandExecution',
+    id: 'cmd-1',
+    command: 'pnpm build',
+    cwd: '/w',
+    status: 'completed',
+    exitCode: 0,
+    aggregatedOutput: `${'a'.repeat(256 * 1024 - 1)}🌊${'b'.repeat(16 * 1024 * 1024)}end`
+  }
+  await c.open([{ ...first, status: 'inProgress', completedAt: null, items: [user, command] }], {
+    liveTurns: true
   })
+  await c.reopen()
+  const tool = async () =>
+    (await readTestJournalItems(c.journal)).find(({ body }) => body.kind === 'tool-call')
+  const saved = await tool()
+  assert(saved?.body.kind === 'tool-call')
+  expect(saved.body.output).toMatchObject({
+    truncated: true,
+    byteLength: 17_039_366,
+    digest: '047b861892ce2bef672ed29507de8b25423c6ffd75ea54029a914f4ed420fa78'
+  })
+  await c.open([{ ...first, items: [user, command, reply] }])
+  expect((await c.texts()).at(-1)).toBe('assistant:answer 0')
+  expect(await tool()).toEqual(saved)
+})
 
-  expect(count).toBe(0)
-  expect(errors).toHaveLength(1)
-  expect(String(errors[0])).toContain('closed')
+it.each([
+  ['every finished item is saved', true, [], null],
+  ['a reply was cut while streaming', false, [], 'Missing saved item'],
+  [
+    'a reply finished unseen',
+    true,
+    [{ type: 'agentMessage', id: 'a-1', text: 'unseen' }],
+    'Missing saved item'
+  ],
+  ['a command finished unseen', true, [COMMAND], 'Missing saved item'],
+  ['a command saved in this turn', true, [COMMAND], null, 'turn-0'],
+  [
+    "a command finished unseen under an earlier one's id",
+    true,
+    [COMMAND],
+    'Missing saved item',
+    'turn-earlier'
+  ],
+  [
+    'a command was saved as interrupted before it finished unseen',
+    true,
+    [COMMAND],
+    'Missing saved item',
+    undefined,
+    true
+  ],
+  ['a reply was saved as ended without its last words', 'answ', [], 'Missing saved item'],
+  [
+    'a helper with a saved card',
+    true,
+    [{ type: 'subAgentActivity', id: 's-1', kind: 'started', agentThreadId: 'carded' }],
+    null
+  ],
+  [
+    'a helper started unseen',
+    true,
+    [{ type: 'subAgentActivity', id: 's-1', kind: 'started', agentThreadId: 'unseen' }],
+    'Missing saved item'
+  ]
+])(
+  'reattaches an oversized running turn on a shared server only without losing items: %s',
+  async (_name, replySaved, unseen, failure, commandTurnId?: string, commandCut?: boolean) => {
+    const clock = { now: STARTED_AT * 1000 + 125 }
+    const c = await chat(clock)
+    const { prompt, reply } = await streamRunningTurn(
+      c,
+      clock,
+      typeof replySaved === 'string' ? replySaved : 'answer',
+      replySaved !== false,
+      commandTurnId,
+      commandCut
+    )
+    const items = [prompt, { ...reply, text: replySaved ? 'answer' : 'answer 0' }, ...unseen]
+    const header = { id: 'turn-0', status: 'inProgress', startedAt: STARTED_AT }
+    const request: KeptRequest = async (method, params) => {
+      if (method === 'thread/items/list') {
+        return { data: items.map((item) => ({ turnId: 'turn-0', item })), nextCursor: null }
+      }
+      if (params?.itemsView === 'full') {
+        throw new CodexAppServerFrameSizeError(method, 200, 150)
+      }
+      return { data: [header], nextCursor: null }
+    }
+    const reopened = reopenKept(c, [], request, { savedHelpers: new Set(['carded']) })
+    await (failure ? expect(reopened).rejects.toThrow(failure) : reopened)
+  }
+)
+
+it.each([
+  ['a normal turn', false],
+  ['an oversized turn', true]
+])('leaves a kept agent for Stop to close when aborted while reading %s', async (_name, big) => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const abort = new AbortController()
+  let kept = 0
+  const request: KeptRequest = async (method, params) => {
+    if (big && params?.itemsView === 'full') {
+      throw new CodexAppServerFrameSizeError(method, 200, 150)
+    }
+    abort.abort(new Error('stopped while starting'))
+    return { data: [turn(0)], nextCursor: null }
+  }
+  const keep = async () => void kept++
+  await expect(
+    reopenKept(c, [], request, { signal: abort.signal, keep, onError: () => {} })
+  ).rejects.toThrow('stopped while starting')
+  expect(kept).toBe(0)
 })

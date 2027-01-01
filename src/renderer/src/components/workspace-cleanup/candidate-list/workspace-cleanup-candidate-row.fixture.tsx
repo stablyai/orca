@@ -1,6 +1,6 @@
 import { defineFixture } from '@/component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import { CandidateRow } from './workspace-cleanup-candidate-row'
 
 // Why: a Windows delete error has no break points, so a narrow cleanup row clips the path.
@@ -44,7 +44,8 @@ export const longDeleteError = defineFixture({
         identity: candidate.worktreeId,
         searchText: 'feature_invoice_export ledger',
         presets: new Set(['all', 'merged']),
-        reason: 'merged'
+        reason: 'merged',
+        locked: false
       }}
       now={0}
       selected={false}

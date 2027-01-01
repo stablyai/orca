@@ -2,7 +2,7 @@ import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { IMarkdownString } from 'monaco-editor'
-import type { GitBlameCommit } from '../../../../../shared/git/blame/git-blame-types'
+import type { GitBlameCommit } from '#shared/git/blame/git-blame-types'
 import type { LineBlame } from './git-blame-line-store'
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
@@ -31,15 +31,28 @@ export function formatBlameCommitDetails(commit: GitBlameCommit): {
 }
 
 const MARKDOWN_PUNCTUATION = /[\\`*_{}[\]()#+\-.!<>|~]/g
+// GFM trims these off a URL's end; left raw, so marked ends the link before them, not after a "\".
+const URL_TRAILING_PUNCTUATION = `?!.,:;*_'"~)`
+// A raw "*", "_" or "~" could pair up into emphasis, so a trailing run that has one stays escaped.
+const EMPHASIS_DELIMITER = /[*_~]/
 // Escape an entity-shaped "&" except in an autolinked URL, where Monaco keeps "\&" in the link.
 const MARKDOWN_ESCAPE_TARGETS = new RegExp(
-  `((?:https?|ftp):\\/\\/[a-z0-9][^\\s<]*)|${MARKDOWN_PUNCTUATION.source}|&(?=#?\\w+;)`,
+  `((?:https?|ftp):\\/\\/[a-z0-9](?:[^\\s<]*[^\\s<${URL_TRAILING_PUNCTUATION}])?)([${URL_TRAILING_PUNCTUATION}]*)|${MARKDOWN_PUNCTUATION.source}|&(?=#?\\w+;)`,
   'gi'
 )
 
 function escapeMarkdown(text: string): string {
-  return text.replace(MARKDOWN_ESCAPE_TARGETS, (match, url: string | undefined) =>
-    url ? url.replace(MARKDOWN_PUNCTUATION, '\\$&') : `\\${match}`
+  return text.replace(
+    MARKDOWN_ESCAPE_TARGETS,
+    (match, url: string | undefined, trailing: string) => {
+      if (!url) {
+        return `\\${match}`
+      }
+      const tail = EMPHASIS_DELIMITER.test(trailing)
+        ? trailing.replace(MARKDOWN_PUNCTUATION, '\\$&')
+        : trailing
+      return url.replace(MARKDOWN_PUNCTUATION, '\\$&') + tail
+    }
   )
 }
 

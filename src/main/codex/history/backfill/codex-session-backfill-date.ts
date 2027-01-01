@@ -1,6 +1,11 @@
 import { readdir } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import {
+  CODEX_ROLLOUT_FILE_NAME_PATTERN,
+  COMPRESSED_ROLLOUT_SUFFIX,
+  rolloutTwinPath
+} from '../rollouts/codex-rollout-compressed-twin'
+import {
   compareCodexSessionBackfillDates,
   isCodexSessionBackfillDate
 } from './codex-session-backfill-scan-dates'
@@ -19,7 +24,9 @@ export function isCodexSessionRolloutPath(sessionsRoot: string, filePath: string
     return false
   }
   const [year, month, day, fileName] = pathParts
-  return isCodexSessionBackfillDate([year, month, day]) && /^rollout-.+\.jsonl$/.test(fileName)
+  return (
+    isCodexSessionBackfillDate([year, month, day]) && CODEX_ROLLOUT_FILE_NAME_PATTERN.test(fileName)
+  )
 }
 
 export async function* listCodexSessionBackfillFilesForDates(
@@ -93,11 +100,22 @@ export async function* listCodexSessionBackfillFilesForDates(
       if (!cursor && progress.recentDates.length < 2) {
         progress.recentDates.push(date)
       }
-      for (const entry of await read(parts)) {
+      const entries = await read(parts)
+      const fileNames = new Set(
+        entries.filter((entry) => entry.isFile()).map((entry) => entry.name)
+      )
+      for (const entry of entries) {
         if (options.shouldStop?.()) {
           return
         }
-        if (entry.isFile() && /^rollout-.+\.jsonl$/.test(entry.name)) {
+        if (
+          entry.isFile() &&
+          CODEX_ROLLOUT_FILE_NAME_PATTERN.test(entry.name) &&
+          !(
+            entry.name.endsWith(COMPRESSED_ROLLOUT_SUFFIX) &&
+            fileNames.has(rolloutTwinPath(entry.name))
+          )
+        ) {
           yield join(sessionsRoot, ...parts, entry.name)
         }
         await pause()

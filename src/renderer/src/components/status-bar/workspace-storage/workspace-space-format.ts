@@ -2,7 +2,7 @@ import type {
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceScanStatus,
   WorkspaceSpaceWorktree
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -104,12 +104,16 @@ export function getWorkspaceSpaceStatusLabel(
 
 export function getWorkspaceSpaceBranchLabel(
   worktree: WorkspaceSpaceWorktree,
-  t: Translate = translate
+  t: Translate = translate,
+  inspectedBranch?: string
 ): string {
-  const branch = worktree.branch.replace(/^refs\/heads\//, '').trim()
+  if (worktree.isFolder) {
+    return t('workspaceSpace.folder', 'folder')
+  }
+  const branch = (inspectedBranch ?? worktree.branch).replace(/^refs\/heads\//, '').trim()
   return (
     branch ||
-    (worktree.isMainWorktree
+    (worktree.isMainWorktree && inspectedBranch === undefined
       ? t('auto.components.status.bar.workspaceSpaceFormat.mainWorktree', 'main worktree')
       : t('auto.components.status.bar.workspaceSpaceFormat.detached', 'detached'))
   )

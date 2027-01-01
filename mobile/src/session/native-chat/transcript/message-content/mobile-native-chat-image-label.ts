@@ -1,8 +1,8 @@
 import {
   nativeChatImageLabel,
   type NativeChatImageLabelCopy
-} from '../../../../../../src/shared/native-chat/attachments/native-chat-image-label'
-import type { NativeChatImageRefBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/attachments/native-chat-image-label'
+import type { NativeChatImageRefBlock } from '#shared/native-chat/native-chat-types'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** What an image the phone can't draw is called: the desktop's label (its alt text, else its file's

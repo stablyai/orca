@@ -1,3 +1,4 @@
+import { pluginCatalogGitCopy } from '../presentation/plugin-catalog-git-copy'
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
 import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
@@ -20,6 +21,8 @@ import { managedCatalogLabel } from '../presentation/plugin-author'
 type PluginMarketplaceSourceDialogProps = {
   open: boolean
   sources: readonly PluginMarketplaceHostSourceState[]
+  loading?: boolean
+  loadError?: string | null
   onOpenChange: (open: boolean) => void
   onChanged: () => Promise<void>
 }
@@ -32,6 +35,8 @@ function sourceError(cause: unknown, fallback: string): string {
 export function PluginMarketplaceSourceDialog({
   open,
   sources,
+  loading = false,
+  loadError = null,
   onOpenChange,
   onChanged
 }: PluginMarketplaceSourceDialogProps): React.JSX.Element {
@@ -93,13 +98,14 @@ export function PluginMarketplaceSourceDialog({
       await onChanged()
     } catch (cause) {
       setError(
-        sourceError(
-          cause,
-          t(
-            'auto.components.settings.PluginMarketplaceSourceDialog.refreshFailed',
-            "Couldn't refresh this catalog. Try again."
+        pluginCatalogGitCopy(cause, t) ??
+          sourceError(
+            cause,
+            t(
+              'auto.components.settings.PluginMarketplaceSourceDialog.refreshFailed',
+              "Couldn't refresh this catalog. Try again."
+            )
           )
-        )
       )
     } finally {
       setBusyAction(null)
@@ -132,6 +138,7 @@ export function PluginMarketplaceSourceDialog({
       <DialogContent
         surface="security"
         scrollable
+        busy={busyAction !== null}
         className="sm:max-w-xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -199,7 +206,7 @@ export function PluginMarketplaceSourceDialog({
               disabled={Boolean(busyAction)}
               onChange={(event) => setGitRef(event.target.value)}
             />
-            <Button type="submit" className="w-28" disabled={Boolean(busyAction)}>
+            <Button type="submit" className="min-w-28" disabled={Boolean(busyAction)}>
               {busyAction === 'add' ? <Loader2 className="animate-spin" /> : null}
               {busyAction === 'add'
                 ? t('auto.components.settings.PluginMarketplaceSourceDialog.adding', 'Adding…')
@@ -213,9 +220,29 @@ export function PluginMarketplaceSourceDialog({
             {t('auto.components.settings.PluginMarketplaceSourceDialog.configured', 'Sources')}
           </p>
           {sources.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
-              {t('auto.components.settings.PluginMarketplaceSourceDialog.empty', 'No sources yet')}
-            </p>
+            loading ? (
+              <p
+                role="status"
+                className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground"
+              >
+                <Loader2 className="size-3 animate-spin" />
+                {t('common.loading', 'Loading…')}
+              </p>
+            ) : loadError ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-destructive"
+              >
+                {loadError}
+              </p>
+            ) : (
+              <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
+                {t(
+                  'auto.components.settings.PluginMarketplaceSourceDialog.empty',
+                  'No sources yet'
+                )}
+              </p>
+            )
           ) : (
             <div className="overflow-hidden rounded-lg border border-border">
               {sources.map((source) => {
@@ -268,10 +295,11 @@ export function PluginMarketplaceSourceDialog({
                       ) : null}
                       {source.stale ? (
                         <p className="mt-1 text-xs text-destructive">
-                          {t(
-                            'auto.components.settings.PluginMarketplaceSourceDialog.stale',
-                            'Couldn’t refresh. May be out of date.'
-                          )}
+                          {pluginCatalogGitCopy(source.error, t) ??
+                            t(
+                              'auto.components.settings.PluginMarketplaceSourceDialog.stale',
+                              'Couldn’t refresh. May be out of date.'
+                            )}
                         </p>
                       ) : null}
                     </div>

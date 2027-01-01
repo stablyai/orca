@@ -1,15 +1,16 @@
 import type { App } from 'electron'
+import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { argvRequestsServeMode } from '../serve-launch/serve-mode-argv'
 import {
   writeStartupDiagnosticLine,
   type StartupDiagnosticSink
-} from '../diagnostics/startup-diagnostics'
+} from '../../diagnostics/startup-diagnostics'
 
-export const SINGLE_INSTANCE_LOCK_FAILURE_MESSAGE =
+const SINGLE_INSTANCE_LOCK_FAILURE_MESSAGE =
   '[single-instance] Another Orca instance is already running for this userData profile; exiting this launch after requesting the existing window. If no Orca process is running, this may be an Electron/macOS single-instance lock failure.'
-export const SINGLE_INSTANCE_LOCK_BYPASS_ENV = 'ORCA_BYPASS_SINGLE_INSTANCE_LOCK'
-export const SINGLE_INSTANCE_LOCK_E2E_ENFORCE_ENV = 'ORCA_E2E_ENFORCE_SINGLE_INSTANCE_LOCK'
-export const SINGLE_INSTANCE_LOCK_BYPASS_MESSAGE =
+const SINGLE_INSTANCE_LOCK_BYPASS_ENV = 'ORCA_BYPASS_SINGLE_INSTANCE_LOCK'
+const SINGLE_INSTANCE_LOCK_E2E_ENFORCE_ENV = 'ORCA_E2E_ENFORCE_SINGLE_INSTANCE_LOCK'
+const SINGLE_INSTANCE_LOCK_BYPASS_MESSAGE =
   '[single-instance] ORCA_BYPASS_SINGLE_INSTANCE_LOCK=1 is set; bypassing the packaged macOS single-instance lock for diagnostics. Do not use this with another Orca instance running for the same profile.'
 
 // Supervisor duplicate serve launches must not activate desktop; recognize CLI-form argv too (#12677, #11935). Missing argv preserves activation.
@@ -17,15 +18,28 @@ export function shouldActivateDesktopForSecondInstance(argv: readonly string[] =
   return !argvRequestsServeMode(argv)
 }
 
+export type SecondInstanceLaunchKind = 'user' | 'background'
+
+/** Undefined for a build that sends no launch kind. */
+function secondInstanceLaunchKind(data: unknown): SecondInstanceLaunchKind | undefined {
+  const kind =
+    typeof data === 'object' && data && 'launchKind' in data ? data.launchKind : undefined
+  return kind === 'user' || kind === 'background' ? kind : undefined
+}
+
 /** Duplicate mains clobber runtime/hook discovery files and leave stale_bootstrap after exit. Acquire after userData overrides so dev/packaged instances lock distinct profile namespaces. */
 export function acquireSingleInstanceLock(
   app: App,
-  onSecondInstance: (argv: readonly string[]) => void
+  onSecondInstance: (argv: readonly string[], launchKind?: SecondInstanceLaunchKind) => void
 ): boolean {
-  if (!app.requestSingleInstanceLock()) {
+  // Electron forwards this data and the arguments, never the new process's environment.
+  const launchKind: SecondInstanceLaunchKind = isBackgroundLaunch() ? 'background' : 'user'
+  if (!app.requestSingleInstanceLock({ launchKind })) {
     return false
   }
-  app.on('second-instance', (_event, argv) => onSecondInstance(argv))
+  app.on('second-instance', (_event, argv, _workingDirectory, data) =>
+    onSecondInstance(argv, secondInstanceLaunchKind(data))
+  )
   return true
 }
 
@@ -60,7 +74,7 @@ export function shouldSkipSingleInstanceLock(options: {
   )
 }
 
-export function singleInstanceLockFailureMessage(options: {
+function singleInstanceLockFailureMessage(options: {
   isDevDesktop: boolean
   userDataPath: string
 }): string {

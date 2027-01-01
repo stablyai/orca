@@ -2,10 +2,16 @@ import { dirname } from 'node:path'
 import { HostTerminalLedger } from '../admission/host-terminal-ledger'
 import {
   getActiveRustPtyHostClient,
-  isDetachedRustPtyHostOwnedByAnotherDaemon
+  isDetachedRustPtyHostOwnedByAnotherDaemon,
+  shutdownSharedRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import type { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
-import type { ImportHandoverStateRequest } from '../protocol/daemon-handover-protocol'
+import { DaemonConnectionError } from '../protocol/daemon-connection-error'
+import type {
+  ImportHandoverStateRequest,
+  RebindEndpointRequest,
+  RebindEndpointResult
+} from '../protocol/daemon-handover-protocol'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import {
   abortTerminalHostHandover,
@@ -15,12 +21,14 @@ import {
   removeExportedBundle
 } from '../terminal-host/terminal-host-handover'
 import { DaemonHandoverRetirement } from './daemon-server-disposal'
+import { holdSelfKillForHandover } from '../launch/daemon-process-exit'
 import {
   HandoverImportReceiptCache,
   type DaemonHandoverContext as Context,
   type ImportHandoverReply
 } from './daemon-handover-receipt-cache'
 import { isSoleConnectedDaemonClient } from './daemon-shutdown-requests'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type DaemonHandoverContext = Context & {
   stopHostTerminals: () => void
@@ -46,11 +54,24 @@ export class DaemonHandoverController {
   private exportAbandonTimer: ReturnType<typeof setTimeout> | null = null
   private readonly importReceipts = new HandoverImportReceiptCache()
 
-  constructor(private readonly protocolVersion: number) {}
+  /** Lower than the daemon's own version while it has moved aside for a successor. */
+  private servingVersion: number
+  /** One at a time: a move that outlives its caller's timeout must settle before the move back starts. */
+  private lastRebind: Promise<unknown> = Promise.resolve()
+  private movingAside = false
+
+  constructor(private readonly protocolVersion: number) {
+    this.servingVersion = protocolVersion
+  }
 
   get acceptsNewWork(): boolean {
     // A successful rollback closes the claim window before bundle cleanup finishes.
-    return !this.retired && !this.preparingExport && (!this.lease || !!this.lease.cleanup)
+    return (
+      !this.retired &&
+      !this.movingAside &&
+      !this.preparingExport &&
+      (!this.lease || !!this.lease.cleanup)
+    )
   }
 
   get isDrainingForRelays(): boolean {
@@ -74,6 +95,10 @@ export class DaemonHandoverController {
   }
 
   answer(request: DaemonRequest, clientId: string, ctx: DaemonHandoverContext) {
+    // Like attach, a launch change must not be acknowledged after its snapshot is sealed.
+    if (request.type === 'setLaunchNote' && !this.acceptsNewWork) {
+      return Promise.reject(new DaemonConnectionError('daemon_unavailable'))
+    }
     if (request.type === 'canImportHandover') {
       const reason =
         this.isExporting || this.retired
@@ -100,7 +125,7 @@ export class DaemonHandoverController {
       return this.retirement.commit(this.takeSource(), ctx, { clientId, requestId: request.id })
     }
     if (request.type === 'rebindEndpoint') {
-      return this.rebind(request.payload, ctx)
+      return this.rebind(request.payload, clientId, ctx)
     }
     if (request.type === 'shutdownIfIdle') {
       return this.busy ? Promise.resolve({ retiring: false }) : null
@@ -143,7 +168,7 @@ export class DaemonHandoverController {
     } catch (error) {
       ctx.log().log('handover-abort-failed', {
         reason,
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
   }
@@ -153,26 +178,28 @@ export class DaemonHandoverController {
     ctx: DaemonHandoverContext,
     target = 0
   ): Promise<unknown> {
-    const allowActiveRelays = Number.isSafeInteger(target) && target > this.protocolVersion
-    if (this.inFlightImports > 0) {
-      return { ok: false, reason: 'handover_import_in_progress' }
-    }
+    const allowActiveRelays = Number.isSafeInteger(target) && target > this.servingVersion
     const decline =
-      this.isExporting || this.retired
-        ? 'handover_already_in_progress'
-        : ctx.admission().inFlight > 0
-          ? 'spawns_in_flight'
-          : !allowActiveRelays && !ctx.relays().idle()
-            ? 'provider_relays_active'
-            : !isSoleConnectedDaemonClient(ctx.connections(), clientId)
-              ? 'other_clients_connected'
-              : null
+      this.inFlightImports > 0
+        ? 'handover_import_in_progress'
+        : this.isExporting || this.retired
+          ? 'handover_already_in_progress'
+          : ctx.admission().inFlight > 0
+            ? 'spawns_in_flight'
+            : !allowActiveRelays && !ctx.relays().idle()
+              ? 'provider_relays_active'
+              : !isSoleConnectedDaemonClient(ctx.connections(), clientId)
+                ? 'other_clients_connected'
+                : null
     if (decline) {
+      ctx.log().log('handover-declined', { reason: decline })
       return { ok: false, reason: decline }
     }
     const lease = { clientId, ctx, allowActiveRelays, client: getActiveRustPtyHostClient() }
     this.preparingExport = true
     this.lease = lease
+    // Never released: a retiring daemon must not end terminals its successor already runs.
+    holdSelfKillForHandover()
     try {
       const result = await exportTerminalHostHandover(
         ctx.hostHandover(),
@@ -186,6 +213,7 @@ export class DaemonHandoverController {
         return { ok: false, reason: 'handover_aborted' }
       }
       if (!result.ok) {
+        ctx.log().log('handover-declined', { reason: result.reason })
         this.resetExportState()
       } else {
         HostTerminalLedger.setHandover(ctx.hostHandover().ledgerDir, result.handoverId)
@@ -223,6 +251,13 @@ export class DaemonHandoverController {
       if (!claimed && this.postEvictionAbortRetries++ < MAX_POST_EVICTION_ABORT_RETRIES) {
         this.armExportLease(2_000)
         return { ok: true }
+      }
+      // A claimant that died before deleting the bundle would leave launch environments on disk.
+      if (lease.bundlePath) {
+        await removeExportedBundle(lease.bundlePath)
+        if (this.lease !== lease) {
+          return { ok: true }
+        }
       }
       await this.retirement.commit(this.takeSource(), ctx)
       ctx.log().log('handover-retired-after-commit', { abandonedReason, claimed })
@@ -266,6 +301,7 @@ export class DaemonHandoverController {
       return Promise.reject(new Error('Handover import already in progress'))
     }
     this.inFlightImports += 1
+    const releaseSelfKill = holdSelfKillForHandover()
     return this.importReceipts.track(payload.bundlePath, async () => {
       try {
         const result = await importTerminalHostHandover(ctx.hostHandover(), {
@@ -280,6 +316,7 @@ export class DaemonHandoverController {
         return { ok: true as const, ...result }
       } finally {
         this.inFlightImports -= 1
+        releaseSelfKill()
         ctx.lifecycle().reevaluateIdleShutdown()
       }
     })
@@ -292,15 +329,74 @@ export class DaemonHandoverController {
   }
 
   private rebind(
-    payload: { socketPath: string; tokenPath: string; pidPath?: string },
+    ...args: Parameters<DaemonHandoverController['rebindNow']>
+  ): Promise<RebindEndpointResult> {
+    const result = this.lastRebind.then(() => this.rebindNow(...args))
+    this.lastRebind = result.catch(() => {})
+    return result
+  }
+
+  private async rebindNow(
+    payload: RebindEndpointRequest['payload'],
+    clientId: string,
     ctx: DaemonHandoverContext
-  ): Promise<{ rebound: true }> {
+  ): Promise<RebindEndpointResult> {
     if (this.inFlightImports > 0) {
-      return Promise.reject(new Error('Handover import still in progress'))
+      throw new Error('Handover import still in progress')
     }
-    return ctx.rebindEndpoint(payload).then(() => {
-      ctx.log().log('handover-endpoint-rebound', { socketPath: payload.socketPath })
-      return { rebound: true as const }
-    })
+    const { socketPath, protocolVersion = this.servingVersion } = payload
+    const refusal = this.versionChangeRefusal(protocolVersion, clientId, ctx)
+    if (refusal) {
+      return { rebound: false, reason: refusal }
+    }
+    // A terminal started meanwhile would lose the shared host this may release.
+    this.movingAside = protocolVersion < this.protocolVersion
+    try {
+      await ctx.rebindEndpoint(payload)
+      this.servingVersion = protocolVersion
+      if (this.movingAside) {
+        await releaseIdleTerminalHost(ctx)
+      }
+    } finally {
+      this.movingAside = false
+    }
+    ctx.log().log('handover-endpoint-rebound', { socketPath, protocolVersion })
+    return { rebound: true }
+  }
+
+  private versionChangeRefusal(
+    version: number,
+    clientId: string,
+    ctx: DaemonHandoverContext
+  ): string | null {
+    if (version === this.servingVersion) {
+      return null
+    }
+    const movesAside = version === this.protocolVersion - 1
+    if (!movesAside && version !== this.protocolVersion) {
+      return 'unsupported_version'
+    }
+    if (this.busy || this.retired) {
+      return 'handover_already_in_progress'
+    }
+    if (ctx.admission().inFlight > 0) {
+      return 'spawns_in_flight'
+    }
+    // Without chats the ordinary same-version handover can retire this daemon outright.
+    if (movesAside && ctx.relays().idle()) {
+      return 'no_chats'
+    }
+    // Another app would come back to an address that no longer has its terminals.
+    return isSoleConnectedDaemonClient(ctx.connections(), clientId)
+      ? null
+      : 'other_clients_connected'
+  }
+}
+
+/** A successor's terminals outlive it only in the shared host, which one daemon can hold at a time. */
+async function releaseIdleTerminalHost(ctx: DaemonHandoverContext): Promise<void> {
+  const { sessions, pendingCreations } = ctx.hostHandover()
+  if (pendingCreations.size === 0 && ![...sessions.values()].some((session) => session.isAlive)) {
+    await shutdownSharedRustPtyHostClient().catch(() => {})
   }
 }

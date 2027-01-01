@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import type React from 'react'
-import '../../workspace-status/presentation/workspace-status'
 import { hasWorkspaceDragData } from '../../workspace-status/presentation/workspace-status-drag-data'
 
 function getWheelPixels(event: WheelEvent): number {

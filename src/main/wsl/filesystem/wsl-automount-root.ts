@@ -1,25 +1,31 @@
 /**
  * Where each WSL project's distro mounts Windows drives (`[automount] root`, `/mnt/` by default),
  * so a worktree link WSL Git wrote as `<root>c/src/app/.git/worktrees/x` maps back to `C:\…`.
- * Read only from a distro confirmed running after any stop settled, never waking a stopped one,
- * and read again after it stops, since `wsl.conf` changes take effect on the next start. A stop and
- * restart between two probes goes unseen, so Orca's own wake also allows one re-read; a restart
- * outside Orca with no wake after it keeps the old root until the next noticed stop or wake.
+ * Only requested commands may start a distro. Background probes require a confirmed start.
+ * A stop clears the root since `wsl.conf` takes effect on the next start. A restart between probes
+ * goes unseen, so Orca's own wake also allows a re-read.
  */
 import { runProcess } from '@orca/process-host'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
-import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { buildPosixStdoutFence } from '#shared/shell/launch/posix-stdout-fence'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
 import {
   onWslDistroGateNote,
   wasWslDistroLastSeenRunningSettled
 } from '../discovery/wsl-background-distro-gate'
-import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
+import {
+  resolveWslInteropSpawnCwd,
+  resolveWslInteropSpawnCwdAsync
+} from '../execution/wsl-interop-spawn-directory'
 import {
   onConfirmedRunningWslDistros,
   onRunningWslDistrosStopped
 } from '../discovery/wsl-running-distro-cache'
-import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
+import {
+  resolveWslExecutablePath,
+  resolveWslExecutablePathAsync
+} from '../execution/wsl-executable-path'
 import {
   DEFAULT_WSL_AUTOMOUNT_ROOT,
   distroKey,
@@ -29,10 +35,8 @@ import {
 } from './wsl-automount-roots'
 
 export {
-  DEFAULT_WSL_AUTOMOUNT_ROOT,
   knownWslAutomountRoots,
   onWslAutomountRootsChanged,
-  parseWslAutomountRoot,
   wslAutomountRootFor,
   wslDrivePathUnderRoots
 } from './wsl-automount-roots'
@@ -41,9 +45,9 @@ const READ_TIMEOUT_MS = 5_000
 // Git's first call may be the one that boots the distro, so its read allows for a cold start.
 const COLD_READ_TIMEOUT_MS = 60_000
 // A wake re-reads at most this often per distro, so terminals opened on a running distro stay free.
-export const WSL_AUTOMOUNT_WAKE_REREAD_INTERVAL_MS = 5 * 60_000
+const WSL_AUTOMOUNT_WAKE_REREAD_INTERVAL_MS = 5 * 60_000
 
-export type WslAutomountRootReader = (distro: string) => Promise<string | null>
+type WslAutomountRootReader = (distro: string) => Promise<string | null>
 
 // Read since its last start, the default `/mnt/` too: one guest launch per start, not per probe.
 const readSinceStart = new Set<string>()
@@ -103,7 +107,7 @@ export function settleWslAutomountRoot(
   distro: string,
   options: {
     signal?: AbortSignal
-    admit?: () => Promise<void> | null
+    admit?: () => Promise<unknown> | null
     read?: WslAutomountRootReader
   } = {}
 ): Promise<void> | null {
@@ -111,11 +115,12 @@ export function settleWslAutomountRoot(
   if (readSinceStart.has(key)) {
     return null
   }
-  const read = options.read ?? ((name: string) => readWslAutomountRoot(name, COLD_READ_TIMEOUT_MS))
   const readOnce = async (): Promise<boolean> => {
     if (recentlyFailed(key)) {
       return false
     }
+    // Resolve host paths before admission so a stop during those waits still blocks the spawn.
+    const read = options.read ?? (await waitForPromiseWithSignal(coldRootReader(), options.signal))
     await options.admit?.()
     // Another caller may have read, or failed to, while this one waited for admission.
     if (readSinceStart.has(key) || recentlyFailed(key)) {
@@ -197,17 +202,35 @@ export function followWslAutomountRoots(
   }
 }
 
+async function coldRootReader(): Promise<WslAutomountRootReader> {
+  const launch = await withTimeoutResult(
+    Promise.all([resolveWslExecutablePathAsync(), resolveWslInteropSpawnCwdAsync()]),
+    READ_TIMEOUT_MS
+  )
+  if (!launch.ok) {
+    throw new Error('Orca could not prepare the WSL drive mount lookup.')
+  }
+  const [program, cwd] = launch.value
+  return (distro) => queryRoot(distro, program, cwd, COLD_READ_TIMEOUT_MS)
+}
+
+function readWslAutomountRoot(distro: string): Promise<string | null> {
+  return queryRoot(distro, resolveWslExecutablePath(), resolveWslInteropSpawnCwd(), READ_TIMEOUT_MS)
+}
+
 /** The effective root from the distro itself: `wslpath` applies `wsl.conf` as WSL does. */
-export async function readWslAutomountRoot(
+async function queryRoot(
   distro: string,
-  timeoutMs: number = READ_TIMEOUT_MS
+  program: string,
+  cwd: string | undefined,
+  timeoutMs: number
 ): Promise<string | null> {
   const fence = buildPosixStdoutFence("wslpath -u 'C:\\'", 'WSL')
   const result = await runProcess({
-    program: resolveWslExecutablePath(),
+    program,
     args: buildWslExecArgs(distro, ['sh', '-c', fence.command]),
     env: { ...process.env, WSL_UTF8: '1' },
-    cwd: resolveWslInteropSpawnCwd(),
+    cwd,
     timeoutMs,
     maxOutputBytes: 4_096
   })

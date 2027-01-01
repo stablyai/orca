@@ -1,6 +1,9 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { CircleDot, ExternalLink, GitMerge, LoaderCircle, RefreshCw, Send, X } from 'lucide-react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { gitlabSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -11,9 +14,9 @@ import {
 } from '@/components/ui/sheet'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
-import { hasBoundedCommentBodyText } from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import { normalizeGitLabLabels, StateBadge } from './gitlab-item-dialog-parts'
 import { GitLabConversationTab } from './gitlab-conversation-tab'
 import { GitLabDescriptionTab } from './gitlab-description-tab'
@@ -25,6 +28,7 @@ import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
 import type { GitLabPrimaryActions } from './use-gitlab-primary-actions'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type Props = {
   item: GitLabWorkItem | null
@@ -52,6 +56,8 @@ export function GitLabItemDialogView({
   updateCommentDraft
 }: Props) {
   const t = useTranslate()
+  // Closed, the sheet stays mounted, and must not start the bot listing.
+  const hasReachableBot = useHasReachableBot(useBotsEnabled() && item !== null)
   const { actionInFlight, commentDraft, commentSubmitting, details, error, loading } = state
   const Icon = item?.type === 'mr' ? GitMerge : CircleDot
   const prefix = item?.type === 'mr' ? '!' : '#'
@@ -64,7 +70,7 @@ export function GitLabItemDialogView({
   const canMerge = isMR && visibleState === 'opened'
   const visibleTitle = details?.item.title || item?.title || ''
   const visibleLabels = normalizeGitLabLabels(details?.item.labels ?? item?.labels ?? [])
-  const canSubmitComment = hasBoundedCommentBodyText(commentDraft)
+  const field = useCommentField(commentDraft)
 
   return (
     <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
@@ -73,6 +79,7 @@ export function GitLabItemDialogView({
         side="right"
         showCloseButton={false}
         className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
+        onInteractOutside={preventOutsideDismissWhenDirty(detailsEditing.hasUnsavedChanges)}
       >
         <VisuallyHidden.Root>
           <SheetTitle>
@@ -147,7 +154,10 @@ export function GitLabItemDialogView({
             </header>
 
             <Tabs defaultValue="description" className="flex min-h-0 flex-1 flex-col">
-              <TabsList className="mx-5 mt-3 self-start">
+              <TabsList
+                className="mx-5 mt-3 self-start"
+                aria-label={t('auto.components.GitLabItemDialog.3a051b8ade', 'Work item')}
+              >
                 <TabsTrigger value="description">
                   {t('auto.components.GitLabItemDialog.908d8d2a73', 'Description')}
                 </TabsTrigger>
@@ -201,8 +211,10 @@ export function GitLabItemDialogView({
             </Tabs>
 
             <footer className="flex-none space-y-3 border-t border-border/40 px-5 py-3">
+              {field.hint}
               <div className="flex items-end gap-2">
                 <ImeTextarea
+                  {...field.props}
                   value={commentDraft}
                   onChange={(event) => updateCommentDraft(event.target.value)}
                   placeholder={t(
@@ -212,10 +224,10 @@ export function GitLabItemDialogView({
                   )}
                   rows={2}
                   disabled={commentSubmitting}
-                  className="min-h-9 w-full resize-none rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm shadow-xs focus:border-ring focus:outline-none focus:ring-[3px] focus:ring-ring/50"
+                  className="aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:border-destructive min-h-9 w-full resize-none rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm shadow-xs focus:border-ring focus:outline-none focus:ring-[3px] focus:ring-ring/50"
                   onKeyDown={(event) => {
                     // Textarea submit is local behavior rather than a configurable app command.
-                    if (isScreenSubmitShortcut(event) && canSubmitComment && !commentSubmitting) {
+                    if (isScreenSubmitShortcut(event) && field.canSubmit && !commentSubmitting) {
                       event.preventDefault()
                       void primaryActions.handleSubmitComment()
                     }
@@ -223,7 +235,7 @@ export function GitLabItemDialogView({
                 />
                 <Button
                   size="sm"
-                  disabled={!canSubmitComment || commentSubmitting}
+                  disabled={!field.canSubmit || commentSubmitting}
                   onClick={() => void primaryActions.handleSubmitComment()}
                   className="shrink-0 gap-1.5"
                 >
@@ -248,9 +260,22 @@ export function GitLabItemDialogView({
                 </Button>
                 <div className="flex items-center gap-2">
                   {onCreateWorkspace ? (
-                    <Button variant="outline" size="sm" onClick={() => onCreateWorkspace(item)}>
-                      {t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
-                    </Button>
+                    <TaskStartSplit
+                      variant="outline"
+                      size="icon-sm"
+                      menuLabel={t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')}
+                      menu={
+                        hasReachableBot ? (
+                          <SendToBotMenuItem
+                            target={gitlabSendTarget({ ...item, title: visibleTitle }, 'detail')}
+                          />
+                        ) : null
+                      }
+                    >
+                      <Button variant="outline" size="sm" onClick={() => onCreateWorkspace(item)}>
+                        {t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
+                      </Button>
+                    </TaskStartSplit>
                   ) : null}
                   {canMerge ? (
                     <Button

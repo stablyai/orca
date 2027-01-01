@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export function formatTerminalSessionCount(count: number | null, t: Translate = translate): string {
+function formatTerminalSessionCount(count: number | null, t: Translate = translate): string {
   if (count === null) {
     return t('resourceManager.countUnavailable', 'terminal count unavailable')
   }
@@ -20,7 +20,7 @@ function spaceScanReadyLabel(t: Translate = translate): string {
 }
 
 /** Use stable role IDs for React keys and emphasis flags instead of locale-dependent text matching. */
-export type ResourceManagerTooltipLine = {
+type ResourceManagerTooltipLine = {
   id: 'summary' | 'space-scan' | 'sessions-hint'
   text: string
   emphasized: boolean

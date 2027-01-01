@@ -90,7 +90,7 @@ export const LOCALE_VALUE_OVERRIDES = {
     'Refreshing…': '새로고침 중…',
     Issue: '이슈',
     'Privacy & Telemetry': '개인정보 및 텔레메트리',
-    Experimental: '실험적',
+    Experimental: '실험 기능',
     Advanced: '고급',
     'Computer Use': '컴퓨터 사용',
     Shortcuts: '단축키',
@@ -119,7 +119,6 @@ export const LOCALE_VALUE_OVERRIDES = {
     'Restart Orca': 'Orca 다시 시작',
     'Hide sleeping': '절전 중인 항목 숨기기',
     'Open Linear tasks': 'Linear 작업 열기',
-    New: '새로 만들기',
     Waiting: '대기 중',
     Missing: '누락',
     'Listening for shortcut': '단축키 입력 대기 중',
@@ -319,7 +318,7 @@ export const LOCALE_VALUE_OVERRIDES = {
     'opened this issue': '创建了此议题',
     // Open is action 打开 or state 开放 beside 已关闭; resolve by key, never blanket value override.
     'Join Discord': '加入 Discord',
-    'Pull request merged': '拉取请求已合并',
+    'Pull request merged': 'PR 已合并',
     'Agent Skills': '智能体技能',
     'Agent skills': '智能体技能',
     'Agent skill': '智能体技能',
@@ -381,7 +380,7 @@ export const LOCALE_VALUE_OVERRIDES = {
     'Add Linear access to browse and link issues.': '添加 Linear 访问以浏览和链接议题',
     'No issues match this Linear context.': '没有议题与此 Linear 上下文匹配',
     'Fix checks prompt is empty. Update Source Control AI settings.':
-      '检查提示为空。请更新源代码管理 AI 设置',
+      '检查提示为空。请更新源代码控制 AI 设置',
     Question: '疑问',
     ...ZH_VALUE_OVERRIDES
   },

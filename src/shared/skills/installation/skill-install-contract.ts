@@ -63,6 +63,11 @@ export const SkillInstallDestinationSchema = lazyZodSchema(() =>
 /** Agents the user picked. Absent means every detected agent. */
 const SkillInstallProvidersSchema = lazyZodSchema(() => z.array(z.string().min(1).max(64)).max(64))
 
+/** Digests the caller installed there before: files matching one are untouched and may be updated. */
+export const KnownSkillDigestsSchema = lazyZodSchema(() =>
+  z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(512)
+)
+
 export const SkillInstallRequestSchema = lazyZodSchema(() =>
   z
     .object({
@@ -73,7 +78,8 @@ export const SkillInstallRequestSchema = lazyZodSchema(() =>
       providers: SkillInstallProvidersSchema.optional(),
       conflictResolution: z
         .enum(['replace-unmodified', 'replace-and-discard-local', 'cancel'])
-        .optional()
+        .optional(),
+      knownDigests: KnownSkillDigestsSchema.optional()
     })
     .strict()
 )
@@ -83,7 +89,8 @@ export const SkillInstallPreviewRequestSchema = lazyZodSchema(() =>
     .object({
       package: SkillPackageIdentitySchema,
       name: SkillNameSchema,
-      destination: SkillInstallDestinationSchema
+      destination: SkillInstallDestinationSchema,
+      knownDigests: KnownSkillDigestsSchema.optional()
     })
     .strict()
 )
@@ -136,9 +143,13 @@ export type ManagedSkillInstall = {
   providers?: string[]
   installedAt: string
   state: 'unchanged' | 'modified' | 'missing'
+  /** Set when its WSL distro wasn't running, so `state` is as saved. Older clients ignore it. */
+  unchecked?: { distro: string; stopped: boolean }
+  /** Discovery ids of the managed copies; absent when missing, `unchecked` or in WSL. */
+  discoveredSkillIds?: string[]
 }
 
-export const ManagedSkillInstallSchema: z.ZodType<ManagedSkillInstall> = lazyZodSchema(() =>
+const ManagedSkillInstallSchema: z.ZodType<ManagedSkillInstall> = lazyZodSchema(() =>
   z.object({
     name: SkillNameSchema,
     packageId: z.string(),
@@ -153,7 +164,9 @@ export const ManagedSkillInstallSchema: z.ZodType<ManagedSkillInstall> = lazyZod
     destination: SkillInstallDestinationSchema,
     providers: SkillInstallProvidersSchema.optional(),
     installedAt: z.string(),
-    state: z.enum(['unchanged', 'modified', 'missing'])
+    state: z.enum(['unchanged', 'modified', 'missing']),
+    unchecked: z.object({ distro: z.string(), stopped: z.boolean() }).optional(),
+    discoveredSkillIds: z.array(z.string()).max(64).optional()
   })
 )
 

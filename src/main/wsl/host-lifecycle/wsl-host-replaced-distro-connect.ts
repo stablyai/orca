@@ -1,5 +1,5 @@
 /**
- * R38: the user's Connect (or Move to host) on a local WSL host whose distro the registry shows
+ * The user's Connect (or Move to host) on a local WSL host whose distro the registry shows
  * replaced. The saved pairing is tried first, so a restored backup keeps its grant; an unpinned
  * host then searches its accounts (#49180); only after both refuse, and only when no SSH host
  * shares the distro's server (Add's check), does the new server pair from its startup offer. Every attempt must verify the server's identity: nothing,
@@ -8,9 +8,10 @@
 import {
   findWslHostDeployment,
   setWslHostDistroId
-} from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { wslHostAddRefusalText } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   OrcadManagedIdentityError,
   OrcadManagedPairingRejectedError
@@ -18,8 +19,8 @@ import {
 import { OrcadManagedPairingRepairFailedError } from '../../managed-server/lifecycle/orcad-managed-pairing-repair-failure'
 import { readWslDistroRegistrations } from '../discovery/wsl-distro-registry-id'
 import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
-import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnectIntent } from '../orcad/connection/wsl-orcad-connection-status'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import { connectAsPairedWslAccount, findPairedWslAccount } from './wsl-host-account-migration'
 import { saveWslHostConnection } from './wsl-host-connection-record'
 import { wslHostSshManagedRefusal } from './wsl-host-ssh-orcad-conflict'
@@ -90,7 +91,12 @@ export async function connectReplacedWslDistro(
           port.connector.readOrcadPublicKey(distro)
         )
     if (sharing) {
-      throw new Error(sharing.message)
+      // The SSH text's steps are for an Add; this host is already added.
+      throw new Error(
+        sharing.sharedServer
+          ? wslHostAddRefusalText('serverSavedHere', sharing.errorParams).text
+          : sharing.message
+      )
     }
     port.connector.forgetPairingFailures?.(environmentId)
     await (found

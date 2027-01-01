@@ -2,7 +2,6 @@ import {
   Activity,
   Files,
   GitBranch,
-  GitPullRequest,
   House,
   ListChecks,
   MessagesSquare,
@@ -24,8 +23,7 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab = isBot,
   needsYou = 0,
   connectorsNeedingOwner = 0,
-  showsPeopleTab = false,
-  pullRequestIcon
+  showsPeopleTab = false
 }: {
   t: Translate
   explorerShortcut: string
@@ -38,7 +36,6 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
-  pullRequestIcon?: { icon: ActivityBarItem['icon']; iconClassName?: string }
 }): ActivityBarItem[] {
   return [
     {
@@ -47,7 +44,7 @@ export function getDefaultRightSidebarActivityItems({
       title: isBot
         ? t('bots.files.tab', 'Files')
         : t('auto.components.right.sidebar.index.8bc2bbc3a0', 'Explorer'),
-      shortcut: explorerShortcut === 'Unassigned' ? '' : explorerShortcut,
+      shortcut: explorerShortcut,
       onBotPage: true,
       labeledTab: isBot
     },
@@ -129,22 +126,21 @@ export function getDefaultRightSidebarActivityItems({
       id: 'source-control',
       icon: GitBranch,
       title: t('auto.components.right.sidebar.index.0314901467', 'Source Control'),
-      shortcut: sourceControlShortcut === 'Unassigned' ? '' : sourceControlShortcut,
+      shortcut: sourceControlShortcut,
       gitOnly: true
     },
     {
       id: 'checks',
-      icon: pullRequestIcon?.icon ?? GitPullRequest,
-      iconClassName: pullRequestIcon?.iconClassName,
-      title: t('auto.components.right.sidebar.index.pullRequest', 'Pull request'),
-      shortcut: checksShortcut === 'Unassigned' ? '' : checksShortcut,
+      icon: ListChecks,
+      title: t('auto.components.right.sidebar.index.83a10e3c44', 'Checks'),
+      shortcut: checksShortcut,
       gitOnly: true
     },
     {
       id: 'ports',
       icon: Plug,
       title: t('auto.components.right.sidebar.index.441733b630', 'Ports'),
-      shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
+      shortcut: portsShortcut,
       remoteHostOnly: true
     }
   ]

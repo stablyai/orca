@@ -4,8 +4,10 @@ import type { Dirent, Stats } from 'node:fs'
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 const TOOL_VERSIONS_DIR = /^(.*[/\\](?:installs[/\\][^/\\]+|http-tarballs))[/\\]/
 const EXTRA_ENV_KEYS = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'HOME', 'USERPROFILE'] as const
@@ -70,12 +72,16 @@ export function refreshStampedLookup<T, Extra>(
   return entry.refreshing
 }
 
-export function miseEnvKey(env: Record<string, string>): string {
+export function miseEnvKey(
+  env: Record<string, string>,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const misePrefix = platform === 'win32' ? /^MISE_/i : /^MISE_/
   const miseKeys = Object.keys(env)
-    .filter((key) => key.startsWith('MISE_'))
+    .filter((key) => misePrefix.test(key))
     .sort()
   return [
-    ...EXTRA_ENV_KEYS.map((key) => `${key}=${env[key] ?? ''}`),
+    ...EXTRA_ENV_KEYS.map((key) => `${key}=${readEnvironmentVariable(env, key, platform) ?? ''}`),
     ...miseKeys.map((key) => `${key}=${env[key] ?? ''}`)
   ].join('\0')
 }
@@ -86,10 +92,6 @@ function formatStatStamp(info: Pick<Stats, 'mtimeMs' | 'size' | 'ino' | 'nlink'>
 
 export async function statStamp(path: string, useLstat = false): Promise<string> {
   return formatStatStamp(await (useLstat ? lstat(path) : stat(path)).catch(() => null))
-}
-
-function compareNames(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
 }
 
 function mayBeDirectory(entry: Dirent): boolean {
@@ -129,7 +131,7 @@ async function confDirStamp(dir: string): Promise<string> {
 
   for (let head = 0; head < queue.length; head += 1) {
     const { currentDir, prefix, depth, entries, rootDirStamp } = queue[head]
-    entries.sort((a, b) => compareNames(a.name, b.name))
+    entries.sort((a, b) => compareCodeUnits(a.name, b.name))
     const files: { rel: string; fullPath: string }[] = []
     const subdirs: { rel: string; fullPath: string }[] = []
 
@@ -225,15 +227,16 @@ async function confDirStamp(dir: string): Promise<string> {
 }
 
 async function computeMiseConfigStamp(env: Record<string, string>): Promise<string> {
-  const home = env.HOME || env.USERPROFILE || homedir()
+  const read = (key: string) => readEnvironmentVariable(env, key)
+  const home = read('HOME') || read('USERPROFILE') || homedir()
   const configDir =
-    env.MISE_CONFIG_DIR || join(env.XDG_CONFIG_HOME || join(home, '.config'), 'mise')
-  const envNames = (env.MISE_ENV ?? '')
+    read('MISE_CONFIG_DIR') || join(read('XDG_CONFIG_HOME') || join(home, '.config'), 'mise')
+  const envNames = (read('MISE_ENV') ?? '')
     .split(',')
     .map((name) => name.trim())
     .filter(Boolean)
   const paths = [
-    env.MISE_GLOBAL_CONFIG_FILE,
+    read('MISE_GLOBAL_CONFIG_FILE'),
     join(configDir, 'config.toml'),
     join(configDir, 'config.local.toml'),
     ...envNames.map((name) => join(configDir, `config.${name}.toml`)),
@@ -263,10 +266,7 @@ async function computeMiseConfigStamp(env: Record<string, string>): Promise<stri
   return [...fileStamps, ...confDStamps].join('\0')
 }
 
-export function miseConfigStamp(
-  env: Record<string, string>,
-  envKey = miseEnvKey(env)
-): Promise<string> {
+export function miseConfigStamp(env: Record<string, string>, envKey: string): Promise<string> {
   const existing = inFlightConfigStamps.get(envKey)
   if (existing) {
     return existing

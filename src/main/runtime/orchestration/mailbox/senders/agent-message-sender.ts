@@ -12,12 +12,12 @@ import {
   workerIdentityName,
   type WorkerIdentity
 } from '../../workers/identity/worker-identity'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import {
   agentMessageSenderName,
   type AgentMessageSender
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { resolveOrchestrationParty } from '../../addressing/orchestration-party'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
@@ -25,10 +25,11 @@ import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 
 /** What a sender is now: its recorded name, never an agent-painted title, its agent, and the paired
  *  server a worker there runs on. */
-export type SenderSnapshot = {
+type SenderSnapshot = {
   name: string | null
   agent: AgentType | null
   bot?: boolean
+  botWorker?: boolean
   host?: string
 }
 
@@ -43,16 +44,20 @@ export function observeSenderSnapshot(
   const observation = observeOrchestrationSender(party, sources, reportedDispatchId)
   const liveName = liveSenderName(observation, sources)
   const worker = liveName ? null : (recorded ?? observedWorker(observation, sources.db))
+  const workerOfBot = observation.chat?.workerOfBot
+  // With no name of its own, it goes on speaking as the bot.
+  const unnamed = workerOfBot && !liveName && !worker?.title
   return {
     name:
       liveName ||
+      (unnamed && workerOfBot) ||
       (worker && workerIdentityName(worker)) ||
       orchestrationSenderName(party, sources, reportedDispatchId, observation),
     agent:
       liveSenderAgent(observation) ??
       worker?.agent ??
       orchestrationSenderAgent(sources, observation),
-    ...(observation.chat?.bot ? { bot: true } : {}),
+    ...(observation.chat?.bot || unnamed ? { bot: true } : workerOfBot ? { botWorker: true } : {}),
     ...(worker?.hostLabel ? { host: worker.hostLabel } : {})
   }
 }
@@ -85,13 +90,14 @@ export function agentMessageSender(
   const party = senderParty(address, db, sentAt)
   const snapshot = snapshotSender(senderSnapshot, party, reportedDispatchId, recorded)
   // Mail from another server is named by its label: "term_9f3c on Jinwoo's Mac".
-  const peerLabel = !snapshot.name && db?.isPeerMailSenderLabel(address) ? address : null
+  const peerLabel = !snapshot.name && db?.peerMail.isPeerMailSenderLabel(address) ? address : null
   return {
     // A coordinator's terminal can later host another agent; only its session identifies it.
     party: address.startsWith('run:') ? { ...party, terminalHandle: null } : party,
     name: agentMessageSenderName(snapshot.name ?? peerLabel),
     ...(snapshot.agent ? { agent: snapshot.agent } : {}),
     ...(snapshot.bot ? { bot: true } : {}),
+    ...(snapshot.botWorker ? { botWorker: true } : {}),
     ...(snapshot.host ? { host: snapshot.host } : {})
   }
 }
@@ -107,14 +113,14 @@ export function senderParty(
     return {
       address,
       terminalHandle: null,
-      orcaSessionId: db?.getFederatedDispatch(id)
+      orcaSessionId: db?.federatedDispatches.getFederatedDispatch(id)
         ? null
-        : (db?.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
+        : (db?.dispatches.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
     }
   }
   if (address.startsWith('run:')) {
     // A run speaks as its coordinator, but only under the binding it was sent from.
-    const run = db?.getRun(address.slice(4))
+    const run = db?.runs.getRun(address.slice(4))
     const sent = sentAt ? exposeUtcTimestamp(sentAt) : null
     const coordinator = run && (!sent || sent >= run.updated_at) ? runCoordinatorKey(run) : null
     return {

@@ -15,7 +15,10 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 
+import { assertMacGuiLaunchAllowed } from '../../gui-launch/macos-gui-launch-preflight.mjs'
+import { buildDevCli } from './dev-cli-build.mjs'
 import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
+import { attachDevLauncherShutdown } from './dev-launcher-shutdown.mjs'
 import {
   collectDevBundles,
   DEV_BUNDLE_MARKER_FILENAME,
@@ -39,12 +42,12 @@ import {
   seedDevProfile
 } from '../profile-seeding/dev-profile-seed.mjs'
 import {
-  captureDevWebClientInputs,
-  isDevWebClientFresh,
+  getDevWebClientBuildInputs,
   recordDevWebClientInputs
 } from '../web-client/dev-web-client-freshness.mjs'
 import { withRolldownThreadLimit } from '../../tool-invocation/rolldown-thread-limit.mjs'
 import { withDevRolldownRuntimeEnv } from './dev-rolldown-runtime-env.mjs'
+import { planDevBuild } from '../../../build-plugins/dev-bundle-cache.mjs'
 import { copyPrivateTree } from '../../artifact-storage/reflink-copy/space-sharing-copy.mjs'
 import { buildDevSwiftCliHelpers } from '../../native-build/macos/swift-cli-helper-macos.mjs'
 import { prepareStandaloneDevMenuBar } from './dev-menu-bar.mjs'
@@ -92,6 +95,10 @@ if (useStableElectronName) {
 }
 // Why: --help/--version exit immediately; binding probe sockets or printing instance lines is noise.
 const isHelpOrVersion = forwardedRaw.some((a) => a === '--help' || a === '-h' || a === '--version')
+// Only help exits early: `electron-vite dev --version` still launches Electron.
+if (!forwardedRaw.some((a) => a === '--help' || a === '-h')) {
+  assertMacGuiLaunchAllowed()
+}
 dropInheritedDevInstanceEnv(process.env, repoRoot, { mode: requestedProfileMode })
 
 function readGitValue(args) {
@@ -211,6 +218,7 @@ function prepareMacDevElectronApp() {
   // v11 stabilizes Info.plist/cdhash; ignored stale marker fields permit schema narrowing without another bump.
   const bundleLayoutVersion = 'stable-cdhash-dock-name-from-bundle-dir-v11'
   const hash = createHash('sha1')
+    .update(readFileSync(path.join(repoRoot, 'native', 'keyboard-layout-macos', 'main.swift')))
     .update(
       `${sourceAppPath}\0${electronVersion ?? ''}\0${title}\0${identityKey}\0${bundleLayoutVersion}\0${process.env.ORCA_DEV_MENU_BAR_HELPER === '1' ? menuBar.menuBarBuildIdentity(repoRoot) : ''}`
     )
@@ -479,9 +487,16 @@ if (!isHelpOrVersion) {
   await prepareDevProfile(devProfile)
 }
 
+const devBuild = planDevBuild(repoRoot, forwardedRaw, process.env)
+let cliReady = true
 if (process.env.ORCA_SKIP_DEV_CLI_PREPARE !== '1') {
+  // The CLI compiler also emits into out/main, so these builds can only be reused together.
+  if (!isHelpOrVersion && !devBuild?.reuse) {
+    cliReady = await buildDevCli()
+  }
   prepareDevCliWrapper(devProfile.userDataPath)
 }
+const recordBuild = cliReady && devBuild?.record?.()
 
 prepareStandaloneDevMenuBar(useStableElectronName && !isHelpOrVersion)
 if (!useStableElectronName && process.env.ORCA_SKIP_DEV_ELECTRON_APP_PREPARE !== '1') {
@@ -511,10 +526,10 @@ function prepareDevWebClient() {
     )
     return
   }
-  if (isDevWebClientFresh(repoRoot)) {
+  const inputs = getDevWebClientBuildInputs(repoRoot)
+  if (!inputs) {
     return
   }
-  const inputs = captureDevWebClientInputs(repoRoot)
   console.error('[orca-dev] Building web client for pairing in the background...')
   // Pairing reads out/web per request, so a stale bundle must not delay Electron startup.
   // Stage then swap, so an interrupted build never leaves out/web empty.
@@ -549,7 +564,7 @@ function prepareDevWebClient() {
   build.once('exit', (code, signal) => {
     webClientBuild = null
     if (code !== 0) {
-      if (!isShuttingDown) {
+      if (!shutdown.isShuttingDown()) {
         console.error(
           `[orca-dev] Web client build failed (${signal ?? code}); pairing serves the previous bundle`
         )
@@ -584,105 +599,27 @@ if (!isHelpOrVersion) {
   forwardedExtras = ports.forwardedExtras
   announceDevInstance({ repoRoot, profile: devProfile, ...ports })
 }
+if (devBuild?.reuse) {
+  forwardedExtras.unshift('--rendererOnly')
+}
 const forwardedArgs = ['dev', ...forwardedRaw, ...forwardedExtras]
 const child = spawn(process.execPath, [electronViteCli, ...forwardedArgs], {
   stdio: 'inherit',
-  env: withDevRolldownRuntimeEnv(process.env),
+  env: { ...withDevRolldownRuntimeEnv(process.env), ...recordBuild },
   // Own process group so Ctrl+C terminates electron-vite’s Electron descendants on macOS too.
   detached: process.platform !== 'win32'
 })
 
 let webClientBuild = null
-let isShuttingDown = false
+
+const shutdown = attachDevLauncherShutdown({
+  child,
+  getAuxChild: () => webClientBuild
+})
 
 child.once('spawn', () => {
   if (!isHelpOrVersion) {
     startDevStorageReclaim({ repoRoot })
   }
   prepareDevWebClient()
-})
-
-let forcedKillTimer = null
-
-function signalExitCode(signal) {
-  if (signal === 'SIGINT') {
-    return 130
-  }
-  if (signal === 'SIGTERM') {
-    return 143
-  }
-  return 1
-}
-
-function terminateChild(signal) {
-  if (!child.pid) {
-    return
-  }
-
-  if (process.platform === 'win32') {
-    const taskkill = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
-    taskkill.unref()
-    return
-  }
-
-  try {
-    process.kill(-child.pid, signal)
-  } catch (error) {
-    const code = error && typeof error === 'object' && 'code' in error ? error.code : null
-    if (code !== 'ESRCH') {
-      throw error
-    }
-  }
-}
-
-function beginShutdown(signal) {
-  if (isShuttingDown) {
-    return
-  }
-  isShuttingDown = true
-
-  webClientBuild?.kill()
-  terminateChild(signal)
-  forcedKillTimer = setTimeout(() => {
-    terminateChild('SIGKILL')
-  }, 5000)
-}
-
-process.on('SIGINT', () => {
-  beginShutdown('SIGINT')
-})
-
-process.on('SIGTERM', () => {
-  beginShutdown('SIGTERM')
-})
-
-child.on('error', (error) => {
-  if (forcedKillTimer) {
-    clearTimeout(forcedKillTimer)
-  }
-  console.error(error)
-  process.exit(1)
-})
-
-child.on('exit', (code, signal) => {
-  if (forcedKillTimer) {
-    clearTimeout(forcedKillTimer)
-  }
-  // A half-written out/web must not outlive the session that started it.
-  webClientBuild?.kill()
-
-  if (isShuttingDown) {
-    process.exit(signalExitCode(signal ?? 'SIGINT'))
-    return
-  }
-
-  if (signal) {
-    process.exit(signalExitCode(signal))
-    return
-  }
-
-  process.exit(code ?? 1)
 })

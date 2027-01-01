@@ -37,14 +37,6 @@ export function nativeChatNoticeSignIn(input: {
       : null
   const runInTerminal = names.onRunInTerminal
   const failureWords = failureDetail?.trim() !== lineText.trim() ? failureDetail : undefined
-  if (onHost && rowId !== undefined && accountSignIn?.signedInRow === rowId) {
-    return {
-      signIn: null,
-      shownText: t('chat.notice.signedInSendAgain', 'Signed in. Send again.'),
-      detail: undefined,
-      signedIn: true
-    }
-  }
   if (!onHost) {
     return {
       signIn:
@@ -66,6 +58,14 @@ export function nativeChatNoticeSignIn(input: {
   const shownText = t('chat.notice.notSignedIn', "{{agent}} isn't signed in.", {
     agent: names.agentName ?? ''
   })
+  if (rowId !== undefined && accountSignIn?.signedInRow === rowId) {
+    return {
+      signIn: null,
+      shownText: t('chat.notice.signedInSendAgain', 'Signed in. Send again.'),
+      detail: undefined,
+      signedIn: true
+    }
+  }
   const hostWords = lineText.trim() !== shownText ? lineText : undefined
   return {
     signIn: {

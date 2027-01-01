@@ -5,7 +5,7 @@ import type {
   RuntimeSyncWindowGraph,
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -17,29 +17,6 @@ import type {
 import type { WorkspaceTabOrderScope } from '../terminal/identity/synced-tab-equality'
 import type { ComposedGraphDelta } from '../terminal/surface/incremental-main-surface-composer'
 import type { LeafRecordReuse } from './unchanged-leaf-record'
-
-export type FinishInstalledWindowGraphArgs<
-  TRendererGeneration,
-  TScopedTitleAuthority,
-  TPreviousTitleAuthority
-> = {
-  windowId: number
-  graph: RuntimeSyncWindowGraph
-  rendererGraph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph
-  isAuthoritativeGraphPublisher: boolean
-  rendererGeneration: TRendererGeneration
-  scopedTitleAuthority: TScopedTitleAuthority
-  previousTitleAuthority: TPreviousTitleAuthority
-  mobileSessionResyncWorktrees: Set<string>
-  absorbedMobileAliases: Map<string, string[]>
-  changedMobileWorktrees: Set<string>
-  boundStatusWorktrees: Set<string>
-  rendererBindings: Map<string, string | null>
-  previousLeaves: ReadonlyMap<string, RuntimeLeafRecord>
-  settledLeaves?: Iterable<RuntimeLeafRecord>
-  graphWasReady: boolean
-  invalidateOrchestrationReply: boolean
-}
 
 export type InstalledWindowGraphActivityDelta = {
   anyTabMovedOrRemoved: boolean
@@ -116,7 +93,6 @@ export type IncrementalWindowGraphHost = {
     upsertedRecords: ReadonlyMap<string, RuntimeLeafRecord>,
     removedLeafKeySet: ReadonlySet<string>
   ) => void
-  pruneSleptLeafHandles: () => void
   followExportedPaneKeys: () => void
   reconcilePtyIncarnationHandles: () => void
   bumpGraphOnlyMobileChangedWorktrees: (

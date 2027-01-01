@@ -12,7 +12,10 @@ import {
 } from '@/lib/list-interaction/list-table-layout'
 import { useTranslate } from '@/i18n/use-translate'
 import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
-import { SkeletonBar } from '@/components/ui/skeleton-bar'
+
+function SkeletonBar({ className }: { className?: string }): React.JSX.Element {
+  return <div className={cn('animate-pulse rounded bg-muted/60', className)} />
+}
 
 const TABLE_ROW_SKELETONS = [
   { id: 'row-1', name: 'w-28', schedule: 'w-20', project: 'w-20', next: 'w-24', last: 'w-20' },

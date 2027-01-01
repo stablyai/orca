@@ -2,8 +2,8 @@ import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
-import type { FilesystemPathFlavor } from '../../../../shared/file-access/filesystem-path-flavor'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 function resolveServerBrowsePath(pathValue: string): string {
   const trimmed = pathValue.trim() || '~'
@@ -66,7 +66,7 @@ export class RuntimeServerEnvironmentCommands {
           isSymlink: entry.isSymbolicLink()
         }))
     )
-    const { sortDirEntries } = await import('../../../../shared/file-listing/file-name-sort')
+    const { sortDirEntries } = await import('#shared/file-listing/file-name-sort')
     sortDirEntries(mapped)
     const pathFlavor = process.platform === 'win32' ? 'win32' : 'posix'
     if (!options.markGitRepos) {
@@ -76,7 +76,7 @@ export class RuntimeServerEnvironmentCommands {
     const { hasGitMarker, markGitRepoEntries } = await import('./browse-git-repo-marker')
     const [marked, isGitRepo] = await Promise.all([
       markGitRepoEntries(dirPath, mapped),
-      hasGitMarker(dirPath)
+      hasGitMarker(dirPath, { followSymlink: true })
     ])
     return { resolvedPath: dirPath, entries: marked, pathFlavor, isGitRepo }
   }

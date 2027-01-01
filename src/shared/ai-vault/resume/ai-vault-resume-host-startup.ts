@@ -2,6 +2,7 @@
 
 import { isAntigravityReferenceSession } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { realHomeCodexResumeEnvDeletion } from './ai-vault-resume-command'
+import { aiVaultSessionInNewFolder } from './ai-vault-moved-folder'
 import { getAiVaultResumeCodexHome } from './ai-vault-resume-path'
 import {
   getAiVaultAgentProviderSession,
@@ -49,9 +50,10 @@ export function resolveAiVaultResumeHostShell(args: {
 
 /** The remote scanner's own resume line, when it still fits: it already targets that host's shell and Codex home. */
 export function buildAiVaultRemoteResumeStartup(
-  session: AiVaultResumeCommandSession,
+  given: AiVaultResumeCommandSession,
   commandOverride: string | null | undefined
 ): AiVaultResumeStartup | null {
+  const session = aiVaultSessionInNewFolder(given)
   if (
     !session.executionHostId ||
     session.executionHostId === LOCAL_EXECUTION_HOST_ID ||
@@ -59,7 +61,8 @@ export function buildAiVaultRemoteResumeStartup(
     isAntigravityReferenceSession(session) ||
     session.agent === 'omp' ||
     (session.agent === 'codex' && session.codexHome === null) ||
-    commandOverride?.trim()
+    commandOverride?.trim() ||
+    session.installedAgentCommand
   ) {
     return null
   }

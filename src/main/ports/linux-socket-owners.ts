@@ -1,5 +1,6 @@
 import { readdir, readlink } from 'node:fs/promises'
 import { runPortScanCommand } from './port-scan-command-client'
+import { PortScanCommandTimeoutError } from './port-scan-command-protocol'
 
 const LISTING_RETRY_SCANS = 9
 let scansUntilListingRetry = 0
@@ -27,10 +28,16 @@ export async function resolveLinuxSocketOwners(
     scansUntilListingRetry -= 1
     return walkProcSocketOwners(pids, inodes)
   }
-  // One ls in the port-scan worker replaces ~one readlink promise per fd on Electron main.
-  // The worker lists `<pid> socket:[<inode>]` holders of these inodes, then `seen <n>` well-formed socket rows.
-  const listing = await runPortScanCommand('/bin/ls', [], undefined, [...inodes]).catch(() => null)
-  const parsed = listing ? parseSocketHolderListing(listing.stdout) : null
+  let parsed
+  try {
+    const listing = await runPortScanCommand('/bin/ls', [], undefined, [...inodes])
+    parsed = parseSocketHolderListing(listing.stdout)
+  } catch (error) {
+    // Give ls a full budget next poll before committing to nine more walks on Main.
+    if (error instanceof PortScanCommandTimeoutError && error.retryListing) {
+      return walkProcSocketOwners(pids, inodes)
+    }
+  }
   if (!parsed || parsed.seen === 0) {
     scansUntilListingRetry = LISTING_RETRY_SCANS
     return walkProcSocketOwners(pids, inodes)
@@ -39,7 +46,7 @@ export async function resolveLinuxSocketOwners(
 }
 
 /** Holder lines and the `seen` total from the worker's listing; null when the total line is missing. */
-export function parseSocketHolderListing(
+function parseSocketHolderListing(
   output: string
 ): { holders: { pid: number; inode: number }[]; seen: number } | null {
   const holders: { pid: number; inode: number }[] = []
@@ -59,7 +66,7 @@ export function parseSocketHolderListing(
 }
 
 /** Keep, per inode, the holder a walk in `pidOrder` would visit last; pids missing from it are ones the walk never sees. */
-export function pickLastHolders(
+function pickLastHolders(
   holders: readonly { pid: number; inode: number }[],
   pidOrder: readonly string[],
   inodes: Set<number>

@@ -7,7 +7,7 @@ type AreaSelectionCardContentRect = {
   scrollTop: number
 }
 
-export type AreaSelectionViewportRect = {
+type AreaSelectionViewportRect = {
   left: number
   top: number
   right: number

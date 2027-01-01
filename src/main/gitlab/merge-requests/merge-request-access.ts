@@ -1,13 +1,13 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   HostedReviewPropertiesParams,
   HostedReviewPropertiesResult,
   HostedReviewReviewer,
   HostedReviewReviewState
-} from '../../../shared/rpc-contract/source-control/hosted-review-params'
+} from '#shared/rpc-contract/source-control/hosted-review-params'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import { glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { acquire, release } from '../requests/glab-request-admission'
 import { resolveExactGitLabReviewProject } from './merge-request-project-resolution'
@@ -95,9 +95,14 @@ export async function readGitLabReviewAccess(
   repoPath: string,
   { projectRef, number }: Extract<HostedReviewPropertiesParams['target'], { provider: 'gitlab' }>,
   connectionId: string | null,
-  localGitOptions?: LocalGitExecOptions
+  localGitOptions: LocalGitExecOptions = {}
 ): Promise<HostedReviewPropertiesResult> {
-  const project = await resolveExactGitLabReviewProject(projectRef, connectionId, localGitOptions)
+  const project = await resolveExactGitLabReviewProject(
+    repoPath,
+    projectRef,
+    connectionId,
+    localGitOptions
+  )
   if (!project) {
     throw new Error('Could not resolve the GitLab merge request project.')
   }
@@ -117,8 +122,17 @@ export async function readGitLabReviewAccess(
   await acquire()
   try {
     const { stdout } = await glabExecFileAsync(
-      ['api', '--hostname', project.host, 'graphql', '-f', `query=${query}`],
-      { ...glabRepoExecOptions(repoPath, connectionId, localGitOptions), idempotent: true }
+      [
+        'api',
+        ...glabHostnameArgs(project, repoPath, connectionId, localGitOptions),
+        'graphql',
+        '-f',
+        `query=${query}`
+      ],
+      {
+        ...glabProjectExecOptions(repoPath, project, connectionId, localGitOptions),
+        idempotent: true
+      }
     )
     const invalidReply = new Error('Could not read access for this GitLab merge request.')
     let payload: unknown

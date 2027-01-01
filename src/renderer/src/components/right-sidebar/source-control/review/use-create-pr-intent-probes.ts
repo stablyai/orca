@@ -4,7 +4,7 @@ import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import { operationGitContext } from '../listing/operation-target'
 import { getRuntimeGitBranchCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { refreshGitStatusForWorktreeStrict } from '../sync/git-status-refresh'
 import type { CreatePrIntentRunToken } from './create-pr-intent-flow'
 import { buildCreatePrIntentUnavailableEligibility } from './hosted-review-creation-eligibility-snapshot'
@@ -84,7 +84,7 @@ export function useSourceControlCreatePrIntentProbes({
       }
       let result: HostedReviewCreationEligibility
       try {
-        // The user's Create PR: it may start the repo's stopped WSL distro (E9).
+        // The user's Create PR: it may start the repo's stopped WSL distro.
         result = await getHostedReviewCreationEligibility({
           wakeWslDistro: true,
           repoPath: activeRepo.path,

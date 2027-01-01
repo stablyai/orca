@@ -1,18 +1,25 @@
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  automationRunBlockedPrompt,
   type AutomationRunFailureCode
-} from '../../../src/shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import type { Translate } from '../i18n/mobile-i18n'
+import { blockedAgentText } from './automation-blocked-agent-text'
+import {
+  offlineWslDriveProjectText,
+  offlineWslDriveWorkspaceText,
+  offlineWslProjectText
+} from './automation-offline-wsl-project-text'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
 export function automationRunStatusLabel(status: string, t: Translate): string {
   const runStatusLabels: Record<string, string> = {
     pending: t('automations.mobile.pending', 'Pending'),
     dispatching: t('automations.mobile.starting', 'Starting'),
-    dispatched: t('automations.mobile.dispatched', 'Dispatched'),
+    dispatched: t('automations.mobile.inProgress', 'In progress'),
     completed: t('automations.mobile.completed', 'Completed'),
     skipped_precheck: t('automations.mobile.skippedPrecheck', 'Skipped · precheck'),
-    skipped_missed: t('automations.mobile.skippedMissedSchedule', 'Skipped · missed schedule'),
+    skipped_missed: t('automations.mobile.skipped', 'Skipped'),
     skipped_unavailable: t(
       'automations.mobile.skippedHostUnavailable',
       'Skipped · host unavailable'
@@ -55,6 +62,10 @@ export function runMatchesOutcome(run: MobileAutomationRun, outcome: string): bo
     return ['pending', 'dispatching', 'dispatched'].includes(run.status)
   }
   return run.status === outcome
+}
+
+export function automationRunStartedAt(run: MobileAutomationRun): number | null {
+  return run.trigger === 'scheduled' && runMatchesOutcome(run, 'skipped') ? null : run.startedAt
 }
 
 // One whole sentence per non-ready setup state; unknown states keep the stored English.
@@ -137,6 +148,10 @@ const COPY: Record<
     t('automations.runFailures.agentNoCompletion', EN.agentNoCompletion),
   agentInterrupted: (_params, t) =>
     t('automations.runFailures.agentInterrupted', EN.agentInterrupted),
+  agentStoppedOnError: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentStoppedOnError', EN.agentStoppedOnError, { agent })
+    ),
   agentDidNotReceiveQueuedPrompt: (params, t) =>
     withParam(params, 'agent', (agent) =>
       t(
@@ -212,12 +227,12 @@ const COPY: Record<
       ? t('automations.runFailures.wslDistroStopped', EN.wslDistroStopped, { distro })
       : null
   },
-  wslBridgeOffline: (params, t) => {
-    const distro = params?.distro
-    return typeof distro === 'string'
-      ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
-      : null
-  },
+  wslBridgeOffline: (params, t) =>
+    withParam(params, 'distro', (distro) => offlineWslProjectText(distro, t)),
+  wslBridgeOfflineDrive: (params, t) =>
+    withParam(params, 'distro', (distro) => offlineWslDriveProjectText(distro, t)),
+  wslBridgeOfflineDriveWorkspace: (params, t) =>
+    withParam(params, 'distro', (distro) => offlineWslDriveWorkspaceText(distro, t)),
   botsOff: (_params, t) => t('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: (_params, t) => t('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: (_params, t) => t('automations.runFailures.botMissing', EN.botMissing),
@@ -232,7 +247,12 @@ const COPY: Record<
   },
   earlierRunQueued: (_params, t) =>
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  mailSenderNotConfirmed: (_params, t) =>
+    t('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
+  chatMoveInProgress: (_params, t) =>
+    t('automations.runFailures.chatMoveInProgress', EN.chatMoveInProgress),
   sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
+  gitIndexLocked: (_params, t) => t('automations.runFailures.gitIndexLocked', EN.gitIndexLocked),
   precheckDidNotExit: (params, t) =>
     withSeconds(params, (seconds) =>
       t('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })
@@ -263,7 +283,7 @@ function withSeconds(
 /** A named param from the run; without it the caller shows the stored English `error`. */
 function withParam(
   params: MobileAutomationRun['errorParams'],
-  name: 'agent' | 'missingCommandLine',
+  name: 'agent' | 'missingCommandLine' | 'distro',
   copy: (value: string) => string
 ): string | null {
   const value = params?.[name]
@@ -279,8 +299,12 @@ export function automationRunErrorText(
   run: Pick<MobileAutomationRun, 'error' | 'errorCode' | 'errorParams'>,
   t: Translate
 ): string | null {
-  if (run.error === null || !isAutomationRunFailureCode(run.errorCode)) {
-    return run.error
+  if (run.error === null) {
+    return null
+  }
+  if (!isAutomationRunFailureCode(run.errorCode)) {
+    const blocked = automationRunBlockedPrompt(run.error)
+    return blocked ? blockedAgentText(blocked, t) : run.error
   }
   return COPY[run.errorCode](run.errorParams, t) ?? run.error
 }

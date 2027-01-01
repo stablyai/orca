@@ -1,18 +1,19 @@
 // Connection-migration and CLI timeout retries reuse clientMutationId to avoid duplicate workspaces.
 import { createHash } from 'node:crypto'
-import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../shared/orchestration/orchestration-retry-request-id'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 
 // Exceed the 10-minute client create timeout with a 10-minute retry margin even after an early lost reply.
 export const WORKTREE_CREATE_RESULT_TTL_MS = 20 * 60_000
 // Non-evictable floor matching shipped mobile's 60s unguarded replay ceiling.
 export const WORKTREE_CREATE_MIN_RETENTION_MS = 60_000
-export const MAX_WORKTREE_CREATE_IDEMPOTENCY_ENTRIES = 256
+const MAX_WORKTREE_CREATE_IDEMPOTENCY_ENTRIES = 256
 
 type LedgerEntry = {
   fingerprint: string
   promise: Promise<unknown>
   settledAt: number | null
   timer: ReturnType<typeof setTimeout> | null
+  worktreeId?: string
 }
 
 type CodedError = Error & {
@@ -48,9 +49,20 @@ function canonicalize(value: unknown): unknown {
   return value
 }
 
+function stripVolatileApprovalFields(payload: unknown): unknown {
+  if (payload !== null && typeof payload === 'object' && !Array.isArray(payload)) {
+    return Object.fromEntries(
+      Object.entries(payload).filter(
+        ([key]) => key !== 'approvedSetupHash' && key !== 'approvedSetupHashes'
+      )
+    )
+  }
+  return payload
+}
+
 function hashPayload(payload: unknown): string {
   return createHash('sha256')
-    .update(JSON.stringify(canonicalize(payload)))
+    .update(JSON.stringify(canonicalize(stripVolatileApprovalFields(payload))))
     .digest('hex')
 }
 
@@ -78,6 +90,7 @@ function worktreeCreateFingerprintPayload(
     clientMutationId: _mutationId,
     clientMutationReplayOnly: _replayOnly,
     creationId: _creationId,
+    manualOrder: _manualOrder,
     cliProvenanceRequest: _cliProvenance,
     callerTerminalHandle: _callerTerminalHandle,
     callerAgentSessionId: _callerAgentSessionId,
@@ -161,7 +174,11 @@ export class WorktreeCreateIdempotencyLedger {
     return this.entries.size
   }
 
-  run<T>(options: WorktreeCreateDedupeOptions, create: () => Promise<T>): Promise<T> {
+  run<T>(
+    options: WorktreeCreateDedupeOptions,
+    create: () => Promise<T>,
+    worktreeIdOf?: (result: T) => string
+  ): Promise<T> {
     const { scope, clientMutationId, payload, replayOnly = false } = options
     if (!clientMutationId) {
       return create()
@@ -214,10 +231,11 @@ export class WorktreeCreateIdempotencyLedger {
         this.entries.delete(key)
       }
     }
-    void promise.then(() => {
+    void promise.then((result) => {
       if (this.entries.get(key) !== entry) {
         return
       }
+      entry.worktreeId = worktreeIdOf?.(result)
       entry.settledAt = performance.now()
       // Move to the back so eviction removes oldest-settled entries first.
       this.entries.delete(key)
@@ -226,6 +244,16 @@ export class WorktreeCreateIdempotencyLedger {
       entry.timer.unref?.()
     }, drop)
     return promise
+  }
+
+  /** The workspace was removed, so a later retry of its create makes a new one. */
+  forgetWorktree(worktreeId: string): void {
+    for (const [key, entry] of this.entries) {
+      if (entry.worktreeId === worktreeId) {
+        clearEntryTimer(entry)
+        this.entries.delete(key)
+      }
+    }
   }
 
   dispose(): void {

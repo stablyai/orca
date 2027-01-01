@@ -1,8 +1,8 @@
 import { closeSync as fsCloseSync, openSync as fsOpenSync } from 'node:fs'
 
-export const WINDOWS_CONSOLE_INPUT_DEVICE = '\\\\.\\CONIN$'
+const WINDOWS_CONSOLE_INPUT_DEVICE = '\\\\.\\CONIN$'
 
-export type WindowsConsoleInput = {
+type WindowsConsoleInput = {
   fd: number
   dispose: () => void
 }
@@ -20,7 +20,7 @@ type WindowsInteractiveChildStdio = [
 ]
 
 /** Opens the real Windows console input device instead of Electron's inherited stdin. */
-export function openWindowsConsoleInput(
+function openWindowsConsoleInput(
   deps: OpenWindowsConsoleInputDeps = {}
 ): WindowsConsoleInput | 'inherit' {
   const platform = deps.platform ?? process.platform

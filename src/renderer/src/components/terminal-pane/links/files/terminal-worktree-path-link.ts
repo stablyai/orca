@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { normalizeAbsolutePath } from '../../../../../../shared/file-links/file-link-path-normalization'
+import type { Worktree } from '#shared/worktree/types'
+import { normalizeAbsolutePath } from '#shared/file-links/file-link-path-normalization'
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
 import {
   resolveWorktreeOperationRouteResult,
@@ -13,7 +13,7 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export type WorktreeRootPathLink = {
   id: string
@@ -44,7 +44,7 @@ function isDriveRoot(value: string): boolean {
   return /^[A-Za-z]:[\\/]$/.test(value)
 }
 
-export function normalizeWorktreeRootPathForTerminalLink(path: string): string {
+function normalizeWorktreeRootPathForTerminalLink(path: string): string {
   const normalizedAbsolutePath = normalizeAbsolutePath(path)
   if (normalizedAbsolutePath) {
     return normalizedAbsolutePath.normalized
@@ -127,7 +127,7 @@ export function terminalFileSourceHost(
   if (!context?.worktreeId) {
     return 'local'
   }
-  const fixedRoute = getFixedWorkspaceOperationRoute(context.worktreeId)
+  const fixedRoute = getFixedWorkspaceOperationRoute(context.worktreeId, state)
   if (fixedRoute) {
     return routeExecutionHostId(fixedRoute)
   }

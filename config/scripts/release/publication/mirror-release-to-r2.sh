@@ -72,7 +72,7 @@ RELEASE_JSON="$(retry 10 gh api "repos/$REPO/releases/tags/$TAG")"
 
 if (( ${#REQUESTED_ASSETS[@]} == 0 )); then
   if [[ "${ALL_ASSETS:-0}" == "1" ]]; then
-    mapfile -t REQUESTED_ASSETS < <(jq -r '.assets[].name | select(startswith("orca-sourcemaps") | not)' <<<"$RELEASE_JSON")
+    mapfile -t REQUESTED_ASSETS < <(jq -r '.assets[].name | select((startswith("orca-sourcemaps") or startswith("orca-mobile-page-sourcemaps")) | not)' <<<"$RELEASE_JSON")
   elif [[ "$TAG" == v* ]]; then
     REQUESTED_ASSETS=("${WEBSITE_ASSETS[@]}")
   else

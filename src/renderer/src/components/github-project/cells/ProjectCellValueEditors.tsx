@@ -1,12 +1,9 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Plus } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/class-names'
-import type {
-  GitHubProjectLabel,
-  GitHubProjectUser
-} from '../../../../../shared/github/projects/project-types'
+import type { GitHubProjectLabel, GitHubProjectUser } from '#shared/github/projects/project-types'
 import { chipStyle, labelChipColors } from './project-cell-chip-colors'
 
 export function EmptyProjectCell({ label }: { label: string }): React.JSX.Element {
@@ -52,9 +49,10 @@ export function ProjectTextCell({
       </button>
     )
   }
-  const commit = (): void => {
+  const commit = (input: HTMLInputElement): void => {
     setEditing(false)
-    if (draft !== value) {
+    // A number input reads '2-3' as '', which would clear the field on GitHub.
+    if (draft !== value && !input.validity.badInput) {
       onCommit(draft)
     }
   }
@@ -65,11 +63,11 @@ export function ProjectTextCell({
       type={numeric ? 'number' : 'text'}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
+      onBlur={(event) => commit(event.currentTarget)}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           event.preventDefault()
-          commit()
+          commit(event.currentTarget)
         } else if (event.key === 'Escape') {
           event.preventDefault()
           setEditing(false)
@@ -102,8 +100,12 @@ export function ProjectDateCell({
       aria-label={label}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => {
-        if (draft !== value) {
+      onBlur={(event) => {
+        // A half-typed or impossible date (02/31) reads as '', which would clear the field on GitHub.
+        if (event.currentTarget.validity.badInput) {
+          event.currentTarget.value = value
+          setDraft(value)
+        } else if (draft !== value) {
           onCommit(draft)
         }
       }}
@@ -113,7 +115,8 @@ export function ProjectDateCell({
           event.currentTarget.blur()
         } else if (event.key === 'Escape') {
           event.preventDefault()
-          setDraft(value)
+          // Why: blur() runs onBlur at once; without the flush it saves the edit.
+          flushSync(() => setDraft(value))
           event.currentTarget.blur()
         }
       }}
@@ -122,32 +125,13 @@ export function ProjectDateCell({
   )
 }
 
-const CHIP_SIZE = {
-  sm: 'px-1.5 py-0.5 text-[10px]',
-  // Matches text-xs property rows: a 20px chip centered in a 24px line.
-  md: 'my-0.5 h-5 max-w-full truncate px-2 text-xs'
-} as const
-
-export function ProjectLabelChip({
-  label,
-  size = 'sm',
-  className,
-  ...rest
-}: {
-  label: GitHubProjectLabel
-  size?: keyof typeof CHIP_SIZE
-} & React.HTMLAttributes<HTMLSpanElement>): React.JSX.Element {
+export function ProjectLabelChip({ label }: { label: GitHubProjectLabel }): React.JSX.Element {
   return (
     <span
-      {...rest}
-      className={cn(
-        'inline-flex items-center rounded-full font-medium leading-none text-[var(--github-project-chip-fg-light)] dark:text-[var(--github-project-chip-fg-dark)]',
-        CHIP_SIZE[size],
-        className
-      )}
+      className="inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--github-project-chip-fg-light)] dark:text-[var(--github-project-chip-fg-dark)]"
       style={chipStyle(labelChipColors(label.color))}
     >
-      {size === 'md' ? <span className="truncate">{label.name}</span> : label.name}
+      {label.name}
     </span>
   )
 }

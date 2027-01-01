@@ -3,16 +3,16 @@ import { shouldHideMergedImplicitReview } from '../../../source-control/branch-r
 import type {
   GitHubRepositoryIdentity as GitHubOwnerRepo,
   GitHubRepositoryIdentity as OwnerRepo
-} from '../../../../shared/github/repositories/repository-identity'
+} from '#shared/github/repositories/repository-identity'
 import type {
   GitHubPRMergeMethodSettings,
   GitHubPRStack,
   PRMergeableState,
   PRReviewDecision
-} from '../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import { mapPRState } from '../../api/github-read-response'
 import type { MergedReviewCommitMembership as MergedPRCommitMembership } from '../../../source-control/merged-review-membership-memo'
@@ -32,7 +32,6 @@ export type PullRequestLookupData = {
   statusCheckRollup: unknown[]
   checksUnavailable?: boolean
   updatedAt: string
-  createdAt?: string
   isDraft?: boolean
   mergeable: string
   reviewDecision?: PRReviewDecision | null
@@ -50,6 +49,7 @@ export type PullRequestLookupData = {
   isCrossRepository?: boolean
   headRepositoryOwner?: { login?: string } | null
   headRepository?: { name?: string } | null
+  headSshUrl?: string
   headDefaultBranchName?: string
   stack?: GitHubPRStack
   stackMetadataChecked?: boolean
@@ -58,6 +58,8 @@ export type PullRequestLookupData = {
 export type PullRequestLookupPolicy = {
   accepts: (data: PullRequestLookupData, prRepo: OwnerRepo | null) => Promise<boolean>
   isRejected: (prRepo: OwnerRepo, number: number) => boolean
+  /** Records a PR refused outside `accepts`, so a remembered number cannot bring it back. */
+  reject: (data: PullRequestLookupData, prRepo: OwnerRepo) => void
   rejectedPRUrls: ReadonlySet<string>
 }
 
@@ -69,7 +71,6 @@ export type RestPullRequest = {
   html_url?: string
   url?: string
   updated_at?: string
-  created_at?: string
   draft?: boolean
   merged_at?: string | null
   mergeable?: boolean | null
@@ -79,7 +80,12 @@ export type RestPullRequest = {
   head?: {
     ref?: string
     sha?: string
-    repo?: { name?: string; owner?: { login?: string }; default_branch?: string } | null
+    repo?: {
+      name?: string
+      owner?: { login?: string }
+      default_branch?: string
+      ssh_url?: string
+    } | null
     user?: { login?: string }
   }
   stack?: {
@@ -91,10 +97,10 @@ export type RestPullRequest = {
 }
 
 export const PR_LOOKUP_JSON_FIELDS =
-  'number,title,state,url,createdAt,updatedAt,isDraft,mergeable,reviewDecision,mergeStateStatus,autoMergeRequest,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
+  'number,title,state,url,updatedAt,isDraft,mergeable,reviewDecision,mergeStateStatus,autoMergeRequest,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
 
 export const PR_BRANCH_LIST_JSON_FIELDS =
-  'number,title,state,url,createdAt,updatedAt,isDraft,mergeable,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
+  'number,title,state,url,updatedAt,isDraft,mergeable,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
 
 export type GitHubPRBranchLookupOptions = HostedReviewExecutionOptions & {
   resetQuietBackoff?: boolean
@@ -154,7 +160,6 @@ export function mapRestPullRequest(pr: RestPullRequest): PullRequestLookupData {
     statusCheckRollup: [],
     checksUnavailable: true,
     updatedAt: pr.updated_at ?? '',
-    ...(pr.created_at ? { createdAt: pr.created_at } : {}),
     isDraft: pr.draft,
     mergeable: mapRestPRMergeable(pr),
     ...(pr.mergeable_state !== undefined
@@ -167,6 +172,8 @@ export function mapRestPullRequest(pr: RestPullRequest): PullRequestLookupData {
     headRefOid: pr.head?.sha,
     headRepositoryOwner: pr.head?.repo?.owner ?? pr.head?.user,
     headRepository: pr.head?.repo,
+    // Keep the published clone address when an exact PR read replaces the repository summary.
+    ...(typeof pr.head?.repo?.ssh_url === 'string' ? { headSshUrl: pr.head.repo.ssh_url } : {}),
     headDefaultBranchName: pr.head?.repo?.default_branch,
     stackMetadataChecked: true,
     ...(stack ? { stack } : {})
@@ -235,6 +242,18 @@ export function isMergedImplicitPR(
 ): boolean {
   // Historical merged branch matches alone do not establish current review context.
   return typeof linkedPRNumber !== 'number' && mapPRState(data.state, data.isDraft) === 'merged'
+}
+
+/** With a repository unread, the remembered PR may still be open there. */
+export function isSettledPROtherThanRemembered(
+  data: PullRequestLookupData,
+  rememberedPRNumber?: number | null
+): boolean {
+  return (
+    typeof rememberedPRNumber === 'number' &&
+    data.number !== rememberedPRNumber &&
+    mapPRState(data.state) !== 'open'
+  )
 }
 
 export function shouldHideMergedImplicitPR(

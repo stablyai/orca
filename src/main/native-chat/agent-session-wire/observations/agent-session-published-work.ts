@@ -1,8 +1,8 @@
 import type {
   AgentSessionHistoryPage,
   AgentSessionHistoryResult
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionObservedWork } from './structured-agent-session-observed-work'
 
 /** Absent projection preserves legacy raw-turn behavior without current prompt IDs. */
