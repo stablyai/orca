@@ -117,10 +117,15 @@ function DailyActivityRow({
 }
 
 /** An older host sends no totals: a full list that fits the window can only give a floor. */
-function listedTotals(completed: readonly BotSessionActivityRow[], now: number): BotDailyTotals {
+function listedTotals(
+  completed: readonly BotSessionActivityRow[],
+  now: number,
+  completedWasCut: boolean
+): BotDailyTotals {
   const cut =
-    completed.length >= BOT_ACTIVITY_COMPLETED_LIMIT &&
-    completed.every((row) => botActivityEndedAt(row) >= now - BOT_DAILY_WINDOW_MS)
+    completedWasCut ||
+    (completed.length >= BOT_ACTIVITY_COMPLETED_LIMIT &&
+      completed.every((row) => botActivityEndedAt(row) >= now - BOT_DAILY_WINDOW_MS))
   return { ...botDailyTotals(botDailyRows(completed, now)), ...(cut ? { partial: true } : {}) }
 }
 
@@ -163,23 +168,27 @@ function DailyCounts({
 export function BotDailyActivitySection({
   bot,
   activity,
-  now
+  now,
+  completedWasCut
 }: {
   bot: Bot
   activity: BotActivityRead
   now: number
+  completedWasCut: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // The totals are as of the host's read, so the list's window ends there too.
   const readAt = activity.readAt ?? now
-  const recent = botDailyRows(activity.completed, readAt)
+  const recent = botDailyRows(activity.completed, readAt).sort(
+    (a, b) => botActivityEndedAt(b) - botActivityEndedAt(a)
+  )
   const running = activity.workers.length + activity.inProgress.length
-  const totals = activity.daily ?? listedTotals(activity.completed, readAt)
+  const totals = activity.daily ?? listedTotals(activity.completed, readAt, completedWasCut)
   const anything = running + totals.done + totals.failed + recent.length > 0
   return (
     <BotPanelSection title={t('bots.activity.last24Hours', 'Last 24 hours')}>
       {anything ? <DailyCounts running={running} totals={totals} /> : null}
-      {recent.length === 0 ? (
+      {recent.length === 0 && !totals.partial && totals.done + totals.failed === 0 ? (
         <p className="px-2 pb-1 text-2xs text-muted-foreground">
           {t('bots.activity.dailyEmpty', 'Nothing finished in the last 24 hours.')}
         </p>

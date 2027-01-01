@@ -144,6 +144,27 @@ describe('a bot’s last 24 hours', () => {
     })
     vi.useRealTimers()
   })
+
+  it('leaves work that finishes after readAt out of the daily totals', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const activity = await readBotActivity(
+      {
+        ...ownersHost,
+        statusRows: () => [],
+        automationRuns: () => new Map(),
+        recordedWorkers: async () => [
+          {
+            worker: settled('after-read', 1, -0.001),
+            creatorSessionId: chats.owner,
+            creatorPaneKey: null
+          }
+        ]
+      },
+      bot.id
+    )
+    expect(activity.daily).toMatchObject({ done: 0, failed: 0 })
+    vi.useRealTimers()
+  })
 })
 
 describe('a frequent automation’s last 24 hours', () => {

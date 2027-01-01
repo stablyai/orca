@@ -29,7 +29,12 @@ export function botDailyRows(
 ): BotSessionActivityRow[] {
   return completed.filter((row) => {
     const endedAt = botActivityEndedAt(row)
-    return !botActivitySkippedRun(row) && endedAt > 0 && endedAt >= now - BOT_DAILY_WINDOW_MS
+    return (
+      !botActivitySkippedRun(row) &&
+      endedAt > 0 &&
+      endedAt <= now &&
+      endedAt >= now - BOT_DAILY_WINDOW_MS
+    )
   })
 }
 
