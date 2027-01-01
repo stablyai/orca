@@ -279,7 +279,9 @@ export async function unpackBotFolder(
   { byteLength }: ChatMoveFile,
   to: string,
   records: string,
-  earlier?: UnpackedHome
+  earlier?: UnpackedHome,
+  /** Refuses what there is no room for: also the files that only the earlier copy has are written again. */
+  assertRoom?: (needs: { path: string; bytes: number }[]) => Promise<void>
 ): Promise<string[]> {
   const { paths: leftOut, leave } = leftOutOf()
   const input = await open(from, 'r')
@@ -314,6 +316,8 @@ export async function unpackBotFolder(
     if (index.base !== undefined && index.base !== earlier?.copy) {
       throw new BotFolderRefused('changed', '.')
     }
+    const bytes = index.files.reduce((sum, { size }) => sum + size, end - indexAt)
+    await assertRoom?.([{ path: to, bytes }])
     await mkdir(to, { mode: 0o700 })
     for (const { path, mode } of index.folders) {
       const at = placeOf(path)
