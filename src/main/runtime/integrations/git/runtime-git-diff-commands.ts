@@ -6,7 +6,6 @@ import type {
 } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
-import { assertGitDiffWithinTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
 import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
 import { forgeRemotes } from '../../../providers/git/forge-web-remote'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
@@ -22,7 +21,7 @@ import { readRuntimeGitUnlessWslStopped } from './runtime-wsl-background-read-ga
 export class RuntimeGitDiffCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
 
-  // Why: cap the payload after execution-host dispatch.
+  // Image previews must fit one frame even when the caller can read staged text.
   async getRuntimeGitDiff(
     worktreeSelector: string,
     filePath: string,
@@ -36,7 +35,7 @@ export class RuntimeGitDiffCommands {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(filePath, target)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath, target) : undefined
-    const diff = await readRuntimeGitUnlessWslStopped(
+    return readRuntimeGitUnlessWslStopped(
       target,
       () => {
         const provider = requireRuntimeGitProvider(target, {
@@ -64,7 +63,6 @@ export class RuntimeGitDiffCommands {
       },
       wakeWslDistro
     )
-    return assertGitDiffWithinTransportBudget(diff, maxContentBytes)
   }
 
   async getRuntimeGitBranchCompare(
@@ -107,7 +105,7 @@ export class RuntimeGitDiffCommands {
     const relativePath = normalizeRuntimeGitRelativePath(filePath, target)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath, target) : undefined
     requireLocalRuntimeGitRoute(target)
-    const diff = await readRuntimeGitUnlessWslStopped(
+    return readRuntimeGitUnlessWslStopped(
       target,
       () =>
         getBranchDiff(
@@ -127,7 +125,6 @@ export class RuntimeGitDiffCommands {
         ),
       wakeWslDistro
     )
-    return assertGitDiffWithinTransportBudget(diff, maxContentBytes)
   }
 
   async getRuntimeGitCommitDiff(
@@ -142,7 +139,7 @@ export class RuntimeGitDiffCommands {
     const oldRelativePath = args.oldPath
       ? normalizeRuntimeGitRelativePath(args.oldPath, target)
       : undefined
-    const diff = await readRuntimeGitUnlessWslStopped(
+    return readRuntimeGitUnlessWslStopped(
       target,
       () =>
         requireRuntimeGitProvider(target, {
@@ -155,7 +152,6 @@ export class RuntimeGitDiffCommands {
         }),
       wakeWslDistro
     )
-    return assertGitDiffWithinTransportBudget(diff, maxContentBytes)
   }
 
   async getRuntimeGitRemoteFileUrl(

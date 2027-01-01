@@ -1,4 +1,14 @@
 import { sendSharedControlRequest } from './remote-runtime-shared-control-connection-actions'
+import {
+  GIT_DIFF_TOO_LARGE_CODE,
+  readsStagedGitDiff
+} from '../../git/diff/git-diff-transport-budget'
+import { readRuntimeRpcStagedReply } from '../requests/runtime-rpc-staged-reply-read'
+import {
+  RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
+  RUNTIME_RPC_REPLY_TOO_LARGE_CODE,
+  type RuntimeRpcStagedReplyPart
+} from '../rpc/runtime-rpc-staged-reply'
 import { observeRemoteRuntimeHostStatusCapabilities } from '../remote-runtime-client-framing'
 import type { RuntimeRequestGuard } from '../rpc/runtime-rpc-envelope'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
@@ -8,13 +18,17 @@ import { sendSharedControlSubscription } from './remote-runtime-shared-control-s
 import type { SharedControlRetiredRequestIds } from '../requests/remote-runtime-shared-control-retired-request-ids'
 import type * as SharedControlTypes from './remote-runtime-shared-control-types'
 import type { SharedControlBinaryChannels } from './remote-runtime-shared-control-binary-channels'
-import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
+import {
+  remoteRuntimeTimeoutError,
+  remoteRuntimeUnavailableError
+} from '../requests/remote-runtime-request-frames'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
 
 export class SharedControlRequests {
   constructor(
     private readonly host: {
       connection: () => PairedRuntimeConnection
+      clientCapabilities: () => readonly string[] | undefined
       pendingRequests: Map<string, SharedControlTypes.SharedControlPendingRequest<unknown>>
       subscriptions: Map<string, SharedControlTypes.SharedControlLogicalSubscription<unknown>>
       retiredRequestIds: SharedControlRetiredRequestIds
@@ -42,12 +56,24 @@ export class SharedControlRequests {
     }
   ): ReturnType<typeof requestSharedControl<TResult>> {
     const { responseTimeoutMs, ...sendOptions } = send ?? {}
+    const stagedDiff =
+      !envelope?.executionHost &&
+      send?.binaryChannel === undefined &&
+      readsStagedGitDiff(method, this.host.clientCapabilities())
+    const deadline = stagedDiff ? performance.now() + (responseTimeoutMs ?? timeoutMs) : undefined
+    let sameSocket: (() => void) | undefined
     const pending = requestSharedControl<TResult>({
       ...sendOptions,
       prepareGuard: send?.prepareGuard
         ? () => send.prepareGuard!(this.host.connection())
         : undefined,
-      captureSendGuard: () => this.host.captureSendGuard(),
+      captureSendGuard: () => {
+        const guard = this.host.captureSendGuard()
+        if (stagedDiff) {
+          sameSocket = guard
+        }
+        return guard
+      },
       pendingRequests: this.host.pendingRequests,
       deviceToken: pairedRuntimeConnectionToken(this.host.connection()),
       method,
@@ -64,6 +90,28 @@ export class SharedControlRequests {
       retireRequestId: (requestId) => this.host.retiredRequestIds.retire(requestId),
       signal
     })
+    if (deadline !== undefined) {
+      return pending.then(async (response) => {
+        const reply = await readRuntimeRpcStagedReply(response, (part) => {
+          const remaining = deadline - performance.now()
+          if (remaining <= 0) {
+            throw remoteRuntimeTimeoutError()
+          }
+          sameSocket?.()
+          return this.request<RuntimeRpcStagedReplyPart>(
+            RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
+            part,
+            remaining,
+            undefined,
+            signal,
+            { beforeSend: sameSocket, idlePassive: send?.idlePassive }
+          )
+        })
+        return !reply.ok && reply.error.code === RUNTIME_RPC_REPLY_TOO_LARGE_CODE
+          ? { ...reply, error: { ...reply.error, code: GIT_DIFF_TOO_LARGE_CODE } }
+          : reply
+      })
+    }
     if (method !== 'status.get') {
       return pending
     }
