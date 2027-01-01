@@ -36,7 +36,7 @@ import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-e
 import { EditorFileTabIcon, TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
 import { appStoreActions } from '@/store/actions'
-import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
+import { useEditorFileTabRenameFocus } from './use-editor-file-tab-rename-focus'
 
 export default function EditorFileTab({
   file,
@@ -104,22 +104,23 @@ export default function EditorFileTab({
   const [isRenaming, setIsRenaming] = useState(false)
   const renameInputRef = useRef<HTMLInputElement>(null)
   const renameFocusFrameRef = useRef<number | null>(null)
-  const restoreFocusFrameRef = useRef<number | null>(null)
   const tabRootRef = useRef<HTMLDivElement>(null)
   const skipMenuFocusRestoreRef = useRef(false)
   // Escape unmounts the input and triggers focusout; suppress that trailing blur so cancel cannot commit.
   const renameCancelledRef = useRef(false)
   // Rename only concrete editable files; virtual/diff/conflict views and agent-owned read-only artifacts cannot safely move.
   const canRename = file.mode === 'edit' && !file.diffSource && !file.conflict && !file.readOnly
+  const { cancelPendingRestore, restoreEditorFocus } = useEditorFileTabRenameFocus({
+    fileId: file.id,
+    worktreeId: file.worktreeId,
+    tabRootRef
+  })
 
   const openRenameInput = (): void => {
     if (!canRename) {
       return
     }
-    if (restoreFocusFrameRef.current !== null) {
-      cancelAnimationFrame(restoreFocusFrameRef.current)
-      restoreFocusFrameRef.current = null
-    }
+    cancelPendingRestore()
     renameCancelledRef.current = false
     setIsRenaming(true)
   }
@@ -180,40 +181,6 @@ export default function EditorFileTab({
     },
     [file.filePath]
   )
-  const restoreEditorFocus = useCallback(() => {
-    if (restoreFocusFrameRef.current !== null) {
-      cancelAnimationFrame(restoreFocusFrameRef.current)
-    }
-    restoreFocusFrameRef.current = requestAnimationFrame(() => {
-      restoreFocusFrameRef.current = null
-      const active = document.activeElement
-      const target = tabRootRef.current
-      const state = useAppStore.getState()
-      const activeTab = state.getActiveTab(file.worktreeId)
-      if (
-        (active !== null && active !== document.body) ||
-        !target?.isConnected ||
-        target.getClientRects().length === 0 ||
-        state.activeWorktreeId !== file.worktreeId ||
-        activeTab?.contentType !== 'editor' ||
-        activeTab.entityId !== file.id ||
-        document.querySelector('[data-tab-rename-input="true"]')
-      ) {
-        return
-      }
-      focusFrontPane(file.worktreeId)
-    })
-  }, [file.id, file.worktreeId])
-
-  useEffect(
-    () => () => {
-      if (restoreFocusFrameRef.current !== null) {
-        cancelAnimationFrame(restoreFocusFrameRef.current)
-      }
-    },
-    []
-  )
-
   const tabStatusColor = tabStatus ? STATUS_COLORS[tabStatus] : undefined
   const tabStatusStyle = tabStatusColor
     ? { color: `var(--tab-status-ink, ${tabStatusColor})` }
