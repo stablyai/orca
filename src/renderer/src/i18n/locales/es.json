@@ -37310,6 +37310,7 @@
     },
     "wish": {
       "you": "ti",
+      "about": "{{what}}, a petición de {{name}}",
       "working": "{{name}} está trabajando en ello",
       "saving": "Orca aún no puede saber si esto se guardó",
       "approvedBy": "Aprobado por {{name}}",

@@ -8,6 +8,7 @@ import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/s
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readBotTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'
 import {
+  accountOf,
   askedBy,
   distinctAskers,
   whoAsked,
@@ -103,13 +104,19 @@ export const turnsWorkIsFor = (turn: BotActingTurn): BotRequestAsker[] =>
  *  person who may only ask; or someone Orca can't name. */
 export function whomPeopleAreFor(
   people: readonly BotRequestAsker[],
-  hasFullAccess: (accountId: string) => boolean
+  hasFullAccess: (accountId: string) => boolean,
+  /** For what a bot's team lets them change: a person added by hand counts by their account too. */
+  changesOnTeam = false
 ): BotRequestAsker {
   const [person, another] = people.filter((asker): asker is BotRequestPerson => {
     if (asker.kind !== 'person' || asker.role === 'owner') {
       return false
     }
-    const accountId = asker.source === 'orca' ? asker.userId : asker.viaAccount
+    const accountId = changesOnTeam
+      ? accountOf(asker, true)
+      : asker.source === 'orca'
+        ? asker.userId
+        : asker.viaAccount
     return !accountId || !hasFullAccess(accountId)
   })
   const unnamed = people.filter((asker) => asker.kind === 'unknown')
