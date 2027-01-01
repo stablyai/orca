@@ -128,16 +128,56 @@ export function useAntigravityChatSignInControls(props: {
   /** Names the host in a failed read's alert; omitted where no alert shows. */
   label?: string
   disabled: boolean
+  openBrowser?: boolean
   onStart?: () => void
 }) {
   const t = useTranslate()
-  const { owner, label, onStart } = props
-  const { status, flow, auth, openFailed, ...view } = useAntigravityChatSignIn(owner)
+  const { owner, label, onStart, openBrowser = true } = props
+  const snapshot = useAntigravityChatSignIn(owner)
+  const { status, flow, auth, openFailed, ...view } = snapshot
   const [pending, setPending] = useState(false)
+  const [attempt, setAttempt] = useState<
+    | { starting: AbortController }
+    | { flowId: string }
+    | { rejected: AntigravityChatSignInView }
+    | null
+  >(null)
   const act = (request: () => Promise<void>): void => {
     setPending(true)
     void request().finally(() => setPending(false))
   }
+  const begin = (
+    kind: 'signIn' | 'changeAccount',
+    options: { retry?: boolean; signInAgain?: boolean }
+  ): void => {
+    onStart?.()
+    const starting = new AbortController()
+    setAttempt({ starting })
+    act(async () => {
+      const flowId = await startAntigravityChatSignIn(owner, kind, {
+        ...options,
+        openBrowser,
+        signal: starting.signal
+      })
+      if (!starting.signal.aborted) {
+        const result = readAntigravityChatSignIn(owner)
+        setAttempt(flowId ? { flowId } : result.error !== null ? { rejected: result } : null)
+      }
+    })
+  }
+  const starting = attempt !== null && 'starting' in attempt
+  const accepted = attempt && 'flowId' in attempt ? attempt.flowId : null
+  const awaiting = accepted !== null && accepted === view.awaitingFlowId
+  const startedHere =
+    starting ||
+    awaiting ||
+    (accepted !== null &&
+      flow?.flowId === accepted &&
+      flow.phase !== 'signedIn' &&
+      flow.phase !== 'cancelled') ||
+    (attempt !== null && 'rejected' in attempt && attempt.rejected === snapshot)
+  const cancel = (): void => act(() => cancelAntigravityChatSignIn(owner))
+  const dismissError = (): void => clearAntigravityChatSignInError(owner)
   const copy = useClipboardTextCopyFeedback(flow?.url ?? '')
   const failed = t('accounts.antigravity.chatFailed', 'Sign-in failed. Try again.')
   const error = view.error === null ? null : view.error || failed
@@ -172,7 +212,12 @@ export function useAntigravityChatSignInControls(props: {
     auth: status === 'known' ? auth : 'unknown',
     signingIn: running(flow),
     ownFlow,
+    /** These controls began the latest sign-in and haven't left it. */
+    startedHere,
+    starting,
     url: ownFlow && flow?.phase === 'waiting' ? (flow.url ?? null) : null,
+    /** Google's page was opened for the user, so the code is the next step. */
+    browserOpened: ownFlow && !openFailed && openBrowser && startedHere && !starting,
     line,
     verification,
     requestError: error,
@@ -186,31 +231,30 @@ export function useAntigravityChatSignInControls(props: {
           : null) ??
       (copy.status === 'failed' ? copyFailed : null),
     action,
-    pending,
+    pending: pending || awaiting,
     copy,
     copyLabel: t('accounts.antigravity.chatCopyLink', 'Copy sign-in link'),
-    signInDisabled: props.disabled || pending || status !== 'known' || otherClients(flow),
-    recoveryDisabled: props.disabled || pending || otherClients(flow),
+    signInDisabled:
+      props.disabled || pending || awaiting || status !== 'known' || otherClients(flow),
+    recoveryDisabled: props.disabled || pending || awaiting || otherClients(flow),
     startForAccount: ({ changeAccount = false, retry = false } = {}) => {
-      onStart?.()
-      act(() =>
-        startAntigravityChatSignIn(owner, changeAccount ? 'changeAccount' : intent, {
-          openBrowser: false,
-          retry
-        })
-      )
+      begin(changeAccount ? 'changeAccount' : intent, { retry })
     },
-    start: () => {
-      onStart?.()
-      act(() => startAntigravityChatSignIn(owner, intent, { retry: action === 'retry' }))
-    },
+    start: () => begin(intent, { retry: action === 'retry' }),
     /** Signs agy in again on an existing or expired Google account; the host saves both logins. */
-    addAccount: () => {
-      onStart?.()
-      act(() => startAntigravityChatSignIn(owner, 'changeAccount', { signInAgain: true }))
+    addAccount: () => begin('changeAccount', { signInAgain: true }),
+    cancel,
+    dismissError,
+    leave: () => {
+      setAttempt(null)
+      if (attempt && 'starting' in attempt) {
+        attempt.starting.abort()
+      } else if (accepted !== null && (awaiting || ownFlow)) {
+        act(() => cancelAntigravityChatSignIn(owner, accepted))
+      } else {
+        dismissError()
+      }
     },
-    cancel: () => act(() => cancelAntigravityChatSignIn(owner)),
-    dismissError: () => clearAntigravityChatSignInError(owner),
     send: (pasted: string, refused: (message: string) => void) =>
       act(async () => {
         const refusal = await completeAntigravityChatSignIn(owner, pasted)

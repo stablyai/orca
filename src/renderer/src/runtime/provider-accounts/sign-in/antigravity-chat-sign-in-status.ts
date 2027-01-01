@@ -44,6 +44,7 @@ export type AntigravityChatSignInView = {
   error: string | null
   /** The browser could not open the link this client asked for. */
   openFailed: boolean
+  awaitingFlowId?: string
   retryIntent: AntigravityChatSignInIntent
 }
 
@@ -167,8 +168,13 @@ onRuntimeEnvironmentsRetired((ids) => {
 export async function startAntigravityChatSignIn(
   owner: RuntimeClientTarget,
   intent: AntigravityChatSignInIntent,
-  options: { openBrowser?: boolean; signInAgain?: boolean; retry?: boolean } = {}
-): Promise<void> {
+  options: {
+    openBrowser?: boolean
+    signal?: AbortSignal
+    signInAgain?: boolean
+    retry?: boolean
+  } = {}
+): Promise<string | null> {
   const local = localFor(owner)
   const repeat = options.signInAgain ?? (options.retry === true && local.retrySignInAgain)
   const ticket = ++local.starts
@@ -197,11 +203,14 @@ export async function startAntigravityChatSignIn(
         current.runtimeId !== _meta.runtimeId
       ) {
         note(local, { attempt: null })
-        return
+        return null
       }
       local.retrySignInAgain =
         result.flowId === attempt.previousFlow ? local.retrySignInAgain : repeat
-      local.opens = options.openBrowser !== false && local.observers > 0 ? result.flowId : null
+      local.opens =
+        options.openBrowser !== false && !options.signal?.aborted && local.observers > 0
+          ? result.flowId
+          : null
       note(local, {
         attempt: {
           ...attempt,
@@ -210,16 +219,25 @@ export async function startAntigravityChatSignIn(
           ...(result.status ? { receipt: { ...result.status, runtimeId: _meta.runtimeId } } : {})
         }
       })
+      if (options.signal?.aborted) {
+        // The dialog closed before Start returned its id. Never cancel a newer flow.
+        await cancelAntigravityChatSignIn(owner, result.flowId)
+        return null
+      }
       openStartedLinks()
+      return result.flowId
     }
   } catch (cause) {
     if (ticket === local.starts) {
       const patch = startRejectionNotesPatch(local.notes, observed(owner), intent, message(cause))
-      if (patch) {
+      if (options.signal?.aborted) {
+        note(local, { attempt: null })
+      } else if (patch) {
         note(local, patch)
       }
     }
   }
+  return null
 }
 
 /** Drops a start error, and an ended flow's failure, that described agy's previous login. */
@@ -240,9 +258,15 @@ export function clearAntigravityChatSignInError(owner: RuntimeClientTarget): voi
 /** Only the client that started a flow is told its id, so only it can cancel or complete it. */
 const ownFlowId = (owner: RuntimeClientTarget): string | null => flowOf(owner)?.flowId ?? null
 
-export async function cancelAntigravityChatSignIn(owner: RuntimeClientTarget): Promise<void> {
-  const flowId = ownFlowId(owner)
+export async function cancelAntigravityChatSignIn(
+  owner: RuntimeClientTarget,
+  flowId = ownFlowId(owner)
+): Promise<void> {
   if (flowId) {
+    const local = localFor(owner)
+    if (local.opens === flowId) {
+      local.opens = null
+    }
     await callAntigravityChatSignIn(owner, 'Cancel', { flowId }).catch((cause: unknown) => {
       const current = flowOf(owner)
       if (antigravityChatSignInRunning(current) && current.flowId === flowId) {
@@ -311,6 +335,7 @@ export function readAntigravityChatSignIn(owner: RuntimeClientTarget): Antigravi
     auth: known?.auth ?? 'unknown',
     error: notes.error,
     openFailed: notes.openFailed,
+    awaitingFlowId: notes.attempt?.receipt ? undefined : notes.attempt?.accepted?.flowId,
     retryIntent: notes.attempt?.receipt
       ? (notes.attempt.receipt.flow?.intent ?? 'signIn')
       : (notes.attempt?.intent ?? notes.failedIntent ?? visibleFlow?.intent ?? 'signIn')
