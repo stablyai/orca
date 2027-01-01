@@ -8,7 +8,7 @@ import {
 } from './browser-page-agent-hold'
 import { BrowserError } from '../browser-error'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
-import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
+import { getActiveRpcCaller, isPluginRpcCall } from '../../runtime/rpc/callers/active-call'
 import { readBrowserGuestDiscardProtection } from './manager/registration/browser-guest-discard-protection'
 import { isBrowserDocumentUsable, untilLoadedOrUsable } from './browser-guest-document'
 import { waitForBrowserGuestLoad } from './browser-guest-load'
@@ -109,7 +109,12 @@ export function claimBrowserMemoryPage(
   }
   const wasHeld = claim.held
   claim.operations++
-  if (ownership === 'agent' && pages.has(pageId) && isAgentRpcCaller(getActiveRpcCaller())) {
+  if (
+    ownership === 'agent' &&
+    pages.has(pageId) &&
+    isAgentRpcCaller(getActiveRpcCaller()) &&
+    !isPluginRpcCall()
+  ) {
     holdAgentBrowserPage(pageId, claim)
   }
   const page = pages.get(pageId)
@@ -154,7 +159,7 @@ export function retainBrowserMemoryPageForAgent(
   pageId: string,
   creatorRendererId?: number | null
 ): void {
-  if (!isAgentRpcCaller(getActiveRpcCaller()) || creatorRendererId === null) {
+  if (!isAgentRpcCaller(getActiveRpcCaller()) || isPluginRpcCall() || creatorRendererId === null) {
     return
   }
   const claim: Claim = claims.get(pageId) ?? { held: false, operations: 0 }

@@ -1,6 +1,7 @@
 import type { ClientPageList } from '../client-pages/runtime-browser-client-page'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { RuntimeBrowserPageRegistry } from '../client-pages/runtime-browser-page-registry'
+import { isPluginRpcCall } from '../../rpc/callers/active-call'
 import {
   navigationTargetsClients,
   navigationTargetsHost,
@@ -188,10 +189,13 @@ export async function publishSwitchedBrowserSessionTab(
   }
   if (rules.marksSessionTabFocus && browserTabSwitchTakesFocus(publication.focus)) {
     // Only the CLI asks a switch for focus, and it has no screen: every screen shows the tab.
+    // A plugin moves this window only: paired clients are not steered.
     await host.markHeadlessBrowserSessionTabActive?.(
       publication.worktreeId,
       publication.browserPageId,
-      { focusesHost: true, caller: { navigation: 'all' } }
+      isPluginRpcCall()
+        ? { focusesHost: true }
+        : { focusesHost: true, caller: { navigation: 'all' } }
     )
   }
 }

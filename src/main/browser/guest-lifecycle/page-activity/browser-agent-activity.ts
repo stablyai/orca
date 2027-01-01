@@ -16,7 +16,8 @@ import {
 } from '#shared/browser/automation/browser-agent-activity-contract'
 import {
   getActiveRpcAgentSessionId,
-  getActiveRpcCaller
+  getActiveRpcCaller,
+  isPluginRpcCall
 } from '../../../runtime/rpc/callers/active-call'
 import { remoteCliBrowserScopeController } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { AGENT_PAGE_ACTIVITY_IDLE_MS } from '../../agent-browser/session-routing/person-pick-hold'
@@ -81,9 +82,9 @@ export class BrowserAgentActivity {
     return `${this.instanceToken}:${++this.activitySeq}`
   }
 
-  /** Marks the page as agent-driven for one command; people's relayed input never counts. */
+  /** Marks the page as agent-driven for one command; people's relayed input and plugins never count. */
   beginCommand(browserPageId: string): AgentCommandLease {
-    if (!isAgentRpcCaller(getActiveRpcCaller())) {
+    if (!isAgentRpcCaller(getActiveRpcCaller()) || isPluginRpcCall()) {
       return NOT_AN_AGENT
     }
     let page = this.pages.get(browserPageId)
