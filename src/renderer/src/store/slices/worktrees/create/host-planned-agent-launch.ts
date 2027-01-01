@@ -2,9 +2,10 @@ import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rp
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { ensureRuntimeEnvironmentCompatible } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
@@ -13,12 +14,9 @@ import type { ClientWorktreeCreateSettings } from './client-worktree-create-sett
 import {
   buildRuntimeWorktreeCreateParams,
   type CreatedWorktreeResult,
-  type HostAgentLaunch,
   type WorktreeCreateAttempt,
   type WorktreeCreateRequest
 } from './worktree-create-payload'
-
-const CREATE_TIMEOUT_MS = 10 * 60_000
 
 /** Choose one planner for paired-host create: capable host settings or universally accepted desktop-built command. */
 export async function createWorktreeOnRuntimeHost(
@@ -32,22 +30,16 @@ export async function createWorktreeOnRuntimeHost(
     environmentId,
     WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
   )
-  const call = async (
-    launch?: HostAgentLaunch,
-    creationLaunch?: NonNullable<WorktreeCreateRequest['options']>['creationAgentLaunch']
-  ): Promise<CreatedWorktreeResult> => ({
+  const call = async (): Promise<CreatedWorktreeResult> => ({
     ...(await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
       { kind: 'environment', environmentId },
       'worktree.create',
-      {
-        ...buildRuntimeWorktreeCreateParams(request, attempt, launch, creationLaunch),
-        // Why: an older host's own store defaults would otherwise override the user's choices.
-        ...(hostOwnsCreateSettings ? {} : clientCreateSettings)
-      },
+      unanswered ? undefined : params(),
       // Creating a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
-      { timeoutMs: CREATE_TIMEOUT_MS, wake: true }
+      { timeoutMs: 10 * 60_000, wake: true, ...(unanswered ? byOwnCheck : {}) }
     )),
-    ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {})
+    ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {}),
+    ...(hostPlansLaunch && !creationLaunch && !agentRefused ? { hostPlannedStartup: true } : {})
   })
   const creationLaunch = request.options?.creationAgentLaunch
   const launch = request.options?.hostAgentLaunch
@@ -58,48 +50,40 @@ export async function createWorktreeOnRuntimeHost(
       : null
   let hostPlansLaunch =
     launchCapability && (await hostSupportsCapability(environmentId, launchCapability))
-  if (hostOwnsCreateSettings === null || (launchCapability && hostPlansLaunch === null)) {
-    // The create's own check, made before its form is chosen: lost once more, nothing is sent.
-    const status = await ensureRuntimeEnvironmentCompatible(environmentId, {
-      timeoutMs: CREATE_TIMEOUT_MS,
-      wake: true,
-      personAsked: true
-    })
-    const answered = (capability: string): boolean =>
-      status?.capabilities?.includes(capability) === true
-    hostOwnsCreateSettings = answered(WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY)
-    hostPlansLaunch = launchCapability !== null && answered(launchCapability)
-  }
-  if (creationLaunch && hostPlansLaunch) {
-    try {
-      return await call(undefined, creationLaunch)
-    } catch (error) {
-      if (!isUnknownAgentRefusal(error)) {
-        throw error
-      }
+  let agentRefused = false
+  let legacyRequest: WorktreeCreateRequest | undefined
+  const withLegacy = (): WorktreeCreateRequest => (legacyRequest ??= withLegacyStartup(request))
+  const params = (): Record<string, unknown> => ({
+    ...(hostPlansLaunch && !agentRefused
+      ? creationLaunch
+        ? buildRuntimeWorktreeCreateParams(request, attempt, undefined, creationLaunch)
+        : buildRuntimeWorktreeCreateParams(withLegacy(), attempt, launch)
+      : buildRuntimeWorktreeCreateParams(withLegacy(), attempt)),
+    // Why: an older host's own store defaults would otherwise override the user's choices.
+    ...(hostOwnsCreateSettings ? {} : clientCreateSettings)
+  })
+  const unanswered =
+    hostOwnsCreateSettings === null || (launchCapability !== null && hostPlansLaunch === null)
+  // Without an answer the create's own check decides its form, under one pairing; lost once more, nothing is sent.
+  const byOwnCheck = {
+    expectedEnvironmentPairingRevision: captureRuntimeEnvironmentRequestRevision(environmentId),
+    pinCompatibilityRuntimeId: false,
+    paramsForStatus: (status: RuntimeStatus | null) => {
+      const answered = (capability: string): boolean =>
+        status?.capabilities?.includes(capability) === true
+      hostOwnsCreateSettings = answered(WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY)
+      hostPlansLaunch = launchCapability !== null && answered(launchCapability)
+      return params()
     }
-  }
-  if (request.options?.legacyStartup) {
-    const startup = request.options.legacyStartup()
-    request = {
-      ...request,
-      startup,
-      options: {
-        ...request.options,
-        startupDraft: startup ? undefined : request.options.startupDraft
-      }
-    }
-  }
-  if (!launch || creationLaunch || !hostPlansLaunch) {
-    return call()
   }
   try {
-    return { ...(await call(launch)), hostPlannedStartup: true }
+    return await call()
   } catch (error) {
-    if (!isUnknownAgentRefusal(error)) {
+    if (!hostPlansLaunch || !isUnknownAgentRefusal(error)) {
       throw error
     }
     // Why: a host older than the agent refuses its name while validating, before creating anything.
+    agentRefused = true
     return call()
   }
 }
@@ -125,4 +109,19 @@ function isUnknownAgentRefusal(error: unknown): boolean {
     error.code === 'invalid_argument' &&
     error.message === 'Unknown TUI agent'
   )
+}
+
+function withLegacyStartup(request: WorktreeCreateRequest): WorktreeCreateRequest {
+  if (!request.options?.legacyStartup) {
+    return request
+  }
+  const startup = request.options.legacyStartup()
+  return {
+    ...request,
+    startup,
+    options: {
+      ...request.options,
+      startupDraft: startup ? undefined : request.options.startupDraft
+    }
+  }
 }
