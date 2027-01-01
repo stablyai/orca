@@ -114,3 +114,34 @@ it('shows a teammate nothing of the owner’s approval', async () => {
     value: { state: 'not_created', teams: [] }
   })
 })
+
+it('keeps a removed workspace removed while the cloud still lists its app, until it is set up again', async () => {
+  const links = { status: 200, body: { links: [] } }
+  const read = async (...listed: [teamId: string, state: string, step: string][]) => {
+    const teams = listed.map(([teamId, state]) => ({
+      state,
+      teamId,
+      appId: `A-${teamId}`,
+      botUserId: 'U1',
+      installerUserId: 'U2'
+    }))
+    const viaOrca = listed.map(([teamId, , step]) => ({ teamId, step }))
+    answers.push({ status: 200, body: { ...teams[0], teams, viaOrca } }, links)
+    await call('bots.slack.state', { botId: 'scout' })
+    return bot.slackApps?.map((app) => app.teamId)
+  }
+  expect(await read(['T1', 'created', 'ready'])).toEqual(['T1'])
+
+  answers.push({ status: 204, body: null })
+  expect(await call('bots.slack.remove', { botId: 'scout', teamId: 'T1' })).toEqual({
+    ok: true,
+    value: undefined
+  })
+  expect(await read(['T1', 'created', 'ready'])).toEqual([])
+  expect(await read(['T1', 'created', 'adding'])).toEqual([])
+  expect(await read(['T1', 'installed', 'ready'], ['T2', 'created', 'ready'])).toEqual(['T2'])
+
+  answers.push({ status: 200, body: { state: 'installed' } })
+  await setUp({ viaOrca: true })
+  expect(await read(['T1', 'installed', 'ready'])).toEqual(['T2', 'T1'])
+})

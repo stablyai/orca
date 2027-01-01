@@ -23,6 +23,18 @@ function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp):
     : [...apps, set]
 }
 
+/** Workspaces a state read adds nothing for: the cloud goes on listing an app after its removal. */
+function settledTeams(bot: Bot): Set<string> {
+  return new Set([...botSlackApps(bot).map((app) => app.teamId), ...(bot.slackRemoved ?? [])])
+}
+
+/** A workspace set up again is no longer a removed one. */
+function withoutRemoved(bot: Bot, teamId: string): Pick<Bot, 'slackRemoved'> {
+  return bot.slackRemoved?.includes(teamId)
+    ? { slackRemoved: bot.slackRemoved.filter((id) => id !== teamId) }
+    : {}
+}
+
 /** Whether `teamId` is new to the bot and past what the cloud is told of; one waiting for approval counts. */
 export function pastSlackLimit(
   runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
@@ -40,6 +52,8 @@ export function pastSlackLimit(
 type SlackRecordChange =
   | { set: BotSlackApp }
   | { pending: string; accountChanged: () => boolean }
+  /** Set up again and already in Slack: the next state read records its app. */
+  | { restored: string; accountChanged: () => boolean }
   /** `before`: the bot as it was when the state was asked for. */
   | { added: readonly BotSlackApp[]; before: Bot; accountChanged: () => boolean }
   | {
@@ -81,16 +95,27 @@ export async function recordSlack(
         const done =
           bot.slackPending !== undefined &&
           (change.remove === undefined || change.remove === bot.slackPending)
-        return next.length === apps.length && !done
-          ? null
-          : { slackApps: next, ...(done ? { slackPending: undefined } : {}) }
+        if (next.length === apps.length && !done) {
+          return null
+        }
+        const removed = apps.filter((app) => !next.includes(app)).map((app) => app.teamId)
+        return {
+          slackApps: next,
+          slackRemoved: [...new Set([...(bot.slackRemoved ?? []), ...removed])],
+          ...(done ? { slackPending: undefined } : {})
+        }
       }
       if ('pending' in change) {
         // Its app can be in the record already while Orca still adds the bot.
         const made = botSlackApps(bot).some((app) => app.teamId === change.pending)
         return made || bot.slackPending === change.pending || change.accountChanged()
           ? null
-          : { slackPending: change.pending }
+          : { slackPending: change.pending, ...withoutRemoved(bot, change.pending) }
+      }
+      if ('restored' in change) {
+        return change.accountChanged() || !bot.slackRemoved?.includes(change.restored)
+          ? null
+          : withoutRemoved(bot, change.restored)
       }
       if ('added' in change) {
         const { added, before } = change
@@ -98,7 +123,7 @@ export async function recordSlack(
         if (bot.slackPending !== before.slackPending || change.accountChanged()) {
           return null
         }
-        const has = new Set(botSlackApps(bot).map((app) => app.teamId))
+        const has = settledTeams(bot)
         const slackApps = [...botSlackApps(bot), ...added.filter((app) => !has.has(app.teamId))]
         const done = slackApps.some((app) => app.teamId === bot.slackPending)
         return { slackApps, ...(done ? { slackPending: undefined } : {}) }
@@ -106,6 +131,7 @@ export async function recordSlack(
       const { set } = change
       return {
         slackApps: nextSlackApps(bot, set),
+        ...withoutRemoved(bot, set.teamId),
         ...(bot.slackPending === set.teamId ? { slackPending: undefined } : {})
       }
     })
@@ -130,7 +156,7 @@ export async function recordAddedSlack(
     return
   }
   const { value } = state
-  const has = new Set(botSlackApps(before).map((app) => app.teamId))
+  const has = settledTeams(before)
   // `allow`: a colleague's approval, which adds nothing for this account.
   const own = (value.viaOrca ?? []).flatMap(({ teamId, step }) => (step === 'allow' ? [] : teamId))
   const added = [...new Set([...own, ...(before.slackPending ? [before.slackPending] : [])])]
