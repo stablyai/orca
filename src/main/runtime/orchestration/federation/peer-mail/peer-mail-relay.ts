@@ -5,7 +5,8 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow } from '../../db/orchestration-records'
 import { federationRelayRetryDelayMs } from '../relay/federation-relay-scheduler'
 import { HeldPeerConversations } from './held-peer-conversations'
-import { storePulledPeerReply } from './peer-reply-store'
+import { storePulledPeerReply, type PeerReplySource } from './peer-reply-store'
+import { sharedHostOwner } from '../paired-server-asks/paired-server-display-name'
 import type { OrchestrationEnvironmentTransport } from '../environment-transport'
 import { peerMailRelayEnvironments } from './peer-mail-relay-environments'
 import * as listeningPull from './peer-mail-listening-pull'
@@ -172,6 +173,12 @@ export class PeerMailRelay {
         if (unreachable) {
           break
         }
+        if (failures === 0) {
+          console.warn(
+            `[orchestration] Peer mail pull failed for ${environmentId}. Retrying.`,
+            error instanceof Error ? error.message : error
+          )
+        }
         failures += 1
         await new Promise<void>((resolve) => {
           setTimeout(resolve, federationRelayRetryDelayMs(failures)).unref?.()
@@ -268,7 +275,7 @@ export class PeerMailRelay {
                 ? undefined
                 : (loop.asks?.serverInstallationId ??
                   knownServerAsksSupport(this.runtime, server)?.serverInstallationId),
-              stripBotIdentity: server.sharedHost === true
+              ...(server.sharedHost ? { teammate: sharedHostOwner(environmentId) } : {})
             })
         // Wake before the ack: a replay after a failed ack finds the row stored and stays quiet.
         if (stored?.type === 'escalation') {
@@ -333,7 +340,7 @@ export class PeerMailRelay {
     db: OrchestrationDb,
     environmentId: string,
     item: z.infer<typeof PulledPeerMail>['items'][number],
-    replyOptions?: { verifiedHostId?: string; stripBotIdentity?: boolean }
+    replyOptions?: PeerReplySource
   ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
     if (remoteRunLinks.getRemoteRunLink(db, item.conversationId)) {
       const [server, { deletedCoordinatorChat }] = await Promise.all([

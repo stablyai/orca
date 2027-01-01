@@ -14,6 +14,7 @@ import type {
   WslHostFailedStep,
   WslHostFailureReason,
   WslHostHang,
+  WslHostWslError,
   WslSharedServerKind
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import {
@@ -23,7 +24,7 @@ import {
 import {
   sleptDuringWslHostSetUp,
   wslHostFailureReason,
-  wslHostHangOf
+  wslHostFailureDetails
 } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
@@ -132,6 +133,7 @@ export async function prepareWslMoveHost(
           ? await failed(reason, tried ? message : undefined, {
               step: added.failedStep,
               hang: added.hang,
+              wslError: added.wslError,
               sharedServer: added.sharedServer
             })
           : 'failed'
@@ -145,7 +147,7 @@ export async function prepareWslMoveHost(
       ? 'kept-disconnected'
       : failed(wslHostFailureReason(error), errorMessage(error), {
           step: failedStepOf(error).failedStep,
-          ...wslHostHangOf(error)
+          ...wslHostFailureDetails(error)
         })
   }
   // Tried again and counted like a failed set-up: nothing else wakes the move.
@@ -175,13 +177,14 @@ const NOT_TRIED_AGAIN: ReadonlySet<WslHostFailureReason> = new Set([
 type WslHostFailedAt = {
   step?: WslHostFailedStep
   hang?: WslHostHang
+  wslError?: WslHostWslError
   sharedServer?: WslSharedServerKind
 }
 
 function setupReadiness(
   reason: WslHostFailureReason,
   setupError: string | undefined,
-  { step, hang, sharedServer }: WslHostFailedAt
+  { step, hang, wslError, sharedServer }: WslHostFailedAt
 ): WslMoveHostReadiness {
   if (reason === 'distro_stopped') {
     return 'not-running'
@@ -193,6 +196,7 @@ function setupReadiness(
     failed: reason,
     ...(step ? { step } : {}),
     ...(hang ? { hang } : {}),
+    ...(wslError ? { wslError } : {}),
     ...(sharedServer ? { sharedServer } : {})
   }
   return setupError === undefined || NOT_TRIED_AGAIN.has(reason)

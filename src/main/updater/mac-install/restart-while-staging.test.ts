@@ -90,6 +90,17 @@ it('still lets the user quit while a restart waits', async () => {
   expect(quit.preventDefault).toHaveBeenCalledTimes(1)
 })
 
+it('keeps waiting for the restart when it is asked for again after a quit', async () => {
+  app.emit('before-quit', { preventDefault: vi.fn() })
+  expect(updater.quitAndInstall('manual')).toEqual({ accepted: true, deferred: true })
+
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(app.quit).not.toHaveBeenCalled()
+  squirrelIsReady()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(jsUpdater.quitAndInstall).toHaveBeenCalledTimes(1)
+})
+
 it('keeps a waiting quit when staging is reported as stuck meanwhile', async () => {
   await vi.advanceTimersByTimeAsync(110_000)
   app.emit('before-quit', { preventDefault: vi.fn() })

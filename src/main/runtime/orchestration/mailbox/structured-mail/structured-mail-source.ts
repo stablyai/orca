@@ -1,5 +1,6 @@
 import type { ChatMailPlace } from '#shared/connectors/external-conversation-link'
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { isBotWishMail } from '#shared/bots/wishes/bot-wish-mail-id'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { MessageRow } from '../../db/orchestration-records'
@@ -75,7 +76,7 @@ export function structuredMailMessage(input: {
             reportItem: input.reportItem
           }).text
         : formatted.text
-      const noted = withConversationNote(guided, from, input, input.message.from_handle)
+      const noted = withConversationNote(guided, from, input, input.message)
       return {
         body: {
           kind: 'message',
@@ -126,11 +127,13 @@ export function withConversationNote(
     cliCommand: OrchestrationCliCommand
     conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   },
-  sender: string
+  message: Pick<MessageRow, 'id' | 'from_handle'>
 ): { type: 'text'; text: string }[] {
   const bound = conversationPlace?.(from)
-  const itemMail = sender === BOT_ITEM_MAIL_SENDER
-  const itemAnswer = `if this needs an answer, give it on the item with \`${cliCommand} bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.`
+  const itemMail = message.from_handle === BOT_ITEM_MAIL_SENDER
+  const itemAnswer = isBotWishMail(message.id)
+    ? 'this is about no item, so an answer goes in this chat.'
+    : `if this needs an answer, give it on the item with \`${cliCommand} bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.`
   const place = itemMail
     ? `[Orca: ${itemAnswer}${
         !bound
