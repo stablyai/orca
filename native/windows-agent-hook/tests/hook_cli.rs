@@ -127,11 +127,18 @@ struct TestListener {
 }
 
 impl TestListener {
-    fn join(self) -> Vec<String> { self.handle.join().unwrap() }
+    /// Every request that arrived; one that was cut fails here, so no test can take its first part as good.
+    fn join(self) -> Vec<String> {
+        let reqs = self.handle.join().unwrap();
+        for req in reqs.iter().filter(|req| !req.is_empty()) {
+            assert!(request_complete(req.as_bytes()), "cut request, got: {req:?}");
+        }
+        reqs
+    }
     #[cfg(unix)]
     fn finish(self) -> Vec<String> {
         self.stop.store(true, Ordering::Relaxed);
-        self.handle.join().unwrap()
+        self.join()
     }
 }
 
