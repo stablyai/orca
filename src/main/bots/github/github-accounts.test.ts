@@ -155,6 +155,10 @@ it('connects nothing once the account was taken off, the bot deleted, Orca signe
   connects.drop('ranger')
   await accounts.disconnect('ranger')
 
+  // A late yes to taking another account off leaves the one that replaced it.
+  await accounts.disconnect('scout', 'old-bot')
+  expect((await accounts.byBot()).get('scout')?.login).toBe('acme-bot')
+
   const off = await signedIn()
   connects.drop('ranger')
   expect(await connects.use(off)).toBe(false)
