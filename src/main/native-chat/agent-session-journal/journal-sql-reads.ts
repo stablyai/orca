@@ -76,6 +76,8 @@ export function journalSqlReads(
       (await read({ kind: 'naming-prompt', hostStartedAt })).prompt,
     automationRun: async (messageId, inputIds) =>
       (await read({ kind: 'automation-run', messageId, inputIds })).snapshot,
+    turnContinuation: async (turnItemIds) =>
+      (await read({ kind: 'turn-continuation', turnItemIds })).submission,
     botMemorySources: async (after) => (await read({ kind: 'bot-memory-sources', after })).sources,
     botAsks: async (limit) => (await read({ kind: 'bot-asks', limit })).asks,
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,
@@ -188,6 +190,7 @@ export function journalSqlReads(
     restartCut: async () => (await read({ kind: 'restart-cut' })).cut,
     latestPrompt: async () => (await read({ kind: 'latest-prompt' })).prompt,
     restartProgress: async (cursor) => (await read({ kind: 'restart-progress', cursor })).progress,
+    claudeUpdate: async () => (await read({ kind: 'claude-update' })).target,
     outgrownChild: async (input) => (await read({ kind: 'outgrown-child', input })).child,
     executionOutputMatches: async (probe, signal) =>
       (await read({ kind: 'execution-output-matches', probe }, { signal })).matchedIndices,

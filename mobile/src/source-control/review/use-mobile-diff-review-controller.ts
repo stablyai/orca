@@ -5,6 +5,7 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
 import { getUnsentMobileDiffComments } from './review-notes/mobile-diff-comment-edit'
+import { newMobileDiffCommentId } from './review-notes/mobile-diff-comments'
 import {
   buildMobileDiffReviewQueue,
   filterMobileDiffReviewQueue,
@@ -38,7 +39,7 @@ import {
   placePickedLines,
   type LineRange,
   type PickedLines
-} from './diff-state/mobile-diff-line-moves'
+} from './diff-state/mobile-diff-line-changes'
 import { useActionError } from '../../query/offline-refusal'
 
 const NO_COMMENTS: readonly DiffComment[] = []
@@ -171,7 +172,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const unsentComments =
     screenState.kind === 'ready' ? getUnsentMobileDiffComments(screenState.comments) : []
 
-  const diffState = useMobileDiffReviewDiffLoading({
+  const { diffState, readLatestDiff } = useMobileDiffReviewDiffLoading({
     hostId,
     client,
     connState,
@@ -242,6 +243,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     branch: review?.status.branch,
     currentItem,
     readUnstagedDiffContentId,
+    readLatestDiff,
     queue,
     filteredQueue,
     currentIndex,
@@ -309,7 +311,13 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     lineSelection,
     selectLines,
     clearLines,
-    commentOnLines: () => picked && interactions.openNewNoteSheet({ kind: 'range', picked }),
+    commentOnLines: () => {
+      if (picked) {
+        interactions.openNewNoteSheet({ kind: 'range', picked, noteId: newMobileDiffCommentId() })
+        // So the sheet shows early where the lines are now; Send reads again and says what failed.
+        void readLatestDiff().catch(() => {})
+      }
+    },
     filter,
     filteredQueue,
     queue,

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -192,13 +192,34 @@ describe('host account pick provenance', () => {
     warn.mockRestore()
   })
 
+  it('keeps the working Codex login when staged credentials have no identity', async () => {
+    const [home, account] = seedCodex('a')
+    const path = join(home, 'auth.json')
+    const original = readFileSync(path)
+    writeDataFile({ schemaVersion: 1, settings: { codexManagedAccounts: [account] } })
+    const { service } = makeCodex(createStore())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: substitute only the external login.
+    const cli = service as unknown as {
+      runCodexLogin: (attempt: unknown, home: string) => Promise<void>
+    }
+    vi.spyOn(cli, 'runCodexLogin').mockImplementation(async (_attempt, staging) => {
+      writeFileSync(join(staging, 'auth.json'), '{}')
+    })
+    await expect(service.reauthenticateAccount('a')).rejects.toThrow(
+      'could not resolve the account email'
+    )
+    const actual = readFileSync(path)
+    expect(actual.length).toBe(original.length)
+    expect(actual.equals(original)).toBe(true)
+  })
+
   it('reauthenticate sets person only when activating empty host, else preserves prior hostPick', async () => {
     const [, acctA] = seedCodex('a')
     const [, acctB] = seedCodex('b')
     writeDataFile({ schemaVersion: 1, settings: { codexManagedAccounts: [acctA, acctB] } })
     const store = createStore()
     const { service: codex } = makeCodex(store)
-    const login = (stagingHome: string) => {
+    const login = (_attempt: unknown, stagingHome: string) => {
       writeFileSync(
         join(stagingHome, 'auth.json'),
         createCodexAuthJson('a@example.test', 'acct-a', 'a2')
@@ -206,7 +227,7 @@ describe('host account pick provenance', () => {
       return Promise.resolve()
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spying on private runCodexLogin runs real registration without spawning the CLI.
-    const codexWithLogin = codex as unknown as { runCodexLogin: (home: string) => Promise<void> }
+    const codexWithLogin = codex as unknown as { runCodexLogin: typeof login }
     const loginSpy = vi.spyOn(codexWithLogin, 'runCodexLogin').mockImplementation(login)
 
     await codex.reauthenticateAccount('a', { activateIfSelectionWasEmpty: true })
@@ -217,12 +238,12 @@ describe('host account pick provenance', () => {
 
     await vi.waitFor(() => expect(codex.accountMutationIdle()).toBe(true))
     await codex.selectHostAccountIfIdle('b', () => {})
-    loginSpy.mockImplementationOnce((stagingHome: string) => {
+    loginSpy.mockImplementationOnce((attempt, stagingHome) => {
       store.updateSettings({
         activeCodexManagedAccountId: null,
         activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
       })
-      return login(stagingHome)
+      return login(attempt, stagingHome)
     })
     await codex.reauthenticateAccount('a')
     expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({

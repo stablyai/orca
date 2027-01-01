@@ -1,5 +1,7 @@
 import { translate } from '../../../../i18n/mobile-i18n'
 import { isMobileMethodUnavailableError } from '../../../../transport/rpc/mobile-method-unavailable'
+import { isRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
+import { beginSessionPickSave } from '#shared/native-chat/input/session-options/unanswered-session-pick-saves'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { NativeChatSessionOptionSettingsMutation } from '#shared/native-chat/input/native-chat-session-options'
 import type { StructuredSessionOptionPick } from '#shared/agent-session/options/structured-agent-session-options'
@@ -17,6 +19,7 @@ function writeMobileNativeChatSessionOptions(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog names the five TUI agents and the two settable option shapes; the composer's own types are wider, and narrowing either here would change the bytes main put on the wire.
   const params = mutation as Parameters<typeof nativeChatSessionOptionsWrite.request>[1]
+  const answered = beginSessionPickSave(client, mutation)
   return nativeChatSessionOptionsWrite
     .request(client, params)
     .then((reply) => {
@@ -28,15 +31,24 @@ function writeMobileNativeChatSessionOptions(
       ) {
         throw new Error(reply.error.message)
       }
+      answered(reply.ok)
     })
-    .catch(() =>
+    .catch((error: unknown) => {
+      if (answered(false)) {
+        return
+      }
       onFailed(
-        translate(
-          'app.mobileOnboarding.saveChoiceFailed',
-          'Your choice could not be saved. Try again.'
-        )
+        isRpcDeliveryUnknown(error)
+          ? translate(
+              'app.mobileOnboarding.saveChoiceUnconfirmed',
+              'Orca couldn’t confirm that your choice was saved.'
+            )
+          : translate(
+              'app.mobileOnboarding.saveChoiceFailed',
+              'Your choice could not be saved. Try again.'
+            )
       )
-    )
+    })
 }
 
 export function persistMobileStructuredOptionPicks(args: {

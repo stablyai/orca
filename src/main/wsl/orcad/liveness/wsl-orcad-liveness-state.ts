@@ -145,7 +145,7 @@ export function admitSupervisedConnect(entry: Supervised, background: boolean): 
 }
 
 /**
- * Holds a refusal whose check can never clear by itself (S2, P2…), as the error the connect met (an
+ * Holds a refusal whose check can never clear by itself (`orcadLaunchBlockClearsItself`), as the error the connect met (an
  * update's deferral keeps its Update/Force hints); the next allowed relaunch starts a fresh ladder.
  * A self-clearing check past its retry cap ends only its own ladder, as before.
  */
@@ -172,7 +172,7 @@ export function noteSupervisedLaunchRefusal(
 
 /**
  * Our own orcad serves (its process identity matched, not just its port): a held refusal no longer
- * describes the host. S2's other-uid server answers the slot's port, so a port alone proves nothing.
+ * describes the host. Another user's server can answer the slot's port, so a port alone proves nothing.
  */
 export function forgetRefusalOnceOrcadProven(entry: Supervised): void {
   if (entry.expected.orcad !== null) {

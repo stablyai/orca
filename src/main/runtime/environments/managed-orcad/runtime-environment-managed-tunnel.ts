@@ -206,6 +206,10 @@ async function prepareNetworkServerForCall(
   restoreForwardsOverTunnel(resolvedEnvironment)
   // Calls must restart managed servers stopped by idle timeout, kill or host reboot.
   const serving = await verifyOrcadManagedServing(userDataPath, resolvedEnvironment.id)
+  const sshTargetId = getOrcadSshDeployment(resolvedEnvironment)?.sshTargetId
+  if (sshTargetId && serving.state !== 'unverifiable') {
+    clearManagedServerServingNote(sshTargetId, environment.id)
+  }
   restoreManagedHostLegacyMigrationState(userDataPath, resolvedEnvironment, serving)
   const crashLoop =
     serving.state === 'unverifiable' ? getManagedOrcadCrashLoopBrake().detail(environment.id) : null
@@ -360,6 +364,15 @@ export function clearManagedServerNotes(targetId: string, environmentId: string)
   const { update, serving, ...others } = current
   if (update || serving) {
     publishHostServerStatus(targetId, others)
+  }
+}
+
+/** A server that answers without a start of ours settles only the note that it was silent. */
+function clearManagedServerServingNote(targetId: string, environmentId: string): void {
+  const current = getSshHostServerStatus(targetId)
+  if (current?.kind === 'managed' && current.environmentId === environmentId && current.serving) {
+    const { serving: _cleared, ...rest } = current
+    publishHostServerStatus(targetId, rest)
   }
 }
 

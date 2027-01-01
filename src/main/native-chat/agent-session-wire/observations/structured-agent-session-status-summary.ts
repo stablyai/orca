@@ -89,7 +89,8 @@ export function structuredAgentSessionStatusSummary({
     sessionId,
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     workspaceId: session.params.location.workspaceId,
-    agent: session.params.provider,
+    agent: record ? record.provider : session.params.provider,
+    ...(record ? { providerSwitchedAtFence: record.providerSwitchedAtFence ?? 0 } : {}),
     ...(session.child || starting
       ? {
           hostExecutionOwned: true as const,
@@ -171,7 +172,14 @@ export function structuredSummaryHostProgram(
 
 type StructuredSummaryNaming = Pick<
   AgentSessionStatusSummary,
-  'conversationName' | 'namingError' | 'conversationNameSource' | 'forkedFrom' | 'unused'
+  | 'conversationName'
+  | 'namingError'
+  | 'conversationNameSource'
+  | 'forkedFrom'
+  | 'movedTo'
+  | 'movedFrom'
+  | 'unused'
+  | 'noPrompt'
 >
 
 /** The record's name, its provenance, and the failure to replace it only while that is still the
@@ -191,24 +199,33 @@ export function structuredSummaryConversationNaming(
           ...(record.forkedFrom.plainName ? { plainName: true as const } : {})
         }
       : null,
+    ...(record.chatMove ? { movedTo: record.chatMove } : {}),
+    ...(record.movedFrom ? { movedFrom: record.movedFrom.sessionId } : {}),
     ...(record.conversationNameSource === 'user' ? { conversationNameSource: 'user' as const } : {})
   }
+  const hasActivity = Boolean(
+    record.lastTurn ||
+    record.providerContextBoundary ||
+    record.rewind ||
+    record.providerHandleChain?.length
+  )
+  const noPrompt = hasActivity ? {} : { noPrompt: true as const }
+  const namingError =
+    failure && failure.forName === (name ?? '')
+      ? {
+          namingError: {
+            message: failure.message,
+            failedAt: failure.failedAt,
+            ...(failure.messageCode ? { messageCode: failure.messageCode } : {})
+          }
+        }
+      : {}
   if (!name) {
     return record.lastTurn || record.providerContextBoundary || record.rewind
-      ? provenance
-      : { ...provenance, unused: true }
+      ? { ...provenance, ...noPrompt, ...namingError }
+      : { ...provenance, unused: true, ...noPrompt, ...namingError }
   }
-  return failure?.forName === name
-    ? {
-        conversationName: name,
-        ...provenance,
-        namingError: {
-          message: failure.message,
-          failedAt: failure.failedAt,
-          ...(failure.messageCode ? { messageCode: failure.messageCode } : {})
-        }
-      }
-    : { conversationName: name, ...provenance }
+  return { conversationName: name, ...provenance, ...noPrompt, ...namingError }
 }
 
 export function renamedStructuredStatusSummary(
@@ -217,12 +234,21 @@ export function renamedStructuredStatusSummary(
   sessionId: string
 ): AgentSessionStatusSummary | null {
   const record = deps.getConversation(sessionId)
+  if (
+    record &&
+    (previous.agent !== record.provider ||
+      (previous.providerSwitchedAtFence ?? 0) !== (record.providerSwitchedAtFence ?? 0))
+  ) {
+    return null
+  }
   const {
     conversationName: _name,
     namingError: _error,
     conversationNameSource: _source,
     forkedFrom: _forkedFrom,
+    movedTo: _movedTo,
     unused: _unused,
+    noPrompt: _noPrompt,
     sleptAt: _sleptAt,
     model: prevModel,
     effort: prevEffort,

@@ -14,13 +14,17 @@ import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinato
 
 /** What a decision reads about a party (a taker key, or a linked worker's), read fresh by the caller. */
 export type QuestionPartyFacts = {
-  /** Its lead turn runs, or owes a queued send, with no person asked. Unreadable → false. */
+  /** Its lead turn runs, owes a queued send or left background work that may bring the answer, with
+   *  no person asked. Unreadable → false. */
   running(party: string): boolean
   /** Its turn waits on a person while it still reads this mailbox, so it may still
    *  answer what was asked there. Unreadable → false. */
   awaitsPerson(party: string, mailbox: string): boolean
   /** The mailboxes a delivery pass would hand this party mail from now; none when it can't attach. */
   mailboxes(party: string): readonly string[]
+  /** Its last turn is recorded as a success and it still takes this mailbox's mail, so it may
+   *  answer later (say, once its user has). Unknown → false. */
+  stillReads(party: string, mailbox: string): boolean
   /** A delivery pass is handing this mailbox's mail to the party right now (in memory, ended in a
    *  `finally`), so no durable row can hold a question after its handover settled or failed. */
   handingOver(party: string, mailbox: string): boolean
@@ -31,7 +35,13 @@ export type QuestionPartyFacts = {
 }
 
 export type QuestionKind = 'worker-ask' | 'remote-ask' | 'bot'
-export type QuestionNotice = { messageId: string; taker: string; kind: QuestionKind }
+export type QuestionNotice = {
+  messageId: string
+  taker: string
+  kind: QuestionKind
+  /** Its taker's turn succeeded and it may still answer. */
+  takerStillReads: boolean
+}
 
 /** The question tables, worker asks first: telling one can wake a worker started for another. */
 const QUESTION_TABLE: Record<QuestionKind, string> = {
@@ -262,8 +272,8 @@ export function remoteAskTakers(db: OrchestrationDb, environmentId: string): str
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
 
-/** The takers whose questions this Dispatch, or a Dispatch above it, was started for, and the taker
- *  of the question it just left. */
+/** The takers whose questions this Dispatch, or a Dispatch above it, was started for, the takers
+ *  of awaiting child questions addressed to this Dispatch, and the taker of the question it left. */
 export function takersLinkedTo(
   db: OrchestrationDb,
   dispatchId: string,
@@ -272,8 +282,8 @@ export function takersLinkedTo(
   return db.db
     .prepare(
       `WITH RECURSIVE up(id, creator, for_id) AS (
-         SELECT id, creator_dispatch_id, for_message_id FROM dispatch_contexts WHERE id = ?
-         UNION SELECT NULL, NULL, ?
+         SELECT id, creator_dispatch_id, for_message_id FROM dispatch_contexts WHERE id = ?1
+         UNION SELECT NULL, NULL, ?2
          UNION SELECT d.id, d.creator_dispatch_id, d.for_message_id
          FROM dispatch_contexts d JOIN up ON d.id = up.creator
        )
@@ -282,7 +292,9 @@ export function takersLinkedTo(
        UNION SELECT q.taken_by FROM up JOIN question_threads q ON q.message_id = up.for_id
        WHERE q.awaiting = 1
        UNION SELECT r.taken_by FROM up JOIN remote_owned_questions r ON r.message_id = up.for_id
-       WHERE r.awaiting = 1`
+       WHERE r.awaiting = 1
+       UNION SELECT q.taken_by FROM messages m JOIN question_threads q ON q.message_id = m.id
+       WHERE m.to_handle = 'dispatch:' || ?1 AND m.type = 'question' AND q.awaiting = 1`
     )
     .all(dispatchId, leftQuestion)
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
@@ -316,14 +328,14 @@ export function reconcileQuestions(
   for (const { messageId, kind } of candidates) {
     const table = QUESTION_TABLE[kind]
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
+      // Only a worker stays waiting on a person; a bot's asker is told its question is held.
+      const mailbox = kind === 'bot' ? '' : (db.inbox.getMessageById(messageId)?.to_handle ?? '')
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
-        // A bot's asker is told its question is held; a worker just stays waiting.
-        (kind !== 'bot' &&
-          facts.awaitsPerson(taker, db.inbox.getMessageById(messageId)?.to_handle ?? '')) ||
+        facts.awaitsPerson(taker, mailbox) ||
         (kind === 'bot' && passedOnWorking(db, facts, messageId))
       ) {
         return null
@@ -334,7 +346,8 @@ export function reconcileQuestions(
       if (!still) {
         return null
       }
-      const decided: QuestionNotice = { messageId, taker, kind }
+      const takerStillReads = facts.stillReads(taker, mailbox)
+      const decided: QuestionNotice = { messageId, taker, kind, takerStillReads }
       if (write(decided) !== 'told') {
         return null
       }

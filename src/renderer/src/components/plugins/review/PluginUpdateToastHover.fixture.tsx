@@ -111,7 +111,7 @@ function HoverCorner(): React.JSX.Element {
   )
 }
 
-// Scene for tests/component-fixtures/plugin-update-toast-hover.spec.ts at a 600px viewport.
+// A scene to hover at a 600px viewport.
 export const stacked = defineFixture({
   width: 600,
   setup: hoverSetup,

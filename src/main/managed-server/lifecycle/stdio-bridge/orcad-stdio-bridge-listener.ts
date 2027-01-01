@@ -1,4 +1,5 @@
 import { createServer, type Socket } from 'node:net'
+import type { WslMoveConnectWait } from '#shared/wsl-move/wsl-move-host-drop'
 import type { OrcadStdioBridgeMode } from './orcad-stdio-bridge-script'
 import {
   OrcadStdioBridgeBase64Encoder,
@@ -19,7 +20,14 @@ const ORCAD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS = 30_000
 /** Fails every waiting connection too: admitting them would ask again for the login that was just refused. */
 export class OrcadStdioBridgeLoginLostError extends Error {}
 
-type OrcadStdioBridgeChannelFactory = () => Promise<{
+/** Follows one socket until the server's first byte. */
+export type OrcadStdioBridgeDial = {
+  waitFor: (wait: WslMoveConnectWait) => void
+  answered: () => void
+  closed: () => void
+}
+
+type OrcadStdioBridgeChannelFactory = (dial?: OrcadStdioBridgeDial) => Promise<{
   channel: RemoteCommandChannel
   mode: OrcadStdioBridgeMode
 }>
@@ -28,11 +36,16 @@ export async function listenOrcadStdioBridge(
   options: PortForwardStartOptions,
   openChannel: OrcadStdioBridgeChannelFactory,
   maxChannels = ORCAD_STDIO_BRIDGE_MAX_CHANNELS,
-  onRefused?: (channel: RemoteCommandChannel) => void
+  onRefused?: (channel: RemoteCommandChannel) => void,
+  watchDial?: () => OrcadStdioBridgeDial
 ): Promise<StartedPortForward> {
   const sockets = new Set<Socket>()
   const channels = new Set<RemoteCommandChannel>()
-  const waiting: { socket: Socket; timer: ReturnType<typeof setTimeout> }[] = []
+  const waiting: {
+    socket: Socket
+    dial: OrcadStdioBridgeDial | undefined
+    timer: ReturnType<typeof setTimeout>
+  }[] = []
   let open = 0
   let closed = false
 
@@ -43,7 +56,7 @@ export async function listenOrcadStdioBridge(
         return
       }
       clearTimeout(next.timer)
-      void bridgeSocket(next.socket)
+      void bridgeSocket(next.socket, next.dial)
     }
   }
   const release = (): void => {
@@ -51,14 +64,14 @@ export async function listenOrcadStdioBridge(
     admitNext()
   }
 
-  const bridgeSocket = async (socket: Socket): Promise<void> => {
+  const bridgeSocket = async (socket: Socket, dial?: OrcadStdioBridgeDial): Promise<void> => {
     if (closed || socket.destroyed) {
       return
     }
     open += 1
     let opened: Awaited<ReturnType<OrcadStdioBridgeChannelFactory>>
     try {
-      opened = await openChannel()
+      opened = await openChannel(dial)
     } catch (error) {
       console.warn(`[ssh] orca stdio bridge channel open failed for ${options.connectionId}`, error)
       socket.destroy()
@@ -81,15 +94,17 @@ export async function listenOrcadStdioBridge(
     }
     channels.add(channel)
     channel.once('close', () => channels.delete(channel))
-    pipeSocketThroughBridge(socket, channel, mode, options.connectionId, onRefused)
+    pipeSocketThroughBridge(socket, channel, mode, options.connectionId, onRefused, dial)
   }
 
   // Why noDelay: bridged orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
   const server = createServer({ noDelay: true }, (socket) => {
     sockets.add(socket)
     socket.on('error', () => socket.destroy())
+    const dial = watchDial?.()
     const entry = {
       socket,
+      dial,
       timer: setTimeout(() => {
         console.warn(
           `[ssh] orca stdio bridge socket for ${options.connectionId} timed out waiting for a channel`
@@ -99,6 +114,7 @@ export async function listenOrcadStdioBridge(
     }
     socket.on('close', () => {
       sockets.delete(socket)
+      dial?.closed()
       clearTimeout(entry.timer)
       const index = waiting.indexOf(entry)
       if (index !== -1) {
@@ -145,12 +161,15 @@ function pipeSocketThroughBridge(
   channel: RemoteCommandChannel,
   mode: OrcadStdioBridgeMode,
   connectionId: string,
-  onRefused?: (channel: RemoteCommandChannel) => void
+  onRefused?: (channel: RemoteCommandChannel) => void,
+  dial?: OrcadStdioBridgeDial
 ): void {
   const decoder = new OrcadStdioBridgeDecoder(mode)
   // Refused dials close only their socket, matching forwarding-channel refusal.
   decoder.once('signal', (signal: OrcadStdioBridgeSignal) => {
-    if (signal !== 'ready') {
+    if (signal === 'ready') {
+      dial?.waitFor('server_silent')
+    } else {
       console.warn(`[ssh] orca stdio bridge refused by host for ${connectionId}: ${signal}`)
       socket.destroy()
       closeChannel(channel)
@@ -165,6 +184,9 @@ function pipeSocketThroughBridge(
     closeChannel(channel)
   })
   channel.pipe(decoder).pipe(socket)
+  if (dial) {
+    decoder.once('data', dial.answered)
+  }
   if (mode === 'base64') {
     socket.pipe(new OrcadStdioBridgeBase64Encoder()).pipe(channel)
   } else {
