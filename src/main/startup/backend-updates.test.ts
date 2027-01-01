@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import type { BackendConnectionState } from '#shared/backend/backend-service-contract'
+import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import type { BackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import type { BackendShutdownCheckpointClient } from '../ipc/runtime-client/backend-shutdown-checkpoint'
@@ -13,8 +14,8 @@ const mocks = vi.hoisted(() => ({
   applyProxyToElectronUpdaterSession: vi.fn(async () => {}),
   setupAutoUpdater: vi.fn(),
   applyAutomaticUpdatesSetting: vi.fn(),
-  teamReady: Promise.resolve('known' as const),
-  teamKnown: true
+  sendToMainWindow: vi.fn(),
+  teamReady: Promise.resolve('known' as const)
 }))
 
 const electron = await vi.hoisted(async () => {
@@ -51,8 +52,7 @@ vi.mock('../updater/releases/updater-release-policy', () => ({
   applyEmergencyUpdateFloor: (policy: unknown) => policy
 }))
 vi.mock('./backend-team-capabilities', () => ({
-  whenBackendTeamCapabilitiesReady: () => mocks.teamReady,
-  areBackendTeamCapabilitiesKnown: () => mocks.teamKnown
+  whenBackendTeamCapabilitiesReady: () => mocks.teamReady
 }))
 vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
   getActiveTeamCapabilities: () => undefined,
@@ -62,6 +62,9 @@ vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
 }))
 vi.mock('../window/app-window-registry', () => ({
   mainWindow: () => null
+}))
+vi.mock('../window/app-window-routing', () => ({
+  sendToMainWindow: mocks.sendToMainWindow
 }))
 
 import { ensureAutoUpdaterConfigured } from '../updater/lifecycle/main-window-updater'
@@ -138,7 +141,7 @@ describe('scheduleBackendUpdates failed early read', () => {
     let isLive = false
     const snapshot1 = Promise.withResolvers<void>()
     scheduleBackendUpdates(liveCase.win, {
-      backend: liveBackend.backend,
+      backend: liveBackend.backend as unknown as BackendSupervisor,
       nativeSettings: liveNative,
       nativeUiWrites: noopWrites,
       backendCheckpoints: noopCheckpoints,
@@ -152,9 +155,9 @@ describe('scheduleBackendUpdates failed early read', () => {
       liveSetupDone = true
     })
     await vi.waitFor(() =>
-      expect(liveCase.sent).toContainEqual({
-        channel: 'updater:status',
-        payload: { state: 'checking', userInitiated: true }
+      expect(mocks.sendToMainWindow).toHaveBeenCalledWith('updater:status', {
+        state: 'checking',
+        userInitiated: true
       })
     )
     expect(liveSetupDone).toBe(false)
@@ -187,7 +190,7 @@ describe('scheduleBackendUpdates failed early read', () => {
     const deadNative = createDetachedNativeSettingsProjection('/tmp')
     const snapshot2 = Promise.withResolvers<void>()
     scheduleBackendUpdates(deadCase.win, {
-      backend: deadBackend.backend,
+      backend: deadBackend.backend as unknown as BackendSupervisor,
       nativeSettings: deadNative,
       nativeUiWrites: noopWrites,
       backendCheckpoints: noopCheckpoints,
@@ -201,9 +204,9 @@ describe('scheduleBackendUpdates failed early read', () => {
       deadSetupDone = true
     })
     await vi.waitFor(() =>
-      expect(deadCase.sent).toContainEqual({
-        channel: 'updater:status',
-        payload: { state: 'checking', userInitiated: true }
+      expect(mocks.sendToMainWindow).toHaveBeenCalledWith('updater:status', {
+        state: 'checking',
+        userInitiated: true
       })
     )
     expect(deadSetupDone).toBe(false)

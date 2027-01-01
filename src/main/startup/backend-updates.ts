@@ -1,10 +1,11 @@
 import { app, type BrowserWindow } from 'electron'
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
-import { isReleaseChannel } from '#shared/updater/release-channel'
-import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
 import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { backendRoleMessages } from '../backend-desktop/backend-supervisor-state'
-import type { DetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import type {
+  DetachedNativeSettingsProjection,
+  NativeSettingsProjection
+} from '../core-desktop/native-settings-projection'
 import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
 import type { BackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import type { BackendShutdownCheckpointClient } from '../ipc/runtime-client/backend-shutdown-checkpoint'
@@ -26,22 +27,15 @@ import {
   applyAutomaticUpdatesSetting,
   setPreSetupCheckingStatus
 } from '../updater/updater-service-slot'
-import { mainWindow } from '../window/app-window-registry'
-import {
-  areBackendTeamCapabilitiesKnown,
-  whenBackendTeamCapabilitiesReady
-} from './backend-team-capabilities'
+import { sendToMainWindow } from '../window/app-window-routing'
+import { whenBackendTeamCapabilitiesReady } from './backend-team-capabilities'
 
-const EMPTY_PROXY_SETTINGS: NetworkProxySettings = { httpProxyUrl: '', httpProxyBypassRules: '' }
-
-type BackendUpdatesSupervisor = Pick<
-  BackendSupervisor,
-  | 'getConnectionState'
-  | 'onConnectionStateChanged'
-  | 'hasEverBeenReady'
-  | 'callRuntimeControl'
-  | 'readRuntimeControl'
->
+/** True while the runtime backend has never reached ready in this run and no live child holds an incarnation. */
+export function isBackendNeverReady(
+  backend: Pick<BackendSupervisor, 'hasEverBeenReady' | 'getConnectionState'>
+): boolean {
+  return !backend.hasEverBeenReady() && backend.getConnectionState().incarnation === null
+}
 
 function applyBothProxySessions(settings: NetworkProxySettings): Promise<unknown> {
   return Promise.allSettled([
@@ -54,7 +48,7 @@ function applyBothProxySessions(settings: NetworkProxySettings): Promise<unknown
 export function scheduleBackendUpdates(
   window: BrowserWindow,
   options: {
-    backend: BackendUpdatesSupervisor
+    backend: BackendSupervisor
     nativeSettings: DetachedNativeSettingsProjection
     nativeUiWrites: BackendNativeUiWrites
     backendCheckpoints: BackendShutdownCheckpointClient
@@ -74,90 +68,16 @@ export function scheduleBackendUpdates(
   } = options
   const core = createBackendDesktopCoreCalls(backend)
   let offlineSettings: OfflineUpdaterSettings | null = null
-  let offlineReadPromise: Promise<void> | null = null
   let earlySetupStarted = false
   let liveAutomationActivated = false
+  let teamCapabilitiesLoaded = false
   let disposed = false
 
-  const isLive = (): boolean => hasLiveSnapshot()
-  const isNeverReadyWithoutSettings = (): boolean =>
-    !backend.hasEverBeenReady() && !isLive() && backend.getConnectionState().incarnation === null
+  const teamCapabilitiesReady = whenBackendTeamCapabilitiesReady().then(() => {
+    teamCapabilitiesLoaded = true
+  })
   const areAutomaticUpdatesKnown = (): boolean =>
-    isLive() && areBackendTeamCapabilitiesKnown() && !isActiveTeamSessionUnreadable()
-
-  const waitForSnapshotOrUnavailable = (): Promise<void> => {
-    if (isLive() || disposed || backend.getConnectionState().unavailable) {
-      return Promise.resolve()
-    }
-    return new Promise<void>((resolve) => {
-      let settled = false
-      const finish = (): void => {
-        if (settled) {
-          return
-        }
-        settled = true
-        unsubscribe()
-        app.off('will-quit', finish)
-        resolve()
-      }
-      const unsubscribe = backend.onConnectionStateChanged((next) => {
-        if (next.unavailable) {
-          finish()
-        }
-      })
-      app.once('will-quit', finish)
-      void snapshotReady.then(finish)
-      if (isLive() || disposed || backend.getConnectionState().unavailable) {
-        finish()
-      }
-    })
-  }
-
-  const prepareForSetup = async (): Promise<void> => {
-    await whenBackendTeamCapabilitiesReady()
-    if (isLive() || disposed) {
-      return
-    }
-    earlySetupStarted = true
-    offlineReadPromise ??= (async () => {
-      let loaded: OfflineUpdaterSettings | null = null
-      try {
-        const { readOfflineUpdaterSettingsFromProfileState } =
-          await import('../persistence/profile-state/offline-access/profile-state-offline-settings')
-        loaded = await readOfflineUpdaterSettingsFromProfileState(profileLocation)
-      } catch (error) {
-        console.warn('[updater] Failed to read offline update settings:', error)
-      }
-      if (isLive() || disposed) {
-        return
-      }
-      if (loaded) {
-        offlineSettings = loaded
-        // Enqueue synchronously while pre-live so a later live snapshot apply orders after this.
-        await applyBothProxySessions(loaded)
-        return
-      }
-      setPreSetupCheckingStatus(true)
-      const target = mainWindow() ?? window
-      if (target && !target.isDestroyed() && !target.webContents.isDestroyed()) {
-        try {
-          target.webContents.send('updater:status', { state: 'checking', userInitiated: true })
-        } catch {}
-      }
-      try {
-        await waitForSnapshotOrUnavailable()
-      } finally {
-        setPreSetupCheckingStatus(false)
-      }
-      if (disposed) {
-        throw new Error('Orca is shutting down.')
-      }
-      if (isLive()) {
-        await applyBothProxySessions(nativeSettings.getSettings())
-      }
-    })()
-    await offlineReadPromise
-  }
+    hasLiveSnapshot() && teamCapabilitiesLoaded && !isActiveTeamSessionUnreadable()
 
   const activateLiveAutomationIfReady = (): void => {
     if (disposed || liveAutomationActivated || !areAutomaticUpdatesKnown()) {
@@ -168,14 +88,80 @@ export function scheduleBackendUpdates(
     applyAutomaticUpdatesSetting({ forceImmediate: true })
   }
   const unsubscribeTeamCapabilities = onTeamCapabilitiesInvalidated(() => {
-    if (isLive() && !disposed) {
+    if (hasLiveSnapshot() && !disposed) {
       activateLiveAutomationIfReady()
     }
   })
-  app.once('will-quit', () => {
-    disposed = true
-    unsubscribeTeamCapabilities()
+  const quit = new Promise<void>((resolve) => {
+    app.once('will-quit', () => {
+      disposed = true
+      unsubscribeTeamCapabilities()
+      resolve()
+    })
   })
+
+  const prepareForSetup = async (): Promise<((succeeded: boolean) => void) | void> => {
+    await teamCapabilitiesReady
+    if (hasLiveSnapshot() || disposed) {
+      return
+    }
+    earlySetupStarted = true
+    let loaded: OfflineUpdaterSettings | null = null
+    try {
+      const { readOfflineUpdaterSettingsFromProfileState } =
+        await import('../persistence/profile-state/offline-access/profile-state-offline-settings')
+      loaded = await readOfflineUpdaterSettingsFromProfileState(profileLocation)
+    } catch (error) {
+      console.warn('[updater] Failed to read offline update settings:', error)
+    }
+    if (hasLiveSnapshot() || disposed) {
+      return
+    }
+    if (loaded) {
+      offlineSettings = loaded
+      // Enqueue synchronously while pre-live so a later live snapshot apply orders after this.
+      await applyBothProxySessions(loaded)
+      return
+    }
+    setPreSetupCheckingStatus(true)
+    sendToMainWindow('updater:status', { state: 'checking', userInitiated: true })
+    const finishPreSetupChecking = (succeeded: boolean): void => {
+      setPreSetupCheckingStatus(false)
+      if (!succeeded) {
+        sendToMainWindow('updater:status', { state: 'idle' })
+      }
+    }
+    try {
+      if (!backend.getConnectionState().unavailable) {
+        let unsubscribe: (() => void) | undefined
+        try {
+          await Promise.race([
+            snapshotReady,
+            quit,
+            new Promise<void>((resolve) => {
+              unsubscribe = backend.onConnectionStateChanged((next) => {
+                if (next.unavailable) {
+                  resolve()
+                }
+              })
+            })
+          ])
+        } finally {
+          unsubscribe?.()
+        }
+      }
+      if (disposed) {
+        throw new Error('Orca is shutting down.')
+      }
+      if (hasLiveSnapshot()) {
+        await applyBothProxySessions(nativeSettings.getSettings())
+      }
+    } catch (error) {
+      finishPreSetupChecking(false)
+      throw error
+    }
+    return finishPreSetupChecking
+  }
 
   void snapshotReady.then(async () => {
     offlineSettings = null
@@ -189,33 +175,38 @@ export function scheduleBackendUpdates(
       }
       await applyBothProxySessions(nativeSettings.getSettings())
     }
-    await whenBackendTeamCapabilitiesReady()
+    await teamCapabilitiesReady
     if (!disposed) {
       activateLiveAutomationIfReady()
     }
   })
 
-  scheduleMainWindowAutoUpdaterSetup(window, nativeSettings, {
-    whenReady: Promise.all([snapshotReady, whenBackendTeamCapabilitiesReady()]).then(() => {}),
+  const updaterNativeSettings: NativeSettingsProjection = {
+    ...nativeSettings,
+    getSettings: () =>
+      hasLiveSnapshot()
+        ? nativeSettings.getSettings()
+        : {
+            ...nativeSettings.getSettings(),
+            httpProxyUrl: offlineSettings?.httpProxyUrl ?? '',
+            httpProxyBypassRules: offlineSettings?.httpProxyBypassRules ?? '',
+            updateDelayDays: offlineSettings?.updateDelayDays ?? 0
+          },
+    getUI: () =>
+      hasLiveSnapshot()
+        ? nativeSettings.getUI()
+        : {
+            ...nativeSettings.getUI(),
+            releaseChannelOverride: offlineSettings?.releaseChannelOverride ?? null
+          }
+  }
+
+  scheduleMainWindowAutoUpdaterSetup(window, updaterNativeSettings, {
+    whenReady: Promise.all([snapshotReady, teamCapabilitiesReady]).then(() => {}),
     prepareForSetup,
-    getProxySettings: () =>
-      isLive() ? nativeSettings.getSettings() : (offlineSettings ?? EMPTY_PROXY_SETTINGS),
-    getReleaseChannelOverride: () => {
-      if (!isLive()) {
-        return offlineSettings?.releaseChannelOverride ?? null
-      }
-      const override = nativeSettings.getUI().releaseChannelOverride
-      return isReleaseChannel(override) ? override : null
-    },
-    getUpdateDelayDays: () =>
-      normalizeUpdateDelayDays(
-        isLive()
-          ? nativeSettings.getSettings().updateDelayDays
-          : (offlineSettings?.updateDelayDays ?? 0)
-      ),
     areAutomaticUpdatesKnown,
     hasWorkingAgents: () =>
-      isNeverReadyWithoutSettings()
+      isBackendNeverReady(backend)
         ? Promise.resolve(true)
         : core.getUpdateBlockers().then(
             (facts) => facts.workingAgents,
@@ -223,7 +214,7 @@ export function scheduleBackendUpdates(
           ),
     // A lost backend moves nothing; the install itself then reports the lost connection.
     isBackendMovingChat: () =>
-      isNeverReadyWithoutSettings()
+      isBackendNeverReady(backend)
         ? Promise.resolve(false)
         : core.getUpdateBlockers().then(
             (facts) => facts.chatMove,
@@ -231,10 +222,9 @@ export function scheduleBackendUpdates(
           ),
     onBeforeUpdateQuitFailure: 'abort',
     createBackendCheck: () => {
-      const { incarnation } = backend.getConnectionState()
-      if (incarnation === null && !backend.hasEverBeenReady() && !isLive()) {
+      if (isBackendNeverReady(backend)) {
         const assertStillAbsent = (): void => {
-          if (!isNeverReadyWithoutSettings()) {
+          if (!isBackendNeverReady(backend)) {
             throw new Error(backendRoleMessages('runtime').disconnected)
           }
         }
@@ -246,6 +236,7 @@ export function scheduleBackendUpdates(
           assertConnected: assertStillAbsent
         }
       }
+      const { incarnation } = backend.getConnectionState()
       const assertConnected = (): void => {
         const current = backend.getConnectionState()
         if (!incarnation || !current.connected || current.incarnation !== incarnation) {
@@ -257,7 +248,7 @@ export function scheduleBackendUpdates(
     onBeforeUpdateQuit: async () => {
       // The result includes past failures, even for closed windows. This restart requires its own save.
       const checkpoint = await backendCheckpoints.awaitPending()
-      if (isNeverReadyWithoutSettings()) {
+      if (isBackendNeverReady(backend)) {
         if (!checkpoint.ok) {
           throw new Error(backendRoleMessages('runtime').disconnected)
         }

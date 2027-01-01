@@ -90,12 +90,9 @@ export class RequiredTeamRestart {
   }
 
   publishDownload(download: Extract<UpdateStatus, { state: 'downloaded' }>): void {
-    const { settings, status, teamRules, quitTimeInstall } = this.updater
+    const { status, teamRules, quitTimeInstall } = this.updater
     quitTimeInstall.excludeRequiredDownload(download.version)
     status.send({ ...download, ...teamRules.requiredStatusFields() })
-    if (!settings.areAutomaticUpdatesKnown()) {
-      return
-    }
     void this.restart.verified(download.version, app.getVersion()).catch((error) => {
       console.warn('[updater] Could not save team restart state:', error)
     })

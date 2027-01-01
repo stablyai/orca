@@ -60,7 +60,7 @@ import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { installBackendPluginHost } from '../backend-desktop/backend-plugin-host'
 import { registerBackendNativeIpc } from './backend-native-ipc'
 import { startBackendBrowserStartup } from './backend-browser-startup'
-import { scheduleBackendUpdates } from './backend-updates'
+import { isBackendNeverReady, scheduleBackendUpdates } from './backend-updates'
 import { startBackendTeamCapabilities } from './backend-team-capabilities'
 import { installBackendTrayAndQuit } from './backend-tray-and-quit'
 import { clearDesktopCoreOwnerPendingBootOnCleanQuit } from './desktop-core-owner-store'
@@ -205,10 +205,7 @@ export async function initializeBackendOwnedMainProcessReady(
   let liveSnapshotReceived = false
   const snapshot = Promise.withResolvers<void>()
   const backendCheckpoints = createBackendShutdownCheckpointService(backend, undefined, {
-    canSkipEmptyCheckpoint: () =>
-      !backend.hasEverBeenReady() &&
-      !liveSnapshotReceived &&
-      backend.getConnectionState().incarnation === null
+    canSkipEmptyCheckpoint: () => isBackendNeverReady(backend)
   })
   const nativeUiWrites = createBackendNativeUiWrites({ nativeSettings, backend })
   const windowHostBridge = createBackendWindowHostBridge({

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { app, autoUpdater, powerMonitor } from 'electron'
@@ -274,70 +277,76 @@ it('does not auto-check, auto-download, or deadline-restart while update setting
     minimumVersion: '1.4.325',
     restartDeadlineHours: 24
   }
-  const u = new UpdaterSetup()
-  u.setupAutoUpdater(null, {
-    getLastUpdateCheckAt: () => 0,
-    getAutomaticUpdateMode: () => 'auto',
-    getTeamUpdatePolicy: () => policy,
-    areAutomaticUpdatesKnown: () => known,
-    teamRestart: {
-      scope: () => ({ file: '/tmp/orca-test-required-update.json', accountId: 'acct-1' }),
-      hasWorkingAgents: () => false
-    }
-  })
+  const tempDir = mkdtempSync(join(tmpdir(), 'orca-req-update-'))
+  try {
+    const u = new UpdaterSetup()
+    u.setupAutoUpdater(null, {
+      getLastUpdateCheckAt: () => 0,
+      getAutomaticUpdateMode: () => 'auto',
+      getTeamUpdatePolicy: () => policy,
+      areAutomaticUpdatesKnown: () => known,
+      teamRestart: {
+        scope: () => ({ file: join(tempDir, 'required-orca-update.json'), accountId: 'acct-1' }),
+        hasWorkingAgents: () => false
+      }
+    })
 
-  // Background check is suppressed while unknown, even under a forced team policy.
-  feedUrls.length = 0
-  u.checkForUpdates()
-  await flushAsync()
-  expect(feedUrls).toEqual([])
-  expect(u.getUpdateStatus()).toEqual({ state: 'idle' })
+    // Background check is suppressed while unknown, even under a forced team policy.
+    feedUrls.length = 0
+    u.checkForUpdates()
+    await flushAsync()
+    expect(feedUrls).toEqual([])
+    expect(u.getUpdateStatus()).toEqual({ state: 'idle' })
 
-  // Manual check still answers, but a required offer does not download by itself while unknown.
-  u.checkForUpdatesFromMenu()
-  await flushAsync()
-  expect(u.getUpdateStatus()).toMatchObject({
-    state: 'available',
-    version: '1.4.325',
-    requiredByTeam: true
-  })
-  expect(downloadUrls).toEqual([])
+    // Manual check still answers, but a required offer does not download by itself while unknown.
+    u.checkForUpdatesFromMenu()
+    await flushAsync()
+    expect(u.getUpdateStatus()).toMatchObject({
+      state: 'available',
+      version: '1.4.325',
+      requiredByTeam: true
+    })
+    expect(downloadUrls).toEqual([])
 
-  // Manual download proceeds, but the downloaded required offer holds its team deadline restart.
-  u.downloadUpdate()
-  await flushAsync()
-  expect(downloadUrls).toEqual([releaseUrl('1.4.325')])
-  jsUpdater.emit('update-downloaded', { version: '1.4.325' })
-  await flushAsync()
-  expect(u.getUpdateStatus()).toMatchObject({
-    state: 'downloaded',
-    version: '1.4.325',
-    requiredByTeam: true
-  })
-  expect(u.getUpdateStatus()).not.toHaveProperty('teamRestart')
-  expect(jsUpdater.quitAndInstall).not.toHaveBeenCalled()
+    // Manual download proceeds, but the downloaded required offer holds its team deadline restart.
+    u.downloadUpdate()
+    await flushAsync()
+    expect(downloadUrls).toEqual([releaseUrl('1.4.325')])
+    jsUpdater.emit('update-downloaded', { version: '1.4.325' })
+    await flushAsync()
+    expect(u.getUpdateStatus()).toMatchObject({
+      state: 'downloaded',
+      version: '1.4.325',
+      requiredByTeam: true
+    })
+    expect(u.getUpdateStatus()).not.toHaveProperty('teamRestart')
+    expect(jsUpdater.quitAndInstall).not.toHaveBeenCalled()
 
-  // A team ban still refuses manual checks even while settings/rules are incomplete.
-  const banned = new UpdaterSetup()
-  jsUpdater.removeAllListeners()
-  banned.setupAutoUpdater(null, {
-    getTeamUpdatePolicy: () => ({ orgIds: ['org-1'], disableUpdates: true }),
-    areAutomaticUpdatesKnown: () => false
-  })
-  banned.checkForUpdatesFromMenu()
-  await flushAsync()
-  expect(banned.getUpdateStatus()).toMatchObject({
-    state: 'error',
-    messageCode: 'teamUpdatePolicy'
-  })
+    // A team ban still refuses manual checks even while settings/rules are incomplete.
+    const banned = new UpdaterSetup()
+    jsUpdater.removeAllListeners()
+    banned.setupAutoUpdater(null, {
+      getTeamUpdatePolicy: () => ({ orgIds: ['org-1'], disableUpdates: true }),
+      areAutomaticUpdatesKnown: () => false
+    })
+    banned.checkForUpdatesFromMenu()
+    await flushAsync()
+    expect(banned.getUpdateStatus()).toMatchObject({
+      state: 'error',
+      messageCode: 'teamUpdatePolicy'
+    })
 
-  // Once live settings and team rules become known, applying settings resumes automation.
-  known = true
-  u.applyAutomaticUpdatesSetting({ forceImmediate: true })
-  await flushAsync()
-  expect(u.getUpdateStatus()).toMatchObject({
-    state: 'downloaded',
-    version: '1.4.325',
-    requiredByTeam: true
-  })
+    // Once live settings and team rules become known, applying settings resumes automation and plans the deadline.
+    vi.useRealTimers()
+    known = true
+    u.applyAutomaticUpdatesSetting({ forceImmediate: true })
+    await vi.waitFor(() => expect(u.getUpdateStatus()).toHaveProperty('teamRestart'))
+    expect(u.getUpdateStatus()).toMatchObject({
+      state: 'downloaded',
+      version: '1.4.325',
+      requiredByTeam: true
+    })
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true })
+  }
 })

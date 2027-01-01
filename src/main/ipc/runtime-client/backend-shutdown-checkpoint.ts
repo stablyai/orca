@@ -33,16 +33,6 @@ function isShutdownCheckpointResult(value: unknown): value is ShutdownCheckpoint
   )
 }
 
-function isEmptyRendererShutdownCapture(capture: RendererShutdownCapture): boolean {
-  return (
-    Array.isArray(capture.sessions) &&
-    capture.sessions.length === 0 &&
-    typeof capture.ui === 'object' &&
-    capture.ui !== null &&
-    Object.keys(capture.ui).length === 0
-  )
-}
-
 /** Answers beforeunload sync staging immediately and forwards durability to the backend control lane. */
 export function createBackendShutdownCheckpointService(
   backend: BackendRuntimeControlClient,
@@ -62,7 +52,8 @@ export function createBackendShutdownCheckpointService(
     ) {
       if (
         options?.canSkipEmptyCheckpoint?.() &&
-        isEmptyRendererShutdownCapture(capture) &&
+        capture.sessions.length === 0 &&
+        Object.keys(capture.ui).length === 0 &&
         inFlight.size === 0 &&
         latestByWindow.size === 0 &&
         !closedWindowFailed

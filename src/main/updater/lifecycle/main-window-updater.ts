@@ -1,13 +1,12 @@
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
-import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { mainWindow } from '../../window/app-window-registry'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
 import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
-import { isReleaseChannel, type ReleaseChannel } from '#shared/updater/release-channel'
+import { isReleaseChannel } from '#shared/updater/release-channel'
 import {
   getActiveTeamCapabilities,
   getActiveTeamProfileScope,
@@ -49,10 +48,7 @@ export async function ensureAutoUpdaterConfigured(): Promise<void> {
 
 type UpdaterSetupHooks = {
   whenReady?: Promise<void>
-  prepareForSetup?: () => Promise<void>
-  getProxySettings?: () => NetworkProxySettings
-  getReleaseChannelOverride?: () => ReleaseChannel | null
-  getUpdateDelayDays?: () => number
+  prepareForSetup?: () => Promise<((succeeded: boolean) => void) | void>
   areAutomaticUpdatesKnown?: () => boolean
   createBackendCheck?: UpdaterSetupOptions['createBackendCheck']
   onBeforeUpdateQuit?: () => void | Promise<void>
@@ -111,9 +107,6 @@ function buildUpdaterSetupOptions(
       void nativeSettings.requestCoreWrite({ kind: 'ui', updates: { dismissedUpdateNudgeId: id } })
     },
     getReleaseChannelOverride: () => {
-      if (options?.getReleaseChannelOverride) {
-        return options.getReleaseChannelOverride()
-      }
       const override = nativeSettings.getUI().releaseChannelOverride
       return isReleaseChannel(override) ? override : null
     },
@@ -153,9 +146,7 @@ function buildUpdaterSetupOptions(
       isBackendMovingChat: options?.isBackendMovingChat
     },
     getUpdateDelayDays: () =>
-      options?.getUpdateDelayDays
-        ? options.getUpdateDelayDays()
-        : normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
+      normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
     getAutomaticUpdateMode: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()),
     getAutomaticUpdates: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()) === 'auto',
     areAutomaticUpdatesKnown: options?.areAutomaticUpdatesKnown,
@@ -169,9 +160,6 @@ async function setupAutoUpdaterWithAppProxy(
   nativeSettings: NativeSettingsProjection,
   options?: UpdaterSetupHooks
 ): Promise<void> {
-  if (options?.prepareForSetup) {
-    await options.prepareForSetup()
-  }
   const [
     updaterService,
     { applyProxyToElectronUpdaterSession },
@@ -184,9 +172,7 @@ async function setupAutoUpdaterWithAppProxy(
     import('../releases/updater-release-policy')
   ])
   // Seed the policy without creating a Chromium partition until a check passes preflight.
-  void applyProxyToElectronUpdaterSession(
-    options?.getProxySettings?.() ?? nativeSettings.getSettings()
-  )
+  void applyProxyToElectronUpdaterSession(nativeSettings.getSettings())
   // A window closed meanwhile is dropped; the updater reaches later windows through getMainWindow.
   updaterService.setupAutoUpdater(
     mainWindow?.isDestroyed() ? null : mainWindow,
@@ -235,10 +221,7 @@ export function scheduleMainWindowAutoUpdaterSetup(
   // Cold Windows/Defender makes electron-updater require slow (#7225); defer past paint, with a timer for crash-looping renderers.
   let updaterSetupFallback: ReturnType<typeof setTimeout> | null = null
   let updaterSetupAfterPaint: ReturnType<typeof setTimeout> | null = null
-  let disposed = false
-  let deferredTimerStarted = false
   const clearSetupTimers = (): void => {
-    disposed = true
     clearTimeout(updaterSetupFallback ?? undefined)
     clearTimeout(updaterSetupAfterPaint ?? undefined)
     updaterSetupFallback = null
@@ -251,37 +234,26 @@ export function scheduleMainWindowAutoUpdaterSetup(
       pendingAutoUpdaterSetup = null
     }
   }
-  const setupAutoUpdaterDeferred = memoizeSuccessfulLoad(() =>
-    setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options).then(() => {
-      logStartupMilestone('updater-setup-done')
-      clearDeferredSetup()
-    })
-  )
+  const setupAutoUpdaterDeferred = memoizeSuccessfulLoad(async () => {
+    const finishPrepare = await options?.prepareForSetup?.()
+    try {
+      await setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options)
+      finishPrepare?.(true)
+    } catch (error) {
+      finishPrepare?.(false)
+      throw error
+    }
+    logStartupMilestone('updater-setup-done')
+    clearDeferredSetup()
+  })
   const triggerDeferredSetup = (label: 'deferred' | 'fallback'): void => {
-    if (disposed || setupAutoUpdaterDeferred.peek()) {
-      return
-    }
-    if (!options?.whenReady) {
-      void setupAutoUpdaterDeferred().catch((error: unknown) => {
-        console.warn(`[updater] ${label} setup failed:`, error)
-      })
-      return
-    }
-    if (deferredTimerStarted) {
-      return
-    }
-    deferredTimerStarted = true
-    void options.whenReady
-      .then(() => {
-        if (disposed || setupAutoUpdaterDeferred.peek()) {
-          return
-        }
-        return setupAutoUpdaterDeferred()
-      })
-      .catch((error: unknown) => {
-        deferredTimerStarted = false
-        console.warn(`[updater] ${label} setup failed:`, error)
-      })
+    void (
+      options?.whenReady
+        ? options.whenReady.then(() => setupAutoUpdaterDeferred())
+        : setupAutoUpdaterDeferred()
+    ).catch((error: unknown) => {
+      console.warn(`[updater] ${label} setup failed:`, error)
+    })
   }
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
   markUpdaterSetupRegistered()

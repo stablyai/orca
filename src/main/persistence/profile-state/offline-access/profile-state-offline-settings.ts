@@ -1,6 +1,7 @@
 import { agentHookMasterPatch } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { parseAgentHookAdmission } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
-import { existsSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createReadStream, existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '#shared/feature-education/chat-ui-launch-tip-audience'
@@ -13,11 +14,10 @@ import {
   openProfileStateDatabase,
   openProfileStateDatabaseReadOnly
 } from '../database/profile-state-database'
+import { withProfileStateReadSnapshot } from '../database/profile-state-read-snapshot'
+import { readProfileStateJsonAcceptance } from '../legacy-json/profile-state-json-acceptance'
 import { isSqliteAvailable as isProfileStateSqliteAvailable } from '../../../sqlite/sync-database'
-import {
-  readProfileStateDomains,
-  readProfileStateDomainsWithRevisionFromDatabase
-} from '../documents/profile-state-domain-reader'
+import { readProfileStateDomainsWithRevisionFromDatabase } from '../documents/profile-state-domain-reader'
 import { writeProfileStateDomains } from '../documents/profile-state-domain-writes'
 import { assertProfileStateCanInitialize } from '../recovery/profile-state-recovery-required'
 import { classifyProfileStateStorage } from '../database/profile-state-storage-classification'
@@ -74,6 +74,10 @@ export function resolveAgentHookSettingsPath(location: ProfileStateOfflineLocati
     : location.databaseFile
 }
 
+const OFFLINE_UPDATER_BUSY_TIMEOUT_MS = 100
+const UNACCEPTED_LEGACY_JSON_ERROR =
+  'Profile state has both JSON and SQLite storage without a matching acceptance marker'
+
 /** JSON-only profiles must not create SQLite while reading settings. */
 export function readAgentHookSettingsFromProfileState(
   location: ProfileStateOfflineLocation
@@ -84,33 +88,41 @@ export function readAgentHookSettingsFromProfileState(
     return readAgentHookSettingsFromJson(location.dataFile)
   }
 
-  assertSqliteCapability()
-  assertAcceptedLegacyJson(location, classification)
-  const result = readProfileStateDomains(location.databaseFile, location.profileId, ['settings'])
-  if (result.kind === 'unreadable') {
-    throw result.error
-  }
-  return readAgentHookSettingsFromSettingsValue(result.values.get('settings'))
+  const values = readOfflineSqliteDomains(location, ['settings'], {
+    rawJson: readLegacyJsonForSqliteSync(location, classification),
+    fastRead: false
+  })
+  return readAgentHookSettingsFromSettingsValue(values.get('settings'))
 }
 
 /** Read-only updater fields for a manual check before live backend settings arrive. */
 export async function readOfflineUpdaterSettingsFromProfileState(
   location: ProfileStateOfflineLocation
 ): Promise<OfflineUpdaterSettings> {
-  const { settingsValue, uiValue } = await readOfflineSettingsAndUiValues(location)
-  const settings = isPlainRecord(settingsValue) ? settingsValue : {}
-  const ui = isPlainRecord(uiValue) ? uiValue : {}
+  const classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
+  let values: Record<string, unknown>
+  if (classification === 'json-only' || classification === 'neither') {
+    assertProfileStateCanInitialize(location)
+    values =
+      classification === 'json-only'
+        ? parseProfileStateRoot(await readFile(location.dataFile, 'utf8'))
+        : {}
+  } else {
+    const jsonHash = classification === 'both' ? await hashFileSha256(location.dataFile) : undefined
+    values = Object.fromEntries(
+      readOfflineSqliteDomains(location, ['settings', 'ui'], { jsonHash, fastRead: true })
+    )
+  }
+  const settings = isPlainRecord(values.settings) ? values.settings : {}
+  const ui = isPlainRecord(values.ui) ? values.ui : {}
   const rawHttpProxyUrl = typeof settings.httpProxyUrl === 'string' ? settings.httpProxyUrl : ''
   let httpProxyUrl = ''
   if (rawHttpProxyUrl) {
-    const protectedSecrets = new ProtectedSecretPersistence()
-    const unsealing = protectedSecrets.unsealAhead([
+    const secrets = new ProtectedSecretPersistence()
+    await secrets.unsealAhead([
       { slot: PROTECTED_SECRET_SLOT.httpProxyUrl, ciphertext: rawHttpProxyUrl }
     ])
-    if (unsealing) {
-      await unsealing
-    }
-    httpProxyUrl = decryptPersistedHttpProxyUrl(protectedSecrets, rawHttpProxyUrl).httpProxyUrl
+    httpProxyUrl = decryptPersistedHttpProxyUrl(secrets, rawHttpProxyUrl).httpProxyUrl
   }
   return {
     releaseChannelOverride: isReleaseChannel(ui.releaseChannelOverride)
@@ -122,40 +134,59 @@ export async function readOfflineUpdaterSettingsFromProfileState(
   }
 }
 
-async function readOfflineSettingsAndUiValues(location: ProfileStateOfflineLocation): Promise<{
-  settingsValue: unknown
-  uiValue: unknown
-}> {
-  const classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
-  if (classification === 'neither') {
-    assertProfileStateCanInitialize(location)
-    return { settingsValue: undefined, uiValue: undefined }
+async function hashFileSha256(filePath: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk)
   }
-  if (classification === 'json-only') {
-    assertProfileStateCanInitialize(location)
-    const root = parseProfileStateRoot(await readFile(location.dataFile, 'utf8'))
-    return { settingsValue: root.settings, uiValue: root.ui }
-  }
+  return hash.digest('hex')
+}
 
+function readOfflineSqliteDomains(
+  location: ProfileStateOfflineLocation,
+  domains: readonly string[],
+  options: { rawJson?: string; jsonHash?: string; fastRead: boolean }
+): ReadonlyMap<string, unknown> {
   assertSqliteCapability()
-  const rawJson = classification === 'both' ? await readFile(location.dataFile, 'utf8') : undefined
-  const opened = openProfileStateDatabaseReadOnly(location.databaseFile, location.profileId, {
-    verifyIntegrity: false
-  })
+  const opened = openProfileStateDatabaseReadOnly(
+    location.databaseFile,
+    location.profileId,
+    options.fastRead
+      ? { verifyIntegrity: false, busyTimeoutMs: OFFLINE_UPDATER_BUSY_TIMEOUT_MS }
+      : undefined
+  )
   try {
-    if (rawJson !== undefined && !profileStateJsonMatchesAcceptance(opened.db, rawJson)) {
-      throw new Error(
-        'Profile state has both JSON and SQLite storage without a matching acceptance marker'
-      )
-    }
-    const result = readProfileStateDomainsWithRevisionFromDatabase(opened.db, ['settings', 'ui'])
-    if (result.kind === 'unreadable') {
-      throw result.error
-    }
-    return {
-      settingsValue: result.values.get('settings'),
-      uiValue: result.values.get('ui')
-    }
+    return withProfileStateReadSnapshot(opened.db, () => {
+      if (
+        options.rawJson !== undefined &&
+        !profileStateJsonMatchesAcceptance(opened.db, options.rawJson)
+      ) {
+        throw new Error(UNACCEPTED_LEGACY_JSON_ERROR)
+      }
+      const marker =
+        options.jsonHash !== undefined ? readProfileStateJsonAcceptance(opened.db) : undefined
+      if (
+        options.jsonHash !== undefined &&
+        marker?.jsonHash !== options.jsonHash &&
+        marker?.pending?.jsonHash !== options.jsonHash
+      ) {
+        throw new Error(UNACCEPTED_LEGACY_JSON_ERROR)
+      }
+      if (domains.length === 0) {
+        return new Map()
+      }
+      const result = readProfileStateDomainsWithRevisionFromDatabase(opened.db, domains)
+      if (result.kind === 'unreadable') {
+        throw result.error
+      }
+      if (
+        marker &&
+        result.revision < (marker.pending?.acceptedRevision ?? marker.acceptedRevision)
+      ) {
+        throw new Error(UNACCEPTED_LEGACY_JSON_ERROR)
+      }
+      return result.values
+    })
   } finally {
     opened.db.close()
   }
@@ -199,7 +230,10 @@ export function updateAgentHookSettingsInProfileState(
   }
 
   assertSqliteCapability()
-  assertAcceptedLegacyJson(location, classification)
+  const rawJson = readLegacyJsonForSqliteSync(location, classification)
+  if (rawJson !== undefined) {
+    readOfflineSqliteDomains(location, [], { rawJson, fastRead: false })
+  }
   const opened = openProfileStateDatabase(location.databaseFile, location.profileId)
   try {
     ensureProfileStateAuthorityMarker(location.databaseFile)
@@ -328,28 +362,17 @@ function assertSqliteCapability(): void {
   }
 }
 
-function assertAcceptedLegacyJson(
+function readLegacyJsonForSqliteSync(
   location: ProfileStateOfflineLocation,
   classification: 'sqlite-only' | 'both'
-): void {
+): string | undefined {
   if (classification === 'sqlite-only') {
     if (!existsSync(location.databaseFile)) {
       throw new Error('SQLite profile state has an orphaned database sidecar')
     }
-    return
+    return undefined
   }
-
-  const rawJson = readFileSync(location.dataFile, 'utf8')
-  const opened = openProfileStateDatabaseReadOnly(location.databaseFile, location.profileId)
-  try {
-    if (!profileStateJsonMatchesAcceptance(opened.db, rawJson)) {
-      throw new Error(
-        'Profile state has both JSON and SQLite storage without a matching acceptance marker'
-      )
-    }
-  } finally {
-    opened.db.close()
-  }
+  return readFileSync(location.dataFile, 'utf8')
 }
 
 function readAgentHookSettingsFromJson(dataFile: string): AgentHookSettings {
