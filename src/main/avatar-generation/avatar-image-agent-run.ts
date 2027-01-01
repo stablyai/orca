@@ -219,13 +219,23 @@ export async function runAvatarImageAgent(input: {
     if (!binary) {
       return { ok: false, error: 'failed' }
     }
+    const task =
+      agent === 'antigravity'
+        ? await (
+            await import('../antigravity/profiles/antigravity-profile-session')
+          ).privateHeadlessTask(binary, [], [], cwd, env)
+        : undefined
+    if (signal.aborted) {
+      return { ok: false, error: 'canceled' }
+    }
     const exit = await new Promise<AgentExit>((resolve) => {
       let child: ReturnType<typeof spawnSourceControlAgent>
       try {
         child = spawnSourceControlAgent({
           ...launch,
           binary,
-          args: agentArgs(agent, cwd, prompt),
+          env: task?.env ?? env,
+          args: [...(task?.args ?? []), ...agentArgs(agent, cwd, prompt)],
           stdinMode: agent === 'codex' ? 'pipe' : 'ignore',
           mayStartLastingProcess: mayStartLastingProcess(agent, 'prompt')
         })

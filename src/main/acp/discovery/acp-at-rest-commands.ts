@@ -211,7 +211,9 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   deps.logger
                 ))
               args = await listing.argsInSessionFolder(folder.path, args, launch.env, {
-                antigravityChatAuth: auth
+                antigravityChatAuth: auth,
+                version: version.version,
+                envToDelete: launch.envToDelete
               })
               gated.throwIfAborted()
               check()

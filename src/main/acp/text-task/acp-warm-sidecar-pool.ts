@@ -1,3 +1,7 @@
+import {
+  AGY_HOST_SELECTION,
+  privateAntigravityAccountsEnabled
+} from '../../antigravity/accounts/agy-account-selection'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
@@ -23,6 +27,7 @@ type BreakerState = { failures: number; openUntil: number }
 /** Keeps up to `maxWorkers` warm, isolated, tool-free ACP processes for fast prompt suggestions. */
 export class AcpWarmSidecarPool {
   private readonly workers = new Map<string, WarmSidecarWorker>()
+  private generation = 0
   private readonly opening = new Map<string, Promise<WarmSidecarWorker | null>>()
   private readonly breakers = new Map<string, BreakerState>()
   private readonly retainedFailed = new Map<AcpStructuredConnection, () => Promise<void>>()
@@ -38,6 +43,18 @@ export class AcpWarmSidecarPool {
     options: AcpWarmSidecarPoolOptions = {}
   ) {
     this.options = resolveWarmSidecarPoolOptions(options)
+    if (deps.spec.agent === 'antigravity' && privateAntigravityAccountsEnabled()) {
+      const unsubscribe = AGY_HOST_SELECTION.onChanged(() => {
+        this.generation++
+        this.breakers.clear()
+        for (const worker of this.workers.values()) {
+          if (!worker.inFlight) {
+            void this.disposeWorker(worker)
+          }
+        }
+      })
+      this.shutdown.signal.addEventListener('abort', unsubscribe, { once: true })
+    }
   }
 
   run(input: WarmSidecarRunInput): Promise<string | null> {
@@ -68,7 +85,8 @@ export class AcpWarmSidecarPool {
     ) {
       return null
     }
-    const key = JSON.stringify(input.accountHome)
+    const generation = this.generation
+    const key = JSON.stringify(generation ? [input.accountHome, generation] : input.accountHome)
     const breaker = this.breakers.get(key)
     if (breaker && breaker.openUntil > this.options.now()) {
       return null
@@ -129,6 +147,9 @@ export class AcpWarmSidecarPool {
         return result
       } finally {
         active.inFlight = Math.max(0, active.inFlight - 1)
+        if (!active.inFlight && this.generation !== generation) {
+          await this.disposeWorker(active)
+        }
       }
     } catch {
       if (signal.aborted || input.shouldExecute?.() === false) {

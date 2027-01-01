@@ -180,6 +180,9 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       if (savedChatAuthOverridesAgyHost(config)) {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
+      if (purpose === 'listing' && privateAntigravityAccountsEnabled()) {
+        return
+      }
       if (purpose !== 'listing') {
         const account = await privateChatAccount(env, envToDelete)
         if (account && 'key' in account && account.key) {
