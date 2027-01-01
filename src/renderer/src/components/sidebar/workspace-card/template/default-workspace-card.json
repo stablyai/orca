@@ -317,7 +317,7 @@
         "props": {
           "grow": true,
           "gap": "md",
-          "overflow": "=vars.inlineAgents || place.listsThreads == true || links.count > 1 ? 'visible' : 'clip'"
+          "overflow": "=vars.inlineAgents || place.listsThreads == true || links.count > 1 || (vars.hasWindowMarker && lineage.toggleable) ? 'visible' : 'clip'"
         },
         "children": [
           {
