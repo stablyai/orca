@@ -86,6 +86,18 @@ it.each(['mail', 'steer'] as const)(
   }
 )
 
+it('hands a steer over past unread mail, keeping ordinary cards queued and sending nothing twice', async () => {
+  const current = await turnWithUnread('mail')
+  const ordinary = await queue(current, 'ordinary')
+  await current.send('question').result
+
+  await eventually(() => expect(texts(current)).toEqual(['work on this', 'unread', 'question']))
+  expect(await current.drafts()).toEqual([{ messageId: ordinary, state: 'waiting' }])
+  const [mail] = await current.journal().reads.pendingSubmissions()
+  await current.settleAccepted(mail!.clientMessageId, 'working')
+  expect(texts(current)).toEqual(['work on this', 'unread', 'question'])
+})
+
 it('leaves ordinary cards, mail and steers choosing other settings queued ahead of a Send now', async () => {
   const current = await turnWithUnread('steer', { reportsEffort: 'xhigh' })
   const ordinary = await queue(current, 'ordinary')

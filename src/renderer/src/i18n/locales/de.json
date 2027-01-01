@@ -2856,7 +2856,10 @@
         "secret": "{{author}} · Kann nicht rückgängig gemacht werden: Die Änderung enthielt vertrauliche Daten",
         "undoAction": "Rückgängig",
         "nothingToUndo": "Nichts mehr rückgängig zu machen: Diese Zeilen wurden inzwischen geändert.",
-        "empty": "Noch keine Änderungen."
+        "empty": "Noch keine Änderungen.",
+        "approved": "Genehmigt von {{name}}, angefragt von {{asker}}",
+        "theOwner": "dem Eigentümer",
+        "somebody": "jemandem"
       },
       "muteNotifications": "Benachrichtigungen stummschalten",
       "muteNotificationsDescription": "Keine Systembenachrichtigungen mehr senden. Ungelesen-Hinweise werden weiterhin angezeigt.",

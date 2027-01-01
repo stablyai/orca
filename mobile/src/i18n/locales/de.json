@@ -5674,6 +5674,9 @@
         "tidied_one": "{{count}} Zeile aufgeräumt",
         "tidied_other": "{{count}} Zeilen aufgeräumt",
         "tidyUp": "Aufräumen · „Rückgängig“ macht alle zugehörigen Änderungen an MEMORY.md rückgängig",
+        "approved": "Genehmigt von {{name}}, angefragt von {{asker}}",
+        "theOwner": "dem Eigentümer",
+        "somebody": "jemandem",
         "undo": "Rückgängig gemacht"
       },
       "githubStatus": {
