@@ -59,7 +59,8 @@ export function BotProjectBindingGroup({
   const missingProjectLabel = ready
     ? t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
     : (storeProjects.find((entry) => entry.id === boundProjectId)?.displayName ?? boundProjectId)
-  const disabled = controlsOff || !ready
+  // Not while loading: the controls would flash dimmed each time the page opens.
+  const disabled = controlsOff || catalog.status === 'unavailable'
   const selectableProjects = useMemo(
     () =>
       hostProjects
