@@ -8,7 +8,7 @@ import type { DictationInsertionTarget } from './dictation-insertion-target'
 
 /** Where the words go; the pill floats over a pane's bottom edge, or just above a composer or a lone field. */
 export type DictationPillAnchor = {
-  element: HTMLElement
+  element?: HTMLElement | null
   placement: 'over' | 'above' | 'field'
   /** Re-resolves the live element when a surface unmounts (e.g. while Settings is open) and remounts. */
   resolve?: () => HTMLElement | null
@@ -54,6 +54,9 @@ export function dictationPillAnchorFor(
   target: DictationInsertionTarget | null
 ): DictationPillAnchor | null {
   if (target?.kind === 'composer') {
+    if (!target.root) {
+      return null
+    }
     const { scopeKey } = target
     const field = (): HTMLElement | null => {
       const root = target.scopeKey ? getDictationComposerElement(target.scopeKey) : target.root
@@ -77,6 +80,9 @@ export function dictationPillAnchorFor(
   }
   if (target?.kind === 'terminal') {
     const { pane, tabId, paneId } = target
+    if (!pane) {
+      return null
+    }
     return {
       element: pane,
       placement: 'over',
@@ -211,7 +217,8 @@ function observeAnchor(
 
   const unsubscribe = anchor.subscribe?.(update)
   update()
-  const startPage = anchor.element.closest('[data-start-page]')
+  const startPageTarget = observed[0] ?? anchor.element
+  const startPage = startPageTarget?.closest?.('[data-start-page]') ?? null
   startPage?.setAttribute('data-dictation-open', '')
   if (startPage || anchor.placement === 'field') {
     document.addEventListener('scroll', update, true)
