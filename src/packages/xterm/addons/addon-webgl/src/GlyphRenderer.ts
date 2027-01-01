@@ -267,17 +267,17 @@ export class GlyphRenderer extends Disposable {
   }
 
   private _rebindMovedPages(atlas: ITextureAtlas): void {
-    // Removing merged pages shifts surviving pages left. Their pixels are already on the GPU.
+    // Removing merged pages shifts surviving pages left; match live slots by generation for texSubImage2D reuse.
     const gl = this._gl;
     const textures = this._atlasTextures;
     const count = Math.min(atlas.pages.length, this._uploadedTextureCount);
     for (let i = 0; i < count; i++) {
-      const version = atlas.pages[i].version;
-      if (textures[i].version === version) {
+      const generation = atlas.pages[i].generation;
+      if (textures[i].version !== -1 && textures[i].pageGeneration === generation) {
         continue;
       }
       for (let j = i + 1; j < this._uploadedTextureCount; j++) {
-        if (textures[j].version !== version) {
+        if (textures[j].version === -1 || textures[j].pageGeneration !== generation) {
           continue;
         }
         const previous = textures[i];

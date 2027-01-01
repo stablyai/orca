@@ -18,9 +18,19 @@ interface ITexImageCall {
   height?: number;
 }
 
+interface ITexSubImageCall {
+  slot: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 interface IFakeGlHarness {
   gl: IWebGL2RenderingContext;
   texImageCalls: ITexImageCall[];
+  texSubImageCalls: ITexSubImageCall[];
+  boundTextures: Array<WebGLTexture | null>;
   clearCalls: () => void;
 }
 
@@ -28,6 +38,8 @@ function createFakeGl(): IFakeGlHarness {
   const TEXTURE0 = 0x84c0;
   let activeSlot = 0;
   const texImageCalls: ITexImageCall[] = [];
+  const texSubImageCalls: ITexSubImageCall[] = [];
+  const boundTextures: Array<WebGLTexture | null> = [];
   const gl = {
     MAX_TEXTURE_IMAGE_UNITS: 0x8872,
     MAX_TEXTURE_SIZE: 0x0d33,
@@ -88,7 +100,9 @@ function createFakeGl(): IFakeGlHarness {
     activeTexture: (unit: number) => {
       activeSlot = unit - TEXTURE0;
     },
-    bindTexture: () => {},
+    bindTexture: (_target: number, texture: WebGLTexture | null) => {
+      boundTextures[activeSlot] = texture;
+    },
     texParameteri: () => {},
     texImage2D: (...args: unknown[]) => {
       if (args.length >= 9 && typeof args[3] === 'number' && typeof args[4] === 'number') {
@@ -97,7 +111,15 @@ function createFakeGl(): IFakeGlHarness {
         texImageCalls.push({ slot: activeSlot, isShrink: false });
       }
     },
-    texSubImage2D: () => {},
+    texSubImage2D: (...args: unknown[]) => {
+      texSubImageCalls.push({
+        slot: activeSlot,
+        x: typeof args[2] === 'number' ? args[2] : -1,
+        y: typeof args[3] === 'number' ? args[3] : -1,
+        width: typeof args[4] === 'number' ? args[4] : -1,
+        height: typeof args[5] === 'number' ? args[5] : -1
+      });
+    },
     pixelStorei: () => {},
     enable: () => {},
     blendFunc: () => {},
@@ -108,8 +130,11 @@ function createFakeGl(): IFakeGlHarness {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: GlyphRenderer only invokes the WebGL2 members stubbed above.
     gl: gl as unknown as IWebGL2RenderingContext,
     texImageCalls,
+    texSubImageCalls,
+    boundTextures,
     clearCalls: () => {
       texImageCalls.length = 0;
+      texSubImageCalls.length = 0;
     }
   };
 }
@@ -137,12 +162,12 @@ function createFakePage(
   };
 }
 
-function createGlyph(texturePage: number): IRasterizedGlyph {
+function createGlyph(texturePage: number, x = 0, y = 0): IRasterizedGlyph {
   return {
     offset: { x: 0, y: 0 },
     texturePage,
-    texturePosition: { x: 0, y: 0 },
-    texturePositionClipSpace: { x: 0, y: 0 },
+    texturePosition: { x, y },
+    texturePositionClipSpace: { x: x / 512, y: y / 512 },
     size: { x: 8, y: 16 },
     sizeClipSpace: { x: 8 / 512, y: 16 / 512 }
   };
@@ -613,5 +638,199 @@ describe('GlyphRenderer on-demand atlas page upload', () => {
     renderer.render(createRenderModel([1]));
 
     assert.deepEqual(harness.texImageCalls, []);
+  });
+
+  it('rebinds_moved_unreferenced_page_by_generation_for_incremental_upload', () => {
+    const { renderer, harness } = createRenderer(2, 2);
+    const glyphC = createGlyph(2, 0, 0);
+    const page2Glyphs = [glyphC];
+    const page0 = createFakePage(1, 1);
+    const page1 = createFakePage(2, 2);
+    const page2 = createFakePage(5, 5, page2Glyphs);
+    const glyphs = new Map([
+      [65, createGlyph(0)],
+      [66, createGlyph(1)],
+      [67, glyphC]
+    ]);
+    const fakeAtlas = createFakeAtlas([page0.page, page1.page, page2.page], glyphs);
+
+    renderer.setAtlas(fakeAtlas.atlas);
+    renderer.clear();
+    renderer.updateCell(0, 0, 65, 0, 0, 0, 'A', 1, 0);
+    // Keep slot 1 live with a different generation so rebinding must skip it to reach slot 2.
+    renderer.updateCell(1, 0, 66, 0, 0, 0, 'B', 1, 0);
+    renderer.updateCell(0, 1, 67, 0, 0, 0, 'C', 1, 0);
+    renderer.render(createRenderModel([2, 1]));
+
+    const internals = getInternals(renderer);
+    const page1Handle = internals._atlasTextures[1].texture;
+    const page2Handle = internals._atlasTextures[2].texture;
+    assert.equal(internals._atlasTextures[1].version, 2);
+    assert.equal(internals._atlasTextures[1].pageGeneration, 2);
+
+    // Unreference page 2, then append a glyph (bumping version within the same generation).
+    harness.clearCalls();
+    renderer.updateCell(0, 1, 65, 0, 0, 0, 'A', 1, 0);
+    renderer.markRowsDirty(1, 1);
+    const glyphD = createGlyph(0, 8, 0);
+    page2Glyphs.push(glyphD);
+    page2.setVersion(9);
+    renderer.render(createRenderModel([2, 1]));
+    assert.deepEqual(harness.texImageCalls, []);
+    assert.equal(internals._atlasTextures[2].version, 5);
+    assert.equal(internals._atlasTextures[2].pageGeneration, 5);
+
+    // Merge removes earlier pages, moving page 2 to slot 0, which becomes referenced again.
+    harness.clearCalls();
+    fakeAtlas.setPages([page2.page]);
+    fakeAtlas.bumpLayoutVersion();
+    glyphs.set(68, glyphD);
+
+    assert.isTrue(renderer.beginFrame());
+    renderer.clear();
+    renderer.updateCell(0, 0, 68, 0, 0, 0, 'D', 1, 0);
+    renderer.render(createRenderModel([1, 0]));
+
+    assert.equal(internals._atlasTextures[0].texture, page2Handle);
+    assert.equal(internals._atlasTextures[1].texture, page1Handle);
+    assert.equal(harness.boundTextures[0], page2Handle);
+    assert.deepEqual(harness.texImageCalls.filter((call) => !call.isShrink), []);
+    assert.deepEqual(harness.texSubImageCalls, [{ slot: 0, x: 8, y: 0, width: 8, height: 16 }]);
+    assert.equal(internals._atlasTextures[0].version, 9);
+    assert.equal(internals._atlasTextures[0].pageGeneration, 5);
+    assert.equal(internals._atlasTextures[0].uploadedGlyphs, 2);
+  });
+
+  it('rebinds_moved_exact_version_page_without_uploading', () => {
+    const { renderer, harness } = createRenderer(2, 2);
+    const glyphC = createGlyph(2, 0, 0);
+    const page0 = createFakePage(1, 1);
+    const page1 = createFakePage(2, 2);
+    const page2 = createFakePage(5, 5, [glyphC]);
+    const glyphs = new Map([
+      [65, createGlyph(0)],
+      [67, glyphC]
+    ]);
+    const fakeAtlas = createFakeAtlas([page0.page, page1.page, page2.page], glyphs);
+
+    renderer.setAtlas(fakeAtlas.atlas);
+    renderer.clear();
+    renderer.updateCell(0, 0, 65, 0, 0, 0, 'A', 1, 0);
+    renderer.updateCell(0, 1, 67, 0, 0, 0, 'C', 1, 0);
+    renderer.render(createRenderModel([1, 1]));
+
+    const internals = getInternals(renderer);
+    const page2Handle = internals._atlasTextures[2].texture;
+
+    harness.clearCalls();
+    fakeAtlas.setPages([page2.page]);
+    fakeAtlas.bumpLayoutVersion();
+    glyphs.set(67, createGlyph(0, 0, 0));
+
+    assert.isTrue(renderer.beginFrame());
+    renderer.clear();
+    renderer.updateCell(0, 0, 67, 0, 0, 0, 'C', 1, 0);
+    renderer.render(createRenderModel([1, 0]));
+
+    assert.equal(internals._atlasTextures[0].texture, page2Handle);
+    assert.equal(harness.boundTextures[0], page2Handle);
+    assert.deepEqual(harness.texImageCalls.filter((call) => !call.isShrink), []);
+    assert.deepEqual(harness.texSubImageCalls, []);
+    assert.equal(internals._atlasTextures[0].version, 5);
+    assert.equal(internals._atlasTextures[0].pageGeneration, 5);
+  });
+
+  it('skips_invalidated_destination_slot_with_stale_generation_when_rebinding', () => {
+    const { renderer, harness } = createRenderer(2, 2);
+    const glyphC = createGlyph(2, 0, 0);
+    const page2Glyphs = [glyphC];
+    const page0 = createFakePage(1, 1);
+    const page1 = createFakePage(2, 2);
+    const page2 = createFakePage(5, 5, page2Glyphs);
+    const glyphs = new Map([
+      [65, createGlyph(0)],
+      [67, glyphC]
+    ]);
+    const fakeAtlas = createFakeAtlas([page0.page, page1.page, page2.page], glyphs);
+
+    renderer.setAtlas(fakeAtlas.atlas);
+    renderer.clear();
+    renderer.updateCell(0, 0, 65, 0, 0, 0, 'A', 1, 0);
+    renderer.updateCell(0, 1, 67, 0, 0, 0, 'C', 1, 0);
+    renderer.render(createRenderModel([1, 1]));
+
+    const internals = getInternals(renderer);
+    const livePage2Handle = internals._atlasTextures[2].texture;
+    // Simulate an invalidated destination slot that still carries the surviving generation.
+    internals._atlasTextures[0].version = -1;
+    internals._atlasTextures[0].pageGeneration = 5;
+
+    harness.clearCalls();
+    const glyphD = createGlyph(0, 8, 0);
+    page2Glyphs.push(glyphD);
+    page2.setVersion(9);
+    fakeAtlas.setPages([page2.page]);
+    fakeAtlas.bumpLayoutVersion();
+    glyphs.set(68, glyphD);
+
+    assert.isTrue(renderer.beginFrame());
+    renderer.clear();
+    renderer.updateCell(0, 0, 68, 0, 0, 0, 'D', 1, 0);
+    renderer.render(createRenderModel([1, 0]));
+
+    assert.equal(internals._atlasTextures[0].texture, livePage2Handle);
+    assert.equal(harness.boundTextures[0], livePage2Handle);
+    assert.deepEqual(harness.texImageCalls.filter((call) => !call.isShrink), []);
+    assert.deepEqual(harness.texSubImageCalls, [{ slot: 0, x: 8, y: 0, width: 8, height: 16 }]);
+    assert.equal(internals._atlasTextures[0].version, 9);
+    assert.equal(internals._atlasTextures[0].uploadedGlyphs, 2);
+  });
+
+  it('skips_invalidated_source_slot_with_stale_generation_when_rebinding', () => {
+    const { renderer, harness } = createRenderer(2, 2);
+    const glyphC = createGlyph(2, 0, 0);
+    const page2Glyphs = [glyphC];
+    const page0 = createFakePage(1, 1);
+    const page1 = createFakePage(2, 2);
+    const page2 = createFakePage(5, 5, page2Glyphs);
+    const glyphs = new Map([
+      [65, createGlyph(0)],
+      [67, glyphC]
+    ]);
+    const fakeAtlas = createFakeAtlas([page0.page, page1.page, page2.page], glyphs);
+
+    renderer.setAtlas(fakeAtlas.atlas);
+    renderer.clear();
+    renderer.updateCell(0, 0, 65, 0, 0, 0, 'A', 1, 0);
+    renderer.updateCell(0, 1, 67, 0, 0, 0, 'C', 1, 0);
+    renderer.render(createRenderModel([1, 1]));
+
+    const internals = getInternals(renderer);
+    const staleSourceHandle = internals._atlasTextures[1].texture;
+    const livePage2Handle = internals._atlasTextures[2].texture;
+    // Simulate an earlier invalidated slot holding the same stale generation as live slot 2.
+    internals._atlasTextures[1].version = -1;
+    internals._atlasTextures[1].pageGeneration = 5;
+
+    harness.clearCalls();
+    const glyphD = createGlyph(0, 8, 0);
+    page2Glyphs.push(glyphD);
+    page2.setVersion(9);
+    fakeAtlas.setPages([page2.page]);
+    fakeAtlas.bumpLayoutVersion();
+    glyphs.set(68, glyphD);
+
+    assert.isTrue(renderer.beginFrame());
+    renderer.clear();
+    renderer.updateCell(0, 0, 68, 0, 0, 0, 'D', 1, 0);
+    renderer.render(createRenderModel([1, 0]));
+
+    assert.equal(internals._atlasTextures[0].texture, livePage2Handle);
+    assert.equal(internals._atlasTextures[1].texture, staleSourceHandle);
+    assert.equal(harness.boundTextures[0], livePage2Handle);
+    assert.deepEqual(harness.texImageCalls.filter((call) => !call.isShrink), []);
+    assert.deepEqual(harness.texSubImageCalls, [{ slot: 0, x: 8, y: 0, width: 8, height: 16 }]);
+    assert.equal(internals._atlasTextures[0].version, 9);
+    assert.equal(internals._atlasTextures[0].uploadedGlyphs, 2);
   });
 });
