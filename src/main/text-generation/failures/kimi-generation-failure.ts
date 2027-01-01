@@ -118,6 +118,47 @@ function setupFailure(terminal: string): TextGenerationFailureFields | null {
   return null
 }
 
+/** Input or options that prompt mode does not accept. */
+function promptInputFailure(terminal: string): TextGenerationFailureFields | null {
+  const emptyInput = emptyInputFailure(
+    /^(Prompt|Model|Agent|Agent file path) cannot be empty\.$/.exec(terminal)?.[1] ?? ''
+  )
+  if (emptyInput) {
+    return emptyInput
+  }
+  if (
+    terminal === 'Output format is only supported in prompt mode.' ||
+    /^Invalid KIMI_MODEL_OUTPUT_FORMAT value "[^"\r\n]*"\. Expected one of: text, stream-json\.$/.test(
+      terminal
+    )
+  ) {
+    return textGenerationFailure('kimiOutputFormatInvalid')
+  }
+  if (terminal === 'Cannot use --session without an id in prompt mode.') {
+    return textGenerationFailure('kimiSessionIdRequired')
+  }
+  if (terminal === 'Cannot combine --continue, --session.') {
+    return textGenerationFailure('kimiContinueSessionConflict')
+  }
+  const conflict =
+    /^Cannot combine (--prompt) with (--(?:yolo|auto|plan))\.$|^Cannot combine (--yolo) with (--auto)\.$/.exec(
+      terminal
+    )
+  if (conflict) {
+    return textGenerationFailure('kimiConflictingOptions', {
+      option: conflict[1] ?? conflict[3],
+      otherOption: conflict[2] ?? conflict[4]
+    })
+  }
+  if (
+    terminal ===
+    'Cannot combine --agent/--agent-file with --session/--continue: the agent is bound at session creation and the bound agent is restored automatically on resume.'
+  ) {
+    return textGenerationFailure('kimiAgentChangeOnResume')
+  }
+  return null
+}
+
 function stderrDiagnosis(stderr: string): TextGenerationFailureFields | null {
   // Only the CLI's terminal error lines select copy; hook narration is not a diagnosis.
   for (const line of stderr.split(/\r?\n/)) {
@@ -142,41 +183,9 @@ function stderrDiagnosis(stderr: string): TextGenerationFailureFields | null {
     if (terminal === 'Prompt turn ended with reason: cancelled') {
       return textGenerationFailure('kimiCancelled')
     }
-    const emptyInput = emptyInputFailure(
-      /^(Prompt|Model|Agent|Agent file path) cannot be empty\.$/.exec(terminal)?.[1] ?? ''
-    )
-    if (emptyInput) {
-      return emptyInput
-    }
-    if (
-      terminal === 'Output format is only supported in prompt mode.' ||
-      /^Invalid KIMI_MODEL_OUTPUT_FORMAT value "[^"\r\n]*"\. Expected one of: text, stream-json\.$/.test(
-        terminal
-      )
-    ) {
-      return textGenerationFailure('kimiOutputFormatInvalid')
-    }
-    if (terminal === 'Cannot use --session without an id in prompt mode.') {
-      return textGenerationFailure('kimiSessionIdRequired')
-    }
-    if (terminal === 'Cannot combine --continue, --session.') {
-      return textGenerationFailure('kimiContinueSessionConflict')
-    }
-    const conflict =
-      /^Cannot combine (--prompt) with (--(?:yolo|auto|plan))\.$|^Cannot combine (--yolo) with (--auto)\.$/.exec(
-        terminal
-      )
-    if (conflict) {
-      return textGenerationFailure('kimiConflictingOptions', {
-        option: conflict[1] ?? conflict[3],
-        otherOption: conflict[2] ?? conflict[4]
-      })
-    }
-    if (
-      terminal ===
-      'Cannot combine --agent/--agent-file with --session/--continue: the agent is bound at session creation and the bound agent is restored automatically on resume.'
-    ) {
-      return textGenerationFailure('kimiAgentChangeOnResume')
+    const promptInput = promptInputFailure(terminal)
+    if (promptInput) {
+      return promptInput
     }
     if (
       terminal === 'Provider safety policy blocked the response.' ||
