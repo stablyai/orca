@@ -251,6 +251,7 @@
         "somebody": "somebody"
       },
       "githubStatus": {
+        "ipAllowList": "Blocked by IP allow list",
         "notInstalled": "Orca not installed",
         "unlinked": "Not linked"
       },
@@ -8219,12 +8220,10 @@
       "actionFor": "{{action}}: {{title}}",
       "open": "Open",
       "access": "{{person}} asked for access",
-      "fixConnector": "Open {{name}}",
+      "appsNeedYou": "{{count}} apps need you",
       "pairedAsk": "{{from}} wants to message {{name}}",
-      "connectorFix": "Sign in or fix it",
       "questions": "{{count}} questions",
       "questionWithCount": "{{question}} · {{count}} questions",
-      "signInApps": "Sign in to {{count}} apps",
       "listSeparator": ", ",
       "sent": "Sent “{{answer}}”",
       "answer": "Answer…",

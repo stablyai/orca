@@ -2178,6 +2178,9 @@
       "permissionOverrideMore_other": "ve {{count}} ajan daha",
       "permissionOverridesUse": "{{mode}} ayarını kullan",
       "approveForMe": "benim yerime onayla",
+      "agentStatusHooks": {
+        "wslDescription": "Ajanların çalıştığını, beklediğini veya tamamladığını gösterin. Kapatmak bu WSL ana bilgisayarındaki Orca durum kancalarını durdurur; Windows köprüsüyle paylaşılan kanca girdileri yerinde kalır."
+      },
       "codexHistorySharing": {
         "title": "Codex geçmişini hesaplar arasında paylaş",
         "description": "~/.codex dahil, Codex hesapları arasında sohbetleri sürdürün. Kapatmak, paylaşılan geçmişi silmez.",
@@ -2994,6 +2997,7 @@
       },
       "noLinearBots": "Linear’da henüz bot yok",
       "githubStatus": {
+        "ipAllowList": "IP izin listesi tarafından engellendi",
         "checking": "Kontrol ediliyor",
         "unknown": "Kontrol edilemiyor",
         "unlinked": "Bağlı değil",
@@ -4325,7 +4329,7 @@
           "5366d13eec": "Çalışma alanı silindi, branch korundu",
           "2e17f825d4": "Worktree silindi, branch korundu",
           "runtimeScopeForbiddenTitle": "Bu bağlantının sınırlı (mobil) erişimi var",
-          "runtimeScopeForbiddenDescription": "Mobil kapsamlı bir eşleştirmede çalışma alanları kullanılamaz. Ayarlar → Çalışma Zamanı Ortamları → Bu Orca Sunucusunu Paylaş üzerinden tarayıcı erişim bağlantısını kullanarak yeniden bağlanın.",
+          "runtimeScopeForbiddenDescription": "Mobil erişimde çalışma alanları kullanılamaz. Orca’nın çalıştığı bilgisayarda Ayarlar → Uzak ana makineler → Bu bilgisayar yolunu izleyin ve bir bağlantı oluşturun. Bu bağlantıyı kullanarak burada yeniden bağlanın.",
           "a17f4d2e93": "Bu çalışma alanı güncellenemedi.",
           "preservedBranchCleanupHostAmbiguous": "\"{{value0}}\" için birden fazla korunan branch temizliği bekliyor; sunucuyu belirtin.",
           "metadata": {
@@ -33167,7 +33171,6 @@
     "hover": {
       "asksQuestion": "Yanıtınızı bekliyor",
       "wantsApproval": "Onayınızı istiyor",
-      "signIn": "Oturum açmanız gerekiyor",
       "access": "Erişim istedi",
       "review": "İncele",
       "openHome": "{{name}} için Ana sayfa bölümünü aç",
@@ -33249,15 +33252,12 @@
       "chat": "{{name}} ile sohbetiniz",
       "worker": "Çalışan: {{name}}",
       "access": "{{person}} erişim istedi",
-      "connector": "{{name}} için yeniden oturum açmanız veya sorunu gidermeniz gerekiyor.",
       "fixConnector": "{{name}} öğesini aç",
       "open": "Aç",
       "openRun": "Çalıştırmayı aç",
       "permission": "İzin gerekiyor",
       "runSignIn": "Oturum açmanız gerektiği için çalıştırılamadı.",
       "waiting": "Sizi bekliyor",
-      "signIn": "{{name}} için oturum açmanız gerekiyor.",
-      "signInAgain": "{{name}} için yeniden oturum açmanız gerekiyor.",
       "actionFor": "{{action}}: {{title}}",
       "permissionTool": "İzin · {{tool}}",
       "whereItRuns": "{{need}} · çalıştığı yerde açın",

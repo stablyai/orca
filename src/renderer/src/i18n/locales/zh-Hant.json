@@ -2178,6 +2178,9 @@
       "permissionOverrideMore_other": "另外 {{count}} 個",
       "permissionOverridesUse": "使用 {{mode}}",
       "approveForMe": "代為核准",
+      "agentStatusHooks": {
+        "wslDescription": "顯示代理程式工作中、等待中與完成的狀態。關閉後會停止此 WSL 主機上的 Orca 狀態掛鉤；與 Windows 橋接共用的掛鉤項目仍會保留。"
+      },
       "codexHistorySharing": {
         "title": "在帳戶之間共用 Codex 歷史記錄",
         "description": "跨 Codex 帳戶繼續聊天，包括 ~/.codex。關閉後仍會保留已共用的記錄。",
@@ -2544,6 +2547,7 @@
       },
       "noLinearBots": "Linear 上還沒有 bots",
       "githubStatus": {
+        "ipAllowList": "被 IP 允許清單封鎖",
         "checking": "檢查中",
         "unknown": "無法檢查",
         "unlinked": "未連結",
@@ -4322,7 +4326,7 @@
           "5366d13eec": "工作區已刪除，分支已保留",
           "2e17f825d4": "工作樹已刪除，分支已保留",
           "runtimeScopeForbiddenTitle": "此連線具有受限（行動版）存取權限",
-          "runtimeScopeForbiddenDescription": "行動版範圍的配對無法使用工作區。請透過設定 → 執行環境 → 分享此 Orca 伺服器中的瀏覽器存取連結重新連線。",
+          "runtimeScopeForbiddenDescription": "使用行動版存取權限時無法使用工作區。請在執行 Orca 的電腦上前往「設定 → 遠端主機 → 此電腦」並建立連結，再用該連結在這裡重新連線。",
           "a17f4d2e93": "無法更新此工作區。",
           "preservedBranchCleanupHostAmbiguous": "「{{value0}}」的多個保留分支清理正在等待；指定主機。",
           "metadata": {
@@ -33721,7 +33725,6 @@
     "hover": {
       "asksQuestion": "正在等待你的回答",
       "wantsApproval": "需要你的核准",
-      "signIn": "需要你登入",
       "access": "已要求存取權限",
       "review": "檢視",
       "openHome": "開啟 {{name}} 的 Home",
@@ -33802,15 +33805,12 @@
     "needs": {
       "access": "{{person}} 申請了存取權限",
       "chat": "你與 {{name}} 的對話",
-      "connector": "{{name}} 需要你重新登入或修復。",
       "fixConnector": "開啟 {{name}}",
       "open": "開啟",
       "openRun": "開啟執行紀錄",
       "permission": "需要權限",
       "runSignIn": "需登入後才能執行。",
       "waiting": "等待你處理",
-      "signIn": "{{name}} 需要你登入。",
-      "signInAgain": "{{name}} 需要你重新登入。",
       "actionFor": "{{action}}：{{title}}",
       "worker": "工作者：{{name}}",
       "permissionTool": "權限 · {{tool}}",
