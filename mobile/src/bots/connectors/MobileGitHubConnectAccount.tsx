@@ -141,7 +141,11 @@ export function MobileGitHubConnectAccount({
               ? t('bots.github.connectAccount.expired', 'The code expired.')
               : view.reason === 'denied'
                 ? t('bots.github.connectAccount.denied', 'The sign-in was cancelled on GitHub.')
-                : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
+                : view.reason === 'notSaved'
+                  ? t('bots.github.connectAccount.notSaved', 'Orca couldn’t save the account.')
+                  : view.reason === 'unclear'
+                    ? t('bots.errors.generic', 'Something went wrong. Try again.')
+                    : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
           }
           action={{
             label: t('bots.github.connectAccount.newCode', 'Get a new code'),
