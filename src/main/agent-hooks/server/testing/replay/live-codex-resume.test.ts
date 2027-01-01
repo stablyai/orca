@@ -207,6 +207,14 @@ it.each([{ source: 'startup' }, undefined])(
   }
 )
 
+it('keeps the resumed session when a recap ends after a restart', async () => {
+  relaunch(1)
+  reportIdle()
+  await restart()
+  await hook('Stop', { session_id: OTHER_SESSION, transcript_path: null })
+  expect(server.getStatusSnapshot()[0]?.providerSession?.id).toBe(SESSION)
+})
+
 it('keeps exact stateStartedAt when a launch restores a retired row from its resume record', async () => {
   let clock = 1_760_000_000_000
   const spy = vi.spyOn(Date, 'now').mockImplementation(() => ++clock)

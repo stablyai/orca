@@ -168,7 +168,10 @@ export async function chooseWorkerFollowUpPlacement(
             reopenWorkerTerminal(
               runtime.parts.mobileTerminals,
               worktreeId,
-              session,
+              // Only this follow-up carries work. A manual reopen or restart must not replay it.
+              session.agent === 'codebuddy'
+                ? { ...session, workerDispatchId: dispatchId }
+                : session,
               dispatchId,
               launchPreferences
             )
