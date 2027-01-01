@@ -18,7 +18,7 @@ export type CachedCombinedDiffViewState = {
   loadedIndices: number[]
   /** The list the tab was opened with; its rows are continued only for that same list. */
   listSnapshot?: readonly GitStatusEntry[]
-  /** A section reloads from disk, so a remount rebuilds the view and keeps only its unsaved sections. */
+  /** Holds only the unsaved sections of a closed duplicate view; a mount builds the other rows from disk. */
   requiresReload?: true
 }
 
@@ -177,14 +177,18 @@ export function rememberCombinedDiffView(
   trimInactiveDiffBodies()
 }
 
-/** Keeps the current sections by reference, so marking stays O(1) per reloaded section. */
-export function markCombinedDiffViewForReload(
+/** A remount reads only this row again; the other rows may be the last copy of a committed review. */
+export function markCombinedDiffSectionUnread(
   lease: CombinedDiffViewLease | null,
-  sections: DiffSection[]
+  index: number
 ): void {
   const memory = lease ? memoryByViewKey.get(lease.viewKey) : undefined
   const view = memory && memory.worktreeId === lease?.worktreeId ? memory.view : undefined
-  rememberCombinedDiffView(lease, { view: view && { ...view, sections, requiresReload: true } })
+  if (view?.loadedIndices.includes(index)) {
+    rememberCombinedDiffView(lease, {
+      view: { ...view, loadedIndices: view.loadedIndices.filter((loaded) => loaded !== index) }
+    })
+  }
 }
 
 // Dirty edits and save conflicts must survive invalidation; loading and on-demand sections hold no body to release.
@@ -226,11 +230,7 @@ function trimInactiveDiffBodies(): void {
   let retainedCharacters = 0
   for (const [viewKey, memory] of memoryByViewKey) {
     const view = isMountedViewKey(viewKey) ? undefined : memory.view
-    // A remount rebuilds a reload-marked view from disk, so its clean bodies are already dead.
-    if (view?.requiresReload && cachedBodyCharacters(view) > 0) {
-      const sections = view.sections.filter(hasUnsavedEdit)
-      memoryByViewKey.set(viewKey, { ...memory, view: { ...view, sections } })
-    } else if (view) {
+    if (view) {
       retainedCharacters += cachedBodyCharacters(view)
     }
   }

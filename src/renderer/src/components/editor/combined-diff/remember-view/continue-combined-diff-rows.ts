@@ -73,7 +73,8 @@ export function updateSnapshotRows({
 }: {
   anchor: VirtualizedScrollAnchor
   entrySet: CombinedDiffEntrySet
-  registry: SectionLoadState & Pick<CombinedDiffSectionLoadRegistry, 'sectionsRef'>
+  registry: SectionLoadState &
+    Pick<CombinedDiffSectionLoadRegistry, 'requestSectionReloadRef' | 'sectionsRef'>
   setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }): boolean {
@@ -89,20 +90,29 @@ export function updateSnapshotRows({
   ) {
     return false
   }
-  const changedIndices: number[] = []
+  const resetIndices: number[] = []
+  const reloadIndices: number[] = []
   const rowCount = Math.max(previousSections.length, next.sections.length)
   for (let index = 0; index < rowCount; index += 1) {
-    if (next.previousIndices[index] !== index) {
-      changedIndices.push(index)
+    const previous = previousSections[index]
+    const section = next.sections[index]
+    if (next.previousIndices[index] !== index || (section.loadOnDemand && !previous.loadOnDemand)) {
+      resetIndices.push(index)
+    } else if (section !== previous) {
+      reloadIndices.push(index)
     }
   }
-  resetSectionLoadState(registry, changedIndices)
+  resetSectionLoadState(registry, resetIndices)
   setSectionHeights((heights) =>
-    changedIndices.reduce((kept, index) => removeDiffSectionMeasuredHeight(kept, index), heights)
+    resetIndices.reduce((kept, index) => removeDiffSectionMeasuredHeight(kept, index), heights)
   )
   keepAnchorInList(anchor, previousSections, next.sections)
   registry.sectionsRef.current = next.sections
   setSections(next.sections)
+  // These rows keep their key, so they do not mount again and ask for their own load.
+  for (const index of reloadIndices) {
+    registry.requestSectionReloadRef.current(index)
+  }
   return true
 }
 
@@ -154,7 +164,11 @@ export function restoreCachedRows({
     if (height !== undefined) {
       sectionHeights[index] = height
     }
-    if (cachedLoadedIndices.has(previousIndex) && isCombinedDiffSectionViewed(sections[index])) {
+    if (
+      cachedLoadedIndices.has(previousIndex) &&
+      reconciled.sections[index] === cached.sections[previousIndex] &&
+      isCombinedDiffSectionViewed(sections[index])
+    ) {
       loadedIndices.add(index)
     }
   }

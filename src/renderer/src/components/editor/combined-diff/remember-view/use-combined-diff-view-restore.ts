@@ -22,7 +22,7 @@ import {
 import { retainCombinedDiffEntryMetadata } from './retain-combined-diff-entry-metadata'
 import {
   claimCombinedDiffView,
-  markCombinedDiffViewForReload,
+  markCombinedDiffSectionUnread,
   readCombinedDiffViewMemory,
   releaseCombinedDiffView,
   type CombinedDiffViewLease,
@@ -31,7 +31,7 @@ import {
 import type { CombinedDiffViewSeed } from './combined-diff-view-seed'
 
 export type CombinedDiffViewRestore = {
-  invalidateViewStateCache: () => void
+  invalidateViewStateCache: (index: number) => void
   memoryLeaseRef: React.RefObject<CombinedDiffViewLease | null>
   scrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
   scrollOffsetRef: React.RefObject<number>
@@ -183,6 +183,7 @@ export function useCombinedDiffViewRestore({
           loadedIndicesRef,
           pendingIndexOidReloadsRef,
           reloadTimersRef,
+          requestSectionReloadRef,
           sectionLoadTokensRef,
           sectionsRef,
           supersededLoadIndicesRef
@@ -322,9 +323,9 @@ export function useCombinedDiffViewRestore({
     viewStateKey
   ])
 
-  const invalidateViewStateCache = useCallback((): void => {
-    markCombinedDiffViewForReload(memoryLeaseRef.current, sectionsRef.current)
-  }, [sectionsRef])
+  const invalidateViewStateCache = useCallback((index: number): void => {
+    markCombinedDiffSectionUnread(memoryLeaseRef.current, index)
+  }, [])
 
   return {
     invalidateViewStateCache,

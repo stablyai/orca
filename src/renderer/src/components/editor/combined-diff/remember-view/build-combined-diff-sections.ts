@@ -15,8 +15,8 @@ import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import { combinedDiffViewPreferences } from './combined-diff-view-memory'
 
-/** The list after a Git change. Only a row whose key or metadata changed loads again; a loaded
- *  section can be the last copy of a reviewed diff after a commit. */
+/** The list after a Git change. A row in the same place keeps its loaded section, which can be the
+ *  last copy of a reviewed diff after a commit; a new object there means its metadata changed. */
 export function reconcileSnapshotSections(
   { entries, treeMode, hasUncommittedEntriesSnapshot }: CombinedDiffEntrySet,
   previousSections: readonly DiffSection[]
@@ -26,13 +26,13 @@ export function reconcileSnapshotSections(
   }
   const indexByKey = createCombinedDiffSectionIndexMap(previousSections)
   const retained = new Map<string, DiffSection>()
-  for (const entry of entries) {
+  for (const [entryIndex, entry] of entries.entries()) {
     const index = indexByKey.get(getCombinedDiffFileTreeSectionKey(treeMode, entry))
     const section = index === undefined ? undefined : previousSections[index]
     if (
       section &&
       !hasUnsavedEdit(section) &&
-      combinedDiffSectionMatchesEntryMetadata(section, entry, treeMode)
+      (index === entryIndex || combinedDiffSectionMatchesEntryMetadata(section, entry, treeMode))
     ) {
       retained.set(section.key, section)
     }
@@ -79,10 +79,6 @@ export function buildCombinedDiffSections({
   const countedPasses = collectCountedCombinedDiffPasses(entries)
   const sections = entries.map<DiffSection>((entry) => {
     const key = getCombinedDiffFileTreeSectionKey(treeMode, entry)
-    const existing = retained?.get(key)
-    if (existing) {
-      return existing
-    }
     const metadata = {
       key,
       path: entry.path,
@@ -106,6 +102,18 @@ export function buildCombinedDiffSections({
       submodule: 'submodule' in entry ? entry.submodule : undefined,
       hasCountedSiblings: countedPasses.has(getCombinedDiffCountingPassKey(entry))
     })
+    const existing = retained?.get(key)
+    if (existing) {
+      const loadsByItselfNow = existing.loadOnDemand === true && !loadOnDemand
+      if (!loadsByItselfNow && combinedDiffSectionMatchesEntryMetadata(existing, entry, treeMode)) {
+        return existing
+      }
+      return {
+        ...existing,
+        ...metadata,
+        ...(existing.diffResult ? {} : { loadOnDemand, loading: !loadOnDemand })
+      }
+    }
     return {
       ...metadata,
       originalContent: '',

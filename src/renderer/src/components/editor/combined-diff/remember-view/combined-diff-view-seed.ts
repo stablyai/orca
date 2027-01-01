@@ -39,11 +39,7 @@ export function readCombinedDiffViewSeed(
     ),
     listedRows:
       memory?.view && listSnapshot && memory.view.listSnapshot === listSnapshot
-        ? getListedSnapshotRows(
-            memory.view.sections,
-            // A view marked for reload comes back without its loaded diffs.
-            memory.view.requiresReload ? hasUnsavedEdit : holdsDiffReview
-          )
+        ? getListedSnapshotRows(memory.view.sections, holdsDiffReview)
         : []
   }
 }

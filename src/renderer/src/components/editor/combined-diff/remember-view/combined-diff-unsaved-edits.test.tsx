@@ -116,8 +116,8 @@ async function openReview(file = reviewFile) {
       setSectionHeights,
       setSections
     })
-    // No virtualizer here: every row counts as on screen, so reloads are not deferred to mount.
-    registry.renderedIndicesRef.current = new Set(sections.keys())
+    // No virtualizer here: the files the tab was opened with are on screen, later ones are below it.
+    registry.renderedIndicesRef.current = new Set([0, 1])
     const { baselineReloads } = useCombinedDiffSectionRowKeys({ generation, sections })
     useCombinedDiffStaleBaselineRefresh({ baselineReloads, registry })
     const { requestSectionReload } = useCombinedDiffSectionRetry({
@@ -141,7 +141,7 @@ async function openReview(file = reviewFile) {
     return { generation, sections, setSections, loadSection, requestSectionReload }
   })
   await waitFor(() =>
-    expect(view.result.current.sections).toMatchObject([
+    expect(view.result.current.sections.slice(0, 2)).toMatchObject([
       { path: edited.path, loading: false },
       { path: other.path, modifiedContent: 'on disk\n' }
     ])
@@ -340,7 +340,7 @@ it('keeps a committed review while a new file is created, staged and committed',
     combinedAreaFilter: 'unstaged',
     sourceControlOwnerHostId: 'local' as const
   }
-  const { result } = await openReview(changesFile)
+  const { result, unmount } = await openReview(changesFile)
   const gitDiff = vi.fn(async () => ({ ...savedDiff, originalContent: 'on disk\n' }))
   vi.stubGlobal('api', { git: { diff: gitDiff } })
   const created: GitStatusEntry = {
@@ -366,4 +366,14 @@ it('keeps a committed review while a new file is created, staged and committed',
   expect(result.current.sections[1]).toBe(otherSection)
   expect(result.current.generation).toBe(generation)
   expect(gitDiff).toHaveBeenCalledTimes(2)
+
+  // The new file is written again below the screen, then the tab is left and shown again.
+  act(() => result.current.requestSectionReload(2))
+  unmount()
+  const reopened = await openReview(changesFile)
+  await waitFor(() => expect(gitDiff).toHaveBeenCalledTimes(3))
+  expect(reopened.result.current.sections[0]).toMatchObject({
+    path: edited.path,
+    originalContent: 'base\n'
+  })
 })
