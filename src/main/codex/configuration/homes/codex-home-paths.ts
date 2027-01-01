@@ -71,7 +71,9 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
       continue
     }
     const isAccountOwned = linkSystemCodexResource(resolution.homePath, targetHome, entryName, {
-      recordLink: resolution.homePath !== systemHomePath,
+      recordLink:
+        entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY ||
+        resolution.homePath !== systemHomePath,
       sourceAbsent: resolution.kind === 'absent' || hasOwnInstructions,
       mirrored: readCopiedResourceMarker(targetHome, entryName) ?? {
         sourcePath: join(systemHomePath, entryName)
@@ -185,13 +187,10 @@ function linkSystemCodexResource(
     console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
   }
 
-  let targetLink: ReturnType<typeof observe<string>> | undefined
-  const targetPointsTo = (expectedSource: string): boolean => {
-    targetLink ??= observe(() => readlinkSync(targetPath))
-    return targetLink.kind === 'present' && linkTargetsMatch(targetLink.value, expectedSource)
-  }
-  if (isUsable && !preferCopy && targetPointsTo(sourcePath)) {
-    if (!mirrored.isLink || !isSameSource) {
+  const isOverride = entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY
+  if (isUsable && !preferCopy && targetPointsTo(targetPath, sourcePath)) {
+    // A second launch may have just recorded this override link.
+    if (!isOverride && (!mirrored.isLink || !isSameSource)) {
       clearCopiedResourceMarker(managedHomePath, entryName)
     }
     return false
@@ -204,7 +203,8 @@ function linkSystemCodexResource(
   ) {
     return false
   }
-  if (targetPointsTo(mirrored.sourcePath)) {
+  // Orca records every override link it makes, so an unrecorded one is the user's.
+  if ((!isOverride || mirrored.isLink) && targetPointsTo(targetPath, mirrored.sourcePath)) {
     if (!removeSymlinkEntry(targetPath)) {
       return false
     }
@@ -449,6 +449,11 @@ function discardResourceCopy(
     }
   }
   return removeUnderOwnName(targetPath, verifyMovedOverride)
+}
+
+function targetPointsTo(targetPath: string, sourcePath: string): boolean {
+  const link = observe(() => readlinkSync(targetPath))
+  return link.kind === 'present' && linkTargetsMatch(link.value, sourcePath)
 }
 
 function removeSymlinkEntry(targetPath: string): boolean {

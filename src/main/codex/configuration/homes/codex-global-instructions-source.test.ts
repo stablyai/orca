@@ -300,6 +300,13 @@ it('does not let a mirrored AGENTS.override.md hide the AGENTS.md an account own
     sync(account)
     expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('account instructions\n')
     expect(existsSync(mirrored)).toBe(false)
+
+    // Windows may refuse file links.
+    if (process.platform !== 'win32') {
+      symlinkSync(join(systemHomePath, 'AGENTS.override.md'), mirrored)
+      sync(account)
+      expect(lstatSync(mirrored).isSymbolicLink()).toBe(true)
+    }
   }
 })
 
