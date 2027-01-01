@@ -1036,7 +1036,7 @@
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 1 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
 1 src/main/runtime/orchestration/db/dispatch-context/dispatch-progress.ts
-8 src/main/runtime/orchestration/db/dispatch-context/dispatch-worker-reads.ts
+7 src/main/runtime/orchestration/db/dispatch-context/dispatch-worker-reads.ts
 1 src/main/runtime/orchestration/db/dispatch-context/presentation-completion-source.ts # scoped revision lookup replaces database-wide data_version invalidation
 4 src/main/runtime/orchestration/db/dispatch-context/task-dispatch-reconciliation.ts # one Task unblock shared by a federated start and a local start seen only late, inside orchestration DB writes that were already synchronous
 3 src/main/runtime/orchestration/db/dispatch-context/worker-follow-up-lineage.ts
