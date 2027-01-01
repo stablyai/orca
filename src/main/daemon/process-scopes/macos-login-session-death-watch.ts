@@ -228,42 +228,10 @@ export class MacosLoginSessionDeathWatch {
         return
       }
       if (outcome.ok) {
-        if (!this.armed) {
-          this.log.log('login-session-watch-armed', { trigger })
-        }
-        this.armed = true
-        this.lastVerdictAccepted = true
-        this.consecutiveRejections = 0
-        this.firstRejectionAtMs = null
-        this.scheduleNextProbe(this.timing.periodicProbeMs)
+        this.noteAcceptedLogin(trigger)
         return
       }
-      this.lastVerdictAccepted = false
-      if (!this.armed) {
-        this.scheduleNextProbe(this.timing.periodicProbeMs)
-        return
-      }
-      this.firstRejectionAtMs ??= this.clock.now()
-      this.consecutiveRejections++
-      this.log.log('login-session-probe-rejected', {
-        trigger,
-        rejections: this.consecutiveRejections
-      })
-      if (this.consecutiveRejections < REQUIRED_CONSECUTIVE_REJECTIONS) {
-        this.scheduleNextProbe(
-          rejectionWindowRebased ? this.timing.periodicProbeMs : this.timing.rejectionRecheckMs
-        )
-        return
-      }
-      const rejectionSpanMs = this.clock.now() - this.firstRejectionAtMs
-      if (rejectionSpanMs < this.timing.minimumRejectionSpanMs) {
-        const retryInMs = this.timing.minimumRejectionSpanMs - rejectionSpanMs
-        this.consecutiveRejections = REQUIRED_CONSECUTIVE_REJECTIONS - 1
-        this.log.log('login-session-retire-deferred', {
-          cause: 'pam-rejections',
-          retryInMs
-        })
-        this.scheduleNextProbe(retryInMs)
+      if (!this.noteRejectedLogin(trigger, rejectionWindowRebased)) {
         return
       }
       await this.retireIfResolverDegraded(() => {
@@ -278,15 +246,64 @@ export class MacosLoginSessionDeathWatch {
       if (this.probeAbortController === abortController) {
         this.probeAbortController = null
       }
-      const pendingTrigger = this.pendingProbeTrigger
-      this.pendingProbeTrigger = null
-      if (!this.stopped && !this.retired && pendingTrigger !== null) {
-        const elapsed = this.clock.now() - (this.lastProbeStartedAtMs ?? this.clock.now())
-        this.scheduleProbeNoLaterThan(
-          Math.max(0, this.probeGapMs(pendingTrigger) - elapsed),
-          pendingTrigger
-        )
-      }
+      this.scheduleRetainedProbe()
+    }
+  }
+
+  private noteAcceptedLogin(trigger: string): void {
+    if (!this.armed) {
+      this.log.log('login-session-watch-armed', { trigger })
+    }
+    this.armed = true
+    this.lastVerdictAccepted = true
+    this.consecutiveRejections = 0
+    this.firstRejectionAtMs = null
+    this.scheduleNextProbe(this.timing.periodicProbeMs)
+  }
+
+  /** True once the rejections are many and old enough to retire; otherwise it has scheduled the next probe. */
+  private noteRejectedLogin(trigger: string, rejectionWindowRebased: boolean): boolean {
+    this.lastVerdictAccepted = false
+    if (!this.armed) {
+      this.scheduleNextProbe(this.timing.periodicProbeMs)
+      return false
+    }
+    this.firstRejectionAtMs ??= this.clock.now()
+    this.consecutiveRejections++
+    this.log.log('login-session-probe-rejected', {
+      trigger,
+      rejections: this.consecutiveRejections
+    })
+    if (this.consecutiveRejections < REQUIRED_CONSECUTIVE_REJECTIONS) {
+      this.scheduleNextProbe(
+        rejectionWindowRebased ? this.timing.periodicProbeMs : this.timing.rejectionRecheckMs
+      )
+      return false
+    }
+    const rejectionSpanMs = this.clock.now() - this.firstRejectionAtMs
+    if (rejectionSpanMs < this.timing.minimumRejectionSpanMs) {
+      const retryInMs = this.timing.minimumRejectionSpanMs - rejectionSpanMs
+      this.consecutiveRejections = REQUIRED_CONSECUTIVE_REJECTIONS - 1
+      this.log.log('login-session-retire-deferred', {
+        cause: 'pam-rejections',
+        retryInMs
+      })
+      this.scheduleNextProbe(retryInMs)
+      return false
+    }
+    return true
+  }
+
+  /** Runs the follow-up for a trigger that came in while the last probe was under way. */
+  private scheduleRetainedProbe(): void {
+    const pendingTrigger = this.pendingProbeTrigger
+    this.pendingProbeTrigger = null
+    if (!this.stopped && !this.retired && pendingTrigger !== null) {
+      const elapsed = this.clock.now() - (this.lastProbeStartedAtMs ?? this.clock.now())
+      this.scheduleProbeNoLaterThan(
+        Math.max(0, this.probeGapMs(pendingTrigger) - elapsed),
+        pendingTrigger
+      )
     }
   }
 

@@ -238,3 +238,17 @@ export function writeOffLostRendererDelivery(
   }
   return writtenOff
 }
+
+/** With no window left nothing is owed to a renderer; resume producers first, no later drain can. */
+export function resetDeliveryWithoutWindow(session: PtyIpcSession): void {
+  session.producerFlowControl.releaseAll()
+  session.clearDeliveryResyncProbe()
+  session.clearPendingPtyData()
+  session.pendingOverflowMarkedPtys.clear()
+  session.ptyWindowHolders.forEachSlot((slot) => {
+    slot.deliveryAccountingByPty.clear()
+    slot.inFlightTotalChars = 0
+  })
+  session.rendererInFlightTotalChars = 0
+  session.clearDispatcherReadyWatchdog()
+}
