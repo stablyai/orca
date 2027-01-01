@@ -333,9 +333,6 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
   const compareFailed = screenState.kind !== 'ready' || screenState.branchError !== undefined
   // After a write or Retry: read status live so Changes and this screen both see it, then rebuild.
   const loadReviewData = useCallback(async () => {
-    if (!mountedRef.current) {
-      return
-    }
     if (compareFailed) {
       markBranchBasesStale(queryClient, hostId, target)
     }

@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -24,12 +24,13 @@ type GitActionsInput = {
   branch: string | undefined
   setActionError: Dispatch<SetStateAction<string | null>>
   setBusyAction: Dispatch<SetStateAction<string | null>>
+  mountedRef: RefObject<boolean>
   loadReviewData: () => Promise<void>
 }
 
 export function useMobileDiffReviewGitActions(input: GitActionsInput) {
   const { client, connState, worktreeId, staging, branch } = input
-  const { setActionError, setBusyAction, loadReviewData } = input
+  const { setActionError, setBusyAction, mountedRef, loadReviewData } = input
   const { move, settled, clearFailure } = staging
 
   const discardFile = useCallback(
@@ -61,7 +62,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
       } catch (err) {
         triggerError()
         const code = err instanceof RpcRefusedError ? hostCopyDataCode(err.data) : null
-        if (!shownHead || code === 'branchChanged') {
+        if (mountedRef.current && (!shownHead || code === 'branchChanged')) {
           await loadReviewData()
           setActionError(hostRpcErrorText(err, translate))
           return
@@ -76,6 +77,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
       client,
       connState,
       loadReviewData,
+      mountedRef,
       setActionError,
       setBusyAction,
       settled,
