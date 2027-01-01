@@ -60,6 +60,12 @@ export function connectMobileNativeChatLowerScroll(
           }
         : null
   }
+  /** Whether layout has hidden more of the focused field than the reader last had hidden. */
+  const moreHidden = (target: HTMLElement) =>
+    active?.element === target &&
+    active.visible &&
+    surfaceVisibility(viewport, fittingComposerSurface(target, viewport)).clipped >
+      active.clipped + 0.5
   const write = (node: HTMLElement, offset: number) => {
     const next = Math.max(0, Math.min(offset, node.scrollHeight - node.clientHeight))
     if (Math.abs(next - node.scrollTop) < 0.5) {
@@ -103,6 +109,11 @@ export function connectMobileNativeChatLowerScroll(
       } else {
         write(viewport, viewport.scrollTop + (reading.displacement() ?? 0))
       }
+      // A state card that came or grew may now lie over the field being written in.
+      if (target && moreHidden(target)) {
+        revealComposerSurface(viewport, target, groupOf(target), false, write)
+        attached = atBottom()
+      }
       if (attached) {
         reading.clear()
       } else {
@@ -132,20 +143,18 @@ export function connectMobileNativeChatLowerScroll(
   const layoutChanged = () => {
     layoutPending = true
     const target = focused()
-    const surface = target && fittingComposerSurface(target, viewport)
     const resized =
       viewportHeight !== viewport.clientHeight || viewportWidth !== viewport.clientWidth
     viewportHeight = viewport.clientHeight
     viewportWidth = viewport.clientWidth
     if (
       target &&
-      surface &&
       !gesture.active() &&
       !settling &&
       !pending &&
       active?.element === target &&
       active.visible &&
-      (resized || surfaceVisibility(viewport, surface).clipped > active.clipped + 0.5)
+      (resized || moreHidden(target))
     ) {
       reveal(groupOf(target), 'edit')
     }
