@@ -45,6 +45,7 @@ export function ArtifactCollection({
   loading,
   loadingMore,
   loadMore,
+  refreshedAtMs,
   notice
 }: {
   artifacts: readonly ArtifactListItem[]
@@ -65,13 +66,15 @@ export function ArtifactCollection({
   loading: boolean
   loadingMore: boolean
   loadMore: () => void
+  /** Last successful load; date filters count from the later of this and a filter change. */
+  refreshedAtMs?: number
   /** The page's notice band (load error), drawn under the toolbar. */
   notice?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const [query, setQuery] = useState('')
-  // Why: date filters read the clock once per filter change, not per render or keystroke.
+  // Why: date filters read the clock per filter change or successful reload, not per render.
   const [{ filter, nowMs }, setFilterState] = useState<{
     filter: ArtifactListFilter
     nowMs: number
@@ -93,8 +96,8 @@ export function ArtifactCollection({
   )
   const searched = useMemo(() => filterArtifactsBySearchQuery(sorted, query), [sorted, query])
   const matches = useMemo(
-    () => filterArtifactList(searched, filter, nowMs),
-    [searched, filter, nowMs]
+    () => filterArtifactList(searched, filter, Math.max(nowMs, refreshedAtMs ?? 0)),
+    [searched, filter, nowMs, refreshedAtMs]
   )
   const visibleSlugs = useMemo(() => matches.map(({ artifact }) => artifact.slug), [matches])
   const selection = useArtifactListSelection(visibleSlugs)

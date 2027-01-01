@@ -213,8 +213,8 @@ export class BackendSupervisor {
     options?: BackendControlCallOptions
   ): Promise<unknown> =>
     options?.holdUntilBack
-      ? this.heldCalls.run(false, options, signal ?? options.waitSignal, (attempt) =>
-          this.sendRuntimeControl(method, params, signal, attempt)
+      ? this.heldCalls.run(false, options, signal ?? options.waitSignal, (attempt, again) =>
+          this.sendRuntimeControl(method, again ? withoutWslWake(params) : params, signal, attempt)
         )
       : this.sendRuntimeControl(method, params, signal, options)
 

@@ -80,6 +80,7 @@ export const findAllDefinitionsInText = query('findAllDefinitionsInText', [])
 export const findIdentifierOccurrencesInText = query('findIdentifierOccurrencesInText', [])
 export const isIdentifierAtPosition = query('isIdentifierAtPosition', false)
 export const findDefinitionsInText = query('findDefinitionsInText', [])
+export const findCommonJsExport = query('findCommonJsExport', null)
 export const readModuleExports = query('readModuleExports', NO_MODULE_EXPORTS)
 export const findDeclaringFilePaths = query('findDeclaringFilePaths', [])
 

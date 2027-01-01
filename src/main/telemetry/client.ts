@@ -10,6 +10,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
 import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { createSidebarChoiceReporter } from './sidebar-choice'
+import * as routineCleanup from './routine-cleanup-filter'
 import * as sampling from './event-sampling'
 import * as openPerformanceSummary from './open-performance-summary'
 import * as protectedMilestones from './protected-milestones'
@@ -141,6 +142,7 @@ export function initTelemetry(
     dedupeAgentStarted: isOrdinaryDesktopMain,
     enforceDeliveryRules: isOrdinaryDesktopMain
   })
+  routineCleanup.setRoutineCleanupFiltering(isOrdinaryDesktopMain)
   openPerformanceSummary.resetOpenPerformanceSummary()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
@@ -280,6 +282,8 @@ function ensurePostHogClient(): PostHog | null {
 }
 
 export const isTelemetryInitialized = (): boolean => storeRef !== null
+export const isRoutineCleanupFilteringActive = (): boolean =>
+  !shuttingDown && storeRef !== null && routineCleanup.shouldFilterRoutineCleanupReports()
 
 export const telemetrySettings = (): GlobalSettings['telemetry'] | undefined =>
   storeRef?.getSettings().telemetry
@@ -320,7 +324,7 @@ export function trackAndConfirm<N extends events.EventName>(
   return track(name, props)
 }
 
-type TrackOutcome = 'tracked' | 'daily_suppressed' | 'dropped'
+type TrackOutcome = 'tracked' | 'daily_suppressed' | 'routine_skipped' | 'dropped'
 
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
   return trackEvent(name, props) === 'tracked'
@@ -333,6 +337,10 @@ export function trackAgentStarted(
   return trackEvent('agent_started', props, observeDailySuppression)
 }
 
+export const trackLegacyJournalRetirement = (
+  props: events.EventProps<'legacy_journal_retirement'>
+): TrackOutcome => trackEvent('legacy_journal_retirement', props)
+
 function trackRemoteOutcomeObserved(id: string, props: Readonly<Record<string, unknown>>): boolean {
   const key = props && typeof props === 'object' && 'key' in props ? props.key : null
   const bucket = typeof key === 'string' && key.startsWith('bot_item_show_') ? 'item' : 'other'
@@ -344,13 +352,6 @@ function trackRemoteOutcomeObserved(id: string, props: Readonly<Record<string, u
   const result = isTelemetryEnabled() && validate('remote_outcome_observed', props)
   return Boolean(result && result.ok && remote.rollUpRemoteOutcome(result.props))
 }
-
-const isDailySuppressed = (
-  observe: boolean,
-  name: events.EventName,
-  installRate: number | undefined,
-  rate: number
-) => observe && name === 'agent_started' && installRate === undefined && rate === 0
 
 function trackEvent<N extends events.EventName>(
   name: N,
@@ -379,16 +380,17 @@ function trackEvent<N extends events.EventName>(
   const sampledOut =
     sampleRate === 0 ||
     (installSampleRate === undefined && sampleRate < 1 && Math.random() >= sampleRate)
-  const dailySuppressed = isDailySuppressed(
+  const suppressed = routineCleanup.suppressedTrackOutcome(
     observeDailySuppression,
     name,
+    props,
     installSampleRate,
     sampleRate
   )
   // Milestones and daily usage derive from every consented input, so sampling and budgets cannot hide them.
   const milestoneDay = protectedMilestones.observationDay(name)
   const countsDailyUsage = dailyUsage.isCountedUsageEvent(name)
-  if (sampledOut && milestoneDay === null && !countsDailyUsage && !dailySuppressed) {
+  if (sampledOut && milestoneDay === null && !countsDailyUsage && !suppressed) {
     return 'dropped'
   }
 
@@ -407,7 +409,7 @@ function trackEvent<N extends events.EventName>(
       : name === 'remote_outcomes_daily'
         ? dailyRows++ < 10
         : consumeBurstToken(name))
-  if (!withinBudget && milestoneDay === null && !countsDailyUsage && !dailySuppressed) {
+  if (!withinBudget && milestoneDay === null && !countsDailyUsage && !suppressed) {
     return 'dropped'
   }
 
@@ -430,7 +432,7 @@ function trackEvent<N extends events.EventName>(
     dailyUsage.recordUsageEvent(name, result.props, settings, id, now)
   }
   if (!withinBudget) {
-    return dailySuppressed ? 'daily_suppressed' : 'dropped'
+    return suppressed ?? 'dropped'
   }
   if (
     dashboardActive &&

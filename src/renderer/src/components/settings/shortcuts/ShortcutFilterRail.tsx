@@ -4,7 +4,8 @@ import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-
 import { formatKeybindingList } from '#shared/keybindings/formatting'
 import {
   buildKeybindingSearchMatcher,
-  isModifierSearchName
+  isModifierSearchName,
+  isWholeChordSearch
 } from '#shared/keybindings/search-query'
 import type { KeybindingDefinition } from '#shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
@@ -109,13 +110,15 @@ export function buildShortcutLocalSearchMatcher(
     !isModifierSearchName(query, platform) ||
     !rows.some((row) => foldDottedI(row.item.title.toLowerCase()).includes(query))
   const matchesKeys = searchesKeys ? buildKeybindingSearchMatcher(query, platform) : () => false
+  // Why: `Ctrl+A` is a substring of the label `Ctrl+Alt+C`; a whole chord matches by key identity only.
+  const searchesLabels = !isWholeChordSearch(query, platform)
   return (row) => {
     const searchableText = [
       row.item.title,
       row.item.id,
       row.groupTitle,
       ...row.item.searchKeywords,
-      formatKeybindingList(row.effective, platform)
+      ...(searchesLabels ? [formatKeybindingList(row.effective, platform)] : [])
     ]
     return (
       searchableText.some((value) => foldDottedI(value.toLowerCase()).includes(query)) ||

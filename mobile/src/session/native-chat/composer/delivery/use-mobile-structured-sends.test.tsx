@@ -130,3 +130,46 @@ it('settles a lost reply at once when the host already holds the send', () => {
   expect(sends!.unconfirmed).toBe(false)
   expect(show(snapshot).unconfirmed).toBe(false)
 })
+
+it('draws a send queued behind a running turn exactly once until the host shows its card', () => {
+  const drawn = () => [
+    sends!.optimistic.map((entry) => entry.clientMessageId),
+    sends!.queueing.map((entry) => entry.clientMessageId)
+  ]
+  const working = { ...base, queuedMessages: [], sendsWait: true }
+  const queueing = (id: string) => ({ ...send(id), delivery: 'queue-if-active' as const })
+  show(working)
+  act(() => {
+    sends!.accept(queueing('queued'))
+    sends!.accept(send('steer'))
+  })
+  expect(drawn()).toEqual([['steer'], ['queued']])
+  const answered = sends!.acknowledgeQueued
+  show({ ...working, sessionKey: 'other', queuedMessages: echo('elsewhere') })
+  act(() => answered('queued'))
+  show(working)
+  expect(drawn()).toEqual([['steer'], ['queued']])
+  show({ ...working, queuedMessages: echo('queued') })
+  expect(drawn()).toEqual([['steer'], []])
+
+  // A queue that moved on without the card, as after a delete elsewhere, leaves no stray copy.
+  act(() => {
+    sends!.accept(queueing('deleted'))
+    sends!.acknowledgeQueued('deleted')
+  })
+  expect(drawn()).toEqual([['steer'], ['deleted']])
+  show({ ...working, queuedMessages: [] })
+  expect(drawn()).toEqual([['steer'], []])
+
+  act(() => {
+    sends!.accept(queueing('lost'))
+    sends!.holdUnconfirmed('lost', () => {})
+  })
+  expect(drawn()).toEqual([['steer', 'lost'], []])
+
+  // An idle chat's send starts the turn itself, so it stays where it was drawn.
+  show({ ...working, sendsWait: false })
+  act(() => sends!.accept(queueing('first')))
+  show(working)
+  expect(drawn()).toEqual([['steer', 'lost', 'first'], []])
+})
