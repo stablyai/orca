@@ -5,6 +5,8 @@ import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { mobileBotUpdateGroups } from './mobile-bot-update-groups'
 import type { MobileNativeChatTurnRow } from './use-mobile-native-chat-row-props'
 import {
+  botTurnAskedQuestions,
+  botTurnQuestionKey,
   foldBotTurnNotes,
   orderBotTurnAsks,
   quietItemMailCompletions
@@ -23,7 +25,7 @@ const msg = (
   ...extra
 })
 
-const itemMail = (id: string): NativeChatMessage =>
+const itemMail = (id: string, eventIds: readonly string[] = [`e_${id}`]): NativeChatMessage =>
   msg(id, 'user', {
     from: {
       kind: 'agent',
@@ -37,7 +39,11 @@ const itemMail = (id: string): NativeChatMessage =>
         message: 'mail-notice',
         mailbox: 's',
         dispatchId: null,
-        messages: [{ messageId: `msg_item_${id}`, runId: 'r', from: 'orca:items' }]
+        messages: eventIds.map((eventId) => ({
+          messageId: `msg_item_${eventId}`,
+          runId: 'r',
+          from: 'orca:items'
+        }))
       }
     }
   })
@@ -135,40 +141,106 @@ it('orders waiting ask cards after same-segment prose and isolates post-mail clo
   expect(ordered.turnKeys).toEqual(sharedKeys)
 })
 
-it('emits one quiet receipt only for done on the same asked and mailed item', () => {
+const answersFor = (...entries: [uid: string, questionId: string, eventIds: string[]][]) =>
+  new Map(
+    entries.map(([uid, questionId, eventIds]) => [
+      botTurnQuestionKey(uid, questionId),
+      new Set(eventIds)
+    ])
+  )
+
+it('emits one quiet receipt only for done on the exact answered item in the same quiet turn', () => {
+  const answers = answersFor(['i1', 'e_i1', ['e10', 'e20']], ['i2', 'e_i2', ['e99']])
+
   // Unscoped mail -> done -> Finished ordinary reply: zero receipts.
   expect(
     entriesOf(
       quietItemMailCompletions(
         [
           msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
-          itemMail('m1'),
+          itemMail('m1', ['e10']),
           msg('n_done', 'system', { botItemNote: statusNote('w2', 'i1', 'needs_you', 'done') }),
           msg('a_fin', 'assistant', { blocks: [{ type: 'text', text: 'Finished' }] })
         ],
         [undefined, undefined, undefined, undefined],
-        new Set()
+        new Set(),
+        answers
       )
     )
   ).toEqual([])
 
-  // Canceled, unrelated i2, non-quiet, and duplicate second done: zero receipts.
+  // Canceled, unrelated i2, non-quiet, and unloaded answer events: zero receipts.
   expect(
     entriesOf(
       quietItemMailCompletions(
         [
           msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
-          itemMail('m1'),
+          itemMail('m1', ['e10']),
           msg('n_cancel', 'system', {
             botItemNote: statusNote('w2', 'i1', 'needs_you', 'canceled')
           }),
           msg('n_other', 'system', { botItemNote: statusNote('w3', 'i2', 'working', 'done') })
         ],
         ['u1', 'm1', 'm1', 'm1'],
+        new Set(['m1']),
+        answers
+      )
+    )
+  ).toEqual([])
+  expect(
+    entriesOf(
+      quietItemMailCompletions(
+        [
+          msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
+          itemMail('m1', ['e10']),
+          msg('n_done', 'system', { botItemNote: statusNote('w2', 'i1', 'needs_you', 'done') })
+        ],
+        ['u1', 'm1', 'm1'],
         new Set(['m1'])
       )
     )
   ).toEqual([])
+
+  // Ask A (i1) and B (i2), answer only A (msg_item_e10): closing only B gives zero receipts; closing both credits only A once.
+  const twoAsked = [
+    msg('n_ask_a', 'system', { botItemNote: askNote('w1', 'i1') }),
+    msg('n_ask_b', 'system', { botItemNote: askNote('w2', 'i2') }),
+    itemMail('m1', ['e10']),
+    msg('n_done_b', 'system', { botItemNote: statusNote('w3', 'i2', 'needs_you', 'done') }),
+    msg('q1', 'assistant', { blocks: [{ type: 'text', text: 'NO_REPLY' }] })
+  ]
+  const twoKeys = ['u1', 'u1', 'm1', 'm1', 'm1']
+  expect(botTurnAskedQuestions(twoAsked)).toEqual([
+    { uid: 'i1', questionId: 'e_i1' },
+    { uid: 'i2', questionId: 'e_i2' }
+  ])
+  expect(
+    entriesOf(
+      quietItemMailCompletions(
+        foldBotTurnNotes(twoAsked, twoKeys),
+        twoKeys,
+        new Set(['m1']),
+        answers
+      )
+    )
+  ).toEqual([])
+
+  const bothClosed = [
+    ...twoAsked.slice(0, 4),
+    msg('n_done_a', 'system', { botItemNote: statusNote('w4', 'i1', 'needs_you', 'done') }),
+    twoAsked[4]!
+  ]
+  const bothKeys = ['u1', 'u1', 'm1', 'm1', 'm1', 'm1']
+  expect(
+    entriesOf(
+      quietItemMailCompletions(
+        foldBotTurnNotes(bothClosed, bothKeys),
+        bothKeys,
+        new Set(['m1']),
+        answers
+      )
+    )
+  ).toEqual([['n_done_b', ['i1']]])
 
   // Earlier item mail in m1 must not credit a later quiet close in unrelated agent-mail turn m2.
   expect(
@@ -176,14 +248,15 @@ it('emits one quiet receipt only for done on the same asked and mailed item', ()
       quietItemMailCompletions(
         [
           msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
-          itemMail('m1'),
+          itemMail('m1', ['e10']),
           msg('a_wait', 'assistant', { blocks: [{ type: 'text', text: 'Still waiting' }] }),
           otherAgentMail('m2'),
           msg('n_done', 'system', { botItemNote: statusNote('w2', 'i1', 'needs_you', 'done') }),
           msg('q2', 'assistant', { blocks: [{ type: 'text', text: 'NO_REPLY' }] })
         ],
         ['u1', 'm1', 'm1', 'm2', 'm2', 'm2'],
-        new Set(['m2'])
+        new Set(['m2']),
+        answers
       )
     )
   ).toEqual([])
@@ -201,21 +274,21 @@ it('emits one quiet receipt only for done on the same asked and mailed item', ()
   })
   const rows = [
     msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
-    itemMail('m1'),
+    itemMail('m1', ['e10']),
     mixed,
-    itemMail('m2'),
+    itemMail('m2', ['e20']),
     msg('n_repeat', 'system', { botItemNote: statusNote('w4', 'i1', 'working', 'done') })
   ]
   const turnKeys = ['u1', 'm1', 'm1', 'm2', 'm2']
-  expect(entriesOf(quietItemMailCompletions(rows, turnKeys, new Set(['m1', 'm2'])))).toEqual([
-    ['n_mixed', ['i1']]
-  ])
-  expect(entriesOf(quietItemMailCompletions(rows, turnKeys, new Set()))).toEqual([])
+  expect(
+    entriesOf(quietItemMailCompletions(rows, turnKeys, new Set(['m1', 'm2']), answers))
+  ).toEqual([['n_mixed', ['i1']]])
+  expect(entriesOf(quietItemMailCompletions(rows, turnKeys, new Set(), answers))).toEqual([])
 
   // Reply boundary splits note folding so a later done never merges before the wake-proof reset.
   const crossBoundary = [
     msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
-    itemMail('m1'),
+    itemMail('m1', ['e10']),
     msg('n_work', 'system', { botItemNote: statusNote('w2', 'i1', 'needs_you', 'working') }),
     msg('b1', 'system', {
       blocks: [
@@ -237,7 +310,7 @@ it('emits one quiet receipt only for done on the same asked and mailed item', ()
   expect(boundaryFolded[2]!.botItemNote?.entries.map((e) => e.status)).toEqual(['working'])
   expect(boundaryFolded[4]!.botItemNote?.entries.map((e) => e.status)).toEqual(['done'])
   expect(
-    entriesOf(quietItemMailCompletions(boundaryFolded, boundaryKeys, new Set(['m1'])))
+    entriesOf(quietItemMailCompletions(boundaryFolded, boundaryKeys, new Set(['m1']), answers))
   ).toEqual([])
 })
 

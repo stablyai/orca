@@ -6,10 +6,13 @@ import { useCallback, useMemo } from 'react'
 import { useMobileNativeChatTurnEnd } from './use-mobile-native-chat-turn-end'
 import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scoped-open-keys'
 import {
+  botTurnAskedQuestions,
   foldBotTurnNotes,
   orderBotTurnAsks,
   quietItemMailCompletions
 } from '../projection/mobile-bot-item-note-turns'
+import { useMobileBotCardHost } from '../bot-cards/mobile-bot-card-host'
+import { useMobileBotQuestionAnswerEvents } from '../bot-questions/mobile-bot-question-reads'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatReasoningDisclosureKey,
@@ -128,12 +131,18 @@ export function useMobileNativeChatTurnDisclosure({
     turnDiffs,
     partialTurnKey
   )
+  const hostKey = useMobileBotCardHost()?.hostKey ?? ''
+  const askedQuestions = useMemo(
+    () => (enabled ? botTurnAskedQuestions(rows) : []),
+    [enabled, rows]
+  )
+  const answerEventIds = useMobileBotQuestionAnswerEvents(hostKey, askedQuestions)
   const quietCompletions = useMemo(
     () =>
       enabled
-        ? quietItemMailCompletions(rows, turnKeys, quiet?.turns)
+        ? quietItemMailCompletions(rows, turnKeys, quiet?.turns, answerEventIds)
         : new Map<string, ReadonlySet<string>>(),
-    [enabled, quiet?.turns, rows, turnKeys]
+    [answerEventIds, enabled, quiet?.turns, rows, turnKeys]
   )
   const waiting = useMemo(
     () => mobileNativeChatListedRows(enabled, rows, quiet, stopping, turnJournal),

@@ -3,7 +3,11 @@
 import { isAgentSessionReplyBoundary } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '#shared/bot-quiet-result'
 import type { BotItemNoteView } from '#shared/bots/items/bot-item-note'
-import { foldBotItemNotes, isBotItemMail } from '#shared/bots/items/bot-item-note-runs'
+import {
+  botItemMailEvents,
+  foldBotItemNotes,
+  isBotItemMail
+} from '#shared/bots/items/bot-item-note-runs'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { nativeChatBotNoteAskedItems } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { isImageOperation } from '#shared/native-chat/transcript/images/native-chat-generated-image'
@@ -58,16 +62,14 @@ function isNoteSegmentBreak(row: NativeChatMessage): boolean {
   return isPersonMessage(row) || isBotItemMail(row) || isAgentSessionReplyBoundary(row)
 }
 
-function waitingAskUids(note: BotItemNoteView): string[] {
-  return nativeChatBotNoteAskedItems(note)
-    .filter(
-      ({ uid }) => note.entries.findLast((entry) => entry.uid === uid)?.status === 'needs_you'
-    )
-    .map(({ uid }) => uid)
+function waitingAsks(note: BotItemNoteView): { uid: string; questionId?: string }[] {
+  return nativeChatBotNoteAskedItems(note).filter(
+    ({ uid }) => note.entries.findLast((entry) => entry.uid === uid)?.status === 'needs_you'
+  )
 }
 
 function noteHasWaitingAsk(note: BotItemNoteView): boolean {
-  return waitingAskUids(note).length > 0
+  return waitingAsks(note).length > 0
 }
 
 function noteFinalStatuses(note: BotItemNoteView): Map<string, string> {
@@ -221,21 +223,51 @@ export function orderBotTurnAsks(
   return { rows: nextRows, turnKeys: nextTurnKeys }
 }
 
+type BotTurnAskedQuestion = { uid: string; questionId: string }
+
+export const botTurnQuestionKey = (uid: string, questionId: string): string =>
+  `${uid}\0${questionId}`
+
+/** Unique bot-asked item questions with concrete event ids, used to look up loaded answer events. */
+export function botTurnAskedQuestions(rows: readonly NativeChatMessage[]): BotTurnAskedQuestion[] {
+  const seen = new Set<string>()
+  const asks: BotTurnAskedQuestion[] = []
+  for (const row of rows) {
+    const note = row.botItemNote
+    if (!note || note.by !== 'bot') {
+      continue
+    }
+    for (const { uid, questionId } of waitingAsks(note)) {
+      if (questionId === undefined) {
+        continue
+      }
+      const key = botTurnQuestionKey(uid, questionId)
+      if (!seen.has(key)) {
+        seen.add(key)
+        asks.push({ uid, questionId })
+      }
+    }
+  }
+  return asks
+}
+
 const NO_COMPLETIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map()
 
-/** Maps each settled quiet-turn note row id to the item uids that were previously asked by this
- *  bot, woken by item mail in that same turn (before any wakeup boundary), and explicitly
- *  transitioned to done. Never fires for canceled, unscoped/non-quiet turns, unrelated wake
- *  turns, unrelated items, or duplicate closes of the same ask. */
+/** Maps each settled quiet-turn note row id to the item uids whose asked question is proven
+ *  answered by item mail in that same turn (before any wakeup boundary) via matching loaded
+ *  answer event ids, and explicitly transitioned to done. Never infers unloaded items or
+ *  unlisted batch events, and never fires for canceled, unscoped/non-quiet turns, unrelated
+ *  wake turns, unrelated items, or duplicate closes of the same ask. */
 export function quietItemMailCompletions(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
-  quietTurns: ReadonlySet<string> | undefined
+  quietTurns: ReadonlySet<string> | undefined,
+  answerEventIdsByQuestion?: ReadonlyMap<string, ReadonlySet<string>>
 ): ReadonlyMap<string, ReadonlySet<string>> {
-  if (rows.length === 0) {
+  if (rows.length === 0 || !answerEventIdsByQuestion || answerEventIdsByQuestion.size === 0) {
     return NO_COMPLETIONS
   }
-  const askedUids = new Set<string>()
+  const askedQuestionByUid = new Map<string, string>()
   const wokenByTurn = new Map<string, Set<string>>()
   let completions: Map<string, Set<string>> | null = null
   for (let index = 0; index < rows.length; index += 1) {
@@ -248,15 +280,29 @@ export function quietItemMailCompletions(
       continue
     }
     if (isBotItemMail(row)) {
-      if (turnKey !== undefined && askedUids.size > 0) {
+      if (turnKey === undefined || askedQuestionByUid.size === 0) {
+        continue
+      }
+      const mailEvents = botItemMailEvents({
+        kind: 'message',
+        role: 'user',
+        blocks: [],
+        from: row.from
+      })
+      if (mailEvents.length === 0) {
+        continue
+      }
+      for (const [uid, questionId] of askedQuestionByUid) {
+        const answers = answerEventIdsByQuestion.get(botTurnQuestionKey(uid, questionId))
+        if (!answers || !mailEvents.some((eventId) => answers.has(eventId))) {
+          continue
+        }
         let turnWoken = wokenByTurn.get(turnKey)
         if (!turnWoken) {
           turnWoken = new Set()
           wokenByTurn.set(turnKey, turnWoken)
         }
-        for (const uid of askedUids) {
-          turnWoken.add(uid)
-        }
+        turnWoken.add(uid)
       }
       continue
     }
@@ -271,7 +317,7 @@ export function quietItemMailCompletions(
         continue
       }
       const wasWoken = turnWoken?.has(uid) === true
-      askedUids.delete(uid)
+      askedQuestionByUid.delete(uid)
       for (const uids of wokenByTurn.values()) {
         uids.delete(uid)
       }
@@ -285,8 +331,10 @@ export function quietItemMailCompletions(
         uids.add(uid)
       }
     }
-    for (const uid of waitingAskUids(note)) {
-      askedUids.add(uid)
+    for (const { uid, questionId } of waitingAsks(note)) {
+      if (questionId !== undefined) {
+        askedQuestionByUid.set(uid, questionId)
+      }
     }
   }
   return completions ?? NO_COMPLETIONS
