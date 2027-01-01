@@ -4,25 +4,39 @@ import { createFileExplorerWatchRefreshScheduler } from './file-explorer-watch-r
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
+function createScheduler(
+  overrides: Partial<Parameters<typeof createFileExplorerWatchRefreshScheduler>[0]>
+) {
+  const settled: unknown[][] = []
+  const scheduler = createFileExplorerWatchRefreshScheduler({
+    refreshTree: async () => 'refreshed',
+    refreshDir: async () => undefined,
+    refreshDirGroup: async () => undefined,
+    isCoveredByFullRefresh: () => false,
+    dirConcurrency: 1,
+    getLoadSession: () => 1,
+    isAdmissible: () => true,
+    getWaveToken: () => 0,
+    onFullRefreshSettled: (...args) => {
+      settled.push(args)
+    },
+    ...overrides
+  })
+  return { scheduler, settled }
+}
+
 describe('a dir wave with more reads than slots', () => {
   it('skips a waiting read whose subtree is cancelled, and runs the rest', async () => {
     const started: string[] = []
     const held: (() => void)[] = []
-    const scheduler = createFileExplorerWatchRefreshScheduler({
-      refreshTree: async () => 'refreshed',
+    const { scheduler } = createScheduler({
       refreshDir: (dirPath) => {
         started.push(dirPath)
         return new Promise<void>((resolve) => held.push(resolve))
       },
       refreshDirGroup: async (dirPaths) => {
         started.push(...dirPaths)
-      },
-      isCoveredByFullRefresh: () => false,
-      dirConcurrency: 1,
-      getLoadSession: () => 1,
-      isAdmissible: () => true,
-      getWaveToken: () => 0,
-      onFullRefreshSettled: () => {}
+      }
     })
     for (const dirPath of ['/r/a', '/r/b/x', '/r/c']) {
       scheduler.requestDirRefresh(dirPath)
@@ -44,23 +58,14 @@ describe('a dir wave with more reads than slots', () => {
 
 describe('a full refresh cancelled before its turn', () => {
   it('settles once as dropped and never reads', async () => {
-    const settled: unknown[][] = []
     let treeRefreshes = 0
-    const scheduler = createFileExplorerWatchRefreshScheduler({
+    const { scheduler, settled } = createScheduler({
       refreshTree: async () => {
         treeRefreshes++
         return 'refreshed'
       },
-      refreshDir: async () => undefined,
-      refreshDirGroup: async () => undefined,
-      isCoveredByFullRefresh: () => false,
-      dirConcurrency: 1,
       getLoadSession: () => 7,
-      isAdmissible: () => true,
-      getWaveToken: () => 3,
-      onFullRefreshSettled: (...args) => {
-        settled.push(args)
-      }
+      getWaveToken: () => 3
     })
     expect(scheduler.requestFullRefresh()).toBe(true)
 
@@ -74,11 +79,10 @@ describe('a full refresh cancelled before its turn', () => {
 
 describe('pausing the scheduler', () => {
   it('fences an in-flight wave, drops a queued full refresh, and resumes cleanly', async () => {
-    const settled: unknown[][] = []
     const dirReads: string[] = []
     const treeHeld: ((outcome: 'refreshed') => void)[] = []
     const waveCanStartRead: (() => boolean)[] = []
-    const scheduler = createFileExplorerWatchRefreshScheduler({
+    const { scheduler, settled } = createScheduler({
       refreshTree: ({ canStartRead }) => {
         waveCanStartRead.push(canStartRead)
         return new Promise<'refreshed'>((resolve) => treeHeld.push(resolve))
@@ -89,14 +93,8 @@ describe('pausing the scheduler', () => {
       refreshDirGroup: async (dirPaths) => {
         dirReads.push(...dirPaths)
       },
-      isCoveredByFullRefresh: () => false,
-      dirConcurrency: 1,
       getLoadSession: () => 4,
-      isAdmissible: () => true,
-      getWaveToken: () => 9,
-      onFullRefreshSettled: (...args) => {
-        settled.push(args)
-      }
+      getWaveToken: () => 9
     })
 
     expect(scheduler.pause()).toBe(false)
@@ -119,7 +117,10 @@ describe('pausing the scheduler', () => {
     treeHeld[0]('refreshed')
     await vi.advanceTimersByTimeAsync(0)
 
-    expect(settled).toEqual([['dropped', 4, false, 9], ['refreshed', 4, false, 9]])
+    expect(settled).toEqual([
+      ['dropped', 4, false, 9],
+      ['refreshed', 4, false, 9]
+    ])
     expect(dirReads).toEqual([])
     expect(treeHeld).toHaveLength(2)
     expect(waveCanStartRead[1]()).toBe(true)

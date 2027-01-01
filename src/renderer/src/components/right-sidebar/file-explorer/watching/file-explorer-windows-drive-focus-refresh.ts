@@ -29,14 +29,11 @@ export function useWindowsDriveFocusRefresh({
   const active = useAppStore((s) =>
     isUnwatchedWslHostDrivePath(s, runtimeEnvironmentId, worktreePath)
   )
-  const pausedRef = useRef(paused)
-  const getLoadSessionRef = useRef(getLoadSession)
+  const latestRef = useRef({ paused, getLoadSession })
   const pendingSessionRef = useRef<number | null>(null)
   const activeRunRef = useRef<Promise<unknown> | null>(null)
-
   useLayoutEffect(() => {
-    pausedRef.current = paused
-    getLoadSessionRef.current = getLoadSession
+    latestRef.current = { paused, getLoadSession }
   })
 
   const runRefresh = useCallback(() => {
@@ -59,20 +56,15 @@ export function useWindowsDriveFocusRefresh({
   }, [refreshTreeRef, runtimeEnvironmentId])
 
   useEffect(() => {
-    pendingSessionRef.current = null
-    activeRunRef.current = null
     if (!active || !worktreePath) {
       return
     }
     const onFocus = (): void => {
-      if (isWslHostDistroDown(useAppStore.getState(), runtimeEnvironmentId)) {
-        return
+      if (!latestRef.current.paused) {
+        runRefresh()
+      } else if (!isWslHostDistroDown(useAppStore.getState(), runtimeEnvironmentId)) {
+        pendingSessionRef.current = latestRef.current.getLoadSession()
       }
-      if (pausedRef.current) {
-        pendingSessionRef.current = getLoadSessionRef.current()
-        return
-      }
-      runRefresh()
     }
     window.addEventListener('focus', onFocus)
     return () => {
@@ -88,7 +80,7 @@ export function useWindowsDriveFocusRefresh({
     }
     const session = pendingSessionRef.current
     pendingSessionRef.current = null
-    if (session === getLoadSessionRef.current()) {
+    if (session === latestRef.current.getLoadSession()) {
       runRefresh()
     }
   }, [active, paused, runRefresh])
