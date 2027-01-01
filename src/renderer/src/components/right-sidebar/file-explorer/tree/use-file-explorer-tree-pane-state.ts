@@ -148,6 +148,7 @@ export function useFileExplorerTreePaneState({
 
   const deletion = useFileDeletion({
     activeWorktreeId,
+    worktreePath,
     closeFile,
     refreshDir,
     setSelectedPaths,

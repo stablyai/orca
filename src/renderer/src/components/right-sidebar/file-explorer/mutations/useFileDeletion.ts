@@ -54,6 +54,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
+  worktreePath: string | null
   closeFile: (fileId: string, opts?: { pinConfirmed?: boolean }) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
@@ -77,6 +78,7 @@ type UseFileDeletionResult = {
 
 export function useFileDeletion({
   activeWorktreeId,
+  worktreePath,
   closeFile,
   refreshDir,
   setSelectedPaths,
@@ -126,12 +128,10 @@ export function useFileDeletion({
 
             // Confirmation/autosave may outlive reconnects; require the row’s original owner generation.
             operationGuard.assertCurrent()
-            const state = useAppStore.getState()
-            const worktree = activeWorktreeId ? state.getKnownWorktreeById(activeWorktreeId) : null
             const fileContext = {
               target: operationRoute.target,
               worktreeId: activeWorktreeId,
-              worktreePath: worktree?.path ?? null,
+              worktreePath,
               connectionId: operationRoute.connectionId,
               expectedExecutionHostId: operationRoute.expectedExecutionHostId,
               expectedSshTargetId: operationRoute.expectedSshTargetId,
@@ -232,7 +232,7 @@ export function useFileDeletion({
         }
       )
     },
-    [activeWorktreeId, closeFile, confirm, isWindows, refreshDir]
+    [activeWorktreeId, closeFile, confirm, isWindows, refreshDir, worktreePath]
   )
 
   const requestDelete = useCallback(
