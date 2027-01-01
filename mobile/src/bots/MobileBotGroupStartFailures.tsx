@@ -2,9 +2,10 @@ import { useMemo } from 'react'
 import { View } from 'react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
-import { MobileNativeChatDockedContext } from '../session/native-chat/status/MobileNativeChatStateCard'
+import { stylesSheet } from '../session/native-chat/mobile-native-chat-view-styles'
 import { MobileNativeChatNoticeRow } from '../session/native-chat/transcript/notices/MobileNativeChatNoticeRow'
 import { MobileNativeChatNoticeContext } from '../session/native-chat/transcript/notices/mobile-native-chat-notice-context'
+import { useThemedStyles } from '../theme/themed-styles'
 
 /** Each member's failed start above the room's composer, as its own chat says it, under its name. */
 export function MobileBotGroupStartFailures({
@@ -35,21 +36,20 @@ function StartFailure({
   agent: string
   fontScale: number
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const names = useMemo(
     () => ({ hostName: null, agentName: mobileTuiAgentLabel(agent), view: 'group' as const }),
     [agent]
   )
   return (
-    <View accessibilityLiveRegion="polite">
+    <View style={styles.startFailure} accessibilityLiveRegion="polite">
       <MobileNativeChatNoticeContext.Provider value={names}>
-        <MobileNativeChatDockedContext value>
-          <MobileNativeChatNoticeRow
-            blocks={failure.blocks}
-            cardId={failure.id}
-            fontScale={fontScale}
-            speaker={name}
-          />
-        </MobileNativeChatDockedContext>
+        <MobileNativeChatNoticeRow
+          blocks={failure.blocks}
+          cardId={failure.id}
+          fontScale={fontScale}
+          speaker={name}
+        />
       </MobileNativeChatNoticeContext.Provider>
     </View>
   )
