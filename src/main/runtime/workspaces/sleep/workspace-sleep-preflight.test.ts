@@ -826,4 +826,61 @@ describe('beforeSuspendEphemeralVmWorkspace runtime integration and trust bounda
     expect(deps.stopOwnChats).not.toHaveBeenCalled()
     expect(deps.suspendVm).not.toHaveBeenCalled()
   })
+
+  it('rechecks unsaved edits after the local Chat probe settles in both direct and post-preflight paths', async () => {
+    // Path 1: direct sleep (no beforeSuspendVm) — edit arrives while hasActiveLocalChat awaits.
+    let directUnsaved = false
+    const direct = createHarness({
+      hasUnsavedEdits: () => directUnsaved,
+      hasActiveLocalChat: async () => {
+        directUnsaved = true
+        return false
+      }
+    })
+    const directOutcome = await sleepWorkspace(
+      direct.deps,
+      direct.target,
+      true,
+      batchGate(),
+      () => false
+    )
+    expect(directOutcome.failureCode).toBe('sleepUnsavedEdits')
+    expect(direct.events).toEqual([])
+    expect(direct.deps.sleepOwnTerminals).not.toHaveBeenCalled()
+    expect(direct.deps.stopOwnChats).not.toHaveBeenCalled()
+    expect(direct.deps.suspendVm).not.toHaveBeenCalled()
+
+    // Path 2: post-preflight final check (both ran and skipped beforeSuspendVm).
+    for (const skipped of [false, true]) {
+      let postUnsaved = false
+      let chatCalls = 0
+      const post = createHarness({
+        hasUnsavedEdits: () => postUnsaved,
+        hasActiveLocalChat: async () => {
+          chatCalls += 1
+          if (chatCalls === 2) {
+            postUnsaved = true
+          }
+          return false
+        },
+        beforeSuspendVm: async () => {
+          post.events.push('before-suspend')
+          return { ok: true, skipped }
+        }
+      })
+      const postOutcome = await sleepWorkspace(
+        post.deps,
+        post.target,
+        true,
+        batchGate(),
+        () => false
+      )
+      expect(postOutcome.failureCode).toBe('sleepUnsavedEdits')
+      expect(post.events).toEqual(['before-suspend'])
+      expect(post.events).not.toContain('notify:started')
+      expect(post.deps.sleepOwnTerminals).not.toHaveBeenCalled()
+      expect(post.deps.stopOwnChats).not.toHaveBeenCalled()
+      expect(post.deps.suspendVm).not.toHaveBeenCalled()
+    }
+  })
 })

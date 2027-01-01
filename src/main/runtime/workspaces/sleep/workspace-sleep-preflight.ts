@@ -88,20 +88,29 @@ async function inspectEnvironmentActiveWork(
   }
 }
 
+function hasLocalUnsavedEdits(
+  deps: WorkspaceSleepPreflightDeps,
+  target: WorkspaceSleepTarget
+): boolean {
+  return target.hasUnsavedEdits === true || deps.hasUnsavedEdits?.(target) === true
+}
+
 async function checkLocalActiveWork(
   deps: WorkspaceSleepPreflightDeps,
   target: WorkspaceSleepTarget
 ): Promise<EphemeralVmFailure | null> {
-  if (target.hasUnsavedEdits === true || deps.hasUnsavedEdits?.(target) === true) {
+  if (hasLocalUnsavedEdits(deps, target)) {
     return ephemeralVmFailure('sleepUnsavedEdits')
   }
   const checksLocalChat = target.chatHosts.some((host) => host.kind === 'self')
-  if (
-    checksLocalChat &&
-    deps.hasActiveLocalChat &&
-    (await deps.hasActiveLocalChat(target.worktreeId))
-  ) {
-    return ephemeralVmFailure('sleepActiveChat')
+  if (checksLocalChat && deps.hasActiveLocalChat) {
+    if (await deps.hasActiveLocalChat(target.worktreeId)) {
+      return ephemeralVmFailure('sleepActiveChat')
+    }
+    // Recheck synchronously after awaiting Chat so an edit reported in flight still blocks Sleep.
+    if (hasLocalUnsavedEdits(deps, target)) {
+      return ephemeralVmFailure('sleepUnsavedEdits')
+    }
   }
   return null
 }
