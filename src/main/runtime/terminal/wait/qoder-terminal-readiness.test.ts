@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { createDraftPasteReadyScanner } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-text-layer'
 import { isQoderComposerReady } from './qoder-terminal-readiness'
 
 const RULE = '─'.repeat(78)
@@ -83,6 +84,17 @@ describe('isQoderComposerReady', () => {
     ]
     expect(await readiness(chineseTrustRows, [7, 4])).toBe(false)
   })
+})
+
+it.each([
+  [
+    'dialog',
+    '你信任此文件夹中的文件吗？\n 1. 是，信任此文件夹\n 2. 不信任并退出',
+    'agent-trust-workspace'
+  ],
+  ['reply quoting its question', '请确认你信任此文件夹后继续', undefined]
+])("reads Qoder's Chinese folder-trust %s", (_name, text, reason) => {
+  expect(findTerminalWaitBlockedSignal(text)?.reason).toBe(reason)
 })
 
 describe('qoder-composer-prompt paste signal', () => {
