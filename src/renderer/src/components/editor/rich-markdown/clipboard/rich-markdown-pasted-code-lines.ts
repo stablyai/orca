@@ -5,7 +5,7 @@ import { takesOnlyPastedText } from './rich-markdown-paste-target'
 // Prism's "token line" is only the text after the sign in a diff.
 const CODE_LINE = 'div:not(.gutter), .line:not(.token), [data-line]'
 // Kept as the editor reads them, since plain text would lose or join them.
-const NOT_PLAIN_TEXT = 'img, table, li, p, h1, h2, h3, h4, h5, h6'
+const NOT_PLAIN_TEXT = 'img, hr, table, li, p, h1, h2, h3, h4, h5, h6'
 
 /** Gives code copied from a web page its lines back, which the page keeps apart only with elements and CSS. */
 export function restorePastedCodeLines(root: Element, context?: ResolvedPos): void {
@@ -142,7 +142,7 @@ function readCodeLines(code: Element): string {
       node instanceof Element && node.matches(CODE_LINE) && !node.querySelector(CODE_LINE)
     const bringsBreak =
       isLine && node.localName !== 'div' && /^\n[^\n]/.test(node.textContent ?? '')
-    if (isLine && !bringsBreak && (owesBreak || (text && !text.endsWith('\n')))) {
+    if (isLine && !bringsBreak && (owesBreak || text.slice(text.lastIndexOf('\n') + 1).trim())) {
       text += '\n'
       owesBreak = false
     }
