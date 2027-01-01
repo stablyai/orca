@@ -277,19 +277,24 @@ describe('usage_daily rollup, reporter, and scheduler', () => {
       ok({ usage_day: D1_STR }),
       ok({ usage_day: D1_STR, feature_interactions: { x: 1 } })
     ]).toEqual([false, false, false])
-    // 32 agent_started calls exceed 30/min burst cap; sampled-out chat sends still count.
+    // Daily-suppressed agent_started repeats, sampled-out chat sends, and burst-capped workspace_created still count.
     const cc = { ...AGENT, agent_kind: 'claude-code' as const }
-    Array.from({ length: 31 }, () => client.track('agent_started', cc))
+    const ccResults = Array.from({ length: 31 }, () => client.track('agent_started', cc))
+    expect(ccResults[0]).toBe(true)
+    expect(ccResults.slice(1).every((r) => r === false)).toBe(true)
     const extra = {
       backend: 'structured',
       launch_source: 'native_chat',
       request_kind: 'followup'
     } as const
-    expect(client.track('agent_started', { ...AGENT, ...extra })).toBe(false)
+    expect(client.track('agent_started', { ...AGENT, ...extra })).toBe(true)
+    expect(eventsOf('agent_started')).toHaveLength(2)
     const chat = () => client.track('native_chat_message_sent', CHAT)
     expect([chat(), chat(), chat(), chat()]).toEqual([true, false, false, false])
-    ws()
-    client.track('workspace_created', { source: 'command_palette', from_existing_branch: true })
+    Array.from({ length: 30 }, () => ws())
+    expect(
+      client.track('workspace_created', { source: 'command_palette', from_existing_branch: true })
+    ).toBe(false)
     // Phone dedup (2 distinct + 1 dup -> 2) and pre-bucket feature totals (4th cmd-j still counts).
     const phone = { clientKind: 'mobile' as const, pairedDeviceId: 'phone-1' }
     const open = (surface: 'chat' | 'terminal', viewKey: string, a: string | null) =>
@@ -317,7 +322,7 @@ describe('usage_daily rollup, reporter, and scheduler', () => {
         agent_started_kind_claude_code: 31,
         agent_started_kind_codex: 1,
         native_chat_messages: 4,
-        workspaces_created: 2,
+        workspaces_created: 31,
         mobile_sessions_opened: 2,
         feature_interactions: { 'cmd-j': 4, browser: 1 }
       }

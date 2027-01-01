@@ -1,3 +1,4 @@
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import { readLaunchCommandOutput } from '../wait/launched-agent-exit-watch'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { keepEndedTerminalOutput } from './tail/ended-terminal-output'
@@ -31,7 +32,8 @@ export class RecentPtyOutputs {
     if (pty && recent) {
       pty.lastExitOutput = {
         incarnationId: pty.incarnationId,
-        text: readLaunchCommandOutput(recent.read(), { ptyExited: true })
+        // Own it: a slice would keep the whole recent-output buffer alive.
+        text: ownRetainedString(readLaunchCommandOutput(recent.read(), { ptyExited: true }))
       }
     }
     this.buffers.delete(ptyId)

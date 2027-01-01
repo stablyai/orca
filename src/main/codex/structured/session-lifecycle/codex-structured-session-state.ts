@@ -178,6 +178,10 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   fence: number
   acquisitionGeneration: string
   threadId: string
+  modelProvider?: string
+  selectedModelProvider?: string
+  /** Confirmed only when the built-in `openai` provider uses OpenAI's own endpoint. */
+  modelProviderDefaultEndpoint?: boolean
   historyMode?: 'legacy' | 'paginated'
   /** Provider facts from this acquisition, not another copy of the chat's selected mode. */
   permissions?: {
@@ -360,5 +364,3 @@ export class CodexAcquisitionRegistry {
     this.endings.clear()
   }
 }
-
-export { cancelCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'

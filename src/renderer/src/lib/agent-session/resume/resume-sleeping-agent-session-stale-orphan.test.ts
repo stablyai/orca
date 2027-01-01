@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
@@ -114,6 +115,39 @@ describe('stale sleeping records whose conversation is claimed by a live pane', 
     const record = staleRecord()
 
     expect(sweepUnderSkippedClaim(record, [])).toBe(record)
+  })
+
+  it('starts no second writer while a custom Claude agent runs the conversation', () => {
+    syncCustomCliProcessConfigs([
+      { id: 'claude-work', name: 'Work', command: 'claude', args: [], hookPreset: 'claude-hooks' }
+    ])
+    const livePaneKey = makePaneKey('tab-live', LEAF_ID)
+    useAppStore.setState({
+      agentStatusByPaneKey: acceptedAgentStatuses([
+        [
+          livePaneKey,
+          {
+            state: 'working',
+            prompt: '',
+            updatedAt: 1,
+            stateStartedAt: 1,
+            stateHistory: [],
+            agentType: 'claude-work',
+            paneKey: livePaneKey,
+            worktreeId: 'wt-1',
+            providerSession: { key: 'session_id', id: 'sess-1' }
+          }
+        ]
+      ]),
+      tabsByWorktree: { 'wt-1': [terminalTab('tab-live', 'wt-1')] },
+      sleepingAgentSessionsByPaneKey: { [PANE_KEY]: staleRecord({ capturedAt: 1 }) }
+    })
+    try {
+      expect(resumeSleepingAgentSessionsForWorktree('wt-1', { suppressNavigation: true })).toBe(0)
+      expect(useAppStore.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeUndefined()
+    } finally {
+      syncCustomCliProcessConfigs([])
+    }
   })
 
   it('forgets a record captured while its tab was open, and capture does not restore it (#23391)', () => {

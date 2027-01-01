@@ -4,6 +4,7 @@ import * as z from 'zod'
 import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
 import { botToolLauncher, botToolLaunchTarget } from './bots/tools/bot-tool-launch-target'
+import { withoutPastedWindowsPathWrapping } from './file-access/typed-wsl-host-path'
 import type { ToolInputHostCopyCode } from './host-copy/tool-input-host-copy'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
@@ -61,11 +62,11 @@ export const BotToolUrl = lazyZodSchema(() =>
       }
     }, 'Use an HTTP or HTTPS URL without embedded credentials')
 )
+// Spawned without a shell, so pasted "Copy as path" quotes would be part of the file name.
 const Executable = lazyZodSchema(() =>
-  Text.pipe(z.string().min(1).max(1024)).refine(
-    (value) => value.trim() === value && !/[\r\n]/.test(value),
-    'Enter one executable path'
-  )
+  Text.pipe(z.string().min(1).max(1024))
+    .refine((value) => value.trim() === value && !/[\r\n]/.test(value), 'Enter one executable path')
+    .transform((value) => withoutPastedWindowsPathWrapping(value).trim())
 )
 export const BotToolServerSchema = lazyZodSchema(() =>
   z.union([

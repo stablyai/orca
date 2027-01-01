@@ -14,4 +14,6 @@ export type SharedBotHostsApi = {
   dialHeldNow?: (args: { environmentId: string }) => Promise<void>
   /** Saves this viewer's sidebar order for a shared agent locally. */
   setSidebarOrder?: (args: { environmentId: string; sidebarOrder: number }) => Promise<boolean>
+  /** Stops showing an agent that is no longer shared (`ended`). */
+  removeEnded?: (args: { environmentId: string }) => Promise<boolean>
 }

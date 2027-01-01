@@ -17,23 +17,13 @@ import type {
   CodexManagedAccount
 } from '../agent-accounts/managed-account-types'
 import { isFiniteNumber } from '../validation/finite-number'
+import { isActualPlainObject, isReservedPrototypeKey } from '../validation/settings-object-guards'
+
+export { isActualPlainObject, isReservedPrototypeKey }
 
 type ValueCheck = (value: unknown) => boolean
 type SalvageResult<T> = { value: T; repaired: boolean }
-type Salvager<T> = (value: unknown) => SalvageResult<T> | null
-
-const RESERVED_PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
-
-export const isReservedPrototypeKey = (key: string): boolean => RESERVED_PROTOTYPE_KEYS.has(key)
-
-/** Rejects null, arrays, Date, Map, Set and class instances; accepts plain/null-proto objects. */
-export function isActualPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const proto = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
+export type Salvager<T> = (value: unknown) => SalvageResult<T> | null
 
 /** Filters an untrusted record down to safe own string entries (salvaging valid siblings). */
 export const sanitizeStringRecord = (value: unknown): Record<string, string> =>
@@ -47,7 +37,7 @@ const isStr: ValueCheck = (v) => typeof v === 'string'
 const isNonEmptyStr: ValueCheck = (v) => typeof v === 'string' && v.length > 0
 const isNullOrStr: ValueCheck = (v) => v === null || typeof v === 'string'
 const isNonNegNum: ValueCheck = (v) => isFiniteNumber(v) && v >= 0
-const isOneOf = (values: readonly string[]): ValueCheck => {
+export const isOneOf = (values: readonly string[]): ValueCheck => {
   const set = new Set<string>(values)
   return (v) => typeof v === 'string' && set.has(v)
 }
@@ -60,7 +50,7 @@ function isNullOr(check: ValueCheck): ValueCheck {
 function isStrictObject(spec: Readonly<Record<string, ValueCheck>>): ValueCheck {
   return (v) =>
     isActualPlainObject(v) &&
-    Object.keys(v).every((k) => !RESERVED_PROTOTYPE_KEYS.has(k) && Object.hasOwn(spec, k)) &&
+    Object.keys(v).every((k) => !isReservedPrototypeKey(k) && Object.hasOwn(spec, k)) &&
     Object.entries(spec).every(([k, check]) => check(Object.hasOwn(v, k) ? v[k] : undefined))
 }
 function checkField(check: ValueCheck): Salvager<unknown> {
@@ -76,7 +66,7 @@ const salvageArrayOf =
     let valid: T[] | null = null
     let repaired = false
     for (let i = 0; i < raw.length; i += 1) {
-      const salvaged = salvageItem(raw[i])
+      const salvaged = Object.hasOwn(raw, i) ? salvageItem(raw[i]) : null
       if (salvaged === null || salvaged.repaired || salvaged.value !== raw[i]) {
         repaired = true
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: items 0..i-1 passed salvageItem.
@@ -91,7 +81,7 @@ const salvageArrayOf =
   }
 
 /** Lazily copies a plain object only when reserved keys are stripped or an entry is salvaged/dropped. */
-function salvageObjectEntries<T>(
+export function salvageObjectEntries<T>(
   value: unknown,
   handleEntry: (key: string, entry: unknown) => SalvageResult<unknown> | null | undefined
 ): SalvageResult<T> | null {
@@ -103,7 +93,7 @@ function salvageObjectEntries<T>(
   const entries = Object.entries(value)
   for (let i = 0; i < entries.length; i += 1) {
     const [key, entry] = entries[i]
-    const res = RESERVED_PROTOTYPE_KEYS.has(key) ? null : handleEntry(key, entry)
+    const res = isReservedPrototypeKey(key) ? null : handleEntry(key, entry)
     if (res === null || (res !== undefined && (res.repaired || res.value !== entry))) {
       repaired = true
       copy ??= Object.fromEntries(entries.slice(0, i))
@@ -239,14 +229,14 @@ export const salvageLoadedClaudeManagedAccount = salvagePersistedRecord<ClaudeMa
   CLAUDE_ACCOUNT_SCALAR_SPEC,
   { claudeUser: salvagePersistedRecord(CLAUDE_USER_SPEC) }
 )
-const DICTATION_TERM_SPEC = {
+export const DICTATION_TERM_SPEC = {
   term: isStr,
   heardAs: isOpt(isStr),
   hint: isOpt((v) => v === true)
 } as const
 const salvageDictationTerms = salvageArrayOf(salvagePersistedRecord(DICTATION_TERM_SPEC))
 
-const VOICE_FIELD_CHECKS: { readonly [K in keyof VoiceSettings]-?: ValueCheck } = {
+export const VOICE_FIELD_CHECKS: { readonly [K in keyof VoiceSettings]-?: ValueCheck } = {
   enabled: isBool,
   sttModel: isStr,
   modelsDir: isStr,
@@ -367,11 +357,15 @@ const AI_COMMON_SALVAGE_RULES = {
   selectedThinkingByModel: salvagePlainStrMap,
   customAgentCommand: checkField(isStr)
 } as const
-const salvageCommitMessageAiFields = salvagePersistedFields<Partial<CommitMessageAiSettings>>({
+export const salvageCommitMessageAiFields = salvagePersistedFields<
+  Partial<CommitMessageAiSettings>
+>({
   ...AI_COMMON_SALVAGE_RULES,
   customPrompt: checkField(isStr)
 })
-const salvageSourceControlAiFields = salvagePersistedFields<Partial<SourceControlAiSettings>>({
+export const salvageSourceControlAiFields = salvagePersistedFields<
+  Partial<SourceControlAiSettings>
+>({
   ...AI_COMMON_SALVAGE_RULES,
   actions: salvageActionDefaultsMap,
   discoveredAtByAgentByHost: salvagePersistedMap(
@@ -404,17 +398,17 @@ export const salvageLoadedCommitMessageAi = (raw: unknown) =>
   salvageOptionalContainer(raw, salvageCommitMessageAiFields)
 export const salvageLoadedSourceControlAi = (raw: unknown) =>
   salvageOptionalContainer(raw, salvageSourceControlAiFields)
-type OpaqueShape = { readonly [key: string]: OpaqueShape | true }
+export type OpaqueShape = { readonly [key: string]: OpaqueShape | true }
 const CHOICE_SHAPE: OpaqueShape = { agentId: true, value: true }
 const RECIPE_SHAPE: OpaqueShape = {
   ...Object.fromEntries(Object.keys(ACTION_RECIPE_BASE_RULES).map((k) => [k, true as const])),
-  argumentChoices: { syntaxAgent: true, nodes: true },
+  argumentChoices: { syntaxAgent: true, nodes: { '[]': { at: true, text: true } } },
   launchPreferences: {
     ...Object.fromEntries(Object.keys(LAUNCH_PREF_BASE_RULES).map((k) => [k, true as const])),
     modelSelection: { base: true, model: CHOICE_SHAPE, options: { '*': CHOICE_SHAPE } }
   }
 }
-const ACTION_MAP_SHAPE: OpaqueShape = Object.fromEntries(
+export const ACTION_MAP_SHAPE: OpaqueShape = Object.fromEntries(
   AI_ACTION_IDS.map((id) => [id, RECIPE_SHAPE])
 )
 
@@ -437,7 +431,7 @@ function restoreOpaqueKeys<T>(normalized: T, salvaged: unknown, shape: OpaqueSha
   }
   let next: Record<string, unknown> | null = null
   for (const [key, rawVal] of Object.entries(salvaged)) {
-    if (RESERVED_PROTOTYPE_KEYS.has(key)) {
+    if (isReservedPrototypeKey(key)) {
       continue
     }
     const slot = Object.hasOwn(shape, key) ? shape[key] : shape['*']

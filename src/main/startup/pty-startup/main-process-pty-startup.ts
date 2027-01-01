@@ -20,7 +20,6 @@ import {
 import { RetiredMacPrimaryBlockedError } from '../../daemon/executable-host/macos/macos-retired-primary'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import { repairExistingDaemonHistoryDirPermissions } from '../../daemon/launch/daemon-launch-paths'
-import { followMacTerminalHostIdentitySetting } from './mac-terminal-host-identity-setting'
 import {
   initializeDesktopProviderScope,
   installDesktopDaemonProviderRoutes,
@@ -59,7 +58,6 @@ export function handlePtyExit(id: string, exitSequence: number): void {
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
-  const macTerminalHostChoiceSaved = followMacTerminalHostIdentitySetting(state.store)
   const initializeProviderScope = (): void => {
     if (!state.isServeMode) {
       initializeDesktopProviderScope()
@@ -75,7 +73,6 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       service: 'daemon-pty-provider',
       ...(lazy ? { lazy: true } : {})
     })
-    await macTerminalHostChoiceSaved
     // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
     try {
       await initDaemonPtyProvider(signal, {

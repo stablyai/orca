@@ -1,5 +1,9 @@
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { usageLimitContinueTag } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import {
   latestNativeChatUsageLimitCut,
+  NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE,
   nativeChatUsageLimitOfRow,
   nativeChatUsageLimitCutNeedsOlderRows
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
@@ -133,9 +137,9 @@ it.each([
   }
 })
 
-it.each([false, true])(
-  'keeps the limit through a command report unless steered (steer %s)',
-  (steer) => {
+it.each(['open', 'steered', 'two unsent Continues'] as const)(
+  'reads the limit through a command report (%s)',
+  (scenario) => {
     const { send } = claudeTurn()
     const task = { type: 'system', task_id: 'task', tool_use_id: 'cmd' }
     const call = {
@@ -156,6 +160,39 @@ it.each([false, true])(
     send(idle, NOW + 1)
     const before = quotaCuts()
     expect(before).toMatchObject([{ turnEndedAt: NOW + 1 }, { turnEndedAt: NOW + 1 }])
+    if (scenario === 'two unsent Continues') {
+      const tag = usageLimitContinueTag(before[1]!)
+      const body: AgentJournalMessageItem = {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
+      }
+      for (const attempt of [1, 2]) {
+        const clientMessageId = `${NOW + attempt}-${tag}0000000000000000`
+        journal.sink.appendItem({ provider: 'orca', clientMessageId }, body, {
+          turnScope: { kind: 'thread' }
+        })
+        const payload = {
+          clientMessageId,
+          origin: 'host',
+          handoverRecorded: true,
+          dispatchState: 'rejected',
+          rejection: { kind: 'hostRestarted' }
+        }
+        journal.db
+          .prepare(`INSERT INTO journal_submission_attempts(
+            session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,
+            submitted_at,accepted_sequence,request_failure,fingerprint,dispatch_state,payload_json
+          ) SELECT session_id,epoch,?,sequence,0,1,item_id,ordinal,?,sequence,1,'fp','rejected',?
+            FROM journal_items WHERE item_id=?`)
+          .run(
+            clientMessageId,
+            NOW,
+            JSON.stringify(payload),
+            agentJournalSubmissionKey(clientMessageId)
+          )
+      }
+    }
     send({ type: 'system', subtype: 'init', uuid: 'cycle' }, NOW + 2)
     send(
       {
@@ -167,6 +204,7 @@ it.each([false, true])(
       },
       NOW + 2
     )
+    const steer = scenario === 'steered'
     if (steer) {
       const report = journal
         .items()
@@ -189,6 +227,12 @@ it.each([false, true])(
       { type: 'result', subtype: 'success', uuid: 'result', is_error: false, result: 'Finished' },
       NOW + 4
     )
+    if (scenario === 'two unsent Continues') {
+      const scope = new JournalSqlScope(journal.db, target.sessionId, target.epoch)
+      expect(readJournalSqlUsageLimitCut(new JournalSqlStatusContext(scope))).toBeNull()
+      expect(scope.work.rows).toBeLessThanOrEqual(7)
+      return
+    }
     expect(quotaCuts()).toEqual(steer ? [null, null] : before)
     const items = journal.items()
     const reportIndex = items.findIndex(

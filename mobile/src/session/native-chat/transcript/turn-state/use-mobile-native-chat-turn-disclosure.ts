@@ -202,7 +202,7 @@ export function useMobileNativeChatTurnDisclosure({
     quiet?.ids,
     receipts
   )
-  const { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries } =
+  const { fold, trailingRunIndex, workRuns, unfoldedWorkRuns, rowGaps, turnLines, turnSummaries } =
     useMobileNativeChatTranscriptRows({
       enabled,
       rows,
@@ -249,8 +249,8 @@ export function useMobileNativeChatTurnDisclosure({
     [rowGaps, waiting]
   )
   const presentation = useMemo(
-    () => ({ rows, workRuns, turnKeys, receipts }),
-    [rows, workRuns, turnKeys, receipts]
+    () => ({ rows, workRuns: unfoldedWorkRuns, turnKeys, receipts }),
+    [rows, unfoldedWorkRuns, turnKeys, receipts]
   )
   const latestAssistantId = useMemo(
     () => waiting.listMessages.findLast((row) => row.role === 'assistant')?.id ?? null,
@@ -352,6 +352,7 @@ export function useMobileNativeChatTurnDisclosure({
   return {
     active,
     presentation,
+    drawnRuns: workRuns.heads,
     activeActivityText,
     onToggleTurn,
     turnEnds,

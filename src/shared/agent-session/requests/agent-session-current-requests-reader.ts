@@ -124,6 +124,8 @@ export function createAgentSessionCurrentRequestsReader(args: {
           ) {
             throw new Error('Invalid current requests')
           }
+          // A newer version can finish while the previous version still has a retry scheduled.
+          retry.dispose()
           retry.reset()
           args.complete(marker, value)
           return

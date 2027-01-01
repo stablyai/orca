@@ -52,6 +52,8 @@ export function nativeChatLiveLine(input: {
   waitingFor?: string | null
   delivering?: boolean
   startedAt?: number | null
+  /** Too early to draw the pause: the line keeps its room and its thoughts. */
+  space?: boolean
   /** The thoughts the line stands for; read only where it discloses them. */
   reasoning: () => NativeChatLiveReasoning | null
 }): NativeChatLiveLine | null {
@@ -70,6 +72,13 @@ export function nativeChatLiveLine(input: {
     waitingFor: input.waitingFor ?? null,
     ...(input.delivering ? { delivering: true } : {}),
     ...(input.startedAt === undefined ? {} : { startedAt: input.startedAt }),
+    ...(input.space &&
+    !stopping &&
+    retry === null &&
+    !hasNativeChatBackgroundWait(backgroundWait) &&
+    !input.waitingFor
+      ? { space: true }
+      : {}),
     // What stops or holds up the turn stands alone, except as the headline of a thought still open.
     reasoning:
       !stopping &&

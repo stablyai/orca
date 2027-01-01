@@ -1,3 +1,4 @@
+import { chatMoveResultSchema } from '../native-chat/chat-move-reason'
 import { agentHookEventSchemas as agentHookLifecycleEventSchemas } from './schemas/telemetry-agent-hook-event-schemas'
 import { automaticAccountSwitchEventSchemas } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
@@ -18,6 +19,7 @@ import {
 } from './schemas/telemetry-agent-dashboard-event-schemas'
 import {
   agentErrorSchema,
+  terminalAccountRefusedSchema,
   agentPromptSentSchema,
   agentStartedSchema,
   terminalAgentWakeOutcomeSchema,
@@ -52,7 +54,9 @@ import {
   codexServerLaunchedSchema,
   codexServerStartedSchema,
   codexSharedServerProblemSchema,
-  rustNativeDaemonLaunchSchema
+  rustNativeDaemonLaunchSchema,
+  slowProcessStartSchema,
+  appImageCopyMissingSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
   bunAotRuntimeHealthSchema,
@@ -133,7 +137,10 @@ import {
 } from './schemas/telemetry-protected-milestone-schemas'
 import { sshRemoteRuntimeResolvedSchema } from './schemas/telemetry-ssh-runtime-event-schemas'
 import { wslHookInstallSchema } from './schemas/telemetry-wsl-hook-install-schema'
-import { wslUsageSnapshotSchema } from './schemas/telemetry-wsl-usage-event-schemas'
+import {
+  wslAccountDeliverySchema,
+  wslUsageSnapshotSchema
+} from './schemas/telemetry-wsl-usage-event-schemas'
 import {
   sidebarChoiceSnapshotSchema,
   worktreeCardsIntroActionSchema,
@@ -184,12 +191,15 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
+  terminal_account_refused: terminalAccountRefusedSchema,
   terminal_agent_wake_outcome: terminalAgentWakeOutcomeSchema,
   ...agentHookEventSchemas,
   ...agentHookControlsEventSchemas,
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
+  slow_process_start: slowProcessStartSchema,
+  appimage_copy_missing: appImageCopyMissingSchema,
   bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
   bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
@@ -292,10 +302,12 @@ export const eventSchemas = {
   wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_hook_install: wslHookInstallSchema,
+  wsl_account_delivery: wslAccountDeliverySchema,
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
   legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
+  chat_move_result: chatMoveResultSchema,
   chat_history_cleanup_run: deletedChats.chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChats.deletedChatsDiscardSchema,
 

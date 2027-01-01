@@ -28,6 +28,8 @@ export type FocusTerminalPaneDetail = {
   scrollToBottomIfOutputSinceLastView?: boolean
   /** Collapse another expanded pane first, so the target is not hidden behind it. */
   collapseExpandedPane?: boolean
+  /** Transfer local expansion to the selected leaf without revealing sibling groups. */
+  followExpansion?: boolean
 }
 
 export type PasteTerminalTextDetail = {

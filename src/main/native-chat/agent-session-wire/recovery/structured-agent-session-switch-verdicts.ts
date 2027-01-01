@@ -1,6 +1,9 @@
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import {
+  matchesUsageLimitReply,
+  type HostUsageLimitCut
+} from './structured-agent-session-usage-limit-chain'
 import { usageLimitCutContinuable } from './structured-agent-session-usage-limit-disposition'
 import {
   eligibleAccountSwitchCut,
@@ -205,8 +208,7 @@ export function createAccountSwitchVerdicts(
     if (existing) {
       return wait(existing)
     }
-    const matchesTurn = cut?.turnItemId === turnItemId || cut?.signedOut?.turnItemId === turnItemId
-    if (!cut || !matchesTurn || !holdsEnd(id, cut)) {
+    if (!cut || !matchesUsageLimitReply(cut, turnItemId) || !holdsEnd(id, cut)) {
       return null
     }
     const entry = entries.get(cutKeyOf(id, cut))

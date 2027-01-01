@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { nativeChatLiveLine } from '../row-content/native-chat-live-line'
 import { formatNativeChatBackgroundWaitLabel } from './native-chat-background-wait-status'
 import { selectStructuredAgentTurnActivity } from './native-chat-turn-activity'
 import {
@@ -94,6 +95,27 @@ describe('native-chat-background-wait-status', () => {
       kind: 'description',
       text: 'Waiting on 2 subagents',
       backgroundWait: { backgroundTasks: 0, subagents: 2 }
+    })
+  })
+
+  it('keeps active backgroundWait visible instead of collapsing to live-line space', () => {
+    const backgroundWait = { backgroundTasks: 1, subagents: 0, commandsOnly: true }
+    const line = nativeChatLiveLine({
+      draws: true,
+      thinking: false,
+      space: true,
+      activityText: 'Waiting on 1 command',
+      backgroundWait,
+      reasoning: () => null
+    })
+    expect(line).toEqual({
+      thinking: false,
+      stopping: false,
+      activityText: 'Waiting on 1 command',
+      retry: null,
+      backgroundWait,
+      waitingFor: null,
+      reasoning: null
     })
   })
 })

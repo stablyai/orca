@@ -8,7 +8,6 @@ import type { RuntimeTerminalPresentation } from '#shared/terminal/runtime/runti
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { TerminalStarts } from './terminal-starts'
 import type { ClaudeAgentTeamsService } from '../agent-teams/claude-agent-teams-service'
-import type { TerminalLaunchRecords } from './terminal-launch-records'
 import type { AgentTerminalLaunches } from './agent-terminal-launches'
 
 export type TerminalCreationHost = {
@@ -20,6 +19,8 @@ export type TerminalCreationHost = {
   getShownGroupId(worktreeId: string): string | null | undefined
   handleForPaneSpawn(paneKey: string): string
   getWindowNotifier(worktreeId: string): RuntimeNotifier | null
+  /** The window that draws this tab is open but not listening yet. */
+  isTabWindowStarting(worktreeId: string, tabId: string): boolean
   /** A create that names no workspace goes to the window's current one. */
   createInWindow(
     opts: TerminalCreateOptions,
@@ -28,7 +29,6 @@ export type TerminalCreationHost = {
 }
 
 export type TerminalCreationStarts = TerminalStarts & {
-  launchRecords: TerminalLaunchRecords
   agentTeams: ClaudeAgentTeamsService
   agentLaunches: AgentTerminalLaunches
   workspacesAwaitingAgentTab: Set<string>
