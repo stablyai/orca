@@ -177,8 +177,7 @@ async function unpackBot(
   const { records: bots } = ctx.runtime.parts.bots
   const leftOut = await holdTransfer(path, () =>
     bots.arrivals.keepHome(move, copy, async (to, records, earlier) => {
-      await requireMoveSpace([{ path: to, bytes: file.byteLength }])
-      const left = await unpackBotFolder(path, file, to, records, earlier)
+      const left = await unpackBotFolder(path, file, to, records, earlier, requireMoveSpace)
       await checkMovedRecords(movedRecordStores(ctx.runtime), move.botId, records)
       return left
     })

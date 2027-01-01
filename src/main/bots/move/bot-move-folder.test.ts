@@ -304,8 +304,8 @@ describe('a second copy of the folder', () => {
     rmSync(records())
     const second = await packBotFolder(home, packedAt(), { items: 'newer' }, base)
     const again = { id: ID, byteLength: second.byteLength, sha256: second.sha256 }
-    const land = (copy = 1) =>
-      unpackBotFolder(packedAt(), again, there, records(), { copy, home: first })
+    const land = (copy = 1, room?: Parameters<typeof unpackBotFolder>[5]) =>
+      unpackBotFolder(packedAt(), again, there, records(), { copy, home: first }, room)
     return { first, land, sent: second.byteLength }
   }
 
@@ -325,6 +325,12 @@ describe('a second copy of the folder', () => {
       renameSync(write('swap', '# Nemory'), join(home, 'MEMORY.md'))
     })
     expect(sent).toBeLessThan(5_000)
+    const noRoom = async ([need]: { path: string; bytes: number }[]) => {
+      expect(need!.bytes).toBeGreaterThan(large.length)
+      throw new Error('disk')
+    }
+    await expect(land(1, noRoom)).rejects.toThrow('disk')
+    expect(existsSync(there)).toBe(false)
     expect(await land()).toEqual([])
     expect(readFileSync(join(there, 'files', 'large.bin')).equals(large)).toBe(true)
     expect(lstatSync(join(there, 'files', 'large.bin')).mtimeMs).toBe(1_600_000_000_000)
@@ -351,5 +357,15 @@ describe('a second copy of the folder', () => {
     await expect(land(2)).rejects.toThrow('changed')
     writeFileSync(join(first, 'SOUL.md'), 'I am Robin')
     await expect(land()).rejects.toThrow('changed')
+  })
+
+  it('takes no other file for one that is the same but for its bytes', async () => {
+    const at = (path: string) => utimesSync(path, 1_700_000_000, 1_700_000_000)
+    at(write('files/a', 'four'))
+    const { first, land } = await twice(() => {})
+    // As where two names are one: the other file's words, of the same length and date.
+    writeFileSync(join(first, 'files', 'a'), 'FOUR')
+    at(join(first, 'files', 'a'))
+    await expect(land()).rejects.toMatchObject({ reason: 'changed', path: 'files/a' })
   })
 })

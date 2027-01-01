@@ -179,16 +179,11 @@ export function createConnectorCloud({
     }
   }
   const slackDrain = installRuntimeBotItemSlackDrain(runtime)
-  const account = () => connectorAccount(userDataPath)
-  const owesDeletion = () => {
-    const signedIn = account()
-    return signedIn !== null && botMarksSaid(store, signedIn).deleted !== undefined
-  }
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
     isFenced,
-    account,
+    account: () => connectorAccount(userDataPath),
     ...desktopConnectorCredentials(auth.config, userDataPath),
     onStatusChanged: () => runtime.parts.bots.notifyConnectorStatusChanged(),
     onAccountSwitched: () => {
@@ -314,7 +309,7 @@ export function createConnectorCloud({
         hostNeedsConnector(
           sharedBots(),
           connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
-        ) || owesDeletion(),
+        ),
       onHelloInputsChanged: (listener) => {
         // One hello per write, once Google's read has what it changed.
         runtime.parts.bots.onBotsWritten(() => void google.botsWritten(listener))

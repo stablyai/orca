@@ -15,7 +15,7 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import type { ConnectorAccountTransport } from './connector-transport'
 import type { ConnectorWakeSocketFactory } from './polling/connector-wake-socket'
 import type { RequestDelivery } from './connector-deliveries'
-import type { BotMarksSaid } from '../bots/move/bot-move-server'
+import type { BotMarkNotes } from '../bots/move/bot-move-server'
 
 export type ConnectorRuntimeKind = 'desktop' | 'serve'
 
@@ -31,10 +31,10 @@ export type ConnectorMachine = {
   seam: () => ExternalConversationSeam | null
   conversationHost: () => ExternalConversationHost
   bots: () => ConnectorBot[]
-  /** The marks of bots that ever moved (bot-move-server.ts). */
+  /** What a list says beside its bots about those that ever moved (bot-move-server.ts). */
   botMarks?: {
-    said: (account: string) => BotMarksSaid
-    heard: (account: string, said: BotMarksSaid, named?: Record<string, string>) => void
+    said: (account: string) => BotMarkNotes
+    heard: (account: string, said: BotMarkNotes, answer: BotMarkNotes) => void
   }
   previewBots?: () => (account: string | null) => ConnectorBot[]
   /** A bounded wait, never rejecting, for what `bots` reads asynchronously: the first hello is whole. */

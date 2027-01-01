@@ -24,14 +24,18 @@ export const MovedFiles = lazyZodSchema(() =>
 type MovedFiles = z.infer<typeof MovedFiles>
 
 export type FileStores = {
-  lookAround: Pick<BotLookAroundStore, 'get' | 'update' | 'flushed'>
+  lookAround: Pick<BotLookAroundStore, 'get' | 'update' | 'flushed' | 'assertRead'>
   memory: Pick<BotMemoryRecord, 'history' | 'historyMoved'>
   salvage: Pick<BotSalvageStore, 'get' | 'putMoved' | 'assertReadable'>
-  shareRoles: Pick<BotShareRoles, 'teamOf' | 'saveTeams'>
+  shareRoles: Pick<BotShareRoles, 'teamOf' | 'saveTeams' | 'readable'>
   /** Null on a host without Orca Cloud. */
   webhooks: {
-    /** Null while this computer is signed out of Orca Cloud, and so can't read them. */
-    moving: (botId: string) => { hooks: readonly unknown[] } | null
+    /** Null while this computer can't read them, as when it is signed out of Orca Cloud. `waits`: a call
+     *  that would stay behind has to run first. */
+    moving: (
+      botId: string,
+      listening: ReadonlySet<string>
+    ) => { hooks: readonly unknown[] } | 'waits' | null
     /** Why this computer can't take them. */
     refusal: (botId: string, sent: unknown) => 'needs-update' | 'invalid' | null
     /** Nothing acts on them until the bot is here. `home`: its folder. */
@@ -41,17 +45,29 @@ export type FileStores = {
   } | null
 }
 
-/** `listens`: a webhook starts one of its automations. */
+/** What can't be read counts as empty elsewhere. Here that would lose it. */
+async function assertRead({ lookAround, salvage, shareRoles }: FileStores): Promise<void> {
+  lookAround.assertRead()
+  await salvage.assertReadable()
+  if (!shareRoles.readable()) {
+    throw new Error('bot_team_unreadable')
+  }
+}
+
+/** `listening`: its automations that a webhook starts. */
 export async function movingFiles(
   stores: FileStores,
   botId: string,
-  listens: boolean
+  listening: ReadonlySet<string>
 ): Promise<MovedFiles> {
-  const webhooks = stores.webhooks?.moving(botId)
-  if (listens && !webhooks) {
+  const webhooks = stores.webhooks?.moving(botId, listening)
+  if (listening.size && !webhooks) {
     throw new BotFolderRefused('invalid', 'webhooks')
   }
-  await stores.salvage.assertReadable()
+  if (webhooks === 'waits') {
+    throw new BotFolderRefused('changed', 'webhooks')
+  }
+  await assertRead(stores)
   return {
     look: stores.lookAround.get(botId),
     memory: await stores.memory.history(botId),
@@ -72,7 +88,7 @@ export async function checkMovedFiles(
       throw new BotFolderRefused(refusal, 'webhooks')
     }
   }
-  await stores.salvage.assertReadable()
+  await assertRead(stores)
 }
 
 /** Safe to repeat until the bot is here. */

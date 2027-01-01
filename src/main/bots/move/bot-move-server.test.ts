@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { isRecord } from '#shared/validation/record'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import {
@@ -33,13 +33,15 @@ function start() {
     shareRolesFile: () => join(root, 'roles.json'),
     filesystem: { ...localBotHomeFilesystem }
   })
-  const connect = () =>
+  const connect = (withMarks = true) =>
     h.startClient(fakeSeam(), undefined, (machine) => {
       machine.bots = () => store.getBots().map(({ id, name }) => ({ ...FAKE_BOT, id, name }))
-      machine.botMarks = {
-        said: (account) => botMarksSaid(store, account),
-        heard: (...args) => botMarksHeard(store, ...args)
-      }
+      machine.botMarks = withMarks
+        ? {
+            said: (account) => botMarksSaid(store, account),
+            heard: (...args) => botMarksHeard(store, ...args)
+          }
+        : undefined
     }).client
   return {
     store,
@@ -53,9 +55,26 @@ const marksIn = (hello: unknown) => {
   return { bots: Array.isArray(bots) ? bots.length : 0, marks, deleted }
 }
 
+/** What the next hello would be sent for anyway. */
+const change = (bots: BotController, botId: string, name: string) => bots.update(botId, { name })
+
 // A bot somebody deleted comes back, or one that moved here is never heard of by its Slack app again.
 describe('the mark of a bot that ever moved', () => {
-  it('is said with every list, and learned anew where it was lost', async () => {
+  it('changes no byte of a hello where no bot ever moved', async () => {
+    const { bots, connect } = start()
+    await bots.create({ name: 'Scout', agent: 'claude' })
+    const sent = async (client: ReturnType<typeof connect>) => {
+      await settle(1_000)
+      await client.settled()
+      client.stop()
+      return h.fake.hellos.splice(0).map((hello) => JSON.stringify(hello))
+    }
+    const before = await sent(connect(false))
+    expect(before).toHaveLength(1)
+    expect(await sent(connect())).toEqual(before)
+  })
+
+  it('goes along with the next list once the cloud names it, and no hello is sent for it', async () => {
     const { bots, store, connect, mark } = start()
     const { id } = await bots.create({ name: 'Scout', agent: 'claude' })
     store.parts.bots.saveBotOfferRow('botMark', id, { account: 'gus', mark: 'of-gus' })
@@ -63,13 +82,19 @@ describe('the mark of a bot that ever moved', () => {
     h.fake.botMarks.set('of-another-profile', 'x')
     const client = connect()
     await settle(1_000)
+    await client.settled()
     // The mark another account's cloud gave is not said to this one.
-    expect(h.fake.hellos.map(marksIn)).toEqual([
-      { bots: 1, marks: undefined, deleted: undefined },
-      { bots: 1, marks: { [id]: 'm1' }, deleted: undefined }
-    ])
+    expect(h.fake.hellos.map(marksIn)).toEqual([{ bots: 1, marks: undefined, deleted: undefined }])
     expect(mark(id)).toEqual({ account: 'ada', mark: 'm1' })
     expect(mark('of-another-profile')).toBeUndefined()
+    await change(bots, id, 'Scout 2')
+    client.sayChanged()
+    await settle(1_000)
+    expect(h.fake.hellos.map(marksIn)[1]).toEqual({
+      bots: 1,
+      marks: { [id]: 'm1' },
+      deleted: undefined
+    })
     client.stop()
     // Back here after somebody had deleted it, or gone from here without that.
     store.parts.bots.saveBotOfferRow('botMark', id, { account: 'ada', mark: 'm3', deleted: true })
@@ -77,26 +102,78 @@ describe('the mark of a bot that ever moved', () => {
     expect(botMarksSaid(store, 'ada')).toEqual({ marks: { [id]: 'm3' } })
   })
 
-  it('goes with the word "deleted" until the cloud knows, also over a restart', async () => {
+  /** A bot with the mark `old` was deleted here, and Orca starts again beside `others` more bots. */
+  async function deleted(others = 1) {
     const first = start()
     const { id } = await first.bots.create({ name: 'Scout', agent: 'claude' })
+    for (let n = 0; n < others; n++) {
+      await first.bots.create({ name: `Other ${n}`, agent: 'claude' })
+    }
     first.store.parts.bots.saveBotOfferRow('botMark', id, { account: 'ada', mark: 'old' })
     await first.bots.delete({ botId: id, deleteFolder: true })
     await closeTestStores()
+    h.fake.botMarks.set(id, 'old')
+    const again = start()
+    const [other] = again.store.getBots()
+    return {
+      ...again,
+      id,
+      other: other!.id,
+      said: () => h.fake.hellos.map((hello) => marksIn(hello).deleted)
+    }
+  }
 
-    // Another computer had it meanwhile, so the mark is a new one.
-    h.fake.botMarks.set(id, 'new')
-    const { connect, mark } = start()
+  it('goes with the word "deleted", beside whole lists, until the cloud says that it read it', async () => {
+    h.fake.features = ['bots.pages']
+    h.fake.readsMarks = false
+    const { bots, other, connect, mark, id, said } = await deleted(21)
     const client = connect()
     await settle(1_000)
-    const deletions = h.fake.hellos.map((hello) => marksIn(hello).deleted)
-    expect(deletions.slice(0, 2)).toEqual([{ [id]: 'old' }, { [id]: 'new' }])
-    expect([...h.fake.botMarks]).toEqual([])
-    expect(mark(id)).toBeUndefined()
+    await client.settled()
+    // The first hello names no bots, and this cloud doesn't know the word yet.
+    expect(said()).toEqual([undefined, { [id]: 'old' }])
+    expect(mark(id)).toEqual({ account: 'ada', mark: 'old', deleted: true })
+    h.fake.readsMarks = true
+    await change(bots, other, 'Robin')
     client.sayChanged()
     await settle(1_000)
-    expect(marksIn(h.fake.hellos.at(-1)).deleted).toBeUndefined()
+    await client.settled()
+    expect([[...h.fake.botMarks], mark(id), said()]).toEqual([
+      [],
+      undefined,
+      [undefined, { [id]: 'old' }, { [id]: 'old' }]
+    ])
+    await change(bots, other, 'Mira')
+    client.sayChanged()
+    await settle(1_000)
+    expect(said()[3]).toBeUndefined()
     client.stop()
+  })
+
+  it('does not say a bot is deleted that is elsewhere by now, or that is still here', async () => {
+    const { connect, mark, id, said, store } = await deleted()
+    // It came back to another copy of this profile, whose mark is a newer one.
+    h.fake.botMarks.set(id, 'new')
+    const client = connect()
+    await settle(1_000)
+    await client.settled()
+    expect(said()).toEqual([{ [id]: 'old' }])
+    expect([h.fake.botMarks.get(id), mark(id)]).toEqual(['new', undefined])
+    client.stop()
+    store.parts.bots.saveBotOfferRow('botMark', id, { account: 'ada', mark: 'old', deleted: true })
+    expect(botMarksSaid(store, 'ada').deleted).toEqual({ [id]: 'old' })
+    vi.spyOn(store.parts.bots, 'hasBotId').mockReturnValue(true)
+    expect(botMarksSaid(store, 'ada')).toEqual({})
+  })
+
+  it('stays as a step of a move gave it while a list was on its way', async () => {
+    const { bots, store, mark } = start()
+    const { id } = await bots.create({ name: 'Scout', agent: 'claude' })
+    store.parts.bots.saveBotOfferRow('botMark', id, { account: 'ada', mark: 'm1' })
+    const said = botMarksSaid(store, 'ada')
+    store.parts.bots.saveBotOfferRow('botMark', id, { account: 'ada', mark: 'm3' })
+    botMarksHeard(store, 'ada', said, { marks: { [id]: 'm2' }, deleted: { [id]: 'm1' } })
+    expect(mark(id)).toEqual({ account: 'ada', mark: 'm3' })
   })
 
   it('is kept from a step of a move, and an unheard step is told from a refused one', async () => {

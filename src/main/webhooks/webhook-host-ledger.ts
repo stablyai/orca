@@ -33,6 +33,7 @@ export class WebhookHostLedger {
   private stored: StoredLedger | null = null
   // The last write failed: memory holds what disk lacks, so the next save writes even if unchanged.
   private unsaved = false
+  private unreadable = false
   private readonly newerAgentHooks: NewerAgentHooks<LedgerHook>
 
   constructor(
@@ -72,12 +73,20 @@ export class WebhookHostLedger {
     }
   }
 
+  /** Signed in, and what the file had was read. */
+  isWhole(): boolean {
+    return this.ledger() !== null && !this.unreadable && !this.newerAgentHooks.unreadable
+  }
+
   private read(): StoredLedger | null {
+    this.unreadable = false
     try {
       const parsed = StoredLedger.safeParse(JSON.parse(readFileSync(this.path, 'utf8')))
+      this.unreadable = !parsed.success
       return parsed.success ? parsed.data : null
     } catch (error) {
       if (!isFileMissing(error)) {
+        this.unreadable = true
         console.warn('[webhooks] the host ledger was unreadable; starting a new one')
       }
       return null
@@ -202,14 +211,10 @@ export class WebhookHostLedger {
   }
 
   calls(): readonly LedgerCall[] {
-    const calls = this.ledger()?.calls ?? []
+    const { calls, hooks } = this.ledger() ?? { calls: [], hooks: [] }
     const coming = this.comingBotIds()
-    if (!coming.size) {
-      return calls
-    }
-    const hooks = this.ledger()!.hooks.filter(({ botId }) => coming.has(botId))
-    const waiting = new Set(hooks.map(({ hookId }) => hookId))
-    return calls.filter(({ hookId }) => !waiting.has(hookId))
+    const waiting = new Set(hooks.flatMap((hook) => (coming.has(hook.botId) ? hook.hookId : [])))
+    return waiting.size ? calls.filter(({ hookId }) => !waiting.has(hookId)) : calls
   }
 
   call(callId: string): LedgerCall | undefined {

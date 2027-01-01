@@ -25,7 +25,7 @@ import { checkWebhookCalls, webhookCallText } from './webhook-call-inspection'
 import { isSettledWebhookCall } from './webhook-call-outcomes'
 import { WebhookCallEnds, type WebhookEndReporter } from './webhook-call-ends'
 import { WebhookRecoverySweep } from './webhook-recovery-sweep'
-import { WebhookCallRuns, type WebhookCallRunsDeps } from './webhook-call-runs'
+import { isUnoffered, WebhookCallRuns, type WebhookCallRunsDeps } from './webhook-call-runs'
 import {
   webhookCloudCalls,
   webhookReadValue,
@@ -152,14 +152,20 @@ export class WebhookHostService {
     this.sweep.stop()
   }
 
-  /** A bot's hooks and the calls they took, for the computer it moves to; null while signed out. */
-  moving(botId: string): MovedWebhooks | null {
-    if (!this.deps.account()) {
+  /** A bot's hooks and the calls they took, for the computer it moves to; null while they can't be read.
+   *  `waits`: a call for one of its automations came by another bot's hook, and would stay behind. */
+  moving(botId: string, listening: ReadonlySet<string>): MovedWebhooks | 'waits' | null {
+    if (!this.ledger.isWhole()) {
       return null
     }
     const hooks = this.ledger.hooks().filter((hook) => hook.botId === botId)
     const ids = new Set(hooks.map(({ hookId }) => hookId))
-    return { hooks, calls: this.ledger.calls().filter(({ hookId }) => ids.has(hookId)) }
+    const calls = this.ledger.calls()
+    return calls.some(
+      (call) => isUnoffered(call) && listening.has(call.automationId) && !ids.has(call.hookId)
+    )
+      ? 'waits'
+      : { hooks, calls: calls.filter(({ hookId }) => ids.has(hookId)) }
   }
 
   /** Why they can't be kept for the bot here. */
@@ -174,7 +180,7 @@ export class WebhookHostService {
       hooks.every((hook) => hook.botId === botId) &&
       calls.every(({ hookId }) => ids.has(hookId)) &&
       !this.ledger.hooks().some((hook) => ids.has(hook.hookId) && hook.botId !== botId)
-    return isIts && this.deps.account() ? null : 'invalid'
+    return isIts && this.ledger.isWhole() ? null : 'invalid'
   }
 
   /** Keeps them for a bot whose folder is `home` here. Nothing acts on them until it is saved. */
