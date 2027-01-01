@@ -10,24 +10,24 @@ import {
   botItemMailOwner,
   isBotItemMailSource,
   type BotItemOwner
-} from '../../../../../../shared/bots/bot-item-owner'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+} from '#shared/bots/items/bot-item-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NATIVE_CHAT_INLINE_CHIP,
   NATIVE_CHAT_INLINE_NAME,
   NATIVE_CHAT_READABLE_SHARE
 } from '../events/native-chat-inline-chip'
-import { agentMessageSendersShown } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { agentMessageSendersShown } from '#shared/agent-session/journal/agent-session-message-source'
 import type {
   AgentMessageSender,
   AgentMessageSource
-} from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
 import {
   unnamedSenderLabel,
   useAgentMessageSenderName
-} from './native-chat-agent-message-sender-label'
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderOpens } from './native-chat-agent-message-sender-view'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** Link a sender only where its one resolution can open something; otherwise a plain name. */
 export function NativeChatAgentMessageSenders({

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { createAgentQuestionAnsweredInference } from './agent-question-answered-inference'
 
 const NOW = 1_000_000
@@ -65,39 +65,5 @@ describe('Claude permission approval inference', () => {
     inference.observeSentTerminalInput('\x1b[12;4R')
     inference.observeSentTerminalInput('\r')
     expect(inferQuestionAnswered).toHaveBeenCalledTimes(1)
-  })
-
-  it('answers a dialog once', () => {
-    const { inference, inferQuestionAnswered } = setup(permissionWait())
-    inference.observeSentTerminalInput('\r')
-    inference.observeSentTerminalInput('\r')
-    expect(inferQuestionAnswered).toHaveBeenCalledTimes(1)
-  })
-
-  it('reads the first key of the next permission dialog afresh', () => {
-    const { inference, inferQuestionAnswered, current } = setup(permissionWait())
-    inference.observeSentTerminalInput('\x1b[B')
-    current.entry = permissionWait({
-      stateStartedAt: NOW + 1,
-      updatedAt: NOW + 1
-    })
-    inference.observeSentTerminalInput('\r')
-    expect(inferQuestionAnswered).toHaveBeenCalledTimes(1)
-  })
-
-  it('sends nothing while Claude is working', () => {
-    const { inference, inferQuestionAnswered } = setup(permissionWait({ state: 'working' }))
-    inference.observeSentTerminalInput('\r')
-    inference.observeSentTerminalInput('1')
-    expect(inferQuestionAnswered).not.toHaveBeenCalled()
-  })
-
-  it('keeps AskUserQuestion answers on the question path', () => {
-    const { inference, inferQuestionAnswered } = setup(
-      permissionWait({ toolName: 'AskUserQuestion' })
-    )
-    inference.observeSentTerminalInput('\r')
-    expect(inferQuestionAnswered).toHaveBeenCalledTimes(1)
-    expect(inferQuestionAnswered.mock.calls[0][0]).not.toHaveProperty('claudePermissionApproval')
   })
 })

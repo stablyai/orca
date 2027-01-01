@@ -1,33 +1,27 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query'
+import { replaceEqualDeep, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { hostReadIntent } from '../../../query/host-read-intent'
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import {
   acceptPRCheckObservation,
-  completePRCheckOwnerScope
-} from '../../../../../src/shared/github/checks/complete-pr-check-owner'
-import type {
-  GitHubAssignableUser,
-  PRInfo
-} from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../src/shared/github/repositories/repository-identity'
+  completePRCheckOwnerScope,
+  projectPRCheckOwner
+} from '#shared/github/checks/complete-pr-check-owner'
+import type { GitHubAssignableUser, PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import {
   matchesGitHubWorkItemTarget,
   resolveGitHubWorkItemTarget
-} from '../../../../../src/shared/github/work-items/work-item-target'
-import { keepLoadedDescription } from '../../../../../src/shared/github/work-items/keep-loaded-description'
-import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
-import { worktreeIdsEqual } from '../../../../../src/shared/worktree/id'
+} from '#shared/github/work-items/work-item-target'
+import { keepLoadedDescription } from '#shared/github/work-items/keep-loaded-description'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import {
   defineHostQuery,
   type HostQuerySignal,
   type HostSignalEvent
 } from '../../../query/host-query'
-import {
-  hostQueryKey,
-  type HostQueryParams,
-  type HostQueryTarget
-} from '../../../query/host-query-key'
+import { hostQueryKey, type HostQueryTarget } from '../../../query/host-query-key'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   clearMobileWorktreeReviewLink,
@@ -35,7 +29,6 @@ import {
 } from '../creation/mobile-pr-link'
 import {
   fetchAssignableUsers,
-  fetchGithubRepoSlug,
   fetchHostedReviewForBranch,
   fetchPRChecks,
   fetchPRForBranch,
@@ -57,8 +50,6 @@ import {
 export {
   gitlabAssignableUsersQuery,
   gitlabMrChecksQuery,
-  gitlabMrDetailsQuery,
-  gitlabProjectRefFromInput,
   hostedReviewProviderQuery,
   NO_GITLAB_MR,
   type GitLabMrDetailsInput,
@@ -66,7 +57,7 @@ export {
 } from './mobile-gitlab-mr-queries'
 
 /** A PR repository as flat key params; null when the host decides (the workspace's own repo). */
-export type PrRepoParams = { owner: string | null; name: string | null; host: string | null }
+type PrRepoParams = { owner: string | null; name: string | null; host: string | null }
 
 export function prRepoParams(repo: GitHubOwnerRepo | GitHubPrRepoSlug | null | undefined) {
   return {
@@ -129,19 +120,6 @@ export const NO_BRANCH: PrBranchInput = { branch: '', head: null, provider: 'git
 export const NO_PR: PrDetailsInput = { owner: null, name: null, host: null, number: 0 }
 export const NO_CHECKS: PrChecksInput = { ...NO_PR, head: null }
 
-/** Whether the workspace's repo has a GitHub remote (kept for legacy callers). */
-export const githubRepoSlugQuery = defineHostQuery({
-  family: 'github.repoSlug',
-  staleTime: 30 * 60_000,
-  fetch: async (client, target, _input: HostQueryParams) => {
-    const outcome = await fetchGithubRepoSlug(client, target.worktree ?? '')
-    if (!outcome.ok) {
-      throw new Error(outcome.error)
-    }
-    return outcome.result !== null
-  }
-})
-
 // A summary read without a check rollup keeps the complete observation it already had for the same head.
 function keepCheckObservation(
   next: PrBranchReview,
@@ -180,6 +158,25 @@ const pullRequestChangedSignal: HostQuerySignal = {
 
 export const prBranchReviewQuery = defineHostQuery({
   family: 'pr.forBranch',
+  // Default structural sharing copies the PR without its complete-check receipt.
+  structuralSharing: false,
+  keepCached: (next: PrBranchReview, cached: PrBranchReview | undefined) => {
+    if (next.kind !== 'found' || cached?.kind !== 'found') {
+      return replaceEqualDeep(cached, next)
+    }
+    const shared = replaceEqualDeep(cached, next)
+    if (
+      shared.pr === cached.pr &&
+      completePRCheckOwnerScope(cached.pr) === completePRCheckOwnerScope(next.pr)
+    ) {
+      return shared
+    }
+    const pr = projectPRCheckOwner(next.pr, {
+      ...shared.pr,
+      ...(next.pr.checksSummary && { checksSummary: next.pr.checksSummary })
+    })
+    return { ...shared, pr }
+  },
   staleTime: 30_000,
   refetchOnWindowFocus: true,
   signal: pullRequestChangedSignal,

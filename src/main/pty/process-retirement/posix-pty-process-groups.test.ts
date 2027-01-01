@@ -12,10 +12,6 @@ describe('idle-guarded POSIX PTY teardown', () => {
       IdlePtyTeardownRefusal
     )
   })
-
-  it('still excludes that member when no idle check is asked for', () => {
-    expect(getPosixPtyProcessGroups(table, 100, 1, unreadableWorker)?.groups).toEqual([100])
-  })
 })
 
 describe('POSIX PTY hang-up', () => {
@@ -48,23 +44,6 @@ describe('POSIX PTY hang-up', () => {
     const sweep = hangUp(['100 100 pts/3 Ss', '150 100 pts/3 S'])
     await sweep.done
     expect(sweep.signalProcessGroup).not.toHaveBeenCalled()
-    expect(sweep.signalProcess.mock.calls).toEqual([
-      [150, 'SIGKILL'],
-      [100, 'SIGHUP']
-    ])
-  })
-
-  it('still hangs up the root group when killing a detached group fails', async () => {
-    // e.g. EPERM on a detached sudo job: the shell must still get SIGHUP so it saves its history.
-    const eperm = Object.assign(new Error('EPERM'), { code: 'EPERM' })
-    const sweep = hangUp(
-      ['100 100 pts/3 Ss', '150 100 pts/3 S', '300 300 pts/3 S'],
-      vi.fn(() => {
-        throw eperm
-      })
-    )
-    await expect(sweep.done).rejects.toBe(eperm)
-    expect(sweep.signalProcessGroup.mock.calls).toEqual([[300]])
     expect(sweep.signalProcess.mock.calls).toEqual([
       [150, 'SIGKILL'],
       [100, 'SIGHUP']

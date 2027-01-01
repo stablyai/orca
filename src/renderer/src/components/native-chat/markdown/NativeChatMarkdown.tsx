@@ -20,6 +20,8 @@ import {
   markdownNodeDirection
 } from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
+import { remarkCodexFileCitations } from '#shared/markdown/remark-codex-file-citations'
+import { rehypeChatEmojiShortcodes } from '#shared/markdown/rehype-chat-emoji-shortcodes'
 import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
@@ -43,6 +45,7 @@ import {
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
+import { useNativeChatInsightQuotes, withInsightCallouts } from './native-chat-insight-callout'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
@@ -53,9 +56,11 @@ import {
   NativeChatSlackPeopleContext,
   withBoundBotMentions
 } from '../native-chat-markdown-mentions'
-import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
+import type { ChatPeople } from '#shared/connectors/slack-mention-tokens'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
+import { renderNativeChatFindDrawnSource } from '../viewport/find/NativeChatFindDrawnSource'
+import { withImageTags } from './native-chat-image-tags'
 import './native-chat-markdown.css'
 
 /** Existing words stay opaque when a reply first starts growing. */
@@ -84,10 +89,13 @@ type NativeChatMarkdownProps = Omit<
   /** Underline file paths in the text that exist in the chat's workspace, when the chat can open them. */
   linkifyFilePaths?: boolean
   visualMessageId?: string
+  /** The chat whose folder holds the text's pages, when it isn't the one shown. */
+  visualSessionId?: string
   /** The text is still arriving: it renders block by block, so an append re-parses only its tail. */
   streaming?: boolean
   /** The transcript row's identity, so reader choices inside the text outlive the row's mount. */
   rowKey?: string
+  imageCount?: number
   /** The content is a Slack message's drawn form: its mention links draw as mentions. */
   slackMentions?: boolean
   /** False keeps the fade's word elements (a held selection's) but animates nothing. */
@@ -108,7 +116,7 @@ function withFileDestinations(
   mentionNames: readonly string[] | null,
   everyone = true,
   slackMentions = false,
-  slackPeople: SlackPeople | null = null
+  slackPeople: ChatPeople | null = null
 ): CommentMarkdownExtension {
   const names = mentionNames ?? (slackMentions || slackPeople ? NO_NAMES : null)
   const mentions = names
@@ -126,18 +134,21 @@ function withFileDestinations(
   return {
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
+      remarkCodexFileCitations,
       remarkNativeChatFileDestinations,
       ...(mentions?.remarkPlugins ?? []),
       ...items.remarkPlugins
     ],
+    rehypePlugins: [...(visualExtension?.rehypePlugins ?? []), rehypeChatEmojiShortcodes],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
       : [],
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
       ...mentions?.sanitizeAttributes,
-      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY],
+      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY, 'dataGithubRef'],
       span: [
+        'dataNativeChatFileText',
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
         ...(items.sanitizeAttributes.span ?? [])
@@ -254,18 +265,19 @@ function createNativeChatImageExtension(
   mentionNames: readonly string[] | null,
   everyone: boolean,
   slackMentions: boolean,
-  slackPeople: SlackPeople | null,
+  slackPeople: ChatPeople | null,
   renderImages: boolean,
   documentVariant: boolean
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
-  const base = withFileDestinations(
+  const chat = withFileDestinations(
     visualExtension,
     mentionNames,
     everyone,
     slackMentions,
     slackPeople
   )
+  const base = documentVariant ? withInsightCallouts(chat) : chat
   return {
     ...base,
     ...(documentVariant
@@ -294,6 +306,7 @@ function createNativeChatImageExtension(
           return documentVariant ? (
             <NativeChatLinkPeek
               href={props.href}
+              markdownLink={props.node}
               imageShown={renderImages && 'data-native-chat-image-previewed' in props}
             >
               {anchor}
@@ -335,11 +348,13 @@ export function NativeChatMarkdown({
   linkifyFilePaths = false,
   fadeFrom,
   visualMessageId,
+  visualSessionId,
   streaming = false,
   growing = false,
   rowKey,
   content,
   variant,
+  imageCount = 0,
   slackMentions = false,
   fadeAnimates = true,
   renderImages = true,
@@ -347,44 +362,51 @@ export function NativeChatMarkdown({
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
   const wordFadeArmed = useWordFadeArmed(fadeFrom !== undefined && fadeAnimates)
-  const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId)
+  const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId, visualSessionId)
   const mentionNames = withBoundBotMentions(useContext(NativeChatMentionNamesContext), content)
   const everyone = useContext(NativeChatMentionEveryoneContext)
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
   const slackPeople = slackMentions ? null : chatSlackPeople
-  const extension = useMemo(
-    () =>
-      createNativeChatImageExtension(
-        visualExtension,
-        onLinkClick,
-        mentionNames,
-        everyone,
-        slackMentions,
-        slackPeople,
-        renderImages,
-        variant === 'document'
-      ),
-    [
-      everyone,
-      mentionNames,
+  const extension = useMemo(() => {
+    const base = createNativeChatImageExtension(
+      visualExtension,
       onLinkClick,
-      renderImages,
+      mentionNames,
+      everyone,
       slackMentions,
       slackPeople,
-      variant,
-      visualExtension
-    ]
-  )
+      renderImages,
+      variant === 'document'
+    )
+    return imageCount ? withImageTags(base, imageCount) : base
+  }, [
+    imageCount,
+    everyone,
+    mentionNames,
+    onLinkClick,
+    renderImages,
+    slackMentions,
+    slackPeople,
+    variant,
+    visualExtension
+  ])
   const fileLinkExists = useNativeChatFileLinkExists(
     linkifyFilePaths && onLinkClick !== undefined,
     streaming
   )
   const fileLinkWindowsHost = useNativeChatFileLinkWindowsHost()
   const fileLinkRootName = useNativeChatFileLinkRootName()
-  const { githubRepo } = useContext(NativeChatLinkPeekContext)
+  const { githubRepo: chatRepo } = useContext(NativeChatLinkPeekContext)
+  // Only the document variant's links can peek; bare #123 links follow it.
+  const githubRepo = variant === 'document' ? chatRepo : null
   const contentGrowing = growing || streaming
-  const shownContent = streaming ? withoutPendingCodexAutomationCard(content) : content
+  const cardContent = streaming ? withoutPendingCodexAutomationCard(content) : content
+  const shownContent =
+    visualExtension && streaming
+      ? withoutPendingNativeChatVisualDirectiveTail(cardContent)
+      : cardContent
+  const shown = useNativeChatInsightQuotes(shownContent, contentGrowing, fadeFrom)
   const codeBlockContext = useMemo(
     () => ({ rowKey, growing: contentGrowing }),
     [rowKey, contentGrowing]
@@ -398,27 +420,20 @@ export function NativeChatMarkdown({
           {...props}
           variant={variant}
           growing={contentGrowing}
-          // Only the document variant's links can peek; bare #123 links follow it.
-          githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
-          linkQualifiedGitHubReferences={
-            variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
-          }
+          githubRepo={githubRepo?.referenceRepo}
+          linkQualifiedGitHubReferences={githubRepo?.linkQualifiedGitHubReferences}
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
-          content={
-            visualExtension && streaming
-              ? withoutPendingNativeChatVisualDirectiveTail(shownContent)
-              : shownContent
-          }
+          content={shown.content}
           math
           extension={extension}
           fileLinkExists={fileLinkExists}
           fileLinkWindowsHost={fileLinkWindowsHost}
           fileLinkRootName={fileLinkRootName}
-          fadeFrom={fadeFrom}
+          fadeFrom={shown.fadeFrom}
           renderMermaid={!streaming}
-          keepMermaidSourceWhilePending
-          unknownHtmlAsText
+          renderDrawnMermaidSource={renderNativeChatFindDrawnSource}
+          htmlAsText="unpaired"
           singleTildeStrikethrough={false}
           data-word-fade={wordFadeArmed ? '' : undefined}
           data-block-fade={wordFadeArmed && streaming ? '' : undefined}

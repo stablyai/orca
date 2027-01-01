@@ -1,6 +1,7 @@
 import type { OpenFile } from '../types/open-file'
 import type { OpenFileOptions } from '../types/editor-files-slice'
 import { shouldRequestExistingFileContentReload } from '../file-ids/editor-file-ids'
+import { arePullRequestDiffSnapshotsEqual } from '../git/pull-request-diff-identity'
 
 /** The re-opened tab with the requested file shape, or null when the existing tab already matches. */
 export function refreshExistingOpenFile(args: {
@@ -33,8 +34,10 @@ export function refreshExistingOpenFile(args: {
   const needsExistingUpdate =
     existing.mode !== file.mode ||
     existing.diffSource !== file.diffSource ||
+    existing.stagedInSubmodule !== file.stagedInSubmodule ||
     existing.branchCompare?.compareVersion !== file.branchCompare?.compareVersion ||
     existing.commitCompare?.compareVersion !== file.commitCompare?.compareVersion ||
+    !arePullRequestDiffSnapshotsEqual(existing.pullRequestDiff, file.pullRequestDiff) ||
     existing.conflict?.kind !== file.conflict?.kind ||
     existing.conflict?.conflictKind !== file.conflict?.conflictKind ||
     existing.conflict?.conflictStatus !== file.conflict?.conflictStatus ||
@@ -67,7 +70,9 @@ export function refreshExistingOpenFile(args: {
     diffSource: file.diffSource,
     branchCompare: file.branchCompare,
     commitCompare: file.commitCompare,
+    pullRequestDiff: file.pullRequestDiff,
     branchOldPath: file.branchOldPath,
+    stagedInSubmodule: file.stagedInSubmodule,
     combinedAlternate: file.combinedAlternate,
     combinedAreaFilter: file.combinedAreaFilter,
     commitEntriesSnapshot: file.commitEntriesSnapshot,

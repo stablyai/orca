@@ -5,7 +5,7 @@ import {
   CALM_STATUS_REVEAL_DELAY_MS,
   stepCalmStatusReveal,
   type CalmStatusReveal
-} from '../../../src/shared/remote-runtime/connection-status/calm-status-reveal'
+} from '#shared/remote-runtime/connection-status/calm-status-reveal'
 import { stepCalmConnectionState } from '../transport/connection/calm-connection-state'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import {
@@ -14,15 +14,16 @@ import {
   subscribeAppBackgroundState
 } from '../transport/connection/socket-deadline-clock'
 import type { HomeHostConnections } from './home-host-connection-projection'
+import { createListenerSet } from '#shared/collections/listener-set'
 
-export type CalmHomeHostStateSnapshot = {
+type CalmHomeHostStateSnapshot = {
   reveals: Readonly<Record<string, CalmStatusReveal>>
   presented: Record<string, ConnectionState>
   /** Wall-clock deadline when a calmed drop next reveals; null when idle or already revealed. */
   recheckAt: number | null
 }
 
-export const EMPTY_CALM_HOME_HOST_STATES: CalmHomeHostStateSnapshot = {
+const EMPTY_CALM_HOME_HOST_STATES: CalmHomeHostStateSnapshot = {
   reveals: {},
   presented: {},
   recheckAt: null
@@ -42,6 +43,7 @@ function isImmediateDrop(hostId: string, hostConnections: HomeHostConnections): 
   const reachability = connection.relayHostReachability
   return (
     reachability === 'host-offline' ||
+    reachability === 'host-unresponsive' ||
     reachability === 'signed-out' ||
     reachability === 'credential-refused'
   )
@@ -60,7 +62,7 @@ function sameReveal(a: CalmStatusReveal | undefined, b: CalmStatusReveal): boole
  * Calms Home's per-desktop connection states across background suspension and short drops so rows,
  * active agents, and Tasks stay steady while redialing, while still revealing real outages promptly.
  */
-export function stepCalmHomeHostStates(
+function stepCalmHomeHostStates(
   previous: CalmHomeHostStateSnapshot,
   input: {
     hostStates: Readonly<Record<string, ConnectionState>>
@@ -252,7 +254,7 @@ function createCalmHomeHostStore(
     presented: snapshot.presented
   }
   let timer: ReturnType<typeof setTimeout> | null = null
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
 
   const clearTimer = () => {
     if (timer !== null) {
@@ -275,7 +277,7 @@ function createCalmHomeHostStore(
     snapshot = next
     if (!sameStates(latest.presented, next.presented)) {
       latest = { ...latest, presented: next.presented }
-      listeners.forEach((listener) => listener())
+      listeners.notify()
     }
     if (next.recheckAt !== null) {
       timer = setTimeout(step, Math.max(0, next.recheckAt - now))
@@ -284,12 +286,7 @@ function createCalmHomeHostStore(
 
   return {
     getSnapshot: () => snapshot,
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
+    subscribe: listeners.subscribe,
     step,
     sync: (inputs) => {
       latest = inputs

@@ -1,6 +1,8 @@
+import { errorMessage } from '../../errors/error-message'
+
 function gitErrorText(error: unknown): string {
   if (typeof error !== 'object' || error === null) {
-    return error instanceof Error ? error.message : String(error)
+    return errorMessage(error)
   }
   return ['message', 'stderr', 'stdout']
     .map((key) => (error as Record<string, unknown>)[key])

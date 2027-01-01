@@ -30,7 +30,7 @@ export function sendSharedControlRequest(args: {
   })
 }
 
-export function replaySharedControlSubscriptions(args: {
+function replaySharedControlSubscriptions(args: {
   subscriptions: Map<string, SharedControlLogicalSubscription<unknown>>
   send: (subscription: SharedControlLogicalSubscription<unknown>) => void
   tagReplayedResponses: boolean

@@ -3,7 +3,7 @@ import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { GitLabMRUpdate, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabMRUpdate, GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import {
   formatGitLabLabelDraft,
   normalizeGitLabLabels,
@@ -23,12 +23,14 @@ export function useGitLabDetailsEditing(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
-  handleRefresh: () => void
+  handleRefresh: () => void,
+  onItemChanged: () => void
 ) {
   const {
     bodyDraft,
     claimDetailsOwner,
     details,
+    editingDetails,
     labelDraft,
     labelOptions,
     labelOptionsLoading,
@@ -55,22 +57,20 @@ export function useGitLabDetailsEditing(
       return
     }
     setLabelOptionsLoading(true)
-    const ownsResult = claimDetailsOwner()
+    const { ownsSession } = claimDetailsOwner()
     try {
-      // Opened by the user's Edit click, so it may start the repo's stopped WSL distro (E9).
+      // Opened by the user's Edit click, so it may start the repo's stopped WSL distro.
       const labels = await gitLabApiFor(repoSelector).listLabels({
         ...repoSelector,
         wakeWslDistro: true
       })
-      if (ownsResult()) {
+      if (ownsSession()) {
         setLabelOptions(normalizeGitLabLabels(labels))
       }
     } catch {
-      if (ownsResult()) {
-        setLabelOptions([])
-      }
+      // Options stay unset so the next click asks again.
     } finally {
-      if (mountedRef.current) {
+      if (ownsSession()) {
         setLabelOptionsLoading(false)
       }
     }
@@ -78,7 +78,6 @@ export function useGitLabDetailsEditing(
     claimDetailsOwner,
     labelOptions,
     labelOptionsLoading,
-    mountedRef,
     repoSelector,
     setLabelOptions,
     setLabelOptionsLoading
@@ -141,8 +140,13 @@ export function useGitLabDetailsEditing(
     if (nextTitle !== editStart.title || unconfirmedUpdates.title !== undefined) {
       updates.title = nextTitle
     }
-    if (nextBody !== editStart.body || unconfirmedUpdates.body !== undefined) {
+    const { body: failedBody, unconfirmedBodies = [] } = unconfirmedUpdates
+    if (nextBody !== editStart.body || failedBody !== undefined) {
       updates.body = nextBody
+      updates.baseBody = editStart.body
+      if (failedBody !== undefined) {
+        updates.unconfirmedBodies = [...new Set([...unconfirmedBodies, failedBody])]
+      }
     }
     if (addLabels.length > 0) {
       updates.addLabels = addLabels
@@ -157,15 +161,16 @@ export function useGitLabDetailsEditing(
 
     setDetailsSaving(true)
     editStart.unconfirmedUpdates = updates
-    const ownsResult = claimDetailsOwner()
+    const { ownsSession, stillOnSameItem } = claimDetailsOwner()
     try {
       const res = await gitLabApiFor(repoSelector).updateMR({
         ...repoSelector,
         iid: item.number,
+        projectRef: item.projectRef,
         updates
       })
       if (res.ok) {
-        if (ownsResult()) {
+        if (ownsSession()) {
           setDetails((current) =>
             current
               ? {
@@ -191,18 +196,25 @@ export function useGitLabDetailsEditing(
           setLabelDraft('')
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         }
-      } else if (mountedRef.current) {
-        toast.error(codeHostErrorText(res))
+      } else {
+        if (res.bodyNotSent) {
+          editStart.unconfirmedUpdates = { ...updates, body: failedBody, unconfirmedBodies }
+        }
+        if (mountedRef.current) {
+          toast.error(codeHostErrorText(res))
+        }
       }
     } catch (error) {
       if (mountedRef.current) {
         showGitLabMutationError(error)
       }
     } finally {
-      // Only while this item is still shown: a switched-to item keeps its own read and busy state.
-      if (ownsResult()) {
+      onItemChanged()
+      if (ownsSession()) {
         setDetailsSaving(false)
-        // Why: a failed response doesn't prove the host kept the old details; reread (drafts stay) on every attempted write.
+      }
+      // Why: a failed response doesn't prove the host kept the old details; reread on every attempted write.
+      if (stillOnSameItem()) {
         handleRefresh()
       }
     }
@@ -215,6 +227,7 @@ export function useGitLabDetailsEditing(
     item,
     labelDraft,
     mountedRef,
+    onItemChanged,
     repoSelector,
     setBodyDraft,
     setDetails,
@@ -226,10 +239,23 @@ export function useGitLabDetailsEditing(
     titleDraft
   ])
 
+  const hasUnsavedChanges = (): boolean => {
+    const editStart = editStartRef.current
+    return (
+      editingDetails &&
+      editStart !== null &&
+      (titleDraft.trim() !== editStart.title ||
+        bodyDraft !== editStart.body ||
+        formatGitLabLabelDraft(parseGitLabLabelDraft(labelDraft)) !==
+          formatGitLabLabelDraft(editStart.labels))
+    )
+  }
+
   return {
     handleCancelDetailsEdit,
     handleSaveDetails,
     handleStartDetailsEdit,
+    hasUnsavedChanges,
     loadGitLabLabelOptions
   }
 }

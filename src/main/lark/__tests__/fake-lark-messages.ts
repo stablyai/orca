@@ -1,6 +1,18 @@
 // Stubbed Feishu/Lark GET /open-apis/im/v1/messages pagination and delay/error injection for tests.
 import type { ServerResponse } from 'node:http'
 
+export function rejectOversizedLarkUuid(
+  uuid: string | undefined,
+  res: ServerResponse,
+  sendJson: (res: ServerResponse, status: number, payload: unknown) => void
+): boolean {
+  if (uuid && uuid.length > 50) {
+    sendJson(res, 400, { code: 99992402, msg: 'field validation failed' })
+    return true
+  }
+  return false
+}
+
 export type FakeLarkListMessagesRequest = {
   appId: string
   containerIdType?: string
@@ -72,6 +84,7 @@ export function handleFakeListMessages(params: {
 
 export type FakeLarkChat = {
   chatId: string
+  mode?: 'p2p'
   name?: string
   members: { openId: string; name: string }[]
   bots?: { openId: string; name: string; appId: string }[]
@@ -247,6 +260,18 @@ export function handleFakeHistoryHttp(params: {
       { scope_name: 'im:message.group_msg', grant_status: params.app.groupMsgMissing ? 2 : 1 }
     ]
     params.sendJson(params.res, 200, { code: 0, msg: 'success', data: { scopes } })
+    return true
+  }
+  const chatId = /^\/open-apis\/im\/v1\/chats\/([^/]+)$/.exec(params.path)?.[1]
+  if (chatId && params.method === 'GET') {
+    const chat = params.app.chats?.find((entry) => entry.chatId === chatId)
+    params.sendJson(
+      params.res,
+      chat ? 200 : 400,
+      chat
+        ? { code: 0, data: { name: chat.name, chat_mode: chat.mode ?? 'group' } }
+        : { code: 232011, msg: 'not in chat' }
+    )
     return true
   }
   const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members(\/list)?$/.exec(params.path)

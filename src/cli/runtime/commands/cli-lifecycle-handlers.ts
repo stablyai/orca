@@ -5,7 +5,7 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { formatCliStatus, formatCliStatus as formatStatus } from '../status/cli-status-format'
 import { printResult } from '../../output/command-result-output'
 import { RuntimeClientError } from '../connection/types'
-import { serveOrcaApp } from '../launch'
+import { readServeChromiumSwitches } from '../serve/startup/serve-chromium-switches'
 import { getOptionalServeBind } from './serve-bind-flag'
 import { stripElectronRunAsNode } from '../orca-app-executable'
 import { resolveCliStatusCaller } from '../status/status-caller'
@@ -13,8 +13,6 @@ import { getServeSuperviseValidationError } from '../serve/supervision/serve-sup
 import { getOptionalServePort } from './serve-port-flag'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
-import type { ClaimResult } from '../../../shared/window-ownership/window-ownership-contracts'
-import { resolveOpenNewWindowClaim } from '../../windows/open-new-window-target'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
 function envRecord(): Record<string, string> {
@@ -68,9 +66,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const inheritedEnv = envRecord()
-    const response = await client.call<{
-      launch: { env: Record<string, string>; envToDelete?: string[] }
-    }>('agentTeams.prepareLaunch', {
+    const response = await client.call('agentTeams.prepareLaunch', {
       paneKey,
       env: inheritedEnv,
       argv: rawArgs,
@@ -107,12 +103,14 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       printResult(result, json, formatCliStatus)
       return
     }
+    // Loaded before the wait below: an update can replace the app folder while Orca starts.
+    const { resolveOpenNewWindowClaim } = await import('../../windows/open-new-window-target.js')
     const status = await client.getCliStatus()
     if (!status.result.runtime.reachable) {
       await client.openOrca()
     }
     const { claim, label } = await resolveOpenNewWindowClaim({ flags, client, cwd })
-    const claimed = await client.call<ClaimResult>('window.claim', {
+    const claimed = await client.call('window.claim', {
       item: claim,
       target: 'new-window',
       select: true
@@ -141,6 +139,10 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   serve: async ({ flags, json }) => {
+    const { userDataDir, chromiumSwitches } = readServeChromiumSwitches(flags)
+    if (userDataDir) {
+      process.env.ORCA_USER_DATA_PATH = resolve(userDataDir)
+    }
     if (flags.get('reclaim-stale-lock') === true) {
       const dataRoot = flags.get('data-root')
       // Why refuse rather than default: a missing value would point a destructive command elsewhere.
@@ -193,6 +195,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const port = getOptionalServePort(flags)
     const pairingAddressValue = flags.get('pairing-address')
     reenterPackagedElectron()
+    const { serveOrcaApp } = await import('../launch.js')
     const exitCode = await serveOrcaApp({
       json,
       port,
@@ -203,6 +206,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       grantDesktopControl,
       recipeJson,
       projectRoot,
+      chromiumSwitches,
       ...(allowPublic ? { allowPublic: true } : {}),
       ...(refusePublic ? { refusePublic: true } : {}),
       ...(force ? { force: true } : {}),

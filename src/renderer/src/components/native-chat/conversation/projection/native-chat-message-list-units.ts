@@ -1,8 +1,8 @@
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatTranscriptProjection } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
-import type { NativeChatTurnJournal } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
-import type { NativeChatFoldUnit } from '../../../../../../shared/native-chat/transcript/folding/native-chat-fold-units'
-import type { NativeChatToolFoldKind } from '../../../../../../shared/native-chat/tools/native-chat-tool-fold'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatTranscriptProjection } from '#shared/native-chat/transcript/native-chat-transcript-projection'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import type { NativeChatFoldUnit } from '#shared/native-chat/transcript/folding/native-chat-fold-units'
+import type { NativeChatToolFoldKind } from '#shared/native-chat/tools/native-chat-tool-fold'
 
 function sameMessage(left: NativeChatMessage, right: NativeChatMessage): boolean {
   // Most rows retain input identity; only folded assistant runs need field comparison.

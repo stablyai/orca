@@ -1,4 +1,4 @@
-import { leadingJsonEnvelope } from '../../../shared/json-stream/json-rpc-record-prefix'
+import { leadingJsonEnvelope } from '#shared/json-stream/json-rpc-record-prefix'
 import type { ProviderRelayItemContinuation } from '../../provider-relay/relayed-provider-continuation'
 
 const ENVELOPE_SCAN_CHARS = 4096

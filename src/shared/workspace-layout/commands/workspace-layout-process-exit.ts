@@ -40,6 +40,7 @@ function exitVerdict(facts: ProcessExitFacts, paneCount: number): ExitVerdict {
     local: facts.local,
     freshSpawn: facts.spawnedFresh,
     userInputSeen: facts.inputWritten,
+    orchestrationInputSeen: false,
     solePane: paneCount <= 1,
     silentNewbornSplit: facts.tabHadPaneAtConnect && !facts.restored && !facts.outputReceived
   })
@@ -56,7 +57,7 @@ export function applyProcessExit(
     return applied(model)
   }
   if (location === 'gone') {
-    // A proven exit advances the revision even when its pane was already gone, as today.
+    // A proven exit advances the revision even when its pane was already gone.
     return exitVerdict(facts, 1) === 'unbind'
       ? applied(model)
       : applied(updateLegacyPersistence(model, model, [surface.worktreeId]))

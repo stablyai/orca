@@ -15,7 +15,7 @@ export function startVisibilityMutation(scope: string, mutation: ActiveVisibilit
   activeMutations.set(scope, mutation)
 }
 
-export function subscribeToVisibilityMutation(scope: string, listener: () => void): () => void {
+function subscribeToVisibilityMutation(scope: string, listener: () => void): () => void {
   const listeners = mutationListeners.get(scope) ?? new Set()
   listeners.add(listener)
   mutationListeners.set(scope, listeners)

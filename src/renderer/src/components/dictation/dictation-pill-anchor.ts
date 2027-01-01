@@ -3,13 +3,13 @@ import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   getDictationComposerElement,
   subscribeDictationComposerTargets
-} from './dictation-composer-registry'
+} from '@/store/slices/dictation/dictation-composer-registry'
 import type { DictationInsertionTarget } from './dictation-insertion-target'
 
-/** The pane the words go to; the pill floats over its bottom edge, or just above a chat composer. */
+/** Where the words go; the pill floats over a pane's bottom edge, or just above a composer or a lone field. */
 export type DictationPillAnchor = {
   element: HTMLElement
-  placement: 'over' | 'above'
+  placement: 'over' | 'above' | 'field'
   /** Re-resolves the live element when a surface unmounts (e.g. while Settings is open) and remounts. */
   resolve?: () => HTMLElement | null
   subscribe?: (onChange: () => void) => () => void
@@ -24,12 +24,14 @@ type DictationPillBox = { left: number; bottom: number; width: number }
 type DictationPillPlace = { box: DictationPillBox | null; overPopover: boolean }
 
 const PILL_MAX_WIDTH = 440
+const PILL_HEIGHT = 40
 const PANE_INSET = 16
 const OVER_GAP = 12
 const ABOVE_GAP = 8
 const ANCHOR_PANE_SELECTOR = '[data-structured-agent-session-overlay-tab-id], .pane[data-pane-id]'
 const ANCHOR_COLUMN_SELECTOR = '[data-app-page-column]'
 const POPOVER_SELECTOR = '[data-slot="popover-content"]'
+const START_PAGE_BOX = '[data-start-page-box]'
 const UNPLACED: DictationPillPlace = { box: null, overPopover: false }
 
 const selectActiveView = <T>(value: T): T => value
@@ -81,6 +83,12 @@ export function dictationPillAnchorFor(
       resolve: () => (pane.isConnected ? pane : findTerminalPaneElement(tabId, paneId))
     }
   }
+  if (target?.kind === 'text' && target.element instanceof HTMLInputElement) {
+    const { element } = target
+    // The start page's small fields sit under its box, where the pill would cover the box's controls.
+    const box = element.closest('[data-start-page]')?.querySelector<HTMLElement>(START_PAGE_BOX)
+    return box ? { element: box, placement: 'above' } : { element, placement: 'field' }
+  }
   return null
 }
 
@@ -98,6 +106,19 @@ function isElementVisible(element: HTMLElement): boolean {
     : true
 }
 
+/** A field can be narrower than the pill or touch the window's edge, so the pill is kept inside the window. */
+function readFieldPillBox(rect: DOMRect): DictationPillBox {
+  const width = Math.min(PILL_MAX_WIDTH, window.innerWidth - PANE_INSET * 2)
+  const inset = PANE_INSET + width / 2
+  const left = Math.min(
+    Math.max(rect.left + rect.width / 2, inset),
+    Math.max(inset, window.innerWidth - inset)
+  )
+  const fitsAbove = rect.top - ABOVE_GAP - PILL_HEIGHT >= ABOVE_GAP
+  const edge = fitsAbove ? rect.top - ABOVE_GAP : rect.bottom + ABOVE_GAP + PILL_HEIGHT
+  return { left, bottom: window.innerHeight - edge, width }
+}
+
 function readPillBox(
   element: HTMLElement,
   placement: DictationPillAnchor['placement']
@@ -106,7 +127,16 @@ function readPillBox(
     return null
   }
   const rect = element.getBoundingClientRect()
+  if (placement === 'field') {
+    if (rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= window.innerHeight) {
+      return null
+    }
+    return readFieldPillBox(rect)
+  }
   if (rect.width <= PANE_INSET * 2 || rect.height === 0) {
+    return null
+  }
+  if (placement === 'above' && rect.top < ABOVE_GAP + PILL_HEIGHT) {
     return null
   }
   const edge = placement === 'above' ? rect.top - ABOVE_GAP : rect.bottom - OVER_GAP
@@ -181,11 +211,18 @@ function observeAnchor(
 
   const unsubscribe = anchor.subscribe?.(update)
   update()
+  const startPage = anchor.element.closest('[data-start-page]')
+  startPage?.setAttribute('data-dictation-open', '')
+  if (startPage || anchor.placement === 'field') {
+    document.addEventListener('scroll', update, true)
+  }
   window.addEventListener('resize', update)
   document.addEventListener('animationend', onAnimationEnd)
   return () => {
+    startPage?.removeAttribute('data-dictation-open')
     unsubscribe?.()
     observer.disconnect()
+    document.removeEventListener('scroll', update, true)
     window.removeEventListener('resize', update)
     document.removeEventListener('animationend', onAnimationEnd)
   }

@@ -2,6 +2,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { stripSlashComments } from '../source-budget/check-path-literal-ratchet.mjs'
 import {
+  countPerFile,
   readTrackedSourcesMatching,
   runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
@@ -25,7 +26,7 @@ export const RESOLVER_FILES = new Map([
     'the main-process gates built on those resolvers'
   ],
   [
-    'src/main/ipc/worktrees/listing/worktree-host-ownership.ts',
+    'src/main/workspaces/catalog/worktree-host-ownership.ts',
     'ownership evidence must see a contradictory row as contradictory'
   ]
 ])
@@ -49,19 +50,10 @@ export function countRawRepoHostReads(text) {
 }
 
 export function collectRepoHostReads(root = process.cwd()) {
-  const counts = new Map()
-  for (const [rel, text] of readTrackedSourcesMatching(
-    root,
-    SCAN_ROOTS,
-    ['.connectionId'],
-    isScannedFile
-  )) {
-    const count = countRawRepoHostReads(text)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
+  return countPerFile(
+    readTrackedSourcesMatching(root, SCAN_ROOTS, ['.connectionId'], isScannedFile),
+    countRawRepoHostReads
+  )
 }
 
 export function main(root = process.cwd(), arg = undefined) {

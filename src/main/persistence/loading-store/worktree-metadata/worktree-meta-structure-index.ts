@@ -8,18 +8,18 @@ import {
   type TaskFolderRoots
 } from './worktree-meta-path-index-builders'
 export { collectLocalTaskFolderRoots } from './worktree-meta-path-index-builders'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { WORKTREE_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
   getRepoIdFromWorktreeId,
   type ParsedWorktreeId
-} from '../../../../shared/worktree/id'
+} from '#shared/worktree/id'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 type WorktreeMetaStructureIndex = {
   readonly folderInstancesByRoot: Map<string, string[]>
@@ -27,14 +27,14 @@ type WorktreeMetaStructureIndex = {
   readonly normalizedWorktreeIdsByRepoId: Map<string, string[]>
 }
 
-export type WorktreeIdentityAliasesIndex = {
+type WorktreeIdentityAliasesIndex = {
   readonly byHostId: Map<string, string[]>
   readonly byHostRepoPrefix: Map<string, string[]>
   readonly byWorktreeId: Map<string, string[]>
   readonly worktreeIdsByRepoId: Map<string, string[]>
 }
 
-export type SingleTargetWorktreeAlias = {
+type SingleTargetWorktreeAlias = {
   readonly worktreeId: string
   readonly executionHostId: string
   readonly identityKey: string

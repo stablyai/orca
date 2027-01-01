@@ -6,17 +6,18 @@ import {
   readAppImageSourceOfNamespace,
   resolveAppImageCacheKey,
   resolveAppImageGenerationOfExecutable
-} from '../../../../shared/desktop-distribution/appimage/appimage-cache-identity'
+} from '#shared/desktop-distribution/appimage/appimage-cache-identity'
 import type { SupervisedAppImageUpdate } from '../supervision/serve-supervised-service'
 import { SERVE_SUPERVISOR_APP_ROOT_ENV } from '../supervision/serve-supervisor-relocation'
-import { SERVE_APPIMAGE_RELAUNCH_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-update-handoff'
-import { appImageEphemeralRootOf } from '../../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { SERVE_APPIMAGE_RELAUNCH_ENV } from '#shared/remote-runtime/serve-supervisor/serve-update-handoff'
+import { appImageEphemeralRootOf } from '#shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A file this recently written may still be mid-copy; executing half an AppImage fails. */
-export const APPIMAGE_SETTLE_MS = 2_000
+const APPIMAGE_SETTLE_MS = 2_000
 const APPIMAGE_PROBE_TIMEOUT_MS = 60_000
 
-export type AppImageBuildWatch = {
+type AppImageBuildWatch = {
   appImagePath: string
   runningKey: string
 }
@@ -58,7 +59,7 @@ export function withServeAppImageRelaunch(
 }
 
 /** The AppImage an update may replace in place for this supervisor to restart from; null keeps updates manual. */
-export function appImageRelaunchTarget(executable: string, appImagePath: string): string | null {
+function appImageRelaunchTarget(executable: string, appImagePath: string): string | null {
   // Extract-and-run means no FUSE: the replaced file could not be executed directly.
   if (appImageEphemeralRootOf(executable)?.kind === 'extract') {
     return null
@@ -68,7 +69,7 @@ export function appImageRelaunchTarget(executable: string, appImagePath: string)
 }
 
 /** A missing or unreadable file keeps the running build: only a present, settled new file counts. */
-export function inspectAppImageBuild(
+function inspectAppImageBuild(
   watch: AppImageBuildWatch,
   now: number = Date.now()
 ): AppImageBuildState {
@@ -85,7 +86,7 @@ export function inspectAppImageBuild(
   }
 }
 
-export type AppImageRestartDeps = {
+type AppImageRestartDeps = {
   /** A stop received during the probe must prevent the exec. */
   isStopped: () => boolean
   argv: readonly string[]
@@ -99,7 +100,7 @@ export type AppImageRestartDeps = {
 }
 
 /** Never returns on success; otherwise returns why the running build stays. */
-export async function restartFromNewAppImage(
+async function restartFromNewAppImage(
   watch: AppImageBuildWatch,
   deps: AppImageRestartDeps
 ): Promise<string> {
@@ -121,7 +122,7 @@ export async function restartFromNewAppImage(
     deps.beforeExec?.(candidateKey)
     deps.execve(watch.appImagePath, [watch.appImagePath, ...deps.argv.slice(2)], env)
   } catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return errorMessage(error)
   }
   return 'the new build could not be started'
 }
@@ -141,7 +142,7 @@ async function probeAppImage(appImagePath: string, env: NodeJS.ProcessEnv): Prom
     const detail = result.timedOut ? 'timed out' : result.stderr.trim().split('\n')[0]
     return `the new AppImage does not run here (${detail || `exit ${result.code}`})`
   } catch (error) {
-    return `the new AppImage does not run here (${error instanceof Error ? error.message : String(error)})`
+    return `the new AppImage does not run here (${errorMessage(error)})`
   }
 }
 
@@ -170,7 +171,7 @@ function appImageEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /** Persist attempted builds to prevent service restart loops when they fail before their own brake. */
-export function serveAppImageAttemptPath(userDataPath: string): string {
+function serveAppImageAttemptPath(userDataPath: string): string {
   return join(userDataPath, 'serve-supervisor-appimage-attempt.json')
 }
 
@@ -188,7 +189,7 @@ function readAttemptedKey(path: string): string | null {
   }
 }
 
-export type SupervisedAppImageUpdateDeps = Omit<AppImageRestartDeps, 'isStopped'> & {
+type SupervisedAppImageUpdateDeps = Omit<AppImageRestartDeps, 'isStopped'> & {
   watch: AppImageBuildWatch
   attemptPath: string
   /** --force retries a build that failed to start before. */
@@ -196,7 +197,7 @@ export type SupervisedAppImageUpdateDeps = Omit<AppImageRestartDeps, 'isStopped'
   now?: () => number
 }
 
-export function createSupervisedAppImageUpdate(
+function createSupervisedAppImageUpdate(
   deps: SupervisedAppImageUpdateDeps
 ): SupervisedAppImageUpdate {
   const { watch, attemptPath } = deps

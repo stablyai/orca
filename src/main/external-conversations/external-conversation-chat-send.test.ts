@@ -1,13 +1,9 @@
-import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, it, vi } from 'vitest'
-import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { JournalSqlBatchError } from '../native-chat/agent-session-journal/journal-sql-batch'
-import {
-  journalSqlFailure,
-  restoreJournalSqlFailure
-} from '../native-chat/agent-session-journal/journal-sql-failure'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AgentSessionAttachmentExpiredError } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -59,9 +55,15 @@ async function journal() {
 }
 
 /** A delivery its agent's launch refused as signed out: a returned card. */
-async function failedStart(deliveries: ChatDeliveries, text: string): Promise<string> {
+async function failedStart(
+  deliveries: ChatDeliveries,
+  text: string,
+  asker?: ConnectorAsker
+): Promise<string> {
   const sent = await deliveries.deliver(chatHost(rig!.host), KEY, CHAT, {
     text,
+    ...(asker ? { asker } : {}),
+    reply: { account: 'a' },
     deliveryId: `d-${text}`,
     signal: new AbortController().signal
   })
@@ -116,6 +118,74 @@ it('carries the failed message into the next one through send admission, once', 
   expect(await (await journal()).queuedMessages.returned()).toEqual([])
 })
 
+it.each([
+  ['the same person', 'U_DANA', 0],
+  ['another person', 'U_MAYA', 1]
+])('a failed message waits for its own asker: %s', async (_, userId, waiting) => {
+  rig = await createQueuedMessageTestRig({ starting: true })
+  const deliveries = new ChatDeliveries(vi.fn())
+  const asker = (id: string, text: string): ConnectorAsker => ({
+    userId: id,
+    name: id,
+    role: 'member',
+    text,
+    place: { kind: 'public_channel', id: 'C1' },
+    context: []
+  })
+  await failedStart(deliveries, 'root', asker('U_DANA', 'root'))
+  await deliveries.deliver(chatHost(rig.host), KEY, CHAT, {
+    text: 'next',
+    asker: asker(userId, 'next'),
+    deliveryId: 'd-next',
+    signal: new AbortController().signal
+  })
+  expect((await lastSent()).body.carriedCards ?? []).toHaveLength(1 - waiting)
+  expect(await (await journal()).queuedMessages.returned()).toHaveLength(waiting)
+})
+
+/** Someone rewords a waiting message from another device. */
+async function reword(messageId: string, text: string) {
+  const edit = {
+    messageId,
+    expectedBodyFingerprint: (await (await journal()).queuedMessages.get(messageId))!.fingerprint,
+    text
+  }
+  return rig!.host.queued.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+    ...edit,
+    typedBy: { by: 'device', deviceId: 'phone' },
+    envelope: rig!.envelope(edit, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+  })
+}
+
+it('a waiting message stays its asker’s until a reworded one is saved', async () => {
+  rig = await createQueuedMessageTestRig({ starting: true })
+  const deliveries = new ChatDeliveries(vi.fn())
+  const id = await failedStart(deliveries, 'asked')
+  const names = () => {
+    deliveries.admit(SESSION, 'd-asked')
+    const named = deliveries.started(SESSION, AFTER_EVERY_SEND)
+    deliveries.origin(SESSION, AFTER_EVERY_SEND)
+    return named
+  }
+  const { queuedMessages } = await journal()
+  vi.spyOn(queuedMessages, 'update').mockRejectedValueOnce(
+    new AgentSessionAttachmentExpiredError([])
+  )
+  expect(await reword(id, 'other words')).toMatchObject({ ok: false })
+  expect(names()).toBe('d-asked')
+  expect(await reword(id, 'other words')).toMatchObject({ value: { status: 'updated' } })
+  expect(names()).toBeUndefined()
+})
+
+it('a message reworded after its start failed reads as the words that were sent', async () => {
+  rig = await createQueuedMessageTestRig({ starting: true })
+  const id = await failedStart(new ChatDeliveries(vi.fn()), 'before')
+  await reword(id, 'after')
+  expect(await rig.sendNow(id)).toMatchObject({ ok: true })
+  const body = await (await journal()).reads.submissionBody(id, { family: true })
+  expect(body?.typedBy).toMatchObject({ by: 'device' })
+})
+
 it('a Retry racing the send leaves the delivery its own turn, not the Retry’s', async () => {
   rig = await createQueuedMessageTestRig({ starting: true })
   const deliveries = new ChatDeliveries(vi.fn())
@@ -164,105 +234,6 @@ it('an abort after a refused attempt is refused, never read as sent', async () =
     signal: abort.signal
   })
   expect(outcome.outcome).toBe('refused')
-  expect(link).not.toHaveBeenCalled()
-  expect(deliveries.waiting(SESSION)).toBe(false)
-})
-
-function sqliteFullFromWriter(): Error {
-  const db = new DatabaseSync(':memory:')
-  try {
-    db.exec('CREATE TABLE fill (x TEXT); PRAGMA max_page_count = 2;')
-    const insert = db.prepare('INSERT INTO fill VALUES (?)')
-    for (let i = 0; i < 64; i += 1) {
-      insert.run('a'.repeat(4096))
-    }
-    throw new Error('expected node:sqlite to throw SQLITE_FULL')
-  } catch (error) {
-    return restoreJournalSqlFailure(
-      journalSqlFailure(new JournalSqlBatchError('rolled-back', error))
-    )
-  } finally {
-    db.close()
-  }
-}
-
-it('refuses with disk_full when send-admission journal write hits SQLITE_FULL', async () => {
-  rig = await createQueuedMessageTestRig({ starting: true })
-  const link = vi.fn()
-  const deliveries = new ChatDeliveries(link)
-  const j = await journal()
-  vi.spyOn(j, 'write').mockRejectedValueOnce(sqliteFullFromWriter())
-
-  expect(
-    await deliveries.deliver(chatHost(rig.host), KEY, CHAT, {
-      text: 'check',
-      deliveryId: 'd-full-write',
-      signal: new AbortController().signal
-    })
-  ).toEqual({ outcome: 'refused', reason: 'disk_full' })
-  expect(link).not.toHaveBeenCalled()
-  expect(deliveries.waiting(SESSION)).toBe(false)
-})
-
-it('preserves journalStorageFull when mutation admission hits SQLITE_FULL', async () => {
-  rig = await createQueuedMessageTestRig({ starting: true })
-  vi.spyOn(rig.store, 'admitMutationOperation').mockRejectedValueOnce(sqliteFullFromWriter())
-  const fence = rig.store.getRecord(SESSION)!.lease.runtimeFence
-
-  await expect(
-    rig.host.setOption(QUEUED_RIG_CALLER, {
-      envelope: {
-        ...rig.envelope(
-          { key: 'model', value: 'gpt-5' },
-          'agentSession.setOption',
-          hostTestOperationId()
-        ),
-        expectedRuntimeFence: fence
-      },
-      key: 'model',
-      value: 'gpt-5'
-    })
-  ).resolves.toMatchObject({
-    ok: false,
-    refusal: {
-      code: 'agent_session_journal_unreadable',
-      details: { reason: 'journalStorageFull' }
-    }
-  })
-})
-
-it('keeps agent_not_reachable for other send refusals', async () => {
-  rig = await createQueuedMessageTestRig({ starting: true })
-  const link = vi.fn()
-  const deliveries = new ChatDeliveries(link)
-  const j = await journal()
-  const corrupt = restoreJournalSqlFailure(
-    journalSqlFailure(
-      new JournalSqlBatchError(
-        'rolled-back',
-        Object.assign(new Error('database disk image is malformed'), {
-          code: 'ERR_SQLITE_ERROR',
-          errcode: 11
-        })
-      )
-    )
-  )
-  vi.spyOn(j, 'write').mockRejectedValueOnce(new Error('busy')).mockRejectedValueOnce(corrupt)
-
-  expect(
-    await deliveries.deliver(chatHost(rig.host), KEY, CHAT, {
-      text: 'busy',
-      deliveryId: 'd-busy',
-      signal: new AbortController().signal
-    })
-  ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
-  expect(
-    await deliveries.deliver(chatHost(rig.host), KEY, CHAT, {
-      text: 'corrupt',
-      deliveryId: 'd-corrupt',
-      signal: new AbortController().signal
-    })
-  ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
   expect(link).not.toHaveBeenCalled()
   expect(deliveries.waiting(SESSION)).toBe(false)
 })

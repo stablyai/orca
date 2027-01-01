@@ -3,10 +3,10 @@ import {
   normalizeVisibleExecutionHostIds,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../src/shared/workspace-layout/stable-pane-id'
-import { hostScopeCensusIsComplete } from '../../../src/shared/execution-host/runtime-listing-host-scope'
-import { salvagingArray } from '../../../src/shared/validation/zod-salvage'
+} from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { hostScopeCensusIsComplete } from '#shared/execution-host/runtime-listing-host-scope'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'

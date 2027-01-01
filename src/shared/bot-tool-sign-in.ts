@@ -1,5 +1,8 @@
 // Orca's own sign-in to a bot's app, as a client sees it: state only, never a token or a URL query.
+import { z } from 'zod'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
+import { lazyZodSchema } from './schema/lazy-zod-schema'
+import { pastedReturnAddress } from './pasted-return-address'
 
 /** A tool row's sign-in. Present only on tools Orca signs in to; any other tool has none. */
 export type BotToolSignInStatus =
@@ -22,17 +25,6 @@ export function botToolSignInUnreadable(
 /** Why the last sign-in couldn't start, kept until the next one: "This app isn't supported yet" or "Can't reach". */
 export type BotToolSignInProblem = 'unsupported' | 'unreachable'
 
-/** What an address needs, from discovery (Add by URL). */
-export type BotToolAuthKind =
-  /** It answered MCP without a sign-in and names no authorization server. */
-  | 'none'
-  /** Orca signs in to it. */
-  | 'oauth'
-  /** It needs a sign-in Orca can't make yet (no client ID metadata document, no registration). */
-  | 'unsupported'
-  /** No answer to decide on; try again. */
-  | 'unavailable'
-
 export type BotToolSignInFailure =
   | 'no-tool'
   | 'unsupported'
@@ -43,8 +35,16 @@ export type BotToolSignInFailure =
   | 'issuer-mismatch'
   | 'refused'
   | 'superseded'
+  /** The computer has no system keyring, so Orca can't keep the tokens a sign-in would return. */
+  | 'no-keyring'
   /** Started from a phone or the web: v1 signs in only from Orca on the bot's computer. */
   | 'desktop-only'
+
+/**
+ * How a sign-in failed. `privateOrigin`: with `unavailable`, the sign-in server Orca refused because
+ * it is on a private address while the app is public; a client that predates it reads `code` alone.
+ */
+export type BotToolSignInFailed = { code: BotToolSignInFailure; privateOrigin?: string }
 
 /** A Connect in progress, as `bots.tools.signInStatus` reports it. */
 export type BotToolSignInProgress =
@@ -52,7 +52,7 @@ export type BotToolSignInProgress =
   /** The browser is open at `authorizationOrigin`; `expiresAt` is epoch ms. */
   | { state: 'waiting'; attemptId: string; authorizationOrigin: string; expiresAt: number }
   | { state: 'done' }
-  | { state: 'failed'; code: BotToolSignInFailure }
+  | ({ state: 'failed' } & BotToolSignInFailed)
 
 /**
  * A sign-in the bot's host runs for another device (`bots.tools.signIn.*`), as only that device sees
@@ -68,25 +68,38 @@ export type BotToolSignInAttemptView = {
   /** The returned code is being exchanged and stored. */
   | { state: 'finishing' }
   | { state: 'done' }
-  | { state: 'failed'; code: BotToolSignInFailure }
+  | ({ state: 'failed' } & BotToolSignInFailed)
 )
 
 /** A failure in the reader's words (English by default); `host` names the computer running the bot. */
 export function botToolSignInFailureWords(
-  code: BotToolSignInFailure,
+  failure: BotToolSignInFailure | BotToolSignInFailed,
   host: string,
   t: CopyTranslate = englishTranslate
 ): string {
+  const { code, privateOrigin }: BotToolSignInFailed =
+    typeof failure === 'string' ? { code: failure } : failure
   switch (code) {
     case 'unsupported':
       return t('bots.tools.signInFailure.unsupported', 'This app isn’t supported yet.')
     case 'unavailable':
-      return t(
-        'bots.tools.signInFailure.unavailable',
-        'Can’t reach this app. Check the address, then try again.'
-      )
+      return privateOrigin
+        ? t(
+            'bots.tools.signInFailure.privateSignInServer',
+            'This app’s sign-in server, {{origin}}, is on a private address. Orca blocks that for an app on a public address.',
+            { origin: privateOrigin }
+          )
+        : t(
+            'bots.tools.signInFailure.unavailable',
+            'Can’t reach this app. Check the address, then try again.'
+          )
     case 'no-tool':
       return t('bots.tools.signInFailure.noTool', 'This bot no longer has that tool.')
+    case 'no-keyring':
+      return t(
+        'bots.tools.signInFailure.noKeyring',
+        'This computer has no system keyring, so Orca can’t save a sign-in here.'
+      )
     case 'desktop-only':
       return t('bots.tools.signInFailure.desktopOnly', 'Sign in from Orca on {{host}}.', { host })
     case 'denied':
@@ -99,6 +112,45 @@ export function botToolSignInFailureWords(
     case 'superseded':
       return t('bots.tools.signInFailure.couldNotSignIn', 'Couldn’t sign in. Try again.')
   }
+}
+
+const AddressRefusalData = lazyZodSchema(() =>
+  z.object({
+    toolAddress: z.object({
+      code: z.enum(['unsupported', 'unavailable']),
+      privateOrigin: z.string().optional(),
+      /** The server refused, when several were added at once. */
+      server: z.string().optional()
+    })
+  })
+)
+type BotToolAddressData = z.infer<typeof AddressRefusalData>
+
+function addressRefusalWords(
+  { server, ...failure }: BotToolAddressData['toolAddress'],
+  t: CopyTranslate = englishTranslate
+): string {
+  // Neither code's words name the host.
+  const message = botToolSignInFailureWords(failure, '', t)
+  return server === undefined
+    ? message
+    : t('bots.tools.signInFailure.forServer', '{{server}}: {{message}}', { server, message })
+}
+
+/** Why a new tool's address can't be used: RPC sends its English as the message and `data` with it. */
+export class BotToolAddressError extends Error {
+  readonly data: BotToolAddressData
+
+  constructor(toolAddress: BotToolAddressData['toolAddress'], options?: ErrorOptions) {
+    super(addressRefusalWords(toolAddress), options)
+    this.data = { toolAddress }
+  }
+}
+
+/** A refused address in the reader's words; null when an error's `data` holds none known here. */
+export function botToolAddressRefusalText(data: unknown, t: CopyTranslate): string | null {
+  const refusal = AddressRefusalData.safeParse(data).data
+  return refusal ? addressRefusalWords(refusal.toolAddress, t) : null
 }
 
 /**
@@ -114,7 +166,7 @@ export function botToolSignInPastedQuery(
   let expected: URL
   let state: string | null
   try {
-    address = new URL(pasted.trim())
+    address = new URL(pastedReturnAddress(pasted, attempt.redirectUri))
     expected = new URL(attempt.redirectUri)
     state = new URL(attempt.authorizationUrl).searchParams.get('state')
   } catch {

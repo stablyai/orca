@@ -1,17 +1,17 @@
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import type { RenderRow } from '../listing/render-row'
-import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
+import type { PinnedWorktreeDisplayPolicy } from '#shared/sidebar-list/row-types'
 import {
   isPinnedWorktreeRow,
   isWorkspaceItemRow,

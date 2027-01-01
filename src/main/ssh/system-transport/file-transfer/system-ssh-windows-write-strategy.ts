@@ -1,4 +1,5 @@
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { getSystemSshBuildArgsFromOperationOptions } from '../system-ssh-args'
 import { spawnSystemSshCommand } from '../system-ssh-command'
 import {
@@ -214,7 +215,7 @@ async function writeOneStdinChunk(
 
 /** Expose the host-side cause/remedy so users do not retry a network that cannot fix 5.1 stdin. */
 export function explainWindowsPowerShellStdinFailure(error: unknown): unknown {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (!/timed out/i.test(message)) {
     return error
   }
@@ -228,10 +229,11 @@ function isPwshUnavailableError(error: unknown): boolean {
   if (!(error instanceof SystemSshCommandExitError)) {
     return false
   }
-  // A complete missing-pwsh diagnostic establishes absence; paths and mixed errors do not.
+  // 9009 (cmd.exe) and 127 (Git Bash) mean a missing command; other exits need the full diagnostic.
   const stderr = error.stderr.trim()
   return (
     error.exitCode === 9009 ||
+    error.exitCode === 127 ||
     /^'pwsh\.exe' is not recognized as an internal or external command(?:,\r?\noperable program or batch file\.)?$/i.test(
       stderr
     ) ||

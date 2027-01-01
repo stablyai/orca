@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { PLUGIN_DECLARATIVE_MESSAGES } from '../../../../../../shared/plugins/declarative/plugin-declarative-message-names'
+import { PLUGIN_DECLARATIVE_MESSAGES } from '#shared/plugins/declarative/plugin-declarative-message-names'
 import {
   pluginDeclarativePersistPayloadSchema,
   pluginDeclarativeReadyPayloadSchema,
   type PluginDeclarativeHydratePayload,
   type PluginDeclarativeStoredValue
-} from '../../../../../../shared/plugins/declarative/plugin-declarative-messages'
-import type { PluginPanelStateSnapshot } from '../../../../../../shared/plugins/declarative/plugin-declarative-panel-state'
+} from '#shared/plugins/declarative/plugin-declarative-messages'
+import type { PluginPanelStateSnapshot } from '#shared/plugins/declarative/plugin-declarative-panel-state'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createPluginDeclarativeRetainedMemory } from './plugin-declarative-retained-memory'
 

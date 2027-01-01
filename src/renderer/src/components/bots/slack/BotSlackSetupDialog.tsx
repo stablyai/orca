@@ -4,30 +4,32 @@ import { SlackIcon } from '@/components/icons/SlackIcon'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
-import { signedOutHere } from '../bot-host-copy'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { slackOrcaWorkspace } from '../../../../../shared/bots/slack-orca-setup'
+import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { SLACK_APP_LIMIT, slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { slackTeamState } from '@/lib/bot-slack-state'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
-import { BotSlackPostAs } from './BotSlackPostAs'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { SlackTryItPreview } from './SlackTryItPreview'
 import {
   ConnectorSetupHeader,
   ConnectorWorkspacePicker,
   connectorSetupFor
-} from '../connector-connect-parts'
+} from '../connectors/connector-connect-parts'
 import { SlackOpenAppButton } from './SlackOpenAppButton'
+import { BotSlackPostAs } from './BotSlackPostAs'
+import { SlackOwnerRow } from './SlackOwnerRow'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { SlackTeamName } from './SlackWorkspacesSettings'
-import { BotHostSignInButton } from '../BotHostSignInButton'
+import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { useBotSlackSetup } from './use-bot-slack-setup'
 import { useSlackHandOffOffer } from './use-slack-hand-off-offer'
-import { useBotHostOutage } from '../use-bot-host-outage'
+import { useBotHostOutage } from '../connectors/use-bot-host-outage'
 import {
   SlackSetupProblemStep,
   slackSetupProblem,
@@ -35,14 +37,15 @@ import {
 } from './SlackSetupProblem'
 import { SlackHandOffLines, SlackHandOffAside, SlackHandOffOfferStep } from './slack-hand-off-parts'
 import { SlackApproveStep } from './SlackApproveStep'
-import { SlackConnectOnlyButton, SlackOrcaStep } from './SlackOrcaStep'
+import { SlackAdminStep, SlackConnectOnlyButton, SlackOrcaStep } from './SlackOrcaStep'
 import { SlackSetupPrepare } from './SlackSetupPrepare'
 import { SlackSetupProgress } from './SlackSetupProgress'
 import { SlackUncertainStep } from './SlackUncertainStep'
 import { SlackWaitingStep } from './SlackWaitingStep'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import {
   SlackSetupDialogSurface,
+  useSlackSetupTitle,
   type SlackSetupDialogProps,
   type SlackSetupFlowProps
 } from './SlackSetupDialogSurface'
@@ -52,14 +55,13 @@ import {
   slackReconnectOffer,
   slackReconnectTitle
 } from './SlackReconnectStep'
-import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 
 const SLACK = { id: 'slack', Icon: SlackIcon } as const
 
 function BotSlackSetupFlow({
   bot,
   teamId,
-  title,
   onClose,
   aside,
   tokenBrowser,
@@ -69,6 +71,7 @@ function BotSlackSetupFlow({
   const hostName = useBotHostLabel(bot.hostId)
   const setup = useBotSlackSetup(bot, teamId, aside.stepAside, tokenBrowser.draft !== undefined)
   const { step, view, retry, setUp, pasteToken, desktopTeamNames } = setup
+  const title = useSlackSetupTitle(bot, teamId, view)
   const handOff = (teamId: string): Promise<void> => {
     forgetTokenDraft()
     return setup.handOff(teamId)
@@ -128,6 +131,7 @@ function BotSlackSetupFlow({
     step.kind === 'failed' ||
     step.kind === 'token' ||
     step.kind === 'prepare' ||
+    step.kind === 'admin' ||
     step.kind === 'expired' ||
     step.kind === 'other-user'
   const { away, comeBack } = aside
@@ -244,9 +248,7 @@ function BotSlackSetupFlow({
           <SlackSetupPrepare
             update={step.update}
             ownApproval={step.ownApproval ? bot.name : undefined}
-            onContinue={() =>
-              void (step.handOff ? handOff(step.teamId) : setUp(step.teamId, step.sharedAccountId))
-            }
+            onContinue={() => void (step.handOff ? handOff(step.teamId) : setUp(step.teamId))}
             onClose={onClose}
           />
         )
@@ -303,6 +305,8 @@ function BotSlackSetupFlow({
             onOnly={() => void setup.connectOnly(step.teamId)}
           />
         )
+      case 'admin':
+        return <SlackAdminStep botName={bot.name} step={step} onSetUp={setUp} onClose={onClose} />
       case 'ready':
         return (
           <SlackApproveStep
@@ -358,7 +362,17 @@ function BotSlackSetupFlow({
               }
             />
             {installedState?.state === 'installed' ? (
-              <BotSlackPostAs bot={bot} slack={installedState} setupState={step.setupState} />
+              <div className="divide-y divide-border rounded-lg border border-border bg-background empty:hidden">
+                {installedState.needsOwner ? (
+                  <SlackOwnerRow bot={bot} slack={installedState} onLink={onClose} />
+                ) : null}
+                <BotSlackPostAs
+                  bot={bot}
+                  slack={installedState}
+                  setupState={step.setupState}
+                  className="p-3"
+                />
+              </div>
             ) : null}
             <DialogFooter>
               <SlackOpenAppButton bot={bot} slack={installedState} />
@@ -374,7 +388,9 @@ function BotSlackSetupFlow({
         }
         return (
           <div className="space-y-4">
-            <p className="text-sm text-destructive">{botSlackErrorMessage(step, hostName)}</p>
+            <p className={cn('text-sm', step.detail !== SLACK_APP_LIMIT && 'text-destructive')}>
+              {botSlackErrorMessage(step, hostName)}
+            </p>
             <DialogFooter className={limit ? 'items-center' : undefined}>
               {limit ? (
                 <SlackConnectOnlyButton
@@ -389,7 +405,14 @@ function BotSlackSetupFlow({
               {step.code === BOT_SLACK_DESKTOP_ERRORS.signedOut ? (
                 <BotHostSignInButton bot={bot} onClose={onClose} />
               ) : (
-                <Button onClick={() => void retry()}>
+                <Button
+                  onClick={() =>
+                    // The app is made by now, so starting over would lose the workspace.
+                    void (limit && step.detail === SLACK_APP_LIMIT
+                      ? setUp(limit.teamId, limit.sharedAccountId)
+                      : retry())
+                  }
+                >
                   {t('bots.slack.setup.retry', 'Try again')}
                 </Button>
               )}

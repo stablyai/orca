@@ -1,9 +1,9 @@
-import { ORCA_ACP_DIRECT_MCP_AGENT_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { ORCA_ACP_DIRECT_MCP_AGENT_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import type { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
-import { acpLaunchServers } from '../../bots/bot-tools-acp'
+import { acpLaunchServers } from '../../bots/tools/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
@@ -81,9 +81,10 @@ export function resolveAcpLaunchMcpServers(
   return acpLaunchServers(mcp.tools, mcp.ownServers, mcp.toolsOff, mcp.ownRead, {
     agent: spec.agent,
     dataDirectory,
-    absoluteCommandsIn: spec.absoluteMcpCommands
-      ? { env: childEnvironmentView(env.env, env.inherited, env.envToDelete), cwd: env.cwd }
-      : undefined
+    absoluteCommandsIn:
+      spec.absoluteMcpCommands === true
+        ? { env: childEnvironmentView(env.env, env.inherited, env.envToDelete), cwd: env.cwd }
+        : undefined
   })
 }
 

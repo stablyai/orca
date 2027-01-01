@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import {
   canMoveNativeChatPaneDraft,
   trackPaneDraftMove
-} from '@/components/native-chat/drafts/native-chat-composer-draft-move'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import { translate } from '@/i18n/i18n'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import {
@@ -12,8 +12,8 @@ import {
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 const movingLeaves = new Set<string>()
 

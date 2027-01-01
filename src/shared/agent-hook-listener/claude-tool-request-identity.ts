@@ -27,7 +27,7 @@ export type ClaudeToolCall = ClaudeToolRequestFields & {
  * Something on screen that waits on the user and carries no tool_use_id: an MCP dialog, identified by its
  * owner, server and elicitation id, or a blocker whose request Orca cannot identify.
  */
-export type ClaudeUserWait = ClaudeToolRequestFields & {
+type ClaudeUserWait = ClaudeToolRequestFields & {
   kind: 'elicitation' | 'unidentified'
   /** Equal keys are the same wait: a dialog's server and id, or a blocker's server or request fields. */
   waitKey: string

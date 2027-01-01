@@ -23,10 +23,6 @@ export function terminalInputActivityStoreFor(store: StoreKeySource): KeyedEntit
   return keyed
 }
 
-export function getAppTerminalInputActivityStore(): KeyedEntityStore<number> | null {
-  return boundAppStore ? terminalInputActivityStoreFor(boundAppStore) : null
-}
-
 /** Monotonic per-pane input stamp write that wakes zero global store subscribers. */
 export function recordKeyedTerminalInput(
   store: StoreKeySource,

@@ -3,12 +3,14 @@ import {
   botLarkApps,
   botLinearWorkspaces,
   botSlackApps,
+  botTeamsCompanies,
   botTelegramBots,
   type Bot,
   type BotDiscordLink,
   type BotLarkLink,
   type BotLinearLink,
   type BotSlackLink,
+  type BotTeamsLink,
   type BotTelegramLink
 } from './bot-types'
 
@@ -36,6 +38,10 @@ export function stampBotLinkOwners(
     const was = botDiscordServers(previous).find((entry) => entry.guildId === link.guildId)
     return stamp(link, was)
   })
+  const teamsCompanies = botTeamsCompanies(next).map((link): BotTeamsLink => {
+    const was = botTeamsCompanies(previous).find((entry) => entry.companyId === link.companyId)
+    return stamp(link, was)
+  })
   const telegramBots = botTelegramBots(next).map((link): BotTelegramLink => {
     const was = botTelegramBots(previous).find(
       (entry) => entry.telegramBotId === link.telegramBotId
@@ -53,20 +59,21 @@ export function stampBotLinkOwners(
     ...(next.linearWorkspaces ? { linearWorkspaces } : {}),
     linear: linearWorkspaces[0] ?? null,
     ...(next.discordServers ? { discordServers } : {}),
+    ...(next.teamsCompanies ? { teamsCompanies } : {}),
     ...(next.telegramBots ? { telegramBots } : {}),
     ...(next.larkApps ? { larkApps } : {}),
     github: next.github ? stamp(next.github, previous.github ?? undefined) : null
   }
 }
 
-/** The accounts this bot's links were made under; null stands for a link with no recorded owner. */
+/** The accounts this bot's Orca Cloud links were made under; null stands for one with no recorded owner.
+ * Telegram and Feishu/Lark links are left out: they run on this host and need no account. */
 export function botLinkOwners(bot: Bot): (string | null)[] {
   return [
     ...botSlackApps(bot),
     ...botLinearWorkspaces(bot),
     ...botDiscordServers(bot),
-    ...botTelegramBots(bot),
-    ...botLarkApps(bot),
+    ...botTeamsCompanies(bot),
     ...(bot.github ? [bot.github] : [])
   ].map((link) => link.ownerUserId ?? null)
 }

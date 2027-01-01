@@ -1,10 +1,7 @@
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
-import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import { getRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AppState } from '../../../types'
 import { mapReposForWorktreeRefresh } from './worktree-refresh-pool'
 

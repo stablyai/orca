@@ -1,16 +1,16 @@
 import type { AgentCompletionCoordinatorOptions } from './agent-completion-coordinator-types'
-import type { RecognizedAgentProcess } from '../../../../../shared/agent-status/process/agent-process-recognition'
+import type { RecognizedAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
 import type { LastCompletionIdentity } from './agent-completion-identity-store'
 import type { PendingTitleController } from './agent-completion-pending-title'
 import type { PollCadenceTier } from './agent-completion-poll-cadence'
 
-export type CompletionSource = 'hook' | 'title' | 'process-exit'
-export type CompletionDispatch = (
+type CompletionSource = 'hook' | 'title' | 'process-exit'
+type CompletionDispatch = (
   source: CompletionSource,
   title: string,
   options?: { terminalIdleConfirmed?: boolean; completionIdentity?: LastCompletionIdentity | null }
 ) => boolean
-export type PendingProcessExit = {
+type PendingProcessExit = {
   process: RecognizedAgentProcess
   firstObservedAtMonotonic: number
 }

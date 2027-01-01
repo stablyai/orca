@@ -1,3 +1,5 @@
+import { sliceAtGraphemeCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
+
 // Bound flat command rows, prefixing child commands with their agent label because no parent row supplies that context.
 
 const MAX_DESCRIPTION_CHARS = 512
@@ -5,15 +7,12 @@ const MAX_DESCRIPTION_CHARS = 512
 /** Reserve label space so a long label cannot consume the command it qualifies. */
 const MAX_LABEL_CHARS = 96
 
-/** Never split surrogate pairs: non-JSON UTF-8 hops lose lone surrogates, including after the composed row’s second clip. */
+/** Never split a grapheme cluster (or surrogate pair): half a flag or emoji renders broken, including after the composed row’s second clip. */
 function boundText(value: string, max: number): string {
   if (value.length <= max) {
     return value
   }
-  const keep = max - 1
-  const last = value.charCodeAt(keep - 1)
-  const end = last >= 0xd800 && last <= 0xdbff ? keep - 1 : keep
-  return `${value.slice(0, end)}…`
+  return `${sliceAtGraphemeCodeUnitLimit(value, max - 1)}…`
 }
 
 export function boundCodexCommandDescription(command: string): string {

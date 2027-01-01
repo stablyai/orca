@@ -3,23 +3,19 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SkillDiscoveryTargetSchema } from '../discovery/skills'
 
 /** Reason codes let clients localize remote results and group skips. */
-export const SKILL_DELETE_BLOCK_REASONS = [
-  'bundled',
-  'plugin',
-  'unowned',
-  'missing',
-  'stale'
-] as const
+const SKILL_DELETE_BLOCK_REASONS = ['bundled', 'plugin', 'unowned', 'missing', 'stale'] as const
 export type SkillDeleteBlockReason = (typeof SKILL_DELETE_BLOCK_REASONS)[number]
 
 export const SKILL_DELETE_PLACEMENT_KINDS = ['canonical', 'alias-dir', 'alias-file'] as const
 export type SkillDeletePlacementKind = (typeof SKILL_DELETE_PLACEMENT_KINDS)[number]
 
-export const SKILL_DELETE_STATUSES = ['deleted', 'skipped', 'partial', 'failed', 'busy'] as const
-export type SkillDeleteStatus = (typeof SKILL_DELETE_STATUSES)[number]
+const SKILL_DELETE_STATUSES = ['deleted', 'skipped', 'partial', 'failed', 'busy'] as const
+type SkillDeleteStatus = (typeof SKILL_DELETE_STATUSES)[number]
 
 /** One UI page is the largest offered selection. */
 export const MAX_SKILL_DELETE_BATCH = 512
+/** A selected row can stand for one copy per signed-in Claude account. */
+const MAX_SKILL_DELETE_COPIES = MAX_SKILL_DELETE_BATCH * 8
 
 const SkillPathSchema = lazyZodSchema(() => z.string().min(1).max(4096))
 
@@ -32,7 +28,9 @@ const SkillDeleteTargetSkillSchema = lazyZodSchema(() =>
       skillFilePath: SkillPathSchema,
       name: z.string().min(1).max(256),
       /** `stat(skillFilePath).mtimeMs` as displayed; null fails the guard closed. */
-      updatedAt: z.number().nullable()
+      updatedAt: z.number().nullable(),
+      /** Sent only for a row's copies, so hosts that never list copies never see it; equal digests are one row. */
+      folderDigest: z.string().min(1).max(128).optional()
     })
     .strict()
 )
@@ -44,7 +42,7 @@ export const SkillDeleteRequestSchema = lazyZodSchema(() =>
       operationId: z.string().min(1).max(128),
       // Preserve the scan’s target exactly, including absence.
       target: SkillDiscoveryTargetSchema.optional(),
-      skills: z.array(SkillDeleteTargetSkillSchema).min(1).max(MAX_SKILL_DELETE_BATCH)
+      skills: z.array(SkillDeleteTargetSkillSchema).min(1).max(MAX_SKILL_DELETE_COPIES)
     })
     .strict()
 )
@@ -87,42 +85,3 @@ export type SkillDeleteResult = {
   operationId: string
   skills: SkillDeleteResultEntry[]
 }
-
-const SkillDeletePlacementSchema = lazyZodSchema(() =>
-  z.object({
-    path: SkillPathSchema,
-    kind: z.enum(SKILL_DELETE_PLACEMENT_KINDS),
-    rootLabel: z.string().max(256)
-  })
-)
-
-export const SkillDeletePlanSchema: z.ZodType<SkillDeletePlan> = lazyZodSchema(() =>
-  z.object({
-    operationId: z.string().min(1).max(128),
-    skills: z.array(
-      z.object({
-        id: z.string().min(1).max(128),
-        name: z.string().max(256),
-        canonicalPath: SkillPathSchema,
-        placements: z.array(SkillDeletePlacementSchema).max(64),
-        blocked: z.enum(SKILL_DELETE_BLOCK_REASONS).optional()
-      })
-    )
-  })
-)
-
-export const SkillDeleteResultSchema: z.ZodType<SkillDeleteResult> = lazyZodSchema(() =>
-  z.object({
-    operationId: z.string().min(1).max(128),
-    skills: z.array(
-      z.object({
-        id: z.string().min(1).max(128),
-        name: z.string().max(256),
-        status: z.enum(SKILL_DELETE_STATUSES),
-        blocked: z.enum(SKILL_DELETE_BLOCK_REASONS).optional(),
-        removedPaths: z.array(SkillPathSchema).max(64),
-        stagedPaths: z.array(SkillPathSchema).max(64).optional()
-      })
-    )
-  })
-)

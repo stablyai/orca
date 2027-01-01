@@ -3,7 +3,7 @@ import { collectSubtree, type ProcIndex } from '../../../memory/process-index'
 import type { CodexSharedServer } from './codex-shared-server'
 
 /** Above this a server takes no new chats and stops once its chats leave. */
-export const CODEX_SHARED_SERVER_MEMORY_CEILING_BYTES = 1.5 * 1024 * 1024 * 1024
+const CODEX_SHARED_SERVER_MEMORY_CEILING_BYTES = 1.5 * 1024 * 1024 * 1024
 /** The ceiling only steers where new chats go, so it is sampled when a chat joins, at most this often. */
 const SAMPLE_MIN_AGE_MS = 60_000
 
@@ -71,7 +71,7 @@ export class CodexSharedServerMemoryCeiling {
 
 /** The launcher chain down to the native codex process, without the tools it runs; null when no
  *  process in the tree is named codex, rather than counting its tools as the server. */
-export function codexServerOwnMemory(index: ProcIndex, rootPid: number): number | null {
+function codexServerOwnMemory(index: ProcIndex, rootPid: number): number | null {
   if (!index.byPid.has(rootPid)) {
     return null
   }

@@ -1,15 +1,15 @@
-import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import {
   isTerminalInputTooLargeWithDeferredMeasurement,
   iterateTerminalInputChunks
-} from '../../../../../../shared/terminal/input/terminal-input'
+} from '#shared/terminal/input/terminal-input'
 import {
   isCoalesciblePtyInput,
   type PendingPtyInputWrite,
   type PtyInputWriteQueue,
   type PtyInputWriteQueueDeps
 } from './pty-input-write-queue-contract'
-import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import {
   coalescePendingSmallWrites,
   createAcceptedWriteRunner,
@@ -104,7 +104,7 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
           removePending(next, true)
           continue
         }
-        if (deps.isHeldForOwnershipRelease?.(next.id)) {
+        if (deps.isHeldForOwnershipRelease(next.id)) {
           // Keep multi-chunk items atomic in the hold buffer so detach cannot split a bracketed paste.
           const heldStatus = await drainHeldMultiChunkItem({
             next,
@@ -118,16 +118,12 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
           if (heldStatus === 'stop') {
             return
           }
-          if (heldStatus === 'handled') {
-            continue
-          }
+          continue
         }
         const writeGeneration = generation
         const { id, inputKind } = next
         const accepted = next.resolveAccepted
-          ? await acceptedRunner.run(() =>
-              deps.writeAccepted ? deps.writeAccepted(id, chunk.value, inputKind) : false
-            )
+          ? await acceptedRunner.run(() => deps.writeAccepted(id, chunk.value, inputKind))
           : (deps.write(id, chunk.value, inputKind), true)
         if (generation !== writeGeneration || firstPending() !== next) {
           continue
@@ -155,7 +151,7 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
       console.warn('[pty-input-write-queue] drain failed:', error)
       if (failureIsCurrent && failingId !== null) {
         try {
-          deps.onDrainFailure?.(failingId)
+          deps.onDrainFailure(failingId)
         } catch (recoveryError) {
           console.warn('[pty-input-write-queue] failure handler failed:', recoveryError)
         }

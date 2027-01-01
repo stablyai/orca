@@ -1,7 +1,7 @@
-import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { isPasteChord } from '../../cdp/input/browser-paste-chord'
 
-export type BrowserClientPageDesktopDataRefusal = { code: string; message: string }
+type BrowserClientPageDesktopDataRefusal = { code: string; message: string }
 
 const SHOWN_ON_DESKTOP = 'is not available for this page because it is shown on the paired desktop'
 const USE_TYPE_OR_FILL = 'Use orca type or orca fill instead.'

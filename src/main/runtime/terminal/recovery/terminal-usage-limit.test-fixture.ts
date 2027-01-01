@@ -11,11 +11,15 @@ import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic
 import { TerminalUsageLimit } from './terminal-usage-limit'
 import { coldCases, type restartCases } from './terminal-usage-limit-restart-cases.test-fixture'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import type { StatusRowMutationListener } from '../../../agent-hooks/server/rows/status-subscribers'
+import {
+  AgentTransitionDetector,
+  type AgentPaneChange
+} from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticTerminalRuntime } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export const PANE_KEY = 'tab-1:leaf-1'
+export const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
 export const PTY_ID = 'pty-1'
 export const NOW = Date.UTC(2026, 11, 8, 18, 0, 0)
 
@@ -102,14 +106,18 @@ export function holdOpening(
   exits: string[]
 ) {
   if (scenario === 'drag during stop') {
-    const controller = runtime['ptyController']!
+    const controller = runtime.parts.ptyHost.ptyController!
     const stop = controller.stopAndWait!
     const { tabId, leafId } = parsePaneKey(pane.paneKey)!
-    const failed = vi.fn(runtime['observeWorkerTerminalExit'].bind(runtime))
-    runtime['observeWorkerTerminalExit'] = failed
+    const failed = vi.spyOn(runtime.parts.workers, 'failActiveDispatchOnExit')
     let drag: Promise<string | null> | undefined
     controller.stopAndWait = (...args) => {
-      drag = runtime.pendingPaneMove(pane.pty.worktreeId, tabId, leafId, pane.pty.ptyId)
+      drag = runtime.parts.restarts.pendingPaneMove(
+        pane.pty.worktreeId,
+        tabId,
+        leafId,
+        pane.pty.ptyId
+      )
       return stop(...args)
     }
     return async () => {
@@ -123,7 +131,7 @@ export function holdOpening(
   }
   const opening = Promise.withResolvers<string>()
   const { worktreeId, ptyId } = pane.pty
-  const started = runtime['startPaneWith'](
+  const started = runtime.parts.restoredPanes.startPaneWith(
     { worktreeId, ...parsePaneKey(pane.paneKey)! },
     () => opening.promise,
     (id) => id
@@ -132,9 +140,9 @@ export function holdOpening(
     await vi.advanceTimersByTimeAsync(scenario === 'opening past deadline' ? 91_000 : 0)
     opening.resolve(ptyId)
     expect(exits).toEqual([])
-    const dispatch = runtime.paneRestartDispatchId(pane.paneKey)
+    const dispatch = runtime.parts.recovery.paneRestartDispatchId(pane.paneKey)
     if (dispatch) {
-      expect(runtime['terminalWorkerRestartResume'].isHeld(dispatch)).toBe(false)
+      expect(runtime.parts.recovery.terminalWorkerRestartResume.isHeld(dispatch)).toBe(false)
     }
     await started
   }
@@ -150,11 +158,11 @@ export function restartMover(
     throw new Error('database is locked')
   }
   if (scenario === 'query fails') {
-    vi.spyOn(db, 'getActiveDispatchForPane').mockImplementationOnce(failRead)
-    vi.spyOn(db, 'findActiveRemoteAttachmentForPane').mockImplementationOnce(failRead)
+    vi.spyOn(db.dispatchLookup, 'getActiveDispatchForPane').mockImplementationOnce(failRead)
+    vi.spyOn(db.remoteStops, 'findActiveRemoteAttachmentForPane').mockImplementationOnce(failRead)
   }
   if (scenario === 'query fails' || scenario === 'query fails after capture') {
-    vi.spyOn(db, 'getActiveDispatchForTerminal').mockImplementationOnce(failRead)
+    vi.spyOn(db.dispatchLookup, 'getActiveDispatchForTerminal').mockImplementationOnce(failRead)
   }
   if (coldCases.some(([name]) => name === scenario)) {
     const dir = mkdtempSync(join(tmpdir(), 'orca-limit-'))
@@ -168,29 +176,29 @@ export function restartMover(
       lock.exec('BEGIN EXCLUSIVE')
       db.onClose(() => lock.close())
     }
-    runtime['_orchestrationDb'] = null
-    runtime['orchestrationDbServicesStarted'] = false
+    runtime.parts.orchestration.orchestrationDatabase.current = null
+    runtime.parts.orchestration.orchestrationDatabase['startedServices'] = false
     db.onClose(() => {
-      const opened = runtime['_orchestrationDb']
+      const opened = runtime.parts.orchestration.orchestrationDatabase.current
       if (opened && opened !== db) {
-        void runtime['orchestrationCheckpoints']?.stop()
+        void runtime.parts.orchestration.orchestrationDatabase['checkpoints']?.stop()
         opened.close()
       }
     })
-    runtime['orchestrationDbPath'] = vi.fn(() => file)
+    runtime.parts.orchestration.orchestrationDbPath = vi.fn(() => file)
   }
   const mover = new AutomaticPaneMover({
-    paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
-    capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
+    paneRestartDispatchId: (key) => runtime.parts.recovery.paneRestartDispatchId(key),
+    capturePaneRestartWorker: (p) => runtime.parts.recovery.capturePaneRestartWorker(p),
     isSwitchingEnabled: () => true,
     continuesAfterUsageLimit: () => true,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
+    restartAgentPaneInPlace: (...args) => runtime.parts.restarts.restartAgentPaneInPlace(...args)
   })
   const openAt = (step: (typeof coldCases)[number][0]) => {
     if (scenario === step) {
-      runtime.getExistingOrchestrationDbForReceipts()
+      runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
     }
   }
   return { mover, openAt }
@@ -207,10 +215,13 @@ export function expectRestartDatabase(
     expect(heldBeforeExit).toBe(expected === 'continued' && !scenario.startsWith('opens '))
   }
   if (scenario === 'cold empty' || scenario === 'no file' || scenario === 'locked file') {
-    expect(runtime['orchestrationDbPath']).not.toHaveBeenCalled()
-    expect(runtime['_orchestrationDb']).toBeNull()
+    expect(runtime.parts.orchestration.orchestrationDbPath).not.toHaveBeenCalled()
+    expect(runtime.parts.orchestration.orchestrationDatabase.current).toBeNull()
   } else if (expected === 'continued') {
-    const assignment = runtime['_orchestrationDb']?.getDispatchContextById(dispatchId)
+    const assignment =
+      runtime.parts.orchestration.orchestrationDatabase.current?.dispatches.getDispatchContextById(
+        dispatchId
+      )
     const afterExit = scenario === 'opens after stop' || scenario === 'opens at spawn'
     expect(assignment?.status).toBe('dispatched')
     expect(assignment?.process_incarnation).toBe(
@@ -279,4 +290,63 @@ export function observeTerminalLimit(
     trigger.observe(movedToDone({ paneKey }))
   }
   return () => trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)
+}
+
+export const makeCompletedTurn = (prompt: string) =>
+  makeRow({
+    prompt,
+    mainAgent: { state: 'done', stateStartedAt: NOW },
+    stateStartedAt: NOW,
+    turnStartedAt: NOW - 10,
+    turnEndedAt: NOW
+  })
+
+export const makeEarlyLimit = () =>
+  makeRow({
+    turnStartedAt: NOW,
+    turnEndedAt: NOW,
+    turnEndDisposition: 'identified',
+    observation: {
+      origin: 'hook',
+      kind: 'transition',
+      boundary: true,
+      observedAt: NOW,
+      authorityId: 'test',
+      incarnation: 1,
+      revision: 1
+    }
+  })
+
+export async function observeLimitThenMove(
+  row: AgentStatusIpcPayload,
+  trigger: TerminalUsageLimit,
+  observeWorker: (change: AgentPaneChange) => void
+) {
+  const detector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => 'wt-1',
+    subscribeToPtyExit: () => () => {},
+    now: () => NOW
+  })
+  let emit!: StatusRowMutationListener
+  detector.attach({
+    getStatusSnapshot: () => [],
+    getStatusSnapshotForPane: (key) => (key === row.paneKey ? [row] : []),
+    subscribeStatusRowMutations: (listener) => {
+      emit = listener
+      return () => {}
+    }
+  })
+  detector.subscribe((change) => {
+    trigger.observe(change)
+    observeWorker(change)
+  })
+  emit({ before: null, after: { paneKey: row.paneKey } })
+  await trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const before = { paneKey: row.paneKey }
+  row.paneKey = row.paneKey.replace('tab-1:', 'tab-2:')
+  emit({ before, after: { paneKey: row.paneKey } })
+  trigger.reconcileHydratedPane(row.paneKey)
+  await trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
+  await new Promise<void>((resolve) => setImmediate(resolve))
 }

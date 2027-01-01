@@ -27,9 +27,9 @@ export type StableAutomationAuthorityRef =
   | { kind: 'desktop' }
   | { kind: 'runtime'; environmentId: string }
 
-export type StableAutomationHostSelector = { kind: 'self' } | { kind: 'ssh'; targetId: string }
+type StableAutomationHostSelector = { kind: 'self' } | { kind: 'ssh'; targetId: string }
 
-export type StableAutomationHostRef = {
+type StableAutomationHostRef = {
   authority: StableAutomationAuthorityRef
   selector: StableAutomationHostSelector
 }

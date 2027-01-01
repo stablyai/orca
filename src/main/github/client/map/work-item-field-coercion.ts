@@ -15,7 +15,7 @@ export const WORK_ITEM_PR_LIST_JSON_FIELDS =
 
 // Keep first-paint reviewers in list payloads; defer costly checks, review decisions and merge metadata.
 export const WORK_ITEM_PR_DETAIL_JSON_FIELDS =
-  'number,title,state,url,labels,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,additions,deletions,changedFiles,reviewDecision,reviewRequests,latestReviews,assignees,mergeable,mergeStateStatus,autoMergeRequest,maintainerCanModify'
+  'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,additions,deletions,changedFiles,reviewDecision,reviewRequests,latestReviews,assignees,mergeable,mergeStateStatus,autoMergeRequest,maintainerCanModify'
 
 export function createdAtFromUnknown(
   item: Record<string, unknown>
@@ -129,6 +129,25 @@ export function usersFromUnknown(
     }
   }
   return users
+}
+
+// Why: gh --json lists the reviewer directly; GraphQL nodes nest it under requestedReviewer.
+function isTeamReviewRequest(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  if ('requestedReviewer' in value) {
+    return isTeamReviewRequest(value.requestedReviewer)
+  }
+  return '__typename' in value && value.__typename === 'Team'
+}
+
+// Why: REST lists team reviewers separately in requested_teams.
+export function hasTeamReviewRequest(item: Record<string, unknown>): boolean {
+  if (Array.isArray(item.requested_teams) && item.requested_teams.length > 0) {
+    return true
+  }
+  return Array.isArray(item.reviewRequests) && item.reviewRequests.some(isTeamReviewRequest)
 }
 
 export function latestReviewsFromUnknown(

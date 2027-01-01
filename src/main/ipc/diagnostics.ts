@@ -1,4 +1,4 @@
-// Main owns redacted payloads and upload endpoints; validate renderer requests and enforce consent here (telemetry-error-tracking.md).
+// Main owns redacted payloads and upload endpoints; validate renderer requests and enforce consent here.
 
 import { app, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
@@ -13,7 +13,7 @@ import {
   type DiagnosticsStatus
 } from '../observability'
 import { translateMain } from '../i18n/main-i18n'
-import { diagnosticsBundleFailure } from '../../shared/diagnostics/bundles/diagnostics-bundle-failure-copy'
+import { diagnosticsBundleFailure } from '#shared/diagnostics/bundles/diagnostics-bundle-failure-copy'
 import type { CollectedBundle } from '../observability/bundle'
 import type { UploadBundleResult } from '../observability/diagnostic-bundle-upload'
 import {

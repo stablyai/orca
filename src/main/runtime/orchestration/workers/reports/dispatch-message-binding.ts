@@ -1,4 +1,4 @@
-import { workerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
+import { workerSettings } from '#shared/orchestration/workers/worker-settings'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { workerStartOptions } from '../launch/worker-launch-observation'
 import type { MessageType } from '../../db/orchestration-records'
@@ -33,6 +33,6 @@ export function workerReportSettings(
   if (type !== 'worker_done' || !senderDispatchId) {
     return undefined
   }
-  const json = db.getWorkerDispatch(senderDispatchId)?.start_options
+  const json = db.workerDispatches.getWorkerDispatch(senderDispatchId)?.start_options
   return json ? workerSettings(workerStartOptions(json)) : undefined
 }
