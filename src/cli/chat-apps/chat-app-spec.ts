@@ -7,8 +7,6 @@ import { CORE_CHAT_VERBS, type CoreChatVerb } from '#shared/connectors/connector
 export const CHAT_TEXT_FILE_NOTE =
   'Pass multiline text as a file with --text-file <path> (- reads stdin), not a heredoc: heredocs can hang the shell when macOS pipe memory is low.'
 
-export const CHAT_ONE_FILE_NOTE = 'Takes one --file; to attach several files, run it once for each.'
-
 export const CHAT_WOKEN_NOTE =
   'To answer the thread that woke you, use `orca bot reply`; a post there is refused.'
 

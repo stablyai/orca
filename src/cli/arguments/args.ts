@@ -280,10 +280,9 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
   }
 
   if (parsed.repeatedSingleUseFlag) {
-    const flag = `--${parsed.repeatedSingleUseFlag}`
     throw new RuntimeClientError(
       'invalid_argument',
-      `Pass ${flag} only once for ${spec.path.join(' ')}. Nothing was sent or changed; run the command once for each ${flag}.`
+      `Pass --${parsed.repeatedSingleUseFlag} only once for ${spec.path.join(' ')}.`
     )
   }
 

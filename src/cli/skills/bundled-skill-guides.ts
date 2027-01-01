@@ -1570,7 +1570,7 @@ const ORCA_CLI_SLACK_REFERENCE_MARKDOWN = [
   "| Pin or unpin a message | `ORCA slack pin <message>` (`--remove` unpins) |",
   "| Make a Slack canvas | `ORCA slack canvas <place> --title '<title>' --text-file <path>` (Markdown; added to the channel as a tab) |",
   "| Make a Slack list of tasks | `ORCA slack list <place> --title '<title>' --item '<text>'` (repeat `--item`; needs a paid Slack plan) |",
-  "| Attach a file elsewhere | `ORCA slack attach <ref> --file <path> [--text '<comment>']` (one file per call; where woken: `ORCA bot reply --file <path>`, repeatable) |",
+  "| Attach a file elsewhere | `ORCA slack attach <ref> --file <path> [--text '<comment>']` (where woken: `ORCA bot reply --file <path>`) |",
   "| Open a file someone posted | `ORCA slack read <message> --download <file id> [--out <path>]` (`slack read` lists each file's id) |",
   "| Check channel membership or join | `ORCA slack check <ref> [--join]` |",
   "",
