@@ -1,30 +1,44 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
-import { useCallback, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { hookRowAgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import {
   AGENT_SMART_KEY_STEP_MS,
   type AgentSmartKey,
   type AgentSmartKeySet
 } from '#shared/terminal/input/agent-smart-keys'
-import { useReadBeforePress } from '../../../components/bottom-drawer/second-tap-guard'
 import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
+import { noteTerminalQuestion } from '../../input-delivery/terminal-question'
 
 // By then the agent has taken an answer, or asks the same thing still.
 const ANSWER_LANDS_MS = 2_000
 
 /** What the terminal's agent waits on a person for; the same command in a later wait is another question. */
-function terminalAgentAsk(tab: MobileSessionTab | null | undefined): string | null {
+export function terminalAgentAsk(tab: MobileSessionTab | null | undefined): string | null {
   const status = tab?.type === 'terminal' ? tab.agentStatus : null
   return status && hookRowAgentPhase(status) === 'needs-you'
     ? JSON.stringify([tab?.id, status.stateStartedAt, status.interactivePrompt])
     : null
 }
 
-/** Whether a key pressed now can be meant for what the agent asks: Enter takes the first answer, and any key can be one. */
-export function useTerminalAskWasRead(tab: MobileSessionTab | null | undefined): () => boolean {
+/** Notes what the agent of the terminal in front asks, for all that is sent there. */
+export function useNotedTerminalQuestion(tab: MobileSessionTab | null | undefined): void {
   const ask = terminalAgentAsk(tab)
-  const wasRead = useReadBeforePress(ask ?? '')
-  return useCallback(() => ask === null || wasRead(), [ask, wasRead])
+  const { terminal, agentStatus } = tab?.type === 'terminal' ? tab : {}
+  const prompt = ask === null ? undefined : agentStatus?.interactivePrompt
+  useLayoutEffect(() => {
+    if (!terminal) {
+      return
+    }
+    noteTerminalQuestion(terminal, ask === null ? null : Infinity, prompt)
+    if (ask === null) {
+      return
+    }
+    // The frame that draws it, which on a slow phone is late.
+    const frame = requestAnimationFrame(() =>
+      noteTerminalQuestion(terminal, performance.now(), prompt)
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [terminal, ask, prompt])
 }
 
 /** Sends the agent's keys. One that answers goes only to the question it was pressed on, and once. */
