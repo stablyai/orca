@@ -92,7 +92,7 @@ export class StructuredAgentSessionClientDelivery {
       sessions,
       starting,
       compacting: (id) => this.subscribers?.compacting(id) === true,
-      retrying: (id) => this.subscribers?.retrying(id),
+      retrying: (id, turnId) => this.subscribers?.retrying(id, turnId),
       now,
       currentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       deps,

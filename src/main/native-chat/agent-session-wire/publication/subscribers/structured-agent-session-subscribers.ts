@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { createSubscriberFramePublication } from './agent-session-subscriber-frame-publication'
 import { subscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
@@ -170,10 +169,9 @@ export class AgentSessionSubscribers {
   /** Live activity ends with the agent's process, which sends no clear when it dies. */
   forgetActivity = (sessionId: string): boolean => this.activityBySession.delete(sessionId)
 
-  /** A late frame can name a turn that is over, so the reader checks whose retry this is. */
-  retrying(sessionId: string) {
+  retrying(sessionId: string, turnId?: string) {
     const activity = this.activityBySession.get(sessionId)
-    return activity?.retry && { turnId: activity.turnId, kind: activity.retry.kind }
+    return activity?.turnId === turnId ? activity?.retry?.kind : undefined
   }
 
   publish(
@@ -187,14 +185,15 @@ export class AgentSessionSubscribers {
       return
     }
     const wasCompacting = this.compacting(sessionId)
-    const wasRetrying = this.retrying(sessionId)
+    const last = this.activityBySession.get(sessionId)
     rememberLatestPerSession(this.activityBySession, sessionId, activity)
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
       this.hooks.onJournalPublished?.(sessionId, journal, renewActivity)
     } else if (
       this.compacting(sessionId) !== wasCompacting ||
-      !isDeepStrictEqual(this.retrying(sessionId), wasRetrying)
+      activity?.retry?.kind !== last?.retry?.kind ||
+      (activity?.retry && activity.turnId !== last?.turnId)
     ) {
       // The shared status says it too.
       this.hooks.onJournalPublished?.(sessionId, journal, false)
