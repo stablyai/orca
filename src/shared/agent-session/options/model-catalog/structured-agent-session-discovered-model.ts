@@ -40,7 +40,9 @@ function effortOption(
   model: AgentSessionOptionsResult['models'][number],
   agent: AgentType
 ): CatalogOption | null {
-  const levels = structuredModelEfforts(model)
+  const levels = structuredModelEfforts(model).filter(
+    (choice) => !(agent === 'grok' && model.id === 'grok-4.7' && choice.value === 'low')
+  )
   // Pi menus are exact; other agents (OMP's recorded menus) still offer unconfirmed choices.
   if ((agent === 'pi' && model.effortsKnown === false) || levels.length === 0) {
     return null
