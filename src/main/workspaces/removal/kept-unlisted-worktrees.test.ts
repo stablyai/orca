@@ -252,6 +252,14 @@ it('keeps worktrees under a missing or empty mount folder, and drops a hand-dele
   drive.present = new Set([mount])
   rmSync(join(repo.path, '.git', 'worktrees', 'in-distro'), { recursive: true })
   await expect(kept(...paths)).resolves.toEqual([id(paths[0])])
+  // Orca also runs inside WSL on Linux, where records can use Windows drive spellings or different case.
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  drive.present.clear()
+  record('on-drive', 'C:/tasks/W')
+  await expect(kept('/mnt/c/tasks/W', '/mnt/c/tasks/w')).resolves.toEqual([
+    id('/mnt/c/tasks/W'),
+    id('/mnt/c/tasks/w')
+  ])
 })
 
 it('uses real directory emptiness so an empty mount folder keeps tabs while a sibling lets them go', async () => {
@@ -262,16 +270,21 @@ it('uses real directory emptiness so an empty mount folder keeps tabs while a si
   mkdirSync(mount)
   record('on-drive', direct)
   await expect(kept(direct, join(mount, 'never-registered'))).resolves.toEqual([id(direct)])
-  // When Git's own listing already marks it prunable, keep it without re-reading `.git/worktrees`.
-  rmSync(join(repo.path, '.git', 'worktrees', 'on-drive'), { recursive: true })
-  const prunableRow = { ...main(), path: direct, isMainWorktree: false, prunable: true }
-  await expect(
-    keptUnlistedWorktreeIds(sessionWith(direct), repo, [main(), prunableRow])
-  ).resolves.toEqual([id(direct)])
-  mkdirSync(join(mount, 'other-workspace'))
-  await expect(
-    keptUnlistedWorktreeIds(sessionWith(direct), repo, [main(), prunableRow])
-  ).resolves.toEqual([])
+  if (process.platform !== 'win32') {
+    // When Git's own listing already marks it prunable, keep it without re-reading `.git/worktrees`.
+    rmSync(join(repo.path, '.git', 'worktrees', 'on-drive'), { recursive: true })
+    const prunableRow = { ...main(), path: direct, isMainWorktree: false, prunable: true }
+    await expect(
+      keptUnlistedWorktreeIds(sessionWith(direct), repo, [main(), prunableRow])
+    ).resolves.toEqual([id(direct)])
+    mkdirSync(join(mount, 'other-workspace'))
+    await expect(
+      keptUnlistedWorktreeIds(sessionWith(direct), repo, [main(), prunableRow])
+    ).resolves.toEqual([])
+  } else {
+    mkdirSync(join(mount, 'other-workspace'))
+    await expect(kept(direct)).resolves.toEqual([])
+  }
   if (process.platform !== 'win32' && process.getuid?.() !== 0) {
     try {
       chmodSync(mount, 0o111)

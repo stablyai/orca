@@ -104,14 +104,14 @@ async function readRecords(commonDir: string): Promise<{ entry: string; path: st
 }
 
 function placeOfRecord(entry: string, path: string): string | PartialPlace {
-  if (process.platform !== 'win32') {
-    return worktreeRecordPlaceKey(posix.resolve(entry, path))
-  }
   if (/^(?:[\\/]|[A-Za-z]:)/.test(path)) {
     // WSL can mount a drive anywhere, so another Linux path may still be on one.
-    return /^\/(?!\/)/.test(path) && !toWindowsWslDrivePath(path)
+    return process.platform === 'win32' && /^\/(?!\/)/.test(path) && !toWindowsWslDrivePath(path)
       ? { tail: parts(path), fromRoot: true }
       : worktreeRecordPlaceKey(path)
+  }
+  if (process.platform !== 'win32') {
+    return worktreeRecordPlaceKey(posix.resolve(entry, path))
   }
   const steps = parts(path)
   const up = steps.filter((step) => step === '..').length
@@ -149,12 +149,6 @@ function linuxPathOf(path: string): string | null {
 
 /** One key for each spelling of a place: `/mnt/c/x`, `C:\x`; `/home/x`, `\\wsl.localhost\D\home\x`. */
 export function worktreeRecordPlaceKey(path: string): string {
-  if (process.platform !== 'win32') {
-    return posix
-      .normalize(path)
-      .replace(/(?<=[^/])\/+$/, '')
-      .normalize('NFC')
-  }
   const linux = linuxPathOf(path)
   const windows = linux ? toWindowsWslDrivePath(linux) : path
   // A record names no distro, so the same path in two distros counts as one.
