@@ -8,7 +8,7 @@ import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
-import { hostWriteBlockOf, stoppedRepairBlock } from './orcad-host-write-block'
+import { forgetStoppedRepair, hostWriteBlockOf, stoppedRepairBlock } from './orcad-host-write-block'
 import { OrcadProgramMissingError } from '../install/orcad-remote-build-hash'
 import { ORCAD_RUNTIME_UNUSABLE_EXIT_CODE } from '../install/orcad-remote-runtime'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
@@ -98,6 +98,7 @@ export function ensureManagedOrcadServing(
   ) {
     getManagedOrcadCrashLoopBrake().noteServing(id, answeredAt)
     endOrcadLaunchBlockStreaksOn(transport.connection)
+    forgetFailedStarts(input.connection, entry?.missing)
     getManagedOrcadStartListener()?.answered(input.target, id)
     return Promise.resolve({ state: 'serving' })
   }
@@ -139,6 +140,14 @@ onForgetManagedOrcadAutomaticFailures((_userDataPath, environmentId) =>
   forgetManagedOrcadServingVerdict(environmentId)
 )
 
+/** The server answers or has started, so why earlier starts failed explains nothing that happens next. */
+function forgetFailedStarts(connection: OrcadHostTransport, missing?: MissingProgram): void {
+  forgetStoppedRepair(connection)
+  if (missing) {
+    missing.failures = 0
+  }
+}
+
 async function checkAndStart(
   input: OrcadManagedServingInput,
   missing: MissingProgram
@@ -147,7 +156,7 @@ async function checkAndStart(
     getManagedOrcadCrashLoopBrake().noteServing(input.environment.id)
     endOrcadLaunchBlockStreaksOn(input.connection)
     getManagedOrcadStartListener()?.answered(input.target, input.environment.id)
-    missing.failures = 0
+    forgetFailedStarts(input.connection, missing)
     return { state: 'serving' }
   }
   if (missing.failures >= MISSING_PROGRAM_STARTS) {
@@ -203,6 +212,7 @@ async function wakeIfStopped(
       return { state: 'unverifiable', detail: wake.detail }
     }
     if (wake.outcome === 'started') {
+      forgetFailedStarts(input.connection, missing)
       const idle = wake.readiness.health?.previousIdleStop
       const cause = idle
         ? `it had stopped after idling at ${idle.stoppedAt}`
@@ -216,6 +226,7 @@ async function wakeIfStopped(
       if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
         getManagedOrcadCrashLoopBrake().noteServing(input.environment.id)
         endOrcadLaunchBlockStreaksOn(input.connection)
+        forgetFailedStarts(input.connection, missing)
         return { state: 'serving' }
       }
       if (await leaveSilentBunServer(managedOrcadSlot(context, input.remotePort), label)) {

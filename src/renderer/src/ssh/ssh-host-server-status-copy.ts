@@ -97,7 +97,7 @@ function notServingLine(
   t: Translate
 ): SshHostServerStatusLine {
   if (serving.hostWrites) {
-    return hostWritesLine(serving.hostWrites, host, t)
+    return { ...hostWritesLine(serving.hostWrites, host, t), detail: serving.detail }
   }
   if (serving.programMissing) {
     return {

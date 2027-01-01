@@ -39,3 +39,7 @@ export function stoppedRepairBlock(conn: OrcadHostTransport): SshHostWriteBlock 
   const stopped = stoppedRepairs.get(conn)
   return stopped?.generation === conn.getConnectGeneration() ? stopped.block : null
 }
+
+export function forgetStoppedRepair(conn: OrcadHostTransport): void {
+  stoppedRepairs.delete(conn)
+}

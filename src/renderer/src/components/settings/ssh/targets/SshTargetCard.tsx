@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { isConnectingSshStatus } from '../../../../ssh/ssh-connection-recoverability'
-import { sshHostShownStatus } from '../../../../ssh/ssh-host-shown-status'
+import { sshHostShownStatus } from '@/ssh/ssh-host-shown-status'
 import type { SshTargetBusyAction } from './ssh-target-action-state'
 import { sshIdentityFileName } from './ssh-target-list-model'
 import { isManagedServerSshHost } from './SshManagedHostRemoveDialog'
