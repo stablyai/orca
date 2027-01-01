@@ -54,7 +54,7 @@ export const BOT_AVATAR_READ_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       { ...response, result: { botId: bot.id, out, bytes: png.byteLength } },
       json,
-      () => `Saved ${bot.name}'s picture to ${out}`
+      () => `Copied ${png.byteLength} avatar bytes for ${bot.name} to ${out}`
     )
   }
 }
