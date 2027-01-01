@@ -41,6 +41,13 @@ it('sorts Brazilian real amounts by value when the currency symbol includes a le
   ])
 })
 
+it('sorts Danish krone amounts with a trailing period by value', () => {
+  const rows = [['price'], ['1.250,50\u00a0kr.'], ['75,00\u00a0kr.'], ['900,00\u00a0kr.']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'da-DK', ';')).toEqual([
+    2, 3, 1
+  ])
+})
+
 it('sorts space-padded dollar amounts by value', () => {
   // Why: column-aligned reports pad `$  5.00`, and one padded cell made the whole column sort as text.
   const rows = [['amount'], ['$  5.00'], ['$-25.00'], ['$ 10.00']]
