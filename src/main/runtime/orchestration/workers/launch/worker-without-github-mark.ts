@@ -24,10 +24,15 @@ export const keepsGitHubApart = (
   agent: string | undefined
 ): boolean => mode === 'structured' && !(agent && sharesToolProcess(agent))
 
-export const cannotKeepGitHubApart = (agent: string | undefined): OrchestrationError =>
+export const cannotKeepGitHubApart = (
+  agent: string | undefined,
+  terminal?: string
+): OrchestrationError =>
   new OrchestrationError(
     'worker_agent_unavailable',
-    `${agent ?? 'This agent'} can't keep this bot's work apart from the computer's own GitHub sign-in. Start the worker with another agent, such as claude or codex.`
+    terminal
+      ? `${terminal} may have the computer's own GitHub sign-in, which this bot's work must not use. Start a new worker without --terminal.`
+      : `${agent ?? 'This agent'} can't keep this bot's work apart from the computer's own GitHub sign-in. Start the worker with another agent, such as claude or codex.`
   )
 
 // Chats whose agent last started without the computer's own GitHub sign-in. Not known after a restart.
@@ -38,7 +43,7 @@ export const noteChatStart = (sessionId: string, isAway: boolean): void =>
 
 /** Whatever its tab says: an agent that runs there may have the person's GitHub sign-in, which this work
  *  must not use. After a restart nobody knows, and it is refused too. */
-export function refuseChatOnComputersGitHub(sessionId: string, chat: string): void {
+export function refuseChatOnComputersGitHub(sessionId: string, dispatchId: string): void {
   if (
     (getStructuredAgentSessionHost()?.reads.agentRunning(sessionId) ||
       keptRunningProviderRelayPid(sessionId) !== null) &&
@@ -46,7 +51,7 @@ export function refuseChatOnComputersGitHub(sessionId: string, chat: string): vo
   ) {
     throw new OrchestrationError(
       'worker_not_restartable',
-      `${chat} runs on, maybe with the GitHub sign-in of a person who went on in it; start a new worker with worker-start, or send again once that chat is closed. No effects were applied.`,
+      `The chat of Dispatch ${dispatchId}'s worker runs on, maybe with the GitHub sign-in of a person who went on in it; start a new worker with worker-start, or send again once that chat is closed. No effects were applied.`,
       { effectsApplied: false }
     )
   }

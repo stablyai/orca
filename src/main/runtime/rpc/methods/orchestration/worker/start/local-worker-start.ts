@@ -124,16 +124,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   })
   let { mode } = preflight
   const { warning: retryLaunchWarning } = preflight
-  const continuesChat = Boolean(chat || followUp)
-  const isApart = keepsGitHubApart(mode.mode, workerAgent)
-  const isAway =
-    (continuesChat || !isApart) &&
-    (await startsAwayFromComputersGitHub(runtime, params.from, {
-      orchestrationCaller: callerSession
-    }))
-  if (isAway && !continuesChat) {
-    throw cannotKeepGitHubApart(workerAgent)
-  }
+  const isAway = await admitAwayFromComputersGitHub(args, mode.mode, workerAgent)
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
@@ -152,8 +143,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     repoSelector: creationTarget?.repoSelector,
     agent: workerAgent,
     launchReceipt: launch.receipt,
-    isAway,
-    chat
+    isAway
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
   if (params.terminal) {
@@ -332,4 +322,23 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   }
   recordOutcome(result)
   return result
+}
+
+/** Whether the work may not use this computer's GitHub sign-in; refused where it could only start with it. */
+async function admitAwayFromComputersGitHub(
+  { runtime, params, callerSession, followUp }: LocalWorkerStartRequest,
+  mode: 'structured' | 'terminal',
+  agent: string | undefined
+): Promise<boolean> {
+  const continuesItsChat = followUp?.assertReusable !== undefined
+  if (!continuesItsChat && !params.terminal && keepsGitHubApart(mode, agent)) {
+    return false
+  }
+  const isAway = await startsAwayFromComputersGitHub(runtime, params.from, {
+    orchestrationCaller: callerSession
+  })
+  if (isAway && !continuesItsChat) {
+    throw cannotKeepGitHubApart(agent, params.terminal)
+  }
+  return isAway
 }

@@ -5,11 +5,8 @@ import type { startLocalWorker } from './local-worker-start'
 import {
   dispatchWithoutGitHub,
   cannotKeepGitHubApart,
-  keepsGitHubApart,
-  refuseChatOnComputersGitHub
+  keepsGitHubApart
 } from '../../../../../orchestration/workers/launch/worker-without-github-mark'
-import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
-import { observeChatAssignee } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
 import { resolveDispatchCreator, startingDispatchCreator } from '../../runs/dispatch-creator'
 import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
@@ -44,8 +41,7 @@ export function createLocalWorkerStartDispatch(
     repoSelector,
     agent,
     launchReceipt,
-    isAway,
-    chat
+    isAway
   }: {
     params: WorkerStartInput
     requestedWorktree: string
@@ -57,8 +53,6 @@ export function createLocalWorkerStartDispatch(
     launchReceipt: OrchestrationWorkerLaunchReceipt
     /** Its bot may not use this computer's GitHub sign-in. */
     isAway: boolean
-    /** The chat that `terminal` names. */
-    chat: OrcaSessionId | null
   }
 ) {
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
@@ -74,14 +68,7 @@ export function createLocalWorkerStartDispatch(
     assertWorkerFollowUpUnclaimed(db, followUp.of)
   }
   // No await from the native tab and claim checks through the Dispatch insert.
-  followUp?.assertReusable?.(isAway || undefined)
-  const named = isAway && chat ? observeChatAssignee(chat, db) : null
-  if (named?.status === 'live') {
-    if (!keepsGitHubApart('structured', named.session.provider)) {
-      throw cannotKeepGitHubApart(named.session.provider)
-    }
-    refuseChatOnComputersGitHub(named.session.sessionId, `The chat ${params.terminal}`)
-  }
+  followUp?.assertReusable?.(isAway)
   const retained = followUp?.retainedChat
     ? prepareRetainedWorkerChat(
         runtime.parts.chats,
@@ -212,7 +199,7 @@ function admitWithoutGitHub({
     )
   // What a follow-up continues is a chat already.
   if (withoutGitHub && !followUp && (params.terminal || !keepsGitHubApart(mode, agent))) {
-    throw cannotKeepGitHubApart(agent)
+    throw cannotKeepGitHubApart(agent, params.terminal)
   }
   return withoutGitHub ? { withoutGitHub } : {}
 }

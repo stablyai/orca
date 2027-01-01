@@ -110,9 +110,9 @@ export async function chooseWorkerFollowUpPlacement(
     refuseUnsettledWorkerTerminalRelease(resource)
     const handle = resource.terminal_handle
     const retainedChat = { resourceId: found.id, ownerDispatchId: found.owner_dispatch_id, handle }
-    const assertReusable = (isAway?: true) =>
+    const assertReusable = (isAway: boolean) =>
       refusePersonsRunningChat(db, handle, latest.id, isAway)
-    assertReusable()
+    assertReusable(false)
     if (!released(resource) && wasOpen && chatTabOpen(db, resource)) {
       return {
         delivery: 'follow_up',
@@ -276,12 +276,13 @@ function refusePersonsRunningChat(
   db: OrchestrationDb,
   handle: string,
   dispatchId: string,
-  isAway = dispatchWithoutGitHub(db, dispatchId)
+  isAway: boolean
 ): void {
-  const identity = isAway && resolveStructuredWorkerIdentity(handle, db)
+  const identity =
+    (isAway || dispatchWithoutGitHub(db, dispatchId)) && resolveStructuredWorkerIdentity(handle, db)
   const running = identity && structuredWorkerSession(identity)
   if (running && running.kind === 'here') {
-    refuseChatOnComputersGitHub(running.sessionId, `The chat of Dispatch ${dispatchId}'s worker`)
+    refuseChatOnComputersGitHub(running.sessionId, dispatchId)
   }
 }
 
