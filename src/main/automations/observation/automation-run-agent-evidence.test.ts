@@ -443,7 +443,7 @@ it.each([
     command: 'claude-custom',
     refusal: 'sh: 1: claude-custom: not found',
     exitCode: 127,
-    later: '\x1b]133;C\x07/old/claude-custom\r\n\x1b]133;D;0\x07',
+    later: '\x1b]133;C\x07sh: 1: claude-custom: not found\r\n\x1b]133;D;0\x07',
     expectedCode: 'agentNoCompletion'
   }
 ])(
