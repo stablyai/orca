@@ -22,8 +22,11 @@ vi.mock('../../../ssh/remote-exec/remote-exec-command', async (importOriginal) =
   execCommand: vi.fn()
 }))
 import { gcRemoteNodeRuntimeStore } from './remote-node-runtime-store-gc'
-import { RUNTIME_STORE_LOCK_NAME, withRuntimeStoreLock } from '../remote-node-runtime-store-lock'
-import { RUNTIME_REF_NODE_PREFIX } from '../remote-node-runtime-store-inventory'
+import {
+  RUNTIME_STORE_LOCK_NAME,
+  withRuntimeStoreLock
+} from '../node-runtime/remote-node-runtime-store-lock'
+import { RUNTIME_REF_NODE_PREFIX } from '../node-runtime/remote-node-runtime-store-inventory'
 import { execCommand } from '../../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../../ssh/remote-host/ssh-remote-platform'
 import {
@@ -207,7 +210,7 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
     let creates = 0
     mockExec.mockImplementation(async (_conn, command) => {
       const answer = execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
-      if (command.startsWith(`if mkdir '${lockPath}'`)) {
+      if (command.startsWith('lock_made=')) {
         creates += 1
         if (creates === 1) {
           utimesSync(lockPath, aged, aged)
@@ -245,7 +248,7 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
     // The create froze before its token write, another install took over, then the write landed there.
     mockExec.mockImplementation(async (_conn, command) => {
       const answer = execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
-      if (command.startsWith(`if mkdir '${lockPath}'`)) {
+      if (command.startsWith('lock_made=')) {
         vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 21 * 60_000)
         throw new Error('timed out')
       }

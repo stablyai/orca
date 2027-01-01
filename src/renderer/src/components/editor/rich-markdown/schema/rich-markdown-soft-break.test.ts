@@ -202,6 +202,31 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
+  it('keeps the lines of code copied from a web page apart, in one code block', async () => {
+    // Next.js docs: Chromium copies no line break between the lines, and no <pre> from inside the block.
+    const line = (code: string) =>
+      `<span class="line" style="font-family: monospace; white-space: pre;"><span>${code}</span></span>`
+    // Windows adds the page and the comments.
+    const loose = `<html><body>\n<!--StartFragment-->${line('npm install')}${line('')}${line('  npm test')}<!--EndFragment-->\n</body></html>`
+    // Docusaurus: each line is a <div>. The TypeScript handbook puts a link after the code.
+    const divs = `<p>Run:</p><pre><code class="language-sh"><div class="token-line">if ok<br></div><div class="token-line"><br></div><div class="token-line">  then<br></div></code><a href="https://example.com">Try</a></pre><p>End</p>`
+    const diff = `<pre><code><div class="token-line"><span class="token prefix">-</span><span class="token line">a</span><br></div><div class="token-line"><span class="token prefix">+</span><span class="token line">b</span><br></div></code></pre>`
+    const cases = [
+      ['', 1, loose, '```\nnpm install\n\n  npm test\n```'],
+      ['', 1, divs, 'Run:\n\n```sh\nif ok\n\n  then\n```\n\n[Try](https://example.com)\n\nEnd'],
+      ['', 1, diff, '```\n-a\n+b\n```'],
+      ['Run ', 5, line('a') + line('b'), 'Run a  \nb'],
+      ['| a |\n| --- |\n| |', 9, line('x') + line('y'), '| a      |\n| ------ |\n| x<br>y |']
+    ] as const
+    for (const [source, cursor, html, saved] of cases) {
+      await withEditor(source, (editor) => {
+        editor.commands.setTextSelection(cursor)
+        editor.view.pasteHTML(html)
+        expect(editor.getMarkdown().trim()).toBe(saved)
+      })
+    }
+  })
+
   it('does not cancel the insert that dictation announces beside a break', async () => {
     await withEditor('alpha one\nbeta two\n', (editor) => {
       editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))

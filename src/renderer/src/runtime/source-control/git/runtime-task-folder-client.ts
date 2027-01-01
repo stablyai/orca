@@ -1,4 +1,8 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import {
+  HOSTS_BEFORE,
+  isMethodMissing,
+  isMethodUnknownToRelay
+} from '#shared/older-versions/hosts-before'
 import type { GitPushLease, GitPushTarget } from '#shared/worktree/types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '#shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
@@ -31,20 +35,16 @@ export type TaskFolderSourceControlRoute = {
   hostId: ExecutionHostId | null
 }
 
-// An older relaying computer refuses methods it doesn't know with this `forbidden` shape.
-const UNSERVED_RELAY_METHOD =
-  /^Method '[^']+' is not served by this computer, so it is not relayed$/
-
 /** Only an explicit unknown-method refusal, by the host or the computer relaying to it, proves an older Orca. */
 export function isUnknownTaskFolderMethodError(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) {
     return false
   }
-  if (isMethodMissing(error, HOSTS_BEFORE.v1_4_297) || error.code === -32601) {
-    return true
-  }
-  const message = 'message' in error && typeof error.message === 'string' ? error.message : ''
-  return error.code === 'forbidden' && UNSERVED_RELAY_METHOD.test(message)
+  return (
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_297) ||
+    error.code === -32601 ||
+    isMethodUnknownToRelay(error)
+  )
 }
 
 export function getTaskFolderStatus(

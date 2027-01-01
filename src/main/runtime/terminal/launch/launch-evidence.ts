@@ -7,6 +7,7 @@ import type {
 import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
+import type { AgentStatusHarness } from '#shared/agent-status/contracts/agent-status-types'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 
@@ -14,7 +15,12 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
   | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
-  | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
+  | {
+      readonly kind: 'gone'
+      readonly incarnationId: PtyIncarnationId | null
+      /** The launch command's own exit status; absent when main can't tell. */
+      readonly exitCode?: number
+    }
   | {
       readonly kind: 'held'
       readonly incarnationId: PtyIncarnationId | null
@@ -78,6 +84,7 @@ export function launchStatement(
 
 export type ReportedLaunch = {
   agentType?: string
+  harness?: AgentStatusHarness
   launchToken?: string
   providerSession?: AgentProviderSessionMetadata
 }
@@ -131,6 +138,42 @@ export function retireLaunch(
 ): void {
   pty.launchEvidence = { kind: 'gone', incarnationId }
   pty.launchConfig = null
+}
+
+/** A job the shell reports as stopped (Ctrl-Z): 128 plus a stop signal, numbered 17-22 on macOS and Linux. */
+function isStoppedJobStatus(exitCode: number): boolean {
+  return exitCode >= 145 && exitCode <= 150
+}
+
+/** After a command mark retired the launch: the mark that ended a held launch has its status, and
+ *  later marks are other commands'. */
+export function recordLaunchExitCode(
+  pty: PtyLaunchFacts & { launchHasMoreSteps?: boolean },
+  before: LaunchEvidence | undefined,
+  exitCode: number | null,
+  commandStartSeen: boolean
+): void {
+  const gone = pty.launchEvidence
+  if (
+    gone?.kind !== 'gone' ||
+    !gone.incarnationId ||
+    !before ||
+    before.kind === 'unknown' ||
+    before.incarnationId !== gone.incarnationId
+  ) {
+    return
+  }
+  if (before.kind === 'gone') {
+    pty.launchEvidence = { ...gone, exitCode: before.exitCode }
+  } else if (
+    // A mark with no command before it is a first prompt's.
+    commandStartSeen &&
+    !pty.launchHasMoreSteps &&
+    exitCode !== null &&
+    !isStoppedJobStatus(exitCode)
+  ) {
+    pty.launchEvidence = { ...gone, exitCode }
+  }
 }
 
 /** Main saw this process's launch end; a reattach's own copy of the launch must not bring it back. */

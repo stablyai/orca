@@ -5,9 +5,9 @@ import type { EventProps } from '#shared/telemetry/telemetry-event-classificatio
 import type { ChatUiLaunchTipVariant } from '#shared/feature-education/chat-ui-launch-tip-audience'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
-export type OrcaCliFeatureTipSource = EventProps<'orca_cli_feature_tip_shown'>['source']
-export type OrcaCliFeatureTipSetupResult = EventProps<'orca_cli_feature_tip_setup_result'>['result']
-export type CmdJPaletteFeatureTipSource = EventProps<'cmd_j_palette_feature_tip_shown'>['source']
+type OrcaCliFeatureTipSource = EventProps<'orca_cli_feature_tip_shown'>['source']
+type OrcaCliFeatureTipSetupResult = EventProps<'orca_cli_feature_tip_setup_result'>['result']
+type CmdJPaletteFeatureTipSource = EventProps<'cmd_j_palette_feature_tip_shown'>['source']
 
 export function getOrcaCliFeatureTipTelemetrySource(value: unknown): OrcaCliFeatureTipSource {
   return value === 'app_open' ? 'app_open' : 'manual'
@@ -36,7 +36,7 @@ export function trackCmdJPaletteFeatureTipAcknowledged(source: CmdJPaletteFeatur
   track('cmd_j_palette_feature_tip_acknowledged', { source })
 }
 
-export type ChatUiFeatureTipAction = EventProps<'chat_ui_feature_tip_action'>['action']
+type ChatUiFeatureTipAction = EventProps<'chat_ui_feature_tip_action'>['action']
 type ShownChatUiLaunchTipVariant = Exclude<ChatUiLaunchTipVariant, 'none'>
 
 const CHAT_UI_LAUNCH_TIP_EXPERIMENT_VERSION = 'corner-card-v3'

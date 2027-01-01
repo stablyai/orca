@@ -25,6 +25,7 @@ function sharedHostOfEntry(
   return {
     name: entry.botName,
     ownerName: entry.ownerName,
+    ...(entry.botPurpose ? { purpose: entry.botPurpose } : {}),
     offer,
     credential: {
       kind: 'device-key',
