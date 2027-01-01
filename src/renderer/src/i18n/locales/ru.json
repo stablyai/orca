@@ -28615,6 +28615,7 @@
       }
     },
     "toastFallbacks": {
+      "filePasteFailed": "Не удалось вставить файлы.",
       "filesDropFailed": "Не удалось перетащить файлы.",
       "filesUploadFailed": "Не удалось загрузить файлы.",
       "filesResolveDroppedFailed": "Не удалось определить перетащенные файлы.",
@@ -30001,6 +30002,8 @@
     }
   },
   "fileExplorer": {
+    "paste": "Вставить",
+    "pasteNoFiles": "Нет скопированных файлов для вставки.",
     "root": {
       "label": "Корень проводника",
       "full": "Корень репозитория",

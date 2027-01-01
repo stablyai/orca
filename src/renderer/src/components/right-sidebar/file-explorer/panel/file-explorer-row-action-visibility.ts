@@ -1,5 +1,9 @@
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import {
+  canWriteFileExplorerNode,
+  type FileExplorerOperationOwner,
+  type TreeNode
+} from '@/lib/files/explorer/file-explorer-types'
 
 export function shouldShowCollapseFolderAction(node: TreeNode, isExpanded: boolean): boolean {
   return node.isDirectory && isExpanded
@@ -45,4 +49,18 @@ export function shouldShowCopyFileAction(
     selectionSize === 1 &&
     (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ !== true
   )
+}
+
+/** Web clients cannot list local clipboard files; direct SSH has no import route for local paths. */
+export function canShowPasteFilesAction(
+  operationOwner: FileExplorerOperationOwner | undefined
+): boolean {
+  return (
+    (operationOwner?.kind === 'local' || operationOwner?.kind === 'runtime') &&
+    (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ !== true
+  )
+}
+
+export function shouldShowPasteFilesAction(node: TreeNode): boolean {
+  return canShowPasteFilesAction(node.operationOwner) && canWriteFileExplorerNode(node)
 }

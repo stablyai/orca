@@ -1,6 +1,6 @@
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useEffect } from 'react'
-import { FilePlus, FolderPlus } from 'lucide-react'
+import { ClipboardPaste, FilePlus, FolderPlus } from 'lucide-react'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import {
   DropdownMenu,
@@ -18,7 +18,8 @@ export function FileExplorerBackgroundMenu({
   point,
   worktreePath,
   displayDepth = 0,
-  onStartNew
+  onStartNew,
+  onPaste
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -26,6 +27,7 @@ export function FileExplorerBackgroundMenu({
   displayDepth?: number
   worktreePath: string
   onStartNew: (type: 'file' | 'folder', dir: string, depth: number) => void
+  onPaste?: (dir: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   useEffect(() => {
@@ -66,6 +68,12 @@ export function FileExplorerBackgroundMenu({
           <FolderPlus />
           {t('auto.components.right.sidebar.FileExplorerBackgroundMenu.3b5e2dcb8d', 'New Folder')}
         </DropdownMenuItem>
+        {onPaste && (
+          <DropdownMenuItem onSelect={() => onPaste(worktreePath)}>
+            <ClipboardPaste />
+            {t('fileExplorer.paste', 'Paste')}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

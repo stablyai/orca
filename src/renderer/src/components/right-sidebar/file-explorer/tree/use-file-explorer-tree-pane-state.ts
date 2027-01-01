@@ -15,6 +15,7 @@ import { useFileExplorerDragDrop } from '../mutations/useFileExplorerDragDrop'
 import { useFileExplorerHandlers } from '../mutations/useFileExplorerHandlers'
 import { useOpenedLinkClickGuard } from '../mutations/use-opened-link-click-guard'
 import { useFileExplorerImport } from '../mutations/useFileExplorerImport'
+import { useFileExplorerPaste } from '../mutations/useFileExplorerPaste'
 import type { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerNodeCommands } from '../mutations/use-file-explorer-node-commands'
 import { useFileExplorerRowScrolling } from '../selection/use-file-explorer-row-scrolling'
@@ -68,6 +69,7 @@ type UseFileExplorerTreePaneStateResult = {
   handlers: ReturnType<typeof useFileExplorerHandlers>
   nodeCommands: ReturnType<typeof useFileExplorerNodeCommands>
   fileDropOwnerRef: (root: HTMLElement | null) => void
+  pasteFiles: ReturnType<typeof useFileExplorerPaste>
 }
 
 /** Call above FileExplorer’s null-worktree return; losing reset/SSH refs for one render would discard the returning workspace’s directory cache. */
@@ -227,6 +229,14 @@ export function useFileExplorerTreePaneState({
     setSelectedPath: setSingleSelectedPath,
     operationOwner: rootCache?.operationOwner
   })
+  const pasteFiles = useFileExplorerPaste({
+    displayRootPath,
+    worktreePath: visibleFilesWorktreePath,
+    worktreeId: activeWorktreeId,
+    refreshDir,
+    setSelectedPath: setSingleSelectedPath,
+    operationOwner: rootCache?.operationOwner
+  })
 
   const rowScrolling = useFileExplorerRowScrolling({
     onRevealOutsideRoot,
@@ -317,6 +327,7 @@ export function useFileExplorerTreePaneState({
     rowScrolling,
     handlers,
     nodeCommands,
-    fileDropOwnerRef
+    fileDropOwnerRef,
+    pasteFiles
   }
 }

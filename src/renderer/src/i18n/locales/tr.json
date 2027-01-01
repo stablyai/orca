@@ -27700,6 +27700,7 @@
       }
     },
     "toastFallbacks": {
+      "filePasteFailed": "Dosyalar yapıştırılamadı.",
       "filesDropFailed": "Sürükleyip bıraktığınız dosyalar eklenemedi.",
       "filesUploadFailed": "Dosyalar yüklenemedi.",
       "filesResolveDroppedFailed": "Bırakılan dosyaların konumları belirlenemedi.",
@@ -28931,6 +28932,8 @@
     }
   },
   "fileExplorer": {
+    "paste": "Yapıştır",
+    "pasteNoFiles": "Yapıştırılacak kopyalanmış dosya yok.",
     "root": {
       "label": "Dosya Gezgini kökü",
       "full": "Repo kökü",

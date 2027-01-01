@@ -54,6 +54,8 @@ export type FileExplorerRowProps = {
   onViewFile: () => void
   onContextMenuSelect: () => void
   onCopyPaths: (pathKind: 'absolute' | 'relative') => void
+  /** Omitted by search rows, which hide Paste. */
+  onPaste?: (destinationDir: string) => void
   onStartNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
@@ -100,6 +102,7 @@ export function FileExplorerRow({
   onViewFile,
   onContextMenuSelect,
   onCopyPaths,
+  onPaste,
   onStartNew,
   onStartRename,
   onDuplicate,
@@ -320,6 +323,7 @@ export function FileExplorerRow({
           selectionSize={selectionSize}
           onViewFile={onViewFile}
           onCopyPaths={onCopyPaths}
+          onPaste={onPaste}
           onStartNew={onStartNew}
           onStartRename={onStartRename}
           onDuplicate={onDuplicate}

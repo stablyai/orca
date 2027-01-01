@@ -29002,6 +29002,7 @@
       }
     },
     "toastFallbacks": {
+      "filePasteFailed": "Falha ao colar arquivos.",
       "orcaRestartedMayBeDone": "O Orca reiniciou antes de confirmar isto. A ação pode ter sido concluída.",
       "worktreeCreateFailed": "Não foi possível criar a worktree.",
       "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma branch existente em Criar a partir de e tente novamente.",
@@ -29482,6 +29483,8 @@
     }
   },
   "fileExplorer": {
+    "paste": "Colar",
+    "pasteNoFiles": "Nenhum arquivo copiado para colar.",
     "root": {
       "label": "Raiz do explorador",
       "full": "Raiz do repositório",

@@ -27625,6 +27625,7 @@
       }
     },
     "toastFallbacks": {
+      "filePasteFailed": "Failed to paste files.",
       "filesDropFailed": "Failed to drop files.",
       "filesUploadFailed": "Failed to upload files.",
       "filesResolveDroppedFailed": "Failed to resolve dropped files.",
@@ -28963,6 +28964,8 @@
     }
   },
   "fileExplorer": {
+    "paste": "Paste",
+    "pasteNoFiles": "No copied files to paste.",
     "root": {
       "label": "Explorer root",
       "full": "Repository root",

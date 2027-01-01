@@ -26271,6 +26271,7 @@
       }
     },
     "toastFallbacks": {
+      "filePasteFailed": "粘贴文件失败。",
       "filesDropFailed": "拖放文件失败",
       "filesUploadFailed": "上传文件失败",
       "filesResolveDroppedFailed": "解析拖放的文件失败",
@@ -28662,6 +28663,8 @@
     "remove": "移除"
   },
   "fileExplorer": {
+    "paste": "粘贴",
+    "pasteNoFiles": "剪贴板中没有可粘贴的文件。",
     "root": {
       "label": "文件浏览器根目录",
       "full": "仓库根目录",

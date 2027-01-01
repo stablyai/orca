@@ -54,14 +54,15 @@ export async function writeFileToClipboard(
   }
 
   if (deps.platform === 'win32') {
-    // Set-Clipboard publishes CF_HDROP, unlike Electron's custom formats; pass the literal path via environment to avoid script parsing.
+    // Publish CF_HDROP for Explorer paste plus FileNameW so Orca's own paste can read the path back; pass the literal path via environment to avoid script parsing.
     const copied = await runClipboardHelper(deps.runProcess, {
       program: windowsPowerShellPath(),
       args: [
+        '-Sta',
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        `Set-Clipboard -LiteralPath $env:${WINDOWS_CLIPBOARD_FILE_ENV}`
+        `Add-Type -AssemblyName System.Windows.Forms; $data = New-Object System.Windows.Forms.DataObject; $path = $env:${WINDOWS_CLIPBOARD_FILE_ENV}; $data.SetData('FileDrop', $true, [string[]]@($path)); $data.SetData('FileNameW', $false, [System.Text.Encoding]::Unicode.GetBytes($path + [char]0 + [char]0)); [System.Windows.Forms.Clipboard]::SetDataObject($data, $true)`
       ],
       env: { ...process.env, [WINDOWS_CLIPBOARD_FILE_ENV]: clipboardPath }
     })
