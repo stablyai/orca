@@ -79,7 +79,9 @@ function WorkerDockRowMark({ row }: { row: WorkerDockRowView | undefined }) {
       <NativeChatEventIcon
         badge={workerDockActivityBadge(row) ?? workerDockBadge(row)}
         staticWorkingBadge
-        badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
+        badgeClassName={cn(
+          !row.opensNothing && 'group-hover/worker:bg-accent group-focus-within/worker:bg-accent'
+        )}
       >
         <AgentTypeIcon agentType={row.agent ?? null} size={14} />
       </NativeChatEventIcon>

@@ -137,9 +137,9 @@ const ChatGroup = memo(function ChatGroup({
       : chat.title || t('bots.chats.untitled', 'New chat')
   const label = useMobileBotChatLabel(chat, title)
   // A terminal run with no workspace has nothing the phone can open.
-  const unopenable = chat.run !== undefined && !chat.run.worktreeId
+  const placeless = chat.run !== undefined && !chat.run.worktreeId
   const chatLine = useChatLine(bot, chat, hasWorkers && !open)
-  const line = unopenable
+  const line = placeless
     ? t(
         'bots.chats.terminalRunDesktopOnly',
         'Terminal run · open it in Automations on the computer'
@@ -162,6 +162,7 @@ const ChatGroup = memo(function ChatGroup({
     />
   )
   const opens = actions.opens?.(chat) ?? true
+  const unopenable = placeless || (chat.run !== undefined && !openWorker)
   const waits = actions.waits?.(chat) ?? false
   const openRow = () => openChat(chat, actions)
   return (

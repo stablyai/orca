@@ -5,7 +5,7 @@ import {
   useStableSenderTarget
 } from '@/lib/agent-session/senders/native-chat-agent-message-sender-source'
 import type { AgentMessageSenderTarget } from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
-import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
+import { useOpensAgentAt } from '@/lib/bots/use-bot-member-limit'
 import type { AppState } from '@/store/types'
 import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -137,16 +137,18 @@ export function useAgentMessageSenderOpens(
     target,
     dispatchId
   )
-  const isMember = useWorkspaceMemberReason(chatWorktreeId) !== null
+  const opensAt = useOpensAgentAt(chatWorktreeId)
   const opens = useCallback(
     (state: AppState) => {
       const resolved = resolve(state)
-      if (isMember && viewLocation(resolved)?.worktreeId !== chatWorktreeId) {
-        return false
-      }
-      return Boolean(resolved && identity && agentMessageSenderOpens(resolved, identity))
+      return Boolean(
+        resolved &&
+        identity &&
+        opensAt(viewLocation(resolved)) &&
+        agentMessageSenderOpens(resolved, identity)
+      )
     },
-    [resolve, identity, isMember, chatWorktreeId]
+    [resolve, identity, opensAt]
   )
   return useLeasedSenderSelector(leaseLocate, opens)
 }
