@@ -107,7 +107,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   'qoder-cn': ACP_CHAT_PERMISSION_MODES,
   // ZCode native modes: build (ask), edit (accept-edits), yolo (full-access); auto is reserved/unimplemented.
   zcode: EDIT_ACCEPTING_CHAT_PERMISSION_MODES,
-  // Runs commands and edits unasked; `perplexity connect` sets what it may do on the device.
+  // Runs commands and edits unasked; `perplexity connect` sets what it may do on the device. Like Pi
+  // and Auggie it has no mode that asks, so a team's Full access block doesn't reach it.
   perplexity: null
 }
 

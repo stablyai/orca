@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ZcodePlanSite } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
@@ -97,7 +98,9 @@ export type DeepSeekConfigResolver = () =>
   | DeepSeekRateLimitConfig
   | Promise<DeepSeekRateLimitConfig>
 export type GeminiCliOAuthEnabledResolver = () => boolean
-export type PerplexityLaunchEnvResolver = () => Record<string, string> | undefined
+/** The Command and environment Settings hold for Perplexity, which its chats launch with. */
+export type PerplexityLaunchSettings = Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv'>
+export type PerplexityLaunchSettingsResolver = () => PerplexityLaunchSettings
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
 export type GatedUsageProvider = ProviderRateLimits['provider']

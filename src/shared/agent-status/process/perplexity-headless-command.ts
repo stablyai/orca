@@ -23,6 +23,19 @@ const VALUE_FLAGS = new Set([
   '--on-interaction'
 ])
 
+// A process listing drops quotes, so a prompt or a path with spaces arrives as several words.
+const SPACED_VALUE_FLAGS = new Set([
+  '-p',
+  '--prompt',
+  '--attach',
+  '-C',
+  '--cwd',
+  '--add-dir',
+  '-o',
+  '--output-last-message',
+  '--events-file'
+])
+
 // These take a value only when the next token is not another flag.
 const OPTIONAL_VALUE_FLAGS = new Set(['--resume', '--worktree', '--verbose', '--save-assets'])
 
@@ -40,6 +53,8 @@ const NON_INTERACTIVE_FLAGS = new Set([
 export function isPerplexityHeadlessOneShotCommand(tokens: readonly string[]): boolean {
   let nonInteractive = false
   const positionals: string[] = []
+  // Inside a value that may have lost its quotes, bare words belong to it, not to the command.
+  let spacedValue = false
   for (let index = 1; index < tokens.length; index += 1) {
     const token = tokens[index]
     if (token === '--') {
@@ -47,10 +62,13 @@ export function isPerplexityHeadlessOneShotCommand(tokens: readonly string[]): b
       break
     }
     if (!token.startsWith('-')) {
-      positionals.push(token)
+      if (!spacedValue) {
+        positionals.push(token)
+      }
       continue
     }
     const name = optionName(token)
+    spacedValue = SPACED_VALUE_FLAGS.has(name)
     if (NON_INTERACTIVE_FLAGS.has(name)) {
       nonInteractive = true
     }

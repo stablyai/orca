@@ -99,6 +99,8 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
   const abort = new AbortController()
   const reader = createPerplexitySessionReader(input.launch, abort.signal)
   const workers = new Map<string, Worker>()
+  // The latest `message_agent` deadline, for workers found after the call.
+  let messagedRecheckUntil = 0
   const saved = createSavedWorkerSearch(input, reader)
   let started = input.deferred !== true
   let paused = false
@@ -131,6 +133,7 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
 
   const addWorker = (...args: Parameters<typeof newWorker>): Worker => {
     const worker = workers.get(args[0]) ?? newWorker(...args)
+    worker.recheckUntil = Math.max(worker.recheckUntil, messagedRecheckUntil)
     workers.set(worker.id, worker)
     changedAt = now()
     return worker
@@ -280,8 +283,9 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
         if (!name && title && toolCallId && status === 'in_progress') {
           links.spawnCalled(title, toolCallId)
         } else if (name === 'message_agent') {
+          messagedRecheckUntil = now() + RECHECK_MS
           for (const worker of workers.values()) {
-            worker.recheckUntil = now() + RECHECK_MS
+            worker.recheckUntil = messagedRecheckUntil
           }
           schedule(POLL_MS)
         }

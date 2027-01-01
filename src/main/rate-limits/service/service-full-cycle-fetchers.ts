@@ -15,6 +15,7 @@ import type {
   InternalRateLimitState,
   MiniMaxResolvedConfig,
   OpenCodeGoResolvedConfig,
+  PerplexityLaunchSettings,
   ZcodePlanResolvedConfig
 } from './service-types'
 
@@ -121,7 +122,7 @@ export type StartFullCycleProviderFetchesArgs = {
   cursorDisabled: boolean
   mistralVibeSkipped: boolean
   perplexityDisabled: boolean
-  perplexityLaunchEnv: Record<string, string> | undefined
+  perplexityLaunchSettings: PerplexityLaunchSettings | undefined
   onCursorAuthConfigured: (configured: boolean) => void
   zcodeSkipped: boolean
   zcodePlanConfigResult: ZcodePlanResolvedConfig
@@ -171,7 +172,7 @@ export function startFullCycleProviderFetches(
               ? providerDisabledUsageSnapshot('perplexity')
               : fetchPerplexityRateLimits({
                   signal: perplexitySignal,
-                  launchEnv: args.perplexityLaunchEnv
+                  launchSettings: args.perplexityLaunchSettings
                 })
         )
   )

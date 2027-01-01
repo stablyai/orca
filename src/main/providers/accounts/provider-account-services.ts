@@ -299,7 +299,7 @@ export function createProviderAccountServices(
     return { apiKey: resolved.apiKey ?? '', source: resolved.source }
   })
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
-  rateLimits.setPerplexityLaunchEnvResolver(() => store.getSettings().agentDefaultEnv?.perplexity)
+  rateLimits.setPerplexityLaunchSettingsResolver(() => store.getSettings())
   installPerplexityHomeUsageSync(store, rateLimits)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)

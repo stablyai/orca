@@ -382,8 +382,8 @@ export class RateLimitService {
     this.parts.preparation.geminiCliOAuthEnabledResolver = resolver
   }
 
-  setPerplexityLaunchEnvResolver(resolver: config.PerplexityLaunchEnvResolver): void {
-    this.parts.preparation.perplexityLaunchEnvResolver = resolver
+  setPerplexityLaunchSettingsResolver(resolver: config.PerplexityLaunchSettingsResolver): void {
+    this.parts.preparation.perplexityLaunchSettingsResolver = resolver
   }
 
   discardPerplexityUsage(): void {

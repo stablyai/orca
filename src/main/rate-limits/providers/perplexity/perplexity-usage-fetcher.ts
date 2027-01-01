@@ -3,10 +3,14 @@ import type {
   UsageRateLimitFailureKind
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
-import { runPerplexityCommand } from '../../../perplexity/perplexity-command'
+import {
+  configuredPerplexityCommand,
+  runPerplexityCommand
+} from '../../../perplexity/perplexity-command'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import type { PerplexityLaunchSettings } from '../../service/service-types'
 import { isPerplexitySignedOut, parsePerplexityUsageStdout } from './perplexity-usage-response'
 
 // Reads the account's allowance without starting a task.
@@ -34,10 +38,12 @@ function failure(
 // Runs on the execution owner's machine; remote owners publish their own reading.
 export async function fetchPerplexityRateLimits(options: {
   signal: AbortSignal
-  /** The agent's own environment from Settings, so usage reads the account chats run on. */
-  launchEnv?: Record<string, string>
+  /** The agent's own Command and environment from Settings, so usage runs the CLI chats run, on
+   *  their account. */
+  launchSettings?: PerplexityLaunchSettings
 }): Promise<ProviderRateLimits> {
-  const { signal, launchEnv } = options
+  const { signal, launchSettings } = options
+  const launchEnv = launchSettings?.agentDefaultEnv?.perplexity
   // Perplexity lives on the login-shell PATH, not Electron's.
   const baseEnv = await hostShellEnvironment()
   const env: NodeJS.ProcessEnv = {
@@ -45,25 +51,33 @@ export async function fetchPerplexityRateLimits(options: {
     ...BACKGROUND_PROBE_NO_INSTALL_ENV
   }
   inheritWindowsDiscoveryPath(baseEnv, env, process.platform)
-  const result = await runPerplexityCommand({
-    args: USAGE_ARGS,
-    env,
-    signal,
-    timeoutMs: USAGE_TIMEOUT_MS,
-    maxOutputBytes: MAX_OUTPUT_BYTES
-  })
+  // A Command setting that can't run reads as no CLI, as the chat refuses it too.
+  const configured = await configuredPerplexityCommand(launchSettings, env, signal).catch(
+    () => null
+  )
+  const result =
+    configured === null
+      ? null
+      : await runPerplexityCommand({
+          args: USAGE_ARGS,
+          ...(configured ? { configured } : {}),
+          env,
+          signal,
+          timeoutMs: USAGE_TIMEOUT_MS,
+          maxOutputBytes: MAX_OUTPUT_BYTES
+        })
+  if (signal.aborted || result?.timedOut || (result && result.signal !== null)) {
+    return failure(
+      'error',
+      'usage-unavailable',
+      'Perplexity usage is unavailable. The Perplexity CLI did not answer in time.'
+    )
+  }
   if (!result) {
     return failure(
       'unavailable',
       'cli-unavailable',
       'Perplexity usage is unavailable. The Perplexity CLI (`perplexity`) was not found on this machine.'
-    )
-  }
-  if (result.timedOut || result.signal !== null) {
-    return failure(
-      'error',
-      'usage-unavailable',
-      'Perplexity usage is unavailable. The Perplexity CLI did not answer in time.'
     )
   }
   if (result.code !== 0) {
