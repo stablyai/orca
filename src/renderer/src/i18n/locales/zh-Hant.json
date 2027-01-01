@@ -25079,7 +25079,7 @@
         "ompInit": "為目前的程式碼庫產生 AGENTS.md",
         "opencodeInit": "建立／更新 AGENTS.md",
         "opencodeInitGuided": "引導式設定 AGENTS.md",
-        "opencodeReview": "審查變更 [提交|分支|PR]，預設審查未提交的變更",
+        "opencodeReview": "審查變更 [commit|branch|pr]，預設審查未提交的變更",
         "opencodeCompact": "壓縮工作階段"
       },
       "builtinSkillDescriptions": {
@@ -35501,7 +35501,7 @@
         },
         "client": {
           "type": "應用程式類型選擇<b>電腦版應用程式</b>，然後點選<b>建立</b>。",
-          "agent": "如果看到 <b>將此用戶端用於 AI 代理程式</b>，請勾選。",
+          "agent": "如果看到 <b>Use this client for an AI-powered agent</b>，請勾選。",
           "download": "點選<b>下載 JSON</b>。Orca 會儲存該金鑰。"
         }
       },

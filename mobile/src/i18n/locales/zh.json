@@ -1464,7 +1464,7 @@
           },
           "client": {
             "type": "应用类型选择<b>桌面应用</b>，然后点击<b>创建</b>",
-            "agent": "如果看到 <b>将此客户端用于 AI 智能体</b>，请勾选",
+            "agent": "如果看到 <b>Use this client for an AI-powered agent</b>，请勾选",
             "download": "点击<b>下载 JSON</b>。Orca 会保存该密钥"
           },
           "branding": {

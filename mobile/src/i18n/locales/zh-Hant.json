@@ -1420,7 +1420,7 @@
           },
           "client": {
             "type": "應用程式類型選擇<b>桌面應用程式</b>，然後點選<b>建立</b>。",
-            "agent": "如果看到 <b>將此用戶端用於 AI 代理程式</b>，請勾選。",
+            "agent": "如果看到 <b>Use this client for an AI-powered agent</b>，請勾選。",
             "download": "點選<b>下載 JSON</b>。Orca 會儲存該金鑰。"
           },
           "branding": {
