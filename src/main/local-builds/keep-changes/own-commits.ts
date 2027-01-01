@@ -8,7 +8,8 @@ const OFFICIAL_MAIN_REF = 'refs/orca-update/main'
 export type OwnCommit = { id: string; subject: string }
 
 /** Where the user's commits end. */
-export type SourceTips = {
+type SourceTips = {
+  head: string
   commit: string
   /** Commits the user added to their own branch after an earlier update moved it up to `since`. */
   later?: { since: string; head: string }
@@ -45,7 +46,7 @@ export async function resolveSource(
     throw new KeepChangesStop('source-missing', [checkout])
   }
   if (builtOn) {
-    return { commit: head }
+    return { head, commit: head }
   }
   // Never fall back to the old package after a rewrite or an unrelated branch switch.
   const since = source.carried
@@ -56,7 +57,7 @@ export async function resolveSource(
   ) {
     throw new KeepChangesStop('source-missing', [checkout])
   }
-  return { commit: source.commit, ...(since !== head ? { later: { since, head } } : {}) }
+  return { head, commit: source.commit, ...(since !== head ? { later: { since, head } } : {}) }
 }
 
 const releaseRef = (version: string): string => `refs/orca-update/v${version}`
@@ -89,13 +90,15 @@ export async function fetchRelease(
 /** Stops for apps built from `main` after the release branched off: updating would be a downgrade. */
 export async function assertNotNewerThanRelease(
   checkout: string,
-  { commit }: SourceTips,
+  { commit, later }: SourceTips,
   release: string
 ): Promise<void> {
-  const base = await git(checkout, ['merge-base', commit, OFFICIAL_MAIN_REF])
-  const newer = await git(checkout, ['rev-list', '--count', base, '--not', release])
-  if (newer !== '0') {
-    throw new KeepChangesStop('newer-than-release', [newer])
+  for (const tip of later ? [commit, later.head] : [commit]) {
+    const base = await git(checkout, ['merge-base', tip, OFFICIAL_MAIN_REF])
+    const newer = await git(checkout, ['rev-list', '--count', base, '--not', release])
+    if (newer !== '0') {
+      throw new KeepChangesStop('newer-than-release', [newer])
+    }
   }
 }
 

@@ -43,7 +43,7 @@ export function keepChangesProblemText(
     case 'merge-commits':
       return t(
         'updates.keepChanges.problem.mergeCommits',
-        'Your changes include merge commits, which Orca can’t move one by one. Rebase them into plain commits, then try again.'
+        'Your changes include merge commits, which Orca can’t move one by one. Rebase them into plain commits. If this build already included those merges, rebuild Orca from the rebased branch. Otherwise, try again.'
       )
     case 'no-changes':
       return t(

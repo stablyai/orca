@@ -64,12 +64,19 @@ export async function discardUpdateFolder(
 }
 
 export function readyStatus({ version, commits, alreadyOfficial }: Job): KeepChangesStatus {
+  const skipped = [...alreadyOfficial]
+  const changes = (commits ?? []).flatMap(({ subject }) => {
+    const index = skipped.indexOf(subject)
+    if (index === -1) {
+      return [subject]
+    }
+    skipped.splice(index, 1)
+    return []
+  })
   return {
     phase: 'ready',
     version,
-    changes: (commits ?? [])
-      .map(({ subject }) => subject)
-      .filter((subject) => !alreadyOfficial.includes(subject)),
+    changes,
     alreadyOfficial
   }
 }

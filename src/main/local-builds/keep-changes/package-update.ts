@@ -7,7 +7,8 @@ import {
   type LocalBuildCompatibility
 } from '#shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { hydrateShellPath, mergePathSegments } from '../../shell-environment/hydrate-shell-path'
-import { pathExists } from './git-commands'
+import type { Job } from './update-state'
+import { git, pathExists } from './git-commands'
 import { KeepChangesStop } from './keep-changes-stop'
 
 // A worktree with dependencies, both bundles and the packaged app measured about 5 GB.
@@ -65,12 +66,7 @@ async function isAdHocSigned(appPath: string): Promise<boolean> {
 }
 
 type PackageUpdateOptions = {
-  folder: string
-  checkout: string
-  /** The user's own branch, whose commits so far are in this app. */
-  carried?: string
   appPath: string
-  version: string
   logPath: string
   pidPath: string
   signal: AbortSignal
@@ -78,9 +74,11 @@ type PackageUpdateOptions = {
 }
 
 /** Installs, typechecks, builds and verifies the app in the update's own folder. */
-export async function packageUpdate(options: PackageUpdateOptions): Promise<string> {
-  const { folder, checkout, carried, appPath, version, logPath, pidPath, signal, onBuilding } =
-    options
+export async function packageUpdate(job: Job, options: PackageUpdateOptions): Promise<string> {
+  const { folder, checkout, carried } = job
+  const { appPath, logPath, pidPath, signal, onBuilding } = options
+  const head = await git(folder, ['rev-parse', '--short=12', 'HEAD'])
+  const version = `${job.version}${job.version.includes('-') ? '.' : '-'}local.${Date.now()}.${head}`
   await loadShellPath()
   const adHoc = await isAdHocSigned(appPath)
   const env = buildEnvironment({
@@ -105,6 +103,7 @@ export async function packageUpdate(options: PackageUpdateOptions): Promise<stri
       detached: true,
       terminationBarrier: true
     })
+    await assertBuildStopped(pidPath)
     signal.throwIfAborted()
     if (result.code !== 0) {
       throw new KeepChangesStop('build-failed', await lastErrorLines(logPath), logPath)
@@ -127,11 +126,10 @@ export async function packageUpdate(options: PackageUpdateOptions): Promise<stri
     )
   } finally {
     await log.close()
-    await rm(pidPath, { force: true })
   }
   const packaged = join(folder, 'dist/mac-arm64/Orca.app')
   await assertPackagedApp(packaged, version, logPath)
-  return packaged
+  return version
 }
 
 /** A saved PID cannot prove ownership. Wait for the entire detached group to disappear. */

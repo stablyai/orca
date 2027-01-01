@@ -20,12 +20,14 @@ import {
 type FeedbackUpdatePromptDialogProps = {
   hasImages: boolean
   onSendAnyway: () => void
+  onUpdateCard: () => void
   onClose: () => void
 }
 
 export function FeedbackUpdatePromptDialog({
   hasImages,
   onSendAnyway,
+  onUpdateCard,
   onClose
 }: FeedbackUpdatePromptDialogProps): React.JSX.Element {
   const t = useTranslate()
@@ -55,7 +57,7 @@ export function FeedbackUpdatePromptDialog({
     void window.api.updater.download()
     if (update?.state === 'available' && update.selfBuilt) {
       // The update card takes over, and this dialog would cover it.
-      onClose()
+      onUpdateCard()
     }
   }
 

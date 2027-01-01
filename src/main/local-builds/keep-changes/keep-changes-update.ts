@@ -10,9 +10,9 @@ import type {
 import type { SourceBuild } from '#shared/updater/source-build'
 import { applyNext } from './apply-commit'
 import { watchCommits, watchConflict } from './update-watch'
-import { git, lastLine, pathExists } from './git-commands'
+import { lastLine, pathExists } from './git-commands'
 import { KeepChangesStop } from './keep-changes-stop'
-import { compareWithSource, prepareUpdate, type SourceChange } from './carry-commits'
+import { compareWithSource, prepareUpdate, sourceMatches, type SourceChange } from './carry-commits'
 import type { OwnCommit } from './own-commits'
 import {
   assertCanPackage,
@@ -71,6 +71,9 @@ class KeepChangesUpdate {
 
   async act(action: KeepChangesAction): Promise<void> {
     await this.ready
+    if (this.saved.status.phase === 'switching') {
+      throw new KeepChangesStop('switch-failed')
+    }
     switch (action.type) {
       case 'start':
         return this.start(action.version)
@@ -81,9 +84,8 @@ class KeepChangesUpdate {
       case 'cancel':
         return this.cancel()
       case 'switch':
-        return this.switchToUpdate()
       case 'go-back':
-        return this.goBack()
+        return this.switchTo(action.type === 'go-back')
       case 'finish':
         return this.finish()
       case 'show-folder':
@@ -284,14 +286,8 @@ class KeepChangesUpdate {
       return
     }
     this.step('installing')
-    const head = await git(job.folder, ['rev-parse', '--short=12', 'HEAD'])
-    const builtVersion = `${job.version}${job.version.includes('-') ? '.' : '-'}local.${Date.now()}.${head}`
-    await packageUpdate({
-      folder: job.folder,
-      checkout: job.checkout,
-      ...(job.carried ? { carried: job.carried } : {}),
+    const builtVersion = await packageUpdate(job, {
       appPath: appBundlePath(),
-      version: builtVersion,
       logPath: logPath(),
       pidPath: buildPidPath(),
       signal,
@@ -447,7 +443,7 @@ class KeepChangesUpdate {
 
   private async chooseSource(): Promise<void> {
     const checkout = await pickSourceFolder()
-    if (checkout && this.saved.job && !this.run) {
+    if (checkout && this.saved.job && !this.run && this.saved.status.phase !== 'switching') {
       this.update({ job: this.newJob(this.saved.job.version, checkout) })
       this.launch()
     }
@@ -478,28 +474,24 @@ class KeepChangesUpdate {
     }
   }
 
-  private async switchToUpdate(): Promise<void> {
-    const { job } = this.saved
-    if (this.run || !job?.builtVersion) {
-      return
+  private async switchTo(wentBack: boolean): Promise<void> {
+    const job = wentBack ? null : this.saved.job
+    const target = wentBack
+      ? this.saved.previous
+      : job?.builtVersion && {
+          path: packagedAppPath(job),
+          version: job.builtVersion
+        }
+    if (this.run || !target) {
+      throw new KeepChangesStop('switch-failed')
     }
-    if (!(await this.isPackageCurrent())) {
+    if (job && (!(await this.isPackageCurrent()) || this.saved.job !== job)) {
       throw new KeepChangesStop('outdated')
     }
-    await this.switchTo(packagedAppPath(job), job.builtVersion, false)
-  }
-
-  private async goBack(): Promise<void> {
-    const { previous } = this.saved
-    if (previous) {
-      await this.switchTo(previous.path, previous.version, true)
-    }
-  }
-
-  private async switchTo(newAppPath: string, version: string, wentBack: boolean): Promise<void> {
     if (this.run || this.saved.status.phase === 'switching') {
-      return
+      throw new KeepChangesStop('switch-failed')
     }
+    const { path: newAppPath, version } = target
     this.update({ status: { phase: 'switching', version } })
     const keep = join(updatesFolder(), `previous-${Date.now().toString(36)}`, 'Orca.app')
     try {
@@ -517,6 +509,11 @@ class KeepChangesUpdate {
         newAppPath,
         keepPath: keep,
         stateFolder: switchFolder(),
+        beforeLaunch: async () => {
+          if (job && (this.saved.job !== job || !(await sourceMatches(job, this.host.source)))) {
+            throw new KeepChangesStop('outdated')
+          }
+        },
         onGaveUp: () => {
           this.stop('switch-failed', undefined, undefined, { version, wentBack })
           this.update({ pendingSwitch: null })
@@ -528,7 +525,7 @@ class KeepChangesUpdate {
         stop?.problem ?? 'switch-failed',
         stop ? stop.details : [errorMessage(error)],
         undefined,
-        { version, wentBack }
+        stop?.problem === 'outdated' ? undefined : { version, wentBack }
       )
       this.update({ pendingSwitch: null })
       // The window saved itself for a restart; rejecting lets it carry on.

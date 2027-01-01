@@ -6,14 +6,10 @@ import {
   listOfficialTips,
   listOwnCommits,
   resolveSource,
-  type OwnCommit,
-  type SourceTips
+  type OwnCommit
 } from './own-commits'
 import { createUpdateFolder } from './update-folder'
 import type { Job } from './update-state'
-
-const carriedBy = ({ commit, later }: SourceTips, source: SourceBuild): string =>
-  later?.head ?? (commit === source.commit ? (source.carried ?? commit) : commit)
 
 /** Fetches the release, lists what to carry over and creates the folder, in that order. */
 export async function prepareUpdate(
@@ -36,7 +32,7 @@ export async function prepareUpdate(
     throw new KeepChangesStop('merge-commits', merges)
   }
   await createUpdateFolder(job, release, signal)
-  return { commits, official, carried: carriedBy(tips, source) }
+  return { commits, official, carried: tips.head }
 }
 
 export type SourceChange = {
@@ -58,5 +54,13 @@ export async function compareWithSource(
   const added = now.commits.filter(({ id }) => !known.has(id))
   return job.carried !== undefined && added.length === 0 && now.commits.length === known.size
     ? null
-    : { ...now, added, carried: carriedBy(tips, source) }
+    : { ...now, added, carried: tips.head }
+}
+
+export async function sourceMatches(job: Job, source: SourceBuild): Promise<boolean> {
+  try {
+    return (await compareWithSource(job, source)) === null
+  } catch {
+    return false
+  }
 }

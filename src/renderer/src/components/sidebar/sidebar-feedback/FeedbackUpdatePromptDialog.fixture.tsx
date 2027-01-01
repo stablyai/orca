@@ -34,7 +34,12 @@ export const downloading = defineFixture({
   store: { updateStatus: { state: 'downloading', version: '1.4.246', percent: 42 } },
   render: () => (
     <div className="h-[260px]">
-      <FeedbackUpdatePromptDialog hasImages={false} onSendAnyway={noop} onClose={noop} />
+      <FeedbackUpdatePromptDialog
+        hasImages={false}
+        onSendAnyway={noop}
+        onUpdateCard={noop}
+        onClose={noop}
+      />
     </div>
   )
 })
@@ -45,7 +50,12 @@ export const readyWithScreenshots = defineFixture({
   store: { updateStatus: { state: 'downloaded', version: '1.4.246' } },
   render: () => (
     <div className="h-[260px]">
-      <FeedbackUpdatePromptDialog hasImages onSendAnyway={noop} onClose={noop} />
+      <FeedbackUpdatePromptDialog
+        hasImages
+        onSendAnyway={noop}
+        onUpdateCard={noop}
+        onClose={noop}
+      />
     </div>
   )
 })
@@ -55,7 +65,12 @@ export const updateStopped = defineFixture({
   store: { updateStatus: { state: 'downloading', version: '1.4.246', percent: 42 } },
   render: () => (
     <div className="h-[260px]">
-      <FeedbackUpdatePromptDialog hasImages={false} onSendAnyway={noop} onClose={noop} />
+      <FeedbackUpdatePromptDialog
+        hasImages={false}
+        onSendAnyway={noop}
+        onUpdateCard={noop}
+        onClose={noop}
+      />
     </div>
   ),
   interact: async () => {

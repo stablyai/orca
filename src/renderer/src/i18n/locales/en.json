@@ -30076,7 +30076,7 @@
       "problem": {
         "sourceMissing": "Orca can’t verify the original commits. Choose a folder with the original branch, or rebuild Orca from your current branch if you rewrote its history.",
         "uncommitted": "Some of your changes are not committed. Commit them so they move too, then try again.",
-        "mergeCommits": "Your changes include merge commits, which Orca can’t move one by one. Rebase them into plain commits, then try again.",
+        "mergeCommits": "Your changes include merge commits, which Orca can’t move one by one. Rebase them into plain commits. If this build already included those merges, rebuild Orca from the rebased branch. Otherwise, try again.",
         "noChanges": "This app has no commits of its own, so there is nothing to keep. Download the official version instead.",
         "missingTools": "Building Orca needs tools that are missing on this Mac. Install them, then try again.",
         "diskSpace": "Building Orca needs 8 GB of free space. Free some up, then try again.",

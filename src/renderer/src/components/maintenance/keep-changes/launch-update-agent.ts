@@ -84,5 +84,13 @@ async function launchUpdateAgent(folder: string, prompt: string): Promise<boolea
     promptDelivery: 'submit-after-ready',
     launchSource: 'conflict_resolution'
   })
-  return outcome !== null && !('refused' in outcome)
+  if (!outcome || 'refused' in outcome) {
+    return false
+  }
+  return outcome.promptDeliveryResult
+    ? outcome.promptDeliveryResult.then(
+        ({ delivered }) => delivered,
+        () => false
+      )
+    : true
 }

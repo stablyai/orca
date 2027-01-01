@@ -72,6 +72,7 @@ export async function scheduleSwitch(options: {
   newAppPath: string
   keepPath: string
   stateFolder: string
+  beforeLaunch: () => Promise<void>
   onGaveUp: () => void
 }): Promise<void> {
   const { appPath, newAppPath, keepPath, stateFolder, onGaveUp } = options
@@ -92,6 +93,12 @@ export async function scheduleSwitch(options: {
   await rm(join(stateFolder, 'result'), { force: true })
   const script = join(stateFolder, 'switch.sh')
   await writeFile(script, SWITCH_SCRIPT, { mode: 0o700 })
+  try {
+    await options.beforeLaunch()
+  } catch (error) {
+    await removeApp(staged)
+    throw error
+  }
   const child = spawnProcess({
     program: '/bin/bash',
     args: [

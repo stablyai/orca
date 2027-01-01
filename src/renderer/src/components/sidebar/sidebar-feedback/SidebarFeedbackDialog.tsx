@@ -419,6 +419,10 @@ export function SidebarFeedbackDialog({
         <FeedbackUpdatePromptDialog
           hasImages={images.length > 0}
           onSendAnyway={() => void handleSubmit({ skipUpdatePrompt: true })}
+          onUpdateCard={() => {
+            setUpdatePromptOpen(false)
+            onOpenChange(false)
+          }}
           onClose={() => setUpdatePromptOpen(false)}
         />
       ) : null}

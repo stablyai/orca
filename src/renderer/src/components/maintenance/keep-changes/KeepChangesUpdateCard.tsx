@@ -354,12 +354,9 @@ export function KeepChangesUpdateCard(): React.JSX.Element | null {
   }
   const act: Act = (action) => {
     void window.api.updater.keepChanges.act(action).catch((error: unknown) => {
-      // A refused switch already shows its reason on the card.
-      if (action.type !== 'switch' && action.type !== 'go-back') {
-        toast.error(t('updates.keepChanges.actionFailed', 'That didn’t work'), {
-          description: readIpcErrorDetail(error)
-        })
-      }
+      toast.error(t('updates.keepChanges.actionFailed', 'That didn’t work'), {
+        description: readIpcErrorDetail(error)
+      })
     })
   }
   const close = (): void => {

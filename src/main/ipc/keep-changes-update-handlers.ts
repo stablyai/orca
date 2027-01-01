@@ -21,7 +21,11 @@ export function registerKeepChangesUpdateHandlers(): void {
   })
   ipcMain.handle('updater:keepChanges:act', async (event, action: KeepChangesAction) => {
     assertTrustedSender(event)
-    await (await loadKeepChangesUpdate())?.act(action)
+    const updater = await loadKeepChangesUpdate()
+    if (!updater) {
+      throw new Error('Local build updates are unavailable')
+    }
+    await updater.act(action)
   })
 }
 
