@@ -45,8 +45,13 @@ function wordKey(text: string): string {
 }
 
 type Spelling = { term: string; lead: string; trail: string }
-// keyEnds: the last letter of each key, as a char code.
-type Dictionary = { byKey: Map<string, Spelling>; longestKey: number; keyEnds: Set<number> }
+// keyStarts: every beginning of each key, itself included; keyEnds: the last letter of each, as a char code.
+type Dictionary = {
+  byKey: Map<string, Spelling>
+  longestKey: number
+  keyStarts: Set<string>
+  keyEnds: Set<number>
+}
 type Match = { end: number; spelling: Spelling; particles: string }
 type Range = { from: number; to: number }
 
@@ -172,9 +177,16 @@ export function createDictationDictionary(
   )
   const nearMiss = createNearMissMatcher(typedTerms, languages)
   const keys = [...byKey.keys()]
+  const keyStarts = new Set<string>()
+  for (const key of keys) {
+    for (let length = 1; length <= key.length; length++) {
+      keyStarts.add(key.slice(0, length))
+    }
+  }
   const dictionary: Dictionary = {
     byKey,
     longestKey: Math.max(0, ...keys.map((key) => key.length)),
+    keyStarts,
     keyEnds: new Set(keys.map((key) => key.charCodeAt(key.length - 1)))
   }
   return (text) => {
@@ -212,7 +224,7 @@ function replaceWordRuns(
     (word, i) => i + 1 < words.length && JOINING_GAP_RE.test(text.slice(word.to, words[i + 1].from))
   )
   const nearMisses = nearMiss?.(words.map((word) => word.key)) ?? null
-  const { byKey, longestKey } = dictionary
+  const { byKey, keyStarts } = dictionary
   const touchesNext = (i: number): boolean => words[i]?.to === words[i + 1]?.from
   let nextResolved = 0
   // A resolved term stays as it is. It can still be part of a longer term, but not one cut out of a run of letters.
@@ -237,13 +249,18 @@ function replaceWordRuns(
     }
     let key = ''
     let match: Match | null = null
-    for (let end = start; end < words.length && end - start < MAX_WORDS_PER_TERM; end++) {
+    // Only a gap starts another word for the limit; a cut between scripts does not.
+    for (
+      let end = start, wordCount = 1;
+      end < words.length && wordCount <= MAX_WORDS_PER_TERM;
+      end++
+    ) {
       if (end > start && !joinsNext[end - 1]) {
         break
       }
       const prefix = key
       key += words[end].key
-      const found = key.length <= longestKey && byKey.get(key)
+      const found = byKey.get(key)
       if (found) {
         match = keepResolved(start, { end, spelling: found, particles: '' }) ?? match
       } else {
@@ -252,8 +269,11 @@ function replaceWordRuns(
           match = keepResolved(start, { end, ...beforeParticles }) ?? match
         }
       }
-      if (key.length > longestKey) {
+      if (!keyStarts.has(key)) {
         break
+      }
+      if (!touchesNext(end)) {
+        wordCount++
       }
     }
     // Only a single word: in ordinary speech, words run together sound like terms ("is to" and "Istio").
