@@ -355,6 +355,13 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   backgroundTaskStops = (sessionId: string) =>
     childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
 
+  helperBackgroundCommand: SessionAdapter['helperBackgroundCommand'] = (sessionId) => {
+    const session = this.children.sessions.get(sessionId)
+    return session && !session.ended && session.spec.dialect.inTurnBackgroundExecute
+      ? session.helperBackgroundCommand?.()
+      : undefined
+  }
+
   // A released or closed session's start has no reader left for its ending.
   closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observe, options) => {
     this.children.endings.retire(sessionId)

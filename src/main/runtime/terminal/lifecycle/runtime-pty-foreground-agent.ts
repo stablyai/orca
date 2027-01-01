@@ -1,7 +1,11 @@
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
-import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
+import {
+  recognizeAgentProcess,
+  recognizeCustomCliAgentProcess
+} from '#shared/agent-status/process/agent-process-recognition'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { isShellInFront } from '../input/terminal-command-paint-record'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import { FOREGROUND_AGENT_CACHE_TTL_MS } from '../../../daemon/pty-subprocess/pty-foreground-tracker-types'
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
@@ -21,9 +25,14 @@ type Dependencies = {
   finishDelayedSnapshot(ptyId: string, changed: boolean): void
   /** Main's attach of a surviving session, while in flight; it can restore the launch's agent. */
   pendingAttach(ptyId: string): Promise<unknown> | undefined
+  /** Whether the program in front turned bracketed paste on; undefined when main cannot tell. */
+  takesPaste(ptyId: string): Promise<boolean | undefined>
 }
 
 const NATIVE_CLAUDE_VERSION_NAME = /^\d+\.\d+\.\d+$/
+// An agent can run inside these without showing in this host's process tree.
+const AGENT_HIDING_PROCESS_NAME =
+  /(?:^|[\\/])(?:tmux(?:: client)?|screen(?:-[\d.]+)?|tmate|dtach|abduco|zellij|ssh|mosh-client|docker|podman|wsl|kiro-cli-term)(?:\.exe)?$/i
 // Main attaches 4 surviving sessions at a time; past this a stuck attach no longer delays the scan.
 const PENDING_ATTACH_WAIT_MS = 10_000
 
@@ -347,6 +356,39 @@ export class RuntimePtyForegroundAgent {
       this.confirmedByPtyId.set(ptyId, { foregroundName, agent: confirmedAgent })
     }
     return { agent: confirmedAgent, superseded }
+  }
+
+  /** False whenever an agent could be in front, also when the host cannot tell in time. */
+  async provesNoAgentInFront(ptyId: string): Promise<boolean> {
+    const pty = this.deps.getPty(ptyId)
+    const controller = this.deps.getController()
+    // A launched agent may still be starting behind its shell, and Windows cannot see into WSL.
+    const agentLaunched =
+      pty?.launchAgent || pty?.customCliLaunch || (pty?.launchCommandAgent && !isShellInFront(pty))
+    if (!pty || !controller || agentLaunched || pty.isWsl) {
+      return false
+    }
+    const read = await withTimeoutResult(
+      this.confirm(controller, ptyId).then(async (name) => ({
+        name: name ?? '',
+        takesPaste: await this.deps.takesPaste(ptyId)
+      })),
+      TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS
+    )
+    if (!read.ok) {
+      return false
+    }
+    const { name, takesPaste } = read.value
+    return (
+      name !== '' &&
+      !NATIVE_CLAUDE_VERSION_NAME.test(name) &&
+      recognizeAgentProcess(name) === null &&
+      recognizeCustomCliAgentProcess(name) === null &&
+      !AGENT_HIDING_PROCESS_NAME.test(name) &&
+      // Windows and Kiro's relay can name the shell while a command runs in it. Any other program can
+      // wrap an agent, but agents turn bracketed paste on, also through a remote session.
+      (isShellProcess(name) ? isShellInFront(pty) : takesPaste === false)
+    )
   }
 
   private async confirm(controller: RuntimePtyController, ptyId: string): Promise<string | null> {

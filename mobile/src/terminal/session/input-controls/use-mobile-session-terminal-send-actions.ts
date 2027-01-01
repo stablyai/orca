@@ -19,6 +19,8 @@ import { normalizeTerminalTextInput } from '../../live-input/terminal-text-input
 import { encodeTerminalKeyForModes } from '../../key-input/terminal-key-mode-encoding'
 import { useTerminalTextFieldSubmitBinding } from '../../live-input/use-terminal-text-field-submit-binding'
 import { useAgentSendKeyboardDismissal } from './use-agent-send-keyboard-dismissal'
+import { useNotedTerminalQuestion } from '../accessory-keys/send-agent-smart-key'
+import { touchLandedAt } from '../../../platform/repeat-tap'
 import type { TerminalLiveInputSender } from '../../live-input/terminal-live-input-sender'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { classifyPredictiveInput } from '#shared/terminal/predictive-echo/policy'
@@ -56,10 +58,11 @@ export function useMobileSessionTerminalSendActions(
     canSend
   } = scope.liveInput
   const { getSendCompletionGeneration } = scope.nativeChat
-  const { showToast, refusesInputWhileReconnecting } = scope.feedback
+  const { showToast, refusesTerminalInput } = scope.feedback
   const { terminalScrollOnUserInput } = scope.hostSettings
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   const predictiveSeqRef = useRef(0)
+  useNotedTerminalQuestion(activeSessionTab)
 
   const dismissSoftwareKeyboard = useCallback(() => {
     dismissTerminalKeyboard({
@@ -112,7 +115,7 @@ export function useMobileSessionTerminalSendActions(
       targetHandle !== activeHandle ||
       !canSend ||
       !isDeliveryTargetCurrent() ||
-      refusesInputWhileReconnecting()
+      refusesTerminalInput()
     ) {
       return false
     }
@@ -222,10 +225,11 @@ export function useMobileSessionTerminalSendActions(
           terminal: handle,
           text,
           enter: false,
-          deviceToken: deviceTokenRef.current
+          deviceToken: deviceTokenRef.current,
+          requireInteractivePrompt: enqueue?.requireInteractivePrompt
         }),
         TERMINAL_INPUT_SEND_OPTIONS,
-        enqueue
+        origin === 'pointer' ? { ...enqueue, pressedAt: touchLandedAt() } : enqueue
       ).then(
         (response) => {
           const accepted = terminalInputSend.interpret(response) === true

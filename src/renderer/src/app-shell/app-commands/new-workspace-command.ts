@@ -8,6 +8,7 @@ import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/proje
 import { requestStartPageProjectShortcut } from '@/lib/workspace/creation/start-page-project-shortcut'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
+import { isUnsavedDraftDialogOpen } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import {
   isModalBackdropShown,
   isModalShownAboveDefaultLayer
@@ -118,7 +119,7 @@ export function openNewWorkspaceFromShortcut(
   if (state.activeModal === 'new-workspace-composer') {
     return
   }
-  if (isModalShownAboveDefaultLayer()) {
+  if (isModalShownAboveDefaultLayer() || isUnsavedDraftDialogOpen()) {
     return
   }
   const page = selectStartPageShown(state) ? shownStartPage(state.startPages) : undefined

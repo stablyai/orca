@@ -207,6 +207,7 @@ export async function resolveCodexSweepReferences(args: {
   referenceScope: 'workspace' | 'backfill'
   targets: readonly RolloutTarget[]
   homes: readonly string[]
+  imported: readonly string[]
   historyModes: Map<string, RolloutHistoryMode>
   sweepReferences?: CodexRolloutHistoryReferences
   isOpen: (homeList: readonly string[], filePath: string) => Promise<boolean>
@@ -239,7 +240,7 @@ export async function resolveCodexSweepReferences(args: {
   if (args.homes.length > 0 && references) {
     for (const target of args.targets) {
       if (!(await args.isOpen(args.homes, target.filePath))) {
-        await references.scan(args.homes)
+        await references.scan(args.homes, args.imported)
         break
       }
     }
