@@ -9,7 +9,7 @@ import {
   pushWslOrcadHostAccountEnv
 } from '../../wsl/orcad/wsl-orcad-host-account-push'
 import { pushWslOrcadHostChatAutoName } from '../../wsl/orcad/wsl-orcad-host-chat-naming-push'
-import { seedWslHostAgentPermission } from '../../wsl/host-lifecycle/wsl-host-permission-seed'
+import { seedWslHostAgentPermission } from '../../wsl/host-lifecycle/add-and-remove/wsl-host-permission-seed'
 import { wslOrcadHostSupports } from '../../wsl/orcad/wsl-orcad-host-environments'
 import { onRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'

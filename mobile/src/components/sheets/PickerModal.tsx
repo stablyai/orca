@@ -17,6 +17,7 @@ import { SheetHeader } from '../nav-bar/SheetHeader'
 import { SheetBarGround } from '../nav-bar/SheetBarGround'
 import { filterPickerOptions } from './picker-option-search'
 import { SettingsNote } from '../../settings/settings-screen-frame'
+import { MobileNoMatchState } from '../feedback/MobileStateView'
 import { WaitSpinner } from '../feedback/WaitSpinner'
 
 export type PickerOption<T extends string = string> = {
@@ -215,6 +216,9 @@ export function PickerModalContent<T extends string = string>({
       </View>
       {loading ? <WaitSpinner style={styles.status} /> : null}
       {live ? null : failure}
+      {!live && !loading && !failure && options.length > 0 && visibleOptions.length === 0 ? (
+        <MobileNoMatchState onClear={() => setTyped('')} />
+      ) : null}
       {sections.map((section, index) => (
         <View key={section.key ?? section.options[0]?.value}>
           {section.title !== undefined && section.options.length > 0 ? (

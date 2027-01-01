@@ -182,6 +182,20 @@ export function botGitHubCalls(hostId: ExecutionHostId) {
   }
 }
 
+/** Connecting an account to one bot; each call fails as the host's refusal or its absence does. */
+export function botGitHubConnectCalls(hostId: ExecutionHostId, botId: string) {
+  const target = botHostTarget(hostId)
+  return {
+    start: () => callRuntimeRpc(target, 'bots.github.connectAccount', { botId }),
+    state: (connectId: string) => callRuntimeRpc(target, 'bots.github.connectState', { connectId }),
+    use: (connectId: string) => callRuntimeRpc(target, 'bots.github.useAccount', { connectId }),
+    cancel: (connectId: string) =>
+      callRuntimeRpc(target, 'bots.github.cancelConnect', { connectId }),
+    disconnect: (login: string) =>
+      callRuntimeRpc(target, 'bots.github.disconnectAccount', { botId, login })
+  }
+}
+
 export function botDiscordCalls(hostId: ExecutionHostId) {
   return {
     /** A server too old to have Discord reads as needing an update, not a plain failure. */
