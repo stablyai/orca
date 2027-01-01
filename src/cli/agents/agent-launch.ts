@@ -94,6 +94,10 @@ function explainChatLaunchRefusal(error: unknown): unknown {
   if (!refusal || !(error instanceof RuntimeRpcFailureError)) {
     return error
   }
+  // Without details the host named no cause (a wrong --worktree, say); the words would only advise a new chat.
+  if (refusal.code === 'structured_agent_session_unsupported' && !refusal.details) {
+    return error
+  }
   const message = agentSessionWriteNoticeEnglish(
     // The chat may exist, so never say it could not start: a caller would launch a second one.
     refusal.code === 'agent_session_operation_unknown'
