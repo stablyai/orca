@@ -185,7 +185,9 @@ describe.skipIf(process.platform === 'win32')(
         getForegroundProcess: (id) => adapter.getForegroundProcess(id),
         getSize: () => ({ cols: 80, rows: 24 }),
         hasPty: (id) => adapter.hasPty(id),
-        serializeProviderBuffer: (id, opts) => adapter.getBufferSnapshot(id, opts)
+        serializeProviderBuffer: (id, opts) => adapter.getBufferSnapshot(id, opts),
+        canProvideAuthoritativeBufferSnapshot: (id) =>
+          adapter.canProvideAuthoritativeBufferSnapshot(id)
       })
     })
 
@@ -215,6 +217,7 @@ describe.skipIf(process.platform === 'win32')(
       sub.emitOutput(initial)
       await adapter.disconnectOnly()
       adapter = new DaemonPtyAdapter(options)
+      runtime.parts.registry.recordPtyWorktree(ptyId, worktreeId, { connected: true })
       const chunks: PublishedChunk[] = []
       bindAdapterOutput(chunks)
       adapter.onBackgroundStreamEvent((event) => {
@@ -259,6 +262,11 @@ describe.skipIf(process.platform === 'win32')(
       return chunks
     }
 
+    function savedLines(): string[] {
+      const pty = runtime.parts.records.ptysById.get(ptyId)!
+      return [...pty.tailBuffer.slice(), pty.tailPartialLine]
+    }
+
     async function attachMain() {
       const result = await adapter.attach(ptyId)
       runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
@@ -294,7 +302,39 @@ describe.skipIf(process.platform === 'win32')(
             .map((line) => line.trimEnd())
         ).toEqual(['draft', '', 'onetwo'])
         expect(replies).toEqual(['\x1b[3;4R', '\x1b[3;7R'])
+        expect(savedLines()).toEqual(['draft', 'onetwo'])
         expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
+      }
+    )
+
+    it.each([
+      ['arrives late', 'two\r\ngone\r\n\x1b[2J', ['gone'], 'three\r\n'],
+      ['is lost with its stream', 'two\r\n\x1b[3', [], '1mthree\r\n']
+    ])(
+      'keeps output that the restored copy got first and that %s',
+      async (fate, during, onlyLive, next) => {
+        const fullRow = 'X'.repeat(80)
+        await restartDuringOutput(false, [`${'one\r\n'.repeat(30)}${fullRow}`, '', during])
+        heldOutput = []
+        const result = await attachMain()
+        expect(result.providerSequence?.snapshotValue).toBeGreaterThan(0)
+        if (fate === 'arrives late') {
+          for (const { release } of heldOutput) {
+            release()
+          }
+          heldOutput = null
+        } else {
+          heldOutput = null
+          const lost = new Promise<number | undefined>((resolve) => {
+            adapter.onWriteUnavailable((payload) => resolve(payload.lostConnection))
+          })
+          destroyActiveDaemonSockets(server, 'stream')
+          runtime.parts.recovery.notePtyEndpointLoss(ptyId, await lost)
+          await attachMain()
+        }
+        sub.emitOutput(next)
+        const lines = [...Array<string>(30).fill('one'), `${fullRow}two`, ...onlyLive, 'three', '']
+        await expect.poll(savedLines).toEqual(lines)
       }
     )
 
@@ -315,6 +355,18 @@ describe.skipIf(process.platform === 'win32')(
       expect(result.providerSequence).toMatchObject({ value: 15, snapshotValue: 24 })
       expect(model.outputSequence).toBe(24)
       expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
+    })
+
+    it('repaints a pane with its saved history when output starts during the attach', async () => {
+      const rows = Array.from({ length: 1500 }, (_, i) => `row-${i}-end\r\n`).join('')
+      await restartDuringOutput(false, [rows, 'live-1\r\n', 'live-2\r\n'])
+      await attachMain()
+      const image = await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer(ptyId, {
+        scrollbackRows: 5000
+      })
+      const text = `${image?.scrollbackAnsi ?? ''}${image?.data ?? ''}`
+      expect(text.match(/row-\d+-end/g)).toHaveLength(1500)
+      expect(text).toContain('live-2')
     })
 
     it('delivers output once even when the attach rejects', async () => {

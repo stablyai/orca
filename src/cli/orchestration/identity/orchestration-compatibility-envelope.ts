@@ -44,6 +44,7 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'automation.create',
   'automation.update',
   'secretRequests.create',
+  'bots.wishes.ask',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])

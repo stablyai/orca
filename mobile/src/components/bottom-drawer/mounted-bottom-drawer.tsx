@@ -31,7 +31,7 @@ import {
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import { useNativeDrawerModalPresence } from './native-drawer-modal-presence'
-import { useSheetTopFade } from './sheet-top-fade'
+import { SheetTopFade } from './sheet-top-fade'
 import { useSheetContentPullDown } from './sheet-content-pull-down'
 import { useShrinkingSheet } from './second-tap-guard'
 import { HoldTapsContext, useTapHold } from './tap-hold'
@@ -131,6 +131,9 @@ export function MountedBottomDrawer({
   const scrollOffsetY = useSharedValue(0)
   const scrollRef = useRef<ScrollViewInstance>(null)
   const [overflows, setOverflows] = useState(false)
+  // Counted: one page's bar can still be leaving as the next comes.
+  const [bars, setBars] = useState(0)
+  const fadesTop = !overflows && bars === 0
   const pagerScroll = useMemo<PagerScroll>(
     () => ({
       offset: scrollOffsetY,
@@ -141,7 +144,11 @@ export function MountedBottomDrawer({
           scrollOffsetY.value = 0
         }
       },
-      setOverflows
+      setOverflows,
+      holdTop: () => {
+        setBars((count) => count + 1)
+        return () => setBars((count) => count - 1)
+      }
     }),
     [scrollOffsetY]
   )
@@ -266,8 +273,6 @@ export function MountedBottomDrawer({
       (dismissible || onDismissBlocked !== undefined)
   )
 
-  useSheetTopFade(scrollRef, contentScrollable && !overflows)
-
   const drawerStyle = useAnimatedStyle(() => {
     // Fill layout already pads its foot by the inset; subtracting keyboardOffset again hides dock under keys.
     const keyboardShift = fillAvailable ? 0 : keyboardOffset.value
@@ -317,6 +322,7 @@ export function MountedBottomDrawer({
   ) : dragContentToDismiss ? (
     <GestureDetector gesture={contentPanGesture} enableContextMenu>
       <Animated.View collapsable={false} style={styles.scrollFrame} pointerEvents={contentTouches}>
+        <SheetTopFade list={scrollRef} enabled={fadesTop} />
         <GestureDetector gesture={scrollGesture} enableContextMenu>
           <Animated.ScrollView
             ref={scrollRef}
@@ -336,17 +342,20 @@ export function MountedBottomDrawer({
       </Animated.View>
     </GestureDetector>
   ) : (
-    <ScrollView
-      ref={scrollRef}
-      style={overflows && styles.overflows}
-      contentContainerStyle={scrolledInset}
-      bounces={false}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      pointerEvents={contentTouches}
-    >
-      {children}
-    </ScrollView>
+    <>
+      <SheetTopFade list={scrollRef} enabled={fadesTop} />
+      <ScrollView
+        ref={scrollRef}
+        style={overflows && styles.overflows}
+        contentContainerStyle={scrolledInset}
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        pointerEvents={contentTouches}
+      >
+        {children}
+      </ScrollView>
+    </>
   )
 
   const sheetMaxHeight = Math.max(0, stageHeight - insets.top - spacing.lg)

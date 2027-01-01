@@ -40,8 +40,6 @@ type QuestionsTexts = {
   itemsGuide: readonly string[]
   /** Every few turns of an owner chat. */
   unanswered: (cli: string) => string
-  /** The idle items note's last way out. */
-  askOwner: string
   /** After an owner's answer: what to do with questions still open. */
   reask: string
   reaskSkipped: string
@@ -160,7 +158,6 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
     ],
     unanswered: (cli) =>
       `[Orca: if you asked your owner a question in this chat that's clearly still unanswered and still matters, put it on an item as Needs you. Skip questions already on an item and items your owner snoozed. Read the item with ${cli} bot item show <n>, then use ${cli} bot item set <n> --expected-version <Version from show> --status needs-you --comment '<context>' [--ask '<question?>' [--option '...']... [--recommended <n>] [--multi]]... (one decision per --ask; repeat --ask for multiple questions, each with its own --option values; use 1-based --recommended <n> instead of writing '(recommended)' in option text). Add an item if you need one.]`,
-    askOwner: 'set Needs you',
     reask:
       "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones.",
     reaskSkipped:
@@ -187,7 +184,6 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
     itemsGuide: [],
     unanswered: () =>
       "[Orca: if you asked your owner a question in this chat that's clearly still unanswered and still matters, ask it again here in one line.]",
-    askOwner: 'ask your owner here',
     reask:
       "If an earlier question is still unanswered and matters, ask it again in this chat, not on the item; don't re-ask answered ones.",
     reaskSkipped: "in this chat, not on the item — don't re-ask answered ones",
