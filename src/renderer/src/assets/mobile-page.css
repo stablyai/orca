@@ -1962,11 +1962,12 @@
   }
 }
 
-/* Leaves the unscaled pairing code as much of a narrow page as possible. */
+/* Leaves the unscaled pairing code as much of a narrow page as possible, and keeps both its edges in reach of scrolling. */
 @container (max-width: 380px) {
   .mobile-page-root .mp-hero {
     --mp-flow-card-padding: 16px;
 
+    min-width: min-content;
     padding-inline: 12px;
   }
 }
