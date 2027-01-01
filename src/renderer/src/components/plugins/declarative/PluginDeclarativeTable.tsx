@@ -132,16 +132,12 @@ export function PluginDeclarativeTable({
     rows.length,
     rows[0]?.key
   ])
-  // Ask once per sort and page signature, even if the plugin resends the same rows.
+  // Pull-based paging: ask once per list, when the end comes near; a changed list may ask again.
   useEffect(() => {
-    if (props.loading) {
-      return
-    }
-    if (!props.hasMore) {
+    if (requestedFor.current !== listSignature) {
       requestedFor.current = null
-      return
     }
-    if (loadMore && nearEnd && requestedFor.current !== listSignature) {
+    if (loadMore && props.hasMore && !props.loading && nearEnd && requestedFor.current === null) {
       requestedFor.current = listSignature
       emit(loadMore, [])
     }
