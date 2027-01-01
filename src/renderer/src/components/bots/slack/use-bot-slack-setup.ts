@@ -7,7 +7,11 @@ import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { openConnectorPageByDefault } from '@/lib/bots/connectors/connector-page-browser-open'
 import type { ConnectorBrowser } from '@/lib/bots/connectors/connector-page-browser-policy'
-import { readBotSlack, refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-state'
+import {
+  readBotSlack,
+  refreshBotSlack,
+  slackReturnUrl
+} from '@/lib/bots/connectors/bot-slack-state'
 import type { Bot } from '#shared/bot-types'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import {

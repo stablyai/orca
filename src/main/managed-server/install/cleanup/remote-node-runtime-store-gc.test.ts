@@ -22,8 +22,11 @@ vi.mock('../../../ssh/remote-exec/remote-exec-command', async (importOriginal) =
   execCommand: vi.fn()
 }))
 import { gcRemoteNodeRuntimeStore } from './remote-node-runtime-store-gc'
-import { RUNTIME_STORE_LOCK_NAME, withRuntimeStoreLock } from '../remote-node-runtime-store-lock'
-import { RUNTIME_REF_NODE_PREFIX } from '../remote-node-runtime-store-inventory'
+import {
+  RUNTIME_STORE_LOCK_NAME,
+  withRuntimeStoreLock
+} from '../node-runtime/remote-node-runtime-store-lock'
+import { RUNTIME_REF_NODE_PREFIX } from '../node-runtime/remote-node-runtime-store-inventory'
 import { execCommand } from '../../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../../ssh/remote-host/ssh-remote-platform'
 import {

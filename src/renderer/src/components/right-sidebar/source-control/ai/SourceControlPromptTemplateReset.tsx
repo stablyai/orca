@@ -1,7 +1,7 @@
 import { RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useResetUndo } from '@/lib/notifications/reset-undo'
+import { useResetUndo } from '@/components/settings/form-controls/reset-undo'
 
 export function SourceControlPromptTemplateReset({
   template,

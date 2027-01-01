@@ -30,7 +30,7 @@ import {
 import { MobileNativeChatRowOverlaysHost } from './transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import type { MobileLinkOpenMode } from '../../storage/preferences'
 import { nativeChatAskRequiresTerminal } from '../../../../src/shared/native-chat/native-chat-agent-support'
-import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { useMobileTuiAgentLabel } from '../../agents/use-mobile-tui-agent-label'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
 import { useMobileChatCliUpdate } from './transcript/notices/use-mobile-chat-cli-update'
 import { useMobileChatAccountSheets } from './transcript/notices/MobileChatProviderAccountSheet'
@@ -227,11 +227,12 @@ export function MobileNativeChatOverlayContent({
     () => (hostId && worktreeId ? { client, hostId, worktreeId, connected } : null),
     [client, hostId, worktreeId, connected]
   )
+  const agentName = useMobileTuiAgentLabel(agent)
   const noticeView = useMemo(
     () => ({
       hostName,
       view: 'chat' as const,
-      ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
+      ...(agentName ? { agentName } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,
       unresolvedFailureRows: controller.nativeChatUnresolvedFailureRows,
@@ -256,7 +257,7 @@ export function MobileNativeChatOverlayContent({
     }),
     [
       hostName,
-      agent,
+      agentName,
       continuation,
       onClearSendError,
       runInTerminal,

@@ -3,6 +3,7 @@ import {
   withoutBlockedFullAccessSpawn
 } from '../permissions/agent-full-access-args'
 import { isAgentFullAccessBlocked } from '../permissions/agent-full-access-policy'
+import { argvPromptSeparator } from './argv-prompt-separator'
 import { getAgentForkArgv, getAgentResumeArgv } from './agent-resume-argv'
 import type {
   AgentProviderSessionMetadata,
@@ -50,6 +51,8 @@ const OPENS_SESSION_BY_PATH: ReadonlySet<TuiAgent> = new Set(['pi', 'prime-agent
 export function buildAgentResumeStartupPlan(requested: {
   agent: ResumableTuiAgent
   providerSession: AgentProviderSessionMetadata
+  /** One launch only. Restoring the saved command must never replay the task. */
+  workerBrief?: string
   cmdOverrides: Partial<Record<TuiAgent, string>>
   platform: NodeJS.Platform
   shell?: AgentStartupShell
@@ -195,6 +198,11 @@ export function buildAgentResumeStartupPlan(requested: {
   if (!baseCommand.ok) {
     return null
   }
+  const brief = args.agent === 'codebuddy' && args.workerBrief
+  // An override that ended option parsing would turn --resume itself into prompt text.
+  if (brief && !argvPromptSeparator(args.agent, baseCommand.command, recorded.agentArgs, shell)) {
+    return null
+  }
   // The applied effort replaces the one the session last reported, so Claude gets a single --effort.
   const effectiveResumeArgv =
     overridesSession && args.providerSession.effort && 'effort' in baseCommand.appliedSessionOptions
@@ -224,7 +232,7 @@ export function buildAgentResumeStartupPlan(requested: {
         command: buildAgentResumeLaunchCommand(
           args.agent,
           suppressedCommand,
-          argv,
+          brief ? [...argv, '--', brief] : argv,
           shell,
           args.keepForkArg
         )

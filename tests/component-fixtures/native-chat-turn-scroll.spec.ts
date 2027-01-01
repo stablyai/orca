@@ -462,3 +462,38 @@ for (const locale of ['en', 'es']) {
     }
   })
 }
+
+test('pasting plain text replaces the draft with both lines', async ({ page }) => {
+  await page.goto('/fixtures.html?id=native-chat/composer/editor/NativeChatBotMentionPill:picked')
+  const draft = page.getByRole('textbox')
+  await draft.selectText()
+  await draft.evaluate((input) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', 'first line\r\nsecond line')
+    input.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
+    )
+  })
+  await expect(draft).toHaveText(/^first line\n+second line$/, { useInnerText: true })
+})
+
+test('reply links keep their destinations and linked images open in preview', async ({ page }) => {
+  await page.goto(
+    '/fixtures.html?id=native-chat/links/previews/NativeChatBareReferenceMenu:replyLinks'
+  )
+  await expect(page.getByRole('link', { name: '#123', exact: true })).toHaveAttribute(
+    'href',
+    'https://github.com/upstream-org/checkout/issues/123'
+  )
+  await expect(page.getByRole('link', { name: 'bold and plain', exact: true })).toHaveAttribute(
+    'href',
+    'https://example.com/docs'
+  )
+  const diagram = page.getByRole('button', { name: /Diagram/ })
+  await page.context().route('https://example.com/**', (route) => route.fulfill({ body: '' }))
+  const opened = page.context().waitForEvent('page')
+  await diagram.click({ button: 'middle' })
+  await expect(await opened).toHaveURL('https://example.com/build')
+  await diagram.click()
+  await expect(page.getByRole('dialog').getByRole('img')).toBeVisible()
+})

@@ -1,5 +1,6 @@
 // Where a bot's Google setup is stuck, and the one thing the owner can press to move it on. The setup
 // cards draw it and `orca bot google-setup show` prints it, so the bot names only buttons that exist.
+import type { GoogleClientView } from './google-client-config'
 import type { GoogleAccountView, GoogleStatusView } from './google-connect-types'
 import { GOOGLE_CHOICE_SERVICES, type GoogleServiceChoice } from './google-scopes'
 import {
@@ -51,6 +52,17 @@ export type GoogleSetupBlocker = (
 
 type SetupGoogle = Pick<GoogleStatusView, 'client' | 'accounts' | 'clientKey'>
 
+/** The part of a host's Google a setup's key is checked on; the phone reads it loosely. */
+type SetupKeyReading = {
+  client: Pick<GoogleClientView, 'clientId' | 'projectId' | 'savedAt'> | null
+  clientKey?: string
+}
+
+type SetupAccountReading = Pick<GoogleAccountView, 'email' | 'connectedAt' | 'app'> & {
+  status?: string
+  services: readonly { service: string; state: string }[]
+}
+
 export type GoogleSetupBlockerInput = {
   run: GoogleSetupRun | null
   google: SetupGoogle | null
@@ -65,15 +77,14 @@ const finished = (run: GoogleSetupRun, step: GoogleSetupStep): boolean => {
 }
 
 /** The account the setup connected: the one it was for, or (an imported app names none) the latest. */
-export function googleSetupAccount(
-  run: Pick<GoogleSetupRun, 'account'>,
-  accounts: readonly GoogleAccountView[]
-): GoogleAccountView | null {
+export function googleSetupAccount<
+  Account extends Pick<GoogleAccountView, 'email' | 'connectedAt'>
+>(run: Pick<GoogleSetupRun, 'account'>, accounts: readonly Account[]): Account | null {
   const wanted = run.account?.toLowerCase()
   if (wanted) {
     return accounts.find((entry) => entry.email.toLowerCase() === wanted) ?? null
   }
-  return accounts.reduce<GoogleAccountView | null>(
+  return accounts.reduce<Account | null>(
     (latest, entry) => (!latest || entry.connectedAt > latest.connectedAt ? entry : latest),
     null
   )
@@ -92,7 +103,7 @@ function choicesIn(
   )
 }
 
-function keyBlocker(run: GoogleSetupRun, google: SetupGoogle): GoogleSetupBlocker | null {
+function keyBlocker(run: GoogleSetupRun, google: SetupKeyReading): GoogleSetupBlocker | null {
   if (!google.client || (run.newApp && google.client.savedAt < run.startedAt)) {
     return { kind: 'no-key', actions: [{ id: 'make-new-key' }, { id: 'import-key' }] }
   }
@@ -113,6 +124,37 @@ function keyBlocker(run: GoogleSetupRun, google: SetupGoogle): GoogleSetupBlocke
 
 /** Why the saved key isn't this setup's, or null when it is. */
 export const googleSetupKeyBlocker = keyBlocker
+
+/** The setup's account once its sign-in works, wherever it was made (the card, Settings, the CLI):
+ *  through this setup's key, with every chosen service ready. */
+export function googleSetupReadyAccount<Account extends SetupAccountReading>(
+  run: GoogleSetupRun,
+  google: SetupKeyReading & { accounts: readonly Account[] }
+): Account | null {
+  const { client } = google
+  const account = googleSetupAccount(run, google.accounts)
+  const chosen = run.services ?? []
+  if (
+    !client ||
+    !account ||
+    !finished(run, 'client') ||
+    chosen.length === 0 ||
+    account.status !== 'connected' ||
+    keyBlocker(run, google)
+  ) {
+    return null
+  }
+  const ready = chosen.every((choice) =>
+    GOOGLE_CHOICE_SERVICES[choice].every((service) =>
+      account.services.some((entry) => entry.service === service && entry.state === 'ready')
+    )
+  )
+  // An older host names no app: a sign-in since the key was saved went through it.
+  const throughKey = account.app
+    ? account.app.clientId === client.clientId
+    : account.connectedAt >= client.savedAt
+  return ready && (finished(run, 'connect') || throughKey) ? account : null
+}
 
 function accountBlocker(run: GoogleSetupRun, google: SetupGoogle): GoogleSetupBlocker | null {
   const account = googleSetupAccount(run, google.accounts)

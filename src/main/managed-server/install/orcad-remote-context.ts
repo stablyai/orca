@@ -167,7 +167,7 @@ export async function resolveOrcadRemoteContext<Target extends OrcadHostTarget =
 }
 
 /** Resolve per-machine state for shared POSIX homes; Windows and WSL retain login-home placement. */
-export async function resolveOrcadMachineHome(
+async function resolveOrcadMachineHome(
   remote: OrcadRemoteExecTarget,
   keyByMachine: boolean,
   knownLoginHome?: string

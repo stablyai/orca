@@ -2,6 +2,12 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import {
+  cannotKeepGitHubApart,
+  dispatchWithoutGitHub,
+  keepsGitHubApart,
+  refuseChatOnComputersGitHub
+} from '../../../../../orchestration/workers/launch/worker-without-github-mark'
 import { customAcpLaunchSpecFor } from '../../../../../../acp/launch/custom-acp-launch-registry'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -58,6 +64,7 @@ export type WorkerFollowUpPlacement = {
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
   retainedChat?: WorkerFollowUp['retainedChat']
+  assertReusable?: WorkerFollowUp['assertReusable']
 }
 
 export async function chooseWorkerFollowUpPlacement(
@@ -105,19 +112,28 @@ export async function chooseWorkerFollowUpPlacement(
     refuseUnsettledWorkerTerminalRelease(resource)
     const handle = resource.terminal_handle
     const retainedChat = { resourceId: found.id, ownerDispatchId: found.owner_dispatch_id, handle }
+    const chatAgent = options.agent ?? workerStartOptionsAgent(worker.start_options) ?? undefined
+    const assertReusable = (isAway: boolean) => {
+      if (isAway && !keepsGitHubApart('structured', chatAgent)) {
+        throw cannotKeepGitHubApart(chatAgent)
+      }
+      refusePersonsRunningChat(db, handle, latest.id, isAway)
+    }
+    assertReusable(false)
     if (!released(resource) && wasOpen && chatTabOpen(db, resource)) {
       return {
         delivery: 'follow_up',
         worktreeId,
         terminal: handle,
+        assertReusable,
         ...(resource.ownership_state === 'owned' ? { retainedChat } : {})
       }
     }
     // A follow-up into an open chat launches nothing, so only its effective launch names the agent.
-    const chatAgent = options.agent ?? workerStartOptionsAgent(worker.start_options)
     return {
       delivery: 'reopened',
       worktreeId,
+      assertReusable,
       ...(chatAgent && (isTuiAgent(chatAgent) || customAcpLaunchSpecFor(chatAgent))
         ? { agent: chatAgent }
         : {}),
@@ -152,7 +168,10 @@ export async function chooseWorkerFollowUpPlacement(
             reopenWorkerTerminal(
               runtime.parts.mobileTerminals,
               worktreeId,
-              session,
+              // Only this follow-up carries work. A manual reopen or restart must not replay it.
+              session.agent === 'codebuddy'
+                ? { ...session, workerDispatchId: dispatchId }
+                : session,
               dispatchId,
               launchPreferences
             )
@@ -260,6 +279,20 @@ function releaseInProgress(resource: WorkerTerminalResourceRow): boolean {
 
 function released(resource: WorkerTerminalResourceRow): boolean {
   return resource.ownership_state === 'released' || resource.release_state === 'released'
+}
+
+function refusePersonsRunningChat(
+  db: OrchestrationDb,
+  handle: string,
+  dispatchId: string,
+  isAway: boolean
+): void {
+  const identity =
+    (isAway || dispatchWithoutGitHub(db, dispatchId)) && resolveStructuredWorkerIdentity(handle, db)
+  const running = identity && structuredWorkerSession(identity)
+  if (running && running.kind === 'here') {
+    refuseChatOnComputersGitHub(running.sessionId, dispatchId)
+  }
 }
 
 function chatTabOpen(db: OrchestrationDb, resource: WorkerTerminalResourceRow): boolean {

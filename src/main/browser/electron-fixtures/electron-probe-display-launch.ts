@@ -1,9 +1,9 @@
-export type ElectronProbeLaunch = {
+type ElectronProbeLaunch = {
   executable: string
   args: string[]
 }
 
-export type ElectronProbeLaunchInput = {
+type ElectronProbeLaunchInput = {
   electronBinary: string
   electronArgs: readonly string[]
   platform: NodeJS.Platform
