@@ -220,6 +220,8 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatHarnessSwitchedDivider look={look} fontScale={fontScale} />
     case 'automatic-switch':
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
+    case 'moved-from':
+      return <MobileNativeChatDivider label={notice.text} fontScale={fontScale} />
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
       const divider = (
