@@ -33,7 +33,7 @@ export function sendNativeChatObservedWrites(
     writes.reduce((total, write) => total + write.delayBeforeMs, 0) +
       clearConfirmDurationMs(options) +
       (options.settleDelayMs ?? 0),
-    ({ isCancelled, delay, markSubmitted, markWriteStarted, markEnterSent }) => {
+    ({ isCancelled, cutOffByDialog, delay, markSubmitted, markWriteStarted, markEnterSent }) => {
       let reportedUnconfirmed = false
       let acknowledged = true
       let lineWasEmpty = false
@@ -94,7 +94,7 @@ export function sendNativeChatObservedWrites(
             .then((accepted) => {
               if (isCancelled()) {
                 // A card stopped this send with its Enter out; only a refusal proves it never arrived.
-                if (enterSent && !accepted) {
+                if (cutOffByDialog() && enterSent && !accepted) {
                   options.onWriteRejected?.()
                 }
                 return
@@ -108,7 +108,7 @@ export function sendNativeChatObservedWrites(
             // Lost acknowledgments must not replay bytes; submit the possibly delivered body as on the unobserved path.
             .catch((error: unknown) => {
               if (isCancelled()) {
-                if (enterSent && isRuntimeRequestUnsent(error)) {
+                if (cutOffByDialog() && enterSent && isRuntimeRequestUnsent(error)) {
                   options.onWriteRejected?.()
                 }
                 return
