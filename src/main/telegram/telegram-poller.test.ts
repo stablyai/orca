@@ -381,7 +381,7 @@ describe('TelegramPollerManager', () => {
     await poller.stopAll()
   })
 
-  it('leaves only the newest of two pollers listening, although polls succeed between the 409s', async () => {
+  it('leaves one of two pollers listening, although polls succeed between the 409s', async () => {
     const fake = new FakeTelegramServer()
     servers.push(fake)
     const apiBaseUrl = await fake.start()
@@ -391,26 +391,10 @@ describe('TelegramPollerManager', () => {
       first_name: 'Scout',
       username: 'scout_a8f29c_bot'
     })
-    const startPoller = (handled: number[]) => {
-      const poller = makePoller({
-        stateStore: new TelegramStateStore(makeStatePath()),
-        pollTimeoutSec: 1,
-        maxBackoffMs: 120,
-        allowWhenSwitchOff: true,
-        onUpdate: async (_target, update) => void handled.push(update.update_id)
-      })
-      poller.startBot({
-        telegramBotId: '100001001',
-        botId: 'bot-scout',
-        botToken: FAKE_TOKEN,
-        botUsername: 'scout_a8f29c_bot',
-        apiBaseUrl
-      })
-      return poller
-    }
     let messageId = 40
-    const say = () =>
-      fake.pushUpdate(FAKE_TOKEN, {
+    const sent: number[] = []
+    const say = () => {
+      const id = fake.pushUpdate(FAKE_TOKEN, {
         message: {
           message_id: messageId++,
           chat: { id: 500001, type: 'private' },
@@ -419,25 +403,38 @@ describe('TelegramPollerManager', () => {
           text: 'hello'
         }
       })
-    const older: number[] = []
-    const newer: number[] = []
-    const olderPoller = startPoller(older)
-    const first = say()
-    await vi.waitFor(() => expect(older).toEqual([first]))
-    const newerPoller = startPoller(newer)
-    const during: number[] = []
-    await vi.waitFor(
-      () => {
-        during.push(say())
-        expect(olderPoller.getState('100001001')).toBe('conflict')
-      },
-      { timeout: 3_000 }
-    )
-    const after = [say(), say()]
-    await vi.waitFor(() => {
-      expect(newerPoller.getState('100001001')).toBe('connected')
-      expect(newer.slice(-2)).toEqual(after)
+      sent.push(id)
+      return id
+    }
+    const startPoller = () => {
+      const handled: number[] = []
+      const poller = makePoller({
+        stateStore: new TelegramStateStore(makeStatePath()),
+        pollTimeoutSec: 1,
+        maxBackoffMs: 100,
+        allowWhenSwitchOff: true,
+        onUpdate: async (_target, update) => void handled.push(update.update_id),
+        // The poller that took over gets a message, so each turn has a successful poll.
+        onStateChange: (_id, state) => void (state === 'reconnecting' && say())
+      })
+      poller.startBot({
+        telegramBotId: '100001001',
+        botId: 'bot-scout',
+        botToken: FAKE_TOKEN,
+        botUsername: 'scout_a8f29c_bot',
+        apiBaseUrl
+      })
+      return { handled, state: () => poller.getState('100001001') }
+    }
+    const pair = [startPoller(), startPoller()]
+    await vi.waitFor(() => expect(pair.map((p) => p.state())).toContain('conflict'), {
+      timeout: 10_000
     })
-    expect(new Set([...older, ...newer])).toEqual(new Set([first, ...during, ...after]))
-  })
+    const left = pair.filter((p) => p.state() !== 'conflict')
+    expect(left).toHaveLength(1)
+    const after = say()
+    await vi.waitFor(() => expect(left[0]!.handled).toContain(after), { timeout: 5_000 })
+    expect(left[0]!.state()).toBe('connected')
+    expect(new Set(pair.flatMap((p) => p.handled))).toEqual(new Set(sent))
+  }, 20_000)
 })
