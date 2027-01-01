@@ -26196,7 +26196,10 @@
       "modeLatestStatus": "Dernier état (recommandé)",
       "modeFullTranscript": "Transcription complète",
       "modeFullCost": "Plus lent, et consomme davantage de votre forfait ou de vos crédits API.",
-      "startSessionSentence": "Démarrer la session"
+      "startSessionSentence": "Démarrer la session",
+      "sentShort": "Contexte envoyé à {{agent}}",
+      "openWorkspaceNamed": "Ouvrir {{workspace}}",
+      "openWorkspace": "Ouvrir"
     },
     "status": {
       "bar": {

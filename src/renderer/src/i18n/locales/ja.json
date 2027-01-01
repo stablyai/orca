@@ -25101,7 +25101,10 @@
       "modeLatestStatus": "最新の状況（推奨）",
       "modeFullTranscript": "完全なトランスクリプト",
       "modeFullCost": "時間がかかり、プランや API クレジットを多く消費します。",
-      "startSessionSentence": "セッションを開始"
+      "startSessionSentence": "セッションを開始",
+      "sentShort": "{{agent}} にコンテキストを送信しました",
+      "openWorkspaceNamed": "{{workspace}} を開く",
+      "openWorkspace": "開く"
     },
     "terminalPane": {
       "TerminalContextMenu": {

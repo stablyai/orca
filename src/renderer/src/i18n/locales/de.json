@@ -26445,7 +26445,10 @@
       "modeLatestStatus": "Letzter Stand (empfohlen)",
       "modeFullTranscript": "Vollständiges Transkript",
       "modeFullCost": "Langsamer und verbraucht mehr von deinem Plan oder API-Guthaben.",
-      "startSessionSentence": "Sitzung starten"
+      "startSessionSentence": "Sitzung starten",
+      "sentShort": "Kontext an {{agent}} gesendet",
+      "openWorkspaceNamed": "{{workspace}} öffnen",
+      "openWorkspace": "Öffnen"
     },
     "status": {
       "bar": {
