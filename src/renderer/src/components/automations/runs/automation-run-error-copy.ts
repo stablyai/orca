@@ -273,11 +273,12 @@ export function automationRunErrorText(
   if (run.error === null) {
     return null
   }
-  if (run.errorCode === 'agentAuthFailed') {
-    return (
-      automationRunAgentAuthErrorText(run.errorParams, sayAgentSessionFailureTranslated) ??
-      run.error
-    )
+  const signIn =
+    run.errorCode === 'agentAuthFailed'
+      ? automationRunAgentAuthErrorText(run.errorParams, sayAgentSessionFailureTranslated)
+      : null
+  if (signIn) {
+    return signIn
   }
   if (!isAutomationRunFailureCode(run.errorCode)) {
     const blocked = automationRunBlockedPrompt(run.error)

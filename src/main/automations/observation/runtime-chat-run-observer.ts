@@ -9,7 +9,10 @@ import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { structuredSendEvidenceChanged } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
+import {
+  structuredSendEvidenceChanged,
+  type StructuredSendObservationHost
+} from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { readAutomationRunReceipt } from '../launch/automation-run-receipt'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
@@ -35,6 +38,27 @@ export function resolveAutomationChatRunMessageId(
   return receipt?.kind === 'chat' && receipt.sessionId === run.chatSessionId && receipt.accepted
     ? receipt.messageId
     : null
+}
+
+/** Why a returned card came back; an unreadable or changed card gives no cause. */
+async function readReturnedRejection(
+  host: Pick<StructuredSendObservationHost, 'journalReads'>,
+  sessionId: string,
+  messageId: string,
+  signal: AbortSignal
+): Promise<unknown> {
+  try {
+    const reads = await host.journalReads(sessionId)
+    const read = await reads.queue(
+      { kind: 'get', messageId, facts: { reopenFloor: null } },
+      { signal }
+    )
+    return read.kind === 'get' && read.card?.state === 'returned'
+      ? read.card.returnedRejection
+      : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** `sentByRun`: the run sent its prompt into an existing or new chat itself, under its run-derived
@@ -133,32 +157,12 @@ export async function observeAutomationChatRun(
           if (!current()) {
             continue
           }
-          let returnedRejection: unknown
-          if (queued && 'queued' in queued && queued.queued.state === 'returned') {
-            try {
-              const reads = await host.journalReads(sessionId)
-              if (!current()) {
-                continue
-              }
-              const got = await reads.queue(
-                { kind: 'get', messageId, facts: { reopenFloor: null } },
-                { signal }
-              )
-              if (!current()) {
-                continue
-              }
-              if (
-                got.kind === 'get' &&
-                got.card?.messageId === messageId &&
-                got.card.state === 'returned'
-              ) {
-                returnedRejection = got.card.returnedRejection
-              }
-            } catch {
-              if (!current()) {
-                continue
-              }
-            }
+          const returnedRejection =
+            queued && 'queued' in queued && queued.queued.state === 'returned'
+              ? await readReturnedRejection(host, sessionId, messageId, signal)
+              : undefined
+          if (!current()) {
+            continue
           }
           const { submission, turnItem, observation } = resolveChatAutomationRun(
             snapshot,

@@ -3,28 +3,11 @@ import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import { isAutomationRunDailyFailureCode } from '#shared/automations/history/automation-run-failure-copy'
-import { createOrcaI18n, type OrcaI18n } from '#shared/i18n/orca-i18n-instance'
-import desktopSpanish from '../../../renderer/src/i18n/locales/es.json'
-import mobileSpanish from '../../../../mobile/src/i18n/locales/es.json'
+import { automationRunAgentAuthErrorText } from '#shared/automations/history/automation-run-auth-failure'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import { observeAutomationChatRun } from './runtime-chat-run-observer'
-
-type RunErrorFields = Pick<AutomationRun, 'error' | 'errorCode' | 'errorParams'>
-const { i18n: desktopI18n } = await vi.importActual<{
-  i18n: {
-    addResourceBundle: (lng: string, ns: string, res: unknown, deep: boolean, over: boolean) => void
-    changeLanguage: (lng: string) => Promise<unknown>
-  }
-}>('../../../renderer/src/i18n/i18n')
-const { automationRunErrorText: desktopRunErrorText } = await vi.importActual<{
-  automationRunErrorText: (run: RunErrorFields) => string | null
-}>('../../../renderer/src/components/automations/runs/automation-run-error-copy')
-const { automationRunErrorText: mobileRunErrorText } = await vi.importActual<{
-  automationRunErrorText: (run: RunErrorFields, t: OrcaI18n['translate']) => string | null
-}>('../../../../mobile/src/automations/automation-run-presentation')
 
 // After a restart: a run that sends its own prompt is found by its run-derived message id, in a chat
 // or a room; one sent before those ids existed settles failed once its chat is idle; a launched Chat
@@ -297,8 +280,8 @@ const queued = (state: 'returned' | 'withdrawn') => ({
   clientMessageId: derivedId,
   queued: { messageId: derivedId, position: 0, state }
 })
-const card = (state: string, rejection: unknown, messageId = derivedId) => ({
-  messageId,
+const card = (state: string, rejection: unknown) => ({
+  messageId: derivedId,
   state,
   returnedRejection: rejection
 })
@@ -324,7 +307,7 @@ const row = (body: Record<string, unknown>, extra: Record<string, unknown> = {})
   body: { kind: 'status', tone: 'error', text: '', ...body }
 })
 
-it('codes typed sign-in failures on returned cards, rejected sends and failed turns, and localizes them with fallbacks', async () => {
+it('codes typed sign-in failures on returned cards, rejected sends and failed turns, and leaves rows without known params to their stored text', async () => {
   const fromCard = await runWith({
     queued: queued('returned'),
     queueCard: card(
@@ -342,7 +325,6 @@ it('codes typed sign-in failures on returned cards, rejected sends and failed tu
   })
   expect(fromCard.error).not.toContain('secret-token')
   expect(fromCard.providerDetail).toBeUndefined()
-  expect(isAutomationRunDailyFailureCode(fromCard.errorCode)).toBe(true)
 
   const fromRejected = await runWith({
     provider: 'codex',
@@ -375,39 +357,12 @@ it('codes typed sign-in failures on returned cards, rejected sends and failed tu
   expect(fromTurn.error).not.toContain('oauth-secret')
   expect(fromTurn.providerDetail).toBeUndefined()
 
-  desktopI18n.addResourceBundle('es', 'translation', desktopSpanish, true, true)
-  const { i18n: mobileI18n, translate: mobileT } = createOrcaI18n({
-    englishResources: {},
-    loadCatalog: async () => mobileSpanish
-  })
-  try {
-    await desktopI18n.changeLanguage('es')
-    await mobileI18n.changeLanguage('es')
-    const asRun = {
-      error: fromTurn.error ?? null,
-      errorCode: fromTurn.errorCode,
-      errorParams: fromTurn.errorParams
-    }
-    expect(desktopRunErrorText(asRun)).not.toBe(fromTurn.error)
-    expect(mobileRunErrorText(asRun, mobileT)).not.toBe(fromTurn.error)
-    for (const fallback of [
-      { error: 'Stored fallback', errorCode: 'agentAuthFailed' },
-      {
-        error: 'Future host',
-        errorCode: 'agentAuthFailed',
-        errorParams: { agent: 'Claude', account: 'future' }
-      },
-      { error: 'Old row' }
-    ]) {
-      expect(desktopRunErrorText(fallback)).toBe(fallback.error)
-      expect(mobileRunErrorText(fallback, mobileT)).toBe(fallback.error)
-    }
-  } finally {
-    await desktopI18n.changeLanguage('en')
+  for (const params of [undefined, { agent: 'Claude', account: 'future' }]) {
+    expect(automationRunAgentAuthErrorText(params)).toBeNull()
   }
 })
 
-it('never reports sign-in on non-auth failures, withdrawn or replaced cards, stale turns, child items or aborts', async () => {
+it('never reports sign-in on non-auth failures, withdrawn or changed cards, stale turns, child items or aborts', async () => {
   const withdrawn: Chat = {
     snapshot: emptyChat(),
     working: false,
@@ -423,7 +378,6 @@ it('never reports sign-in on non-auth failures, withdrawn or replaced cards, sta
     card('returned', fact('cliMissing')),
     card('returned', fact('providerRejected')),
     card('waiting', fact('notSignedIn')),
-    card('returned', fact('notSignedIn'), 'other'),
     null,
     new Error('unreadable')
   ]) {

@@ -27,9 +27,7 @@ function chatRunAuthFailure(agent: string, raw: unknown): AutomationRunFailure |
   if (fact?.kind !== 'notSignedIn') {
     return null
   }
-  const errorParams: Record<string, string> = fact.account
-    ? { agent, account: fact.account }
-    : { agent }
+  const errorParams = { agent, ...(fact.account ? { account: fact.account } : {}) }
   const error = automationRunAgentAuthErrorText(errorParams)
   return error ? { error, errorCode: 'agentAuthFailed', errorParams } : null
 }
@@ -46,46 +44,56 @@ export function resolveChatAutomationRun(
       ? queued.submission
       : snapshot.submissions.find((entry) => entry.clientMessageId === messageId)
   const turnItem = submission ? submissionTurn(snapshot, submission) : undefined
-  const observation =
-    queued && 'queued' in queued
-      ? queued.queued.state === 'withdrawn' || queued.queued.state === 'returned'
-        ? {
-            status: 'dispatch_failed' as const,
-            ...((queued.queued.state === 'returned'
-              ? chatRunAuthFailure(agent, returnedRejection)
-              : null) ?? automationRunFailure('agentDidNotReceiveQueuedPrompt', { agent }))
-          }
-        : null
-      : observationForResolvedRun(snapshot, submission, turnItem, agent)
-  return { submission, turnItem, observation }
+  return {
+    submission,
+    turnItem,
+    observation: observationForResolvedRun(
+      snapshot,
+      submission,
+      turnItem,
+      agent,
+      queued,
+      returnedRejection
+    )
+  }
 }
 
 function observationForResolvedRun(
   snapshot: AgentJournalSnapshot,
   submission: AgentJournalSnapshot['submissions'][number] | undefined,
   turnItem: AgentJournalSnapshot['items'][number] | undefined,
-  agent: string
+  agent: string,
+  queued: AgentSessionSendResult | null = null,
+  returnedRejection?: unknown
 ): AutomationRunCompletionObservation | null {
+  if (queued && 'queued' in queued) {
+    return queued.queued.state === 'withdrawn' || queued.queued.state === 'returned'
+      ? {
+          status: 'dispatch_failed',
+          ...(chatRunAuthFailure(agent, returnedRejection) ??
+            automationRunFailure('agentDidNotReceiveQueuedPrompt', { agent }))
+        }
+      : null
+  }
   if (!submission) {
     return null
   }
   const turn = turnItem ? readAgentJournalTurn(turnItem.body) : null
   if (!turn || !turnItem) {
-    if (submission.dispatchState === 'rejected') {
-      const auth = chatRunAuthFailure(agent, submission.rejection)
-      if (auth) {
-        return { status: 'dispatch_failed', ...auth }
-      }
-      if (automationAgentDidNotStart(submission.rejection)) {
-        return { status: 'dispatch_failed', ...automationAgentDidNotStartFailure(agent) }
-      }
+    if (
+      submission.dispatchState === 'rejected' &&
+      automationAgentDidNotStart(submission.rejection)
+    ) {
+      return { status: 'dispatch_failed', ...automationAgentDidNotStartFailure(agent) }
     }
     if (submission.dispatchState !== 'rejected' && submission.dispatchState !== 'unknown') {
       return null
     }
-    const failure = automationRunFailure('agentCouldNotConfirmPromptOpenChatRunningItAgain', {
-      agent
-    })
+    const failure =
+      (submission.dispatchState === 'rejected'
+        ? chatRunAuthFailure(agent, submission.rejection)
+        : null) ??
+      automationRunFailure('agentCouldNotConfirmPromptOpenChatRunningItAgain', { agent })
     return {
       status: 'dispatch_failed',
       ...failure,
@@ -140,13 +148,12 @@ export async function withProviderDetail(
     }>
   },
   sessionId: string,
-  agent = 'Agent'
+  agent: string
 ): Promise<AutomationRunCompletionObservation> {
   const turn = turnItem ? readAgentJournalTurn(turnItem.body) : null
   if (
     observation.status !== 'dispatch_failed' ||
     !turnItem ||
-    turnItem.agentId ||
     !turn ||
     turn.state === 'interrupted' ||
     readAgentJournalTurnOutcome(turn) !== 'failure'
@@ -157,16 +164,13 @@ export async function withProviderDetail(
     const { items } = await (
       await host.journalReads(sessionId)
     ).requestFailure('turn', turnItem.itemId)
-    const auth =
-      structuredAgentSessionTurnFailureEvidence(items, turnItem.itemId)?.failureCause ===
-      'notSignedIn'
-        ? chatRunAuthFailure(agent, structuredAgentSessionTurnFailure(items, turnItem.itemId))
-        : null
-    if (auth) {
-      return { ...observation, ...auth }
-    }
+    // Judged on the newest row, so a later provider error is never called a sign-in problem.
+    const cause = structuredAgentSessionTurnFailureEvidence(items, turnItem.itemId)?.failureCause
     return {
       ...observation,
+      ...(cause === 'notSignedIn'
+        ? chatRunAuthFailure(agent, structuredAgentSessionTurnFailure(items, turnItem.itemId))
+        : null),
       ...automationRunProviderDetail(
         structuredAgentSessionTurnFailureDetail(items, turnItem.itemId),
         [observation.error, observation.outputSnapshot?.content]
