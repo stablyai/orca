@@ -66,8 +66,11 @@ type ReadableAttachment = NativeChatReservedAttachment & {
 
 /** Local agents read local paths themselves, so a file we cannot read still becomes an @path reference. */
 function localPathFallback(args: LocalIntake, entry: NativeChatReservedAttachment): boolean {
+  const { owner } = args
   return (
-    args.owner.kind === 'local' &&
+    owner.kind === 'local' &&
+    // A staging scope means a launch card whose agent runs on another host.
+    !owner.stagingScope &&
     !args.wsl &&
     !isAgentInlineImagePath(entry.path) &&
     !isBrowserAttachmentFileToken(entry.path)

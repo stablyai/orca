@@ -13,6 +13,7 @@ const SCOPES = [
   'agent-session:session-fallback-insert',
   'agent-session:session-fallback-draft',
   'agent-session:session-fallback-remote',
+  'agent-session:session-fallback-launch',
   'agent-session:session-fallback-image'
 ]
 
@@ -199,6 +200,43 @@ describe('local chat dropped file path fallback', () => {
     expect(setNotice).not.toHaveBeenCalled()
     expect(getIntakeRefusals(scope).map(({ id: _id, ...rest }) => rest)).toEqual([
       { kind: 'missing', name: 'example.orogen' }
+    ])
+  })
+
+  it('keeps refusing unreadable drops on a remote launch card, whose agent runs on another host', async () => {
+    const scope = 'agent-session:session-fallback-launch'
+    vi.stubGlobal('window', {
+      api: {
+        fs: {
+          stat: async () => {
+            throw new Error('ENOENT: no such file or directory')
+          }
+        }
+      }
+    })
+    pendingChips(scope, ['chip-db'])
+    const calls: ChipCalls = { attach: [], dropped: [], resolved: [] }
+    const attachResolvedPaths = vi.fn()
+    await attachNativeChatLocalAttachmentPaths({
+      reserved: [{ chipId: 'chip-db', path: 'I:\\Downloads\\data.db' }],
+      owner: {
+        kind: 'local',
+        structuredSessionId: 'session-fallback-launch',
+        stagingScope: scope
+      },
+      draftScopeKey: scope,
+      chips: fallbackChips(scope, calls, false),
+      claimedPaths: new Set(),
+      isAbandoned: () => false,
+      ownerStillCurrent: () => true,
+      attachResolvedPaths,
+      setNotice: vi.fn()
+    })
+    expect(calls.attach).toEqual([])
+    expect(calls.dropped).toEqual(['chip-db'])
+    expect(attachResolvedPaths).not.toHaveBeenCalled()
+    expect(getIntakeRefusals(scope).map(({ id: _id, ...rest }) => rest)).toEqual([
+      { kind: 'missing', name: 'data.db' }
     ])
   })
 
