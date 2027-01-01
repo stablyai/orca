@@ -20,7 +20,6 @@ type SidebarProjectCatalogStore = Pick<
   | 'getProjectGroup'
   | 'getFolderWorkspace'
   | 'getFolderWorkspaces'
-  | 'getBotsIncludingPending'
   | 'getSshTargets'
   | 'getProjectHostSetups'
 > &

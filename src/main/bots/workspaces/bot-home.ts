@@ -1,5 +1,5 @@
 // A bot's home folder: what it is (SOUL.md), what it remembers (MEMORY.md, memory/) and the files that point its agent at both.
-import { lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -317,30 +317,6 @@ export async function assertBotHomePresent(
     throw new InvalidArgumentError(
       `This bot's folder was moved or deleted. Restore it to ${collapseHomePath(folder, homedir())} to make changes.`
     )
-  }
-}
-
-/** A real folder directly in the bots folder whose bot.json names this bot. */
-export async function ownsBotHome(
-  bot: Pick<Bot, 'id' | 'folder'>,
-  botsRoot: string = botsRootFolder()
-): Promise<boolean> {
-  const path = botHomeFolder(bot, botsRoot)
-  try {
-    const [stats, real, root] = await Promise.all([lstat(path), realpath(path), realpath(botsRoot)])
-    const record: unknown = JSON.parse(
-      (await localBotHomeFilesystem.readText(join(path, 'bot.json'))) ?? 'null'
-    )
-    return (
-      stats.isDirectory() &&
-      dirname(real) === root &&
-      typeof record === 'object' &&
-      record !== null &&
-      'id' in record &&
-      record.id === bot.id
-    )
-  } catch {
-    return false
   }
 }
 

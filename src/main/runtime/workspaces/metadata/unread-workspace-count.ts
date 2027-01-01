@@ -18,7 +18,6 @@ type UnreadCountStore = Pick<
   | 'getProjectGroup'
   | 'getFolderWorkspace'
   | 'getFolderWorkspaces'
-  | 'getBotsIncludingPending'
   | 'getSshTargets'
   | 'getProjectHostSetups'
   | 'getAllWorktreeMeta'

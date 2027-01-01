@@ -15,6 +15,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import type { BotArrivalState } from '../../../../shared/bots/move/bot-move'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
@@ -83,6 +84,15 @@ export class BotPersistence {
     const state: Record<string, unknown> = this.runtime.state
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each domain prefix is written with its corresponding BotOfferRows type.
     return state[`${kind}:${key}`] as BotOfferRows[K] | undefined
+  }
+
+  /** The moves here that still have something to do. */
+  botArrivals(): BotArrivalState[] {
+    return Object.keys(this.runtime.state).flatMap((domain) => {
+      const [kind, key] = domain.split(':')
+      const row = kind === 'botArrival' && key ? this.getBotOfferRow(kind, key) : undefined
+      return row?.home ? [row] : []
+    })
   }
 
   saveBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string, row?: BotOfferRows[K]): void {

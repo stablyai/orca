@@ -1,7 +1,6 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 
-import { withoutArrivingHomes } from '../../../../bots/move/arriving-homes'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { ProjectHostSetup } from '#shared/project/project-types'
@@ -133,14 +132,11 @@ export function visibleProjectGroups(
 }
 
 export function visibleFolderWorkspaces(
-  store: CatalogStore & Pick<Store, 'getBotsIncludingPending' | 'getSshTargets'>,
+  store: CatalogStore & Pick<Store, 'getSshTargets'>,
   getUserDataPath = appUserDataPath
 ): FolderWorkspace[] {
   const hidden = hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
-  const folderWorkspaces = withoutArrivingHomes(
-    withoutWslMovedFolderWorkspaces(store.getFolderWorkspaces()),
-    store.getBotsIncludingPending()
-  )
+  const folderWorkspaces = withoutWslMovedFolderWorkspaces(store.getFolderWorkspaces())
   if (hidden.length === 0) {
     return folderWorkspaces
   }
@@ -157,20 +153,12 @@ export function visibleFolderWorkspaces(
 
 /** One listed folder by id: a keyed read that resolves only this row's host, never the whole catalog's. */
 export function visibleFolderWorkspace(
-  store: CatalogStore &
-    Pick<
-      Store,
-      'getBotsIncludingPending' | 'getFolderWorkspace' | 'getProjectGroup' | 'getSshTargets'
-    >,
+  store: CatalogStore & Pick<Store, 'getFolderWorkspace' | 'getProjectGroup' | 'getSshTargets'>,
   folderWorkspaceId: string,
   getUserDataPath = appUserDataPath
 ): FolderWorkspace | null {
   const row = store.getFolderWorkspace(folderWorkspaceId)
-  if (
-    !row ||
-    withoutArrivingHomes(withoutWslMovedFolderWorkspaces([row]), store.getBotsIncludingPending())
-      .length === 0
-  ) {
+  if (!row || withoutWslMovedFolderWorkspaces([row]).length === 0) {
     return null
   }
   const fenced = store.getSshTargets().filter((target) => target.orcadFence)

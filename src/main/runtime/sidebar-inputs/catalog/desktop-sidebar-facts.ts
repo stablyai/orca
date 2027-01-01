@@ -32,7 +32,6 @@ type DesktopSidebarFactSources = {
     | 'getProjectHostSetups'
     | 'getFolderWorkspace'
     | 'getFolderWorkspaces'
-    | 'getBotsIncludingPending'
     | 'getSshTargets'
     | 'getAllWorktreeMeta'
     | 'getAllWorktreeMetaForHost'

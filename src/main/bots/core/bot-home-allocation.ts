@@ -42,7 +42,7 @@ export type BotsHomeCreateInput = {
   createdWithAgent?: TuiAgent
 }
 
-function botsHomeCreateInput(
+export function botsHomeCreateInput(
   store: HomeStore,
   botsRoot: string,
   home: { name: string; folderPath: string; agent?: Bot['agent'] }

@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,9 +13,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { Store } from '../../persistence/loading-store/store'
-import { visibleFolderWorkspaces } from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
-import { collectLocalBotGroupHomes } from '../../runtime/window-ownership/runtime-window-ownership-bot-catalog'
 import { BotController } from '../core/bot-controller'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 
@@ -38,32 +37,42 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const homes = () => readdirSync(join(root, 'bots'))
+const homes = () => (existsSync(join(root, 'bots')) ? readdirSync(join(root, 'bots')) : [])
+const waiting = () => readdirSync(join(root, 'arriving-bots'))
+const textOf = (...path: string[]) => readFileSync(join(root, ...path), 'utf8')
 
 /** This computer, started on what the last run left on disk. */
-function start(filesystem = localBotHomeFilesystem) {
+function start() {
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
-  const bots = new BotController({
+  const deps = {
     getStore: () => store,
     notifyBotsWritten: () => {},
-    createFolderWorkspace: async (home) => store.createFolderWorkspace(home),
-    deleteFolderWorkspace: async (id) => store.removeFolderWorkspace(id),
+    createFolderWorkspace: async (home: Parameters<Store['createFolderWorkspace']>[0]) =>
+      store.createFolderWorkspace(home),
+    deleteFolderWorkspace: async (id: string) => store.removeFolderWorkspace(id),
     deleteBotAutomations: async () => {},
     botsRoot: () => join(root, 'bots'),
     slackIconsRoot: () => join(root, 'icons'),
     shareRolesFile: () => join(root, 'roles.json'),
-    filesystem
-  })
+    filesystem: { ...localBotHomeFilesystem }
+  }
+  const bots = new BotController(deps)
   return {
     store,
+    deps,
     bots,
     arrivals: bots.arrivals,
     stop: () => store.freezeWritesAsync(),
-    live: () => bots.list().map(({ id }) => id),
-    shown: () =>
-      visibleFolderWorkspaces(store).length +
-      collectLocalBotGroupHomes(store, join(root, 'bots')).size
+    live: () => bots.list().map(({ id, name }) => [id, name])
   }
+}
+const arrive = async (to: ReturnType<typeof start>, each = move, settings = input) => {
+  const made = await to.arrivals.arrive(each, settings)
+  if (!('folder' in made)) {
+    throw new Error(made.answer)
+  }
+  writeFileSync(join(made.folder, 'SOUL.md'), 'I am Scout')
+  return made.folder
 }
 
 /** The first write that holds `state` fails, once `meanwhile` has run. */
@@ -83,138 +92,132 @@ function failSaveOf(store: Store, state: string, meanwhile = () => {}) {
 
 // Two computers acting as one bot, or none: what this one decided must outlive a stop and a late ask.
 describe('a bot that moves here', () => {
-  it('waits unseen through a restart, goes live under its own id, and a late cancel cannot undo it', async () => {
+  it('is no bot and no workspace until it goes live under its own id, and a late cancel cannot undo it', async () => {
     const first = start()
-    await first.arrivals.arrive(move, input)
-    expect([first.live(), first.shown()]).toEqual([[], 0])
+    const folder = await arrive(first)
+    expect([first.store.getBotsIncludingPending(), homes()]).toEqual([[], []])
+    expect(first.store.getFolderWorkspaces()).toEqual([])
     expect(await first.arrivals.decision(move)).toBe('absent')
     await first.stop()
 
     const second = start()
     await second.arrivals.resume()
-    await second.arrivals.arrive(move, input)
-    expect([second.live(), second.shown(), homes().length]).toEqual([[], 0, 1])
+    expect(await second.arrivals.arrive(move, input)).toEqual({ folder })
     expect(await second.arrivals.open(move)).toBe('arrived')
-    expect([second.live(), second.shown()]).toEqual([[BOT_ID], 1])
-    expect(JSON.parse(readFileSync(join(root, 'bots', homes()[0]!, 'bot.json'), 'utf8')).id).toBe(
-      BOT_ID
-    )
+    expect([second.live(), homes(), waiting()]).toEqual([[[BOT_ID, 'Scout']], ['scout'], []])
+    expect(textOf('bots', 'scout', 'SOUL.md')).toBe('I am Scout')
+    expect(JSON.parse(textOf('bots', 'scout', 'bot.json')).id).toBe(BOT_ID)
     await second.stop()
 
     const third = start()
     expect(await third.arrivals.cancel(move)).toBe('arrived')
-    expect(await third.arrivals.arrive(move, input)).toBe('arrived')
-    expect(third.live()).toEqual([BOT_ID])
-    expect(third.store.getBotsIncludingPending()).toHaveLength(1)
+    expect(await third.arrivals.arrive(move, input)).toEqual({ answer: 'arrived' })
+    expect([third.live(), homes()]).toEqual([[[BOT_ID, 'Scout']], ['scout']])
+    await third.bots.delete({ botId: BOT_ID, deleteFolder: true })
+    await third.stop()
+
+    const fourth = start()
+    await fourth.arrivals.resume()
+    expect([fourth.live(), homes()]).toEqual([[], []])
   })
 
   it('never arrives once cancelled, also when the cancel came first', async () => {
     const first = start()
-    await first.arrivals.arrive(move, input)
+    await arrive(first)
     expect(await first.arrivals.cancel(move)).toBe('cancelled')
     expect(await first.arrivals.cancel(otherMove)).toBe('cancelled')
-    expect([homes(), first.store.getFolderWorkspaces()]).toEqual([[], []])
+    expect(waiting()).toEqual([])
     await first.stop()
 
     const second = start()
     for (const cancelled of [move, otherMove]) {
-      expect(await second.arrivals.arrive(cancelled, input)).toBe('cancelled')
+      expect(await second.arrivals.arrive(cancelled, input)).toEqual({ answer: 'cancelled' })
       expect(await second.arrivals.open(cancelled)).toBe('cancelled')
     }
-    expect([homes(), second.store.getBotsIncludingPending()]).toEqual([[], []])
+    expect([second.live(), homes(), waiting()]).toEqual([[], [], []])
   })
 
-  it('goes live at the next start when a stop cut it after the decision', async () => {
-    const first = start()
-    await first.arrivals.arrive(move, input)
-    vi.spyOn(first.store, 'saveBot').mockImplementationOnce(() => {
-      throw new Error('stopped')
-    })
-    expect(await first.arrivals.open(move)).toBe('arrived')
-    expect(first.live()).toEqual([])
-    await first.stop()
+  it.each(['its files', 'its workspace', 'its record'])(
+    'goes live once at the next start when a stop cut it before %s',
+    async (cut) => {
+      const first = start()
+      await arrive(first)
+      const stopped = () => {
+        throw new Error('stopped')
+      }
+      if (cut === 'its files') {
+        first.deps.filesystem.writeText = async () => stopped()
+      } else if (cut === 'its workspace') {
+        first.deps.createFolderWorkspace = async () => stopped()
+      } else {
+        vi.spyOn(first.store, 'saveBot').mockImplementation(stopped)
+      }
+      expect(await first.arrivals.open(move)).toBe('arrived')
+      expect(first.live()).toEqual([])
+      await first.stop()
 
-    const second = start()
-    await second.arrivals.resume()
-    expect(second.live()).toEqual([BOT_ID])
-  })
+      const second = start()
+      await second.bots.create({ name: 'Scout', agent: 'codex' })
+      await second.arrivals.resume()
+      await second.arrivals.resume()
+      expect(second.live()).toHaveLength(2)
+      expect(second.live()).toContainEqual([BOT_ID, 'Scout 2'])
+      expect([second.store.getFolderWorkspaces().length, homes().length]).toEqual([2, 2])
+      const bot = second.bots.list().find(({ id }) => id === BOT_ID)
+      expect(textOf('bots', bot!.folder, 'SOUL.md')).toBe('I am Scout')
+      expect(waiting()).toEqual([])
+    }
+  )
 
   it('does not go live on a decision that did not reach the disk', async () => {
-    const { store, arrivals, live } = start()
-    await arrivals.arrive(move, input)
+    const first = start()
+    const { store, arrivals } = first
+    await arrive(first)
     let asked: Promise<unknown> | undefined
     failSaveOf(store, 'arrived', () => (asked = arrivals.decision(move)))
     await expect(arrivals.open(move)).rejects.toThrow('disk full')
     expect(await asked).toBe('absent')
-    expect(live()).toEqual([])
+    expect(first.live()).toEqual([])
     expect(await arrivals.cancel(move)).toBe('cancelled')
   })
 
-  it('can be asked again after a stop while its home was being made', async () => {
-    const first = start({
-      ...localBotHomeFilesystem,
-      reserveDirectory: async (path) => {
-        mkdirSync(path, { recursive: true })
-        await first.stop()
-        throw new Error('stopped')
-      }
-    })
-    await expect(first.arrivals.arrive(move, input)).rejects.toThrow()
-
-    const second = start()
-    await second.arrivals.resume()
-    await second.arrivals.arrive(move, input)
-    expect(await second.arrivals.open(move)).toBe('arrived')
-    expect(second.bots.list().map(({ id, name }) => [id, name])).toEqual([[BOT_ID, 'Scout']])
-    expect(second.store.getBotsIncludingPending()).toHaveLength(1)
-  })
-
-  it('reserves nothing when its first save fails', async () => {
+  it('keeps nothing when its first save fails', async () => {
     const { store, arrivals } = start()
     failSaveOf(store, 'arriving')
     await expect(arrivals.arrive(move, input)).rejects.toThrow('disk full')
-    expect(store.getBotsIncludingPending()).toEqual([])
     expect(store.parts.bots.getBotOfferRow('botArrival', move.moveId)).toBeUndefined()
+    expect(existsSync(join(root, 'arriving-bots'))).toBe(false)
   })
 
-  it('keeps a folder left by the same bot when a later move is cancelled', async () => {
-    const left = join(root, 'bots', `scout-${BOT_ID}`)
-    mkdirSync(left, { recursive: true })
-    writeFileSync(join(left, 'bot.json'), JSON.stringify({ id: BOT_ID }))
-    writeFileSync(join(left, 'SOUL.md'), 'kept')
-    const { arrivals } = start()
-    await arrivals.arrive(move, input).catch(() => undefined)
-    expect(await arrivals.cancel(move)).toBe('cancelled')
-    expect(readFileSync(join(left, 'SOUL.md'), 'utf8')).toBe('kept')
-    expect(homes()).toHaveLength(1)
-  })
-
-  it('keeps a folder and a workspace it did not make when it gives up', async () => {
-    let taken = ''
-    const { store, arrivals } = start({
-      ...localBotHomeFilesystem,
-      reserveDirectory: async (path) => {
-        taken = path
+  it.each(['open', 'cancel'] as const)(
+    'writes and deletes nothing through a link or in a folder that was there on %s',
+    async (act) => {
+      const outside = join(root, 'outside')
+      const kept = join(root, 'bots', 'scout')
+      for (const path of [outside, kept]) {
         mkdirSync(path, { recursive: true })
-        writeFileSync(join(path, 'mine.txt'), 'kept')
-        return false
+        writeFileSync(join(path, 'AGENTS.md'), 'mine')
+        writeFileSync(join(path, 'bot.json'), JSON.stringify({ id: BOT_ID }))
       }
-    })
-    const group = store.createProjectGroup({ name: 'Mine', createdFrom: 'manual' })
-    const mine = store.createFolderWorkspace({
-      projectGroupId: group.id,
-      name: 'Mine',
-      folderPath: join(root, 'mine')
-    })
-    await expect(arrivals.arrive(move, input)).rejects.toThrow()
-    expect(await arrivals.cancel(move)).toBe('cancelled')
-    expect(existsSync(join(taken, 'mine.txt'))).toBe(true)
-    expect(store.getFolderWorkspaces().map(({ id }) => id)).toEqual([mine.id])
-    expect(store.getBotsIncludingPending()).toEqual([])
-  })
+      const first = start()
+      const folder = await arrive(first)
+      symlinkSync(join(outside, 'AGENTS.md'), join(folder, 'AGENTS.md'))
+      symlinkSync(join(outside, 'bot.json'), join(folder, 'bot.json'))
+      symlinkSync(outside, join(folder, 'skills'))
+      await first.arrivals[act](move)
+      for (const path of [outside, kept]) {
+        expect(readdirSync(path).sort()).toEqual(['AGENTS.md', 'bot.json'])
+        expect(readFileSync(join(path, 'AGENTS.md'), 'utf8')).toBe('mine')
+      }
+      expect(JSON.parse(readFileSync(join(outside, 'bot.json'), 'utf8'))).toEqual({ id: BOT_ID })
+      expect(homes()).toEqual(act === 'open' ? ['scout', 'scout-2'] : ['scout'])
+      expect(waiting()).toEqual([])
+    }
+  )
 
   it('gives one bot and one move id to one arrival when several ask at once', async () => {
-    const { store, bots, arrivals, live } = start()
+    const first = start()
+    const { arrivals } = first
     const sameMove = { ...move, botId: 'd2c1b8ef-7a1f-4e1d-8b64-1ea06a105b22' }
     const asked = await Promise.allSettled(
       [move, sameMove, otherMove].map((each, index) =>
@@ -222,15 +225,27 @@ describe('a bot that moves here', () => {
       )
     )
     expect(asked.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'rejected'])
-    expect(store.getBotsIncludingPending()).toHaveLength(1)
     await expect(arrivals.cancel(sameMove)).rejects.toThrow('bot_move_conflict')
-    for (const bad of [{ botId: '/../../outside' }, { botId: 'Bot_Upper' }, { moveId: '' }]) {
+    for (const bad of [{ botId: '/../../outside' }, { botId: 'a'.repeat(300) }, { moveId: '' }]) {
       await expect(arrivals.arrive({ ...otherMove, ...bad }, input)).rejects.toThrow()
     }
-    expect([readdirSync(root).includes('outside'), homes().length]).toEqual([false, 1])
+    expect([readdirSync(root).includes('outside'), waiting().length]).toEqual([false, 1])
     expect(await arrivals.open(move)).toBe('arrived')
-    expect(live()).toEqual([BOT_ID])
     await expect(arrivals.arrive(otherMove, input)).rejects.toThrow('bot_move_bot_exists')
-    expect(bots.list()).toHaveLength(1)
+    expect(first.live()).toEqual([[BOT_ID, 'Scout 0']])
+  })
+
+  it('refuses a name or an id taken here before anything is decided', async () => {
+    const first = start()
+    const { store, bots, arrivals } = first
+    await arrive(first)
+    const made = await bots.create({ name: 'Scout', agent: 'codex' })
+    await expect(arrivals.open(move)).rejects.toThrow('bot_name_taken')
+    await bots.update(made.id, { name: 'Other' })
+    store.saveBotOfferDraft({ ...made, id: BOT_ID, name: 'Offered' })
+    await expect(arrivals.open(move)).rejects.toThrow('bot_move_bot_exists')
+    expect(await arrivals.decision(move)).toBe('absent')
+    expect(await arrivals.cancel(move)).toBe('cancelled')
+    expect(store.getBotsIncludingPending().map(({ name }) => name)).toEqual(['Other', 'Offered'])
   })
 })

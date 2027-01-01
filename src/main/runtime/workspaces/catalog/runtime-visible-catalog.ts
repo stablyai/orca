@@ -30,7 +30,6 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 type CatalogSource = Pick<
   RuntimeStore,
   | 'getRepos'
-  | 'getBotsIncludingPending'
   | 'getProjectGroups'
   | 'getProjectGroup'
   | 'getFolderWorkspace'
@@ -43,7 +42,6 @@ type CatalogSource = Pick<
 function catalogStore(store: CatalogSource) {
   return {
     getRepos: () => store.getRepos(),
-    getBotsIncludingPending: () => store.getBotsIncludingPending(),
     getProjectGroups: () => store.getProjectGroups(),
     getFolderWorkspace: (id: string) => store.getFolderWorkspace(id),
     getProjectGroup: (id: string) => store.getProjectGroup(id),

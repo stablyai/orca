@@ -1,17 +1,24 @@
-// A bot that moves here. Until the move is decided it is a pending bot with an id, a folder and a
-// workspace this computer chose, so nothing the other computer sends names what is made or removed
-// here. It gets its own id when it goes live. The decision is on disk before that and before the other
-// computer hears it, so a restart finishes what was decided and never decides again.
+// A bot that moves here. Until the move is decided it is no bot and no workspace, only a folder beside
+// the bots folder under an id made here, and the move's record. The decision is on disk before anything
+// follows from it, so a restart does the steps still missing and never decides again.
+import { randomUUID } from 'node:crypto'
+import { lstat, rename } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
-import type { Bot } from '#shared/bot-types'
+import { BOT_NAME_MAX_LENGTH } from '#shared/bot-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
-import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { botFolderName } from '#shared/bots/folders/bot-folder-name'
 import { BotCreate } from '#shared/rpc-contract/bots-params'
 import type { ChatMoveAnswer } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { persistBotStore, type BotStore } from '../core/bot-controller-store'
-import type { BotOfferCreationDeps } from '../requests/bot-offer-creation'
+import type { BotControllerDependencies } from '../core/bot-controller'
+import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
+import { botsHomeCreateInput } from '../core/bot-home-allocation'
+import { assertBotNameFree } from '../create/bot-free-name'
+import { newBotRecord } from '../create/bot-new-record'
+import { botHomeFolder, generatedBotHomeFiles, writeBotHome } from '../workspaces/bot-home'
 
 const ArrivingBot = lazyZodSchema(() =>
   BotCreate.pick({
@@ -24,174 +31,191 @@ const ArrivingBot = lazyZodSchema(() =>
     avatarOutfit: true
   }).strict()
 )
-type ArrivingBot = z.input<typeof ArrivingBot>
 
-type Dependencies = Pick<BotOfferCreationDeps, 'makeBot' | 'notify'> & {
-  store: () => BotStore
-  /** Runs `work` in the bots queue and resolves once what it wrote is on disk. */
-  queue: <T>(work: (store: BotStore) => Promise<T> | T) => Promise<T>
-  /** Removes the folder and workspace made for this pending bot, and nothing it can't prove is its. */
-  removeHome: (bot: Bot) => Promise<void>
-  /** Writes the bot's own id into the files Orca keeps in its home. */
-  rewriteHome: (bot: Bot) => Promise<void>
+type Home = NonNullable<BotArrivalState['home']>
+
+function assertFree(store: BotStore, botId: string, name: string): void {
+  if (store.parts.bots.holdsBotId(botId)) {
+    throw new Error('bot_move_bot_exists')
+  }
+  assertBotNameFree(store.getBotsIncludingPending(), name, null)
 }
 
-const arrivingBots = (store: BotStore) =>
-  store.getBotsIncludingPending().filter((bot) => bot.arriving !== undefined)
+const answerOf = (row: BotArrivalState | undefined): ChatMoveAnswer =>
+  !row || row.state === 'arriving' ? 'absent' : row.state
 
-const arrivalOf = (store: BotStore, moveId: string) =>
-  store.parts.bots.getBotOfferRow('botArrival', moveId)
+/** A name taken only after the decision, when it is too late to refuse, gets a number. */
+function nameHere(store: BotStore, name: string): string {
+  const taken = new Set(store.getBotsIncludingPending().map((bot) => bot.name.toLowerCase()))
+  let free = name
+  for (let n = 2; taken.has(free.toLowerCase()); n++) {
+    free = `${name.slice(0, BOT_NAME_MAX_LENGTH - 8)} ${n}`
+  }
+  return free
+}
 
-const answerOf = (state: string | undefined): ChatMoveAnswer =>
-  state === 'arrived' || state === 'cancelled' ? state : 'absent'
+/** Nothing is there, not even a link that leads nowhere. */
+const isFree = (path: string) => lstat(path).then(() => false, isDefinitiveAbsence)
 
-/** While its home is being made, a pending bot holds its own id in place of the workspace's. */
-const homeMade = (bot: Bot | undefined) => bot !== undefined && bot.folderWorkspaceId !== bot.id
+export function botArrivals(
+  deps: () => BotControllerDependencies,
+  /** The bots queue: one move, or one change of a bot, at a time. */
+  queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>
+) {
+  const waitingFolder = ({ id }: Home) => join(dirname(deps().botsRoot()), 'arriving-bots', id)
 
-export function botArrivals(deps: Dependencies) {
-  const operations = new Map<string, Promise<void>>()
-  // One lane for every move: what is read here still holds when it is written.
-  const inLane = <T>(work: () => Promise<T>) =>
-    runKeyedSerializedOperation(operations, 'arrivals', work)
-
-  const read = (input: BotMoveIdentity) => {
+  const read = (store: BotStore, input: BotMoveIdentity) => {
     const move = BotMoveIdentity.parse(input)
-    const store = deps.store()
-    const saved = arrivalOf(store, move.moveId)
-    if (saved && !isDeepStrictEqual(saved.move, move)) {
+    const row = store.parts.bots.getBotOfferRow('botArrival', move.moveId)
+    if (row && !isDeepStrictEqual(row.move, move)) {
       throw new Error('bot_move_conflict')
     }
-    const bot = arrivingBots(store).find((entry) => entry.arriving === move.moveId)
-    return { move, state: saved?.state, bot }
+    return { move, row }
   }
 
-  /** Changes the saved move in one step: on disk, or as it was. Nothing in between can be read. */
-  const save = async (store: BotStore, change: () => void, undo: () => void) => {
-    change()
+  /** On disk, or as it was. The queue lets nobody read what is in between. */
+  const save = async (store: BotStore, next: BotArrivalState) => {
+    const { bots } = store.parts
+    const { moveId } = next.move
+    const before = bots.getBotOfferRow('botArrival', moveId)
+    bots.saveBotOfferRow('botArrival', moveId, next)
     try {
       await persistBotStore(store)
     } catch (error) {
-      undo()
+      bots.saveBotOfferRow('botArrival', moveId, before)
       await persistBotStore(store).catch(() => undefined)
       throw error
     }
   }
 
-  const dropDraft = (bot: Bot) => deps.queue((store) => store.saveBotOfferDraft({ botId: bot.id }))
-
-  /** Carries out what was decided for the bot waiting here; one still undecided stays as it is. */
-  const settle = async (bot: Bot) => {
-    const saved = bot.arriving === undefined ? undefined : arrivalOf(deps.store(), bot.arriving)
-    if (saved?.state === 'arriving') {
-      return
+  /** Renames the folder into the bots folder. Once it is gone from its first place, it is the saved one. */
+  const putInPlace = async (store: BotStore, row: BotArrivalState, home: Home): Promise<string> => {
+    const from = waitingFolder(home)
+    if (await isFree(from)) {
+      if (home.folder) {
+        return home.folder
+      }
+      throw new Error('bot_move_folder_missing')
     }
-    if (saved?.state === 'arrived') {
-      const { arriving: _, ...rest } = bot
-      const live: Bot = { ...rest, id: saved.move.botId, updatedAt: Date.now() }
-      await deps.rewriteHome(live)
-      await deps.queue((store) => {
-        store.saveBot(live)
-        store.saveBotOfferDraft({ botId: bot.id })
-      })
-    } else {
-      await deps.removeHome(bot)
-      await dropDraft(bot)
+    const root = deps().botsRoot()
+    const slug = botFolderName(home.bot.name)
+    let folder = slug
+    for (let n = 2; !(await isFree(join(root, folder))); n++) {
+      folder = `${slug}-${n}`
     }
-    deps.notify()
+    await save(store, { ...row, home: { ...home, folder } })
+    await deps().filesystem.makeDirectory(root)
+    await rename(from, join(root, folder))
+    return folder
   }
 
-  const settleLater = (bot: Bot | undefined) =>
-    bot &&
-    settle(bot).catch((error: unknown) =>
-      console.warn('[bots] could not finish a move here; the next start tries again', error)
-    )
+  /** Every step finds what an earlier, cut try already did; the bot is saved last. */
+  const goLive = async (
+    store: BotStore,
+    { move, state, home }: BotArrivalState & { home: Home }
+  ) => {
+    const folder = await putInPlace(store, { move, state }, home)
+    const { botsRoot, filesystem, createFolderWorkspace, notifyBotsWritten } = deps()
+    const folderPath = botHomeFolder({ folder }, botsRoot())
+    const name = nameHere(store, home.bot.name)
+    const bot = { ...home.bot, name, folder, folderWorkspaceId: '', updatedAt: Date.now() }
+    for (const file of generatedBotHomeFiles(bot)) {
+      // Made new: one that came along may be a link out of this folder.
+      await filesystem.removeTree(join(folderPath, file.path))
+    }
+    await writeBotHome(filesystem, folderPath, bot)
+    const create = botsHomeCreateInput(store, botsRoot(), { name, folderPath, agent: bot.agent })
+    const made = store
+      .getFolderWorkspaces()
+      .find(
+        (entry) =>
+          !entry.connectionId &&
+          entry.projectGroupId === create.projectGroupId &&
+          entry.folderPath === folderPath
+      )
+    const { id: folderWorkspaceId } = made ?? (await createFolderWorkspace(create))
+    store.saveBot({ ...bot, folderWorkspaceId })
+    store.parts.bots.saveBotOfferRow('botArrival', move.moveId, { move, state })
+    await persistBotStore(store)
+    notifyBotsWritten(true)
+  }
 
-  const decide = (input: BotMoveIdentity, decision: 'arrived' | 'cancelled') =>
-    inLane(async (): Promise<ChatMoveAnswer> => {
-      const { move, state, bot } = read(input)
-      if (state === 'arrived' || state === 'cancelled') {
-        await settleLater(bot)
-        return state
+  /** What a decided move still has to do; what fails here is done at the next ask or start. */
+  const settle = async (store: BotStore, row: BotArrivalState) => {
+    const { home } = row
+    if (!home || row.state === 'arriving') {
+      return
+    }
+    try {
+      if (row.state === 'arrived') {
+        await goLive(store, { ...row, home })
+      } else {
+        await deps().filesystem.removeTree(waitingFolder(home))
+        await save(store, { move: row.move, state: row.state })
       }
-      if (decision === 'arrived') {
-        if (state !== 'arriving' || !homeMade(bot)) {
+    } catch (error) {
+      console.warn('[bots] could not finish a move here; the next start tries again', error)
+    }
+  }
+
+  const decide = (input: BotMoveIdentity, state: 'arrived' | 'cancelled') =>
+    queue(async (store): Promise<ChatMoveAnswer> => {
+      const { move, row } = read(store, input)
+      if (row && row.state !== 'arriving') {
+        await settle(store, row)
+        return row.state
+      }
+      if (state === 'arrived') {
+        if (!row?.home || (await isFree(waitingFolder(row.home)))) {
           return 'absent'
         }
-        if (deps.store().parts.bots.holdsBotId(move.botId)) {
-          throw new Error('bot_move_bot_exists')
-        }
+        assertFree(store, move.botId, row.home.bot.name)
       }
-      await deps.queue((store) => {
-        const put = (next?: BotArrivalState['state']) =>
-          store.parts.bots.saveBotOfferRow('botArrival', move.moveId, next && { move, state: next })
-        return save(
-          store,
-          () => put(decision),
-          () => put(state)
-        )
-      })
-      await settleLater(bot)
-      return decision
+      const decided = { ...row, move, state }
+      await save(store, decided)
+      await settle(store, decided)
+      return state
     })
 
   return {
-    /** Makes the pending bot with its home, or finds the one this move already made. */
-    arrive: (input: BotMoveIdentity, settings: ArrivingBot): Promise<Bot | ChatMoveAnswer> =>
-      inLane(async () => {
-        const create = ArrivingBot.parse(settings)
-        const { move, state, bot } = read(input)
-        if (state === 'arrived' || state === 'cancelled') {
-          return state
+    /** The folder the bot's files go in until the move is decided; the same one at every ask. */
+    arrive: (
+      input: BotMoveIdentity,
+      settings: z.input<typeof ArrivingBot>
+    ): Promise<{ folder: string } | { answer: ChatMoveAnswer }> =>
+      queue(async (store) => {
+        const { move, row } = read(store, input)
+        if (row && row.state !== 'arriving') {
+          return { answer: row.state }
         }
-        if (bot && homeMade(bot)) {
-          return bot
+        let home = row?.home
+        if (!home) {
+          const { firstRun: _, ...bot } = newBotRecord(ArrivingBot.parse(settings), Date.now())
+          assertFree(store, move.botId, bot.name)
+          if (store.parts.bots.botArrivals().some((other) => other.move.botId === move.botId)) {
+            throw new Error('bot_move_bot_exists')
+          }
+          home = { id: randomUUID(), bot: { ...bot, id: move.botId } }
+          await save(store, { move, state: 'arriving', home })
         }
-        if (bot) {
-          // A stop cut it while its home was being made.
-          await deps.removeHome(bot)
-          await dropDraft(bot)
-        }
-        const store = deps.store()
-        const sameBot = arrivingBots(store).some(
-          ({ arriving }) => arriving && arrivalOf(store, arriving)?.move.botId === move.botId
-        )
-        if (sameBot || store.parts.bots.holdsBotId(move.botId)) {
-          throw new Error('bot_move_bot_exists')
-        }
-        const pending = (made: Bot): Bot => ({
-          ...made,
-          arriving: move.moveId,
-          firstRun: undefined
-        })
-        return deps.queue(async (store) => {
-          const made = await deps.makeBot(store, create, {}, async (draft) => {
-            const { bots } = store.parts
-            await save(
-              store,
-              () => {
-                bots.saveBotOfferRow('botArrival', move.moveId, { move, state: 'arriving' })
-                store.saveBotOfferDraft(pending(draft))
-              },
-              () => {
-                bots.saveBotOfferRow('botArrival', move.moveId, state && { move, state })
-                store.saveBotOfferDraft({ botId: draft.id })
-              }
-            )
-          })
-          store.saveBotOfferDraft(pending(made))
-          return pending(made)
-        })
+        const folder = waitingFolder(home)
+        await deps().filesystem.makeDirectory(folder)
+        return { folder }
       }),
     /** Every later ask answers the same, whichever of the two came first. */
     open: (move: BotMoveIdentity) => decide(move, 'arrived'),
     cancel: (move: BotMoveIdentity) => decide(move, 'cancelled'),
-    decision: (move: BotMoveIdentity) => inLane(async () => answerOf(read(move).state)),
-    /** At start: a decision that a stop cut before the bot went live or its home was removed. */
-    resume: () =>
-      inLane(async () => {
-        for (const bot of arrivingBots(deps.store())) {
-          await settleLater(bot)
+    decision: (move: BotMoveIdentity) => queue(async (store) => answerOf(read(store, move).row)),
+    /** At start: a decided move that a stop cut. */
+    resume: async () => {
+      if (!requireBotStore(deps().getStore()).parts.bots.botArrivals().length) {
+        return
+      }
+      await queue(async (store) => {
+        for (const row of store.parts.bots.botArrivals()) {
+          await settle(store, row)
         }
       })
+    }
   }
 }
