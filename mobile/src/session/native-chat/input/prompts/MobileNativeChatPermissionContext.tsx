@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { AlertTriangle } from 'lucide-react-native'
 import { approvalDetailPreview } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
@@ -7,6 +7,11 @@ import {
   isPlanApprovalSubject,
   isUrlApprovalSubject
 } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+import {
+  readNativeChatApprovalChange,
+  type NativeChatApprovalChange,
+  repeatsApprovalChangeFile
+} from '#shared/native-chat/input/native-chat-approval-change'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -14,6 +19,7 @@ import { useLargeSystemText } from '../../../../theme/use-large-system-text'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatMarkdown } from '../../transcript/message-content/MobileNativeChatMarkdown'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
+import { MobileNativeChatPermissionChange } from './MobileNativeChatPermissionChange'
 import { MobileNativeChatUrlTarget } from './MobileNativeChatUrlRequest'
 
 const MIN_TOUCH_TARGET = 44
@@ -39,6 +45,15 @@ export function MobileNativeChatPermissionContext({
   const largeText = useLargeSystemText()
   const [reasonOpen, setReasonOpen] = useState(false)
   const neededPath = permission.blockedPath?.trim() || null
+  const { detail, toolName, description } = permission
+  const shell = useMemo(
+    () => (detail ? readShellApprovalDetail(detail, toolName, description) : null),
+    [detail, toolName, description]
+  )
+  const change = useMemo(
+    () => (detail && !shell ? readNativeChatApprovalChange(detail) : null),
+    [detail, shell]
+  )
   if (
     !permission.description &&
     !permission.decisionReason &&
@@ -54,8 +69,8 @@ export function MobileNativeChatPermissionContext({
   const reasonLong = reason ? exceedsLines(reason, 2, largeText ? 30 : 40) : false
   return (
     <View testID="native-chat-approval-content" style={styles.content}>
-      {permission.description ? (
-        <Text style={styles.description}>{permission.description}</Text>
+      {description && !repeatsApprovalChangeFile(description, change) ? (
+        <Text style={styles.description}>{description}</Text>
       ) : null}
       {isPlanApprovalSubject(permission.subject) ? (
         <View>
@@ -70,12 +85,8 @@ export function MobileNativeChatPermissionContext({
         </View>
       ) : isUrlApprovalSubject(permission.subject) ? (
         <MobileNativeChatUrlTarget url={permission.subject.url} />
-      ) : permission.detail ? (
-        <MobileNativeChatPermissionDetail
-          detail={permission.detail}
-          toolName={permission.toolName}
-          description={permission.description}
-        />
+      ) : detail ? (
+        <MobileNativeChatPermissionDetail detail={detail} shell={shell} change={change} />
       ) : null}
       {neededPath ? (
         <Text testID="native-chat-approval-needs-access" style={styles.description}>
@@ -151,18 +162,18 @@ export function MobileNativeChatPermissionContext({
 
 function MobileNativeChatPermissionDetail({
   detail,
-  toolName,
-  description
+  shell,
+  change
 }: {
   detail: string
-  toolName: string | undefined
-  description: string | undefined
+  shell: ReturnType<typeof readShellApprovalDetail>
+  /** The change the detail writes, previewed until Show all opens it. */
+  change: NativeChatApprovalChange | null
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
   const [expanded, setExpanded] = useState(false)
-  const shell = readShellApprovalDetail(detail, toolName, description)
   const text = shell?.command ?? detail
   const preview = approvalDetailPreview(text)
   // Allow grants the sandbox opt-out too, so it never waits behind Show all (the reader writes it first).
@@ -171,6 +182,7 @@ function MobileNativeChatPermissionDetail({
   const otherArguments = expanded || unsandboxed ? shell?.otherArguments : null
   const hasMore =
     expanded ||
+    change !== null ||
     preview !== text ||
     exceedsLines(text, 3, largeText ? 28 : 36) ||
     (Boolean(shell?.otherArguments) && !unsandboxed)
@@ -180,9 +192,13 @@ function MobileNativeChatPermissionDetail({
         testID="native-chat-approval-command"
         style={[styles.codeBox, hasMore && styles.codeBoxWithDisclosure]}
       >
-        <Text selectable style={styles.code} numberOfLines={!expanded && hasMore ? 3 : undefined}>
-          {expanded ? text : preview}
-        </Text>
+        {change && !expanded ? (
+          <MobileNativeChatPermissionChange change={change} />
+        ) : (
+          <Text selectable style={styles.code} numberOfLines={!expanded && hasMore ? 3 : undefined}>
+            {expanded ? text : preview}
+          </Text>
+        )}
         {hasMore ? (
           <Pressable
             testID="approval-command-toggle"
