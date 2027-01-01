@@ -126,7 +126,7 @@ export function telemetryWithOptIn(
 }
 
 /** Env overrides can turn sharing off and on between launches, so each launch records the change. */
-export function telemetryAtLaunch(
+function telemetryAtLaunch(
   settings: GlobalSettings,
   now = new Date()
 ): NonNullable<GlobalSettings['telemetry']> | null {
