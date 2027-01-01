@@ -764,7 +764,10 @@ async function nodeCases() {
       n.reinstalls = installs() - was
       n.starts = starts() - tried
       n.log = appLog().split('\n').filter((l) => /\[orcad\]|\[ssh\]/.test(l)).slice(-12).map((l) => `${l.slice(0, 160)} ... ${l.slice(-400)}`)
-      await ui.disconnect('h1')
+      // From the first failed start on. A card with "Error" offers Connect only.
+      n.wrong = n.card.filter(([, t], i) => (n.card[i + 1]?.[0] ?? Infinity) > 5000 && /Connected|can’t write|disk there is full|install them again/.test(t)).slice(0, 5)
+      if (/Disconnect/.test(n.card.at(-1)[1])) await ui.disconnect('h1')
+      else n.errorCard = true
       n.connect = await ui.connect('h1', 60000).catch((e) => `failed: ${e.message.slice(0, 200)}`)
       await sleep(40000)
       n.serverAfterConnect = r.facts().server
@@ -776,6 +779,15 @@ async function nodeCases() {
       for (const t = Date.now(); Date.now() - t < 120000 && r.facts().server === 'none'; await sleep(2000)) n.backMs = Date.now() - t
       n.serverAfterRepair = r.facts().server
       n.sameDaemon = r.facts().daemonPid === daemonPid
+      await sleep(20000)
+      await watchCard()
+      await sleep(10000)
+      n.cardAtEnd = (await cardSeen()).seen.at(-1)[1]
+      if (CARD) {
+        must(n.errorCard && !n.wrong.length, `the card was wrong: ${JSON.stringify(n.wrong)} ${n.card.at(-1)[1]}`)
+        must(/\bError\b/.test(n.cardAfterConnect) && !/can’t write|install them again/.test(n.cardAfterConnect), `after Connect: ${n.cardAfterConnect}`)
+        must(n.serverAfterRepair === 'node' && n.sameDaemon && healthy(n.cardAtEnd) && !/couldn’t|isn’t/.test(n.cardAtEnd), `at the end: ${n.serverAfterRepair} ${n.cardAtEnd}`)
+      }
     })
   await noNode('marker of the Node program unreadable', "chown root:root 'SLOT/.runtime-node'; chmod 600 'SLOT/.runtime-node'", "chown tester:tester 'SLOT/.runtime-node'; chmod 644 'SLOT/.runtime-node'", "test -e 'SLOT/.runtime-node' && ! test -r 'SLOT/.runtime-node' && echo broken")
   const NODE = `'${HOSTS}/runtimes/'node-$(cat 'SLOT/.runtime-node')/bin/node`

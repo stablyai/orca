@@ -3,3 +3,9 @@ WHY: with .runtime-node unreadable, or the shared Node program under runtimes/ g
 CASES on #93883 with the lock fix (4d07298b4bf0) and on main (a0b43e21a99f), x64, own host each: 13. .runtime-node belongs to root, mode 600. 14. The shared Node program is moved away. The server is killed; 3 minutes; Disconnect and Connect; the file is put back.
 REPRODUCED if no server runs during the 3 minutes and after Connect, with 0 reinstalls.
 THE CARD of #93883 is WRONG if during that time it says "Connected", or names a reason or an advice that does not fit (no write access, full disk, "Connect to install them again" while Connect does not do that).
+
+RUN 53084983627. REPRODUCED in both cases, on main and on #93883: no server for 3 minutes and none after Connect, 0 reinstalls, 34 starts; back 0 to 2 s after the file was usable again.
+ THE CARD of #93883 (4d07298b4bf0) is WRONG in both. 13: "Error ... Orca can't write to its folder there. Give your account write access to it." 14: "Connected". In both, every retry shows "Starting Orca ... Connected" for about 0.1 s. Case 13 on #93883 ended early: my script pressed Disconnect, which an error card does not have.
+AGAIN, with the fix in #93883. Written before its build. x64, own host each, cases 4, 10, 13 and 14.
+ 13, 14: from 5 s after the kill until the file is usable again the card never says "Connected", names no missing write access, no full disk and no reinstall by Connect; it says "Error" before and after Connect. With the file usable again Node answers within 2 minutes, with the same daemon, and the card is healthy.
+ 4, 10 (really no write access): as in rule-node.txt, the card names the missing write access.
