@@ -129,7 +129,9 @@ export function WorktreeTitleInlineRenameEditor({
             : translate(
                 'auto.components.sidebar.WorktreeTitleInlineRename.8df295a78d',
                 'Failed to rename workspace.'
-              )
+              ),
+          // A retry that fails replaces the notice instead of stacking a second one.
+          { id: 'workspace-rename-failed' }
         )
         savingRef.current = false
         if (!mountedRef.current) {
