@@ -4,7 +4,6 @@ import { ChevronDown, Copy, ExternalLink, Globe, Monitor, Server } from 'lucide-
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -151,12 +150,12 @@ export function ConnectorPageBrowserPicker({
   variant = 'outline',
   autoFocus,
   disabled,
-  busy = false,
   ariaLabel,
   onOpened,
   keepViewForForeignHome,
   onBeforeOpen,
   onCopyLink,
+  copyLinkDetail,
   focusAfterChoice
 }: {
   /** Null for a page that belongs to this computer and no bot. */
@@ -165,12 +164,10 @@ export function ConnectorPageBrowserPicker({
   label: React.ReactNode
   choices: readonly ConnectorBrowser[]
   className?: string
-  size?: 'default' | 'sm' | 'xs' | 'menu'
+  size?: 'default' | 'sm' | 'xs'
   variant?: 'outline' | 'default' | 'ghost'
   autoFocus?: boolean
   disabled?: boolean
-  /** The page is on its way: a spinner stands where the link icon goes. */
-  busy?: boolean
   ariaLabel?: string
   onOpened?: (destination: ConnectorBrowser, localPage?: BrowserOpenResult) => void
   keepViewForForeignHome?: boolean
@@ -181,6 +178,8 @@ export function ConnectorPageBrowserPicker({
   ) => { beforeWorkspaceReveal: () => void } | void
   /** A last menu item that copies the page's link, to open it in another browser or device. */
   onCopyLink?: () => void
+  /** What the copy item says for a link that only works on this computer. */
+  copyLinkDetail?: string
   /** Takes focus once a menu item has run, instead of the menu's arrow. */
   focusAfterChoice?: () => void
 } & (
@@ -275,7 +274,6 @@ export function ConnectorPageBrowserPicker({
 
   const primary = choices[0] ?? 'regular'
   const shown = shownConnectorBrowsers(choices)
-  const linkIcon = busy ? <LoadingSpinner /> : <ExternalLink />
   if (shown.length <= 1 && !onCopyLink) {
     return (
       <Button
@@ -289,7 +287,7 @@ export function ConnectorPageBrowserPicker({
         onClick={() => open(primary)}
       >
         {label}
-        {linkIcon}
+        <ExternalLink />
       </Button>
     )
   }
@@ -312,7 +310,7 @@ export function ConnectorPageBrowserPicker({
           onClick={() => open(primary)}
         >
           {label}
-          {linkIcon}
+          <ExternalLink />
         </Button>
         {variant === 'default' ? (
           <span
@@ -326,7 +324,7 @@ export function ConnectorPageBrowserPicker({
           <Button
             type="button"
             variant={variant}
-            size={size === 'default' ? 'icon' : size === 'xs' ? 'icon-xs' : 'icon-sm'}
+            size={size === 'default' ? 'icon' : size === 'sm' ? 'icon-sm' : 'icon-xs'}
             className={cn(size === 'default' && 'w-10')}
             disabled={disabled || resolving}
             aria-label={openIn}
@@ -372,10 +370,11 @@ export function ConnectorPageBrowserPicker({
                   {t('bots.connectorBrowser.copyLink', 'Copy link')}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  {t(
-                    'bots.connectorBrowser.copyLinkDetail',
-                    'Open it in another browser or on another device.'
-                  )}
+                  {copyLinkDetail ??
+                    t(
+                      'bots.connectorBrowser.copyLinkDetail',
+                      'Open it in another browser or on another device.'
+                    )}
                 </span>
               </span>
             </DropdownMenuItem>

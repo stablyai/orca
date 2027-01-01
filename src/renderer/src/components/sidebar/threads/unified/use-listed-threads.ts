@@ -1,6 +1,7 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useCallback, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
@@ -73,6 +74,7 @@ function useOpenableWorkspaces(): readonly Worktree[] {
   const threadHomes = useListedThreadHomes()
   const bots = useBots()
   const botGroups = useBotGroups()
+  const hiddenFromProjects = useBotHiddenWorktreeIdentities()
   return useMemo(
     () =>
       [
@@ -90,10 +92,10 @@ function useOpenableWorkspaces(): readonly Worktree[] {
         (worktree) =>
           !worktree.isArchived &&
           !worktree.isBare &&
-          !worktree.botOwner &&
+          !hiddenFromProjects.has(getWorktreeHostIdentity(worktree)) &&
           !worktree.orchestrationProvenance
       ),
-    [worktreesByRepo, folderWorkspaces, threadHomes, bots, botGroups]
+    [worktreesByRepo, folderWorkspaces, threadHomes, bots, botGroups, hiddenFromProjects]
   )
 }
 

@@ -13,7 +13,11 @@ import {
 } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type { Repo } from '#shared/repository/repo-types'
-import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
@@ -25,6 +29,11 @@ import type { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routi
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { resolveSourceControlActionPreferredSurface } from '#shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import {
+  findRepoOfTwinSafeWorktree,
+  repoMatchesHostIdentity
+} from '@/store/repos/repo-host-identity'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 
 /** The workspace a Source Control agent picker lists rows for, and the host whose agents it reads. */
 export type SourceControlAgentRows = {
@@ -94,6 +103,42 @@ export function sourceControlAgentPickerSelection(
   }
 }
 
+function resolvePickerRepoForWorkspace(
+  state: AppState,
+  repoId: string,
+  workspace: ProspectiveWorkspace
+): Repo | null {
+  const explicitHostId = workspace.executionHostId
+    ? parseExecutionHostId(workspace.executionHostId)?.id
+    : undefined
+  if (workspace.executionHostId && !explicitHostId) {
+    return null
+  }
+  if (workspace.worktreeId) {
+    const hostId = workspace.executionHostId
+      ? explicitHostId
+      : (getResolvedExecutionHostIdForWorktree(state, workspace.worktreeId) ?? null)
+    if (!hostId) {
+      return null
+    }
+    const worktree = state.getKnownWorktreeById(workspace.worktreeId, hostId)
+    if (worktree) {
+      return findRepoOfTwinSafeWorktree(state.repos, worktree) ?? null
+    }
+    return state.repos.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId)) ?? null
+  }
+  const hostId =
+    explicitHostId ??
+    (workspace.runtimeEnvironmentId
+      ? toRuntimeExecutionHostId(workspace.runtimeEnvironmentId)
+      : undefined)
+  if (hostId) {
+    return state.repos.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId)) ?? null
+  }
+  const matches = state.repos.filter((entry) => entry.id === repoId)
+  return matches.length === 1 ? matches[0] : null
+}
+
 /** Button gates and execution use the same recipe and preserve strict saved Checks choices. */
 export function resolveChecksActionAgent(
   state: AppState,
@@ -105,7 +150,7 @@ export function resolveChecksActionAgent(
   capturedRecipe?: SourceControlActionRecipe
 ): TuiAgent | null {
   const policy = preferences ?? state.settings
-  const repo = state.repos.find((entry) => entry.id === repoId)
+  const repo = repoId ? resolvePickerRepoForWorkspace(state, repoId, workspace) : null
   const recipe =
     capturedRecipe ?? resolveSourceControlActionRecipe({ settings: state.settings, repo, actionId })
   const savedAgent = readSourceControlLaunchRecipeAgentId(recipe)

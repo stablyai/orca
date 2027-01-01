@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
   SkillCloudOperation,
@@ -39,6 +40,11 @@ const secondShare: SkillCloudOwnedShare = {
   packageId: 'other-skills',
   url: 'https://example.com/second'
 }
+const siblingShare: SkillCloudOwnedShare = {
+  ...firstShare,
+  id: 'sibling',
+  url: 'https://example.com/sibling'
+}
 const inventory: ShareInventory = {
   status: 'ok',
   value: [firstShare, secondShare]
@@ -48,6 +54,10 @@ const revokeSuccess: SkillCloudOperation<void> = {
   value: undefined
 }
 const reconnectRequired = { status: 'reconnect-required' } as const
+const siblingInventory: ShareInventory = {
+  status: 'ok',
+  value: [firstShare, siblingShare, secondShare]
+}
 
 async function renderLoadedShares(
   skills: Pick<Window['api']['skills'], 'listOwnedShares' | 'revokeShare'>
@@ -89,7 +99,13 @@ it('keeps the alert visible until Retry loads fresh links', async () => {
     const shares = useOwnedSkillShares()
     return createElement(SkillSharedLinksView, { query: '', shares })
   }
-  render(createElement(TooltipProvider, null, createElement(SharedLinks)))
+  render(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(ConfirmationDialogProvider, null, createElement(SharedLinks))
+    )
+  )
 
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toBe("Couldn't refresh links")
@@ -101,6 +117,78 @@ it('keeps the alert visible until Retry loads fresh links', async () => {
   await act(async () => retry.resolve({ status: 'ok', value: [firstShare] }))
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByText('https://example.com/first')).toBeTruthy()
+})
+
+it('keeps a deleted package out when a refresh from before the delete answers last', async () => {
+  const olderRefresh = Promise.withResolvers<ShareInventory>()
+  const refresh = Promise.withResolvers<ShareInventory>()
+  vi.stubGlobal('api', {
+    skills: {
+      listOwnedShares: vi
+        .fn()
+        .mockResolvedValueOnce(siblingInventory)
+        .mockReturnValueOnce(olderRefresh.promise)
+        .mockReturnValueOnce(refresh.promise)
+    }
+  })
+  const { result } = renderHook(useOwnedSkillShares)
+  await waitFor(() => expect(result.current.shares).toHaveLength(3))
+
+  act(() => result.current.refresh())
+  act(() => result.current.packageDeleted('skills'))
+  // The other package has the same name and must stay.
+  expect(result.current.shares).toEqual([secondShare])
+
+  await act(async () => refresh.resolve({ status: 'ok', value: [secondShare] }))
+  await act(async () => olderRefresh.resolve(siblingInventory))
+  expect(result.current.shares).toEqual([secondShare])
+  expect(result.current.loading).toBe(false)
+})
+
+it('keeps every link after a failed delete and drops them once it succeeds', async () => {
+  vi.stubGlobal('api', {
+    skills: {
+      listOwnedShares: vi
+        .fn()
+        .mockResolvedValueOnce(siblingInventory)
+        .mockReturnValueOnce(new Promise(() => {})),
+      deletePackage: vi
+        .fn()
+        .mockResolvedValueOnce(reconnectRequired)
+        .mockResolvedValueOnce({ status: 'ok', value: undefined })
+    }
+  })
+  function SharedLinks() {
+    const shares = useOwnedSkillShares()
+    return createElement(SkillSharedLinksView, { query: '', shares })
+  }
+  render(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(ConfirmationDialogProvider, null, createElement(SharedLinks))
+    )
+  )
+  await screen.findByText('https://example.com/first')
+
+  const [menu] = screen.getAllByRole('button', { name: 'More actions for Skills' })
+  const confirmDelete = async () => {
+    await act(async () => {
+      fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from the Cloud' }))
+    const confirm = await screen.findByRole('button', { name: 'Delete with all links' })
+    await act(async () => fireEvent.click(confirm))
+  }
+
+  await confirmDelete()
+  expect(screen.getByText('https://example.com/first')).toBeTruthy()
+  expect(screen.getByText('https://example.com/sibling')).toBeTruthy()
+
+  await confirmDelete()
+  expect(screen.queryByText('https://example.com/first')).toBeNull()
+  expect(screen.queryByText('https://example.com/sibling')).toBeNull()
+  expect(screen.getByText('https://example.com/second')).toBeTruthy()
 })
 
 it('keeps sign-in guidance when a refresh needs reconnection', async () => {

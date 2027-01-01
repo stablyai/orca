@@ -1,4 +1,5 @@
 // Card JSON 2.0 progress/steps builders and chat-list summary previews.
+import { replaceInlineLinks } from '#shared/markdown/markdown-inline-links'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { formatPlanSteps } from '../local-connectors/plan-steps'
 import type { ConnectorOwnActivity } from '../../shared/connectors/connector-turn-activity-contract'
@@ -111,38 +112,13 @@ function isTableSeparatorLine(line: string): boolean {
   return cells.length > 0 && cells.every((cell) => /^:?-{2,}:?$/.test(cell.trim()))
 }
 
-/** Linear-time single-line Markdown link/image stripper (`[label](url)` / `![alt](url)` -> `label`). */
 function stripLineLinks(line: string): string {
-  if (!line.includes('](') || !line.includes(')')) {
-    return line
-  }
-  let out = ''
-  let cursor = 0
-  while (cursor < line.length) {
-    const mid = line.indexOf('](', cursor)
-    if (mid === -1) {
-      out += line.slice(cursor)
-      break
-    }
-    const close = line.indexOf(')', mid + 2)
-    if (close === -1) {
-      out += line.slice(cursor)
-      break
-    }
-    let open = mid - 1
-    while (open >= cursor && line[open] !== '[') {
-      open -= 1
-    }
-    if (open < cursor) {
-      out += line.slice(cursor, mid + 2)
-      cursor = mid + 2
-      continue
-    }
-    const start = open > cursor && line[open - 1] === '!' ? open - 1 : open
-    out += line.slice(cursor, start) + line.slice(open + 1, mid)
-    cursor = close + 1
-  }
-  return out
+  return replaceInlineLinks(line, (label) => label, {
+    includeImages: true,
+    allowEmptyLabel: true,
+    previewLabels: true,
+    allowTitles: true
+  })
 }
 
 export function markdownSummaryPreview(markdown: string, fallback?: string): string | undefined {

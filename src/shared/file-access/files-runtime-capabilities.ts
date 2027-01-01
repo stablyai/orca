@@ -9,7 +9,7 @@ import {
   STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY
 } from '../file-write/staged-file-save'
 import { FILE_REPLACE_WITH_UPLOAD_RUNTIME_CAPABILITY } from '../file-write/file-bytes-write'
-import { MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY } from '../file-search/mobile-file-content-search'
+import { MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY } from './mobile-file-content-search'
 
 // Why: older runtimes strip mutation owner fields, so clients must fence writes before RPC.
 export const FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY = 'files.mutation-ownership.v1' as const
