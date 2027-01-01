@@ -1,28 +1,40 @@
 import { EventEmitter } from 'node:events'
-import type * as NodeEvents from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+type DisplayRect = { x: number; y: number; width: number; height: number }
+type FakeDisplay = { id: number; bounds: DisplayRect; scaleFactor: number }
+
 const { mockScreen } = vi.hoisted(() => {
-  const { EventEmitter: EE } = require('node:events') as typeof NodeEvents
-  const emitter = new EE() as EventEmitter & {
-    getAllDisplays: () => {
-      id: number
-      bounds: { x: number; y: number; width: number; height: number }
-      scaleFactor: number
-    }[]
-    getDisplayMatching: (rect: { x: number; y: number; width: number; height: number }) => {
-      id: number
-      bounds: { x: number; y: number; width: number; height: number }
-      scaleFactor: number
+  const listeners = new Map<string, Set<() => void>>()
+  return {
+    mockScreen: {
+      on(event: string, listener: () => void) {
+        let set = listeners.get(event)
+        if (!set) {
+          set = new Set()
+          listeners.set(event, set)
+        }
+        set.add(listener)
+      },
+      removeListener(event: string, listener: () => void) {
+        listeners.get(event)?.delete(listener)
+      },
+      removeAllListeners() {
+        listeners.clear()
+      },
+      emit(event: string) {
+        for (const listener of listeners.get(event) ?? []) {
+          listener()
+        }
+      },
+      getAllDisplays: (): FakeDisplay[] => [],
+      getDisplayMatching: (_rect: DisplayRect): FakeDisplay => ({
+        id: 0,
+        bounds: { x: 0, y: 0, width: 0, height: 0 },
+        scaleFactor: 1
+      })
     }
   }
-  emitter.getAllDisplays = () => []
-  emitter.getDisplayMatching = () => ({
-    id: 0,
-    bounds: { x: 0, y: 0, width: 0, height: 0 },
-    scaleFactor: 1
-  })
-  return { mockScreen: emitter }
 })
 
 vi.mock('electron', () => ({
@@ -41,14 +53,12 @@ import {
   toggleWindowFullScreen
 } from './mac-notch-fullscreen'
 
-type DisplayRect = { x: number; y: number; width: number; height: number }
-
-const NOTCH_DISPLAY = {
+const NOTCH_DISPLAY: FakeDisplay = {
   id: 1,
   bounds: { x: 0, y: 0, width: 1470, height: 956 },
   scaleFactor: 2
 }
-const EXTERNAL_DISPLAY = {
+const EXTERNAL_DISPLAY: FakeDisplay = {
   id: 2,
   bounds: { x: 1470, y: 0, width: 1920, height: 1080 },
   scaleFactor: 1
@@ -68,14 +78,19 @@ function createFakeWindow(
   let throwOnSimpleEnter = false
   let ignoreSimpleEnter = false
 
-  const win = Object.assign(emitter, {
+  return {
     webContents: {
       isDestroyed: () => destroyed,
-      send: (channel: string, payload: unknown) => {
+      send: (channel: string, ...args: unknown[]) => {
+        const payload = args[0]
         sent.push({ channel, payload })
         callOrder.push(`send:${channel}:${payload === null ? 'null' : JSON.stringify(payload)}`)
       }
     },
+    on: (event: 'move' | 'enter-full-screen' | 'closed', listener: () => void) =>
+      emitter.on(event, listener),
+    off: (event: 'move' | 'enter-full-screen' | 'closed', listener: () => void) =>
+      emitter.off(event, listener),
     isDestroyed: () => destroyed,
     isFullScreen: () => fullScreen,
     isSimpleFullScreen: () => simpleFullScreen,
@@ -118,8 +133,13 @@ function createFakeWindow(
     },
     sent,
     callOrder
-  })
-  return win
+  }
+}
+
+async function flushMicrotasks(turns = 4): Promise<void> {
+  for (let i = 0; i < turns; i += 1) {
+    await Promise.resolve()
+  }
 }
 
 const originalPlatform = process.platform
@@ -132,10 +152,9 @@ describe('mac-notch-fullscreen', () => {
   beforeEach(() => {
     setPlatform('darwin')
     mockScreen.removeAllListeners()
-    mockScreen.getAllDisplays = vi.fn(() => [NOTCH_DISPLAY, EXTERNAL_DISPLAY])
-    mockScreen.getDisplayMatching = vi.fn((rect: DisplayRect) =>
+    mockScreen.getAllDisplays = () => [NOTCH_DISPLAY, EXTERNAL_DISPLAY]
+    mockScreen.getDisplayMatching = (rect: DisplayRect) =>
       rect.x >= EXTERNAL_DISPLAY.bounds.x ? EXTERNAL_DISPLAY : NOTCH_DISPLAY
-    )
     setMacNotchFullScreenEnabled(true)
     setMacNotchProbeExecutorForTests(async () =>
       JSON.stringify([
@@ -154,24 +173,22 @@ describe('mac-notch-fullscreen', () => {
   it('publishes notch cutout before entering simple fullscreen and clears on exit', async () => {
     const win = createFakeWindow()
     const lifecycleEvents: boolean[] = []
-    const off = onWindowSimpleFullScreenChanged(win as never, (active) =>
-      lifecycleEvents.push(active)
-    )
+    const off = onWindowSimpleFullScreenChanged(win, (active) => lifecycleEvents.push(active))
 
-    const result = await enterMacNotchFullScreen(win as never)
+    const result = await enterMacNotchFullScreen(win)
     expect(result).toBe('simple')
-    expect(isMacSimpleFullScreen(win as never)).toBe(true)
-    expect(isWindowInAnyFullScreen(win as never)).toBe(true)
-    expect(getWindowNotchCutout(win as never)).toEqual({ left: 641.5, width: 187, height: 32 })
+    expect(isMacSimpleFullScreen(win)).toBe(true)
+    expect(isWindowInAnyFullScreen(win)).toBe(true)
+    expect(getWindowNotchCutout(win)).toEqual({ left: 641.5, width: 187, height: 32 })
     expect(win.callOrder[0]).toBe(
       'send:window:notch-cutout-changed:{"left":641.5,"width":187,"height":32}'
     )
     expect(win.callOrder[1]).toBe('setSimpleFullScreen:true')
     expect(lifecycleEvents).toEqual([true])
 
-    exitMacNotchFullScreen(win as never)
-    expect(isMacSimpleFullScreen(win as never)).toBe(false)
-    expect(getWindowNotchCutout(win as never)).toBeNull()
+    exitMacNotchFullScreen(win)
+    expect(isMacSimpleFullScreen(win)).toBe(false)
+    expect(getWindowNotchCutout(win)).toBeNull()
     expect(win.sent.slice(-2)).toEqual([
       { channel: 'window:notch-cutout-changed', payload: null },
       { channel: 'window:fullscreen-changed', payload: false }
@@ -184,9 +201,9 @@ describe('mac-notch-fullscreen', () => {
   it('uses simple fullscreen with null cutout on a non-notch display', async () => {
     const win = createFakeWindow({ x: 1600, y: 100, width: 1000, height: 700 })
 
-    const result = await enterMacNotchFullScreen(win as never)
+    const result = await enterMacNotchFullScreen(win)
     expect(result).toBe('simple')
-    expect(getWindowNotchCutout(win as never)).toBeNull()
+    expect(getWindowNotchCutout(win)).toBeNull()
     expect(win.sent).toEqual([
       { channel: 'window:notch-cutout-changed', payload: null },
       { channel: 'window:fullscreen-changed', payload: true }
@@ -197,7 +214,7 @@ describe('mac-notch-fullscreen', () => {
   it('falls back to native fullscreen when probe fails, throws, or refuses entry', async () => {
     const probeFailWin = createFakeWindow()
     setMacNotchProbeExecutorForTests(async () => null)
-    expect(await enterMacNotchFullScreen(probeFailWin as never)).toBe('fallback-native')
+    expect(await enterMacNotchFullScreen(probeFailWin)).toBe('fallback-native')
     expect(probeFailWin.isFullScreen()).toBe(true)
     expect(probeFailWin.isSimpleFullScreen()).toBe(false)
     probeFailWin.destroy()
@@ -209,13 +226,13 @@ describe('mac-notch-fullscreen', () => {
     )
     const throwWin = createFakeWindow()
     throwWin.setThrowOnSimpleEnter(true)
-    expect(await enterMacNotchFullScreen(throwWin as never)).toBe('fallback-native')
+    expect(await enterMacNotchFullScreen(throwWin)).toBe('fallback-native')
     expect(throwWin.isFullScreen()).toBe(true)
     throwWin.destroy()
 
     const ignoredWin = createFakeWindow()
     ignoredWin.setIgnoreSimpleEnter(true)
-    expect(await enterMacNotchFullScreen(ignoredWin as never)).toBe('fallback-native')
+    expect(await enterMacNotchFullScreen(ignoredWin)).toBe('fallback-native')
     expect(ignoredWin.isFullScreen()).toBe(true)
     ignoredWin.destroy()
   })
@@ -223,7 +240,7 @@ describe('mac-notch-fullscreen', () => {
   it('exits simple fullscreen when the setting is turned off and uses native fullscreen by default', () => {
     const win = createFakeWindow()
     setMacNotchFullScreenEnabled(false)
-    toggleWindowFullScreen(win as never, false)
+    toggleWindowFullScreen(win, false)
     expect(win.isFullScreen()).toBe(true)
     expect(win.isSimpleFullScreen()).toBe(false)
     win.destroy()
@@ -231,21 +248,21 @@ describe('mac-notch-fullscreen', () => {
 
   it('updates cutout on display change and falls back to native fullscreen if display disappears', async () => {
     const win = createFakeWindow()
-    await enterMacNotchFullScreen(win as never)
-    expect(getWindowNotchCutout(win as never)).toEqual({ left: 641.5, width: 187, height: 32 })
+    await enterMacNotchFullScreen(win)
+    expect(getWindowNotchCutout(win)).toEqual({ left: 641.5, width: 187, height: 32 })
 
-    // Move window to external non-notch display and notify topology change.
     win.setBounds(EXTERNAL_DISPLAY.bounds)
     mockScreen.emit('display-metrics-changed')
-    await new Promise((r) => setTimeout(r, 20))
-    expect(getWindowNotchCutout(win as never)).toBeNull()
+    await vi.waitFor(() => {
+      expect(getWindowNotchCutout(win)).toBeNull()
+    })
 
-    // Simulate probe failure on next topology change -> safe native fallback.
     setMacNotchProbeExecutorForTests(async () => null)
     mockScreen.emit('display-removed')
-    await new Promise((r) => setTimeout(r, 20))
-    expect(win.isSimpleFullScreen()).toBe(false)
-    expect(win.isFullScreen()).toBe(true)
+    await vi.waitFor(() => {
+      expect(win.isSimpleFullScreen()).toBe(false)
+      expect(win.isFullScreen()).toBe(true)
+    })
     win.destroy()
   })
 
@@ -262,19 +279,19 @@ describe('mac-notch-fullscreen', () => {
 
     const w1 = createFakeWindow(NOTCH_DISPLAY.bounds)
     const w2 = createFakeWindow(NOTCH_DISPLAY.bounds)
-    const e1 = enterMacNotchFullScreen(w1 as never)
-    const e2 = enterMacNotchFullScreen(w2 as never)
+    const e1 = enterMacNotchFullScreen(w1)
+    const e2 = enterMacNotchFullScreen(w2)
     expect(probeCalls).toBe(1)
     pending.shift()?.(notchedJson)
     await Promise.all([e1, e2])
 
     probeCalls = 0
-    mockScreen.getAllDisplays = vi.fn(() => [EXTERNAL_DISPLAY])
+    mockScreen.getAllDisplays = () => [EXTERNAL_DISPLAY]
     mockScreen.emit('display-removed')
     expect(probeCalls).toBe(1)
     const resolveStale = pending.shift()
 
-    mockScreen.getAllDisplays = vi.fn(() => [NOTCH_DISPLAY, EXTERNAL_DISPLAY])
+    mockScreen.getAllDisplays = () => [NOTCH_DISPLAY, EXTERNAL_DISPLAY]
     mockScreen.emit('display-added')
     expect(probeCalls).toBe(2)
     const resolveLatest = pending.shift()
@@ -285,21 +302,20 @@ describe('mac-notch-fullscreen', () => {
         { id: 2, x: 1470, w: 1920, h: 1080, top: 0, lx: 0, lw: 0, rx: 0, rw: 0 }
       ])
     )
-    await new Promise((r) => setTimeout(r, 20))
+    await flushMicrotasks()
     expect(w1.isSimpleFullScreen()).toBe(true)
     expect(w2.isSimpleFullScreen()).toBe(true)
 
-    // Stale pre-add snapshot missing display 1 must be ignored.
     resolveStale?.(
       JSON.stringify([{ id: 2, x: 1470, w: 1920, h: 1080, top: 0, lx: 0, lw: 0, rx: 0, rw: 0 }])
     )
-    await new Promise((r) => setTimeout(r, 20))
+    await flushMicrotasks()
     expect(w1.isSimpleFullScreen()).toBe(true)
     expect(w1.isFullScreen()).toBe(false)
     expect(w2.isSimpleFullScreen()).toBe(true)
     expect(w2.isFullScreen()).toBe(false)
-    expect(getWindowNotchCutout(w1 as never)).toEqual({ left: 641.5, width: 187, height: 32 })
-    expect(getWindowNotchCutout(w2 as never)).toEqual({ left: 641.5, width: 187, height: 32 })
+    expect(getWindowNotchCutout(w1)).toEqual({ left: 641.5, width: 187, height: 32 })
+    expect(getWindowNotchCutout(w2)).toEqual({ left: 641.5, width: 187, height: 32 })
 
     w1.destroy()
     w2.destroy()

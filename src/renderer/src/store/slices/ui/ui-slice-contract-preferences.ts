@@ -28,7 +28,7 @@ import type { ReleaseChannel } from '../../../../../shared/updater/release-chann
 import type { ChangelogData, UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import type { UsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
-import type { WindowNotchCutout } from '../../../../../shared/ui-chrome/window-notch-cutout'
+import type { WindowNotchCutout } from '#shared/ui-chrome/window-notch-cutout'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { BotSidebarView } from '../../../../../shared/bots/sidebar/bot-sidebar-view'

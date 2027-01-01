@@ -7,7 +7,7 @@ import type {
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
-import type { WindowNotchCutout } from '../../../shared/ui-chrome/window-notch-cutout'
+import type { WindowNotchCutout } from '#shared/ui-chrome/window-notch-cutout'
 import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type {
   RichMarkdownContextMenuCommandPayload,

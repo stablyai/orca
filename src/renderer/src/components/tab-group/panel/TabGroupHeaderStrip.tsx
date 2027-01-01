@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { useTopBarNotchPlan } from '@/app-shell/chrome/use-top-bar-notch-plan'
+import type { TopBarNotchPlan } from '#shared/ui-chrome/window-notch-cutout'
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
 import { TabWindowStripChips } from './TabWindowStripChips'
@@ -39,6 +40,70 @@ type TabGroupHeaderStripProps = {
 const RIGHT_TITLEBAR_SPACER_STYLE: React.CSSProperties & { WebkitAppRegion: string } = {
   width: 'calc(40px + var(--window-controls-width, 0px))',
   WebkitAppRegion: 'no-drag'
+}
+
+function NotchSpacer({ width }: { width: number }): React.JSX.Element {
+  return (
+    <div
+      data-notch-spacer=""
+      aria-hidden
+      className="shrink-0 pointer-events-none"
+      style={{ width }}
+    />
+  )
+}
+
+function TabGroupStripNotchLayout({
+  notchPlan,
+  tabsContent,
+  chips,
+  dragHandle,
+  actions,
+  rightSpacer
+}: {
+  notchPlan: TopBarNotchPlan
+  tabsContent: React.ReactNode
+  chips: React.ReactNode
+  dragHandle: React.ReactNode
+  actions: React.ReactNode
+  rightSpacer: React.ReactNode
+}): React.JSX.Element {
+  if (notchPlan.mode === 'covered') {
+    return <NotchSpacer width={notchPlan.gapWidth} />
+  }
+  if (notchPlan.mode === 'split-left-tabs') {
+    return (
+      <>
+        <div
+          className="@container/tab-strip group/tab-strip-row flex h-pill shrink-0 items-stretch self-center overflow-hidden"
+          style={{ width: notchPlan.leftWidth }}
+        >
+          {tabsContent}
+          {chips}
+        </div>
+        <NotchSpacer width={notchPlan.gapWidth} />
+        <div className="flex min-w-0 flex-1 items-center justify-end overflow-hidden">
+          {actions}
+          {rightSpacer}
+        </div>
+      </>
+    )
+  }
+  return (
+    <>
+      {notchPlan.mode === 'leading' ? <NotchSpacer width={notchPlan.leadingWidth} /> : null}
+      {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
+      <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden">
+        {tabsContent}
+        {chips}
+        {dragHandle}
+        {actions}
+      </div>
+      {/* Why: this no-drag spacer keeps right-sidebar or host window controls clickable. */}
+      {rightSpacer}
+      {notchPlan.mode === 'trailing' ? <NotchSpacer width={notchPlan.trailingWidth} /> : null}
+    </>
+  )
 }
 export function TabGroupHeaderStrip({
   groupId,
@@ -226,77 +291,26 @@ export function TabGroupHeaderStrip({
         className="flex min-w-0 flex-1 items-stretch overflow-hidden pr-1"
         data-terminal-focus-release-surface="true"
       >
-        {notchPlan.mode === 'covered' ? (
-          <div
-            data-notch-spacer=""
-            aria-hidden
-            className="shrink-0 pointer-events-none"
-            style={{ width: notchPlan.gapWidth }}
-          />
-        ) : notchPlan.mode === 'split-left-tabs' ? (
-          <>
-            <div
-              className="@container/tab-strip group/tab-strip-row flex h-pill shrink-0 items-stretch self-center overflow-hidden"
-              style={{ width: notchPlan.leftWidth }}
-            >
-              {stripTabsContent}
-              <TabWindowStripChips worktreeId={worktreeId} groupId={groupId} />
-            </div>
-            <div
-              data-notch-spacer=""
-              aria-hidden
-              className="shrink-0 pointer-events-none"
-              style={{ width: notchPlan.gapWidth }}
+        <TabGroupStripNotchLayout
+          notchPlan={notchPlan}
+          tabsContent={stripTabsContent}
+          chips={<TabWindowStripChips worktreeId={worktreeId} groupId={groupId} />}
+          dragHandle={
+            reserveRightTitlebarSpace ? (
+              <div className="workspace-tab-drag-handle w-10 min-w-0 @max-[203px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[243px]/tab-strip:hidden" />
+            ) : null
+          }
+          actions={
+            <TabGroupStripActions
+              worktreeId={worktreeId}
+              groupId={groupId}
+              isFocused={isFocused}
+              hasSplitGroups={hasSplitGroups}
+              onCloseGroup={commands.closeGroup}
             />
-            <div className="flex min-w-0 flex-1 items-center justify-end overflow-hidden">
-              <TabGroupStripActions
-                worktreeId={worktreeId}
-                groupId={groupId}
-                isFocused={isFocused}
-                hasSplitGroups={hasSplitGroups}
-                onCloseGroup={commands.closeGroup}
-              />
-              {rightSpacer}
-            </div>
-          </>
-        ) : (
-          <>
-            {notchPlan.mode === 'leading' ? (
-              <div
-                data-notch-spacer=""
-                aria-hidden
-                className="shrink-0 pointer-events-none"
-                style={{ width: notchPlan.leadingWidth }}
-              />
-            ) : null}
-            {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
-            <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden">
-              {stripTabsContent}
-              <TabWindowStripChips worktreeId={worktreeId} groupId={groupId} />
-              {/* Why: preserve a window-drag handle in narrow strips without clipping controls. */}
-              {reserveRightTitlebarSpace ? (
-                <div className="workspace-tab-drag-handle w-10 min-w-0 @max-[203px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[243px]/tab-strip:hidden" />
-              ) : null}
-              <TabGroupStripActions
-                worktreeId={worktreeId}
-                groupId={groupId}
-                isFocused={isFocused}
-                hasSplitGroups={hasSplitGroups}
-                onCloseGroup={commands.closeGroup}
-              />
-            </div>
-            {/* Why: this no-drag spacer keeps right-sidebar or host window controls clickable. */}
-            {rightSpacer}
-            {notchPlan.mode === 'trailing' ? (
-              <div
-                data-notch-spacer=""
-                aria-hidden
-                className="shrink-0 pointer-events-none"
-                style={{ width: notchPlan.trailingWidth }}
-              />
-            ) : null}
-          </>
-        )}
+          }
+          rightSpacer={rightSpacer}
+        />
       </div>
       {trailing}
     </div>

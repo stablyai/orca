@@ -39,6 +39,36 @@ function collectObservedElements(node: HTMLElement): {
   return { resizeTargets, ancestors }
 }
 
+function attachTopBarNotchObservers(
+  node: HTMLElement,
+  resizeObserver: ResizeObserver,
+  mutationObserver: MutationObserver
+): Set<Element> {
+  resizeObserver.disconnect()
+  mutationObserver.disconnect()
+  const { resizeTargets, ancestors } = collectObservedElements(node)
+  for (const target of resizeTargets) {
+    resizeObserver.observe(target)
+  }
+  // Watch ancestors and preceding siblings for position-only style/class/childList shifts without polling.
+  for (const target of ancestors) {
+    mutationObserver.observe(target, {
+      attributes: true,
+      attributeFilter: ['style', 'class', 'hidden'],
+      childList: target !== node
+    })
+  }
+  for (const target of resizeTargets) {
+    if (!ancestors.has(target)) {
+      mutationObserver.observe(target, {
+        attributes: true,
+        attributeFilter: ['style', 'class', 'hidden']
+      })
+    }
+  }
+  return ancestors
+}
+
 /**
  * Computes a notch-avoidance layout plan for a top-edge bar.
  * When no notch cutout is active (default / non-notch / native fullscreen), attaches zero observers.
@@ -75,36 +105,10 @@ export function useTopBarNotchPlan(
     let observedAncestors = new Set<Element>()
     const mutationObserver = new MutationObserver((records) => {
       if (records.some((record) => record.type === 'childList')) {
-        syncObservers()
+        observedAncestors = attachTopBarNotchObservers(node, resizeObserver, mutationObserver)
       }
       measure()
     })
-
-    const syncObservers = (): void => {
-      resizeObserver.disconnect()
-      mutationObserver.disconnect()
-      const { resizeTargets, ancestors } = collectObservedElements(node)
-      observedAncestors = ancestors
-      for (const target of resizeTargets) {
-        resizeObserver.observe(target)
-      }
-      // Watch ancestors and preceding siblings for position-only style/class/childList shifts without polling.
-      for (const target of ancestors) {
-        mutationObserver.observe(target, {
-          attributes: true,
-          attributeFilter: ['style', 'class', 'hidden'],
-          childList: target !== node
-        })
-      }
-      for (const target of resizeTargets) {
-        if (!ancestors.has(target)) {
-          mutationObserver.observe(target, {
-            attributes: true,
-            attributeFilter: ['style', 'class', 'hidden']
-          })
-        }
-      }
-    }
 
     const onTransitionOrAnimationEnd = (event: Event): void => {
       if (event.target instanceof Element && observedAncestors.has(event.target)) {
@@ -112,7 +116,7 @@ export function useTopBarNotchPlan(
       }
     }
 
-    syncObservers()
+    observedAncestors = attachTopBarNotchObservers(node, resizeObserver, mutationObserver)
     measure()
     window.addEventListener('resize', measure)
     document.addEventListener('transitionend', onTransitionOrAnimationEnd, true)

@@ -1865,6 +1865,16 @@
         "selectedSource": "Selected Warp themes",
         "singleTheme": "Warp theme",
         "themesLabel": "Warp themes"
+      },
+      "notchFullScreen": {
+        "title": "Use the area around the notch in full screen",
+        "description": "Use non-native full screen on macOS so Orca fills the space beside the camera housing. Leaves Orca in the current Space and keeps tabs clear of the notch.",
+        "keyword": {
+          "notch": "notch",
+          "fullScreen": "full screen",
+          "fullscreen": "fullscreen",
+          "macos": "macos"
+        }
       }
     },
     "browser": {

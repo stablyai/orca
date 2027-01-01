@@ -7,7 +7,7 @@ export type WindowNotchCutout = {
   height: number
 }
 
-export type DisplayBoundsLike = {
+type DisplayBoundsLike = {
   x: number
   y: number
   width: number
@@ -28,25 +28,17 @@ export type TopBarNotchPlan =
 export const NO_TOP_BAR_NOTCH_PLAN: TopBarNotchPlan = Object.freeze({ mode: 'none' })
 
 /** Small horizontal breathing room added on each side of the hardware cutout. */
-export const NOTCH_HORIZONTAL_BUFFER_PX = 4
+const NOTCH_HORIZONTAL_BUFFER_PX = 4
 const MAX_REASONABLE_NOTCH_HEIGHT_PX = 120
 const MIN_TABS_SIDE_WIDTH_PX = 180
 const MIN_RIGHT_ACTIONS_WIDTH_PX = 76
 
-type RawDisplayNotchEntry = {
-  id?: unknown
-  x?: unknown
-  w?: unknown
-  h?: unknown
-  top?: unknown
-  lx?: unknown
-  lw?: unknown
-  rx?: unknown
-  rw?: unknown
-}
-
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
+}
+
+function readField(entry: object, key: string): unknown {
+  return key in entry ? Reflect.get(entry, key) : undefined
 }
 
 /**
@@ -66,11 +58,19 @@ export function parseMacDisplayNotchGeometry(
     return null
   }
   const result = new Map<number, WindowNotchCutout | null>()
-  for (const entry of parsed as RawDisplayNotchEntry[]) {
+  for (const entry of parsed) {
     if (!entry || typeof entry !== 'object') {
       return null
     }
-    const { id, x, w, h, top, lx, lw, rx, rw } = entry
+    const id = readField(entry, 'id')
+    const x = readField(entry, 'x')
+    const w = readField(entry, 'w')
+    const h = readField(entry, 'h')
+    const top = readField(entry, 'top')
+    const lx = readField(entry, 'lx')
+    const lw = readField(entry, 'lw')
+    const rx = readField(entry, 'rx')
+    const rw = readField(entry, 'rw')
     if (
       !isFiniteNumber(id) ||
       !isFiniteNumber(x) ||
@@ -204,19 +204,20 @@ export function computeTopBarNotchPlan(
 }
 
 export function topBarNotchPlansEqual(a: TopBarNotchPlan, b: TopBarNotchPlan): boolean {
-  if (a.mode !== b.mode) {
-    return false
+  if (a.mode === 'none' && b.mode === 'none') {
+    return true
   }
-  switch (a.mode) {
-    case 'none':
-      return true
-    case 'covered':
-      return a.gapWidth === (b as typeof a).gapWidth
-    case 'leading':
-      return a.leadingWidth === (b as typeof a).leadingWidth
-    case 'trailing':
-      return a.trailingWidth === (b as typeof a).trailingWidth
-    case 'split-left-tabs':
-      return a.leftWidth === (b as typeof a).leftWidth && a.gapWidth === (b as typeof a).gapWidth
+  if (a.mode === 'covered' && b.mode === 'covered') {
+    return a.gapWidth === b.gapWidth
   }
+  if (a.mode === 'leading' && b.mode === 'leading') {
+    return a.leadingWidth === b.leadingWidth
+  }
+  if (a.mode === 'trailing' && b.mode === 'trailing') {
+    return a.trailingWidth === b.trailingWidth
+  }
+  if (a.mode === 'split-left-tabs' && b.mode === 'split-left-tabs') {
+    return a.leftWidth === b.leftWidth && a.gapWidth === b.gapWidth
+  }
+  return false
 }

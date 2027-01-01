@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { runProcess } from '@orca/process-host'
 import { screen, type BrowserWindow, type Display } from 'electron'
 import {
   notchCutoutsEqual,
@@ -37,8 +37,23 @@ JSON.stringify(out);
 
 type SimpleFullScreenListener = (isFullScreen: boolean) => void
 
+type MacNotchWindow = Pick<
+  BrowserWindow,
+  | 'isDestroyed'
+  | 'isFullScreen'
+  | 'isSimpleFullScreen'
+  | 'getBounds'
+  | 'setBounds'
+  | 'setFullScreen'
+  | 'setSimpleFullScreen'
+> & {
+  webContents: Pick<BrowserWindow['webContents'], 'isDestroyed' | 'send'>
+  on(event: 'move' | 'enter-full-screen' | 'closed', listener: () => void): unknown
+  off(event: 'move' | 'enter-full-screen' | 'closed', listener: () => void): unknown
+}
+
 type TrackedNotchWindow = {
-  window: BrowserWindow
+  window: MacNotchWindow
   displayId: number | null
   cutout: WindowNotchCutout | null
   moveTimer: ReturnType<typeof setTimeout> | null
@@ -47,9 +62,9 @@ type TrackedNotchWindow = {
   onClosed: () => void
 }
 
-const trackedWindows = new Map<BrowserWindow, TrackedNotchWindow>()
-const lifecycleListeners = new WeakMap<BrowserWindow, Set<SimpleFullScreenListener>>()
-const pendingEnterGenerations = new WeakMap<BrowserWindow, number>()
+const trackedWindows = new Map<MacNotchWindow, TrackedNotchWindow>()
+const lifecycleListeners = new WeakMap<MacNotchWindow, Set<SimpleFullScreenListener>>()
+const pendingEnterGenerations = new WeakMap<MacNotchWindow, number>()
 
 type DisplayNotchQueryResult = {
   revision: number
@@ -69,23 +84,25 @@ let topologyRevision = 0
 let screenListenersInstalled = false
 let settingEnabled = false
 
-export type NotchProbeExecutor = () => Promise<string | null>
+type NotchProbeExecutor = () => Promise<string | null>
 
-function defaultNotchProbeExecutor(): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile(
-      '/usr/bin/osascript',
-      ['-l', 'JavaScript', '-e', MAC_NOTCH_JXA_SCRIPT],
-      { encoding: 'utf8', timeout: NOTCH_QUERY_TIMEOUT_MS },
-      (error, stdout) => {
-        if (error || typeof stdout !== 'string' || stdout.trim() === '') {
-          resolve(null)
-          return
-        }
-        resolve(stdout.trim())
-      }
-    )
-  })
+async function defaultNotchProbeExecutor(): Promise<string | null> {
+  try {
+    const result = await runProcess({
+      program: '/usr/bin/osascript',
+      args: ['-l', 'JavaScript', '-e', MAC_NOTCH_JXA_SCRIPT],
+      timeoutMs: NOTCH_QUERY_TIMEOUT_MS,
+      maxOutputBytes: 64 * 1024,
+      killOnOutputLimit: true
+    })
+    if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+      return null
+    }
+    const trimmed = result.stdout.trim()
+    return trimmed === '' ? null : trimmed
+  } catch {
+    return null
+  }
 }
 
 let notchProbeExecutor: NotchProbeExecutor = defaultNotchProbeExecutor
@@ -96,7 +113,7 @@ export function setMacNotchProbeExecutorForTests(executor: NotchProbeExecutor | 
   invalidateMacNotchCache()
 }
 
-export function invalidateMacNotchCache(): void {
+function invalidateMacNotchCache(): void {
   topologyRevision += 1
   cachedDisplaySignature = null
   cachedCutoutsByDisplay = null
@@ -157,7 +174,7 @@ function queryDisplayNotchCutouts(): Promise<DisplayNotchQueryResult> {
   return entry.promise
 }
 
-function readWindowDisplay(window: BrowserWindow): Display | null {
+function readWindowDisplay(window: MacNotchWindow): Display | null {
   try {
     return screen.getDisplayMatching(window.getBounds())
   } catch {
@@ -165,13 +182,13 @@ function readWindowDisplay(window: BrowserWindow): Display | null {
   }
 }
 
-function sendToWindow(window: BrowserWindow, channel: string, payload: unknown): void {
+function sendToWindow(window: MacNotchWindow, channel: string, payload: unknown): void {
   if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
     window.webContents.send(channel, payload)
   }
 }
 
-function emitSimpleFullScreenChanged(window: BrowserWindow, active: boolean): void {
+function emitSimpleFullScreenChanged(window: MacNotchWindow, active: boolean): void {
   const listeners = lifecycleListeners.get(window)
   if (!listeners) {
     return
@@ -182,7 +199,7 @@ function emitSimpleFullScreenChanged(window: BrowserWindow, active: boolean): vo
 }
 
 export function onWindowSimpleFullScreenChanged(
-  window: BrowserWindow,
+  window: MacNotchWindow,
   listener: SimpleFullScreenListener
 ): () => void {
   let listeners = lifecycleListeners.get(window)
@@ -199,7 +216,7 @@ export function onWindowSimpleFullScreenChanged(
   }
 }
 
-export function isMacSimpleFullScreen(window: BrowserWindow): boolean {
+export function isMacSimpleFullScreen(window: MacNotchWindow): boolean {
   if (process.platform !== 'darwin' || window.isDestroyed()) {
     return false
   }
@@ -210,18 +227,18 @@ export function isMacSimpleFullScreen(window: BrowserWindow): boolean {
   }
 }
 
-export function isWindowInAnyFullScreen(window: BrowserWindow): boolean {
+export function isWindowInAnyFullScreen(window: MacNotchWindow): boolean {
   if (window.isDestroyed()) {
     return false
   }
   return window.isFullScreen() || isMacSimpleFullScreen(window)
 }
 
-export function getWindowNotchCutout(window: BrowserWindow): WindowNotchCutout | null {
+export function getWindowNotchCutout(window: MacNotchWindow): WindowNotchCutout | null {
   return trackedWindows.get(window)?.cutout ?? null
 }
 
-function setWindowNotchCutout(window: BrowserWindow, cutout: WindowNotchCutout | null): void {
+function setWindowNotchCutout(window: MacNotchWindow, cutout: WindowNotchCutout | null): void {
   const tracked = trackedWindows.get(window)
   if (tracked) {
     if (notchCutoutsEqual(tracked.cutout, cutout)) {
@@ -232,7 +249,7 @@ function setWindowNotchCutout(window: BrowserWindow, cutout: WindowNotchCutout |
   sendToWindow(window, 'window:notch-cutout-changed', cutout)
 }
 
-function fallbackToNativeFullScreen(window: BrowserWindow, reason: string): 'fallback-native' {
+function fallbackToNativeFullScreen(window: MacNotchWindow, reason: string): 'fallback-native' {
   console.warn('[window] Falling back to native macOS fullscreen:', reason)
   const wasTracked = trackedWindows.has(window)
   untrackWindow(window)
@@ -270,7 +287,7 @@ function syncScreenListeners(): void {
   }
 }
 
-function untrackWindow(window: BrowserWindow): void {
+function untrackWindow(window: MacNotchWindow): void {
   const tracked = trackedWindows.get(window)
   if (!tracked) {
     return
@@ -293,7 +310,7 @@ function boundsEqual(a: Electron.Rectangle, b: Electron.Rectangle): boolean {
 }
 
 async function refreshTrackedWindow(
-  window: BrowserWindow,
+  window: MacNotchWindow,
   forceFitBounds: boolean,
   probe?: Promise<DisplayNotchQueryResult>
 ): Promise<void> {
@@ -349,7 +366,7 @@ function handleDisplayTopologyChange(): void {
 }
 
 function trackWindow(
-  window: BrowserWindow,
+  window: MacNotchWindow,
   displayId: number,
   cutout: WindowNotchCutout | null
 ): void {
@@ -400,7 +417,7 @@ export function setMacNotchFullScreenEnabled(enabled: boolean): void {
 }
 
 export async function enterMacNotchFullScreen(
-  window: BrowserWindow
+  window: MacNotchWindow
 ): Promise<'simple' | 'fallback-native' | 'skipped'> {
   if (process.platform !== 'darwin' || window.isDestroyed() || window.isFullScreen()) {
     return 'skipped'
@@ -478,7 +495,7 @@ export async function enterMacNotchFullScreen(
   return 'simple'
 }
 
-export function exitMacNotchFullScreen(window: BrowserWindow): void {
+export function exitMacNotchFullScreen(window: MacNotchWindow): void {
   pendingEnterGenerations.set(window, (pendingEnterGenerations.get(window) ?? 0) + 1)
   const wasTracked = trackedWindows.has(window)
   const wasSimple = isMacSimpleFullScreen(window)
@@ -497,7 +514,7 @@ export function exitMacNotchFullScreen(window: BrowserWindow): void {
   }
 }
 
-export function toggleWindowFullScreen(window: BrowserWindow, notchEnabled: boolean): void {
+export function toggleWindowFullScreen(window: MacNotchWindow, notchEnabled: boolean): void {
   if (window.isDestroyed()) {
     return
   }
