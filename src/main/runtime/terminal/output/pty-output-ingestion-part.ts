@@ -107,6 +107,9 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
   emitDaemonPtyTransientFact(ptyId: string, fact: PtyTransientFact): void {
     const { terminalSideEffects } = this.deps.output
     switch (fact.kind) {
+      case 'command-started':
+        this.shellCommandMarks.noteStarted(ptyId)
+        return
       case 'command-finished':
         this.shellCommandMarks.noteFinished(ptyId, fact.exitCode)
         return

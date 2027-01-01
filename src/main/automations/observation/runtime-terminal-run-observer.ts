@@ -5,6 +5,7 @@ import type {
   AutomationRunTerminalObserver
 } from './run-completion-watcher'
 import type { AutomationRunOutputSnapshot } from '#shared/automations/history/automation-run'
+import type { RuntimeTerminalState } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure
@@ -22,6 +23,7 @@ import {
   type ShellReturnWatch,
   type IdleRunVerdict
 } from './automation-run-agent-evidence'
+import { provesDeath } from './run-agent-shell-return'
 import { readProvenTerminalExit } from '../../runtime/terminal/wait/terminal-wait-results'
 
 const TERMINAL_SNAPSHOT_LIMIT = 2_000
@@ -49,7 +51,10 @@ export type AutomationRunTerminalHost = {
       ): Promise<{ satisfied: boolean; blockedReason?: string }>
     }
     queries: {
-      readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
+      readTerminal(
+        handle: string,
+        opts?: { limit?: number }
+      ): Promise<{ tail: string[]; status?: RuntimeTerminalState }>
     }
     window: {
       /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
@@ -58,14 +63,19 @@ export type AutomationRunTerminalHost = {
   }
 }
 
-async function readTail(runtime: AutomationRunTerminalHost, handle: string): Promise<string[]> {
+async function readPane(
+  runtime: AutomationRunTerminalHost,
+  handle: string
+): Promise<{ tail: string[]; status?: RuntimeTerminalState }> {
   try {
-    return (await runtime.parts.queries.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT }))
-      .tail
+    return await runtime.parts.queries.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })
   } catch {
-    return []
+    return { tail: [] }
   }
 }
+
+const readTail = async (runtime: AutomationRunTerminalHost, handle: string): Promise<string[]> =>
+  (await readPane(runtime, handle)).tail
 
 function snapshotOf(tail: readonly string[]): AutomationRunOutputSnapshot | null {
   const snapshotBuffer = createAutomationOutputSnapshotBuffer()
@@ -124,9 +134,23 @@ async function settleIdlePane(
 ): Promise<AutomationRunCompletionObservation | null> {
   const idleTail = (await readTail(runtime, handle)).join('\n')
   while (Date.now() < deadlineAt) {
-    const tail = await readTail(runtime, handle)
+    const { tail, status } = await readPane(runtime, handle)
     if (tail.join('\n') !== idleTail) {
       return null
+    }
+    if (status === 'exited' && !judged.turn()) {
+      // No wait is pending here to report the death, and a dead pane's text never changes.
+      const exit = await isTuiIdleSatisfiedNow(runtime, handle, signal).then(
+        () => null,
+        readProvenTerminalExit
+      )
+      // Any other status can be a user closing the shell after finished work, which ends as before.
+      if (
+        exit?.kind === 'signaled' ||
+        (exit?.kind === 'exited' && exit.exitCode > 128 && provesDeath(exit.exitCode))
+      ) {
+        return observationOf(judgeRunExit(exit, judged), tail, judged)
+      }
     }
     const observation = await judgeIdleTail(tail, judged, runStartedAt)
     // A silent pane reads as completed, but a failed start is silent too.

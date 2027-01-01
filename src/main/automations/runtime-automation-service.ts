@@ -3,6 +3,8 @@ import type { AutomationUsageClient } from '../../shared/backend/backend-service
 import { readAutomationRunReceipt } from './launch/automation-run-receipt'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { automationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AutomationService } from './automation-service'
@@ -12,11 +14,15 @@ import {
   isTuiAgent,
   TUI_AGENT_CONFIG
 } from '../../shared/agent-launch/catalog/tui-agent-config'
+import { extractExecutableToken } from '#shared/agent-launch/installation/managed-agent-command-token'
 import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
-import { readRunAgentShellReturn } from './observation/run-agent-shell-return'
+import {
+  readRefusedLaunchLine,
+  readRunAgentShellReturn
+} from './observation/run-agent-shell-return'
 import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/automations/bot-could-not-finish'
@@ -134,6 +140,10 @@ export function createRuntimeAutomationService(input: {
       }
     }
   )
+  const agentOfRun = (run: AutomationRun): TuiAgent | null => {
+    const agent = store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
+    return isTuiAgent(agent) ? agent : null
+  }
   const observer = createRuntimeAutomationRunTerminalObserver(
     runtime,
     {
@@ -145,21 +155,16 @@ export function createRuntimeAutomationService(input: {
         runtime.parts.host.subscribeAgentStatusRowChanges(listener),
       awaitLimitSwitch: (paneKey, turnEndedAt) =>
         runtime.parts.usageLimits.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
-      agentCommandsForRun: (run) =>
-        automationAgentCommands(
-          store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
-        ),
-      readShellReturn: (run, handle) => {
-        const agent = store
-          .listAutomations()
-          .find((entry) => entry.id === run.automationId)?.agentId
-        return readRunAgentShellReturn(
-          runtime,
-          run,
-          handle,
-          isTuiAgent(agent) ? agent : null,
-          store.getSettings()
-        )
+      agentCommandsForRun: (run) => automationAgentCommands(agentOfRun(run)),
+      readShellReturn: (run, handle) =>
+        readRunAgentShellReturn(runtime, run, handle, agentOfRun(run), store.getSettings()),
+      readRefusedLaunchLine: (run) => {
+        const agent = agentOfRun(run)
+        const command =
+          agent &&
+          (store.getSettings().agentCmdOverrides[agent] || TUI_AGENT_CONFIG[agent].launchCmd)
+        const program = extractExecutableToken(command)
+        return program ? readRefusedLaunchLine(runtime, run, program) : null
       }
     },
     createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
@@ -312,8 +317,8 @@ export function createRuntimeAutomationService(input: {
   return service
 }
 
-function automationAgentCommands(agentId: string | undefined): string[] {
-  if (!isTuiAgent(agentId)) {
+function automationAgentCommands(agentId: TuiAgent | null): string[] {
+  if (!agentId) {
     return []
   }
   const config = TUI_AGENT_CONFIG[agentId]

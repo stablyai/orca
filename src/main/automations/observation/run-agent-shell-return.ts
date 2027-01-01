@@ -7,6 +7,11 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { readLaunchCommandOutput } from '../../runtime/terminal/wait/launched-agent-exit-watch'
+
+/** A shell's status for a command it could not run or saw killed; finished work can exit 1, and Ctrl-C exits 130. */
+export const provesDeath = (exitCode: number): boolean =>
+  exitCode >= 126 && exitCode <= 159 && exitCode !== 128 && exitCode !== 130
 
 /** How the agent left its run's terminal at a shell prompt: `quit` by a user or with no word. */
 export type RunAgentShellReturn = 'failed' | 'quit'
@@ -45,19 +50,45 @@ export async function readRunAgentShellReturn(
     }
     return identity.resumeKept ? 'failed' : 'quit'
   }
-  // An agent that never reports status looks the same whether it worked or failed to start.
-  if (
-    launch !== null ||
-    !normalizeAgentHookWriteTarget(agent) ||
-    !isAgentStatusHooksEnabledForAgent(settings, agent)
-  ) {
+  if (launch !== null) {
     return null
   }
-  const evidence = pty.launchEvidence
-  const exitCode = evidence?.kind === 'gone' ? evidence.exitCode : undefined
+  const reportsStatus =
+    normalizeAgentHookWriteTarget(agent) && isAgentStatusHooksEnabledForAgent(settings, agent)
+  const evidence = pty.launchEvidence?.kind === 'gone' ? pty.launchEvidence : undefined
+  const sentAt = run.dispatchedAt ?? run.startedAt ?? 0
+  // In a reused terminal an earlier run's launch ended before this run was sent.
+  const exitCode = (evidence?.exitedAt ?? 0) >= sentAt ? evidence?.exitCode : undefined
   if (exitCode === undefined || isUserQuitExitStatus(exitCode)) {
-    return 'quit'
+    return reportsStatus ? 'quit' : null
+  }
+  // No hook tells an agent restarted by hand during this run from the one that died.
+  if (!reportsStatus && (!provesDeath(exitCode) || evidence?.laterCommandFinished)) {
+    return null
   }
   // With no process on record, an agent stopped by Ctrl-Z or under a nested shell looks like a crash.
   return (await agents.confirmTerminalShellAlone(ptyId)) ? 'failed' : null
+}
+
+/** The line where the shell refused the run's launch command; null once another command has run since. */
+export function readRefusedLaunchLine(
+  runtime: OrcaRuntimeService,
+  run: AutomationRun,
+  command: string
+): string | null {
+  const { output, records } = runtime.parts
+  const evidence = records.ptysById.get(run.terminalPtyId ?? '')?.launchEvidence
+  if (evidence?.kind !== 'gone' || evidence.laterCommandFinished) {
+    return null
+  }
+  const { exitCode } = evidence
+  const refusal =
+    exitCode === 126 || exitCode === 127
+      ? /not found|no such file|unknown command|permission denied|cannot execute/i
+      : // PowerShell exits 1 for a command it cannot find, as an agent that ran can.
+        /is not recognized as (?:the|a) name of a cmdlet/i
+  const printed = readLaunchCommandOutput(
+    output.readRecentTerminalOutput(run.terminalPtyId ?? '') ?? ''
+  )
+  return printed.split('\n').find((line) => line.includes(command) && refusal.test(line)) ?? null
 }

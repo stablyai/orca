@@ -49,6 +49,8 @@ export type AutomationRunAgentEvidence = {
   agentCommandsForRun(run: AutomationRun): readonly string[]
   /** How the agent left the run's terminal at a shell prompt; null while it may still be there. */
   readShellReturn?(run: AutomationRun, handle: string): Promise<RunAgentShellReturn | null>
+  /** Where the shell refused this run's launch command, from that command's own output. */
+  readRefusedLaunchLine?(run: AutomationRun): string | null
 }
 
 export type IdleRunVerdict =
@@ -286,9 +288,14 @@ export function watchShellReturn(
       if (turn) {
         return { kind: 'completed' }
       }
-      return seen === 'failed'
-        ? { kind: 'failed', ...automationRunFailure('agentNoCompletion') }
-        : null
+      if (seen !== 'failed') {
+        return null
+      }
+      const missingCommandLine = judged.evidence.readRefusedLaunchLine?.(judged.run)
+      const failure = missingCommandLine
+        ? automationRunFailure('agentCommandMissing', { missingCommandLine })
+        : automationRunFailure('agentNoCompletion')
+      return { kind: 'failed', ...failure }
     }
   }
 }

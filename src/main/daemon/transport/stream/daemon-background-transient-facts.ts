@@ -40,6 +40,7 @@ export class BackgroundTransientFactRelay {
         sessionId,
         createTerminalTitleTracker({
           onBell: () => this.emitFact(sessionId, { kind: 'bell' }),
+          onCommandStarted: () => this.emitFact(sessionId, { kind: 'command-started' }),
           onCommandFinished: (exitCode) =>
             this.emitFact(sessionId, { kind: 'command-finished', exitCode }),
           // Background toggles reset PR-link dedupe; consumers accept links as association updates.
