@@ -81,6 +81,9 @@ const IN_PLACE: {
       compactTasks: true
     }),
   workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
+  followUpLineageIds: () => {
+    throw new Error('followUpLineageIds needs an orchestration database file')
+  },
   unsettledDispatchChains: () => {
     throw new Error('unsettledDispatchChains needs an orchestration database file')
   },

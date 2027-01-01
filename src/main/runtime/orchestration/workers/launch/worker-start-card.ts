@@ -10,6 +10,7 @@ import type { AgentType } from '#shared/agent-status/contracts/agent-status-type
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { orchestrationReader } from '../../db/reader-worker/orchestration-reader-client'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import {
   sessionCallerOf,
@@ -147,108 +148,44 @@ export async function prepareWorkerStartCard(
     }
     const followUpDispatchIds =
       (args.followUp || args.reusedTerminal) && runtime.parts.bots.records.list().length > 0
-        ? followUpLineageIds(
-            () => runtime.parts.orchestration.getOrchestrationDb(),
-            args.dispatchId,
-            args.followUp?.of
-          )
+        ? followUpSeedIds(args.dispatchId, args.followUp?.of)
         : undefined
+    const resolveFollowUpLineage = followUpDispatchIds
+      ? () =>
+          readFollowUpLineage(
+            () => runtime.parts.orchestration.getOrchestrationDb(),
+            followUpDispatchIds
+          )
+      : undefined
     if (!args.reusedTerminal || followUpDispatchIds) {
       void botWork({
         taskId: args.taskId,
         dispatchId: args.dispatchId,
         reusedTerminal: args.reusedTerminal,
-        followUpDispatchIds
+        followUpDispatchIds,
+        resolveFollowUpLineage
       })
     }
   }
 }
 
-const FOLLOW_UP_ANCESTORS_SQL = `WITH RECURSIVE chain(id) AS (
-  SELECT value FROM json_each(?)
-  UNION
-  SELECT d.follow_up_of_dispatch_id
-    FROM dispatch_contexts d
-    JOIN chain c ON d.id = c.id
-   WHERE d.follow_up_of_dispatch_id IS NOT NULL
-)
-SELECT id FROM chain`
+function followUpSeedIds(dispatchId: string, followUpOf?: string): string[] {
+  return followUpOf && followUpOf !== dispatchId ? [dispatchId, followUpOf] : [dispatchId]
+}
 
-const LINEAGE_RESOURCE_IDS_SQL = `SELECT id
-  FROM worker_terminal_resources
- WHERE owner_dispatch_id IN (SELECT value FROM json_each(?))
-UNION
-SELECT resource_id AS id
-  FROM worker_terminal_resource_prior_owners
- WHERE dispatch_id IN (SELECT value FROM json_each(?))`
-
-const RESOURCE_DISPATCH_IDS_SQL = `SELECT origin_dispatch_id AS id
-  FROM worker_terminal_resources
- WHERE id IN (SELECT value FROM json_each(?))
-UNION
-SELECT owner_dispatch_id AS id
-  FROM worker_terminal_resources
- WHERE id IN (SELECT value FROM json_each(?))
-UNION
-SELECT dispatch_id AS id
-  FROM worker_terminal_resource_prior_owners
- WHERE resource_id IN (SELECT value FROM json_each(?))`
-
-/** Dispatch ids in a continued worker's lineage, covering follow-ups and terminal reuse. */
-export function followUpLineageIds(
+/** Resolves a continued worker's lineage on the orchestration reader thread, off main. */
+async function readFollowUpLineage(
   getDb: () => OrchestrationDb,
-  dispatchId: string,
-  followUpOf?: string
-): string[] {
-  const seenDispatches = new Set<string>()
-  const seenResources = new Set<string>()
-  const collectUnseen = (rows: readonly { id?: unknown }[], seen: Set<string>): string[] => {
-    const fresh: string[] = []
-    for (const row of rows) {
-      if (typeof row.id === 'string' && row.id && !seen.has(row.id)) {
-        seen.add(row.id)
-        fresh.push(row.id)
-      }
-    }
-    return fresh
-  }
-  let frontier = [...new Set(followUpOf ? [dispatchId, followUpOf] : [dispatchId])]
+  seedIds: readonly string[]
+): Promise<string[]> {
   try {
-    const db = getDb().db
-    while (frontier.length > 0) {
-      const newlyDiscovered = collectUnseen(
-        db.prepare(FOLLOW_UP_ANCESTORS_SQL).all(JSON.stringify(frontier)),
-        seenDispatches
-      )
-      if (newlyDiscovered.length === 0) {
-        break
-      }
-      const dispatchJson = JSON.stringify(newlyDiscovered)
-      const newResources = collectUnseen(
-        db.prepare(LINEAGE_RESOURCE_IDS_SQL).all(dispatchJson, dispatchJson),
-        seenResources
-      )
-      if (newResources.length === 0) {
-        break
-      }
-      const resourceJson = JSON.stringify(newResources)
-      const resourceDispatches = db
-        .prepare(RESOURCE_DISPATCH_IDS_SQL)
-        .all(resourceJson, resourceJson, resourceJson)
-      frontier = []
-      for (const row of resourceDispatches) {
-        if (typeof row.id === 'string' && row.id && !seenDispatches.has(row.id)) {
-          frontier.push(row.id)
-        }
-      }
-    }
+    return await orchestrationReader().read(getDb(), 'followUpLineageIds', {
+      dispatchIds: seedIds
+    })
   } catch (error) {
     logStartCardFailure(error)
-    for (const id of frontier) {
-      seenDispatches.add(id)
-    }
+    return [...seedIds]
   }
-  return [...seenDispatches]
 }
 
 function logStartCardFailure(error: unknown): void {

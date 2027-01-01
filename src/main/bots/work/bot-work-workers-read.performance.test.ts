@@ -12,7 +12,7 @@ import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-s
 import { makeRepo } from '../../persistence/persistence-test-harness'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
-import { followUpLineageIds } from '../../runtime/orchestration/workers/launch/worker-start-card'
+import { readFollowUpLineageIds } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-entry'
 import SyncDatabase from '../../sqlite/sync-database'
 import { BotItemLinkJoin } from '../items/bot-items-link-join'
 import { LinkedWorkerStates } from '../items/bot-items-linked-worker-states'
@@ -350,7 +350,7 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
     }
   })
 
-  it('bounds followUpLineageIds SQL at scale across reused terminal custody chains', async () => {
+  it('bounds readFollowUpLineageIds SQL across reused terminal custody chains', async () => {
     const io = countIo()
     try {
       await expectIoAtScale(
@@ -392,7 +392,7 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
           return { localDb, head: ids[size]!, root: rootBeforeTerminal }
         },
         ({ localDb, head, root }, size) => {
-          const lineage = followUpLineageIds(() => localDb, head)
+          const lineage = readFollowUpLineageIds(localDb, [head])
           expect(lineage).toHaveLength(size + 2)
           expect(lineage).toContain(root)
         },

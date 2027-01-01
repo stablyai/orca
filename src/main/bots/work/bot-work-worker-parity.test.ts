@@ -11,6 +11,8 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { readFollowUpLineageIds } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-entry'
 import { prepareWorkerStartCard } from '../../runtime/orchestration/workers/launch/worker-start-card'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { BOT_WORK_METHODS } from '../../runtime/rpc/methods/bots/work/bots-work'
@@ -404,6 +406,13 @@ describe('the work record through the bots DB worker', () => {
     opened.push(work)
     const db = new OrchestrationDb(':memory:')
     try {
+      vi.spyOn(orchestrationReader(), 'read').mockImplementation(async (conn, read, args) => {
+        if (read === 'followUpLineageIds' && 'dispatchIds' in args) {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runs the real followUpLineageIds query in-memory.
+          return readFollowUpLineageIds(conn, args.dispatchIds) as never
+        }
+        throw new Error(`Unexpected read: ${read}`)
+      })
       const createDispatch = (spec: string, followUpOf?: string): string => {
         const task = db.tasks.createTask({ runId: 'run_legacy_local', spec })
         return db.workerStarts.createStartingWorkerDispatch({
@@ -460,11 +469,6 @@ describe('the work record through the bots DB worker', () => {
         sessionId,
         workspaceId: BOT_HOME
       }
-      const flush = async () => {
-        for (let turn = 0; turn < 6; turn += 1) {
-          await new Promise((resolve) => setImmediate(resolve))
-        }
-      }
 
       // 1) Open-terminal/chat follow-up (reusedTerminal: true) on multi-hop lineage dA0 -> dA1 -> dA2.
       const dA2 = createDispatch('thread-a hop-2', dA1)
@@ -479,11 +483,13 @@ describe('the work record through the bots DB worker', () => {
         task: 'thread-a hop-2',
         followUp: { of: dA1, reopened: false }
       })
-      await flush()
+      await vi.waitFor(async () => {
+        expect((await record.listActive(BOT.id)).map((item) => item.dispatchId)).toEqual([dA2])
+      })
       expect((await work.store.live(BOT.id, THREAD))?.dispatchId).toBe(dACur)
-      expect((await record.listActive(BOT.id)).map((item) => item.dispatchId)).toEqual([dA2])
 
       // 2) Reopened/fresh-terminal follow-up (reusedTerminal: false) reopens dB0 before started().
+      const startedSpy = vi.spyOn(record, 'started')
       turnThread = threadB
       record.handedOver(sessionId, { origin: 'connector' })
       const dB1 = createDispatch('thread-b reopen', dB0)
@@ -498,7 +504,8 @@ describe('the work record through the bots DB worker', () => {
         task: 'thread-b reopen',
         followUp: { of: dB0, reopened: true }
       })
-      await flush()
+      await vi.waitFor(() => expect(startedSpy).toHaveBeenCalledTimes(1))
+      await startedSpy.mock.results[0]!.value
       expect((await work.store.live(BOT.id, threadB))?.dispatchId).toBe(dBCur)
       expect((await work.store.addressRows(BOT.id, threadB)).map((row) => row.dispatchId)).toEqual([
         dBCur,
@@ -525,6 +532,7 @@ describe('the work record through the bots DB worker', () => {
         (await work.store.addressRows(BOT.id, threadLong)).map((row) => row.dispatchId)
       ).toEqual([longCur])
 
+      startedSpy.mockClear()
       turnThread = threadLong
       record.handedOver(sessionId, { origin: 'connector' })
       const longNext = createDispatch('long-hop-105', longHead)
@@ -539,7 +547,9 @@ describe('the work record through the bots DB worker', () => {
         task: 'long-hop-105',
         followUp: { of: longHead, reopened: true }
       })
-      await flush()
+      await vi.waitFor(() => expect(startedSpy).toHaveBeenCalledTimes(1))
+      await startedSpy.mock.results[0]!.value
+      startedSpy.mockRestore()
       expect((await work.store.live(BOT.id, threadLong))?.dispatchId).toBe(longCur)
       expect(
         (await work.store.addressRows(BOT.id, threadLong)).map((row) => row.dispatchId)
@@ -601,6 +611,13 @@ describe('the work record through the bots DB worker', () => {
     opened.push(work)
     const db = new OrchestrationDb(':memory:')
     try {
+      vi.spyOn(orchestrationReader(), 'read').mockImplementation(async (conn, read, args) => {
+        if (read === 'followUpLineageIds' && 'dispatchIds' in args) {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runs the real followUpLineageIds query in-memory.
+          return readFollowUpLineageIds(conn, args.dispatchIds) as never
+        }
+        throw new Error(`Unexpected read: ${read}`)
+      })
       const createDispatch = (spec: string, followUpOf?: string): string => {
         const task = db.tasks.createTask({ runId: 'run_legacy_local', spec })
         return db.workerStarts.createStartingWorkerDispatch({
@@ -673,9 +690,9 @@ describe('the work record through the bots DB worker', () => {
       }
 
       await record.listActive(BOT.id)
-      for (let turn = 0; turn < 6; turn += 1) {
-        await new Promise((resolve) => setImmediate(resolve))
-      }
+      await vi.waitFor(async () => {
+        expect((await record.listActive(BOT.id)).map((i) => i.dispatchId)).toEqual([followUpId])
+      })
       expect((await work.store.live(BOT.id, THREAD))?.dispatchId).toBe(dRaceCur)
       expect((await work.store.addressRows(BOT.id, THREAD)).map((row) => row.dispatchId)).toEqual([
         dRaceCur,
@@ -684,7 +701,6 @@ describe('the work record through the bots DB worker', () => {
       expect(
         (await work.store.addressRows(BOT.id, threadOther)).map((row) => row.dispatchId)
       ).toEqual([dOtherCur])
-      expect((await record.listActive(BOT.id)).map((i) => i.dispatchId)).toEqual([followUpId])
 
       // Once the continued worker settles without a follow-up, the next refresh retires it.
       workerById.set(dRace0, { ...worker(followUpId), state: 'completed', worktreeId: BOT_HOME })

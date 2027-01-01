@@ -23,6 +23,7 @@ export function prepareBotWorkerStart(
   dispatchId: string
   reusedTerminal?: boolean
   followUpDispatchIds?: readonly string[]
+  resolveFollowUpLineage?: () => Promise<readonly string[]>
 }) => Promise<void> {
   const turn = Promise.resolve()
     .then(async (): Promise<BotTurnAddress | null> => {
@@ -39,13 +40,32 @@ export function prepareBotWorkerStart(
       )
     })
     .catch(warnUnrecorded)
-  return async ({ taskId, dispatchId, reusedTerminal, followUpDispatchIds }) => {
+  return async ({
+    taskId,
+    dispatchId,
+    reusedTerminal,
+    followUpDispatchIds,
+    resolveFollowUpLineage
+  }) => {
     try {
-      const reopened =
-        followUpDispatchIds && followUpDispatchIds.length > 0 && runtime.bots.list().length > 0
+      const hasBots = runtime.bots.list().length > 0
+      const seedReopened =
+        hasBots && followUpDispatchIds && followUpDispatchIds.length > 0
           ? runtime.botWork.reopenSuperseded?.(followUpDispatchIds)
           : undefined
-      const [address] = await Promise.all([turn, reopened])
+      const [address, lineageIds] = await Promise.all([
+        turn,
+        hasBots && resolveFollowUpLineage ? resolveFollowUpLineage() : undefined,
+        seedReopened
+      ])
+      if (hasBots && lineageIds && lineageIds.length > 0) {
+        const extra = followUpDispatchIds
+          ? lineageIds.filter((id) => !followUpDispatchIds.includes(id))
+          : lineageIds
+        if (extra.length > 0) {
+          await runtime.botWork.reopenSuperseded?.(extra)
+        }
+      }
       if (address && !reusedTerminal) {
         const host = runtime.hostOf(dispatchId)
         await runtime.botWork.started(address, { taskId, dispatchId, host })
