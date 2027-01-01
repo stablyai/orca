@@ -94,8 +94,10 @@ export function LauncherSheets(props: {
         }}
         placement={placement}
         selectedRepoIsGit={selectedRepoIsGit}
-        onPickPlace={lockWith((worktreeId: string) =>
-          pickLauncherPlace(composer, placement, worktreeId)
+        onPickPlace={lockWith((worktreeId: string, asParent: boolean) =>
+          asParent
+            ? placement.choose(worktreeId, true)
+            : pickLauncherPlace(composer, placement, worktreeId)
         )}
         agentPicker={agentSelection.picker}
         agentNotice={props.sshBlocked ? props.agentNotice : undefined}

@@ -85,21 +85,21 @@ export function useLauncher(args: {
   )
   const placement = {
     ...workspace,
-    choose: (worktreeId: string | null) => {
+    choose: (worktreeId: string | null, asParent = false) => {
       if (repo && args.catalog.enabled) {
         args.draft.setProject(draftCheckout(repo))
       }
-      workspace.choose(worktreeId)
+      workspace.choose(worktreeId, asParent)
     }
   }
-  const { place } = placement
+  const { place, parent } = placement
   const { lockAutoSelection } = args
   // Once the last workspace is shown, losing its server must not redirect Start to another project.
   useLayoutEffect(() => {
-    if (place) {
+    if (place || parent) {
       lockAutoSelection()
     }
-  }, [place, lockAutoSelection])
+  }, [place, parent, lockAutoSelection])
   const models = useLauncherModels({
     hostId,
     draft: args.draft,

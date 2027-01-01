@@ -67,3 +67,13 @@ export const worktreeStatusWrite = bindDeferredRpcOperation(
     read: rpcResultVariant('status-written', hostScreenUnreadReplySchema)
   })
 )
+
+export const worktreeParentWrite = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'worktree.set-parent',
+    method: 'worktree.set',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('parent-written', z.unknown())
+  })
+)

@@ -7,6 +7,7 @@ export type NewWorktreeDrawerView =
   | 'source'
   | 'project'
   | 'place'
+  | 'parent'
   | 'details'
   | 'runTarget'
   | 'agent'
