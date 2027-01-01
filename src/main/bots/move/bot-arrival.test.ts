@@ -105,7 +105,7 @@ function start(says: Says = () => null) {
   }
 }
 const arrive = async (to: ReturnType<typeof start>) => {
-  expect(await to.arrivals.arrive(move, input)).toBe('absent')
+  expect(await to.arrivals.arrive(move, input)).toMatchObject({ answer: 'absent' })
   return sendHome(to, 1)
 }
 const sendHome = (to: ReturnType<typeof start>, copy: number, soul = 'I am Scout') =>
@@ -146,8 +146,7 @@ describe('a bot that moves here', () => {
     await first.stop()
 
     const second = start()
-    await second.arrivals.resume()
-    expect(await second.arrivals.arrive(move, input)).toBe('absent')
+    expect(await second.arrivals.arrive(move, input)).toMatchObject({ answer: 'absent' })
     expect(await second.arrivals.open(move)).toBe('arrived')
     expect([second.live(), homes(), waiting()]).toEqual([[[BOT_ID, 'Scout']], ['scout'], []])
     expect(textOf('bots', 'scout', 'SOUL.md')).toBe('I am Scout')
@@ -156,7 +155,7 @@ describe('a bot that moves here', () => {
 
     const third = start()
     expect(await third.arrivals.cancel(move)).toBe('arrived')
-    expect(await third.arrivals.arrive(move, input)).toBe('arrived')
+    expect(await third.arrivals.arrive(move, input)).toMatchObject({ answer: 'arrived' })
     expect([third.live(), homes()]).toEqual([[[BOT_ID, 'Scout']], ['scout']])
     await third.bots.delete({ botId: BOT_ID, deleteFolder: true })
     await third.stop()
@@ -176,7 +175,7 @@ describe('a bot that moves here', () => {
 
     const second = start()
     for (const cancelled of [move, otherMove]) {
-      expect(await second.arrivals.arrive(cancelled, input)).toBe('cancelled')
+      expect(await second.arrivals.arrive(cancelled, input)).toMatchObject({ answer: 'cancelled' })
       expect(await second.arrivals.open(cancelled)).toBe('cancelled')
     }
     expect([second.live(), homes(), waiting()]).toEqual([[], [], []])
@@ -292,11 +291,11 @@ describe('a bot that moves here', () => {
     const { arrivals } = first
     const sameMove = { ...move, botId: 'd2c1b8ef-7a1f-4e1d-8b64-1ea06a105b22' }
     const asked = await Promise.allSettled(
-      [move, sameMove, otherMove].map((each, index) =>
+      [move, sameMove].map((each, index) =>
         arrivals.arrive(each, { ...input, name: `Scout ${index}` })
       )
     )
-    expect(asked.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'rejected'])
+    expect(asked.map(({ status }) => status)).toEqual(['fulfilled', 'rejected'])
     await expect(arrivals.cancel(sameMove)).rejects.toThrow('bot_move_conflict')
     for (const bad of [{ botId: '/../../outside' }, { botId: 'a'.repeat(300) }, { moveId: '' }]) {
       await expect(arrivals.arrive({ ...otherMove, ...bad }, input)).rejects.toThrow()
@@ -306,6 +305,35 @@ describe('a bot that moves here', () => {
     expect(await arrivals.open(move)).toBe('arrived')
     await expect(arrivals.arrive(otherMove, input)).rejects.toThrow('bot_move_bot_exists')
     expect(first.live()).toEqual([[BOT_ID, 'Scout 0']])
+  })
+
+  // A restart cut it off from the desktop that brought it; only one the cloud was asked for can still come.
+  it('throws an unfinished copy away at the next start', async () => {
+    const first = start()
+    await arrive(first)
+    await first.stop()
+    const second = start()
+    await second.arrivals.resume()
+    expect([await second.arrivals.decision(move), waiting()]).toEqual(['cancelled', []])
+  })
+
+  // Else a bot that moves on its second try comes without what only the first one sent.
+  it('takes over what an earlier try left here, which then changes nothing more', async () => {
+    const first = start()
+    const { arrivals } = first
+    await arrive(first)
+    const late = arrivals.keepHome(move, 2, async (folder) => {
+      expect(await arrivals.arrive(otherMove, input)).toEqual({ answer: 'absent', copy: 1 })
+      mkdirSync(folder)
+      writeFileSync(join(folder, 'SOUL.md'), 'I am late')
+      return folder
+    })
+    await expect(late).rejects.toThrow('bot_move_changed')
+    expect(await arrivals.cancel(move)).toBe('cancelled')
+    expect(waiting()).toHaveLength(1)
+    expect(await arrivals.open(otherMove)).toBe('arrived')
+    expect(first.live()).toEqual([[BOT_ID, 'Scout']])
+    expect(readFileSync(join(root, 'bots', 'scout', 'SOUL.md'), 'utf8')).toBe('I am Scout')
   })
 
   it('makes no room while this computer is signed out of Orca Cloud', async () => {

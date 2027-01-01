@@ -104,6 +104,10 @@ async function save(
   if (before && next.state === 'arriving' && !isDeepStrictEqual(copyOf(before), copyOf(next))) {
     assertCopyMayChange(before)
   }
+  if (before && before.state !== 'arriving' && next.state === 'arriving') {
+    // Another try took its copy over, or it was given up, while this was on its way.
+    throw new Error('bot_move_changed')
+  }
   const left = bot && bots.getBotOfferRow('botDeparture', bot.id)
   let undo: (() => void) | undefined
   try {
@@ -373,16 +377,18 @@ export function botArrivals(
   }
 
   return {
-    /** Makes room for the bot's files and chats until the move is decided. */
+    /** Makes room for the bot's files and chats until the move is decided. A new try takes over what the last
+     *  one left here, and hears which copy of the files that is. */
     arrive: (
       input: BotMoveIdentity,
       settings: z.input<typeof ArrivingBot>
-    ): Promise<ChatMoveAnswer> =>
+    ): Promise<{ answer: ChatMoveAnswer; copy?: number }> =>
       queue(async (store) => {
         const { move, row } = readMove(store, input)
         if (row && row.state !== 'arriving') {
-          return answerOf(row)
+          return { answer: answerOf(row) }
         }
+        let copy = row?.home?.copy
         if (!row?.path) {
           if (deps().accountUserId?.() === null) {
             // Only Orca Cloud moves the bot's connections, so nothing is sent first.
@@ -393,8 +399,17 @@ export function botArrivals(
           // The next start drops a bot it can't read.
           BotSchema.parse({ ...bot, folder: botFolderName(bot.name), folderWorkspaceId: 'new' })
           assertFree(store, bot.id, bot.name)
-          if (store.parts.bots.getBotArrivals().some((other) => other.move.botId === move.botId)) {
-            throw new Error('bot_move_bot_exists')
+          const last = store.parts.bots
+            .getBotArrivals()
+            .find((other) => other.move.botId === move.botId)
+          if (last) {
+            if (last.asked || last.state !== 'arriving' || !last.home) {
+              throw new Error('bot_move_bot_exists')
+            }
+            copy = last.home.copy
+            await save(store, { move, state: 'arriving', path: last.path, home: { bot, copy } })
+            await save(store, { move: last.move, state: 'cancelled' })
+            return { answer: 'absent', copy }
           }
           const { botsRoot, filesystem } = deps()
           await filesystem.makeDirectory(botsRoot())
@@ -403,7 +418,7 @@ export function botArrivals(
           const path = join(beside, 'arriving-bots', randomUUID())
           await save(store, { move, state: 'arriving', path, home: { bot } })
         }
-        return 'absent'
+        return { answer: 'absent', ...(copy ? { copy } : {}) }
       }),
     /** Every later ask answers the same, whichever of the two came first. */
     open: (move: BotMoveIdentity) => decide(move, 'arrived'),
@@ -507,10 +522,15 @@ export function botArrivals(
         await settle(moveId)
         return answerOf(await rowOf(moveId)) === 'arrived'
       }),
-    /** At start: a decided move that a stop cut, and one that only the cloud knows the end of. */
+    /** At start: a decided move that a stop cut, and one that only the cloud knows the end of. Any other is
+     *  over: the desktop that drove it lost this computer. */
     resume: async () => {
-      for (const { move } of requireBotStore(deps().getStore()).parts.bots.getBotArrivals()) {
-        await inLane(move.moveId, () => settle(move.moveId))
+      for (const { move, asked, state } of requireBotStore(
+        deps().getStore()
+      ).parts.bots.getBotArrivals()) {
+        await (asked || state !== 'arriving'
+          ? inLane(move.moveId, () => settle(move.moveId))
+          : decide(move, 'cancelled'))
         keepAsking(move.moveId)
       }
     }

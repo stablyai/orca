@@ -28,16 +28,22 @@ import { assertNoComposioEvents } from './bots/composio/composio-ingress'
 import type { Step } from './chat-move-transfer'
 import { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
 
-/** The home this computer packed last. Lost by a restart, then the next copy is a whole one. */
-let lastHome: (PackedHome & { moveId: string; sessionIds: string[] }) | undefined
+/** The home this computer packed last, for every try to bring that bot to that computer. Lost by a restart,
+ *  then the next copy is a whole one. */
+let lastHome: (PackedHome & { move: BotMoveIdentity; sessionIds: string[] }) | undefined
+const lastHomeOf = ({ botId, targetInstallationId }: BotMoveIdentity) =>
+  lastHome?.move.botId === botId && lastHome.move.targetInstallationId === targetInstallationId
+    ? lastHome
+    : undefined
 
 export async function packBot(
   ctx: RpcContext,
   root: string,
-  { botId, sessionIds, moveId, copy, since }: Extract<Step, { action: 'pack-bot' }>,
+  { move, sessionIds, copy, since }: Extract<Step, { action: 'pack-bot' }>,
   files: Set<string>
 ): Promise<ChatMoveTransferReply> {
   const { records } = ctx.runtime.parts.bots
+  const { botId } = move
   const stores = movedRecordStores(ctx.runtime)
   const bot = records.list().find((each) => each.id === botId)
   requireMove(bot, 'changed')
@@ -48,30 +54,31 @@ export async function packBot(
   await removeUnusedTransfers(root)
   const home = botHomeFolder(bot)
   const uploads = agentSessionAttachmentStoreRoot(root)
+  const last = lastHomeOf(move)
   const packing = holdTransfer(path, async () =>
     packBotFolder(
       home,
       path,
       await readMovingRecords(stores, bot, home, sessionIds, uploads),
-      lastHome?.moveId === moveId && lastHome.copy === since ? lastHome : undefined
+      last?.copy === since ? last : undefined
     )
   )
   const { leftOut, packed, ...file } = await packing.catch(async (error: unknown) => {
     await discardChatFile(root, { id })
     throw error
   })
-  lastHome = { ...packed, moveId, copy, sessionIds }
+  lastHome = { ...packed, move, copy, sessionIds }
   return { file: { id, ...file }, leftOut }
 }
 
-/** What changed since the last copy of this move. Null when this computer no longer knows that copy. */
+/** What changed since the last copy. Null when this computer no longer knows that copy. */
 export async function changedInMovingBot(
   ctx: Pick<RpcContext, 'runtime'>,
-  { moveId, botId }: Pick<BotMoveIdentity, 'moveId' | 'botId'>
+  move: BotMoveIdentity
 ): Promise<BotMoveLeft | null> {
-  const bot = ctx.runtime.parts.bots.records.list().find(({ id }) => id === botId)
-  const base = lastHome
-  if (!bot || base?.moveId !== moveId) {
+  const bot = ctx.runtime.parts.bots.records.list().find(({ id }) => id === move.botId)
+  const base = lastHomeOf(move)
+  if (!bot || !base) {
     return null
   }
   const { deps } = await requireInstalledStructuredHost(ctx)

@@ -52,7 +52,11 @@ export const BotMoveStepReply = lazyZodSchema(() =>
       state: z.enum(['locked', 'open', 'here', 'gone']),
       left: BotMoveLeft.nullish()
     }),
-    z.strictObject({ answer: z.enum(['arrived', 'cancelled', 'absent']) })
+    z.strictObject({
+      answer: z.enum(['arrived', 'cancelled', 'absent']),
+      /** The copy of the bot's files that is there from an earlier try. */
+      copy: z.number().int().positive().optional()
+    })
   ])
 )
 export type BotMoveStepReply = z.infer<typeof BotMoveStepReply>
