@@ -2357,6 +2357,8 @@
       "backToDiff": "Back to diff"
     },
     "terminalToolbarSettings": {
+      "largeScreens": "Use toolbar on large screens",
+      "largeScreensDescription": "Replace the scrolling key row and input field with the same toolbar you use on a phone.",
       "toolbar": "Toolbar",
       "footer": "Swipe an item left to remove it. Mic and keyboard stay at the end.",
       "footerEditing": "Mic and keyboard stay at the end.",

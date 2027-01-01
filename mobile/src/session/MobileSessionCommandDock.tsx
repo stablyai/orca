@@ -99,19 +99,22 @@ export function MobileSessionCommandDock({
   const dictationCancelRef = useRef<HostInstance>(null)
   // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  // The installed app on a phone-class window gets the fixed bar (its sessions run as the page in
-  // its WebView, so Platform.OS is 'web' there); tablets keep the scrolling row.
-  const windowSize = useWindowDimensions()
+  // Installed sessions also run in a WebView, where Platform.OS is 'web'.
+  const { width, height } = useWindowDimensions()
+  const { isTabletLayout } = getResponsiveLayoutMetrics(width, height)
   const phoneBar =
     useTerminalInInstalledApp() &&
-    !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
+    (!isTabletLayout || controller.keyPreferences.toolbarOnLargeScreens)
   const { insets } = controller.screenLayout
   const { liveInputHiddenRef } = controller.liveInput
   const dockShown = sessionCommandDockShown(controller)
   const fieldHidden = phoneBar && !rail.keysInRail && !inRail && !keysOverField
   const pillShown = fieldHidden || keysOverField || inRail
   const [ownWidth, setOwnWidth] = useState(0)
-  const dockWidth = fieldHidden ? windowSize.width - insets.left - insets.right : ownWidth
+  // Beside the session list the toolbar has only the width of its own column.
+  const dockWidth = fieldHidden
+    ? Math.max(0, (ownWidth || width) - insets.left - insets.right)
+    : ownWidth
   useLayoutEffect(() => {
     liveInputHiddenRef.current = dockShown && fieldHidden
     return () => {

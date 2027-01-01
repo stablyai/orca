@@ -31,10 +31,7 @@ import {
 } from '../../key-input/terminal-accessory-layout'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import type { TerminalKeySettingsProps } from './terminal-key-settings-props'
-import {
-  TerminalToolbarSettingsSection,
-  useTerminalToolbarShown
-} from './TerminalToolbarSettingsSection'
+import { TerminalToolbarSettingsSection } from './TerminalToolbarSettingsSection'
 import {
   addKeyOptions,
   keyName,
@@ -54,7 +51,6 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const hasPad = useDirectionPadAvailable()
-  const showToolbar = useTerminalToolbarShown()
   const defaultLayout = useCallback(() => getDefaultTerminalAccessoryLayout(hasPad), [hasPad])
   const loadShortcutLayout = useCallback(() => loadTerminalAccessoryLayout(hasPad), [hasPad])
   const {
@@ -143,13 +139,12 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
     <>
       <TerminalToolbarSettingsSection
         {...props}
-        toolbarItemIds={shortcutLayout.toolbarItemIds}
+        layout={shortcutLayout}
         customKeys={customKeys}
         updateLayout={updateLayout}
         adoptStoredCustomKeys={adoptStoredCustomKeys}
       />
       <SettingsSection
-        first={!showToolbar}
         title={t('components.terminalShortcutSettings.moreKeys', 'More keys')}
         footer={
           <Presence>
@@ -262,8 +257,11 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
         confirmLabel={t('components.terminalShortcutSettings.resetKeys', 'Reset keys')}
         onConfirm={() => {
           setAskingReset(false)
-          // Resetting the keys leaves the Smart rail setting alone.
-          updateLayout((current) => ({ ...defaultLayout(), smartRail: current.smartRail }))
+          updateLayout((current) => ({
+            ...defaultLayout(),
+            smartRail: current.smartRail,
+            toolbarOnLargeScreens: current.toolbarOnLargeScreens
+          }))
         }}
         onCancel={() => setAskingReset(false)}
       />
