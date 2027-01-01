@@ -1268,6 +1268,8 @@
       "removeHost": "Remove Host",
       "removeHostMessage": "Remove \"{{name}}\"? You can re-pair later.",
       "deleteFailed": "Failed to delete \"{{name}}\"",
+      "archiveScriptFailed": "Its archive script failed.",
+      "archiveScriptUnconfirmed": "Couldn't confirm its archive script finished.",
       "markRead": "Mark as read",
       "markUnread": "Mark as unread",
       "muteNotifications": "Mute notifications",

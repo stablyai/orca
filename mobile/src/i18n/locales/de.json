@@ -3695,6 +3695,8 @@
       "removeHost": "Host entfernen",
       "removeHostMessage": "„{{name}}“ entfernen? Eine erneute Kopplung ist später möglich.",
       "deleteFailed": "„{{name}}“ konnte nicht gelöscht werden",
+      "archiveScriptFailed": "Das Archivierungsskript ist fehlgeschlagen.",
+      "archiveScriptUnconfirmed": "Es konnte nicht bestätigt werden, dass das Archivierungsskript abgeschlossen wurde.",
       "sleep": "In Ruhezustand versetzen",
       "unpin": "Anheftung aufheben",
       "rename": "Umbenennen",
