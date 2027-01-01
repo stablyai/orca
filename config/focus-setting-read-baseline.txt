@@ -17,7 +17,8 @@
 2 src/renderer/src/components/activity/thread-list/activity-thread-actions.ts
 1 src/renderer/src/components/activity/threads/use-agent-pane-thread-store-data.ts
 1 src/renderer/src/components/activity/threads/use-agent-pane-threads.ts
-4 src/renderer/src/components/agent/AgentSettingsDialog.tsx
+1 src/renderer/src/components/activity/threads/worktree-jump-navigation.ts
+4 src/renderer/src/components/agent/settings-dialog/AgentSettingsDialog.tsx
 1 src/renderer/src/components/automations/authoring/use-automations-page-destination-form.ts
 1 src/renderer/src/components/automations/hosts/automation-host-client.ts
 1 src/renderer/src/components/automations/use-automations-page-controller.ts
@@ -184,7 +185,6 @@
 2 src/renderer/src/lib/work-items/linear/useLinearIssuePublication.ts
 1 src/renderer/src/lib/work-items/linear/useLinearProviderConnected.ts
 1 src/renderer/src/lib/workspace/activation/worktree-activation.ts
-1 src/renderer/src/lib/workspace/activation/worktree-jump-navigation.ts
 1 src/renderer/src/lib/workspace/creation/surface-policy/client-creation-action-error.ts
 2 src/renderer/src/lib/workspace/creation/surface-policy/client-creation-action-policy.ts
 2 src/renderer/src/lib/workspace/ownership/repo-runtime-owner.ts

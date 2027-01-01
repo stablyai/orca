@@ -8,16 +8,16 @@ import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-inst
 import { getRemoteHostPlatform } from '../../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadHostTransport } from '../orcad-host-transport'
 import { createLocalOrcadHostTransport } from '../orcad-local-host-transport'
-import type * as RecordedProbe from '../orcad-remote-node-runtime-recorded-probe'
-import { REMOTE_NODE_RUNTIME_READY } from '../orcad-remote-node-runtime-report'
+import type * as RecordedProbe from '../node-runtime/orcad-remote-node-runtime-recorded-probe'
+import { REMOTE_NODE_RUNTIME_READY } from '../node-runtime/orcad-remote-node-runtime-report'
 import {
   acquireInstallLockOrReuse,
   checkCompleteSlotReuseBeforeLock
-} from '../orcad-remote-stage-reuse'
+} from '../upload/orcad-remote-stage-reuse'
 import { relayGcClaimPath } from './remote-install-gc-claim'
 import { RELAY_INSTALL_MODEL } from '../remote-install-model'
 
-vi.mock('../orcad-remote-node-runtime-recorded-probe', async (importOriginal) => ({
+vi.mock('../node-runtime/orcad-remote-node-runtime-recorded-probe', async (importOriginal) => ({
   ...(await importOriginal<typeof RecordedProbe>()),
   // The pinned runtime reads as cached, so only the slot half of the combined probe decides.
   recordedRemoteNodeRuntimeProbeCommand: () => `echo ${REMOTE_NODE_RUNTIME_READY}`

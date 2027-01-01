@@ -20,7 +20,7 @@ export async function pathExists(pathValue: string): Promise<boolean> {
   }
 }
 
-export async function validateLocalPathTarget(
+async function validateLocalPathTarget(
   pathValue: string,
   // Injectable path rules allow checking Windows-only WSL UNC paths.
   pathApi: { normalize: (path: string) => string; isAbsolute: (path: string) => boolean },
@@ -45,7 +45,7 @@ export async function validateLocalPathTarget(
 }
 
 // Route by path owner, never the focused server; missing ownership must fail.
-export function isLocallyOwned(ownerHostId: unknown): boolean {
+function isLocallyOwned(ownerHostId: unknown): boolean {
   return (
     typeof ownerHostId === 'string' && parseRoutableExecutionHostId(ownerHostId)?.kind === 'local'
   )

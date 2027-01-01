@@ -54,9 +54,9 @@ import {
   createBotAutomation,
   editedBotTarget,
   editNeedsBot,
-  getBotAgentSetupEdit,
   getBotTargetEditFlags,
-  getBotTargetFlags
+  getBotTargetFlags,
+  resolveBotAgentSetupEdit
 } from './automation-bot-create'
 import { findBot } from '../bots/bot-client'
 import { writeStdoutLine } from '../output/stdout-line'
@@ -176,7 +176,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const schedule = getScheduleFlag(flags, { allowEventOnly: true })
     const on = getEventTriggersFlag(flags)
     const botEdits = getBotTargetEditFlags(flags)
-    const agentEdit = getBotAgentSetupEdit(flags)
+    const agentEdit = await resolveBotAgentSetupEdit(client, flags)
     const sourceContext = getSourceContextFlag(flags)
     const id = getRequiredStringFlag(flags, 'id')
     // Built before the owner read so a contradictory flag still fails without a runtime call.

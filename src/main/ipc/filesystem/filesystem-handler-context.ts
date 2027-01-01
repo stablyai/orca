@@ -5,7 +5,7 @@ import type { DownloadDestinationVersion } from '../../filesystem/downloads/file
 import type { IpcHandleListener } from '../lazy-ipc-group'
 import type { SenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
 
-export type DownloadSession = {
+type DownloadSession = {
   destinationPath: string
   tempPath: string
   destinationVersion: DownloadDestinationVersion | null

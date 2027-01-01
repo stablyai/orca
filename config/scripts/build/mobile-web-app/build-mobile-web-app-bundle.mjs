@@ -52,6 +52,7 @@ import {
 } from './mobile-web-source-maps.mjs'
 import { renameOutputsByContent, routeChunkNames } from './mobile-web-app-output-names.mjs'
 import {
+  DIRECT_EVAL_MODULES,
   ROUTE_ENTRY_NAMESPACE,
   appScreenOutputs,
   chunksToAbsorb,
@@ -433,7 +434,7 @@ function entryOutput(metafile) {
 // page's modules can name (catalog contents never steer the module graph); a second merges those
 // chunks and scopes each locale catalog to those keys. `catalogKeep` is that scope.
 export async function buildMobileWebAppScripts(routes) {
-  const chunks = { lazyRouteModule: ROUTE_MANIFEST_MODULE }
+  const chunks = { lazyRouteModule: ROUTE_MANIFEST_MODULE, evalModules: DIRECT_EVAL_MODULES }
   const split = await buildWithRolldown(mobileWebAppBuildOptions(routes), chunks)
   const entryOutputPath = entryOutput(split.metafile)
   const sharedModules = sharedModulesToMerge(split.metafile, entryOutputPath)
