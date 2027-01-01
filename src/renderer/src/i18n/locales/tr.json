@@ -26154,7 +26154,10 @@
           "switchToChatView": "Sohbette devam et",
           "allowAutoClose": "Otomatik Kapatmaya İzin Ver",
           "scrollColorsLeft": "Renkleri sola kaydır",
-          "scrollColorsRight": "Renkleri sağa kaydır"
+          "scrollColorsRight": "Renkleri sağa kaydır",
+          "regenerateTitle": "Başlığı Yeniden Oluştur",
+          "regeneratingTitle": "Başlık Yeniden Oluşturuluyor…",
+          "regenerateTitleFailed": "Sekme başlığı yeniden oluşturulamadı"
         },
         "BrowserTab": {
           "closeOthers": "Diğerlerini Kapat",
@@ -29858,7 +29861,7 @@
       "regenerating": "Yeniden oluşturuluyor…",
       "regenerate": "Adı yeniden oluştur",
       "title": "Bu sohbete ad verilemedi",
-      "description": "Sohbeti adlandıran ajan bir hata nedeniyle durduğu için sohbetin adı ilk mesajı olarak kaldı.",
+      "description": "Sohbet adı aracısı bir hatayla durdu, bu nedenle sohbet mevcut adını koruyor.",
       "viewError": "Hatayı görüntüle",
       "settings": "Ayarlar",
       "dialogTitle": "Sohbete otomatik ad verilemedi",

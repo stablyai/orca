@@ -26168,7 +26168,10 @@
           "switchToChatView": "Continue in Chat",
           "allowAutoClose": "Allow Auto-Close",
           "scrollColorsLeft": "Scroll colors left",
-          "scrollColorsRight": "Scroll colors right"
+          "scrollColorsRight": "Scroll colors right",
+          "regenerateTitle": "Regenerate Title",
+          "regeneratingTitle": "Regenerating Title…",
+          "regenerateTitleFailed": "Couldn't regenerate tab title"
         },
         "BrowserTab": {
           "moveToSplit": "Move to split",
@@ -29890,7 +29893,7 @@
       "regenerating": "Regenerating…",
       "regenerate": "Regenerate name",
       "title": "Couldn't name this chat",
-      "description": "The chat-name agent stopped with an error, so the chat keeps its first message as its name.",
+      "description": "The chat-name agent stopped with an error, so the chat keeps its current name.",
       "viewError": "view error",
       "settings": "Settings",
       "dialogTitle": "Chat auto-name failed",

@@ -24815,7 +24815,10 @@
           "switchToChatView": "チャットで続行",
           "allowAutoClose": "自動で閉じるのを許可",
           "scrollColorsLeft": "色を左にスクロール",
-          "scrollColorsRight": "色を右にスクロール"
+          "scrollColorsRight": "色を右にスクロール",
+          "regenerateTitle": "タイトルを再生成",
+          "regeneratingTitle": "タイトルを再生成中…",
+          "regenerateTitleFailed": "タブのタイトルを再生成できませんでした"
         },
         "BrowserTab": {
           "closeOthers": "その他を閉じる",
@@ -29835,7 +29838,7 @@
       "regenerating": "再生成中…",
       "regenerate": "名前を再生成",
       "title": "このチャットに名前を付けられませんでした",
-      "description": "チャット名 Agent がエラーで停止したため、チャットは最初のメッセージを名前として使います。",
+      "description": "チャット名 Agent がエラーで停止したため、チャットは現在の名前を維持します。",
       "viewError": "エラーを表示",
       "dialogTitle": "チャットの自動命名に失敗しました",
       "dialogDescriptionStart": "Orca は",

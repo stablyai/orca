@@ -27491,7 +27491,10 @@
           "switchToChatView": "Continuar no chat",
           "allowAutoClose": "Permitir fechamento automático",
           "scrollColorsLeft": "Rolar cores para a esquerda",
-          "scrollColorsRight": "Rolar cores para a direita"
+          "scrollColorsRight": "Rolar cores para a direita",
+          "regenerateTitle": "Gerar título novamente",
+          "regeneratingTitle": "Gerando título novamente…",
+          "regenerateTitleFailed": "Não foi possível gerar o título da aba novamente"
         },
         "BrowserTab": {
           "closeOthers": "Fechar Outras",
@@ -30431,7 +30434,7 @@
       "regenerating": "Gerando novamente…",
       "regenerate": "Gerar nome novamente",
       "title": "Não foi possível nomear este chat",
-      "description": "O agente que nomeia os chats parou com um erro, então o chat mantém sua primeira mensagem como nome.",
+      "description": "O agente de nomes de chat parou com um erro, portanto o chat mantém seu nome atual.",
       "viewError": "ver erro",
       "dialogTitle": "Falha ao nomear o chat automaticamente",
       "dialogDescriptionStart": "O Orca não conseguiu gerar um nome para",
