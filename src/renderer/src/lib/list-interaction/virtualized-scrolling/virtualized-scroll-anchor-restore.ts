@@ -65,9 +65,12 @@ export function runVirtualizedScrollAnchorRestore<
     pendingRestoreRef.current = false
     return
   }
-  // Preserve within-row offset only for the same/rekeyed row; a fallback names a different row.
   const followedRow = resolvedKey === followedKey
-  const offset = hasExactKey || followedRow ? anchor.offset : 0
+  // A fallback names a different row, so it needs its own offset.
+  const fallbackOffset = holdAnchor
+    ? anchor.fallbackOffsets?.[anchor.fallbackKeys?.indexOf(resolvedKey) ?? -1]
+    : undefined
+  const offset = hasExactKey || followedRow ? anchor.offset : (fallbackOffset ?? 0)
   const offsetWithinRow = (rowHeight: number): number => {
     if (holdAnchor) {
       // Keep a sliver of the held row in view; scrolled past, it would unmount and remount in a loop.

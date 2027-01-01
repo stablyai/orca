@@ -253,24 +253,36 @@ export function useCombinedDiffViewRestore({
     } else if (initializedEntryState.ownerKey === ownerKey) {
       draftSourceSections = sectionsRef.current
     }
-    // If the file being read is gone, its place falls to the next one, or to the last.
+    const nextSections = buildCombinedDiffSections({
+      entries,
+      previousSections: draftSourceSections,
+      restoringView: !initializedEntryState,
+      treeMode
+    })
+    // If the file being read is gone, its place falls to one seen above it, else to the next one, or to the last.
     const anchor = scrollAnchorRef.current
     const previousKeys = draftSourceSections.map((section) => section.key)
     const anchorIndex = anchor ? previousKeys.indexOf(anchor.key) : -1
     if (anchor && anchorIndex !== -1) {
+      const { fallbackKeys = [], fallbackOffsets = [] } = anchor
+      const isSeenAbove = (_: unknown, index: number): boolean =>
+        index < fallbackOffsets.length && previousKeys.indexOf(fallbackKeys[index]) < anchorIndex
+      anchor.fallbackOffsets = fallbackOffsets.filter(isSeenAbove)
       anchor.fallbackKeys = [
+        ...fallbackKeys.filter(isSeenAbove),
         ...previousKeys.slice(anchorIndex + 1),
         ...previousKeys.slice(0, anchorIndex).toReversed()
       ]
+      // Staging gives a file a new key in the same position; it is still the file being read.
+      const sameRow = nextSections[anchorIndex]
+      if (
+        sameRow?.path === draftSourceSections[anchorIndex].path &&
+        !nextSections.some((section) => section.key === anchor.key)
+      ) {
+        anchor.key = sameRow.key
+      }
     }
-    setSections(
-      buildCombinedDiffSections({
-        entries,
-        previousSections: draftSourceSections,
-        restoringView: !initializedEntryState,
-        treeMode
-      })
-    )
+    setSections(nextSections)
     setSectionHeights({})
     loadedIndicesRef.current.clear()
     loadingIndicesRef.current.clear()
