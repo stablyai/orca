@@ -44,7 +44,10 @@ import { MobileGoogleSetupServices } from './MobileGoogleSetupServices'
 import { MobileSetupSheet, type MobileSetupSheetChoice } from './MobileGoogleSetupSheet'
 import {
   MobileGoogleSetupConnected,
-  useMobileGoogleSetupSignIn
+  mobileGoogleSetupGrant,
+  useMobileGoogleSetupSignIn,
+  useMobileGoogleSetupStatus,
+  useMobileGoogleSetupTurnOn
 } from './MobileGoogleSetupConnected'
 import {
   GOOGLE_LINE_MARK,
@@ -83,6 +86,10 @@ export function MobileGoogleSetupRunCard({
   const sheet = useMobileNativeChatDetailsSheet()
   const signIn = useMobileGoogleSetupSignIn(scope)
   const face = mobileGoogleSetupFace(run, blocker, card, changing)
+  const signsIn = face.kind === 'connected' || face.kind === 'connect' ? face.kind : null
+  const google = useMobileGoogleSetupStatus(scope, signsIn !== null)
+  const grant = signsIn && mobileGoogleSetupGrant(scope, signsIn, google)
+  const turnOn = useMobileGoogleSetupTurnOn(scope)
   const stuck = useMobileGoogleSetupBlocker(scope, 'blocker' in face ? face.blocker : null, signIn)
   const send = (which: GoogleSetupCard, values: string[]) => (): void =>
     void answer(which, values).then((took) => took && setChanging(null))
@@ -164,6 +171,19 @@ export function MobileGoogleSetupRunCard({
   }
 
   const faceCard = (): FaceCard | null => {
+    if (grant) {
+      // Signed in, but not for this bot yet: only the owner's press turns it on.
+      return {
+        title: t('bots.google.turnOn.title', 'Turn on Google for {{name}}?', { name: botName }),
+        text: turnOn ? grant.account : onComputer,
+        actions: [
+          turnOn && {
+            label: t('bots.google.turnOn.confirm', 'Turn on'),
+            onPress: () => turnOn(grant.account)
+          }
+        ]
+      }
+    }
     switch (face.kind) {
       case 'connected':
       case 'stopped':
@@ -388,7 +408,7 @@ export function MobileGoogleSetupRunCard({
         onOpen={hasSheet ? sheet.show : undefined}
         settled={
           shown ? null : face.kind === 'connected' ? (
-            <MobileGoogleSetupConnected scope={scope} />
+            <MobileGoogleSetupConnected scope={scope} status={google} />
           ) : (
             <MobileNativeChatSettledLine
               icon={GOOGLE_LINE_MARK}

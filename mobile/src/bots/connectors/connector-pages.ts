@@ -28,12 +28,14 @@ export type ConnectorPage =
   /** `account`: opens on that account's page. */
   | { kind: 'google'; account?: string }
   /** `signedIn`: back from Google's sign-in, which never opens again from here; `setup` when the chat's setup
-   *  asked for it, so turning Google on also answers its step. */
+   *  asked for it, so turning Google on also answers its step. `account`: the one that step adds, for a bot
+   *  kept to some accounts. */
   | {
       kind: 'google-connect'
       from: ConnectorPage
       signedIn?: 'connect' | 'setup'
       setupRunId?: string
+      account?: string
     }
   /** Google's sign-in, as Reconnect, Allow again and Add another account start it. `next`: `connect` goes
    *  on to turn Google on, `setup` also answers the chat's setup. */

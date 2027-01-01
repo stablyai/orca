@@ -1,5 +1,6 @@
 // What a Google setup card shows and which of its buttons act, from the run and where the host says
 // it's stuck. The computer's cards and the phone's draw from these, so both agree.
+import { botMayUseGoogleAccount, googleEmailKey, type BotGoogleAccess } from './google-bot-accounts'
 import {
   GOOGLE_CHOICE_SERVICES,
   googleChoices,
@@ -58,6 +59,31 @@ export function googleReadyChoices(account: {
     )
     return entries.length > 0 && entries.every((entry) => entry.state === 'ready')
   })
+}
+
+/** The account a finished setup's card names: the setup's own, else another, of those the bot may use. */
+export function googleSetupUsableAccount<Account extends { email: string }>(
+  run: Pick<GoogleSetupRun, 'account'>,
+  access: BotGoogleAccess,
+  accounts: readonly Account[]
+): Account | null {
+  const usable = accounts.filter((account) => botMayUseGoogleAccount(access, account.email))
+  const wanted = run.account && googleEmailKey(run.account)
+  return usable.find((account) => googleEmailKey(account.email) === wanted) ?? usable[0] ?? null
+}
+
+/** A finished setup whose bot may use none of the host's accounts (null: not read yet): the owner
+ *  hasn't added one, or took it away. */
+export function googleSetupLacksAccess(
+  run: Pick<GoogleSetupRun, 'account'>,
+  access: BotGoogleAccess,
+  accounts: readonly { email: string }[] | null
+): boolean {
+  if (access.kind === 'all') {
+    return false
+  }
+  const known = accounts ?? (run.account ? [{ email: run.account }] : null)
+  return known ? googleSetupUsableAccount(run, access, known) === null : access.kind === 'off'
 }
 
 /** Blockers the sign-in card shows: the key, and the account once signed in. */

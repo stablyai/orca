@@ -195,7 +195,8 @@ export function MobileBotConnectorAccountPage(
                     kind: 'google-connect',
                     from: page.from,
                     signedIn: page.next,
-                    setupRunId: page.setupRunId
+                    setupRunId: page.setupRunId,
+                    account: page.ask.account
                   }
                 : page.from
             )
@@ -204,9 +205,9 @@ export function MobileBotConnectorAccountPage(
       )
     case 'google-connect': {
       const askInChat = props.onAskInChat
-      // After the chat's setup signed in here: its step is answered once Google is on, or left off.
+      // From the chat's setup: its step is answered once Google is on, or left off after signing in here.
       const answerSetup = (on: boolean) => {
-        if (page.signedIn === 'setup' && page.setupRunId && props.client) {
+        if ((on || page.signedIn === 'setup') && page.setupRunId && props.client) {
           void answerMobileGoogleSetup(
             props.client,
             props.hostKey,
@@ -227,6 +228,7 @@ export function MobileBotConnectorAccountPage(
         <MobileBotGoogleConnect
           {...scope}
           google={props.google}
+          account={page.account}
           onClose={() => {
             answerSetup(false)
             setPage(page.from)

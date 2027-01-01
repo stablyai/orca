@@ -9,6 +9,11 @@ import {
   botOtherAskers,
   googleWhoCanAskWarning
 } from '#shared/google/google-who-can-ask-warning'
+import {
+  botGoogleAccess,
+  botMayUseGoogleAccount,
+  googleEmailKey
+} from '#shared/google/google-bot-accounts'
 import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { googleSetupAwaitsKey } from '#shared/google/google-setup-run'
 import { googleBotConnectState } from '#shared/google/google-bot-connect-state'
@@ -43,6 +48,8 @@ export function MobileBotGoogleConnect(props: {
   client: RpcClient | null
   bot: PhoneBot
   google: PhoneGoogle
+  /** Joins the list of a bot kept to some accounts; Google on adds none to it by itself. */
+  account?: string
   online: boolean
   banner: ReactNode
   showToast: (message: string, durationMs?: number) => void
@@ -86,10 +93,18 @@ export function MobileBotGoogleConnect(props: {
       return
     }
     setBusy(true)
+    const access = botGoogleAccess(bot)
+    const joins =
+      access.kind === 'some' && props.account && !botMayUseGoogleAccount(access, props.account)
+        ? {
+            accounts: [...access.accounts, googleEmailKey(props.account)],
+            basedOn: { on: true, accounts: [...access.accounts] }
+          }
+        : undefined
     void googleBotSet
       .request(
         client,
-        { botId: bot.id, on: true, confirmedAskers: botAskerKeys(bot) },
+        { botId: bot.id, on: true, confirmedAskers: botAskerKeys(bot), ...joins },
         { failWhenDisconnected: true }
       )
       .then((reply) => googleBotSet.interpret(reply))
