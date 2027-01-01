@@ -13,7 +13,7 @@ import { isNativeChatNarration } from '#shared/native-chat/transcript/row-conten
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import type { MessageRowProps } from './NativeChatMessageRow'
-import { withLegacyNativeChatIdeasAsList } from '../../../../../../shared/native-chat/visuals/native-chat-visual-markdown'
+import { withLegacyNativeChatIdeasAsList } from '#shared/native-chat/visuals/native-chat-visual-markdown'
 import { NativeChatPacedMarkdown } from '../../markdown/NativeChatPacedMarkdown'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatToolRun } from '../../tools/runs/NativeChatToolRun'

@@ -1,7 +1,7 @@
 import { withoutRecentChatsForTitle } from '#shared/agent-session/conversation-naming/recent-chats-title'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-markdown'
+import { withoutNativeChatVisualDirectiveLines } from '#shared/native-chat/visuals/native-chat-visual-markdown'
 import {
   NEXT_MESSAGE_OPENING,
   readAgentSessionContinuationSourceTitle

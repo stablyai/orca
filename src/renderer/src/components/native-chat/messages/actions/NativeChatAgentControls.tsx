@@ -7,7 +7,7 @@ import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
 import { NativeChatReplyBotContext } from '../../composer/reply/native-chat-reply-context'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
-import { withoutMountedNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-markdown'
+import { withoutMountedNativeChatVisualDirectiveLines } from '#shared/native-chat/visuals/native-chat-visual-markdown'
 
 // Row actions sit a step paler than faint text (about 3:1), so they read as chrome under the reply.
 const ROW_ACTION_TONE = 'text-chat-hint'

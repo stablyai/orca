@@ -1,11 +1,11 @@
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { expect, it } from 'vitest'
-import { chatMarkdownRemarkPlugins } from '../../../../../../shared/markdown/chat-markdown-pipeline'
+import { chatMarkdownRemarkPlugins } from '#shared/markdown/chat-markdown-pipeline'
 import {
   parseLegacyNativeChatIdeaDirectiveLine,
   parseNativeChatDirectiveLine
-} from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+} from '#shared/native-chat/visuals/native-chat-visual-directive'
 import {
   collectNativeChatVisualFiles,
   exactTopLevelLines,
@@ -13,7 +13,7 @@ import {
   withLegacyNativeChatIdeasAsList,
   withoutMountedNativeChatVisualDirectiveLines,
   withoutNativeChatVisualDirectiveLines
-} from '../../../../../../shared/native-chat/visuals/native-chat-visual-markdown'
+} from '#shared/native-chat/visuals/native-chat-visual-markdown'
 import { remarkNativeChatVisuals } from './native-chat-visual-markdown-syntax'
 
 const hook = '::orca-webhook{hook="wh_0123456789abcdef"}'

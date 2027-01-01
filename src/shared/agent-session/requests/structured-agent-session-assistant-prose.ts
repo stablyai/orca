@@ -78,10 +78,6 @@ function assistantProseChunks(blocks: readonly NativeChatBlock[]): string[] {
   return chunks
 }
 
-export function assistantProse(blocks: readonly NativeChatBlock[]): string {
-  return assistantProseChunks(blocks).join('\n')
-}
-
 /** Whether the blocks show only text: no visual directive and no other kind of block. */
 export function hasOnlyPlainTextBlocks(blocks: readonly NativeChatBlock[]): boolean {
   return blocks.every(

@@ -8,8 +8,8 @@ import {
   NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
   parseNativeChatDirectiveLine
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
-import { nativeChatMountedDirectives } from '../../../../../../shared/native-chat/visuals/native-chat-visual-markdown'
-import { visualMicromarkExtension } from '../../../../../../shared/native-chat/visuals/native-chat-visual-micromark'
+import { nativeChatMountedDirectives } from '#shared/native-chat/visuals/native-chat-visual-markdown'
+import { visualMicromarkExtension } from '#shared/native-chat/visuals/native-chat-visual-micromark'
 
 const TOKEN_TYPE = 'nativeChatVisual'
 const VISUAL_MOUNT_LIMIT_DATA_KEY = 'nativeChatVisualMountLimit'
