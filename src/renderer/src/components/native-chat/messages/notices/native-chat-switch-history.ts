@@ -91,7 +91,20 @@ function testCheck(call: NativeChatToolCallBlock): Check | null {
     /^(?:(?:npm|pnpm|yarn|bun) (?:run )?test|(?:uv run |python3? -m )?pytest|(?:npx |pnpm exec )?(?:vitest run|jest)|(?:go|cargo) test|node --test)(?= |$)/.exec(
       words.slice(0, 4).join(' ')
     )?.[0]
-  if (!name || name.split(' ').some((word, index) => word !== words[index])) {
+  // A quoted executable can be a PowerShell string expression, even inside a pwsh launch.
+  // Require a bare command head but allow quoted arguments.
+  if (
+    !name ||
+    !script ||
+    !/^[a-z]/.test(script.trimStart()) ||
+    name.split(' ').some((word, index) => word !== words[index])
+  ) {
+    return null
+  }
+  if (
+    name === 'go test' &&
+    words.some((word) => /^--?(?:c|n|exec|(?:test\.)?list)(?:=|$)/.test(word))
+  ) {
     return null
   }
   if (call.endedAs) {
