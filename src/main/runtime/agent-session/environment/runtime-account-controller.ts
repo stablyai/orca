@@ -1,6 +1,6 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { monotonicNow } from '../../../../shared/concurrency/deadline-settle-notifier'
+import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
 import { stopOpenCodeChats } from '../../../opencode/accounts/opencode-account-removal'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
