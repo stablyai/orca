@@ -611,6 +611,24 @@ describe('non-blocking async question state rule', () => {
     })
   })
 
+  const TWO_LINES = 'Do not deploy\nunless checks pass. Run them?'
+  it.each([
+    ['its first line alone is an answer', 'Do not deploy', 'Do not deploy'],
+    ['the whole question is a copy', TWO_LINES, undefined],
+    ['the question with its choices is a copy', `${TWO_LINES}\n- Yes\n- No`, undefined]
+  ])('beside a shown card, %s', async (_, said, answer) => {
+    const r = (active = createRig())
+    await r.startTurn()
+    r.ask('ask-deploy', [{ title: TWO_LINES, options: ['Yes', 'No'] }], said)
+    await r.flush()
+    await r.endTurn()
+    await r.flush()
+    const end = r.events.find(({ kind }) => kind === 'turn-ended')
+    expect(end).toMatchObject({ stopReason: 'success' })
+    expect(end).toEqual(expect.objectContaining(answer ? { lastAssistantMessage: answer } : {}))
+    expect(Object.hasOwn(end ?? {}, 'lastAssistantMessage')).toBe(answer !== undefined)
+  })
+
   it('keeps the answer within the length the cloud takes, and a retry the same after a later turn', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-late-card-'))
     const r = (active = createRig({ postCard: false, conversation: ownThread('long') }))

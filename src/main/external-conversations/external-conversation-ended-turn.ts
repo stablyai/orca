@@ -17,7 +17,10 @@ import {
   latestStructuredAgentSessionAssistantMessage,
   latestStructuredAgentSessionFailure
 } from '#shared/agent-session/requests/structured-agent-session-latest-request'
-import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import {
+  questionAskedWithoutWaiting,
+  structuredAgentSessionTurnReply
+} from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import { plainReplyText } from '#shared/native-chat/transcript/folding/native-chat-repeated-bot-answer'
 import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import type { AgentJournalTurnOpenerRows } from '#shared/agent-session/journal/agent-session-journal-turn-opener'
@@ -336,12 +339,14 @@ function outboxTurn(
               return null
             }
             // The card holds word-for-word copies of its question too, with or without its choices.
+            const asked = shown.flatMap((row) => [
+              openingText(row),
+              questionAskedWithoutWaiting(row.body)
+            ])
             const isCopy = ({ body }: AgentJournalRenderItem) => {
               const said =
                 body.kind === 'message' && body.role === 'assistant' && plainReplyText(body.blocks)
-              return (
-                said && shown.some((row) => `${openingText(row)}\n`.startsWith(`${said.trim()}\n`))
-              )
+              return said && asked.includes(said.trim())
             }
             const filtered = items.filter((item) => !shown.includes(item) && !isCopy(item))
             const stripped = structuredAgentSessionTurnReply(filtered, turnItemId)
