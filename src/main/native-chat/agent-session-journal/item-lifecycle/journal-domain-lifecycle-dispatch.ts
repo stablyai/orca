@@ -7,7 +7,11 @@ import {
   readJournalDomainSubmissionAttempt,
   readJournalDomainSubmissionBody
 } from '../submissions/journal-domain-submission-records'
-import { insertJournalDomainQueueRow, journalDomainQueueRow } from '../journal-domain-queue-rows'
+import {
+  cameBackQueuePosition,
+  insertJournalDomainQueueRow,
+  journalDomainQueueRow
+} from '../journal-domain-queue-rows'
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
@@ -61,17 +65,6 @@ export function applyJournalDomainLifecycleDispatches(
   if (input.rejectsQueued && input.mutations.length === 0) {
     throw new Error('journal_lifecycle_batch_mutation_bound_exceeded')
   }
-  let position =
-    Math.min(
-      0,
-      Number(
-        db
-          .prepare(
-            `SELECT MIN(position) AS position FROM journal_queue_cards WHERE session_id=? AND epoch=?`
-          )
-          .get(target.sessionId, target.epoch)?.position ?? 0
-      )
-    ) - dispatches.length
   for (let dispatch of dispatches) {
     if (dispatch.state === 'rejected' && dispatch.rejection?.kind !== 'cancelled') {
       const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
@@ -101,17 +94,18 @@ export function applyJournalDomainLifecycleDispatches(
             ? handle.agent
             : handle.kind
           : undefined
+        const acceptedSequence = attempt.submission.acceptedSequence ?? 0
         const card = {
           messageId: dispatch.clientMessageId,
           body,
-          position: position++,
+          position: cameBackQueuePosition(db, target, acceptedSequence),
           fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
           state: 'returned' as const,
           holdReason: null,
           returnedReason: dispatch.reason,
           returnedRejection: dispatch.rejection,
           consumedAs: null,
-          queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
+          queuedAt: { epoch: target.epoch, sequence: acceptedSequence },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
           ...(!(

@@ -14,7 +14,8 @@ import {
 } from '../../parsing/session-scanner-accumulator'
 import {
   addDecodedSessionMessage,
-  recordSessionOpening
+  recordSessionOpening,
+  withPersonsWordsOnly
 } from '../../parsing/session-scanner-messages'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { extractFullFirstUserPromptText } from '../../prompts/session-scanner-first-user-prompt'
@@ -201,7 +202,8 @@ export function buildRowDecoder(
       hasTailTable && row.tail_seq === null && typeof row.item_id === 'string'
         ? { ...row, no_tail_id: row.item_id }
         : row
-    return decodeStoredJournalMessage(db, hasTailTable, orcaSessionId, epoch, normalized)
+    const stored = decodeStoredJournalMessage(db, hasTailTable, orcaSessionId, epoch, normalized)
+    return stored && withPersonsWordsOnly(stored)
   }
 }
 
