@@ -1,9 +1,12 @@
 import { accessSync, constants, readFileSync, readdirSync, statSync } from 'node:fs'
 import { access, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 import {
   hasNativeExecutableMagic,
   isNativeExecutable,
   NATIVE_EXECUTABLE_HEAD_BYTES,
+  readExecutableInterpreterAsync,
+  readExecutableInterpreterSync,
   readFileHead
 } from '../launch/cli-runtime-pairing-inputs'
 import { isRunnableWindowsAppExecutionAlias } from './windows-app-execution-alias'
@@ -48,9 +51,18 @@ export function isRunnableCommand(platform: NodeJS.Platform, candidate: string):
     }
     // Skip nonexecutables/placeholders now so GUI probing reaches a runnable CLI instead of later EACCES/EISDIR.
     accessSync(candidate, constants.X_OK)
-    return true
   } catch {
     return false
+  }
+  const interpreter = readExecutableInterpreterSync(candidate)
+  if (interpreter === null) {
+    return true
+  }
+  try {
+    accessSync(interpreter, constants.F_OK)
+    return true
+  } catch (error) {
+    return !isDefinitiveAbsence(error)
   }
 }
 
@@ -68,7 +80,6 @@ export async function isRunnableCommandAsync(
       signal?.throwIfAborted()
       await access(candidate, constants.X_OK)
     }
-    return true
   } catch (error) {
     if (signal?.aborted) {
       throw signal.reason ?? error
@@ -78,6 +89,24 @@ export async function isRunnableCommandAsync(
       !skipWindowsAppExecutionAliases &&
       isRunnableWindowsAppExecutionAlias(candidate, error)
     )
+  }
+  if (platform === 'win32') {
+    return true
+  }
+  signal?.throwIfAborted()
+  const interpreter = await readExecutableInterpreterAsync(candidate, signal)
+  if (interpreter === null) {
+    return true
+  }
+  signal?.throwIfAborted()
+  try {
+    await access(interpreter, constants.F_OK)
+    return true
+  } catch (error) {
+    if (signal?.aborted) {
+      throw signal.reason ?? error
+    }
+    return !isDefinitiveAbsence(error)
   }
 }
 
