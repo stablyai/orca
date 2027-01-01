@@ -5,7 +5,7 @@ import {
   isBackslashEscaped,
   isProseUrlTerminator,
   splitAtProseUrlTerminators
-} from './text/prose-url-boundary'
+} from '../text/prose-url-boundary'
 
 type MarkdownNode = {
   type: string
