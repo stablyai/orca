@@ -311,7 +311,7 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   assertBotItemText('description', changes.description)
   assertBotItemText('doneMeans', changes.doneMeans)
   assertBotItemText('note', changes.note)
-  assertBotItemText('note', changes.reason)
+  assertBotItemText('reason', changes.reason)
   assertBotItemText('text', changes.comment)
   if (changes.force && changes.status !== 'done' && changes.status !== 'canceled') {
     throw new BotItemError(

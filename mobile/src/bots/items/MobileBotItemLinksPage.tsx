@@ -8,6 +8,7 @@ import {
   botItemLinkSearchIndex,
   type BotItemLinkFilter
 } from '#shared/bots/items/bot-item-link-search'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { usePageSurface } from '../../components/bottom-drawer/use-page-surface'
 import {
   MobileSegmentedControl,
@@ -113,6 +114,7 @@ export function MobileBotItemLinksPage({
           largeTargets
         />
       </View>
+      <SheetTopFade list={list} />
       <FlatList
         ref={list}
         data={result.rows}

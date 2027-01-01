@@ -13,6 +13,7 @@ import {
 } from '../../shared/workspace/identity/workspace-scope'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
+import { foldTypedName } from '../projects/project-selector'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeWorktreeSelector } from '../workspace-selection/workspace-selector'
@@ -95,7 +96,12 @@ function matchBots(bots: readonly Bot[], selector: string): Bot[] {
     }
   }
   const normalized = normalizeTypedName(stripped)
-  return bots.filter((bot) => normalizeTypedName(bot.name) === normalized)
+  const exact = bots.filter((bot) => normalizeTypedName(bot.name) === normalized)
+  if (exact.length > 0) {
+    return exact
+  }
+  const folded = foldTypedName(stripped)
+  return bots.filter((bot) => foldTypedName(bot.name) === folded)
 }
 
 export async function resolveOpenNewWindowClaim(params: {
