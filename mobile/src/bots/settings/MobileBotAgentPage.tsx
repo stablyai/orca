@@ -191,7 +191,7 @@ export function MobileBotAgentPage(props: {
           radioGroup
           footer={t(
             'bots.settings.workerModelDefaults',
-            'Workers use the defaults for their agent and computer unless a model is chosen for them. Change these defaults in desktop Settings → Agents.'
+            'Local native workers using the Home Chat’s agent can inherit its model and reasoning effort when not set for the worker. Other unspecified values use the worker’s agent and computer defaults. Change these defaults in desktop Settings → Agents.'
           )}
         >
           {agents.map((agent) => (

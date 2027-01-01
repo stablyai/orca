@@ -103,7 +103,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           {renderWithLink(
             t(
               'settings.bots.workerModelDefaults',
-              'Workers use the defaults for their agent and computer unless a model is chosen for them. Change defaults for this bot’s computer in {{link}}.',
+              'Local native workers using the Home Chat’s agent can inherit its model and reasoning effort when not set for the worker. Other unspecified values use the worker’s agent and computer defaults. Change defaults for this bot’s computer in {{link}}.',
               { link: LINK_SLOT }
             ),
             controlsOff || offline ? (
