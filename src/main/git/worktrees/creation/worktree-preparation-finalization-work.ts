@@ -10,6 +10,7 @@ import {
   resolveWorktreeAddBaseContext,
   trackSameNameRemoteBase
 } from './worktree-add'
+import type { WorktreeAddBaseContext } from './worktree-add-base-config'
 import { bumpWorktreeScanGeneration as notifyPreparedWorktreeMutation } from '../catalog/worktree-scan-cache'
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -151,176 +152,195 @@ type PreparedWorktreeFinalization = {
   knownLockPath?: string
 }
 
-export async function performPreparedWorktreeFinalization({
-  repoPath,
-  preparedPath,
-  worktreePath,
-  branch,
-  baseBranch,
-  refreshLocalBaseRef = false,
-  options = {},
-  expectedLockReason,
-  operation,
-  captured,
-  knownLockPath
-}: PreparedWorktreeFinalization): Promise<FinalizedPreparedWorktree> {
+type FinalizationTarget = {
+  baseContext: WorktreeAddBaseContext
+  targetHead: string
+}
+
+async function resolveFinalizationTarget(
+  {
+    repoPath,
+    branch,
+    baseBranch,
+    refreshLocalBaseRef = false,
+    operation
+  }: PreparedWorktreeFinalization,
+  options: AddWorktreeOptions
+): Promise<FinalizationTarget> {
+  const baseContext = await resolveWorktreeAddBaseContext(
+    repoPath,
+    baseBranch,
+    refreshLocalBaseRef,
+    options,
+    branch
+  )
+  if (baseContext.pendingLocalBaseRefRefresh) {
+    operation.trackWriter(baseContext.pendingLocalBaseRefRefresh)
+  }
+  const targetHead =
+    baseContext.effectiveBaseOid ??
+    (await resolveWorktreeBaseCommitOid(repoPath, baseContext.effectiveBase, options))
+  if (!targetHead) {
+    throw new Error(`Base ref "${baseContext.effectiveBase}" could not be resolved to a commit.`)
+  }
+  return { baseContext, targetHead }
+}
+
+// The three helpers below are not async: an async wrapper would add a wait between a check and the step after it.
+
+/** Reads everything that decides the finalization at once; nothing of the checkout is written yet. */
+function readFinalizationFacts(
+  finalization: PreparedWorktreeFinalization,
+  lockPath: string,
+  options: AddWorktreeOptions
+): Promise<
+  [
+    PromiseSettledResult<FinalizationTarget>,
+    PromiseSettledResult<string>,
+    PromiseSettledResult<boolean>,
+    PromiseSettledResult<boolean>
+  ]
+> {
+  const { preparedPath, operation } = finalization
+  return Promise.allSettled([
+    resolveFinalizationTarget(finalization, options),
+    readDetachedPreparedHeadOid(preparedPath, lockPath, options),
+    supportsGitHookRun(preparedPath, options),
+    checkoutConfigMayDiffer(preparedPath, lockPath, operation, options)
+  ])
+}
+
+type PreparationVerdict = { usable: true; head: string } | { usable: false; reason: unknown }
+
+function judgePreparation(
+  preparedHead: PromiseSettledResult<string>,
+  configMayDiffer: PromiseSettledResult<boolean>
+): PreparationVerdict {
+  if (preparedHead.status === 'rejected') {
+    return { usable: false, reason: preparedHead.reason }
+  }
+  if (configMayDiffer.status === 'rejected') {
+    return { usable: false, reason: configMayDiffer.reason }
+  }
+  if (configMayDiffer.value) {
+    return { usable: false, reason: new PreparedCheckoutBranchConfigError() }
+  }
+  return { usable: true, head: preparedHead.value }
+}
+
+function movePreparedCheckout(
+  { repoPath, preparedPath, worktreePath, captured }: PreparedWorktreeFinalization,
+  options: AddWorktreeOptions
+): Promise<unknown> {
+  // Git >= 2.25 needs two force flags to move a locked preparation without losing its lock reason.
+  return gitExecFileAsync(['worktree', 'move', '-f', '-f', preparedPath, worktreePath], {
+    ...gitExecOptions(repoPath, options),
+    observeChildTermination: (terminated, writes) => {
+      if (writes) {
+        captured.targetWriter = true
+      }
+      options.observeChildTermination?.(terminated, writes)
+    }
+  })
+}
+
+/** The steps under the preparation's lock, one after the other. */
+async function finalizeLockedPreparation(
+  finalization: PreparedWorktreeFinalization,
+  options: AddWorktreeOptions
+): Promise<FinalizedPreparedWorktree> {
+  const { repoPath, preparedPath, worktreePath, branch, baseBranch } = finalization
+  const { expectedLockReason, operation, captured } = finalization
+  let lockPath = finalization.knownLockPath
+  if (lockPath) {
+    try {
+      await verifyWorktreePreparationLockAtPath(lockPath, expectedLockReason, options.signal)
+    } catch {
+      lockPath = undefined
+    }
+  }
+  const ownedLockPath =
+    lockPath || (await verifyWorktreePreparationLock(preparedPath, expectedLockReason, options))
+  captured.lockPath = ownedLockPath
+  const verifyOwnership = (): Promise<void> =>
+    verifyWorktreePreparationLockAtPath(ownedLockPath, expectedLockReason, options.signal)
+
+  const [target, preparedHead, hookRun, configMayDiffer] = await readFinalizationFacts(
+    finalization,
+    ownedLockPath,
+    options
+  )
+  // Settle both reads before failure cleanup can remove the prepared checkout.
+  if (target.status === 'rejected') {
+    throw target.reason
+  }
+  const { baseContext, targetHead } = target.value
+  const preparation = judgePreparation(preparedHead, configMayDiffer)
+  if (!preparation.usable) {
+    await baseContext.pendingLocalBaseRefRefresh
+    throw preparation.reason
+  }
+  const canUseGitHookRun = hookRun.status === 'fulfilled' && hookRun.value
+  const preparedHeadReset = preparation.head !== targetHead
+  if (preparedHeadReset) {
+    await verifyOwnership()
+    await gitExecFileAsync(
+      [...(await checkoutWorkersGitArgs(repoPath, options)), 'reset', '--hard', targetHead],
+      { ...gitExecOptions(preparedPath, options), admissionClass: 'checkout' }
+    )
+  }
+
+  try {
+    try {
+      await verifyOwnership()
+      await movePreparedCheckout(finalization, options)
+    } finally {
+      // The move rewrites both `.git` markers, and a failure can have rewritten one.
+      invalidateWslLinkedWorktreeGitRouting(preparedPath)
+      invalidateWslLinkedWorktreeGitRouting(worktreePath)
+    }
+    await unlinkPreparationOwnershipMarker(preparedPath, expectedLockReason, options)
+    await verifyOwnership()
+    await attachPreparedBranch(worktreePath, branch, targetHead, canUseGitHookRun, options)
+    await verifyOwnership()
+    const { effectiveBase } = baseContext
+    await persistWorktreeCreationBase(worktreePath, branch, effectiveBase, options)
+    await trackSameNameRemoteBase(worktreePath, branch, baseBranch, effectiveBase, options)
+    await configurePushAutoSetupRemote(worktreePath, options)
+    await unlockWorktreePreparationAtPath(
+      ownedLockPath,
+      expectedLockReason,
+      options.signal,
+      operation
+    )
+  } catch (error) {
+    await baseContext.pendingLocalBaseRefRefresh
+    throw error
+  }
+  // Advisory refresh may settle after finalization; it never determines checkout contents.
+  const localBaseRefRefresh = await baseContext.pendingLocalBaseRefRefresh
+  const { localBaseRefUpdateSuggestion } = baseContext
+  baseContext.updateCheckedOutLocalBase?.()
+  return {
+    preparedHeadReset,
+    ...(localBaseRefRefresh ? { localBaseRefRefresh } : {}),
+    ...(localBaseRefUpdateSuggestion ? { localBaseRefUpdateSuggestion } : {})
+  }
+}
+
+export async function performPreparedWorktreeFinalization(
+  finalization: PreparedWorktreeFinalization
+): Promise<FinalizedPreparedWorktree> {
+  const { options = {} } = finalization
   const finalizeGitOptions: AddWorktreeOptions = {
     ...options,
     timeout: options.timeout ?? resolveWorktreeAddTimeoutMs()
   }
   try {
-    return await runWithGitReadCacheInvalidation(async () => {
-      let lockPath: string
-      if (knownLockPath) {
-        try {
-          await verifyWorktreePreparationLockAtPath(
-            knownLockPath,
-            expectedLockReason,
-            finalizeGitOptions.signal
-          )
-          lockPath = knownLockPath
-        } catch {
-          lockPath = await verifyWorktreePreparationLock(
-            preparedPath,
-            expectedLockReason,
-            finalizeGitOptions
-          )
-        }
-      } else {
-        lockPath = await verifyWorktreePreparationLock(
-          preparedPath,
-          expectedLockReason,
-          finalizeGitOptions
-        )
-      }
-      captured.lockPath = lockPath
-      const verifyOwnership = (): Promise<void> =>
-        verifyWorktreePreparationLockAtPath(lockPath, expectedLockReason, finalizeGitOptions.signal)
-      const [targetResult, preparedResult, hookRunResult, configProbe] = await Promise.allSettled([
-        (async () => {
-          const baseContext = await resolveWorktreeAddBaseContext(
-            repoPath,
-            baseBranch,
-            refreshLocalBaseRef,
-            finalizeGitOptions,
-            branch
-          )
-          if (baseContext.pendingLocalBaseRefRefresh) {
-            operation.trackWriter(baseContext.pendingLocalBaseRefRefresh)
-          }
-          const targetHead =
-            baseContext.effectiveBaseOid ??
-            (await resolveWorktreeBaseCommitOid(
-              repoPath,
-              baseContext.effectiveBase,
-              finalizeGitOptions
-            ))
-          if (!targetHead) {
-            throw new Error(
-              `Base ref "${baseContext.effectiveBase}" could not be resolved to a commit.`
-            )
-          }
-          return { baseContext, targetHead }
-        })(),
-        readDetachedPreparedHeadOid(preparedPath, lockPath, finalizeGitOptions),
-        supportsGitHookRun(preparedPath, finalizeGitOptions),
-        checkoutConfigMayDiffer(preparedPath, lockPath, operation, finalizeGitOptions)
-      ])
-      // Settle both reads before failure cleanup can remove the prepared checkout.
-      if (targetResult.status === 'rejected') {
-        throw targetResult.reason
-      }
-      const { baseContext, targetHead } = targetResult.value
-      if (preparedResult.status === 'rejected') {
-        await baseContext.pendingLocalBaseRefRefresh
-        throw preparedResult.reason
-      }
-      if (configProbe.status === 'rejected') {
-        await baseContext.pendingLocalBaseRefRefresh
-        throw configProbe.reason
-      }
-      if (configProbe.value) {
-        await baseContext.pendingLocalBaseRefRefresh
-        throw new PreparedCheckoutBranchConfigError()
-      }
-      const canUseGitHookRun = hookRunResult.status === 'fulfilled' && hookRunResult.value
-      const preparedHeadReset = preparedResult.value !== targetHead
-      if (preparedHeadReset) {
-        await verifyOwnership()
-        await gitExecFileAsync(
-          [
-            ...(await checkoutWorkersGitArgs(repoPath, finalizeGitOptions)),
-            'reset',
-            '--hard',
-            targetHead
-          ],
-          { ...gitExecOptions(preparedPath, finalizeGitOptions), admissionClass: 'checkout' }
-        )
-      }
-
-      try {
-        try {
-          await verifyOwnership()
-          // Git >= 2.25 needs two force flags to move a locked preparation without losing its lock reason.
-          await gitExecFileAsync(['worktree', 'move', '-f', '-f', preparedPath, worktreePath], {
-            ...gitExecOptions(repoPath, finalizeGitOptions),
-            observeChildTermination: (terminated, writes) => {
-              if (writes) {
-                captured.targetWriter = true
-              }
-              finalizeGitOptions.observeChildTermination?.(terminated, writes)
-            }
-          })
-        } finally {
-          // The move rewrites both `.git` markers, and a failure can have rewritten one.
-          invalidateWslLinkedWorktreeGitRouting(preparedPath)
-          invalidateWslLinkedWorktreeGitRouting(worktreePath)
-        }
-        await unlinkPreparationOwnershipMarker(preparedPath, expectedLockReason, finalizeGitOptions)
-        await verifyOwnership()
-        await attachPreparedBranch(
-          worktreePath,
-          branch,
-          targetHead,
-          canUseGitHookRun,
-          finalizeGitOptions
-        )
-        await verifyOwnership()
-        await persistWorktreeCreationBase(
-          worktreePath,
-          branch,
-          baseContext.effectiveBase,
-          finalizeGitOptions
-        )
-        await trackSameNameRemoteBase(
-          worktreePath,
-          branch,
-          baseBranch,
-          baseContext.effectiveBase,
-          finalizeGitOptions
-        )
-        await configurePushAutoSetupRemote(worktreePath, finalizeGitOptions)
-        await unlockWorktreePreparationAtPath(
-          lockPath,
-          expectedLockReason,
-          finalizeGitOptions.signal,
-          operation
-        )
-      } catch (error) {
-        await baseContext.pendingLocalBaseRefRefresh
-        throw error
-      }
-      // Advisory refresh may settle after finalization; it never determines checkout contents.
-      const localBaseRefRefresh = await baseContext.pendingLocalBaseRefRefresh
-      const { localBaseRefUpdateSuggestion } = baseContext
-      baseContext.updateCheckedOutLocalBase?.()
-      return {
-        preparedHeadReset,
-        ...(localBaseRefRefresh ? { localBaseRefRefresh } : {}),
-        ...(localBaseRefUpdateSuggestion ? { localBaseRefUpdateSuggestion } : {})
-      }
-    })
+    return await runWithGitReadCacheInvalidation(() =>
+      finalizeLockedPreparation(finalization, finalizeGitOptions)
+    )
   } finally {
-    notifyPreparedWorktreeMutation(repoPath)
+    notifyPreparedWorktreeMutation(finalization.repoPath)
   }
 }
