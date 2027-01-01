@@ -130,7 +130,9 @@ export function getLocalRepoProjectExecutionRuntimeContext(
     return undefined
   }
 
-  const repo = getIndexedRepoMap(state.repos ?? EMPTY_REPOS).get(repoId)
+  const repo = getIndexedReposById(state.repos ?? EMPTY_REPOS, repoId).findLast((row) =>
+    isLocalRuntimeRepo(row)
+  )
   if (!isLocalRuntimeRepo(repo)) {
     return undefined
   }
