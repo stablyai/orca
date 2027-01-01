@@ -57,8 +57,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   startNoAnswerStep: 'Check whether it is overloaded, then send your message again.',
   startNoAnswerHint: 'On Linux, its user service (systemd) may not be answering.',
   startServiceRestarted: "Orca's background service restarted while this chat was starting.",
-  startModelProviderMissing: "This chat's model provider is no longer in config.toml.",
-  startModelProviderMissingStep: 'Add it back to continue here, or start a new chat.',
+  startModelProviderMissing:
+    "{{agent}} can't find this chat's model provider. Add it back to config.toml, or start a new chat.",
   startServerLog:
     "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
   mcpServerFailed: 'The {{server}} MCP server failed to connect. Reconnect it or remove it.',

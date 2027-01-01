@@ -11,8 +11,6 @@ type StartProblemCopy = {
   problem?: AgentSessionFailureCopyId
   /** The one thing to do, ending in sending the message again. */
   step?: AgentSessionFailureCopyId
-  /** `step` doesn't mention sending, so it also stands beside a Retry control. */
-  stepAlways?: true
 }
 
 const COPY_OF_REASON = {
@@ -22,11 +20,8 @@ const COPY_OF_REASON = {
   folderNotPrivate: { problem: 'startFolderNotPrivate', step: 'startFolderNotPrivateStep' },
   noAnswer: { problem: 'startNoAnswer', step: 'startNoAnswerStep' },
   serviceRestarted: { problem: 'startServiceRestarted' },
-  modelProviderMissing: {
-    problem: 'startModelProviderMissing',
-    step: 'startModelProviderMissingStep',
-    stepAlways: true
-  },
+  /** Its sentence stands alone, without "couldn't start" or a retry. */
+  modelProviderMissing: {},
   other: {}
 } as const satisfies Record<AgentSessionStartProblem['reason'], StartProblemCopy>
 
@@ -38,12 +33,12 @@ export function startProblemSentences(
   retry: string[],
   sendsAgain: boolean
 ): string[] {
-  const { problem, step, stepAlways }: StartProblemCopy = startProblem
+  const { problem, step }: StartProblemCopy = startProblem
     ? COPY_OF_REASON[startProblem.reason]
     : {}
   return [
     ...(problem ? [say(problem, { folder: startProblem?.folder })] : []),
-    ...(step && (sendsAgain || stepAlways) ? [say(step, agent)] : retry)
+    ...(step && sendsAgain ? [say(step, agent)] : retry)
   ]
 }
 
