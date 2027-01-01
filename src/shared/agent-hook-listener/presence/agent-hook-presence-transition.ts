@@ -1,5 +1,8 @@
 import type { AgentHookEventPayload } from '../listener-event'
 import {
+  advanceProcesslessOwnerSession,
+  endAgentPresence,
+  hasAgentPresenceSession,
   isSameAgentProcess,
   type AgentProcessPresence
 } from '../../agent-status/process/agent-process-presence'
@@ -210,7 +213,7 @@ function transitionHookPresence(
         ? {
             ...incoming,
             payload: previous?.payload ?? incoming.payload,
-            agentPresence: { ...owner, ended: true }
+            agentPresence: endAgentPresence(owner)
           }
         : undefined
     }
@@ -244,11 +247,11 @@ function transitionHookPresence(
       owner.session !== undefined &&
       incoming.providerSession?.id &&
       incoming.providerSession.id !== owner.session &&
-      replacedSession === owner.session
+      hasAgentPresenceSession(owner, replacedSession)
     ) {
       return {
         ...incoming,
-        agentPresence: { ...owner, session: incoming.providerSession.id }
+        agentPresence: advanceProcesslessOwnerSession(owner, incoming.providerSession.id)
       }
     }
     // Why: nested agents inherit ORCA_PANE_KEY; their hooks update status, never ownership.
@@ -274,11 +277,12 @@ function transitionHookPresence(
       ? incoming.providerSession?.id
       : undefined
     : (incoming.agentPresence?.session ?? incoming.providerSession?.id)
+  const { priorSessions, ...presence } = incoming.agentPresence ?? { agent }
   return {
     ...incoming,
     agentPresence: {
-      ...incoming.agentPresence,
-      agent,
+      ...presence,
+      ...(!sender && agent === 'claude' && session && priorSessions ? { priorSessions } : {}),
       ...(sender ? { process: sender } : {}),
       ...(session ? { session } : {})
     }
