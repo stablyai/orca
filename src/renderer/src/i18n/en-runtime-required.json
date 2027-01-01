@@ -1359,6 +1359,7 @@
           "appImagePayloadStale": "{{commandPath}} does not point to the current Orca AppImage payload.",
           "devLauncherOnly": "Development mode uses a generated launcher for validation only.",
           "differentLauncher": "{{path}} points to a different launcher.",
+          "failedUpdateCopy": "Orca is running from a temporary folder left by a failed update. Reinstall Orca to use the CLI in other terminals.",
           "launcherMissing": "The bundled CLI launcher is missing from this Orca build.",
           "noWslDistro": "No WSL distribution is available.",
           "notOrcaLauncherScript": "{{path}} exists but is not an Orca launcher script.",

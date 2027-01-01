@@ -4144,7 +4144,6 @@
       "cba0fafda5": "Die aktive Seite bleibt geöffnet. Die Liste erneut laden oder die Ansicht wechseln.",
       "1468601e7b": "In der Arbeitsbereichsliste ist ein Fehler aufgetreten.",
       "bdc71dddc9": "Der aktive Arbeitsbereich bleibt geöffnet. Die Liste erneut laden oder die Ansicht wechseln.",
-      "c1cf0b0e4a": "Bereich verkleinern",
       "8504ddf267": "Die App läuft weiterhin. Die Shell erneut laden oder die Absturzdetails über das Menü melden.",
       "df1d56bf87": "In der Arbeitsbereichs-Shell ist ein Fehler aufgetreten.",
       "9e0b441a91": "Rechte Seitenleiste ein-/ausblenden",
@@ -7412,7 +7411,6 @@
             "inputClosedRestart": "Neu starten"
           },
           "TerminalPane": {
-            "ac112e9036": "Titel entfernen",
             "f984ab2a30": "Bereichstitel entfernen: {{value0}}",
             "cc5a2dc706": "Bereichstitel bearbeiten: {{value0}}",
             "7dbbfcbecc": "Bereichstitel"
@@ -30853,7 +30851,11 @@
         "hostRestarted": "Der Host wurde während des Hochladens des Anhangs neu gestartet.",
         "overLimit": "„{{fileName}}“ ist {{fileSize}} groß und überschreitet das Limit von {{limit}} für Chat-Anhänge"
       }
-    }
+    },
+    "moveLeft": "Chat nach links verschieben",
+    "moveRight": "Chat nach rechts verschieben",
+    "moveUp": "Chat nach oben verschieben",
+    "moveDown": "Chat nach unten verschieben"
   },
   "quitAndStopAllSessions": {
     "confirm": "Stoppen und beenden",
@@ -30889,6 +30891,8 @@
       "tabReopenClosed": "Geschlossenen Tab erneut öffnen",
       "tabMoveLeft": "Aktiven Tab nach links verschieben",
       "tabMoveRight": "Aktiven Tab nach rechts verschieben",
+      "tabFocusNextPane": "Nächsten Bereich fokussieren (alle Typen)",
+      "tabFocusPreviousPane": "Vorherigen Bereich fokussieren (alle Typen)",
       "tabNextSameType": "Zum nächsten Tab wechseln (gleicher Typ)",
       "tabPreviousSameType": "Zum vorherigen Tab wechseln (gleicher Typ)",
       "tabNextAllTypes": "Zum nächsten Tab wechseln (alle Typen)",
@@ -30979,7 +30983,9 @@
       "pageSearch": "Diese Seite durchsuchen",
       "editorNavigateBack": "Zurück navigieren",
       "editorNavigateForward": "Vorwärts navigieren",
-      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln"
+      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln",
+      "chatMoveEarlier": "Chat vor den vorherigen Bereich verschieben",
+      "chatMoveLater": "Chat hinter den nächsten Bereich verschieben"
     },
     "group": {
       "global": "Global",
@@ -33360,6 +33366,7 @@
       "markUnread": "Als ungelesen markieren",
       "delete": "Bot löschen",
       "runsOn": "Läuft auf {{host}}",
+      "noLongerShared": "Nicht mehr geteilt",
       "disconnected": "Getrennt",
       "hostFull": "Verbindungslimit erreicht",
       "idle": "Inaktiv",
@@ -36125,7 +36132,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
-      "unshared": "Dieser Agent wird nicht mehr geteilt."
+      "unshared": "Dieser Agent wird nicht mehr geteilt.",
+      "ownerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum ist {{bot}} nicht mehr geteilt.",
+      "removeEnded": "{{bot}} entfernen"
     },
     "windowMenu": {
       "busy": "Bot wird bereits zwischen Fenstern verschoben.",
@@ -36483,7 +36492,8 @@
     "member": {
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin.",
-      "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen."
+      "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen.",
+      "teamOwnerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum kannst du {{bot}} gerade nicht nutzen."
     },
     "delete": {
       "chats": "{{name}} und alle seine Chats werden endgültig gelöscht.",

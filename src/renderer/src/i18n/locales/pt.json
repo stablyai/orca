@@ -5146,7 +5146,6 @@
       "cba0fafda5": "A página ativa permanece aberta. Tente novamente na lista ou alterne de visualização.",
       "1468601e7b": "A lista de espaços de trabalho encontrou um erro.",
       "bdc71dddc9": "O espaço de trabalho ativo permanece aberto. Tente novamente na lista ou alterne de visualização.",
-      "c1cf0b0e4a": "Recolher painel",
       "8504ddf267": "O aplicativo continua em execução. Tente novamente a visualização ou use o menu para relatar os detalhes da falha.",
       "df1d56bf87": "A visualização do espaço de trabalho encontrou um erro.",
       "9e0b441a91": "Alternar barra lateral direita",
@@ -21108,7 +21107,6 @@
             "terminalNotFoundBody": "O Orca reconectará quando ele voltar. Reconecte para tentar agora."
           },
           "TerminalPane": {
-            "ac112e9036": "Remover título",
             "f984ab2a30": "Remover título do painel: {{value0}}",
             "cc5a2dc706": "Editar título do painel: {{value0}}",
             "7dbbfcbecc": "Título do painel"
@@ -30945,6 +30943,8 @@
       "tabReopenClosed": "Reabrir aba fechada",
       "tabMoveLeft": "Mover aba ativa para a esquerda",
       "tabMoveRight": "Mover aba ativa para a direita",
+      "tabFocusNextPane": "Focar o próximo painel (todos os tipos)",
+      "tabFocusPreviousPane": "Focar o painel anterior (todos os tipos)",
       "tabNextSameType": "Próxima aba (mesmo tipo)",
       "tabPreviousSameType": "Aba anterior (mesmo tipo)",
       "tabNextAllTypes": "Próxima aba (todos os tipos)",
@@ -31035,7 +31035,9 @@
       "botItemBack": "Voltar aos itens",
       "editorNavigateBack": "Navegar para trás",
       "editorNavigateForward": "Navegar para frente",
-      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho"
+      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho",
+      "chatMoveEarlier": "Mover chat para antes do painel anterior",
+      "chatMoveLater": "Mover chat para depois do próximo painel"
     },
     "group": {
       "global": "Global",
@@ -31272,7 +31274,11 @@
         "hostRestarted": "O host reiniciou durante o envio do anexo.",
         "overLimit": "'{{fileName}}' tem {{fileSize}} e excede o limite de {{limit}} para anexos no chat"
       }
-    }
+    },
+    "moveLeft": "Mover chat para a esquerda",
+    "moveRight": "Mover chat para a direita",
+    "moveUp": "Mover chat para cima",
+    "moveDown": "Mover chat para baixo"
   },
   "wslRuntimeRetired": {
     "hint": "Para executar agentes no WSL, adicione o projeto no host WSL dele.",
@@ -33932,6 +33938,7 @@
     },
     "row": {
       "runsOn": "Em execução em {{host}}",
+      "noLongerShared": "Não está mais compartilhado",
       "disconnected": "Desconectado",
       "hostFull": "Limite de conexões atingido",
       "idle": "Inativo",
@@ -36834,7 +36841,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
-      "unshared": "Este agente não está mais compartilhado."
+      "unshared": "Este agente não está mais compartilhado.",
+      "ownerLeft": "{{owner}} não está mais em {{team}}, por isso {{bot}} não está mais compartilhado.",
+      "removeEnded": "Remover {{bot}}"
     },
     "windowMenu": {
       "busy": "O bot já está sendo movido entre janelas.",
@@ -37204,7 +37213,8 @@
     "member": {
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso.",
-      "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir."
+      "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir.",
+      "teamOwnerLeft": "{{owner}} não está mais em {{team}}, por isso você não pode usar {{bot}} no momento."
     },
     "delete": {
       "chats": "Isto exclui para sempre {{name}} e todos os chats dele.",

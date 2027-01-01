@@ -4144,7 +4144,6 @@
       "cba0fafda5": "Etkin sayfa açık kalır. Listeyi yeniden deneyin veya görünüm değiştirin.",
       "1468601e7b": "Çalışma alanı listesi bir hatayla karşılaştı.",
       "bdc71dddc9": "Etkin çalışma alanı açık kalır. Listeyi yeniden deneyin veya görünüm değiştirin.",
-      "c1cf0b0e4a": "Bölmeyi daralt",
       "8504ddf267": "Uygulama çalışmaya devam ediyor. Kabuğu yeniden deneyin veya çökme ayrıntılarını bildirmek için menüyü kullanın.",
       "df1d56bf87": "Çalışma alanı kabuğu bir hatayla karşılaştı.",
       "9e0b441a91": "Sağ kenar çubuğunu aç/kapat",
@@ -7412,7 +7411,6 @@
             "inputClosedRestart": "Yeniden Başlat"
           },
           "TerminalPane": {
-            "ac112e9036": "Başlığı kaldır",
             "f984ab2a30": "Bölme başlığını kaldır: {{value0}}",
             "cc5a2dc706": "Bölme başlığını düzenle: {{value0}}",
             "7dbbfcbecc": "Bölme başlığı"
@@ -30411,7 +30409,11 @@
         "hostRestarted": "Ek yüklenirken ana makine yeniden başlatıldı.",
         "overLimit": "'{{fileName}}' dosyası {{fileSize}} boyutunda ve {{limit}} sohbet eki sınırını aşıyor"
       }
-    }
+    },
+    "moveLeft": "Sohbeti sola taşı",
+    "moveRight": "Sohbeti sağa taşı",
+    "moveUp": "Sohbeti yukarı taşı",
+    "moveDown": "Sohbeti aşağı taşı"
   },
   "quitAndStopAllSessions": {
     "confirm": "Durdur ve çık",
@@ -30447,6 +30449,8 @@
       "tabReopenClosed": "Kapatılan sekmeyi yeniden aç",
       "tabMoveLeft": "Etkin sekmeyi sola taşı",
       "tabMoveRight": "Etkin sekmeyi sağa taşı",
+      "tabFocusNextPane": "Sonraki bölmeye odaklan (tüm türler)",
+      "tabFocusPreviousPane": "Önceki bölmeye odaklan (tüm türler)",
       "tabNextSameType": "Sonraki sekme (aynı tür)",
       "tabPreviousSameType": "Önceki sekme (aynı tür)",
       "tabNextAllTypes": "Sonraki sekme (tüm türler)",
@@ -30537,7 +30541,9 @@
       "pageSearch": "Bu sayfada ara",
       "editorNavigateBack": "Geri git",
       "editorNavigateForward": "İleri git",
-      "editorGoToSymbolInWorkspace": "Çalışma alanında sembole git"
+      "editorGoToSymbolInWorkspace": "Çalışma alanında sembole git",
+      "chatMoveEarlier": "Sohbeti önceki bölmenin önüne taşı",
+      "chatMoveLater": "Sohbeti sonraki bölmenin arkasına taşı"
     },
     "group": {
       "global": "Genel",
@@ -32855,6 +32861,7 @@
     },
     "row": {
       "runsOn": "{{host}} üzerinde çalışıyor",
+      "noLongerShared": "Artık paylaşılmıyor",
       "disconnected": "Bağlantı kesildi",
       "hostFull": "Bağlantı sınırına ulaşıldı",
       "connecting": "Bağlanıyor…",
@@ -36016,7 +36023,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
-      "unshared": "Bu ajan artık paylaşılmıyor."
+      "unshared": "Bu ajan artık paylaşılmıyor.",
+      "ownerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} artık paylaşılmıyor.",
+      "removeEnded": "{{bot}} botunu kaldır"
     },
     "windowMenu": {
       "busy": "Bot zaten pencereler arasında taşınıyor.",
@@ -36374,7 +36383,8 @@
     "member": {
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
-      "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz."
+      "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz.",
+      "teamOwnerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} şu anda kullanılamıyor."
     },
     "delete": {
       "chats": "{{name}} ve tüm sohbetleri kalıcı olarak silinir.",
