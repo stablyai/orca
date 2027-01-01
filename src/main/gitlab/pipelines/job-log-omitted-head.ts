@@ -5,8 +5,11 @@ import { remoteRpcResultExceedsContentBudget } from '#shared/remote-runtime/rpc/
 const MEASURED_CHUNK_CHARS = 64 * 1024
 
 /** The end of a job log. Drops the line cut in half, unless that line is all the tail holds. */
-export function jobLogTailResult(tail: string): GitLabJobTraceResult & { ok: true } {
-  const firstLineBreak = tail.indexOf('\n')
+export function jobLogTailResult(
+  tail: string,
+  startsOnLineBoundary = false
+): GitLabJobTraceResult & { ok: true } {
+  const firstLineBreak = startsOnLineBoundary ? -1 : tail.indexOf('\n')
   const wholeLines = firstLineBreak === -1 ? '' : tail.slice(firstLineBreak + 1)
   return {
     ok: true,
@@ -48,5 +51,5 @@ export function limitJobLogToContentBudget(
     room -= bytes
     start = next
   }
-  return jobLogTailResult(trace.slice(start))
+  return jobLogTailResult(trace.slice(start), trace[start - 1] === '\n')
 }

@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { View, type ViewStyle } from 'react-native'
+import { useNavRail } from '../../layout/nav-rail'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { GLASS_ON } from '../glass/glass-surface'
 import {
@@ -24,6 +25,11 @@ const SHEET = {
     boxShadow: '0 0.5px 0 rgba(0, 0, 0, 0.08)'
   }
 } as const
+/** Beside the side strip it is the page's own colour, so the sheet ends at the strip without a seam. */
+const besideRail = (ground: string) => ({
+  backgroundColor: `${ground}f0`,
+  boxShadow: 'none'
+})
 const ABOVE = '--above-bar'
 
 type Edge = {
@@ -53,8 +59,9 @@ function fill({ header }: Edge): void {
  * a clean line, more blurred the further up they go. Drawn inside the bar; it finds the list beside it from the first touch and
  * follows it without a render per scroll.
  */
-export function ScrollEdge(): ReactNode {
+export function ScrollEdge({ ground }: { ground: string }): ReactNode {
   const scheme = useMobileColorScheme()
+  const inRail = useNavRail()
   const layer = useRef<HTMLElement | null>(null)
   const edge = useRef<Edge | null>(null)
   const draw = useCallback(() => {
@@ -147,7 +154,12 @@ export function ScrollEdge(): ReactNode {
   // A list swapped for another starts at its top and sends no scroll.
   useLayoutEffect(draw)
   return GLASS_ON ? (
-    <View ref={ref} pointerEvents="none" aria-hidden style={[LAYER, SHEET[scheme]]}>
+    <View
+      ref={ref}
+      pointerEvents="none"
+      aria-hidden
+      style={[LAYER, inRail ? besideRail(ground) : SHEET[scheme]]}
+    >
       <View style={DEEPER} />
     </View>
   ) : null

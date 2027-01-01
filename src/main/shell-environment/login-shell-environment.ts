@@ -8,6 +8,7 @@ import {
   shellSelectionGeneration
 } from '../worker-thread-child-process/windows-discovery'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { removeOrcaVirtualDisplayEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { resolveWindowsShellStartupFamily } from '#shared/shell/launch/windows-terminal-shell'
 import {
   PROBE_MARKER_ENV_VAR,
@@ -100,7 +101,11 @@ function cachedEnvironment(key: string): CachedEnvironment {
 }
 
 function processEnvironment(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return createWindowsAppPathSnapshot(env ?? process.env, env ? {} : process.env)
+  const snapshot = createWindowsAppPathSnapshot(env ?? process.env, env ? {} : process.env)
+  if (!env) {
+    removeOrcaVirtualDisplayEnv(snapshot)
+  }
+  return snapshot
 }
 
 const POWERSHELL_ENVIRONMENT_DUMP =
@@ -288,7 +293,7 @@ async function dropMissingWindowsCertFile(env: NodeJS.ProcessEnv): Promise<void>
   }
 }
 
-export type ResolveLoginShellEnvironmentOptions = {
+type ResolveLoginShellEnvironmentOptions = {
   /** Reads the last capture or process fallback without starting or awaiting shell work. */
   cachedOnly?: boolean
   /** Only a run that started at or after this time answers, running or finished; one is started if none has. */

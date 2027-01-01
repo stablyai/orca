@@ -60,8 +60,8 @@ function pairingRevisionOf(environment: CatalogEnvironment | undefined): number 
   return environment ? (environment.pairingRevision ?? environment.createdAt) : null
 }
 
-export type SameHostPairingRotation = { id: string; fromRevision: number; toRevision: number }
-export type PendingPairingRotation = { id: string; fromRevision: number }
+type SameHostPairingRotation = { id: string; fromRevision: number; toRevision: number }
+type PendingPairingRotation = { id: string; fromRevision: number }
 
 /** Retire changed machines; continue managed SSH re-pairs only with matching proven host keys and registration. Defer unknown keys: registration alone survives reinstalls/retargeting. sameHost/pending carry the prior pairing. */
 export function classifyPeerReplacements(

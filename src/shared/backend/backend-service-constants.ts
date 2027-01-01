@@ -116,11 +116,14 @@ export type BackendBootstrap = {
   restartElevatedTerminals?: boolean
   sshHolds?: unknown
   backendRestarted?: boolean
+  /** When the first runtime reached ready this launch, in milliseconds since the epoch. */
+  coreReadyAt?: number
   preferredSystemLanguages?: string[]
   wslHostsGate?: {
     state: 'open' | 'serve-only' | 'closed'
     policy: 'allow' | 'block' | 'missing' | null
     movedProjects: 'keep' | 'bring-back'
+    autoMove?: { atLaunch: number; confirmed: boolean; liveCap: number | null }
     bridgeOffline?: boolean
   }
   desktopOwner?: BackendDesktopOwner
@@ -149,6 +152,8 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
     'runtime-browser-stream': 16,
+    // A viewer can hold a document watch and a pick at once.
+    'runtime-browser-grab': 32,
     'runtime-browser-viewer': 128,
     [BACKEND_BROWSER_ROWS]: 1,
     'runtime-browser-answer': 16,
@@ -165,7 +170,12 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     secrets: 64
   },
   maxWaiting: 4_096,
-  neverWait: ['runtime-subscribe', 'runtime-browser-stream', 'runtime-browser-viewer']
+  neverWait: [
+    'runtime-subscribe',
+    'runtime-browser-stream',
+    'runtime-browser-grab',
+    'runtime-browser-viewer'
+  ]
 }
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
@@ -188,6 +198,15 @@ export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
   requestsPerSecond: { pty: 1024, terminalPreview: 512, 'terminalPreview:input': 512 }
 }
 
+/** Exact Claude transcript anchors observed for the automation's own completed chat turn. */
+export type AutomationClaudeChatTurn = {
+  sessionId: string
+  promptUuid: string
+  replyUuid: string
+  startedAt: number
+  completedAt: number
+}
+
 export type AutomationUsageInput = {
   worktreeId: string | null
   terminalSessionId: string | null
@@ -195,6 +214,8 @@ export type AutomationUsageInput = {
   providerSessionId?: string | null
   startedAt: number | null
   completedAt: number | null
+  /** Null asks for exact turn evidence when the reused chat's turn couldn't be proved. */
+  claudeChatTurn?: AutomationClaudeChatTurn | null
 }
 export type AutomationUsageClient = {
   getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage>

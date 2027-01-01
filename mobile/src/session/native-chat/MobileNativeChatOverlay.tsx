@@ -8,6 +8,7 @@ import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
+import { useMobileNativeChatStartFailure } from './status/use-mobile-native-chat-start-failure'
 import { useMobileNativeChatDockedTaskList } from './input/tasks/use-mobile-native-chat-docked-task-list'
 import type { MobileNativeChatImageAttachments } from './composer/attachments/use-mobile-native-chat-image-attachments'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
@@ -29,7 +30,7 @@ import {
 import { MobileNativeChatRowOverlaysHost } from './transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import type { MobileLinkOpenMode } from '../../storage/preferences'
 import { nativeChatAskRequiresTerminal } from '../../../../src/shared/native-chat/native-chat-agent-support'
-import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { useMobileTuiAgentLabel } from '../../agents/use-mobile-tui-agent-label'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
 import { useMobileChatCliUpdate } from './transcript/notices/use-mobile-chat-cli-update'
 import { useMobileChatAccountSheets } from './transcript/notices/MobileChatProviderAccountSheet'
@@ -130,7 +131,7 @@ export function MobileNativeChatOverlayContent({
   )
   const seed = useMemo(() => chatPeopleSeed(session.askers), [session.askers])
   const slackPeople = useMemo(() => slackPeopleOf(session.messages, seed), [session.messages, seed])
-  const folded = useMobileNativeChatProjection(
+  const projected = useMobileNativeChatProjection(
     fullContent.messages,
     agent,
     [
@@ -140,6 +141,14 @@ export function MobileNativeChatOverlayContent({
       controller.nativeChatItemSource?.sessionId
     ],
     controller.nativeChatShowsCiResultLines
+  )
+  const { rows: folded, startFailure } = useMobileNativeChatStartFailure(
+    projected,
+    session.messages,
+    {
+      structured: controller.nativeChatTurnJournal !== null,
+      failedId: controller.nativeChatStartFailureId
+    }
   )
   const taskList = useMobileNativeChatDockedTaskList(folded, controller.nativeChatTurnJournal)
   const streaming = controller.nativeChatStreamingText ?? null
@@ -219,11 +228,12 @@ export function MobileNativeChatOverlayContent({
     () => (hostId && worktreeId ? { client, hostId, worktreeId, connected } : null),
     [client, hostId, worktreeId, connected]
   )
+  const agentName = useMobileTuiAgentLabel(agent)
   const noticeView = useMemo(
     () => ({
       hostName,
       view: 'chat' as const,
-      ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
+      ...(agentName ? { agentName } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,
       unresolvedFailureRows: controller.nativeChatUnresolvedFailureRows,
@@ -248,7 +258,7 @@ export function MobileNativeChatOverlayContent({
     }),
     [
       hostName,
-      agent,
+      agentName,
       continuation,
       onClearSendError,
       runInTerminal,
@@ -375,6 +385,7 @@ export function MobileNativeChatOverlayContent({
                       inputLockReason={inputLockReason}
                       hostOutage={hostOutage}
                       agentInstall={agentInstall}
+                      startFailure={startFailure}
                       sendErrorMessage={
                         continueFailed
                           ? t(

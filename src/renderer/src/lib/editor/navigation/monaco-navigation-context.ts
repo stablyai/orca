@@ -13,6 +13,7 @@ import type { DefinitionSearchHost } from './symbol-definition-resolver'
 import type { ResolvedEditorNavContext } from './monaco-navigation-providers'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 type NavigationModelContext = {
   worktreeId: string
@@ -168,17 +169,20 @@ export function resolveModelNavContext(
   const host: DefinitionSearchHost = {
     searchFiles: (options, signal) => searchRuntimeFiles(fileContext, options, signal),
     readFile: async (targetPath) => {
-      const result = await readWorktreeFileContent(fileContext, targetPath)
-      if (!result.isBinary && result.content.length <= MAX_PARSE_BYTES) {
-        if (readCache.size >= MAX_READ_CACHE_ENTRIES) {
-          const oldest = readCache.keys().next().value
-          if (oldest !== undefined) {
-            readCache.delete(oldest)
-          }
-        }
-        readCache.set(targetPath, result.content)
+      const { content, isBinary } = await readWorktreeFileContent(fileContext, targetPath)
+      if (isBinary || content.length > MAX_PARSE_BYTES) {
+        return { content, isBinary }
       }
-      return { content: result.content, isBinary: result.isBinary }
+      // Monaco keeps the BOM outside the text used for columns and matching moved lines.
+      const text = withoutByteOrderMark(content)
+      if (readCache.size >= MAX_READ_CACHE_ENTRIES) {
+        const oldest = readCache.keys().next().value
+        if (oldest !== undefined) {
+          readCache.delete(oldest)
+        }
+      }
+      readCache.set(targetPath, text)
+      return { content: text, isBinary }
     },
     pathsExist: async (paths, options) => {
       const rows = await runtimePathsExist(fileContext, paths, undefined, options)

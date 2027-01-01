@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS } from '#shared/speech/dictation/dictation-cleanup'
 import { useTranslate } from '@/i18n/use-translate'
-import { useResetUndo } from '@/lib/notifications/reset-undo'
+import { useResetUndo } from '@/components/settings/form-controls/reset-undo'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { Textarea } from '../../ui/textarea'

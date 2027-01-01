@@ -4,7 +4,10 @@ import {
   type SleepingAgentSessionRecord
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import {
+  recordLaunchConfigForStatus,
+  savedConversationAccount
+} from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import {
   customAgentIdOfLaunch,
   resumableAgentOf,
@@ -46,7 +49,7 @@ export function paneSleepResumeTarget(identity: ReturnType<typeof paneAgentIdent
     return null
   }
   const row = identity.status
-  const agent = resumableAgentOf(row.agentType)
+  const agent = resumableAgentOf(row.agentType, row.harness)
   const providerSession = normalizeAgentProviderSession(row.providerSession)
   return agent && providerSession ? { row, agent, providerSession } : null
 }
@@ -107,11 +110,13 @@ export async function captureWorktreeSleepResumeRecords(args: {
       const statement = reportedLaunchStatement(launch, row, savedRecord, true)
       launchUnknown ||= statement === undefined
       const recorded = recordLaunchConfigForStatus(savedRecord, row)
-      const launchConfig = savedLaunchConfigOf(
-        row.agentType,
-        // Without its id, a custom agent would resume as plain Claude on another login.
-        statement ?? (customAgentIdOfLaunch(recorded) ? recorded : undefined)
-      )
+      const launchConfig =
+        savedLaunchConfigOf(
+          row.agentType,
+          // Without its id, a custom agent would resume as plain Claude on another login.
+          statement ?? (customAgentIdOfLaunch(recorded) ? recorded : undefined),
+          row.harness
+        ) ?? (statement === null ? savedConversationAccount(savedRecord, row) : undefined)
       records.push({
         paneKey,
         tabId,

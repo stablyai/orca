@@ -172,13 +172,13 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
 
   // Clicks, Return and held-text controls leave the mirror’s assumed field; start a new editing session.
   const endFieldSessionThenSend = useCallback<TerminalLiveInputSender>(
-    (handle, bytes, origin) => {
+    (handle, bytes, origin, enqueue) => {
       if (refusesInput()) {
         return Promise.resolve(false)
       }
       advanceLiveInputInteractionGeneration()
       recordEndedSession(handle)
-      return endLiveInputSessionThenSend(handle, bytes, origin)
+      return endLiveInputSessionThenSend(handle, bytes, origin, enqueue)
     },
     [
       advanceLiveInputInteractionGeneration,

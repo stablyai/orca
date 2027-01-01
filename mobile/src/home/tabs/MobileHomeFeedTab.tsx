@@ -192,6 +192,7 @@ export function MobileHomeFeedTab(
               bleed
             >
               <MobileHomeFeedAgents
+                active={props.active}
                 rows={data.activeAgents}
                 pending={!agentsDone}
                 answers={data.answers}
@@ -242,6 +243,7 @@ export function MobileHomeFeedTab(
                 onRemove={props.onRemoveHost}
                 now={data.agentList.now}
                 onPairDesktop={props.onPairDesktop}
+                shown={props.active}
               />
             </FeedSection>
             <FeedSection>

@@ -72,7 +72,19 @@ export function openDocPreviewExternally(document: DocPreviewDocument): void {
     // Why: a twin reads as "no server", which is not proof this machine holds the file.
     !isTwinWorkspace(state, document.worktreeId)
   if (ownedByThisMachine && canClientOsOpenWorkspaceFile(fileContext)) {
-    void window.api.shell.openFilePath(document.filePath, LOCAL_EXECUTION_HOST_ID)
+    void window.api.shell
+      .openFilePath(document.filePath, LOCAL_EXECUTION_HOST_ID)
+      .then((opened) => {
+        if (opened === false) {
+          toast.error(
+            translate(
+              'auto.components.terminal.pane.TerminalLinkActionPopover.openFailed',
+              "Failed to open '{{value0}}'.",
+              { value0: basename(document.filePath) || document.relativePath }
+            )
+          )
+        }
+      })
     return
   }
   // Refuse unresolved ownership: the download fallback could otherwise read this machine’s unrelated same-named file after its remote owner disappears.

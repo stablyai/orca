@@ -12,6 +12,7 @@ import { IBoundingBox, ICharAtlasConfig, IRasterizedGlyph, ITextureAtlas } from 
 import { NULL_COLOR, channels, color, rgba } from 'common/Color';
 import { FourKeyMap } from 'common/MultiKeyMap';
 import { IdleTaskQueue } from 'common/TaskQueue';
+import { KITTY_PLACEHOLDER } from 'common/KittyPlaceholder';
 import { IColor } from 'common/Types';
 import { AttributeData } from 'common/buffer/AttributeData';
 import { Attributes, DEFAULT_COLOR, DEFAULT_EXT, ExtFlags, FgFlags, UnderlineStyle } from 'common/buffer/Constants';
@@ -410,7 +411,8 @@ export class TextureAtlas implements ITextureAtlas {
     restrictToCellHeight: boolean,
     domContainer: HTMLElement | undefined
   ): IRasterizedGlyph {
-    if (fg & FgFlags.INVISIBLE) {
+    // Orca: Kitty image cells can render before the image addon hides them, and one image has thousands of distinct ones.
+    if (fg & FgFlags.INVISIBLE || (typeof key === 'string' ? key.codePointAt(0) : key) === KITTY_PLACEHOLDER) {
       // Preserve scratch width for later joined glyphs without saving canvas state or caching invisible colors.
       if (typeof key === 'string') {
         this._ensureCanvasWidth(key.length);

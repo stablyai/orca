@@ -1,5 +1,7 @@
+import { constants } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
+import { ORCA_INTERNAL_CHILD_FLAG } from '#shared/runtime/orcad-internal-child'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
 
 const JOB_REMOVAL_TIMEOUT_MS = 3_000
@@ -10,6 +12,45 @@ const JOB_KICKSTART_TIMEOUT_MS = 5_000
 
 export type MacDaemonJobState = 'running' | 'stopped' | 'missing' | 'unverifiable'
 export type MacDaemonStartupJobState = MacDaemonJobState | 'starting'
+
+/** What launchd last said about a job before its label was released. */
+export type ReleasedMacDaemonJob = {
+  state: 'stopped' | 'missing'
+  launchNonce?: string
+  isBun?: boolean
+  code?: number
+  signal?: string
+}
+
+export function parseMacDaemonJobArguments(stdout: string): string[] {
+  const block = /^\targuments = \{\n((?:\t\t[^\n]*\n)+)\t\}$/m.exec(stdout)?.[1]
+  return (
+    block
+      ?.split('\n')
+      .filter(Boolean)
+      .map((line) => line.slice(2)) ?? []
+  )
+}
+
+function parseStoppedMacDaemonJob(stdout: string): ReleasedMacDaemonJob {
+  const args = parseMacDaemonJobArguments(stdout)
+  const nonceAt = args.indexOf('--launch-nonce')
+  const code = /^\tlast exit code = (\d+)/m.exec(stdout)?.[1]
+  const signal = /^\tlast terminating signal = .*: (\d+)$/m.exec(stdout)?.[1]
+  return {
+    state: 'stopped',
+    isBun: args.includes(ORCA_INTERNAL_CHILD_FLAG),
+    ...(nonceAt !== -1 ? { launchNonce: args[nonceAt + 1] } : {}),
+    ...(code ? { code: Number(code) } : {}),
+    ...(signal
+      ? {
+          signal:
+            Object.entries(constants.signals).find(([, value]) => value === Number(signal))?.[0] ??
+            'other'
+        }
+      : {})
+  }
+}
 
 export function parseMacDaemonJobState(
   stdout: string,
@@ -35,7 +76,8 @@ export function parseMacDaemonJobState(
 
 async function queryMacDaemonJobState(
   service: string,
-  treatNeverStartedAsStarting: boolean
+  treatNeverStartedAsStarting: boolean,
+  onOutput?: (stdout: string) => void
 ): Promise<MacDaemonStartupJobState> {
   try {
     const result = await runProcess({
@@ -57,6 +99,7 @@ async function queryMacDaemonJobState(
     if (result.code !== 0) {
       return 'unverifiable'
     }
+    onOutput?.(result.stdout)
     return parseMacDaemonJobState(result.stdout, { treatNeverStartedAsStarting })
   } catch {
     return 'unverifiable'
@@ -69,8 +112,11 @@ export async function readMacDaemonJobState(service: string): Promise<MacDaemonJ
 }
 
 /** During initial startup wait, treat a never-run RunAtLoad job as starting rather than exited early. */
-export function readMacDaemonStartupJobState(service: string): Promise<MacDaemonStartupJobState> {
-  return queryMacDaemonJobState(service, true)
+export function readMacDaemonStartupJobState(
+  service: string,
+  onOutput?: (stdout: string) => void
+): Promise<MacDaemonStartupJobState> {
+  return queryMacDaemonJobState(service, true, onOutput)
 }
 
 export async function stopMacDaemonJob(service: string): Promise<void> {
@@ -112,17 +158,28 @@ export async function releaseMacDaemonJob(
   service: string,
   waitUntilMs = Date.now(),
   isCanceled?: () => boolean,
-  neverRunWaitMs = NEVER_RUN_RELEASE_WAIT_MS
+  neverRunWaitMs = NEVER_RUN_RELEASE_WAIT_MS,
+  onReleased?: (job: ReleasedMacDaemonJob) => void
 ): Promise<boolean> {
   // Another launch may have just bootstrapped a never-run job, so give it time to spawn.
   const neverRunUntilMs = Math.max(waitUntilMs, Date.now() + neverRunWaitMs)
   const waitEndMs = (state: MacDaemonStartupJobState): number =>
     state === 'starting' ? neverRunUntilMs : state === 'running' ? waitUntilMs : 0
-  let state = await readMacDaemonStartupJobState(service)
+  let output = ''
+  const readState = () =>
+    readMacDaemonStartupJobState(service, (stdout) => {
+      output = stdout
+    })
+  let state = await readState()
   // Endpoint retirement can precede process exit; never boot out a running or unreadable job.
   while (Date.now() < waitEndMs(state)) {
     await delay(Math.max(1, Math.min(JOB_RETIREMENT_POLL_MS, waitEndMs(state) - Date.now())))
-    state = await readMacDaemonStartupJobState(service)
+    state = await readState()
+  }
+  if (state === 'missing') {
+    onReleased?.({ state })
+  } else if (state === 'stopped') {
+    onReleased?.(parseStoppedMacDaemonJob(output))
   }
   // Keep this read and the bootout adjacent: a never-run job can still spawn at any time.
   if (isCanceled?.() || (state !== 'stopped' && state !== 'starting')) {

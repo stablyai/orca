@@ -291,7 +291,7 @@ function dispatchStructuredAttention(
             : {}),
           ...(row?.prompt ? { agentPrompt: row.prompt } : {}),
           ...(news.agentState === 'blocked' && statusSummary
-            ? agentSessionPendingQuestionFields(statusSummary)
+            ? agentSessionPendingQuestionFields(statusSummary, edge)
             : {}),
           ...(rawLastAssistantMessage
             ? (() => {

@@ -1,6 +1,6 @@
 import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 type DisplayNameKind = CreateWorktreeArgs['displayNameKind']
 
@@ -14,7 +14,7 @@ function sanitizeWorktreeDisplayName(input: string): string | undefined {
     .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-  const sanitized = sliceAtCodeUnitLimit(collapsed, 120).trim()
+  const sanitized = sliceAtGraphemeCodeUnitLimit(collapsed, 120).trim()
 
   return sanitized || undefined
 }

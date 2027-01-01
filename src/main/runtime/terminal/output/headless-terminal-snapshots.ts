@@ -53,6 +53,7 @@ export class HeadlessTerminalSnapshots {
       // caller's scrollback policy can be honored without painting it into alt.
       const scrollbackRows = opts.scrollbackRows ?? 0
       const snapshot = state.emulator.getSnapshot({ scrollbackRows })
+      state.placeholderImages.markSnapshot(state.outputSequence)
       const terminalOwner = state.ownership.owner
       const pendingEscapeTailAnsi =
         state.rendererSeedSeq !== undefined
@@ -114,8 +115,11 @@ export class HeadlessTerminalSnapshots {
   readPlaceholderImageCommands(
     ptyId: string,
     imageIds: ReadonlySet<number>,
-    screen: TerminalBufferKind
+    screen: TerminalBufferKind,
+    paintedSeq?: number
   ): string[] {
-    return this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds, screen) ?? []
+    return (
+      this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds, screen, paintedSeq) ?? []
+    )
   }
 }

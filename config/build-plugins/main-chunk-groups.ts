@@ -57,14 +57,14 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell, +1 worker-zodfree-shared, +1 worker-zodfree-lazy.
+// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell, +1 worker-zodfree-shared, +1 worker-zodfree-lazy, +1 worker-job.
 export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +1 electron-backend-entry, +1 worker-zodfree-lazy).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +1 electron-backend-entry, +1 worker-zodfree-lazy, +1 worker-job).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  61 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  62 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -225,6 +225,11 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           getModuleInfo,
           false
         ),
+        journalContinuationTranscriptIds: staticClosureForSuffixes([
+          '/src/main/native-chat/conversation-context/agent-session-continuation-transcript.ts',
+          '/src/main/native-chat/agent-session-journal/items/continued-outside-record-id.ts',
+          '/src/shared/native-chat/find/native-chat-find-match-count.ts'
+        ]),
         daemonIds: reachableFor(['daemon-entry']),
         nonDaemonIds,
         cliIds: reachableFor(CLI_ENTRY_SET),
@@ -234,6 +239,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter((name) => name !== 'daemon-entry')
         ),
         packedWorkerIds: reachableFor(PACKED_WORKER_ENTRY_NAMES),
+        nonUsagePackedWorkerIds: reachableFor(
+          PACKED_WORKER_ENTRY_NAMES.filter((name) => name !== 'usage-scan-worker-entry')
+        ),
         backendIds,
         backendStaticIds: collectReachableModules(idsFor(['backend-entry']), getModuleInfo, false),
         backendUsageIds: usageServiceModuleId

@@ -29,7 +29,7 @@ import {
   type AgentSessionRecordReader
 } from '../../addressing/session-lineage/structured-session-lineage'
 
-export type OrcaAgentSessionLookup =
+type OrcaAgentSessionLookup =
   | { kind: 'found'; record: AgentSessionConversationView }
   /** The id is a provider's own session id, which rotates on `/clear`; this names the Orca id. */
   | { kind: 'provider-id'; orcaSessionId: string }

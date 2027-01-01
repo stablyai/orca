@@ -1,3 +1,4 @@
+import { BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL } from './backend-wsl-ipc-channels'
 import { NOTIFICATION_PHONE } from './backend-notifications'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -18,9 +19,10 @@ export const BACKEND_RUNTIME_CONTROL_INVOKE_METHOD = 'runtime-control.invoke'
 export { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from './backend-document-ipc'
 export const BACKEND_SYSTEM_APPEARANCE_NOTIFY_CHANNEL = 'system:appearance' as const
 export const BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL = 'wsl:windowFocused' as const
-export const BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL = 'wsl:distroLaunched' as const
+export { BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL }
 export const BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL = 'system:suspend' as const
 export const BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL = 'system:unlock' as const
+export const BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL = 'system:driveMounted' as const
 export const BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL = 'system:resume' as const
 
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
@@ -34,6 +36,7 @@ export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
+  BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
   ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
 ] as const

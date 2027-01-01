@@ -1,3 +1,4 @@
+import { createHostedBrowserSockets } from './backend-hosted-browser'
 import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { setTerminalViewAttributes } from '../runtime/terminal/view/terminal-view-attribute-store'
 import { installBackendMobileHost } from './backend-mobile-host'
@@ -60,9 +61,11 @@ import { configureBackendWslHostsGate, createBackendWslStartup } from './backend
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { adoptOrcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
+import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
 import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
+import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
 
 export type DesktopBackendRuntimeHost = {
   terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
@@ -116,8 +119,6 @@ export async function startDesktopBackendRuntimeHost(args: {
       signal ? AbortSignal.any([signal, abortSignal]) : abortSignal,
       dispatch && { dispatch }
     )
-  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
-  setDesktopCoreWslStartup(createBackendWslStartup(config.paths.userData, progress, callHost))
   const environment = getAppEnvironment()
   environment.readDesktopMetrics = async (signal) =>
     DesktopMetricsSchema.parse(await callHost({ op: 'appMetrics' }, signal))
@@ -130,6 +131,15 @@ export async function startDesktopBackendRuntimeHost(args: {
   ): Promise<void> => {
     await callHost(params, undefined, dispatch).catch(() => {})
   }
+  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
+  setDesktopCoreWslStartup(
+    createBackendWslStartup(
+      config,
+      progress,
+      callHost,
+      (reason) => void notifyHost({ op: 'restartToFinishMove', reason })
+    )
+  )
   const hostSend = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
@@ -230,8 +240,13 @@ export async function startDesktopBackendRuntimeHost(args: {
             }
           : undefined,
       relayNetwork: () => httpClient?.relayNetwork,
-      openBrowser: async (url, consoleOrigin) => {
-        await callHost({ op: 'openExternal', url, consoleOrigin })
+      browsers: {
+        async openAccount(url, consoleOrigin) {
+          await callHost({ op: 'openExternal', url, consoleOrigin })
+        },
+        async openSignIn(url) {
+          await callHost({ op: 'openSignInPage', url })
+        }
       },
       hasSavedTabWindows: config.windowRestore?.records.some((record) => record.kind === 'tab'),
       desktopTerminal: { ...terminalIpcHost.desktopTerminal, systemAppearance: appearance },
@@ -272,8 +287,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           awaitAfterProfileSave
         })
       },
-      helperRuntime: createBackendBunRuntime((path, held) => {
-        void notifyHost({ op: 'bunAotRuntime', path, held })
+      helperRuntime: createBackendBunRuntime((path, held, proven) => {
+        void notifyHost({ op: 'bunAotRuntime', path, held, proven })
       }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
@@ -300,7 +315,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
-        await prepareBackendFirstRunEducation(store, config)
+        await Promise.all([
+          prepareBackendFirstRunEducation(store, config),
+          initializeSharedCodexServerRollout(
+            config.build,
+            store.getSettings().telemetry?.installId ?? null
+          )
+        ])
         backendTelemetry = installBackendTelemetry({
           config,
           store,
@@ -320,6 +341,14 @@ export async function startDesktopBackendRuntimeHost(args: {
       onPersistenceSaveDelayChanged: (delayed) => {
         profileSaveDelayed = delayed
         void notifyHost({ op: 'profileSaveDelay', delayed })
+      },
+      onPersistenceFailure: (error) => {
+        console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error)
+        void notifyHost({
+          op: 'profileSaveFailure',
+          message: error.message,
+          outcome: profileStateWriterFailureOutcome(error)
+        })
       },
       runQuitHandlers,
       onProgress: progress,
@@ -372,11 +401,14 @@ export async function startDesktopBackendRuntimeHost(args: {
     telemetry: backendTelemetry,
     awaitAfterProfileSave
   })
+  coreIpcHost.reportMissingHandlers()
   const upkeep = createDesktopCoreUpkeep({ runtime, store, userDataPath: config.paths.userData })
   registerCleanup(() => upkeep.dispose())
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   setTeammateViewHost({ runtime, dispatcher })
   registerCleanup(() => setTeammateViewHost(null))
+  const hostedBrowser = createHostedBrowserSockets(config.paths.userData, control)
+  registerCleanup(hostedBrowser.dispose)
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
   registerCleanup(() => documentLifecycle.dispose())
 
@@ -406,6 +438,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       documentLifecycle,
       dispatcher,
       upkeep,
+      hostedBrowser,
       updateBrowserRows,
       browserHost,
       backendTelemetry

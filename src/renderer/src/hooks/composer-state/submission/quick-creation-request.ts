@@ -134,6 +134,8 @@ export type QuickSubmitOptions = {
   /** Opens a form as this one was when Create was pressed. */
   openForm: () => void
   launchChoice?: AgentLaunchChoice
+  /** The pick or its default asks for a chat, even where no host exists yet to open it. */
+  preferChat?: boolean
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
 }

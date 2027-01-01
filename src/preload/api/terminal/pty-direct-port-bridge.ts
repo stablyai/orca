@@ -276,10 +276,10 @@ export function getPtyDataListenerCount(): number {
   return direct ? streamListenerCount('pty:data') : ipcRenderer.listenerCount('pty:data')
 }
 
-function onDeliveryReset(listener: () => void): () => void {
-  return onPortOpen((replacement) => {
+function onDeliveryReset(listener: (restarted: boolean) => void): () => void {
+  return onPortOpen((replacement, restarted) => {
     if (replacement) {
-      listener()
+      listener(restarted)
     }
   })
 }
