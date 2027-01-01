@@ -94,7 +94,7 @@ function holdStream(
   emitEnd: () => void,
   onReady: (ctl: { isClosed: () => boolean; finish: () => void }) => void
 ): Promise<void> {
-  return new Promise<void>((resolve) => {
+  return new Promise<void>((resolve, reject) => {
     let closed = Boolean(signal?.aborted)
     const finish = (): void => {
       if (closed) {
@@ -103,8 +103,10 @@ function holdStream(
       closed = true
       try {
         emitEnd()
-      } catch {}
-      resolve()
+        resolve()
+      } catch (error) {
+        reject(error)
+      }
     }
     if (closed) {
       resolve()
