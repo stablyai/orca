@@ -200,6 +200,14 @@ export type RuntimeTerminalInteractiveWait = {
   since?: number
 }
 
+/** The process identity and state available without reading terminal output. */
+export type RuntimeTerminalMetadata = {
+  handle: string
+  incarnationId: string | null
+  connected: boolean
+  exitCause?: TerminalExitCause
+}
+
 export type RuntimeTerminalShow = RuntimeTerminalSummary & {
   paneRuntimeId: number
   ptyId: string | null

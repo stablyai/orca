@@ -243,6 +243,7 @@ Mailboxes are `dispatch:<id>` or `orca_session_id:<id>`; a `run:<id>` addresses 
 ```bash
 orca terminal list --worktree active --json
 orca terminal show --terminal <handle> --json
+orca terminal metadata --terminal <handle> --json
 orca terminal read --terminal <handle> --json
 orca terminal read --terminal <handle> --screen --json
 orca terminal read --terminal <handle> --cursor <cursor> --limit 1000 --json
@@ -257,7 +258,11 @@ orca terminal close --terminal <handle> --json
 orca terminal close --worktree active --all --json
 ```
 
-Omit `--terminal` to target the active terminal in the current worktree. Read before sending when you are not sure what the terminal is waiting for.
+Use `terminal metadata` with an explicit handle to check a terminal without reading its output.
+`result.metadata` reports the handle, process incarnation ID, connection state and any recorded exit cause.
+A disconnected terminal can have an unknown exit cause. During Agent Sleep the handle stays connected with a null incarnation ID.
+
+For commands where `--terminal` is optional, omit it to target the active terminal in the current worktree. Read before sending when you are not sure what the terminal is waiting for.
 
 Close stops the process as part of removing the terminal. Use `--terminal <handle>` for one
 terminal, or `--worktree <selector> --all` to durably close every terminal in exactly that

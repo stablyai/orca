@@ -110,6 +110,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: [
       'terminal list',
       'terminal show',
+      'terminal metadata',
       'terminal read',
       'terminal send',
       'terminal wait',
