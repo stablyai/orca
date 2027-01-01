@@ -116,7 +116,6 @@ const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string
   ['pi', 'Pi home', ['.pi', 'agent', 'skills']],
   ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
   ['qoder', 'Qoder home', ['.qoder', 'skills']],
-  ['qoder-cn', 'Qoder CLI China home', ['.qoder-cn', 'skills']],
   ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
   ['copilot', 'Copilot home', ['.copilot', 'skills']],
   ['dsh', 'DSH home', ['.dsh', 'skills']]
