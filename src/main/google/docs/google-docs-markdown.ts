@@ -2,18 +2,10 @@
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
 import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
-import { decodeMarkdownEntity } from '#shared/text/html-entities'
-import { GLOB_DOUBLE_STAR_PATTERN, maskQuotedGlobMarks } from '#shared/markdown/markdown-glob-stars'
-import {
-  codeSpanEnds,
-  IMAGE_DESTINATION,
-  matchLinkDestination,
-  matchPlainDestination
-} from './google-docs-markdown-scan'
+import { inline, type Span } from './google-docs-markdown-inline'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
 import { createListNumbers } from './google-docs-list-numbers'
 
-type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
 type Paragraph = {
   start: number
   end: number
@@ -25,156 +17,6 @@ type Paragraph = {
 type ParagraphStyle = Omit<Paragraph, 'start' | 'end'>
 
 type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
-
-// CommonMark's ASCII punctuation: the characters a backslash escapes.
-const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
-const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
-const AMPERSAND_REFERENCE = /&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);/g
-// Decode in one pass so an escaped ampersand cannot start a character reference.
-const LINK_ESCAPE = new RegExp(`${ESCAPED_PUNCTUATION.source}|${AMPERSAND_REFERENCE.source}`, 'g')
-const ENTITY = String.raw`&(?:#[xX][\da-fA-F]{1,6}|#\d{1,7}|[A-Za-z][A-Za-z\d]{0,31});`
-const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)|${ENTITY}`, 'g')
-const LABEL_CHAR = String.raw`\\.|[^[\]\\]`
-// A path such as `app/[[...slug]]/page.tsx` nests two deep.
-const LABEL = String.raw`((?:${LABEL_CHAR}|\[(?:${LABEL_CHAR}|\[(?:${LABEL_CHAR})*\](?!\())*\](?!\())+)`
-// An image goes in as a link on its alt text; a linked image keeps only its outer link.
-const LINK_LABEL = String.raw`\[!\[${LABEL}\]${IMAGE_DESTINATION}\]\(|!?\[${LABEL}\]\(`
-// CommonMark flanking: a literal `src/** ` or `f(**kwargs)` must not pair with a later marker.
-const SAME_LINE_BOLD = String.raw`(?:(?!\\?(?:\s\*\*\S|[([{]\*\*[\p{L}\p{N}_]))(?:\\[^\n\v]|[^\\\n\v]))+?(?<!\s)`
-const SAME_LINE_ITALIC = String.raw`(?:\\[^\n\v]|[^*\\\s])(?:\\[^\n\v]|[^*\\\n\v])*?(?<!\s)(?!(?<=[([{])\*+[\p{L}\p{N}_])`
-// Across a wrap the rule is strict; on one line `**Note:**text` still closes.
-const WRAPPED_OPENER = String.raw`(?:(?<=(?:^|(?!\*)[\s\p{P}\p{S}])\*{1,3})|(?![\p{P}\p{S}]))`
-const WRAPPED_CLOSER = String.raw`(?<!\s)(?!(?<=[\p{P}\p{S}])\*{1,3}[^\s\p{P}\p{S}])`
-const WRAPPED_BOLD = String.raw`${WRAPPED_OPENER}(?:(?!\\?(?:\s\*\*\S|(?!\\)[\p{P}\p{S}]\*\*[^\s\p{P}\p{S}]))(?:\\.|[^\\]))+?${WRAPPED_CLOSER}`
-const WRAPPED_ITALIC = String.raw`(?<!(?<!\\)\*\*)${WRAPPED_OPENER}(?:\\.|[^*\\\s])(?:\\.|[^*\\])*?${WRAPPED_CLOSER}(?!\*\*)`
-// A star in a file pattern (`src/*.ts`) or between two digits (`$100*2`) is text.
-const LITERAL_STAR = String.raw`(?<=/)\*(?=/|\.[\w{])|(?<=\d)\*(?=\d)`
-const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__)[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])|(?!${LITERAL_STAR})(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}|${LITERAL_STAR}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
-const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gsu')
-// A web address in angle brackets links to itself.
-const AUTOLINK = String.raw`<[hH][tT]{2}[pP][sS]?:\/\/[^\s<>]+>`
-const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}|${AUTOLINK}`, 'gsu')
-
-/** Whether a code span that opens in `line[start, end)` is still open at `end`. */
-function endsInsideCode(
-  line: string,
-  start: number,
-  end: number,
-  codeEnds: Map<number, number>
-): boolean {
-  let last = start
-  for (const { 1: escaped, index } of line.slice(start, end).matchAll(ESCAPE_OR_BACKTICKS)) {
-    if (escaped === undefined && start + index >= last) {
-      last = codeEnds.get(start + index) ?? last
-    }
-  }
-  return last > end
-}
-
-/** Removes inline marks and adds their styles at offsets in the resulting text. */
-function inline(line: string, offset: number, spans: Span[], marks = INLINE): string {
-  const codeEnds = codeSpanEnds(line)
-  let text = ''
-  let last = 0
-  let failedLinkRunEnd = -1
-  const markup = marks === ESCAPE_OR_BACKTICKS ? line : maskQuotedGlobMarks(line)
-  marks.lastIndex = 0
-  for (let match = marks.exec(markup); match; match = marks.exec(markup)) {
-    const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkedImage, label] = match
-    const linkText = linkedImage ?? label
-    const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
-    if (ticks !== undefined && codeEnd === undefined) {
-      continue
-    }
-    const marker = (bold1 ?? bold2) === undefined ? 1 : 2
-    if (
-      (bold1 ?? bold2 ?? italic1 ?? italic2) !== undefined &&
-      codeEnds.size > 0 &&
-      endsInsideCode(line, match.index + marker, marks.lastIndex - marker, codeEnds)
-    ) {
-      marks.lastIndex = match.index + marker
-      continue
-    }
-    let link: { url?: string; mail?: string; end: number } | undefined
-    if (linkText !== undefined) {
-      const destStart = match.index + whole.length
-      const matched =
-        destStart < failedLinkRunEnd
-          ? undefined
-          : (matchLinkDestination(line, destStart) ??
-            matchPlainDestination(line, match.index, destStart))
-      if (!matched || 'failedRunEnd' in matched) {
-        if (matched && 'failedRunEnd' in matched && matched.failedRunEnd > failedLinkRunEnd) {
-          failedLinkRunEnd = matched.failedRunEnd
-        }
-        // Resume after `[` so escapes or styles inside a failed label still parse.
-        marks.lastIndex = match.index + 1
-        continue
-      }
-      link = matched
-    }
-    text += line.slice(last, match.index)
-    last = codeEnd ?? link?.end ?? match.index + whole.length
-    // Resume after a code span or link so nothing inside it is read as a mark.
-    marks.lastIndex = last
-    if (escaped !== undefined) {
-      text += escaped
-      continue
-    }
-    if (whole.startsWith('&')) {
-      // Docs drops form feeds and returns, shifting later styles, and reads leading tabs as list levels.
-      text += decodeMarkdownEntity(whole).replace(/[\t\f\r]/, ' ')
-      continue
-    }
-    const start = offset + text.length
-    if (ticks !== undefined) {
-      // Code spans keep backslashes literally; other inline text uses Markdown escapes.
-      const code = line.slice(match.index + ticks.length, last - ticks.length).replaceAll('\n', ' ')
-      // CommonMark strips one space from each side when both are there, unless it is all spaces.
-      const padded = code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)
-      text += padded ? code.slice(1, -1) : code
-      spans.push({ start, end: offset + text.length, code: true })
-      continue
-    }
-    if (whole.startsWith('<')) {
-      // Backslashes are literal in an autolink; only an ampersand reference is decoded.
-      const address = line.slice(match.index + 1, last - 1).replace(AMPERSAND_REFERENCE, '&')
-      text += address
-      spans.push({ start, end: offset + text.length, link: address })
-      continue
-    }
-    if (link && linkText !== undefined) {
-      const from = match.index + (linkedImage ? 3 : whole.startsWith('!') ? 2 : 1)
-      const shown = inline(line.slice(from, from + linkText.length), start, spans, LABEL_INLINE)
-      text += shown
-      if (link.url === undefined) {
-        const { mail } = link
-        const words = shown.toLowerCase().split(/[\s<>(),;:]+/)
-        text += mail && !words.includes(mail.toLowerCase()) ? ` (${mail})` : ''
-        continue
-      }
-      const url = link.url.replace(
-        LINK_ESCAPE,
-        (_, punctuation: string | undefined) => punctuation ?? '&'
-      )
-      spans.push({ start, end: offset + text.length, link: url })
-      continue
-    }
-    text += inline(
-      line.slice(match.index + marker, last - marker),
-      start,
-      spans,
-      ESCAPE_OR_BACKTICKS
-    )
-    const end = offset + text.length
-    spans.push(
-      bold1 !== undefined || bold2 !== undefined
-        ? { start, end, bold: true }
-        : { start, end, italic: true }
-    )
-  }
-  return text + line.slice(last)
-}
 
 const TABLE_DELIMITER = /^[\s:|-][\s:-]*\|[\s:|-]*$/
 
