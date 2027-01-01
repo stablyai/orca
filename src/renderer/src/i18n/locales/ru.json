@@ -32062,6 +32062,7 @@
         "createFailed": "Не удалось создать задачу в Linear",
         "createdButUnavailable": "Задача создана, но получить её не удалось",
         "noApiKey": "API-ключ не сохранён.",
+        "changedWhileTested": "Это подключение к Linear изменилось во время проверки.",
         "notConnected": "Нет подключения к Linear",
         "projectCreateFailed": "Не удалось создать проект в Linear",
         "projectIdRequired": "Необходимо указать идентификатор проекта",

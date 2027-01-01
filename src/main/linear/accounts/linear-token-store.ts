@@ -233,14 +233,21 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
   })
 }
 
-/** Files a key Linear accepted under its workspace; false when it is no longer the one saved as
- *  `savedAs`, since the person disconnected or replaced it while Linear was asked. */
-export async function fileAcceptedKey(
+/** Saves what a passed test of `savedAs` learned, and files its key under its workspace; false when the
+ *  person disconnected or replaced it while Linear was asked. `apiKey`: none for a login. */
+export async function saveTestedConnection(
   savedAs: string,
   workspace: LinearWorkspace,
-  apiKey: string
+  apiKey: string | undefined
 ): Promise<boolean> {
   return inWorkspaceRegistryOrder(async (upsert) => {
+    if (apiKey === undefined) {
+      if ((await usesApiKey(savedAs)) || !(await workspaceLoginFileCache.has(savedAs))) {
+        return false
+      }
+      await upsert(workspace, { select: true })
+      return true
+    }
     if ((await loadToken({ force: true, workspaceId: savedAs })) !== apiKey) {
       return false
     }

@@ -40,8 +40,12 @@ const { clearToken, loadToken, saveWorkspaceToken } = await import('./linear-tok
 const { LEGACY_WORKSPACE_ID, getLegacyViewerPath, getWorkspaceFilePath } =
   await import('./linear-credential-paths')
 const { resetLegacyViewerCache } = await import('./linear-legacy-viewer-store')
-const { resetCredentialCaches, resetWorkspaceFileCacheToEmpty, saveApiKeyRefusal } =
-  await import('./linear-workspace-registry')
+const {
+  getWorkspaceFile,
+  resetCredentialCaches,
+  resetWorkspaceFileCacheToEmpty,
+  saveApiKeyRefusal
+} = await import('./linear-workspace-registry')
 const { RuntimeLinearConnectionCommands } =
   await import('../../runtime/integrations/linear/runtime-linear-connection-commands')
 const { RuntimeLinearIssueCommands } =
@@ -307,6 +311,19 @@ describe('a saved Linear API key', () => {
     expect(await testConnection(LEGACY_WORKSPACE_ID)).toMatchObject({ ok: true })
     expect(await loadToken({ force: true, workspaceId: WORKSPACE })).toBe('key-2')
     expect(await loadToken({ force: true, workspaceId: LEGACY_WORKSPACE_ID })).toBe('key-1')
+    // A sign-in too, whose test would put the workspace back into the list.
+    for (const change of [() => clearToken(WORKSPACE), () => connect('key-2')]) {
+      await clearToken()
+      await signIn()
+      accepted.add('Bearer new')
+      let listed: unknown
+      meanwhile = async () => {
+        await change()
+        listed = await getWorkspaceFile()
+      }
+      expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
+      expect(await getWorkspaceFile()).toEqual(listed)
+    }
   })
 
   it('outlives a refused request and recovers on the next accepted one', async () => {

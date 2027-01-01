@@ -30817,6 +30817,7 @@
         "createFailed": "Linear'da oluşturma işlemi gerçekleştirilemedi",
         "createdButUnavailable": "Sorun oluşturuldu ancak getirilemedi",
         "noApiKey": "Kayıtlı API anahtarı yok.",
+        "changedWhileTested": "Bu Linear bağlantısı test edilirken değişti.",
         "notConnected": "Linear'a bağlı değil",
         "projectCreateFailed": "Linear projesi oluşturulamadı",
         "projectIdRequired": "Proje kimliği gerekli",

@@ -31412,6 +31412,7 @@
         "commentFailed": "Failed to create comment",
         "projectCreateFailed": "Linear project create failed",
         "noApiKey": "No API key stored.",
+        "changedWhileTested": "This Linear connection changed while it was being tested.",
         "workspaceAuthExpired": "Linear authentication expired for this workspace.",
         "projectNameRequired": "Project name is required",
         "projectIdRequired": "Project ID is required",

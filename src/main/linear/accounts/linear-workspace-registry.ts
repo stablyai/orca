@@ -242,13 +242,6 @@ type UpsertOptions = {
   loginName?: string
 }
 
-export async function upsertWorkspace(
-  workspace: LinearWorkspace,
-  options: UpsertOptions = {}
-): Promise<void> {
-  return inWorkspaceRegistryOrder((upsert) => upsert(workspace, options))
-}
-
 async function upsertWorkspaceInOrder(
   workspace: LinearWorkspace,
   options: UpsertOptions = {}

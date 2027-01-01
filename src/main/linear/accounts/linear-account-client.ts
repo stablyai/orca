@@ -9,7 +9,6 @@ import {
   inWorkspaceRegistryOrder,
   getWorkspaceState,
   resolveWorkspaceId,
-  upsertWorkspace,
   withListedSelection,
   writeWorkspaceFile
 } from './linear-workspace-registry'
@@ -19,7 +18,7 @@ import {
   getCredentialError,
   loadCredential,
   type LinearCredential,
-  fileAcceptedKey,
+  saveTestedConnection,
   saveWorkspaceToken,
   getWorkspaceTokenProtection
 } from './linear-token-store'
@@ -237,10 +236,12 @@ export async function testConnection(
     const me = await client.viewer
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)
-    if (!('apiKey' in credential)) {
-      await upsertWorkspace(workspace, { select: true })
-    } else if (!(await fileAcceptedKey(resolvedWorkspaceId, workspace, credential.apiKey))) {
-      return { ok: false, error: 'This Linear connection changed while it was being tested.' }
+    const apiKey = 'apiKey' in credential ? credential.apiKey : undefined
+    if (!(await saveTestedConnection(resolvedWorkspaceId, workspace, apiKey))) {
+      return taskProviderFailure(
+        'linear.changedWhileTested',
+        'This Linear connection changed while it was being tested.'
+      )
     }
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {
