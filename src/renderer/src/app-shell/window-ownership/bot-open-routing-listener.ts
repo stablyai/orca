@@ -32,6 +32,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders } from '@/app-shell/ipc-events/bot-link-open'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
+import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
@@ -67,7 +68,9 @@ export async function applyBotOpenRequest(
     return showRoutedGroupRoom(request, target.roomId)
   }
   if (target.kind === 'needsYou') {
-    await openRequestedBotTarget(request)
+    if (!(await openRequestedBotTarget(request))) {
+      showOpenRequestFailedToast()
+    }
     return
   }
   if (target.kind === 'file' || target.kind === 'web') {
@@ -157,14 +160,17 @@ export async function applyBotOpenRequest(
     return runBotItemLinkOpen(
       [openKind, request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
-        await openRequestedBotTarget(request, signal, openPage, moved)
+        const opened = await openRequestedBotTarget(request, signal, openPage, moved)
+        if (!opened && !signal.aborted && !moved()) {
+          showOpenRequestFailedToast()
+        }
       },
       { ignoreAutomaticSelection: true, supersede: true }
     )
   }
   const bot = await resolveTargetBot(request)
   if (!bot) {
-    return
+    return showOpenRequestFailedToast()
   }
   switch (target.kind) {
     case 'chat': {
