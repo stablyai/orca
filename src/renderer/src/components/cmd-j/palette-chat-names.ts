@@ -12,11 +12,8 @@ import {
 import { shallow } from '@/store/shallow'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import {
-  normalizePalettePhrase,
-  preparePaletteQuery,
-  type PreparedPaletteQuery
-} from '#shared/palette-match/palette-query'
+import { normalizePalettePhrase } from '#shared/palette-match/normalized-text'
+import { preparePaletteQuery, type PreparedPaletteQuery } from '#shared/palette-match/palette-query'
 
 export type PaletteChat = {
   /** What opening it shows, as `paletteChatId`: the chat itself, or its group's room. */
@@ -56,7 +53,7 @@ type Host = {
 const MIN_MS_BETWEEN_READS = 500
 
 /** A saved chat as its computer has it now; undefined while unnamed, or once it is gone. */
-function readChat({ hostId, feed }: Host, sessionId: string): PaletteChat | undefined {
+function readChat({ hostId, feed }: Host, sessionId: string): NamedChat | undefined {
   const names = feed.getNamingSnapshot()
   const note = names.get(sessionId)
   const place = feed.getChatPlaces()?.byId.get(sessionId)
@@ -71,7 +68,16 @@ function readChat({ hostId, feed }: Host, sessionId: string): PaletteChat | unde
   }
   const { workspace, updatedAt } = place
   const id = paletteChatId(hostId, sessionId)
-  return { id, hostId, sessionId, workspaceId: workspace.id, name, agent: note.agent, updatedAt }
+  return {
+    id,
+    hostId,
+    sessionId,
+    workspaceId: workspace.id,
+    name,
+    agent: note.agent,
+    updatedAt,
+    folded: normalizePalettePhrase(name)
+  }
 }
 
 function readRoom({ feed }: Host, { sessionIds, ...room }: PaletteChatRoom) {
@@ -111,23 +117,30 @@ function readHost(host: Host): void {
   for (const sessionId of host.feed.getChatPlaces()?.byId.keys() ?? []) {
     const chat = readChat(host, sessionId)
     if (chat) {
-      host.chats.push({ ...chat, folded: normalizePalettePhrase(chat.name) })
+      host.chats.push(chat)
     }
   }
 }
 
 /** Settled once, so a key costs a chat no lookup of its place. */
 function listableChats(host: Host, scope: ReadonlySet<string>): NamedChat[] {
+  const fresh = host.old && performance.now() - host.readAt >= MIN_MS_BETWEEN_READS
+  if (fresh) {
+    readHost(host)
+  }
   if (host.listable?.scope !== scope) {
     const places = host.feed.getChatPlaces()
     const allowed = new Map<string, boolean>()
-    const chats = host.chats.filter(({ sessionId }) => {
-      const workspaceId = places?.byId.get(sessionId)?.workspace.id
+    const chats = host.chats.filter((chat) => {
+      const workspaceId = fresh ? chat.workspaceId : places?.byId.get(chat.sessionId)?.workspace.id
       if (!workspaceId) {
         return false
       }
-      const inScope = allowed.get(workspaceId) ?? scope.has(paletteChatId(host.hostId, workspaceId))
-      allowed.set(workspaceId, inScope)
+      let inScope = allowed.get(workspaceId)
+      if (inScope === undefined) {
+        inScope = scope.has(paletteChatId(host.hostId, workspaceId))
+        allowed.set(workspaceId, inScope)
+      }
       return inScope
     })
     // Until it is followed, nothing tells of a move.
@@ -181,9 +194,6 @@ export function createPaletteChatNames() {
       }
     }
     for (const host of hostIds.flatMap((hostId) => hostFor(hostId) ?? [])) {
-      if (host.old && performance.now() - host.readAt >= MIN_MS_BETWEEN_READS) {
-        readHost(host)
-      }
       for (const chat of listableChats(host, scope)) {
         const tier = nameTier(prepared, chat.folded)
         if (tier < 3 && !listed.has(chat.id)) {
@@ -205,7 +215,7 @@ export function createPaletteChatNames() {
   const find = (
     listed: PaletteChat,
     rooms: PaletteChatRooms
-  ): (PaletteChat & { unnamed?: true }) | undefined => {
+  ): (PaletteChat & { unnamed?: true; folded?: string }) | undefined => {
     const { id, hostId, sessionId, excerpt, permit } = listed
     const host = hosts.get(hostId)
     const room = rooms.get(id)
@@ -239,7 +249,7 @@ export function createPaletteChatNames() {
         scope.has(paletteChatId(chat.hostId, chat.workspaceId)) &&
         (chat.unnamed ||
           prepared.state !== 'ready' ||
-          nameTier(prepared, normalizePalettePhrase(chat.name)) === 3)
+          nameTier(prepared, chat.folded ?? normalizePalettePhrase(chat.name)) === 3)
       ) {
         chats.set(chat.id, chat)
       }

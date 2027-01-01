@@ -17,7 +17,8 @@ import type {
 } from '#shared/ai-vault/search/ai-vault-search-types'
 import { createCoalescingKeyedRunner } from '#shared/concurrency/coalescing-keyed-runner'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { normalizePalettePhrase, preparePaletteQuery } from '#shared/palette-match/palette-query'
+import { normalizePalettePhrase } from '#shared/palette-match/normalized-text'
+import { preparePaletteQuery } from '#shared/palette-match/palette-query'
 import type { ChatMessageSearchOutcome } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import type { PaletteChat } from '@/components/cmd-j/palette-chat-names'
 import {
