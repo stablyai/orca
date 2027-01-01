@@ -131,8 +131,9 @@ export const AGENT_SESSION_FAILURE_COPY = {
   botToolsGatewayOutdated:
     "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
   ...LAUNCH_PREPARATION_COPY,
+  // What a host records: older apps translate only these words, so apps show a newer sentence instead.
   conversationOpenElsewhere:
-    'This chat is open in another app, terminal or chat. Close it there and try again.',
+    'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
   conversationHeldByOrcaServer:
     "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
   claudeBackgroundSessionOwned:

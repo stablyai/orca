@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest'
+import { agentSessionFailureWords } from './agent-session-failure-words'
 import { readHostFailureWords } from './agent-session-host-failure-words'
 
-it.each([
-  'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
-  'This chat is open in another app, terminal or chat. Close it there and try again.'
-])('recognises what an older or a current host saved, so clients translate it: %s', (text) => {
-  expect(readHostFailureWords(text, { kind: 'conversationOpenElsewhere' }, 'Codex')).toEqual({
-    surface: 'row'
-  })
+it('records an open conversation in the words older apps and saved chats know', () => {
+  const words =
+    'Another Codex window, terminal or chat has this conversation open. Close it there and try again.'
+  const failure = { kind: 'conversationOpenElsewhere' } as const
+  expect(agentSessionFailureWords(failure, { surface: 'row', agentName: 'Codex' }).text).toBe(words)
+  expect(readHostFailureWords(words, failure, 'Codex')).toEqual({ surface: 'row' })
 })

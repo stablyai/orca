@@ -72,10 +72,10 @@ function NoticeAction({
   return status ? (
     <span className="flex max-w-full flex-wrap items-center gap-1.5">
       {status}
-      <NativeChatActionButton {...action} />
+      <NativeChatActionButton wraps {...action} />
     </span>
   ) : (
-    <NativeChatActionButton {...action} />
+    <NativeChatActionButton wraps {...action} />
   )
 }
 

@@ -225,7 +225,7 @@ export const movedProjectWide = movedProject(720)
 export const movedProjectNarrow = movedProject(360)
 export const movedProjectNotListed = movedProject(720, false)
 
-function runWslAsHost(width: number) {
+function runWslAsHost(width: number, distro = 'Ubuntu') {
   return defineFixture({
     width,
     render: () => (
@@ -235,7 +235,7 @@ function runWslAsHost(width: number) {
             launch: { lifecycle: 'failed', failure: null, retry: () => {} },
             agentLabel: 'Claude',
             wslHostOffer: {
-              distro: 'Ubuntu',
+              distro,
               projectKind: 'repo',
               projectId: 'project',
               hostReady: false
@@ -251,6 +251,7 @@ function runWslAsHost(width: number) {
 
 export const wslAsHost = runWslAsHost(720)
 export const wslAsHostNarrow = runWslAsHost(352)
+export const wslAsHostLongName = runWslAsHost(296, 'Ubuntu-24.04-Development-Workspace')
 
 /** The line of a chat that was deleted on the other computer. */
 function MovedChatCopy(): React.JSX.Element {
