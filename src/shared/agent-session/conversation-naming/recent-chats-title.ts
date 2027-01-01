@@ -13,9 +13,9 @@ function isClippedHeader(text: string, header: string): boolean {
 
 function isClippedLiveWork(text: string, allowShort: boolean): boolean {
   return (
-    ((allowShort ? text.startsWith('[Orca:') : text.startsWith('[Orca: your live work now')) &&
+    ((allowShort ? text.startsWith('[Orca:') : text.startsWith('[Orca: your live')) &&
       isClippedHeader(text, LIVE_WORK)) ||
-    ((allowShort ? text.startsWith('[Orca:') : text.startsWith('[Orca: you have no')) &&
+    ((allowShort ? text.startsWith('[Orca:') : text.startsWith('[Orca: you have')) &&
       isClippedHeader(text, NO_LIVE_WORK))
   )
 }

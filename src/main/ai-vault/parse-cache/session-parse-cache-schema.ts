@@ -125,7 +125,7 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   // Bot chats titled with a cut live-work list or no-live-work note.
   [
     'clipped_live_work_title_rows_version',
-    `instr(rows.session, '"title":"[Orca: your live work now') > 0 OR instr(rows.session, '"title":"[Orca: you have no') > 0`
+    `instr(rows.session, '"title":"[Orca: your live') > 0 OR instr(rows.session, '"title":"[Orca: you have') > 0`
   ],
   // Claude and Qoder rows that previewed injected turns as the user's.
   [
