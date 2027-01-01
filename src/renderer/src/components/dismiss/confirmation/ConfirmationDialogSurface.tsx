@@ -186,12 +186,15 @@ export function ConfirmationDialogSurface({
           }
         }}
         // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
-        onCloseAutoFocus={() =>
+        onCloseAutoFocus={() => {
+          if (document.activeElement === document.body) {
+            options?.returnFocus?.()
+          }
           returnFocusAfterCancel(
             restoreTarget(displayedRequest?.opener),
             displayedRequest?.fromFloatingWorkspace
           )
-        }
+        }}
       >
         {options?.media ? (
           <div className="flex min-w-0 items-center gap-3">
