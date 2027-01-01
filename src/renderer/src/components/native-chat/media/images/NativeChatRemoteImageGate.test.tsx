@@ -7,6 +7,7 @@ import {
   clearApprovedRemoteChatImageUrlsForTest
 } from '#shared/native-chat/media/remote-chat-image-url'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
+import { NativeChatLinkPeekContext } from '../../links/previews/native-chat-link-peek-context'
 import { NativeChatMarkdownImageOwnerContext } from './native-chat-markdown-image-owner'
 import { NativeChatImageAttachments } from './NativeChatImageAttachments'
 import { resetLocalImageCacheState } from '@/components/editor/document-images/local-image-src-cache'
@@ -173,5 +174,78 @@ describe('NativeChatMarkdown remote image gate', () => {
     expect(remounted.container.querySelector('img')?.getAttribute('src')).toBe(
       'https://cdn.example/proto-rel.png'
     )
+  })
+})
+
+describe('NativeChatMarkdown links and bare GitHub references', () => {
+  it('wraps linked images with image-link context instead of a bare anchor and keeps mixed-text links in one anchor', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const { container } = render(
+      <NativeChatMarkdownImageOwnerContext value={OWNER}>
+        <NativeChatMarkdown
+          content={[
+            `[![Diagram](${DATA_GIF})](https://example.com/build)`,
+            '[**bold** and plain](https://example.com/docs)'
+          ].join('\n\n')}
+        />
+      </NativeChatMarkdownImageOwnerContext>
+    )
+
+    const linkedImageWrapper = container.querySelector(
+      '[data-native-chat-link-href="https://example.com/build"]'
+    )
+    expect(linkedImageWrapper).not.toBeNull()
+    const previewButton = screen.getByRole('button', { name: 'View image: Diagram' })
+    expect(linkedImageWrapper?.contains(previewButton)).toBe(true)
+    expect(previewButton.closest('a')).toBeNull()
+
+    fireEvent(
+      previewButton,
+      new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })
+    )
+    expect(open).toHaveBeenCalledWith('https://example.com/build', '_blank', 'noopener,noreferrer')
+
+    const anchors = container.querySelectorAll('a')
+    expect(anchors).toHaveLength(1)
+    expect(anchors[0]?.getAttribute('href')).toBe('https://example.com/docs')
+    expect(anchors[0]?.textContent).toBe('bold and plain')
+    expect(anchors[0]?.querySelector('strong')?.textContent).toBe('bold')
+  })
+
+  it('linkifies bare #123 references in document replies and leaves non-document variants unlinked', () => {
+    const peek = {
+      githubRepo: {
+        repo: {
+          id: 'repo-1',
+          path: '/repo/app',
+          displayName: 'app',
+          badgeColor: '#000',
+          addedAt: 0
+        },
+        identityKeys: ['acme/app'],
+        referenceRepo: { owner: 'acme', repo: 'app' }
+      },
+      githubRoutingAuthorityKey: null,
+      webPreviews: null
+    }
+
+    const docView = render(
+      <NativeChatLinkPeekContext value={peek}>
+        <NativeChatMarkdown content="See #123 for details." variant="document" />
+      </NativeChatLinkPeekContext>
+    )
+    const docLinks = docView.container.querySelectorAll('a')
+    expect(docLinks).toHaveLength(1)
+    expect(docLinks[0]?.textContent).toBe('#123')
+    expect(docLinks[0]?.getAttribute('href')).toBe('https://github.com/acme/app/issues/123')
+    docView.unmount()
+
+    const compactView = render(
+      <NativeChatLinkPeekContext value={peek}>
+        <NativeChatMarkdown content="See #123 for details." />
+      </NativeChatLinkPeekContext>
+    )
+    expect(compactView.container.querySelectorAll('a')).toHaveLength(0)
+    expect(compactView.container.textContent).toContain('#123')
   })
 })
