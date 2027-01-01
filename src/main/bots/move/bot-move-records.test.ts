@@ -158,7 +158,14 @@ it('brings the settings, with its chats and events as they are called here', asy
     expect(settings).not.toHaveProperty(field)
   }
   expect(await bring()).toEqual(settings)
-  const newer = { ...sent, settings: { ...sent.settings, fromTomorrow: 1 } }
-  writeFileSync(file, JSON.stringify(newer))
-  await expect(checkMovedRecords(here.botItems, file)).rejects.toThrow('needs-update')
+  // Each would be lost, or stop the move once it is decided.
+  for (const newer of [
+    { fromTomorrow: 1 },
+    { itemsStale: 30 },
+    { paused: 'until noon' },
+    { shares: [{ kind: 'invite', ...share, until: 5 }] }
+  ]) {
+    writeFileSync(file, JSON.stringify({ ...sent, settings: { ...sent.settings, ...newer } }))
+    await expect(checkMovedRecords(here.botItems, file)).rejects.toThrow('needs-update')
+  }
 })

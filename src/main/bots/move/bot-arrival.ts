@@ -239,6 +239,10 @@ export function botArrivals(
       // The bot before its files go: a later try then needs only the chats that are left.
       await queue(async (store) => {
         const bot = made && { ...made, name: nameHere(store, made.name) }
+        if (bot) {
+          // Again, with its settings and the name it gets.
+          await writeBotHome(deps().filesystem, botHomeFolder(bot, deps().botsRoot()), bot)
+        }
         await save(store, { move, state, path, ...(left.length ? { chats: left } : {}) }, bot)
         if (bot) {
           deps().notifyBotsWritten(true)

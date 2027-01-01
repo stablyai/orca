@@ -3,6 +3,7 @@ import { readdir, readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { nothingLost } from '#shared/validation/nothing-lost'
 import { resolveBotItemRuntimeHostId } from '../items/bot-item-answer-format'
 import { isAgentSessionAttachmentPartFile } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { MovedItems } from '../items/bot-moved-items'
@@ -10,12 +11,12 @@ import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { Bot } from '#shared/bot-types'
 import { BotFolderRefused } from './bot-move-folder'
-import { movingSettings, settingsHere, takesSettings } from './bot-moved-settings'
+import { MovedSettings, settingsHere } from './bot-moved-settings'
 
 const Records = lazyZodSchema(() =>
   z.strictObject({
     /** Its record without what stays (bot-moved-settings.ts). */
-    settings: z.record(z.string(), z.unknown()),
+    settings: MovedSettings,
     /** Null without an items file. */
     items: MovedItems.nullable(),
     /** The chats that come along, and the id the bot's items name each by. */
@@ -65,24 +66,28 @@ export async function readMovingRecords(
       .filter((name) => !isAgentSessionAttachmentPartFile(name))
       .toSorted((a, b) => b.length - a.length)
   }
-  return {
-    settings: movingSettings(bot),
+  return Records.parse({
+    settings: bot,
     items: store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null,
     chats: Object.fromEntries(sessionIds.map((id) => [id, botItems.chatRootOf(id)])),
     host: await hostHere(),
     uploads: { ...storeHere(root), names }
-  }
+  })
 }
 
-const readRecords = async (path: string): Promise<Records> =>
-  Records.parse(JSON.parse(await readFile(path, 'utf8')))
+async function readRecords(path: string): Promise<Records> {
+  const sent: unknown = JSON.parse(await readFile(path, 'utf8'))
+  const read = Records.safeParse(sent)
+  if (!read.success || !nothingLost(sent, read.data)) {
+    // A newer Orca wrote it.
+    throw new BotFolderRefused('needs-update', 'records')
+  }
+  return read.data
+}
 
 /** Refuses what could not be written once the move is decided. */
 export async function checkMovedRecords(botItems: Items, path: string): Promise<void> {
-  const { items, settings } = await readRecords(path)
-  if (!takesSettings(settings)) {
-    throw new BotFolderRefused('needs-update', 'settings')
-  }
+  const { items } = await readRecords(path)
   if (items && !(await botItems.store(false).takesMovedItems(items))) {
     throw new BotFolderRefused('needs-update', 'items')
   }
@@ -101,7 +106,7 @@ export async function writeMovedRecords(
     return settingsHere(settings, moved, 0)
   }
   const ids = Object.entries(chats).flatMap(([id, root]) =>
-    moved[id] ? [id, root].map((old) => [old, moved[id]]) : []
+    Object.hasOwn(moved, id) ? [id, root].map((old) => [old, moved[id]]) : []
   )
   ids.push([host, await hostHere()])
   const store = botItems.store(false)
