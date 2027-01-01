@@ -1,5 +1,4 @@
 import { claudeRelayOpenWork } from '../../relay/claude-relay-markers'
-import { isClaudeCommandTool } from '../journal/claude-command-outcome'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import type { AgentChildWorkStopAcknowledgement } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import {
@@ -207,13 +206,6 @@ export async function answerClaudePrompt(
 ): Promise<void> {
   if (!session.prompts.ownsClaim(claim)) {
     throw new Error(`claude is no longer waiting on ${claim.itemId}`)
-  }
-  const { agentId, toolName, toolUseId } = claim.found.prompt
-  const { startingCommands } = session.childWork
-  if (isClaudeElicitationReply(reply) || reply.behavior !== 'allow') {
-    startingCommands.drop(toolUseId)
-  } else if (!agentId && isClaudeCommandTool({ name: toolName })) {
-    startingCommands.begin(toolUseId)
   }
   session.prompts.forget(claim.found.prompt)
   claim.found.prompt.settle(reply)

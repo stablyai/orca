@@ -12,7 +12,6 @@ import {
   type JournalQueuePicks
 } from '../submissions/journal-domain-submission-consume'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
-import type { JournalAutomaticSelection } from '../journal-automatic-submission'
 import type { JournalSqlQueueFacts } from '../store/journal-sql-queued-messages'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -107,16 +106,11 @@ export function selectJournalEligibleQueueCard(
   mailJoinsTurn: boolean | 'urgent' = true,
   picks?: JournalQueuePicks,
   takesSendNow = false,
-  {
-    queueBoundary,
-    cardJoinsTurn,
-    steersWait
-  }: Pick<JournalAutomaticSelection, 'queueBoundary' | 'steersWait'> & {
-    cardJoinsTurn?: (
-      card: QueuedMessageRow,
-      chat: ReturnType<typeof journalDomainInputRecord>
-    ) => boolean
-  } = {}
+  queueBoundary?: 'drain' | 'hold',
+  cardJoinsTurn?: (
+    card: QueuedMessageRow,
+    chat: ReturnType<typeof journalDomainInputRecord>
+  ) => boolean
 ): JournalDomainQueuePick & {
   steer: boolean
   command: boolean
@@ -147,7 +141,6 @@ export function selectJournalEligibleQueueCard(
         automatic: true,
         mailOnly,
         mailJoinsTurn,
-        ...(steersWait ? { steersWait } : {}),
         // Gate boundary drain on !owed so a second follow-up cannot claim while the first is in handover.
         ...(queueBoundary
           ? {

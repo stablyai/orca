@@ -15,20 +15,23 @@ export async function backgroundClaudeWorkForSteer(
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
   logger: StructuredAgentSessionLogger
 ): Promise<void> {
-  const moves = claudeLeadForegroundCalls(session.childWork).map((toolUseId) =>
-    session.connection.backgroundTask(toolUseId, { timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS })
-  )
-  for (const move of await Promise.allSettled(moves)) {
-    if (move.status === 'rejected') {
+  const move = async (toolUseId: string): Promise<void> => {
+    try {
+      await session.connection.backgroundTask(toolUseId, {
+        timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS
+      })
+    } catch (error) {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'moving Claude foreground work to the background for a steer failed',
         {
           scope: 'claude-message-options',
           sessionId: input.sessionId,
           clientMessageId: input.clientMessageId,
-          error: move.reason
+          error
         }
       )
     }
   }
+  session.childWork.startingCommands.moveWhenReported(move)
+  await Promise.all(claudeLeadForegroundCalls(session.childWork).map(move))
 }

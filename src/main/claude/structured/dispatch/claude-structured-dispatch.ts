@@ -225,8 +225,12 @@ export async function dispatchClaudeTurn(
             // `now` ends the running step at once; its open turn carries on with this message. It
             // would also abort and restart Claude's compaction, so `next` joins the request after
             // the summary. Read at commit, after admission's wait, so the write sees current state.
+            // `now` also makes Claude drop a command it has called but not begun; `next` waits
+            // for that step, which ends once Claude reports the command and it is moved.
             message.priority =
-              session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
+              session.childWork.startingCommands.any ||
+              (session.compacting &&
+                claudeNextJoinsCompactedRequest(session.translator?.cliVersion))
                 ? 'next'
                 : 'now'
             pending.replay.waiter.steers = true
