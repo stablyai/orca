@@ -23,12 +23,13 @@ import {
 } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { waitForOrca } from '@/runtime/orca-away/orca-away-status'
 import { handBack, reservations } from './structured-agent-session-send-runtime'
 import type { LostSendCheckOptions } from './structured-agent-session-send-dispatch'
 import { claimStructuredAgentSessionSendChain } from './structured-agent-session-upload-queue'
 
 type LostSendCheck = { messageIds: Set<string>; ask: () => Promise<void> }
-type LocalLostSendAnswer = 'never-admitted' | 'recorded' | 'stop' | 'backend-away' | 'no-decision'
+type LocalLostSendAnswer = 'never-admitted' | 'done' | 'backend-away' | 'no-decision'
 type LocalLostSendCheck = {
   addDormant: (id: string) => void
   activate: (id: string, onRelease?: () => void) => void
@@ -38,6 +39,7 @@ type LocalLostSendCheck = {
 const checks = new Map<string, LostSendCheck>()
 const localChecks = new Map<string, LocalLostSendCheck>()
 let stopSharedBackendReady: (() => void) | null = null
+let pendingOrcaWait: Promise<boolean> | null = null
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const DEFINITE_LOCAL_STOP_CODES: ReadonlySet<string> = new Set([
@@ -94,7 +96,7 @@ async function closedAsLostLocal(
     AGENT_SESSION_CLOSE_LOST_SEND_RUNTIME_CAPABILITY
   )
   if (support !== 'supported') {
-    return support === 'unknown' ? 'backend-away' : 'stop'
+    return support === 'unknown' ? 'backend-away' : 'done'
   }
   try {
     const answer = await callStructuredAgentSession(LOCAL_TARGET, 'agentSession.sendRecorded', {
@@ -102,7 +104,7 @@ async function closedAsLostLocal(
       clientMessageId,
       closeIfAbsent: true
     })
-    return answer.neverAdmitted ? 'never-admitted' : answer.recorded ? 'recorded' : 'no-decision'
+    return answer.neverAdmitted ? 'never-admitted' : answer.recorded ? 'done' : 'no-decision'
   } catch (error) {
     if (isLocalBackendUnavailable(error)) {
       return 'backend-away'
@@ -112,7 +114,7 @@ async function closedAsLostLocal(
     return isMethodUnknown(error) ||
       (code && DEFINITE_LOCAL_STOP_CODES.has(code)) ||
       (refusalCode && DEFINITE_LOCAL_STOP_CODES.has(refusalCode))
-      ? 'stop'
+      ? 'done'
       : 'no-decision'
   }
 }
@@ -134,10 +136,20 @@ function flushDeferredStops(sessionId: string): void {
   }
 }
 
+function waitForLocalBackendGap(): Promise<boolean> {
+  const waiting = (pendingOrcaWait ??= waitForOrca().finally(() => {
+    if (pendingOrcaWait === waiting) {
+      pendingOrcaWait = null
+    }
+  }))
+  return waiting
+}
+
 function syncSharedBackendReady(): void {
   if (localChecks.size === 0) {
     stopSharedBackendReady?.()
     stopSharedBackendReady = null
+    pendingOrcaWait = null
     return
   }
   stopSharedBackendReady ??=
@@ -160,7 +172,10 @@ function ensureLocalCheck(sessionId: string): LocalLostSendCheck {
   let activeRun: number | null = null
   let closed = false
 
-  const releaseWaiter = (id: string): void => {
+  const releaseId = (id: string, flushStops = true): void => {
+    if (flushStops) {
+      flushDeferredStops(sessionId)
+    }
     const release = waiters.get(id)
     waiters.delete(id)
     release?.()
@@ -211,19 +226,24 @@ function ensureLocalCheck(sessionId: string): LocalLostSendCheck {
         if (closed || run !== generation) {
           return
         }
-        const answer = unconfirmedSend(sessionId, id)
+        let answer: LocalLostSendAnswer = unconfirmedSend(sessionId, id)
           ? await closedAsLostLocal(sessionId, id)
-          : 'recorded'
-        if (closed || run !== generation || answer === 'backend-away') {
+          : 'done'
+        if (closed || run !== generation) {
           return
+        }
+        if (answer === 'backend-away') {
+          if ((await waitForLocalBackendGap()) || closed || run !== generation) {
+            return
+          }
+          answer = 'no-decision'
         }
         const entries = getStructuredAgentSessionPendingSends(sessionId)
         const index = entries.findIndex((item) => item.clientMessageId === id)
         const entry = entries[index]?.phase === 'unconfirmed' ? entries[index] : undefined
         activeIds.delete(id)
         if (!entry) {
-          flushDeferredStops(sessionId)
-          releaseWaiter(id)
+          releaseId(id)
           continue
         }
         if (answer === 'never-admitted') {
@@ -241,7 +261,7 @@ function ensureLocalCheck(sessionId: string): LocalLostSendCheck {
               reservations.get(follower.clientMessageId)?.returnAfterLoss?.()
             }
           }
-          releaseWaiter(id)
+          releaseId(id, false)
           continue
         }
         if (answer === 'no-decision') {
@@ -250,8 +270,7 @@ function ensureLocalCheck(sessionId: string): LocalLostSendCheck {
         if (entry.checkingLostSend) {
           updateStructuredAgentSessionPendingSend(sessionId, id, { checkingLostSend: undefined })
         }
-        flushDeferredStops(sessionId)
-        releaseWaiter(id)
+        releaseId(id)
       }
     } finally {
       if (activeRun === run) {
@@ -296,8 +315,7 @@ function ensureLocalCheck(sessionId: string): LocalLostSendCheck {
     for (const id of Array.from(activeIds)) {
       if (!unconfirmedSend(sessionId, id)) {
         activeIds.delete(id)
-        flushDeferredStops(sessionId)
-        releaseWaiter(id)
+        releaseId(id)
       }
     }
     cleanupIfEmpty()

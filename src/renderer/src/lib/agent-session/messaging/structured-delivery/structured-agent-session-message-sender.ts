@@ -327,8 +327,12 @@ export function stopStructuredAgentSessionSends(sessionId: string): void {
       checkingEarlier = true
       continue
     }
-    if (checkingEarlier && !entry.issued) {
-      reservations.get(entry.clientMessageId)?.deferStop?.()
+    const deferStop =
+      checkingEarlier && !entry.issued
+        ? reservations.get(entry.clientMessageId)?.deferStop
+        : undefined
+    if (deferStop) {
+      deferStop()
       continue
     }
     stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
