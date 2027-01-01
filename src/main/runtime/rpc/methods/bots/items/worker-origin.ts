@@ -27,7 +27,8 @@ export async function checkedWorkerOrigin(
   origin: string,
   context: Pick<RpcContext, 'runtime' | 'orchestrationCaller'>,
   /** A follow-up's Dispatch: a chain the item links already adds no link. */
-  followUpOf?: string
+  followUpOf?: string,
+  reserved?: string
 ): Promise<{
   origin: string
   itemUid: string
@@ -45,7 +46,9 @@ export async function checkedWorkerOrigin(
   const writer = itemsWriter(sessionId, { runtime: context.runtime, pairedDeviceId: undefined })
   const store = context.runtime.parts.bots.botItems.store()
   const item = await resolveItem(store, origin.slice(BOT_ITEM_ORIGIN_PREFIX.length))
-  if (!isOpenBotItemStatus(item.status)) {
+  const checkedOrigin = `${BOT_ITEM_ORIGIN_PREFIX}${item.uid}`
+  const again = reserved === checkedOrigin
+  if (!again && !isOpenBotItemStatus(item.status)) {
     const closed = item.status === 'done' ? 'done' : 'canceled'
     throw new BotItemError(
       'item_closed',
@@ -60,11 +63,11 @@ export async function checkedWorkerOrigin(
     ? lineageAncestors(context.runtime.parts.orchestration.getOrchestrationDb(), followUpOf)
     : []
   const linked = links.some((link) => link.kind === 'dispatch' && continues.includes(link.ref))
-  if (!linked) {
+  if (!again && !linked) {
     assertBotItemLinkRoom(links.length)
   }
   return {
-    origin: `${BOT_ITEM_ORIGIN_PREFIX}${item.uid}`,
+    origin: checkedOrigin,
     itemUid: item.uid,
     ...(item.madeBy
       ? { itemHandoff: { messageId: botItemHandoffMailId(item.uid), chatId: item.chatId } }

@@ -71,6 +71,9 @@ export function createTables(db: Database.Database): void {
     ['remote_dispatches', 'completed_at'],
     ['remote_dispatches', 'progress_note'],
     ['remote_dispatches', 'progress_updated_at'],
+    ['remote_placements', 'origin_ref'],
+    ['remote_dispatches', 'origin_ref'],
+    ['remote_dispatches', 'follow_up_of_dispatch_id'],
     ['remote_owned_questions', 'held_by']
   ] as const) {
     if (!hasColumn(db, table, column)) {
@@ -91,6 +94,8 @@ export function createTables(db: Database.Database): void {
       ON remote_dispatches(creator_orca_session_id);
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane
       ON remote_dispatches(creator_pane_key);
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatches_follow_up
+      ON remote_dispatches(follow_up_of_dispatch_id) WHERE follow_up_of_dispatch_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_remote_questions_dispatch
       ON remote_owned_questions(dispatch_id);
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_active_creator_session

@@ -10,6 +10,7 @@ import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
+import { ensureRemoteDispatchRecord } from './remote-dispatch-identity'
 import { getRemoteDispatch } from './remote-dispatch-records'
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { recordRemoteStart, reserveRemotePlacement } from './remote-placements'
@@ -19,6 +20,9 @@ import {
   remoteServerPin,
   type RemoteRunLinkRow
 } from './remote-run-links'
+import { botItemOfReport } from '../../../../bots/items/bot-item-report-fact'
+import { BotItemsStore } from '../../../../bots/items/bot-items-store'
+import type { BotItemsRemote } from '../../../../bots/items/bot-items-ops'
 
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_server',
@@ -252,5 +256,74 @@ describe('worker_done from a worker on a paired server', () => {
     expect(
       deliverWorkerDone(dispatchId, { taskId: 'task_nowhere', dispatchId }).result
     ).toMatchObject({ action: 'rejected', code: 'unknown_task' })
+  })
+
+  it("keeps an earlier attempt off its retry's item when its report comes late", () => {
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    recordRemoteStart(home, {
+      conversationId: link.conversation_id,
+      taskId: TASK,
+      dispatchId,
+      requestKey: KEY,
+      peerRunId
+    })
+    // The Task's one placement is the retry's now.
+    home.db
+      .prepare('UPDATE remote_placements SET origin_ref = ? WHERE task_id = ?')
+      .run('bot-item:uid_1', TASK)
+    deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    expect(getRemoteDispatch(home, dispatchId)?.origin_ref).toBeNull()
+
+    ensureRemoteDispatchRecord(home, link, { dispatchId: 'ctx_retry', taskId: TASK }, undefined)
+    expect(getRemoteDispatch(home, 'ctx_retry')?.origin_ref).toBe('bot-item:uid_1')
+  })
+
+  it('attaches the linked open item hint to a remote worker_done report', async () => {
+    const items = BotItemsStore.open(':memory:')
+    try {
+      const uid = items.add(
+        {
+          ownerBotId: 'bot-1',
+          chatId: 'chat-1',
+          source: { kind: 'home', title: null },
+          title: 'Ship remote item',
+          status: 'working',
+          links: []
+        },
+        { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
+      ).uid
+      home.db
+        .prepare('UPDATE remote_placements SET origin_ref = ? WHERE task_id = ?')
+        .run(`bot-item:${uid}`, TASK)
+      const dispatchId = startOnServer(TASK, 'term_worker')
+      recordRemoteStart(home, {
+        conversationId: link.conversation_id,
+        taskId: TASK,
+        dispatchId,
+        requestKey: KEY,
+        peerRunId
+      })
+      const { message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botItemOfReport calls only reportFact.
+      const store = {
+        reportFact: async (id: string) => items.reportFact(id)
+      } as unknown as BotItemsRemote
+      const hint = await botItemOfReport({ store: () => store })(home, message)
+      expect(hint).toMatchObject({ number: 1, title: 'Ship remote item', status: 'working' })
+
+      // A local message without remote provenance claiming the same remote dispatch gets no hint.
+      const spoofed = home.messages.insertMessage({
+        from: 'term_spoof',
+        to: `run:${link.run_id}`,
+        subject: 'fake',
+        body: 'fake',
+        type: 'worker_done',
+        payload: JSON.stringify({ taskId: TASK, dispatchId, outcome: 'succeeded' }),
+        runId: link.run_id
+      })
+      expect(await botItemOfReport({ store: () => store })(home, spoofed)).toBeNull()
+    } finally {
+      items.dispose()
+    }
   })
 })

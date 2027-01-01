@@ -6,6 +6,7 @@ import {
 } from '../../db/dispatch-context/worker-follow-up-lineage'
 import { selectWorkerFollowUpPlan } from '../../db/dispatch-context/worker-follow-up-plan'
 import { hasLifecycleAuthority } from '../lifecycle/lifecycle-reconciliation'
+import { remoteReportDispatchId } from './remote-report-dispatch'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 
@@ -41,9 +42,12 @@ export function completionReportDispatchId(
     return undefined
   }
   const dispatch = db.dispatches.getDispatchContextById(payload.dispatchId)
-  return dispatch && dispatch.task_id === payload.taskId && hasLifecycleAuthority(dispatch, message)
-    ? dispatch.id
-    : undefined
+  if (dispatch) {
+    return dispatch.task_id === payload.taskId && hasLifecycleAuthority(dispatch, message)
+      ? dispatch.id
+      : undefined
+  }
+  return remoteReportDispatchId(db, message, { ...payload, dispatchId: payload.dispatchId })
 }
 
 /** Undefined while the Dispatch is still active: mail to it reaches its worker. */

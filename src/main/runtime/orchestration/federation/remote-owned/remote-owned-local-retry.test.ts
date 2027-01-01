@@ -186,11 +186,52 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
   }
 }
 
+async function withStoppedAttemptHere(
+  test: (args: {
+    home: WorkerReleaseFixture
+    stopped: { taskId: string; dispatchId: string }
+    retryOnServer: (requestId: string) => Promise<unknown>
+    refuseNextStart: () => void
+  }) => Promise<void>
+): Promise<void> {
+  await withPairedServer(async ({ home, startOnServer, refuseNextStart }) => {
+    const stopped = await home.startWorker()
+    home.db.workerStops.beginWorkerStop(stopped.dispatchId, 'epoch')
+    home.db.workerStops.settleWorkerStop(stopped.dispatchId)
+    expect(home.db.tasks.getTask(stopped.taskId)?.status).toBe('blocked')
+
+    await test({
+      home,
+      stopped,
+      retryOnServer: (requestId) =>
+        startOnServer({ task: stopped.taskId, retryOf: stopped.dispatchId }, requestId),
+      refuseNextStart
+    })
+  })
+}
+
 function lastServerStartPayload(home: WorkerReleaseFixture): unknown {
   return vi
     .mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
     .mock.calls.findLast(([, method]) => method === 'orchestration.workerStart')?.[2]
 }
+
+const answeredDispatch = (answer: unknown): string =>
+  answer && typeof answer === 'object' && 'dispatchId' in answer ? String(answer.dispatchId) : ''
+
+it("carries a bot item's origin_ref onto the paired server when retrying a local attempt with --on", async () => {
+  await withStoppedAttemptHere(async ({ home, stopped, retryOnServer }) => {
+    home.db.db
+      .prepare('UPDATE dispatch_contexts SET origin_ref = ? WHERE id = ?')
+      .run('bot-item:uid_1', stopped.dispatchId)
+
+    const retried = await retryOnServer('req_item')
+    expect(retried).toMatchObject({ state: 'ready', taskId: stopped.taskId })
+    const placed = getRemoteDispatch(home.db, answeredDispatch(retried))
+    expect(placed?.origin_ref).toBe('bot-item:uid_1')
+    expect(lastServerStartPayload(home)).not.toHaveProperty('origin')
+  })
+})
 
 /** A start the server answers as failed: its worker's terminal could not be created in the existing workspace there. */
 async function failOnServer(

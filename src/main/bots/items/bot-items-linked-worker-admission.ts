@@ -246,7 +246,7 @@ export function collectReadStatesAndFinished(args: {
       continue
     }
     const omitReport = args.includeReports === false
-    const read = worker.host === 'local' && !omitReport ? args.reports.get(worker.dispatchId) : null
+    const read = !omitReport ? args.reports.get(worker.dispatchId) : null
     const reason = args.reasons.get(worker.dispatchId) ?? null
     states.set(ref, { worker, report: project(read) ?? null, reason })
     const fits = (size: number) => args.keptChars + pendingChars + size <= args.maxReportChars

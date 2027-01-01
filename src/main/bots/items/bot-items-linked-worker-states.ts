@@ -181,7 +181,7 @@ export class LinkedWorkerStates {
     const reportDispatchIds = includeReports
       ? [
           ...used.flatMap(([, kept]) => (needsReport(kept) ? [kept.worker.dispatchId] : [])),
-          ...vals.flatMap((w) => (w?.host === 'local' ? [w.dispatchId] : []))
+          ...vals.flatMap((w) => (w ? [w.dispatchId] : []))
         ]
       : []
     const ids = vals.flatMap((w) => w?.dispatchId ?? [])

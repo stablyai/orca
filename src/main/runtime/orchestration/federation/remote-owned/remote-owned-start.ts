@@ -11,6 +11,7 @@ import {
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
+import { withCheckedWorkerOrigin } from '../../../rpc/methods/bots/items/worker-origin'
 import { prepareCodeWorkTip } from '../../../rpc/methods/orchestration/worker/start/worker-code-work-tip'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
@@ -52,7 +53,11 @@ import {
   serverNeverAnswered,
   StartedOnServer
 } from './remote-owned-answers'
-import type { OrchestrationDb } from '../../db/orchestration-db'
+import {
+  noteRemoteItemTerminalFallback,
+  resolveRemoteItemOrigin,
+  type RemoteItemOrigin
+} from './remote-owned-item-origin'
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
@@ -68,21 +73,6 @@ export async function serverOwnsPlacedWorkers(
   return serverSupports(runtime, server, ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY)
 }
 
-/** The lineage a start carries to the server: only when its caller is in one and the server takes it.
- *  An older server would ignore it and keep its own settings, as before. */
-export async function forwardedChatLineage(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  params: StartParams,
-  caller: StartContext['orchestrationCaller'],
-  server: OrchestrationWorkerServer
-): Promise<{ chatLineage?: true }> {
-  return startsInChatLineage(runtime, db, params, caller) &&
-    (await serverSupports(runtime, server, ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY))
-    ? { chatLineage: true }
-    : {}
-}
-
 /** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
  *  caller made itself, stay here. */
 export function serverStartOptions(params: WorkerStartInput) {
@@ -93,6 +83,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     task: _task,
     deps: _deps,
     parent: _parent,
+    origin: _origin,
     chatLineage: _chatLineage,
     withoutGitHub: _withoutGitHub,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
@@ -104,7 +95,7 @@ export function serverStartOptions(params: WorkerStartInput) {
 }
 
 /** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
-function adoptedTaskId(key: string): string {
+export function adoptedTaskId(key: string): string {
   return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
 }
 
@@ -114,7 +105,8 @@ export async function startRemoteOwnedWorker(
   startParams: StartParams,
   ctx: StartContext,
   callerRequestId: string | undefined,
-  gitHub: { withoutGitHub?: true } = {}
+  gitHub: { withoutGitHub?: true } = {},
+  precheckedItemOrigin?: RemoteItemOrigin
 ): Promise<unknown> {
   if (startParams.terminal) {
     throw new OrchestrationError(
@@ -125,8 +117,12 @@ export async function startRemoteOwnedWorker(
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
+  const itemOrigin =
+    precheckedItemOrigin ??
+    (await resolveRemoteItemOrigin(runtime, db, startParams, ctx.orchestrationCaller, attemptHere))
+  const { checked, originRef } = itemOrigin
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
-    await prepareWorkerStart(startParams, ctx)
+    await prepareWorkerStart(withCheckedWorkerOrigin(startParams, checked), ctx)
   const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.on!)
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
@@ -139,7 +135,12 @@ export async function startRemoteOwnedWorker(
     params.from,
     ctx.orchestrationCaller
   )
-  const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
+  const chatLineage = startsInChatLineage(runtime, db, params, ctx.orchestrationCaller)
+  const lineage =
+    chatLineage &&
+    (await serverSupports(runtime, server, ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY))
+      ? { chatLineage: true as const }
+      : {}
   const withCodeWorkTip = await prepareCodeWorkTip(ctx)
   const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const { run } = bindRun()
@@ -159,6 +160,8 @@ export async function startRemoteOwnedWorker(
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
+    originRef,
+    requireReplay: itemOrigin.requiresReplay,
     create: existingTask
       ? undefined
       : {
@@ -274,6 +277,7 @@ export async function startRemoteOwnedWorker(
       task: task.spec
     })
   }
+  noteRemoteItemTerminalFallback(runtime, itemOrigin, chatLineage, params.terminal, receipt)
   const answer = withRemoteStartWarning(
     inServerTerms(receipt, { server: server.name, forward }),
     retryWarning
@@ -287,7 +291,8 @@ export async function startRemoteOwnedWorker(
           runId: run.id,
           runCreated: bindRun().created,
           keepOpenByDefault,
-          ...(started.data?.run ? { serverRunId: started.data.run.id } : {})
+          ...(started.data?.run ? { serverRunId: started.data.run.id } : {}),
+          ...(checked ? { linkedItem: checked.linkedItem } : {})
         }
       : answer
   )

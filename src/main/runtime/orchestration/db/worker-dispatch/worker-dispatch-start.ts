@@ -203,13 +203,19 @@ export class WorkerStartStore extends OrchestrationStore {
         const questionInferred = params.forMessageId
           ? params.questionInferred === true
           : earlierLink !== undefined && isQuestionLinkInferred(this.orchestration, earlierLink.id)
-        const retryRemoteEarlier =
+        const retryRemote =
           params.retryOf && !retryEarlier
-            ? getProvenRemoteDispatchCreator(this.orchestration, params.retryOf, task.run_id)
+            ? this.orchestration.dispatches.remoteDispatch(params.retryOf)
             : undefined
         const creator = inheritConnectorTurnSource(recordedCreatorIdentity(params.creator), [
           ...earlierDispatches.filter((row) => row.run_id === task.run_id),
-          retryRemoteEarlier
+          retryRemote
+            ? getProvenRemoteDispatchCreator(
+                this.orchestration,
+                retryRemote.dispatch_id,
+                task.run_id
+              )
+            : undefined
         ])
         const handoffMessageId =
           params.handoffMessageId ?? earlierDispatches[0]?.handoff_message_id ?? null
@@ -228,7 +234,10 @@ export class WorkerStartStore extends OrchestrationStore {
           creatorDispatchId,
           followUpOfDispatchId: params.followUpOf ?? null,
           originRef:
-            params.originRef ?? earlierDispatches.find((row) => row.origin_ref)?.origin_ref ?? null,
+            params.originRef ??
+            earlierDispatches.find((row) => row.origin_ref)?.origin_ref ??
+            retryRemote?.origin_ref ??
+            null,
           forMessageId: params.forMessageId ?? earlierLink?.for_message_id ?? null,
           chatLineage:
             params.chatLineage === true || earlierDispatches.some((row) => row.chat_lineage === 1),

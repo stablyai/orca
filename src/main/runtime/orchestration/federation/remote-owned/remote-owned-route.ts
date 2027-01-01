@@ -49,7 +49,13 @@ import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
 import { gitHubOfRemoteStart } from '../../../../bots/github/worker-without-github'
-import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
+import {
+  adoptedTaskId,
+  serverOwnsPlacedWorkers,
+  startRemoteOwnedWorker
+} from './remote-owned-start'
+import { resolveRemoteItemOrigin } from './remote-owned-item-origin'
+import { attemptHereRetriedOnServer } from './remote-owned-local-retry'
 import {
   unlinkedOnPairedComputer,
   withQuestionLink
@@ -159,12 +165,8 @@ async function routeServerCall(
   ctx: RpcContext,
   on: string
 ): Promise<Routed> {
-  // A chat named by its session ID, or a bot item's start, is refused by the ordinary start before any server is asked.
-  if (
-    !SERVER_CALLS.has(request.method) ||
-    isSessionAddress(values.terminal) ||
-    stringField(values, 'origin') !== undefined
-  ) {
+  // A chat named by its session ID is refused by the ordinary start before any server is asked.
+  if (!SERVER_CALLS.has(request.method) || isSessionAddress(values.terminal)) {
     return LOCAL
   }
   checkDeclaredOrchestrationAccess(access, values, ctx)
@@ -215,35 +217,48 @@ async function routeServerCall(
     request.method === 'orchestration.workerStart'
       ? request.orchestrationRequestId
       : stringField(values, 'request')
-  // Local receipts and older paired servers stay on this Orca's ordinary path.
   if (holdsLocalMutationReceipt(db, ctx, requestId)) {
     return LOCAL
   }
-  const startsWorker = request.method === 'orchestration.workerStart'
-  // Only a status read went out.
+  const start =
+    request.method === 'orchestration.workerStart' ? WorkerStartParams.parse(values) : undefined
+  const itemForward = start?.origin && remoteForwardKey(runtime, ctx, start.from, requestId)
+  // A closed or unknown item is refused here, before the server is asked anything.
+  const item =
+    start &&
+    (await resolveRemoteItemOrigin(
+      runtime,
+      db,
+      start,
+      ctx.orchestrationCaller,
+      attemptHereRetriedOnServer(db, start.retryOf),
+      itemForward
+        ? [itemForward.key, start.task ?? adoptedTaskId(itemForward.key), start.run, server]
+        : undefined
+    ))
   const onlyAsked = (error: unknown): never => {
-    throw startsWorker ? inServerTerms(error, { server: server.name, neverSent: true }) : error
+    throw start ? inServerTerms(error, { server: server.name, neverSent: true }) : error
   }
-  const gitHub = startsWorker
-    ? await gitHubOfRemoteStart(runtime, server, stringField(values, 'from'), ctx, {
-        retryOf: stringField(values, 'retryOf'),
-        task: stringField(values, 'task')
+  const gitHub = start
+    ? await gitHubOfRemoteStart(runtime, server, start.from, ctx, {
+        retryOf: start.retryOf,
+        task: start.task
       }).catch(onlyAsked)
     : {}
-  // Such an order never takes the ordinary path, which would lose it.
   if (!gitHub.withoutGitHub && !(await serverOwnsPlacedWorkers(runtime, server).catch(onlyAsked))) {
     return LOCAL
   }
-  if (request.method === 'orchestration.workerStart') {
+  if (start) {
     refuseReplayOnly(request)
     return {
       handled: true,
       result: await startRemoteOwnedWorker(
         runtime,
-        WorkerStartParams.parse(values),
+        start,
         ctx,
         request.orchestrationRequestId,
-        gitHub
+        gitHub,
+        item
       )
     }
   }
@@ -337,7 +352,11 @@ function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer
     const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
     const isNew = open !== undefined && !getRemoteDispatch(db, dispatchId)
     if (open) {
-      adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
+      adoptRemoteAttempt(db, open, {
+        ...seen,
+        earlierDispatchId: subject.dispatchId,
+        followUpOfDispatchId: stringField(named, 'followUpOf') ?? undefined
+      })
     }
     return isNew
   })

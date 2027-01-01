@@ -53,6 +53,9 @@ export function reserveRemotePlacement(
     retriesAttemptHere?: boolean
     /** Who is starting it, recorded as a local start records its Dispatch's creator. */
     creator: DispatchCreator
+    /** Local item origin (`bot-item:<uid>`), kept only on this Orca. */
+    originRef?: string | null
+    requireReplay?: boolean
   }
 ): { placement: RemotePlacementRow; task: TaskRow; nothingSent: boolean; sendAttempt: number } {
   return runLifecycleWriteTransaction(db.db, 'reserve_remote_placement', () => {
@@ -70,6 +73,13 @@ export function reserveRemotePlacement(
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
+      if ((params.originRef ?? null) !== (existing.origin_ref ?? null)) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          'A retry with the same request key cannot change the linked item. No effects were applied.',
+          { effectsApplied: false }
+        )
+      }
       resendRemoteReservation(db, existing, params.creator, params)
       const sendAttempt = existing.send_attempt + 1
       db.db
@@ -81,6 +91,13 @@ export function reserveRemotePlacement(
         nothingSent: existing.never_sent_at !== null,
         sendAttempt
       }
+    }
+    if (params.requireReplay) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        'The reservation for this item replay is no longer available. No effects were applied.',
+        { effectsApplied: false }
+      )
     }
     const task =
       db.tasks.getTask(params.taskId) ??
@@ -101,8 +118,8 @@ export function reserveRemotePlacement(
         `INSERT INTO remote_placements (
            task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
            dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
-           creator_turn_source
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?)
+           creator_turn_source, origin_ref
+         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?, ?)
          ON CONFLICT(task_id) DO UPDATE SET
            run_id = excluded.run_id, environment_id = excluded.environment_id,
            conversation_id = excluded.conversation_id, state = 'reserved',
@@ -110,7 +127,8 @@ export function reserveRemotePlacement(
            dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
            creator_orca_session_id = excluded.creator_orca_session_id,
            creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
-           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0`
+           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0,
+           origin_ref = excluded.origin_ref`
       )
       .run(
         task.id,
@@ -124,7 +142,8 @@ export function reserveRemotePlacement(
         creator.creatorOrcaSessionId,
         creator.creatorPaneKey,
         creator.creatorHandle,
-        creator.creatorTurnSource
+        creator.creatorTurnSource,
+        params.originRef ?? null
       )
     transitionLifecycleWithDb(db.db, {
       entity: 'task',

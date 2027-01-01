@@ -3,6 +3,7 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import { isOpenBotItemStatus, type BotItemActor } from '#shared/bots/items/bot-items'
 import type { ItemWaitEnded } from '#shared/automations/item-wait-events'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-waiting-check-back'
 import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { assertBotItemText, mailsItemChat, type BotItemWriteOutcome } from './bot-items-input'
@@ -152,6 +153,26 @@ export class BotItemOrcaWrites {
     assertBotItemText('text', text)
     return this.transactions.run(() => {
       this.tables.requireItem(uid)
+      // A replayed terminal fallback names the same dispatch. Keep the first note.
+      if (why === 'worker-start') {
+        const marker = /^Worker dispatch:(\S+) started in a terminal\./.exec(text)
+        if (marker) {
+          const prefix = `Worker dispatch:${marker[1]} started in a terminal.`
+          const existing: unknown = this.db
+            .prepare(
+              `SELECT id FROM item_events
+               WHERE item_uid = ? AND kind = 'commented'
+                 AND json_extract(actor, '$.kind') = 'orca'
+                 AND json_extract(actor, '$.why') = 'worker-start'
+                 AND substr(json_extract(data, '$.text'), 1, ?) = ?
+               LIMIT 1`
+            )
+            .get(uid, prefix.length, prefix)
+          if (isPlainRecord(existing) && typeof existing.id === 'number') {
+            return { uid, eventId: existing.id }
+          }
+        }
+      }
       const eventId = this.transactions.appendEvent(
         uid,
         'commented',

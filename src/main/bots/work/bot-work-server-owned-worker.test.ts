@@ -5,6 +5,7 @@ import type { ServerOwnedWorkerRow } from './bot-work-server-owned-worker-rows'
 
 function row(overrides: Partial<ServerOwnedWorkerRow> = {}): ServerOwnedWorkerRow {
   return {
+    root_id: 'dispatch-1',
     dispatch_id: 'dispatch-1',
     environment_id: 'env-1',
     task_id: 'task-1',
@@ -43,6 +44,17 @@ describe('projectServerOwnedWorker', () => {
     )
     expect(worker.state).toBe('completed')
     expect(worker.stopped).toBe(false)
+  })
+
+  it.each([
+    ['the linked start', 'dispatch-1', true],
+    ['a follow-up of it', 'dispatch-2', false]
+  ])('says whether the start failed when %s never ran', (_name, dispatchId, startFailed) => {
+    const worker = projectServerOwnedWorker(
+      row({ dispatch_id: dispatchId, status: 'failed' }),
+      'server-1'
+    )
+    expect(worker).toMatchObject({ state: 'failed', startFailed })
   })
 
   it('keeps a worker with an unanswered stop as working', () => {

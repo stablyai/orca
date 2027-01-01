@@ -76,13 +76,6 @@ export async function startWorker(
   startFollowUp?: WorkerFollowUp
 ): Promise<WorkerStartReceipt> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
-  if (startParams.origin !== undefined && startParams.on) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      "--item can't be combined with --on: worker-start --item starts workers on this computer, where the item is. No effects were applied.",
-      { effectsApplied: false }
-    )
-  }
   // A permission switch during preflight must not change the choice this start inherits.
   const parentPermission =
     startParams.on || startParams.terminal
@@ -137,7 +130,12 @@ export async function startWorker(
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
-    return withLink(withRun(withKeepOpenDefault(runtime, params.worktree, placed)))
+    const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
+    void noteTerminalFallbackOnItem(runtime, note, placed).catch(warnItemNote)
+    const started = withLink(withRun(withKeepOpenDefault(runtime, params.worktree, placed)))
+    return checked && started && typeof started === 'object'
+      ? { ...started, linkedItem: checked.linkedItem }
+      : started
   }
   const receipt = await startLocalWorker({
     params: {
