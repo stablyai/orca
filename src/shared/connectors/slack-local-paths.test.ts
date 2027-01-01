@@ -214,6 +214,8 @@ describe('redactLocalPaths after a URL in Chinese and Japanese text', () => {
     const text =
       'https://ja.wikipedia.org/wiki/ジョン・スミス https://zh.wikipedia.org/wiki/北京（城市） https://example.com/wiki/北京/home/ada https://example.com/…/home/ada https://example.com/L’été/home/ada https://example.com/a，[my docs](https://example.com/图，一/home/ada)'
     expect(redactLocalPaths(text)).toBe(text)
+    const spaced = `https://example.com/a[docs](${' '.repeat(9)}https://example.com/图，一/home/ada)`
+    expect(redactLocalPaths(spaced)).toBe(spaced)
   })
 })
 

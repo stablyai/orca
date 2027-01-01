@@ -6,7 +6,6 @@ import { HOME_PREFIX, REFERENCE, STARTS_LOCAL } from './slack-local-path-pattern
 const URL_STOP = /[\s<>"'\x60]/
 const STARTS_CJK_WORD = /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u
 const MARKDOWN_URL_STOP = /\s/
-const LINK_OPENING = /\]\(\s{0,8}$/
 const TRAILING_PUNCTUATION = /[.,;:!?]/
 const MAX_MARKDOWN_TARGET_CHARS = 4096
 
@@ -217,6 +216,14 @@ function endsUrlInProse(text: string, index: number): boolean {
   )
 }
 
+function isLinkDestination(text: string, urlStart: number): boolean {
+  let end = urlStart
+  while (end > 0 && MARKDOWN_URL_STOP.test(text[end - 1])) {
+    end--
+  }
+  return text.endsWith('](', end)
+}
+
 // A link's destination stays whole, also when the link is glued to another URL.
 function remoteUrlEnd(
   text: string,
@@ -317,7 +324,7 @@ export function redactLocalPaths(text: string): string {
     if (start > runEnd) {
       runEnd = urlRunEnd(text, start)
     }
-    const link = LINK_OPENING.test(text.slice(Math.max(0, urlStart - 10), urlStart))
+    const link = isLinkDestination(text, urlStart)
       ? markdownReferenceEnd(text, start, urlStart, validation)
       : undefined
     scan.lastIndex = remoteUrlEnd(text, Math.min(link?.end ?? start, runEnd), runEnd, validation)
