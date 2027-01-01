@@ -436,7 +436,8 @@
       "useAppHostList": "Remove this host from the host list in the Orca app."
     },
     "routeNotice": {
-      "worktreeMissing": "That workspace no longer exists on this host."
+      "worktreeMissing": "That workspace no longer exists on this host.",
+      "botMoved": "This bot is on another computer now."
     }
   },
   "app": {

@@ -21,6 +21,7 @@ import { useLiveWorktreeName } from '../worktree/row-presentation/use-live-workt
 import { useMobileSessionProjectName } from './use-mobile-session-project-name'
 import { useMissingWorktreeBounce } from './use-missing-worktree-bounce'
 import { hostRouteWithNotice } from '../host-route-notice'
+import { wasBotHomeMoving } from '../bots/core/moving-bot-homes'
 import {
   CREATED_HOST_WARNING_PARAM,
   CREATED_SETUP_UPDATE_PARAM,
@@ -88,7 +89,10 @@ export function useMobileSessionFoundation() {
     hostId,
     worktreeId,
     resolution: worktreeResolution,
-    bounce: (id) => router.dismissTo(hostRouteWithNotice(id, 'worktree-missing'))
+    bounce: (id) =>
+      router.dismissTo(
+        hostRouteWithNotice(id, wasBotHomeMoving(worktreeId) ? 'bot-moved' : 'worktree-missing')
+      )
   })
   const { isWideLayout } = useResponsiveLayout()
   const [dockedPanel, setActivePanel] = useState<ActivePanel>(null)
