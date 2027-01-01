@@ -19,9 +19,9 @@ const notificationMutesSchema = z
 
 export const workspaceNotificationMutesRead = bindDeferredRpcOperation(
   defineRpcOperation({
-    name: 'ui.workspace-notification-mutes-or-skip',
+    name: 'ui.workspace-notification-mutes',
     method: 'ui.get',
-    acceptance: 'success-result-or-skip',
+    acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('workspace-notification-mutes', notificationMutesSchema)
   })
@@ -29,9 +29,9 @@ export const workspaceNotificationMutesRead = bindDeferredRpcOperation(
 
 export const workspaceNotificationMutesWrite = bindDeferredRpcOperation(
   defineRpcOperation({
-    name: 'ui.set-workspace-notification-mutes-or-skip',
+    name: 'ui.set-workspace-notification-mutes',
     method: 'ui.set',
-    acceptance: 'success-result-or-skip',
+    acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('workspace-notification-mutes-written', hostScreenUnreadReplySchema)
   })
@@ -39,9 +39,9 @@ export const workspaceNotificationMutesWrite = bindDeferredRpcOperation(
 
 export const workspaceNotificationMuteSet = bindDeferredRpcOperation(
   defineRpcOperation({
-    name: 'ui.set-workspace-notification-muted-or-skip',
+    name: 'ui.set-workspace-notification-muted',
     method: 'ui.setWorkspaceNotificationMuted',
-    acceptance: 'success-result-or-skip',
+    acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('workspace-notification-mute-set', notificationMutesSchema)
   })

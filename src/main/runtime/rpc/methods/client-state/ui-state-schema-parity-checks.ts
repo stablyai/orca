@@ -17,10 +17,11 @@ type DesktopOnlyWritableUIState =
   | 'hiddenWslMovedProjectKeys'
   // The usage machine pick names this desktop's hosts, which a paired client's catalog does not share.
   | 'usageMachine'
+  // The desktop's folders; paired clients read them through the bot list and keep their own.
+  | 'botSidebarFolders'
 
 // Main-only UI fields never arrive from clients; parity checks enforce their deliberate omission from the strict schema.
 type MainOnlyReadOnlyUIState =
-  | 'botSidebarFolders'
   | 'jiraSavedFilterState'
   | 'jiraQuickFilterState'
   | '_explorerDisplayRootMigrated'

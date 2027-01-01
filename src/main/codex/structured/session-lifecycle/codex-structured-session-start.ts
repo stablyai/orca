@@ -217,6 +217,7 @@ export async function openCodexStructuredSession(
     ...sessionState.codexSessionLifecycle(input.fence, generation, attempt.auth ?? { epoch: 0 }),
     threadId,
     modelProvider: opened.modelProvider,
+    modelProviderDefaultEndpoint: opened.modelProviderDefaultEndpoint,
     historyMode: opened.historyMode,
     permissions: {
       acquiredMode: input.permissionMode ?? 'ask',

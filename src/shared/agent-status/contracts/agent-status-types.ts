@@ -116,7 +116,10 @@ export type AgentStatusEntry = {
   turnEndedAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */
   turnEndDisposition?: TurnEndDisposition
+  /** Whose agent this row belongs to (name, icon, account, launch, resume); behavior rules read statusHarnessOf(row). */
   agentType?: AgentType
+  /** Underlying harness dialect when a custom CLI agent uses a built-in hook preset; omitted for built-ins and HTTP-status webhooks. */
+  harness?: AgentStatusHarness
   /** Provider model currently used by this session. */
   model?: string
   /** Command installed by the running OMP extension; absent on older hosts. */
@@ -197,6 +200,15 @@ export type AgentStatusEntry = {
 // ─── Agent status payload shape (what hook receivers send via IPC) ──────────
 // Hook integrations provide only normalized state fields; the renderer fills the rest (updatedAt, paneKey, …) on IPC receipt.
 
+export type AgentStatusHarness = 'claude'
+
+/** Returns the harness dialect for runtime behavior rules, falling back to `agentType` for built-in agents. */
+export function statusHarnessOf(
+  row: { agentType?: AgentType; harness?: AgentStatusHarness } | null | undefined
+): AgentType | undefined {
+  return row?.harness ?? row?.agentType
+}
+
 export type AgentStatusPayload = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
@@ -204,7 +216,9 @@ export type AgentStatusPayload = {
   /** Working only for a conversation command (e.g. /compact), never a user request turn. Set only from a chat's session summary. */
   commandOnly?: true
   prompt?: string
+  /** Whose agent this row belongs to (name, icon, account, launch, resume); behavior rules read statusHarnessOf(row). */
   agentType?: AgentType
+  harness?: AgentStatusHarness
   model?: string
   modelSwitchCommand?: 'orca-model'
   toolName?: string
@@ -257,6 +271,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.workingMode !== undefined ? { workingMode: row.workingMode } : {}),
     prompt: row.prompt,
     ...(row.agentType !== undefined ? { agentType: row.agentType } : {}),
+    ...(row.harness !== undefined ? { harness: row.harness } : {}),
     ...(row.model !== undefined ? { model: row.model } : {}),
     ...(row.modelSwitchCommand ? { modelSwitchCommand: row.modelSwitchCommand } : {}),
     ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
@@ -385,12 +400,14 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
   if (!VALID_STATES.has(state)) {
     return null
   }
+  const harness: AgentStatusHarness | undefined = obj.harness === 'claude' ? 'claude' : undefined
   return {
     state: state as AgentStatusState,
     workingMode: state === 'working' && obj.workingMode === 'monitoring' ? 'monitoring' : undefined,
     prompt: normalizeStatusPromptField(obj.prompt),
     // Why: normalize like the other single-line fields so embedded newlines (e.g. `agentType: "claude\nrogue"`) can't break single-line UI and equality checks.
     agentType: normalizeOptionalField(obj.agentType, AGENT_TYPE_MAX_LENGTH),
+    ...(harness ? { harness } : {}),
     model: normalizeOptionalField(obj.model, AGENT_MODEL_MAX_LENGTH),
     ...(obj.modelSwitchCommand === 'orca-model'
       ? { modelSwitchCommand: 'orca-model' as const }

@@ -47,7 +47,10 @@ export function findColdRestoreResumeSource(
   const sleepingRecordEntry = session.getSleepingRecordForPane(state)
   const sleepingRecord = sleepingRecordEntry?.record
   const liveEntry = entry && entry.state !== 'done' ? entry : null
-  const agent = resumableAgentOf(liveEntry ? liveEntry.agentType : sleepingRecord?.agent)
+  const agent = resumableAgentOf(
+    liveEntry ? liveEntry.agentType : sleepingRecord?.agent,
+    liveEntry?.harness
+  )
   if (!agent) {
     return null
   }
@@ -102,7 +105,11 @@ export function bindBuildColdRestoreAgentResumeStartup(
         : undefined
     // A live invocation takes the decision's answer, none included; only otherwise the saved record.
     const launchConfig = entry
-      ? savedLaunchConfigOf(entry.agentType, state.getAgentLaunchConfigForStatusEntry(entry))
+      ? savedLaunchConfigOf(
+          entry.agentType,
+          state.getAgentLaunchConfigForStatusEntry(entry),
+          entry.harness
+        )
       : matchingSleepingRecord?.launchConfig
     // Quote resume for the live pane’s effective Windows shell rather than the platform’s PowerShell default.
     // Why: a nested-SSH pane on a server runs on its SSH target; the pane's host names a worktree

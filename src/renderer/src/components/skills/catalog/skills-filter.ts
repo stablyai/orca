@@ -5,7 +5,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
-import { skillMatchesAgent } from './skill-agent-filter'
+import { skillMatchesAgent, type SkillAgentOption } from './skill-agent-filter'
 
 export type SkillsFilterState = {
   query: string
@@ -73,4 +73,14 @@ export function countSkillsBySource(
     },
     { home: 0, repo: 0, bundled: 0, plugin: 0 }
   )
+}
+
+/** An agent whose last skill is gone has no menu option, so it cannot stay the active filter. */
+export function activeSkillsFilters(
+  filters: SkillsFilterState,
+  agentOptions: readonly SkillAgentOption[]
+): SkillsFilterState {
+  return filters.agent === 'all' || agentOptions.some((option) => option.id === filters.agent)
+    ? filters
+    : { ...filters, agent: 'all' }
 }

@@ -1,6 +1,5 @@
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { REMOTE_DISPATCH_SETTLED_SQL } from '../questions/question-states-read'
-import { ABANDONED_HERE } from '../remote-owned/remote-dispatch-records'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../messages/mailbox-routing-page'
 
@@ -45,8 +44,8 @@ function readChatHandoffs(
 }
 
 // A remote start holds the chat before the server returns a Dispatch. A closed link
-// keeps its history, but no longer holds work here, nor does a start that never left
-// this Orca. Include inherited Runs as well.
+// keeps its history, but no longer holds work here, nor does an attempt settled here (its later
+// stop proof wakes no one) or a start that never left this Orca. Include inherited Runs as well.
 function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boolean {
   return (
     db.db
@@ -60,7 +59,7 @@ function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boo
        SELECT 1 FROM remote_dispatches rd
        JOIN remote_run_links l ON l.conversation_id = rd.conversation_id AND l.state = 'open'
        WHERE (rd.creator_orca_session_id IN chat OR rd.run_id IN owned)
-         AND rd.task_settled_here <> ${ABANDONED_HERE} AND ${REMOTE_DISPATCH_SETTLED_SQL} IS NOT TRUE
+         AND rd.task_settled_here = 0 AND ${REMOTE_DISPATCH_SETTLED_SQL} IS NOT TRUE
        UNION ALL
        SELECT 1 FROM remote_run_links l INDEXED BY idx_remote_run_links_open
        CROSS JOIN remote_placements p ON p.conversation_id = l.conversation_id
@@ -72,9 +71,20 @@ function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boo
   )
 }
 
+const sessionsOf = (handles: readonly string[]) =>
+  JSON.stringify(handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length)))
+
+export function readRemoteWorkPending(
+  db: OrchestrationDbConnection,
+  { handles }: { handles: string[] }
+): boolean {
+  return remoteWorkPending(db, sessionsOf(handles))
+}
+
 /** Another request or a person's turn can displace the handoff a worker was started on.
  *  With worker mail, an accepted report of the current attempt recovers its linked handoff even while
- *  other linked work runs; once the chat itself is idle, any other read handoffs recover too. */
+ *  other linked work runs here; once the chat itself is idle, any other read handoffs recover too.
+ *  Pending paired-server work holds both: it names no handoff. */
 export function readWorkerHandoffs(
   db: OrchestrationDbConnection,
   {
@@ -89,9 +99,7 @@ export function readWorkerHandoffs(
     return null
   }
   const chat = JSON.stringify(handles)
-  const sessions = JSON.stringify(
-    handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
-  )
+  const sessions = sessionsOf(handles)
   const reported =
     reports.length === 0
       ? []
@@ -131,9 +139,12 @@ export function readWorkerHandoffs(
       return null
     }
     chatRows = readChatHandoffs(db, chat, botId, sessions)
-    if (chatRows.length === 0 || remoteWorkPending(db, sessions)) {
+    if (chatRows.length === 0) {
       return null
     }
+  }
+  if (remoteWorkPending(db, sessions)) {
+    return null
   }
 
   // Look for sibling workers, including inherited Runs, and any replies still on the way.
@@ -233,11 +244,7 @@ export function readWorkerHandoffs(
         : []
     )
   const reportedIds = eligible(reported)
-  const canRecoverIdle =
-    idle &&
-    !hasActive &&
-    !(reportedIds.length > 0 && hasInFlightOther) &&
-    (chatRows !== undefined || !remoteWorkPending(db, sessions))
+  const canRecoverIdle = idle && !hasActive && !(reportedIds.length > 0 && hasInFlightOther)
   if (!canRecoverIdle) {
     return reportedIds.length > 0 ? { ids: reportedIds, otherReports } : null
   }
