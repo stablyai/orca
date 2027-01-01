@@ -81,37 +81,37 @@ export function structuredAgentSessionDeliveryNotices(args: {
   // A row under the id is the host's to describe, before the sender settles from it.
   const recorded = new Set(submissions.map((submission) => submission.clientMessageId))
   for (const entry of args.pending) {
-    if (recorded.has(entry.clientMessageId)) {
-      continue
-    }
-    const id = agentJournalSubmissionKey(entry.clientMessageId)
-    const targetAgent = entry.targetSelection?.agent
-    if (entry.phase === 'unconfirmed') {
-      if (entry.checkingLostSend) {
-        notices.set(id, {
-          sending: true,
-          ...(targetAgent ? { targetAgent } : {}),
-          waiting: true,
-          text: translate('components.native-chat.question.sending', 'Sending…')
-        })
+    if (
+      entry.phase === 'unconfirmed' &&
+      entry.checkingLostSend &&
+      !recorded.has(entry.clientMessageId)
+    ) {
+      const targetAgent = entry.targetSelection?.agent
+      notices.set(agentJournalSubmissionKey(entry.clientMessageId), {
+        sending: true,
+        ...(targetAgent ? { targetAgent } : {}),
+        waiting: true,
+        text: translate('components.native-chat.question.sending', 'Sending…')
+      })
+    } else if (entry.phase !== 'unconfirmed' && !recorded.has(entry.clientMessageId)) {
+      const id = agentJournalSubmissionKey(entry.clientMessageId)
+      const targetAgent = entry.targetSelection?.agent
+      const uploadNotice = nativeChatUploadDeliveryNotice({
+        uploadState: entry.uploadState,
+        stalled: entry.uploadFailureReason === 'stalled',
+        uploadFailureReason: entry.uploadFailureReason,
+        ...(targetAgent ? { targetAgent } : {}),
+        onRetry: () => retryStructuredAgentSessionPendingSend(entry.clientMessageId),
+        onDismiss: () => dismissStructuredAgentSessionPendingSend(entry.clientMessageId)
+      })
+      if (uploadNotice) {
+        notices.set(id, uploadNotice)
+      } else {
+        notices.set(
+          id,
+          targetAgent ? { sending: true, targetAgent } : STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
+        )
       }
-      continue
-    }
-    const uploadNotice = nativeChatUploadDeliveryNotice({
-      uploadState: entry.uploadState,
-      stalled: entry.uploadFailureReason === 'stalled',
-      uploadFailureReason: entry.uploadFailureReason,
-      ...(targetAgent ? { targetAgent } : {}),
-      onRetry: () => retryStructuredAgentSessionPendingSend(entry.clientMessageId),
-      onDismiss: () => dismissStructuredAgentSessionPendingSend(entry.clientMessageId)
-    })
-    if (uploadNotice) {
-      notices.set(id, uploadNotice)
-    } else {
-      notices.set(
-        id,
-        targetAgent ? { sending: true, targetAgent } : STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
-      )
     }
   }
   const shown = submissions.some((submission) => submission.dispatchState === 'rejected')

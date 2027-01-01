@@ -10,41 +10,7 @@ import type { StructuredAgentSessionSendInput } from './structured-agent-session
 /** Fail an upload attempt if zero byte progress arrives for this long. */
 export const UPLOAD_STALL_TIMEOUT_MS = 30_000
 
-/** Followers continue normally unless a backend-loss check returned an earlier message to the composer. */
-export type StructuredAgentSessionChainResult = 'continue' | 'return-followers'
-
-export type StructuredAgentSessionChainSignal = {
-  readonly promise: Promise<StructuredAgentSessionChainResult>
-  readonly resolve: (result: StructuredAgentSessionChainResult) => void
-  readonly onDone: (listener: () => void) => void
-}
-
-export function createStructuredAgentSessionChainSignal(): StructuredAgentSessionChainSignal {
-  let done = false
-  let onDoneListener: (() => void) | undefined
-  const { promise, resolve: resolvePromise } =
-    Promise.withResolvers<StructuredAgentSessionChainResult>()
-  return {
-    promise,
-    resolve: (result) => {
-      if (done) {
-        return
-      }
-      done = true
-      onDoneListener?.()
-      resolvePromise(result)
-    },
-    onDone: (listener) => {
-      if (done) {
-        listener()
-      } else {
-        onDoneListener = listener
-      }
-    }
-  }
-}
-
-const sessionSendChains = new Map<string, Promise<StructuredAgentSessionChainResult>>()
+const sessionSendChains = new Map<string, Promise<void>>()
 
 export function shouldChainStructuredAgentSessionSend(
   input: Pick<StructuredAgentSessionSendInput, 'sessionId' | 'prepareAttachments'>
@@ -60,39 +26,18 @@ export function clearStructuredAgentSessionSendChain(sessionId: string): void {
   sessionSendChains.delete(sessionId)
 }
 
-/** Track a send in the session's FIFO send chain and return any predecessor tail to wait on. */
+/** Track an outcome in the session's FIFO send chain and return any predecessor tail to wait on. */
 export function claimStructuredAgentSessionSendChain(
   sessionId: string,
-  signal: StructuredAgentSessionChainSignal
-): Promise<StructuredAgentSessionChainResult> | undefined {
+  outcome: Promise<unknown>
+): Promise<void> | undefined {
   const predecessor = sessionSendChains.get(sessionId)
-  let tailDone = false
-  let predecessorDone = predecessor === undefined
-  let ownDone = false
-  let tail: Promise<StructuredAgentSessionChainResult>
-  const clearIfTail = (): void => {
-    if (!tailDone && predecessorDone && ownDone) {
-      tailDone = true
-      if (sessionSendChains.get(sessionId) === tail) {
-        sessionSendChains.delete(sessionId)
-      }
-    }
-  }
-  tail = Promise.all([
-    predecessor ?? Promise.resolve<StructuredAgentSessionChainResult>('continue'),
-    signal.promise
-  ]).then(([previous, own]): StructuredAgentSessionChainResult => {
-    predecessorDone = true
-    ownDone = true
-    clearIfTail()
-    return own === 'return-followers' || previous === 'return-followers'
-      ? 'return-followers'
-      : 'continue'
-  })
+  const tail = Promise.all([predecessor ?? Promise.resolve(), outcome]).then(() => undefined)
   sessionSendChains.set(sessionId, tail)
-  signal.onDone(() => {
-    ownDone = true
-    clearIfTail()
+  void tail.finally(() => {
+    if (sessionSendChains.get(sessionId) === tail) {
+      sessionSendChains.delete(sessionId)
+    }
   })
   return predecessor
 }
@@ -100,14 +45,13 @@ export function claimStructuredAgentSessionSendChain(
 type ChainedSendReservation = {
   clientMessageId: string
   outcome: Promise<unknown>
-  chain: StructuredAgentSessionChainSignal
+  chain: Promise<void>
   legacy: () => void
   active: () => boolean
   prepare: (
     input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
   ) => boolean
   send: (target: RuntimeClientTarget) => unknown
-  returnAfterLoss: () => void
 }
 
 type ChainedSendControls = {
@@ -126,18 +70,12 @@ export function enqueueChainedSend(
 
   if (!input.prepareAttachments) {
     const predecessor = claimStructuredAgentSessionSendChain(input.sessionId, reservation.chain)
-    void (predecessor ?? Promise.resolve<StructuredAgentSessionChainResult>('continue')).then(
-      (previous) => {
-        if (!reservation.active()) {
-          return
-        }
-        if (previous === 'return-followers') {
-          reservation.returnAfterLoss()
-          return
-        }
-        reservation.send(input.target)
+    void (predecessor ?? Promise.resolve()).then(() => {
+      if (!reservation.active()) {
+        return
       }
-    )
+      reservation.send(input.target)
+    })
     return
   }
 
@@ -214,12 +152,8 @@ export function enqueueChainedSend(
         }
         const dispatchQueuedAt = Date.now()
         const predecessor = claimStructuredAgentSessionSendChain(input.sessionId, reservation.chain)
-        const previous = predecessor ? await predecessor : 'continue'
+        await predecessor
         if (!reservation.active()) {
-          return
-        }
-        if (previous === 'return-followers') {
-          reservation.returnAfterLoss()
           return
         }
         if (!reservation.prepare({ ...prepared, skills: input.skills })) {

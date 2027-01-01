@@ -34,10 +34,8 @@ import {
 import {
   claimStructuredAgentSessionSendChain,
   clearStructuredAgentSessionSendChain,
-  createStructuredAgentSessionChainSignal,
   enqueueChainedSend,
-  shouldChainStructuredAgentSessionSend,
-  type StructuredAgentSessionChainSignal
+  shouldChainStructuredAgentSessionSend
 } from './structured-agent-session-upload-queue'
 import {
   beginSend,
@@ -84,7 +82,7 @@ export function sendStructuredAgentSessionMessage(
   }
   input.onCreated?.(entry.clientMessageId)
   const sent = dispatchStructuredAgentSessionSend(entry, input.target)
-  claimStructuredAgentSessionSendChain(input.sessionId, sent.chain)
+  claimStructuredAgentSessionSendChain(input.sessionId, sent.chainDone)
   return sent
 }
 
@@ -96,8 +94,7 @@ export const reserveStructuredAgentSessionSend = (
 ): StructuredAgentSessionReservedSend | null => createSendReservation(input, true)
 
 type InternalSendReservation = StructuredAgentSessionReservedSend & {
-  chain: StructuredAgentSessionChainSignal
-  returnAfterLoss: () => void
+  chain: Promise<void>
 }
 
 function createSendReservation(
@@ -111,18 +108,22 @@ function createSendReservation(
   // Once sent, the entry is the send's: what it keeps after settling is not the reservation's.
   let sent = false
   let dispatching = false
+  let deferredStop = false
+  let chainOwnedByDispatch = false
+  const chain = Promise.withResolvers<void>()
   let settleReservation = (_settlement: StructuredAgentSessionSendSettlement): void => {}
   const settlement = new Promise<StructuredAgentSessionSendSettlement>((resolve) => {
     settleReservation = (result) => {
       reservations.delete(entry.clientMessageId)
+      if (!chainOwnedByDispatch) {
+        chain.resolve()
+      }
       resolve(result)
     }
   })
-  const chain = createStructuredAgentSessionChainSignal()
-  const resolveChain = chain.resolve
   const outcome = settlement.then((result) => result.outcome)
   const predecessor = externallyReserved
-    ? claimStructuredAgentSessionSendChain(entry.sessionId, chain)
+    ? claimStructuredAgentSessionSendChain(entry.sessionId, chain.promise)
     : undefined
   const held = (): StructuredAgentSessionPendingSend | undefined =>
     sent ? undefined : findStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId)
@@ -131,7 +132,6 @@ function createSendReservation(
     if (current) {
       handBack(current, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
       settleReservation({ outcome: 'returned' })
-      resolveChain('continue')
     }
   }, STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
   const release = (): void => {
@@ -140,7 +140,6 @@ function createSendReservation(
     if (held()) {
       updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, null)
       settleReservation({ outcome: 'dropped' })
-      resolveChain('continue')
     }
   }
   const failHeld = (notice: string | null, reason?: 'dismiss' | 'stop'): void => {
@@ -157,7 +156,6 @@ function createSendReservation(
       publishStructuredAgentSessionSends(entry.sessionId, { notice })
     }
     settleReservation({ outcome: 'returned' })
-    resolveChain('continue')
   }
   const returnAfterLoss = (): void => {
     const current = held()
@@ -168,55 +166,65 @@ function createSendReservation(
     clearTimeout(deadline)
     handBack(
       current,
-      ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')],
+      deferredStop ? null : ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')],
       undefined,
       { independent: true }
     )
     settleReservation({ outcome: 'returned' })
-    resolveChain('return-followers')
   }
   reservations.set(entry.clientMessageId, {
     stop: (reason = 'stop') => failHeld(null, reason),
     drop: release,
-    settlement
+    settlement,
+    returnAfterLoss,
+    deferStop: () => {
+      if (!held()) {
+        return
+      }
+      deferredStop = true
+      reservations.get(entry.clientMessageId)?.cancel?.('stop')
+      clearTimeout(deadline)
+    },
+    flushDeferredStop: () => {
+      if (deferredStop) {
+        failHeld(null, 'stop')
+      }
+    }
   })
   return {
     clientMessageId: entry.clientMessageId,
     fail: (notice) => failHeld(notice),
     outcome,
     settlement,
-    chain,
-    returnAfterLoss,
-    active: () => held() !== undefined,
+    chain: chain.promise,
+    active: () => held() !== undefined && !deferredStop,
     legacy: () => clearTimeout(deadline),
     prepare: (input) => prepareStructuredAgentSessionSendSlot(held(), input),
     send: (target, options) => {
-      const current = dispatching
-        ? undefined
-        : applyStructuredAgentSessionSendDelivery(held(), options)
+      const current =
+        dispatching || deferredStop
+          ? undefined
+          : applyStructuredAgentSessionSendDelivery(held(), options)
       if (!current) {
         return null
       }
       clearTimeout(deadline)
       const dispatch = (pending: StructuredAgentSessionPendingSend) => {
         sent = true
+        chainOwnedByDispatch = true
         reservations.delete(entry.clientMessageId)
         const sending = dispatchStructuredAgentSessionSend(pending, target)
         void sending.settlement.then(settleReservation)
-        void sending.chain.promise.then(resolveChain)
+        void sending.chainDone.then(chain.resolve)
         return sending
       }
       if (!predecessor) {
         return dispatch(current)
       }
       dispatching = true
-      void predecessor.then((previous) => {
+      void predecessor.then(() => {
         const pending = held()
-        if (!pending) {
-          return
-        }
-        if (previous === 'return-followers') {
-          returnAfterLoss()
+        if (!pending || deferredStop) {
           return
         }
         dispatch(pending)
@@ -235,15 +243,11 @@ function createSendReservation(
       if (remaining <= 0) {
         handBack(current, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
         settleReservation({ outcome: 'returned' })
-        resolveChain('continue')
         return null
       }
       const sending = beginSend(current, target, remaining)
       const activity = runtimes.get(current.clientMessageId)?.activity
-      void sending.settlement.then((result) => {
-        settleReservation(result)
-        resolveChain('continue')
-      })
+      void sending.settlement.then(settleReservation)
       return {
         ...sending,
         message: { clientMessageId: current.clientMessageId, body: current.body },
@@ -317,7 +321,16 @@ export function settleStructuredAgentSessionSendsFromJournal(
 
 /** Stop returns unissued sends silently; issued requests settle from their answer without retry. */
 export function stopStructuredAgentSessionSends(sessionId: string): void {
+  let checkingEarlier = false
   for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
+    if (entry.checkingLostSend) {
+      checkingEarlier = true
+      continue
+    }
+    if (checkingEarlier && !entry.issued) {
+      reservations.get(entry.clientMessageId)?.deferStop?.()
+      continue
+    }
     stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
   }
 }
