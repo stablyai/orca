@@ -57,7 +57,7 @@ export async function structuredWorkerHandleAgentStatus(
 }
 
 /** Unknown session status must not become idle and interrupt a busy worker through @idle. */
-export async function structuredWorkerAgentStatus(
+async function structuredWorkerAgentStatus(
   running: RunningStructuredSession
 ): Promise<string | null> {
   const facts = await readStructuredSessionGateFacts(running.sessionId)

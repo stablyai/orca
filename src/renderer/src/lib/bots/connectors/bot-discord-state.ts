@@ -7,13 +7,13 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botDiscordServers } from '#shared/bot-types'
 import { botsExpect } from '../../bot-catalog-snapshot'
 import { botDiscordCalls } from '../../bot-connector-host-calls'
-import { connectorReturnUrl } from '../../browser-return-watch'
+import { connectorReturnUrl } from './browser-return-watch'
 import {
   type ConnectorAwait,
   type ConnectorWait,
   createConnectorHostState
-} from '../../connector-host-state'
-import { hostConnectorAccount } from '../../signed-in-orca-account'
+} from './connector-host-state'
+import { hostConnectorAccount } from './signed-in-orca-account'
 
 /** `off`: the cloud has Discord off (404), so Discord surfaces stay hidden. */
 export type BotDiscordView =
