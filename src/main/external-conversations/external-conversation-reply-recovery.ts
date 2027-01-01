@@ -312,7 +312,7 @@ export class ConnectorReplyRecovery {
         account: row.account,
         deliveryId: row.deliveryId,
         outcome: verdict.outcome,
-        answerDeliveryId: heads.get(row) ?? row.deliveryId,
+        answerDeliveryId: heads.get(row) ?? view.headOf(row),
         ...expectOf(row),
         ...(verdict.failure ? { failure: verdict.failure } : {}),
         ...(verdict.prose ? { prose: verdict.prose } : {}),

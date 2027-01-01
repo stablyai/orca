@@ -44,14 +44,15 @@ async function resolveCustomAgentTarget(
     return 'cli'
   }
   const { settings } = (await client.call('settings.get')).result
-  const acp = resolveCustomAcpAgentSelector(
-    normalizeCustomAcpAgents(settings.customAcpAgents),
-    rawAgent
-  )
-  const cli = resolveCustomCliAgentSelector(
-    normalizeCustomCliAgents(settings.customCliAgents),
-    rawAgent
-  )
+  const acpAgents = normalizeCustomAcpAgents(settings.customAcpAgents)
+  const cliAgents = normalizeCustomCliAgents(settings.customCliAgents)
+  let acp = resolveCustomAcpAgentSelector(acpAgents, rawAgent, false)
+  let cli = resolveCustomCliAgentSelector(cliAgents, rawAgent, false)
+  // Fold only when neither list matches as typed, so a folded match cannot clash with a typed one.
+  if (!acp.ok && !acp.ambiguous && !cli.ok && !cli.ambiguous) {
+    acp = resolveCustomAcpAgentSelector(acpAgents, rawAgent)
+    cli = resolveCustomCliAgentSelector(cliAgents, rawAgent)
+  }
   if (acp.ok && cli.ok) {
     throw new RuntimeClientError(
       'invalid_argument',
