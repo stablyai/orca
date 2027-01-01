@@ -1,6 +1,17 @@
 import { isToolCallBlock, type NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
-import type { NativeChatTurnFoldRow } from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
+import { isNativeChatOrcaCard } from '#shared/native-chat/native-chat-orca-card'
+import {
+  deriveNativeChatRowContent,
+  nativeChatRowRendersContent
+} from '#shared/native-chat/transcript/row-content/native-chat-row-content'
+import {
+  nativeChatTurnFold,
+  nativeChatTurnFoldRow,
+  type NativeChatTurnFoldRow
+} from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
+import { nativeChatStoppedTurnKeys } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import { drawsNonSuppressedUsageLimitRow } from './native-chat-usage-limit-notice-row'
+import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type {
   NativeChatExpandedTurns,
   NativeChatFoldTarget
@@ -20,8 +31,88 @@ export type NativeChatFoldSection = NativeChatFoldTarget & {
   afterSteer: boolean
 }
 
+const NO_OPEN_TURNS: ReadonlySet<string> = new Set()
+
+export function createNativeChatSlotFold(
+  input: NativeChatTranscriptSlotsInput,
+  messages: readonly NativeChatMessage[],
+  settledTurnKeys: ReadonlySet<string>,
+  markerAnswers: ReadonlyMap<number, number>,
+  undrawn: ReadonlySet<number>
+) {
+  const { expandedTurnKeys, expandedSections, receipts, turnKeys, unfoldBotUpdates } = input
+  const liveThoughts = new Set(input.liveThoughtIds)
+  const rows = messages.map((message, index) =>
+    nativeChatTurnFoldRow(
+      message,
+      turnKeys[index],
+      receipts.get(message.id),
+      input.botAnswers,
+      input.showsMcpApp
+    )
+  )
+  const sections =
+    expandedSections && !unfoldBotUpdates
+      ? createNativeChatFoldSections(expandedSections, input.cutTurnKey)
+      : undefined
+  const { foldedRows, foldableTurnKeys, keptFailures } = nativeChatTurnFold({
+    rows,
+    markerAnswers,
+    settledTurnKeys,
+    stoppedTurnKeys: new Set(nativeChatStoppedTurnKeys(input.turnStatuses.completedByTurn)),
+    // Keep the same range boundaries when a whole turn is open.
+    expandedTurnKeys: sections ? NO_OPEN_TURNS : expandedTurnKeys
+  })
+  const hidden = sections?.hidden ?? foldedRows
+  function row(
+    index: number,
+    message: NativeChatMessage,
+    previous: NativeChatTranscriptSlot | undefined
+  ) {
+    const facts = rows[index]!
+    const receipt = receipts.get(message.id)
+    const canDraw =
+      !undrawn.has(index) &&
+      message.mergedInto === undefined &&
+      (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
+      drawsNonSuppressedUsageLimitRow(message, input.usageLimitNoticeDraws) &&
+      !liveThoughts.has(message.id)
+    const foldable = !unfoldBotUpdates && foldedRows.has(index)
+    const turnOpen = facts.turnKey !== undefined && expandedTurnKeys.has(facts.turnKey)
+    const section = sections?.sectionFor(
+      index,
+      message,
+      facts,
+      foldable && canDraw && !receipt,
+      turnOpen,
+      previous
+    )
+    const folded = undrawn.has(index) || (foldable && !turnOpen && !section?.expanded)
+    return {
+      receipt,
+      folded,
+      drawsRow: receipt !== undefined || (canDraw && !folded),
+      section: section && (section.expanded || section.id === message.id) ? section : undefined,
+      keptFailure: keptFailures.has(index) && !turnOpen
+    }
+  }
+  return {
+    row,
+    foldableTurnKeys,
+    markSections(slots: readonly NativeChatTranscriptSlot[]) {
+      if (sections) {
+        markNativeChatFoldSections(slots, sections.heads, input.typography?.spacingScale ?? 1)
+      }
+    },
+    foldedTurnOf(messageId: string) {
+      const index = messages.findIndex(({ id }) => id === messageId)
+      return !unfoldBotUpdates && hidden.has(index) ? turnKeys[index] : undefined
+    }
+  }
+}
+
 /** Build ranges in display order. Invisible rows take no place and don't split a range. */
-export function createNativeChatFoldSections(
+function createNativeChatFoldSections(
   expanded: NativeChatExpandedTurns,
   cutTurnKey: string | undefined
 ) {
@@ -97,7 +188,7 @@ export function createNativeChatFoldSections(
 }
 
 /** Runs and image strips can combine rows, so place the two controls on the final slots. */
-export function markNativeChatFoldSections(
+function markNativeChatFoldSections(
   slots: readonly NativeChatTranscriptSlot[],
   heads: ReadonlyMap<string, readonly string[]>,
   scale: number

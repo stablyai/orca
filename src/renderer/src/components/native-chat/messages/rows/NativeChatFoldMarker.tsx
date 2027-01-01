@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -7,6 +7,7 @@ import {
   NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS
 } from '../events/native-chat-timeline-row'
 import type { NativeChatFoldSection } from '../../conversation/slots/native-chat-fold-sections'
+import type { NativeChatMessageSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 
 function describeSection(
@@ -52,7 +53,7 @@ function describeSection(
     : t('components.native-chat.fold.show', 'Show {{items}}', { items })
 }
 
-export function NativeChatFoldMarker({
+function NativeChatFoldMarker({
   section,
   onToggle,
   end = false
@@ -96,5 +97,34 @@ export function NativeChatFoldMarker({
         )}
       </span>
     </button>
+  )
+}
+
+export function NativeChatFoldSectionRow({
+  section,
+  slot,
+  onToggle,
+  children
+}: {
+  section: NativeChatFoldSection
+  slot: Pick<NativeChatMessageSlot, 'startsSection' | 'endsSection'>
+  onToggle: () => void
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <div
+      className={cn(
+        'flex flex-col gap-2',
+        section.expanded && 'ms-1.5 border-s-2 border-border ps-3',
+        !slot.startsSection && '-mt-2 pt-2',
+        !slot.endsSection && '-mb-2 pb-2'
+      )}
+    >
+      {slot.startsSection && <NativeChatFoldMarker section={section} onToggle={onToggle} />}
+      {children}
+      {section.expanded && slot.endsSection && (
+        <NativeChatFoldMarker section={section} onToggle={onToggle} end />
+      )}
+    </div>
   )
 }

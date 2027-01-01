@@ -32,7 +32,7 @@ import { isActionableStructuredAgentSessionPrompt } from '../../../../../../shar
 import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRowsMarker'
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
-import { NativeChatFoldMarker } from './NativeChatFoldMarker'
+import { NativeChatFoldSectionRow } from './NativeChatFoldMarker'
 import type { NativeChatFoldTarget } from '../disclosure/native-chat-expanded-keys'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
 
@@ -192,16 +192,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     ) : (
       bar
     )
-  const toggleSection = () => {
-    if (turnKey && section) {
-      context.onToggleExpandedTurn(turnKey, section)
-    }
-  }
   const body = (
     <>
-      {section && slot.startsSection && (
-        <NativeChatFoldMarker section={section} onToggle={toggleSection} />
-      )}
       {!slot.drawsMessage ? null : updates ? (
         <NativeChatBotUpdateFold
           updates={updates}
@@ -282,9 +274,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           workRun={workRun}
         />
       )}
-      {section?.expanded && slot.endsSection && (
-        <NativeChatFoldMarker section={section} onToggle={toggleSection} end />
-      )}
     </>
   )
   const row = (
@@ -310,17 +299,14 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       {newRowsMarker?.place === 'above-row' ? marker : null}
       {/* A turn with no user bubble carries its bar above its first row. */}
       {slot.statusAbove ? statusRow : null}
-      {section ? (
-        <div
-          className={cn(
-            'flex flex-col gap-2',
-            section.expanded && 'ms-1.5 border-s-2 border-border ps-3',
-            !slot.startsSection && '-mt-2 pt-2',
-            !slot.endsSection && '-mb-2 pb-2'
-          )}
+      {section && turnKey !== undefined ? (
+        <NativeChatFoldSectionRow
+          section={section}
+          slot={slot}
+          onToggle={() => context.onToggleExpandedTurn(turnKey, section)}
         >
           {body}
-        </div>
+        </NativeChatFoldSectionRow>
       ) : (
         body
       )}
