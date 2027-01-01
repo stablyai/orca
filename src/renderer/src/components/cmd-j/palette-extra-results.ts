@@ -30,6 +30,8 @@ export type PaletteExtraResult = {
   line?: React.ReactNode
   /** Right side, where workspace rows show their host and repo chips. */
   trailing?: React.ReactNode
+  /** The chat or room this row opens now, so Chat history does not list it a second time. */
+  opensChat?: () => string | null
   onSelect: () => void
 }
 
@@ -46,7 +48,7 @@ export type PaletteExtraSource = {
   /** Empty query: above Recent Chats & Terminals, or after Recent Workspaces (default). The default selection stays on the first row below a 'first' section. */
   emptyQueryPlacement?: 'first' | 'last'
   /** Typed queries: where the section sits when it does not lead the list. */
-  typedPlacement: 'before-workspaces' | 'after-workspaces' | 'after-previews'
+  typedPlacement: 'before-workspaces' | 'after-workspaces' | 'after-tabs'
   /** Lead the list when its best match equals the best workspace or tab match, not only when it beats it. */
   leadsOnTie: boolean
   /** Typed: matching rows only. Empty query: every row, unranked. */
