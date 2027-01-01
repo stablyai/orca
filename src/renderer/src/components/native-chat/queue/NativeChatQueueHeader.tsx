@@ -52,18 +52,18 @@ export function NativeChatQueueHeader({
   const t = useTranslate()
   const reasonId = useId()
   const resumeRef = useRef<HTMLButtonElement>(null)
-  /** Resume's area with the pointer resting in it; outlives Resume until the pointer moves off. */
-  const resumeAreaRef = useRef<DOMRect | null>(null)
+  /** The pointer resting in Resume's area; outlives Resume until the pointer moves off. */
+  const restRef = useRef<{ area: DOMRect; x: number; y: number } | null>(null)
   const trackPointer = ({ clientX: x, clientY: y }: React.PointerEvent): void => {
-    const area = resumeRef.current?.getBoundingClientRect() ?? resumeAreaRef.current
+    const area = resumeRef.current?.getBoundingClientRect() ?? restRef.current?.area
     // Floored: some pointer events report whole pixels only.
     const inside =
-      area !== null &&
+      area !== undefined &&
       x >= Math.floor(area.left) &&
       x <= area.right &&
       y >= Math.floor(area.top) &&
       y <= area.bottom
-    resumeAreaRef.current = inside ? area : null
+    restRef.current = inside ? { area, x, y } : null
   }
   const hasBatchAndPause = Boolean(sendAll && pause)
   const batchPending = queuePending === 'sendAll'
@@ -101,7 +101,7 @@ export function NativeChatQueueHeader({
         onPointerOver={trackPointer}
         onPointerMove={trackPointer}
         onPointerLeave={() => {
-          resumeAreaRef.current = null
+          restRef.current = null
         }}
       >
         {count === 0 ? (
@@ -175,8 +175,14 @@ export function NativeChatQueueHeader({
             disabled={!clearCapable || queuePending !== null}
             title={clearLabel}
             onClick={(event) => {
-              // It slid under a pointer resting where Resume was. Keyboard clicks have no detail.
-              if (event.detail > 0 && !resumeRef.current && resumeAreaRef.current) {
+              const rest = resumeRef.current ? null : restRef.current
+              // It slid under that pointer. Keys send no detail; screen readers click the center.
+              if (
+                rest &&
+                event.detail > 0 &&
+                Math.abs(event.clientX - rest.x) <= 1 &&
+                Math.abs(event.clientY - rest.y) <= 1
+              ) {
                 return
               }
               onClearAll()

@@ -381,20 +381,22 @@ it('never deletes the queue with a click left over from a Resume that went away'
   resumeGoes()
   fireEvent.click(clearAll(), { ...still, detail: 1 })
   expect(onClearAll).not.toHaveBeenCalled()
-  // Enter, Space and screen readers click with no detail.
+  // Enter and Space click with no detail; a screen reader clicks the button's center.
   fireEvent.click(clearAll(), { detail: 0 })
   expect(onClearAll).toHaveBeenCalledTimes(1)
+  fireEvent.click(clearAll(), { clientX: 130, clientY: 22, detail: 1 })
+  expect(onClearAll).toHaveBeenCalledTimes(2)
   fireEvent.pointerMove(clearAll(), { clientX: 90, clientY: 20 })
   fireEvent.click(clearAll(), { clientX: 90, clientY: 20, detail: 1 })
-  expect(onClearAll).toHaveBeenCalledTimes(2)
+  expect(onClearAll).toHaveBeenCalledTimes(3)
 
   // Pressed: Resume greys out and takes no pointer events, so only the header sees them.
   view.rerender(header(false, 'resume'))
   fireEvent.pointerMove(clearAll(), still)
   resumeGoes()
   fireEvent.click(clearAll(), { ...still, detail: 1 })
-  expect(onClearAll).toHaveBeenCalledTimes(2)
+  expect(onClearAll).toHaveBeenCalledTimes(3)
   fireEvent.pointerLeave(clearAll())
   fireEvent.click(clearAll(), { ...still, detail: 1 })
-  expect(onClearAll).toHaveBeenCalledTimes(3)
+  expect(onClearAll).toHaveBeenCalledTimes(4)
 })
