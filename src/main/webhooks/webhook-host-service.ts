@@ -35,7 +35,7 @@ import {
 import { WebhookHooks } from './webhook-hooks'
 import { webhookNoticeText } from './webhook-notice-text'
 import { webhookCallFileIn } from './webhook-call-file'
-import type { MovedWebhooks } from './webhook-host-ledger-schemas'
+import { MovedWebhooks } from './webhook-host-ledger-schemas'
 import { WebhookHostLedger } from './webhook-host-ledger'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 
@@ -151,8 +151,13 @@ export class WebhookHostService {
     return { hooks, calls: this.ledger.calls().filter(({ hookId }) => ids.has(hookId)) }
   }
 
-  /** Takes them for a bot whose folder is `home` here, and starts the calls that still wait. */
-  putMoved({ hooks, calls }: MovedWebhooks, home: string): void {
+  takes(sent: unknown): boolean {
+    return MovedWebhooks.safeParse(sent).success
+  }
+
+  /** Keeps them for a bot whose folder is `home` here, and starts the calls that still wait. */
+  putMoved(sent: unknown, home: string): void {
+    const { hooks, calls } = MovedWebhooks.parse(sent)
     this.ledger.putMoved({
       hooks,
       calls: calls.map((call) => ({

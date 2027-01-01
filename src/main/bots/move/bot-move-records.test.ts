@@ -260,7 +260,7 @@ it('brings its automations with their history, its threads, and whom its chats a
       workspaceMode: 'existing',
       timezone: 'UTC',
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-      dtstart: Date.now() - 90_000_000
+      dtstart: 1_700_000_000_000
     })
   const runs = old.stores.store.parts.automations
   const mine = automation('scout')
@@ -344,7 +344,7 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
     hookId,
     automationId: 'auto',
     triggerId: `wh-${hookId}`,
-    occurredAt: Date.now(),
+    occurredAt: 1_800_000_000_000,
     epoch: 1
   })
   const ledgerOf = ({ files }: typeof old) =>
@@ -378,7 +378,7 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
     orgId: 'o',
     teamName: 'Acme',
     ownerId: 'ada',
-    readAt: Date.now(),
+    readAt: 1_800_000_000_000,
     people: [{ accountId: 'gus', role: 'member' as const }]
   }
   await old.stores.shareRoles.saveTeams(new Map([['scout', team]]))
@@ -417,7 +417,11 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   expect(taken.call(callId)?.file).toBe(join(root, 'webhook-calls', `${callId}.untrusted.json`))
 
   // One entry a file's own schema doesn't know would cost every bot here theirs.
-  const newer = { ...look, suggestions: [{ status: 'snoozed' }] }
-  writeFileSync(file, JSON.stringify({ ...sent, files: { ...sent.files, look: newer } }))
-  await expect(checkMovedRecords(here.stores, 'scout', file)).rejects.toThrow('needs-update')
+  for (const newer of [
+    { look: { ...look, suggestions: [{ status: 'snoozed' }] } },
+    { webhooks: { hooks: [{ state: 'snoozed' }], calls: [] } }
+  ]) {
+    writeFileSync(file, JSON.stringify({ ...sent, files: { ...sent.files, ...newer } }))
+    await expect(checkMovedRecords(here.stores, 'scout', file)).rejects.toThrow('needs-update')
+  }
 })

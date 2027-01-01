@@ -119,9 +119,12 @@ export async function checkMovedRecords(
   botId: string,
   path: string
 ): Promise<void> {
-  const { items, settings, work } = await readRecords(path)
+  const { items, settings, work, files } = await readRecords(path)
   if (!takesSettings(settings)) {
     throw new BotFolderRefused('needs-update', 'settings')
+  }
+  if (files.webhooks && stores.webhooks?.takes(files.webhooks) === false) {
+    throw new BotFolderRefused('needs-update', 'webhooks')
   }
   if (!takesWork(stores, botId, work)) {
     throw new BotFolderRefused('invalid', 'automations')

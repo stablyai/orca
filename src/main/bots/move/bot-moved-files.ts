@@ -4,8 +4,6 @@ import { z } from 'zod'
 import { BotMemoryHistoryRowSchema } from '#shared/bots/soul-memory/bot-memory-history'
 import { BotTeamSchema } from '#shared/bots/sharing/bot-share-role'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import type { WebhookHostService } from '../../webhooks/webhook-host-service'
-import { MovedWebhooks } from '../../webhooks/webhook-host-ledger-schemas'
 import { BotLookSchema, type BotLookAroundStore } from '../look-around/bot-look-around-store'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
 import { BotSalvageSchema, type BotSalvageStore } from '../soul-memory/bot-memory-salvage-store'
@@ -18,7 +16,8 @@ export const MovedFiles = lazyZodSchema(() =>
     memory: z.array(BotMemoryHistoryRowSchema),
     salvage: BotSalvageSchema,
     team: BotTeamSchema.optional(),
-    webhooks: MovedWebhooks
+    /** `webhooks.takes` knows them. */
+    webhooks: z.unknown().optional()
   })
 )
 type MovedFiles = z.infer<typeof MovedFiles>
@@ -29,7 +28,13 @@ export type FileStores = {
   salvage: Pick<BotSalvageStore, 'get' | 'putMoved'>
   shareRoles: Pick<BotShareRoles, 'teamOf' | 'saveTeams'>
   /** Null on a host without Orca Cloud. */
-  webhooks: Pick<WebhookHostService, 'moving' | 'putMoved'> | null
+  webhooks: {
+    moving: (botId: string) => unknown
+    /** False for what a newer Orca sent. */
+    takes: (sent: unknown) => boolean
+    /** `home`: the bot's folder here. */
+    putMoved: (sent: unknown, home: string) => void
+  } | null
 }
 
 export async function movingFiles(stores: FileStores, botId: string): Promise<MovedFiles> {
@@ -38,7 +43,7 @@ export async function movingFiles(stores: FileStores, botId: string): Promise<Mo
     memory: await stores.memory.history(botId),
     salvage: await stores.salvage.get(botId),
     team: stores.shareRoles.teamOf(botId),
-    webhooks: stores.webhooks?.moving(botId) ?? { hooks: [], calls: [] }
+    webhooks: stores.webhooks?.moving(botId)
   }
 }
 
@@ -58,5 +63,10 @@ export async function filesHere(
     // Before the bot: a share through a team this computer doesn't know gives nothing.
     await stores.shareRoles.saveTeams(new Map([[botId, files.team]]), botId)
   }
-  return () => stores.webhooks?.putMoved(files.webhooks, home)
+  const { webhooks } = files
+  return () => {
+    if (webhooks) {
+      stores.webhooks?.putMoved(webhooks, home)
+    }
+  }
 }
