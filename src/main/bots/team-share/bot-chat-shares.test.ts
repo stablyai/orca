@@ -273,6 +273,18 @@ it('lets a waiting message run only while its author may be in the chat, in a wo
   expect(chats()).toEqual([true, true, true])
   await saveTeam(r, team('admin', NOW - 2 * 60 * 60 * 1000))
   expect(chats()).toEqual([true, true, true])
+  // A store that is closed or not loaded has no answer, for their own chat either.
+  await saveTeam(r, team('member'))
+  const store = vi
+    .spyOn(r.runtime.parts.orchestration, 'getExistingOrchestrationDb')
+    .mockReturnValue(null)
+  const typed = { by: 'device', deviceId: 'device-1', accountId, share: true } as const
+  for (const sessionId of [O, B]) {
+    expect(() => r.host.deps.assertQueuedMessageAllowed!(sessionId, 'message-1', typed)).toThrow(
+      QueuedMessageAdmissionUnavailableError
+    )
+  }
+  store.mockRestore()
   await saveTeam(r, team(null))
   expect(chats()).toEqual([false, false, false])
 
