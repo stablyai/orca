@@ -313,13 +313,6 @@
   right: calc(16px + var(--rich-md-inset-end));
 }
 
-/* Why: sit in the gap just right of the text, never inside the notes rail. */
-.rich-markdown-editor-shell > .rich-markdown-comment-add-btn {
-  left: calc(
-    min(100% - var(--rich-md-pad-end), var(--rich-md-measure) + var(--rich-md-pad-start)) + 4px
-  );
-}
-
 /* Why: a draft takes the saved card's slot in the rail (a draft always reserves it), so it never covers the text. */
 .rich-markdown-editor-shell > .orca-diff-comment-popover {
   left: auto;

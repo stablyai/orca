@@ -30,8 +30,7 @@ export function RichMarkdownAnnotationOverlay({
         <button
           type="button"
           className="orca-diff-comment-add-btn rich-markdown-comment-add-btn"
-          // Why: horizontal placement is CSS so it follows the current shell width and reading column.
-          style={{ top: target.buttonTop ?? 56 }}
+          style={{ top: target.buttonTop, left: target.buttonLeft }}
           title={t(
             'auto.components.editor.RichMarkdownAnnotationOverlay.6f2f3a6001',
             'Add review note'

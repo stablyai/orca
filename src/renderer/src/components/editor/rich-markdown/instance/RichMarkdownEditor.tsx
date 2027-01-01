@@ -279,12 +279,15 @@ export default function RichMarkdownEditor({
   useModifierHeldClass(rootRef, isMac)
 
   useRichMarkdownReviewEditorEffects({
+    beginPointerSelection: review.beginPointerSelection,
     canAnnotateRichMarkdown: review.canAnnotateRichMarkdown,
     content,
     editor,
+    finishPointerSelection: review.finishPointerSelection,
     markdownComments: review.markdownComments,
     markdownSourceLineOffset,
     reopenKeptAnnotation: review.reopenKeptAnnotation,
+    resetPointerAnchor: review.resetPointerAnchor,
     scrollContainerRef,
     syncAnnotationTarget: review.syncAnnotationTarget
   })
