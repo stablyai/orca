@@ -33043,7 +33043,33 @@
         "app": "Trabalha como orca-bots. Execute <code>gh auth login</code> em {{host}} para que ele trabalhe como você.",
         "appNoGh": "Trabalha como orca-bots. Precisa do gh em {{host}} para abrir pull requests.",
         "copy": "Copiar {{text}}",
-        "thisComputer": "este computador"
+        "thisComputer": "este computador",
+        "connected": "Trabalha como @{{name}}.",
+        "stoppedStatus": "O login parou de funcionar",
+        "stopped": "O login de @{{name}} parou de funcionar. {{bot}} não trabalha no GitHub até que ele seja reconectado.",
+        "stoppedConnect": "O login de @{{name}} parou de funcionar. {{bot}} não trabalha no GitHub até que ele seja reconectado. <action>Conectar novamente</action>"
+      },
+      "connectAccount": {
+        "title": "Conectar uma conta do GitHub",
+        "note": "Entre no GitHub com a conta que {{bot}} deve usar e digite este código. Qualquer navegador serve.",
+        "starting": "Obtendo um código…",
+        "expired": "O código expirou.",
+        "denied": "O login foi cancelado no GitHub.",
+        "failed": "Não foi possível acessar o GitHub.",
+        "open": "Abrir o GitHub",
+        "newCode": "Obter um novo código",
+        "copyCode": "Copiar código",
+        "copyLink": "Copiar link",
+        "waiting": "Aguardando o GitHub…",
+        "useTitle": "Conectado como @{{login}}",
+        "useNote": "Usar esta conta para {{bot}}?",
+        "someoneElse": "Entrar com outra conta",
+        "use": "Usar @{{login}}",
+        "menu": "Trabalhar com outra conta…",
+        "disconnectMenu": "Desconectar @{{login}}…",
+        "disconnectTitle": "Desconectar @{{login}}?",
+        "disconnectNote": "{{bot}} não trabalhará mais no GitHub como @{{login}}.",
+        "disconnect": "Desconectar"
       }
     },
     "upcoming": {
@@ -34521,8 +34547,8 @@
       "controlBriefOwnName": "Eles podem fazer {{name}} trabalhar no {{service}}, com o próprio nome dele.",
       "controlBriefIfAddedOwnName": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no {{service}}, com o próprio nome dele.",
       "reachOwnName": "Trabalhar no {{service}} como {{name}}",
-      "controlBriefAsApp": "Eles podem fazer {{name}} trabalhar no GitHub como orca-bots.",
-      "controlBriefIfAddedAsApp": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no GitHub como orca-bots.",
+      "controlBriefAsApp": "Eles podem fazer {{name}} trabalhar no GitHub como {{account}}.",
+      "controlBriefIfAddedAsApp": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no GitHub como {{account}}.",
       "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}"
     },
     "automations": {

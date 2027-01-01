@@ -32522,7 +32522,33 @@
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
         "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
         "copy": "複製 {{text}}",
-        "thisComputer": "這台電腦"
+        "thisComputer": "這台電腦",
+        "connected": "以 @{{name}} 的身分工作。",
+        "stoppedStatus": "登入已失效",
+        "stopped": "@{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 GitHub 中工作。",
+        "stoppedConnect": "@{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 GitHub 中工作。<action>重新連線</action>"
+      },
+      "connectAccount": {
+        "title": "連接 GitHub 帳戶",
+        "note": "在 GitHub 上登入 {{bot}} 要使用的帳戶，然後輸入此代碼。任何瀏覽器都可以。",
+        "starting": "正在取得代碼…",
+        "expired": "代碼已過期。",
+        "denied": "登入已在 GitHub 上取消。",
+        "failed": "無法連線至 GitHub。",
+        "open": "開啟 GitHub",
+        "newCode": "取得新代碼",
+        "copyCode": "複製代碼",
+        "copyLink": "複製連結",
+        "waiting": "正在等待 GitHub…",
+        "useTitle": "已登入為 @{{login}}",
+        "useNote": "要將此帳戶用於 {{bot}} 嗎？",
+        "someoneElse": "使用其他帳戶登入",
+        "use": "使用 @{{login}}",
+        "menu": "以其他帳戶工作…",
+        "disconnectMenu": "中斷 @{{login}} 的連線…",
+        "disconnectTitle": "要中斷 @{{login}} 的連線嗎？",
+        "disconnectNote": "{{bot}} 將不再以 @{{login}} 的身分在 GitHub 上工作。",
+        "disconnect": "中斷連線"
       }
     },
     "upcoming": {
@@ -34304,8 +34330,8 @@
       "controlBriefOwnName": "對方可以讓 {{name}} 在 {{service}} 中以它自己的名義工作。",
       "controlBriefIfAddedOwnName": "你新增的任何人都可以讓 {{name}} 在 {{service}} 中以它自己的名義工作。",
       "reachOwnName": "以 {{name}} 身分在 {{service}} 工作",
-      "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 orca-bots 的身分工作。",
-      "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 orca-bots 的身分工作。",
+      "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
+      "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
       "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送"
     },
     "accessRequest": {
