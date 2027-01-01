@@ -10,7 +10,7 @@ import type { StorePartsPick } from '../../persistence/loading-store/store-parts
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
 export type BotMarkStore = Pick<RuntimeStore, 'getBots'> &
-  StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotMarks' }>
+  StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotMarks' | 'hasBotId' }>
 
 /** By bot. `deleted`: the marks of those a person deleted here, until the cloud knows. */
 export type BotMarksSaid = {
@@ -24,38 +24,38 @@ const isHere = (store: BotMarkStore, botId: string) =>
 /** What the next list says beside its bots. Another account's cloud gave none of these marks. */
 export function botMarksSaid(store: BotMarkStore, account: string): BotMarksSaid {
   const rows = store.parts.bots.getBotMarks().filter(([, row]) => row.account === account)
-  const [marks, deleted] = [true, false].map((here) =>
-    rows.flatMap(([botId, row]) =>
-      isHere(store, botId) === here && (here || row.deleted) ? [[botId, row.mark] as const] : []
-    )
+  const marks = rows.flatMap(([id, row]) => (isHere(store, id) ? [[id, row.mark]] : []))
+  // One that this version can't read is still here.
+  const deleted = rows.flatMap(([id, row]) =>
+    row.deleted && !store.parts.bots.hasBotId(id) ? [[id, row.mark]] : []
   )
   return {
-    ...(marks!.length ? { marks: Object.fromEntries(marks!) } : {}),
-    ...(deleted!.length ? { deleted: Object.fromEntries(deleted!) } : {})
+    ...(marks.length ? { marks: Object.fromEntries(marks) } : {}),
+    ...(deleted.length ? { deleted: Object.fromEntries(deleted) } : {})
   }
 }
 
-/** The answer to a list. `named`: the marks that the list had wrong or left out. */
+/** The answer to a list. `named`: the marks that the list had wrong or left out; absent from a cloud that
+ *  read none of what was said, so a deletion is said again. */
 export function botMarksHeard(
   store: BotMarkStore,
   account: string,
   said: BotMarksSaid,
-  named: Readonly<Record<string, string>> = {}
+  named?: Readonly<Record<string, string>>
 ): void {
   const { bots } = store.parts
-  for (const botId of Object.keys(said.deleted ?? {})) {
-    if (!Object.hasOwn(named, botId)) {
+  for (const [botId, mark] of Object.entries((named && said.deleted) ?? {})) {
+    const row = bots.getBotOfferRow('botMark', botId)
+    if (row?.deleted && row.account === account && row.mark === mark) {
+      // Done, or the bot has gone to another computer since and isn't this one's to delete.
       bots.saveBotOfferRow('botMark', botId)
     }
   }
-  for (const [botId, mark] of Object.entries(named)) {
-    const row = bots.getBotOfferRow('botMark', botId)
+  for (const [botId, mark] of Object.entries(named ?? {})) {
+    // Else it is another Orca profile's, or went on to another computer.
     if (isHere(store, botId)) {
       bots.saveBotOfferRow('botMark', botId, { account, mark })
-    } else if (row?.deleted && row.account === account) {
-      bots.saveBotOfferRow('botMark', botId, { ...row, mark })
     }
-    // Else it is another Orca profile's, or went on to another computer.
   }
 }
 

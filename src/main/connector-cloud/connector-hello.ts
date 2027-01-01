@@ -131,8 +131,12 @@ export function connectorHelloSaid(
   // Before the first answer they go with the bots, so a restart never tells the cloud that they are gone.
   const takesTeamsRules = cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE) ?? teams
   const triggers = machine.triggers().filter(({ source }) => source !== 'teams' || takesTeamsRules)
+  const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   const same = {
-    ...(account !== null ? machine.botMarks?.said(account) : {}),
+    // Only beside a list: without one the cloud reads none of it.
+    ...(account !== null && (cloudFeatures || bots.length <= maxHelloBots)
+      ? machine.botMarks?.said(account)
+      : {}),
     triggers,
     hostKey,
     itemAskCard,
@@ -140,7 +144,6 @@ export function connectorHelloSaid(
     ...(teams ? { teams: true as const } : {}),
     ...(listsTeams(cloudFeatures) ? { teamsRead: true as const } : {})
   }
-  const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   if (bots.length <= maxHelloBots) {
     return { bots, paged: false, cut: false, ...same }
   }
