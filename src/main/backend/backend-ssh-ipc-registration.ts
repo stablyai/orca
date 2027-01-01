@@ -180,7 +180,11 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     store,
     {
       ipc: registrar,
-      isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null
+      isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null,
+      // Calls carry a sender window only for full app windows.
+      isFullTrustDocument: (event) => resolveBackendSenderWindow(event.sender) !== null,
+      // Only Electron main knows the companion windows, so it checks them before forwarding.
+      isAppWindowDocument: () => true
     },
     () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null
   )
