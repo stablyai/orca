@@ -166,6 +166,7 @@ export function buildWindowsDevLauncher(
   return [
     '@echo off',
     'setlocal DisableDelayedExpansion',
+    'set "ERRORLEVEL="',
     ...(nonAscii ? windowsSwitchToUtf8Lines(true) : windowsSanitizeInheritedCodePageLines()),
     'set "ORCA_RESTORE_CODE_PAGE="',
     `set "ELECTRON=${escapedElectron}"`,
@@ -201,6 +202,7 @@ set "ORCA_LAUNCHER=${escapedLauncher}"
   return [
     '@echo off',
     'setlocal DisableDelayedExpansion',
+    'set "ERRORLEVEL="',
     ...windowsSwitchToUtf8Lines(forwardsToBatch),
     ...(forwardsToBatch ? ['set "ORCA_RESTORE_CODE_PAGE=%ORCA_CODE_PAGE%"'] : []),
     `set "ORCA_LAUNCHER=${escapedLauncher}"`,

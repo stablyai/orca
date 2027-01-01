@@ -146,6 +146,7 @@ function buildWindowsDevCliWrapper({ userDataPath, electronExecutable, cliPath }
     ...(nonAscii
       ? [
           'setlocal DisableDelayedExpansion',
+          'set "ERRORLEVEL="',
           'set "ORCA_CODE_PAGE=0"',
           'if defined ORCA_RESTORE_CODE_PAGE set /a "ORCA_CODE_PAGE=ORCA_RESTORE_CODE_PAGE" >nul 2>nul',
           'if %ORCA_CODE_PAGE% leq 0 set "ORCA_CODE_PAGE="',

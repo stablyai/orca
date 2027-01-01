@@ -181,6 +181,25 @@ process.exit(42)
       expect(nativeResult.stdout).toContain('NATIVE_OK')
       expect(nativeResult.stdout).toMatch(/AFTER_EXIT=7\b/)
       expect(nativeResult.stdout).toMatch(/:\s*437\b/)
+
+      // Inherited ERRORLEVEL=0 must not mask the real exit code in either batch or native forwarders.
+      const inheritedBatch = spawnSync('cmd.exe', ['/d', '/c', forwarder, 'plain'], {
+        encoding: 'utf8',
+        env: { ...process.env, ERRORLEVEL: '0' },
+        windowsHide: true
+      })
+      expect(inheritedBatch.status).toBe(42)
+
+      const inheritedNative = spawnSync(
+        'cmd.exe',
+        ['/d', '/c', nativeForwarder, '/d', '/c', 'exit /b 7'],
+        {
+          encoding: 'utf8',
+          env: { ...process.env, ERRORLEVEL: '0' },
+          windowsHide: true
+        }
+      )
+      expect(inheritedNative.status).toBe(7)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
