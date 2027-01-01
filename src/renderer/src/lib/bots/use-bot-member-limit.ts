@@ -44,7 +44,7 @@ export function useMemberChatReason(bot: Bot | null, sessionId: string | null): 
   const reason = botMemberReason(bot)
   const others = useConfirmedBotOthersWorkScope(reason ? bot : null)
   // Not known yet counts as somebody else's.
-  return sessionId && (others === null || others.hasChat(sessionId)) ? reason : null
+  return sessionId && (others === null || others.isOthersChat(sessionId)) ? reason : null
 }
 
 /** Why this person can't change a chat's permissions (`bot`), and the rest of it (`chat`). */

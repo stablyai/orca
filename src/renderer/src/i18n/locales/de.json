@@ -152,6 +152,7 @@
     },
     "loadingActivity": "Aktivität wird geladen…",
     "loadingBots": "Bots werden geladen…",
+    "loadingThreads": "Threads werden geladen…",
     "startupWorktreeRefresh": {
       "loading": "Arbeitsbereiche werden geladen…"
     },
@@ -1569,9 +1570,9 @@
         "hostTarget": "Host",
         "launchCommand": "Befehl",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Aus .sha256-Begleitdatei verifiziert",
+        "checksumSidecar": "Anhand der .sha256-Datei oder des GitHub-Release verifiziert",
         "pinnedPackage": "Paket",
-        "checksumSidecarNotice": "Dieser Herausgeber nennt keine integrierte SHA-256-Prüfsumme in der Registry. Orca sucht vor dem Hinzufügen nach einer .sha256-Begleitdatei und bricht ab, wenn keine veröffentlicht ist.",
+        "checksumSidecarNotice": "Dieser Herausgeber nennt keine integrierte SHA-256-Prüfsumme in der Registry. Orca sucht vor dem Hinzufügen nach einer .sha256-Datei oder der Prüfsumme des GitHub-Release und bricht ab, wenn keine von beiden veröffentlicht ist.",
         "managedPackageTrustNotice": "Installiert ein isoliertes verwaltetes {{runner}}-Paket auf {{host}}, fixiert auf v{{version}}. Füge nur Pakete von Herausgebern hinzu, denen du vertraust.",
         "envHint": "Optionale KEY=value-Paare, die beim Start übergeben werden. Leer lassen, wenn der Agent seine eigene Anmeldung verwendet.",
         "adding": "Wird hinzugefügt…",
@@ -4121,6 +4122,9 @@
     "waitForSettings": "Weiter auf Einstellungen warten",
     "waitAgain": "Weiter warten",
     "taskSearchLoading": "Aufgaben werden gesucht…",
+    "taskAndChatSearchLoading": "Aufgaben und Chats werden durchsucht…",
+    "chatSearchLoading": "Chats werden durchsucht…",
+    "messageSearchSlow": "Nachrichten werden durchsucht…",
     "taskSearchFailed": "Einige Aufgabenquellen konnten nicht durchsucht werden",
     "taskSearchRetry": "Erneut versuchen",
     "noMatches": "Keine Treffer",
@@ -35443,6 +35447,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "Bot gelöscht. Einige Angaben zur Google-Einrichtung sind möglicherweise noch auf dem Host gespeichert.",
       "turnOn": {
         "title": "Google für {{name}} aktivieren?",
         "confirm": "Aktivieren"
@@ -36619,6 +36624,13 @@
       "wordsGo": "„{{words}}“ von {{name}} entfällt.",
       "today": "Heutige Zeile",
       "declines": "Der Wunsch von {{name}} wird abgelehnt."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Mit allen geteilt, die {{name}} haben",
+      "everyone": "Alle, die {{name}} haben",
+      "note": "Sie können alles lesen und mitschreiben.",
+      "share": "Chat teilen",
+      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden"
     }
   },
   "plugins": {

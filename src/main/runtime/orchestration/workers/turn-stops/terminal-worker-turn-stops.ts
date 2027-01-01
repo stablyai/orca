@@ -12,7 +12,7 @@ import {
 } from '../../../push/notifications/terminal-agent-turn-news'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
-import { workerTurnStopDispatchId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import { workerTurnStopDispatchId } from './worker-turn-stop-report'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
@@ -23,28 +23,18 @@ import {
   agentBackgroundWait,
   agentLeadTurnFailedUnderChildWork
 } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { WorkerBackgroundWaits } from './worker-background-waits'
+import { WorkerBackgroundWaits, type WorkerBackgroundWaitsDeps } from './worker-background-waits'
 import {
   readWorkerPresence,
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
 import { reportedFailedLeadFence } from './reported-failed-lead-fence'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
+import { terminalRequestError } from './terminal-request-error'
 import * as limits from '../../../terminal/recovery/claude-terminal-limit'
-import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
 export { resolveTerminalWorkerDispatch }
 
-export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
-  readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
-  awaitLimitSwitch?: (
-    paneKey: string,
-    stateStartedAt: number
-  ) => Promise<TerminalLimitSwitchOutcome> | null
-  classifyLimit?: (row: AgentStatusIpcPayload, now: number) => TerminalAdapterLimitMatch | null
-  setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
-  getHandle: (paneKey: string) => string | null
-  getProcessIncarnation: (handle: string) => string | null
+export type TerminalWorkerTurnStopsDeps = WorkerBackgroundWaitsDeps & {
   readScreen: (handle: string) => Promise<RuntimeTerminalRead>
   /** The pane's open approval Orca can answer. */
   takeOpenApproval: (paneKey: string, dispatchId: string) => Promise<WorkerApprovalPayload | null>
@@ -134,7 +124,9 @@ export class TerminalWorkerTurnStops {
    *  its user stopped, or a session boundary, is no news here either, as it is live. */
   async reportRestingPane(paneKey: string, skipLimitSwitch = false): Promise<void> {
     const row = this.deps.readHookRow(paneKey)
-    if (this.backgroundWaits.reportFailedLeadTurn(paneKey, row)) {
+    const failed = this.backgroundWaits.reportFailedLeadTurn(paneKey, row)
+    if (failed) {
+      await failed
       return
     }
     if (row && hookRowTransition('working', hookRowAgentPhase(row), row) !== null) {

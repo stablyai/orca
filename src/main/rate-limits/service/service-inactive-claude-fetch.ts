@@ -15,10 +15,10 @@ import {
 import { keepKnownFullReading } from './service-result-policy'
 import { INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
 
-export const INACTIVE_CLAUDE_PACING_MS = 2_000
+const INACTIVE_CLAUDE_PACING_MS = 2_000
 type CycleRef = { controller: AbortController | null; signal: AbortSignal | null }
 
-export type InactiveClaudeFetchHost = {
+type InactiveClaudeFetchHost = {
   coord: InactiveClaudeCoordinatorState
   isEnabled: (nativeChatPreview: boolean) => boolean
   isStopped: () => boolean
@@ -156,7 +156,7 @@ async function runInactiveClaudeFetchLoop(
   }
 }
 
-export async function runInactiveClaudeAccountsPass(
+async function runInactiveClaudeAccountsPass(
   host: InactiveClaudeFetchHost,
   nativeChatPreview: boolean,
   force: boolean,

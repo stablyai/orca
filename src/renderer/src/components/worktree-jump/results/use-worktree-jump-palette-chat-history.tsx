@@ -1,5 +1,5 @@
 import { MessageSquare } from 'lucide-react'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { botGroupSessionIds } from '#shared/bots/groups/bot-group'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
@@ -43,13 +43,16 @@ import { useBotGroups } from '@/lib/bot-group-list'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import {
   getPaletteWorktreeExecutionHostId,
   resolvePaletteRepoForWorktree
 } from '@/lib/workspace/search/palette-repo-resolution'
+import { useSessionSearchPermits } from '@/runtime/hosts/connections/session-search-consent'
 import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { PaletteLocationChip } from '../rows/worktree-jump-palette-row-content'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
@@ -62,6 +65,7 @@ import {
   createChatHistoryPaint,
   type ChatHistoryResults
 } from './palette-chat-history-placement'
+import { usePaletteMessageSearch } from './use-palette-message-search'
 import type { WorktreeJumpPaletteExtraResults } from './use-worktree-jump-palette-extra-results'
 import type { WorktreeJumpPaletteFilter } from './use-worktree-jump-palette-filter'
 
@@ -188,6 +192,13 @@ function isOpenable(
   )
 }
 
+function indexChatRoomsByMember(rooms: ReadonlyMap<string, PaletteChatRoom>): Map<string, string> {
+  const members = [...rooms.values()].flatMap(({ id, hostId, sessionIds }) =>
+    sessionIds.map((sessionId) => [paletteChatId(hostId, sessionId), id] as const)
+  )
+  return new Map(members)
+}
+
 /** Saved chats whose names match, as rows; one that another listed row opens is left to that row. */
 export function useWorktreeJumpPaletteChatHistory(input: Input) {
   const { openSession, openingKey, filter, expandedSectionCaps, extraSections } = input
@@ -229,19 +240,52 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
   }, [botsCap, extraSections, input.openTabItems, keptTabId, query, tabsCap])
   const listed = useShallow((ids: typeof listedNow) => ids)(listedNow)
 
-  const { chats, count } = useMemo(() => {
+  const permits = useSessionSearchPermits(hostIds, input.runtimeStatusByEnvironmentId)
+  const readPainted = useCallback((): PaletteChat[] => {
     const painted = paint.read(search)
     const rows = painted ? [...painted.slot.visible, ...painted.end.visible] : []
-    const held = rows.flatMap((item) => {
-      const chat = item.type === 'extra' && names.find(item.result.id, rooms)
-      return chat && scope.has(paletteChatId(chat.hostId, chat.workspaceId)) ? [chat] : []
+    return rows.flatMap((item) => {
+      const chat = item.type === 'extra' && item.chat && names.find(item.chat, rooms)
+      // Words from a computer that may no longer be searched leave with its permit.
+      const mayShow = chat && (!chat.permit || permits.get(chat.hostId) === chat.permit)
+      return mayShow && scope.has(paletteChatId(chat.hostId, chat.workspaceId)) ? [chat] : []
     })
+  }, [names, paint, permits, rooms, scope, search])
+  const named = useMemo(() => {
+    const held = readPainted()
     const taken = new Set([...listed, ...held.map((chat) => chat.id)])
     // One more than is shown, in case it would be the only one left out.
     const free = Math.max(0, CHATS_ALONE + 1 + expanded - held.length)
     const found = names.search(query, hostIds, rooms, scope, taken, free)
     return { chats: [...held, ...found.chats], count: held.length + found.count }
-  }, [expanded, hostIds, listed, names, paint, query, rooms, scope, search])
+  }, [expanded, hostIds, listed, names, query, readPainted, rooms, scope])
+  const roomOfMember = useMemo(() => indexChatRoomsByMember(rooms), [rooms])
+  // Matches in messages only add rows, so an answer never searches the names again.
+  const listable = useCallback(
+    (matches: readonly PaletteChat[]) => {
+      const byName = named.chats.filter((chat) => chat.excerpt === undefined)
+      const taken = new Set([...listed, ...byName.map((chat) => chat.id)])
+      const found = matches.map((chat) => ({ ...chat, id: roomOfMember.get(chat.id) ?? chat.id }))
+      return names.ofMessages(query, found, rooms, scope, taken)
+    },
+    [listed, named, names, query, roomOfMember, rooms, scope]
+  )
+  const messageSearch = usePaletteMessageSearch({
+    query,
+    openingKey,
+    permits,
+    expanded,
+    listable,
+    countOutcome: paint.countSearch
+  })
+  const { chats, count } = useMemo(() => {
+    const byId = new Map(
+      [...messageSearch.chats, ...readPainted(), ...named.chats].map((chat) => [chat.id, chat])
+    )
+    named.chats.forEach((chat) => byId.delete(chat.id))
+    const chats = [...named.chats, ...byId.values()]
+    return { chats, count: named.count + byId.size }
+  }, [messageSearch.chats, named, readPainted])
   // A later row that opens a chat already painted here would be its second one.
   const otherRows = useMemo(() => {
     if (chats.length === 0) {
@@ -267,34 +311,45 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
             ? resolvePaletteRepoForWorktree(workspace, repoMap, repoByHostIdentity)
             : undefined
         const fields = [{ id: 'name', text: title, role: 'primary' as const }]
-        const match = matchPaletteExtraFields(id, fields, query)
+        // Matching words in its messages say nothing about how well its name matches.
+        const match = chat.excerpt === undefined ? matchPaletteExtraFields(id, fields, query) : null
         const badge = getPaletteHostBadge(hostId, hostOptions, hostFilterActive)
         const open = (): void => {
-          const now = names.find(id, rooms)
+          const now = names.find(chat, rooms)
           const place = now && paletteChatId(hostId, now.workspaceId)
           const isHome = !!place && homeNames.has(place)
           if (!place || !scope.has(place) || !isOpenable(now, isHome, defaultHostId)) {
             structuredSessionOpenFeedback.gone(agent)
             return
           }
-          paint.pick()
+          paint.pick(chat.excerpt === undefined ? 'name' : 'message')
+          const focus = captureNativeChatComposerFocusIntent()
           void activateAiVaultStructuredSession({
             structuredSession: { sessionId: now.sessionId, workspaceId: now.workspaceId },
             agent,
             executionHostId: hostId
+          }).then((opened) => {
+            // An opened chat asks for the keyboard itself, but a room that was already in front doesn't.
+            const tab = selectActiveTabForWorktree(useAppStore.getState(), now.workspaceId)
+            if (opened && tab) {
+              focus.request(tab.id)
+            } else {
+              focus.cancel()
+            }
           })
         }
         return {
           id: encodePaletteIdentity(['extra', CHAT_HISTORY_SECTION_ID, id]),
           type: 'extra',
           sourceId: CHAT_HISTORY_SECTION_ID,
+          chat,
           result: {
             id,
             title,
             titleRanges: match?.rangesByField.get('name') ?? [],
             rank: match?.rank ?? null,
             qualityClass: match?.qualityClass ?? null,
-            lastActiveAt: chat.updatedAt,
+            lastActiveAt: chat.updatedAt || null,
             order,
             leading: (
               <span className="text-muted-foreground/85" aria-hidden="true">
@@ -348,10 +403,18 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
     [openSession, paint]
   )
   const chatHistory = useMemo<ChatHistoryResults>(
-    () => ({ search, paint, items, count, expanded }),
-    [count, expanded, items, paint, search]
+    () => ({
+      search,
+      paint,
+      items,
+      count,
+      expanded,
+      messages: messageSearch.state,
+      hasMore: messageSearch.hasMore
+    }),
+    [count, expanded, items, messageSearch.hasMore, messageSearch.state, paint, search]
   )
-  return { ...otherRows, chatHistory }
+  return { ...otherRows, chatHistory, messageSearch }
 }
 
 export type WorktreeJumpPaletteChatHistory = ReturnType<typeof useWorktreeJumpPaletteChatHistory>

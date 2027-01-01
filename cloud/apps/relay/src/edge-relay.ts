@@ -1,5 +1,7 @@
 import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract'
 import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
+import { requestUnits } from './assignment/activity/activity-lease-rows.js'
+import { integer, text } from './assignment/assignment-rows.js'
 import type { RelayAssignment } from './assignment/assignment-types.js'
 import {
   lockedSelector,
@@ -28,9 +30,6 @@ import {
   EdgeOwnerConflictError,
   ExportedDeviceSchema,
   deviceRow,
-  integer,
-  requestUnits,
-  text,
   type EdgeRelayConfig,
   type Identity
 } from './edge-relay-cohort.js'

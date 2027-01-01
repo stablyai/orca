@@ -121,8 +121,8 @@
         "captionBuiltIn": "Orca 기본 제공",
         "captionRegistry": "공식 ACP 레지스트리",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "별도의 .sha256 파일로 검증됨",
-        "checksumSidecarNotice": "이 게시자는 레지스트리에 SHA-256을 직접 기재하지 않았습니다. Orca는 추가하기 전에 별도의 .sha256 파일을 확인하며, 공개된 파일이 없으면 추가를 취소합니다.",
+        "checksumSidecar": ".sha256 파일 또는 GitHub 릴리스로 검증됨",
+        "checksumSidecarNotice": "이 게시자는 레지스트리에 SHA-256을 직접 기재하지 않았습니다. Orca는 추가하기 전에 .sha256 파일 또는 GitHub 릴리스의 체크섬을 확인하며, 둘 다 공개되지 않았으면 추가를 취소합니다.",
         "chipAll": "전체",
         "chipBuiltIn": "기본 제공",
         "customHeading": "사용자 지정 에이전트 추가",
@@ -2792,6 +2792,9 @@
     "waitForSettings": "설정 검색 다시 기다리기",
     "waitAgain": "다시 기다리기",
     "taskSearchLoading": "작업 검색 중…",
+    "taskAndChatSearchLoading": "작업 및 채팅 검색 중…",
+    "chatSearchLoading": "채팅 검색 중…",
+    "messageSearchSlow": "메시지 검색 중…",
     "taskSearchFailed": "일부 작업 소스를 검색할 수 없습니다",
     "taskSearchRetry": "다시 시도",
     "goToWebsite": "{{value0}}(으)로 이동",
@@ -27441,6 +27444,7 @@
     },
     "loadingActivity": "활동 로드 중…",
     "loadingBots": "봇 불러오는 중…",
+    "loadingThreads": "스레드 불러오는 중…",
     "startupWorktreeRefresh": {
       "loading": "워크스페이스를 찾는 중…"
     },
@@ -35584,6 +35588,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "봇을 삭제했습니다. 일부 Google 설정 정보가 호스트에 남아 있을 수 있습니다.",
       "turnOn": {
         "title": "{{name}}에서 Google을 켤까요?",
         "confirm": "켜기"
@@ -36760,6 +36765,13 @@
       "wordsGo": "{{name}}의 “{{words}}” 문구가 사라집니다.",
       "today": "현재 문구",
       "declines": "{{name}}의 요청이 거절됩니다."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}}을(를) 사용하는 모든 사람과 공유됨",
+      "everyone": "{{name}}을(를) 사용하는 모든 사람",
+      "note": "채팅 전체를 읽고 메시지를 쓸 수 있습니다.",
+      "share": "채팅 공유",
+      "failed": "이 채팅의 공유 대상을 변경하지 못했습니다"
     }
   },
   "plugins": {

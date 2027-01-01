@@ -23,7 +23,7 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
-import { makePty, NOW } from './terminal-usage-limit.test-fixture'
+import { makePty, makeRow, movedToDone, NOW, PANE_KEY } from './terminal-usage-limit.test-fixture'
 import { detectClaudeTerminalUsageLimit } from './terminal-usage-limit-detect'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 
@@ -31,7 +31,7 @@ export type AccountPane = AutomaticSwitchTerminalPane & { account: string }
 
 type HookOptions = { oldProcess?: boolean; promptId?: string; omitToken?: boolean }
 
-export function makeMoverTestDouble(movePane: AutomaticPaneMover['movePane']): AutomaticPaneMover {
+function makeMoverTestDouble(movePane: AutomaticPaneMover['movePane']): AutomaticPaneMover {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AutomaticPaneMover double for unit tests
   return { movePane } as unknown as AutomaticPaneMover
 }
@@ -298,6 +298,7 @@ export async function createClaudeHookGate(
   return {
     refusedBefore,
     type: (k: string) => inputs.forEach((send) => send(panes.get(k)!.pty.ptyId, clock, 'x')),
+    server,
     detector,
     trigger,
     panes,
@@ -314,5 +315,94 @@ export async function createClaudeHookGate(
     followupAndAccept,
     stopAuth,
     cleanup
+  }
+}
+
+export async function startOnwardMove(provider: 'codex' | 'antigravity', stampChanged = false) {
+  let host = 'acc-a'
+  let pane: AccountPane = {
+    agent: provider,
+    paneKey: PANE_KEY,
+    session: { key: 'session_id', id: 'sess-1' },
+    pty: { ...makePty('pty-a'), incarnationId: 'inc-a' },
+    account: 'acc-a'
+  }
+  const failRow = (at: number, error: string) =>
+    makeRow({
+      agentType: provider,
+      stateStartedAt: at,
+      mainAgent: {
+        state: 'done',
+        outcome: 'failure',
+        stateStartedAt: at,
+        failure: { error, message: 'text' }
+      }
+    })
+  let row: ReturnType<typeof makeRow> | null = failRow(NOW - 1000, 'usage_limit_exceeded')
+  const movedToB = Promise.withResolvers<void>()
+  const gate = Promise.withResolvers<boolean>()
+  const moves: string[] = []
+  const adapter = makeOnwardTestAdapter({
+    provider,
+    panes: () => [pane],
+    paneForKey: () => pane,
+    host: () => host,
+    limit: (r) =>
+      r.mainAgent?.failure?.error === 'usage_limit_exceeded' ? { resetsAt: NOW + 60_000 } : null,
+    onSwitch: (cut) => ({
+      ...cut,
+      movedTo: (host = host === 'acc-a' ? 'acc-b' : 'acc-c')
+    })
+  })
+  const mover = makeMoverTestDouble(async (_p, _t, _pane, opts) => {
+    const target = opts?.target ?? ''
+    moves.push(target)
+    pane = {
+      ...pane,
+      pty: { ...makePty(`pty-${target}`), incarnationId: `inc-${target}` },
+      account: target
+    }
+    opts?.beforeFollowup?.(pane.pty.ptyId)
+    if (target === 'acc-b') {
+      movedToB.resolve()
+    }
+    return {
+      moved: true as const,
+      ptyId: pane.pty.ptyId,
+      followupAccepted: target === 'acc-b' ? gate.promise : Promise.resolve(true)
+    }
+  })
+  const trigger = new TerminalUsageLimit({
+    isSwitchingEnabled: () => true,
+    adapters: () => new Map([[provider, adapter]]),
+    paneMover: () => mover,
+    hostLaunchHome: async () => ({ variable: 'HOME', path: '/tmp/a' }),
+    readHookRow: () => row,
+    phaseOf: () => (row?.state === 'working' ? 'working' : 'done'),
+    readCooldowns: () => undefined,
+    now: () => NOW
+  })
+  trigger.observe(movedToDone())
+  expect((await withTimeoutResult(movedToB.promise, 2000)).ok).toBe(true)
+  row = stampChanged
+    ? makeRow({
+        agentType: provider,
+        stateStartedAt: NOW - 500,
+        mainAgent: { state: 'done', stateStartedAt: NOW - 500 }
+      })
+    : null
+  if (stampChanged) {
+    trigger.observe(movedToDone())
+  }
+  gate.resolve(true)
+  await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
+  return {
+    trigger,
+    moves,
+    adapter,
+    fail(error: string) {
+      row = failRow(NOW, error)
+      return row
+    }
   }
 }

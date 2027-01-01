@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { readAgentPickerLaunchSupport } from '@/components/agent/agent-launch-picker-host-reads'
+import { readAgentPickerLaunchSupport } from '@/components/agent/picker-catalog/agent-launch-picker-host-reads'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { readModelMenuCatalog } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import { modelMenuRequestContext } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'

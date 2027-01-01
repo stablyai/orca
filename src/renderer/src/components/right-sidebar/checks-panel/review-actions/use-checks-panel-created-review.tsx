@@ -35,6 +35,7 @@ export function useChecksPanelCreatedReview({
   const { refreshLinkedGitHubPullRequest } = reviewActions
   // Read outside the callback so its deps name exactly what it uses.
   const currentHeadOid = activeWorktree?.head ?? null
+  const activeWorktreeHostId = activeWorktree?.hostId
   return useCallback(
     async (
       result: {
@@ -56,7 +57,9 @@ export function useChecksPanelCreatedReview({
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
         if (activeWorktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
+          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree, {
+            executionHostId: activeWorktreeHostId
+          })
         }
         const linkedReviewNumbers = {
           linkedGitHubPR: linkedPR,
@@ -114,6 +117,7 @@ export function useChecksPanelCreatedReview({
     },
     [
       currentHeadOid,
+      activeWorktreeHostId,
       activeWorktreeId,
       branch,
       fallbackGitHubPRNumber,
