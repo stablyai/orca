@@ -12,8 +12,7 @@ import type { Bot } from '#shared/bot-types'
 import {
   automationExplicitPermissionMode,
   permissionModeExceedsCeiling,
-  resolveBotAutomationPermissionMode,
-  resolveEffectiveBotPermissionMode,
+  resolveAutomationRunCeiling,
   resolveExistingChatAutomationPermission
 } from '#shared/bots/permissions/bot-external-reach-policy'
 import { botDeclaredPermissionModes } from '../bot-permission-mode'
@@ -169,15 +168,14 @@ export async function enforceExistingChatAutomationPermission(
   const ceilingDeclaredModes = ceilingBot
     ? botDeclaredPermissionModes(settings, ceilingBot.agent)
     : undefined
-  const runCeiling =
-    resolveBotAutomationPermissionMode({
-      bot,
-      ceilingBot,
-      explicitPermissionMode: permission?.explicitPermissionMode,
-      settings,
-      declaredModes: botDeclaredModes,
-      ceilingDeclaredModes
-    }) ?? resolveEffectiveBotPermissionMode(bot, settings, botDeclaredModes)
+  const runCeiling = resolveAutomationRunCeiling({
+    bot,
+    ceilingBot,
+    explicitPermissionMode: permission?.explicitPermissionMode,
+    settings,
+    declaredModes: botDeclaredModes,
+    ceilingDeclaredModes
+  })
   // Full access (or no resolvable ceiling) imposes no narrower requirement on existing chats.
   if (runCeiling === null || runCeiling === 'full-access') {
     return

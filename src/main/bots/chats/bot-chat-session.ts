@@ -5,7 +5,10 @@ import { actsForTabPerson } from '../team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { resolveBotPermissionMode } from '../bot-permission-mode'
+import {
+  assertBotSessionPermissionSupported,
+  resolveBotPermissionMode
+} from '../bot-permission-mode'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
@@ -265,10 +268,12 @@ export async function startBotSession(
     botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
   }
   const settings = () => runtime.parts.host.requireStore().getSettings()
-  const permissionMode = resolveBotPermissionMode(settings(), bot, {
+  const permissionOptions = {
     explicitPermissionMode: input.explicitPermissionMode,
     ceilingAgent: input.ceilingAgent
-  })
+  }
+  assertBotSessionPermissionSupported(settings(), bot, permissionOptions)
+  const permissionMode = resolveBotPermissionMode(settings(), bot, permissionOptions)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const saved = botStartOptions(settings, bot, input.background === true)
   const launch = supportedStructuredSeedOptions(bot.agent, saved)

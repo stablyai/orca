@@ -59,6 +59,8 @@ export function wireStructuredAgentSessionQueuedMessages(
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
       context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
+    needsQueuedMessagePrepare: (sessionId, card) =>
+      Boolean(context().deps.requiredQueuedAutomationPermission?.(sessionId, card.body)),
     prepareQueuedMessage: async (sessionId, card) => {
       const permission = await enforceQueuedAutomationPermissionInLock(
         context(),

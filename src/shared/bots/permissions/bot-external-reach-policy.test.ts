@@ -805,6 +805,30 @@ describe('P3 bot automation permission ceiling (new conversations and existing c
         settings: FULL_ACCESS_SETTINGS
       })
     ).toBe('unsupported')
+
+    // Removing external reach clears opt-in and notice but preserves pendingAutoDowngradePermissionSync.
+    const pendingAsk = makeTestBot({
+      agent: 'claude',
+      permissionMode: 'ask',
+      google: true,
+      pendingAutoDowngradePermissionSync: true,
+      externalReachAutoDowngradeNotice: { at: 1, previousMode: 'full-access', reason: 'connector' }
+    })
+    const afterDisconnect = evaluateExternalReachAutoDowngrade({
+      previous: pendingAsk,
+      next: { ...pendingAsk, google: false },
+      settings: FULL_ACCESS_SETTINGS
+    })
+    expect(afterDisconnect.externalReachAutoDowngradeNotice).toBeUndefined()
+    expect(afterDisconnect.pendingAutoDowngradePermissionSync).toBe(true)
+    expect(
+      evaluateExternalReachAutoDowngrade({
+        previous: pendingAsk,
+        next: { ...pendingAsk, google: false, permissionMode: 'full-access' },
+        explicitPermissionMode: 'full-access',
+        settings: FULL_ACCESS_SETTINGS
+      }).pendingAutoDowngradePermissionSync
+    ).toBeUndefined()
   })
 })
 

@@ -129,7 +129,7 @@ function mapModeWithinCeiling(
   return safeMode && !permissionModeExceedsCeiling(safeMode, ceiling) ? safeMode : null
 }
 
-function resolveAutomationRunCeiling(input: {
+export function resolveAutomationRunCeiling(input: {
   bot: Pick<Bot, 'agent' | 'permissionMode'>
   ceilingBot?: Pick<Bot, 'agent' | 'permissionMode'>
   explicitPermissionMode?: AgentChatPermissionChoice
@@ -154,11 +154,16 @@ function resolveAutomationRunCeiling(input: {
   if (explicitPermissionMode === undefined) {
     return botEffective
   }
-  const resolvedExplicit = isAgentChatPermissionMode(explicitPermissionMode)
+  const mappedExplicit = isAgentChatPermissionMode(explicitPermissionMode)
     ? newChatPermissionMode(bot.agent, explicitPermissionMode, modes)
     : explicitPermissionMode
-  if (resolvedExplicit && !permissionModeExceedsCeiling(resolvedExplicit, botEffective)) {
-    return resolvedExplicit
+  // Keep a narrower explicit requirement (e.g. `ask` on Pi/Aug) instead of widening back to the bot's mode.
+  const effectiveExplicit =
+    mappedExplicit && !permissionModeExceedsCeiling(mappedExplicit, explicitPermissionMode)
+      ? mappedExplicit
+      : explicitPermissionMode
+  if (!permissionModeExceedsCeiling(effectiveExplicit, botEffective)) {
+    return effectiveExplicit
   }
   return botEffective
 }

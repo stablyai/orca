@@ -1,4 +1,5 @@
-// Tracks pending external-automation reach transitions (gains & losses) across store flushes and retries.
+// Tracks pending external-automation reach transitions (gains & losses) across store flushes,
+// sync failures, and concurrent replacements so a last-source loss always clears consent before a gain.
 import type { Automation } from '#shared/automations/automation-definition'
 import { botHasExternalAutomations } from '#shared/bots/permissions/bot-external-reach-policy'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -6,20 +7,22 @@ import type { RuntimeAutomationBatchUpdate } from './runtime-automation-batch-up
 
 type ExternalReachCallbacks = {
   onPending: (botId: string, pending: boolean) => void
-  onChanged: (botId: string, transition: 'gained' | 'lost') => Promise<void> | void
+  onChanged: (
+    botId: string,
+    transition: 'gained' | 'lost'
+  ) => Promise<boolean | void> | boolean | void
 }
 
 export class RuntimeAutomationExternalReachTracker {
   private readonly unreconciledGains = new Set<string>()
   private readonly unreconciledLosses = new Set<string>()
+  private readonly inFlightLosses = new Map<string, Promise<boolean>>()
 
   constructor(private readonly callbacks: () => ExternalReachCallbacks) {}
 
+  /** True only when the bot currently has reconciled external automations with no pending loss or gain. */
   hadReconciled(botId: string, automations: readonly Automation[]): boolean {
-    if (this.unreconciledLosses.has(botId)) {
-      return true
-    }
-    if (this.unreconciledGains.has(botId)) {
+    if (this.unreconciledLosses.has(botId) || this.unreconciledGains.has(botId)) {
       return false
     }
     return botHasExternalAutomations(botId, automations)
@@ -35,7 +38,6 @@ export class RuntimeAutomationExternalReachTracker {
   }
 
   beginGain(botId: string): void {
-    this.unreconciledLosses.delete(botId)
     this.unreconciledGains.add(botId)
     this.callbacks().onPending(botId, true)
   }
@@ -45,13 +47,20 @@ export class RuntimeAutomationExternalReachTracker {
     this.callbacks().onPending(botId, false)
   }
 
-  clearLoss(botId: string): void {
-    this.unreconciledLosses.delete(botId)
-  }
-
-  private markLossPending(botId: string): void {
-    this.clearGain(botId)
-    this.unreconciledLosses.add(botId)
+  noteInMemoryLosses(
+    store: RuntimeStore | null,
+    hadExternalByBot: ReadonlyMap<string, boolean>
+  ): void {
+    if (!store) {
+      return
+    }
+    const current = store.listAutomations()
+    for (const [botId, hadBefore] of hadExternalByBot) {
+      if (hadBefore && !botHasExternalAutomations(botId, current)) {
+        this.clearGain(botId)
+        this.unreconciledLosses.add(botId)
+      }
+    }
   }
 
   snapshotForBatch(
@@ -82,14 +91,11 @@ export class RuntimeAutomationExternalReachTracker {
     }
     const current = store.listAutomations()
     for (const [botId, hadBefore] of hadExternalByBot) {
-      const hasAfter = botHasExternalAutomations(botId, current)
-      if (!hasAfter) {
+      if (!botHasExternalAutomations(botId, current)) {
         this.clearGain(botId)
         if (hadBefore) {
-          this.markLossPending(botId)
+          this.unreconciledLosses.add(botId)
         }
-      } else {
-        this.clearLoss(botId)
       }
     }
   }
@@ -109,6 +115,37 @@ export class RuntimeAutomationExternalReachTracker {
     }
   }
 
+  private async invokeChanged(botId: string, transition: 'gained' | 'lost'): Promise<boolean> {
+    const result = await this.callbacks().onChanged(botId, transition)
+    return result !== false
+  }
+
+  /** Reconciles any pending last-source loss before a replacement gain can run; keeps loss pending on failure. */
+  private async reconcilePendingLoss(botId: string): Promise<boolean> {
+    this.unreconciledLosses.add(botId)
+    const active = this.inFlightLosses.get(botId)
+    if (active) {
+      const ok = await active
+      if (ok || !this.unreconciledLosses.has(botId)) {
+        return ok
+      }
+    }
+    const run = this.invokeChanged(botId, 'lost')
+      .then((ok) => {
+        if (ok) {
+          this.unreconciledLosses.delete(botId)
+        }
+        return ok
+      })
+      .finally(() => {
+        if (this.inFlightLosses.get(botId) === run) {
+          this.inFlightLosses.delete(botId)
+        }
+      })
+    this.inFlightLosses.set(botId, run)
+    return await run
+  }
+
   async notifyCreated(
     store: RuntimeStore,
     botId: string,
@@ -117,9 +154,13 @@ export class RuntimeAutomationExternalReachTracker {
     if (!botHasExternalAutomations(botId, store.listAutomations())) {
       return
     }
-    this.clearLoss(botId)
-    if (!hadExternalBefore || this.unreconciledGains.has(botId)) {
-      await this.callbacks().onChanged(botId, 'gained')
+    if (this.unreconciledLosses.has(botId) && !(await this.reconcilePendingLoss(botId))) {
+      return
+    }
+    if (
+      (!hadExternalBefore || this.unreconciledGains.has(botId)) &&
+      (await this.invokeChanged(botId, 'gained'))
+    ) {
       this.clearGain(botId)
     }
   }
@@ -134,19 +175,21 @@ export class RuntimeAutomationExternalReachTracker {
     const automations = store.listAutomations()
     for (const [botId, hadBefore] of hadExternalByBot) {
       const hasAfter = botHasExternalAutomations(botId, automations)
-      if ((!hadBefore || this.unreconciledGains.has(botId)) && hasAfter) {
-        this.clearLoss(botId)
-        await this.callbacks().onChanged(botId, 'gained')
-        this.clearGain(botId)
-      } else if (!hasAfter) {
-        this.clearGain(botId)
-        if (hadBefore || this.unreconciledLosses.has(botId)) {
-          this.unreconciledLosses.add(botId)
-          await this.callbacks().onChanged(botId, 'lost')
-          this.clearLoss(botId)
+      if (hasAfter) {
+        if (this.unreconciledLosses.has(botId) && !(await this.reconcilePendingLoss(botId))) {
+          continue
+        }
+        if (
+          (!hadBefore || this.unreconciledGains.has(botId)) &&
+          (await this.invokeChanged(botId, 'gained'))
+        ) {
+          this.clearGain(botId)
         }
       } else {
-        this.clearLoss(botId)
+        this.clearGain(botId)
+        if (hadBefore || this.unreconciledLosses.has(botId)) {
+          await this.reconcilePendingLoss(botId)
+        }
       }
     }
   }
@@ -164,10 +207,8 @@ export class RuntimeAutomationExternalReachTracker {
     if (!hadExternal && !this.unreconciledLosses.has(botId)) {
       return
     }
-    this.unreconciledLosses.add(botId)
     try {
-      await this.callbacks().onChanged(botId, 'lost')
-      this.clearLoss(botId)
+      await this.reconcilePendingLoss(botId)
     } catch (error) {
       if (!swallowNotifyError) {
         throw error

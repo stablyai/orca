@@ -207,10 +207,14 @@ async function applyBotPermission(
       ...new Set([...botHomes(bot).map((home) => home.sessionId), ...groupSessionIds])
     ]
     for (const sessionId of sessionIds) {
-      const record =
-        store.deletedChats.hasSession(sessionId) || store.isSessionUnreadable(sessionId)
-          ? null
-          : store.getRecord(sessionId)
+      if (store.deletedChats.hasSession(sessionId)) {
+        continue
+      }
+      if (store.isSessionUnreadable(sessionId)) {
+        incomplete = true
+        continue
+      }
+      const record = store.getRecord(sessionId)
       const entry = followOnly ? bot.homePermissionFollowed?.[sessionId] : undefined
       if (!record || entry === 'picked') {
         continue

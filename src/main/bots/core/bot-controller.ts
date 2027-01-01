@@ -206,7 +206,7 @@ export class BotController {
   /** Re-evaluates external-reach permission policy when an out-of-record reach source changes. */
   syncExternalReach(
     botId: string,
-    change: { gained?: BotExternalReachReason }
+    change: { gained?: BotExternalReachReason; lost?: BotExternalReachReason }
   ): Promise<Bot | null> {
     if (this.deletingBotId === botId) {
       return Promise.resolve(null)
@@ -225,7 +225,11 @@ export class BotController {
   private reconcileExternalReachNow(
     store: BotStore & Partial<Pick<RuntimeStore, 'getSettings'>>,
     botId: string,
-    change: { gained?: BotExternalReachReason; allowDeleting?: boolean }
+    change: {
+      gained?: BotExternalReachReason
+      lost?: BotExternalReachReason
+      allowDeleting?: boolean
+    }
   ): Bot | null {
     return reconcileStoredBotExternalReach({
       tracker: this.externalReach,

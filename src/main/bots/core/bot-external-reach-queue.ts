@@ -84,21 +84,52 @@ export class BotExternalReachTracker {
     }
   }
 
-  /** Computes before/after out-of-record reach for a queued `syncExternalReach` step. */
-  resolveSync(
+  /** Computes before/after out-of-record reach for a queued `syncExternalReach` step without
+   *  advancing `lastSynced` until `commit()` runs after persistence succeeds. */
+  prepareSync(
     botId: string,
     liveContext: BotExternalReachContext | undefined,
-    gained?: BotExternalReachReason
-  ): { previousContext: NormalizedExternalReach; nextContext: NormalizedExternalReach } {
+    change: { gained?: BotExternalReachReason; lost?: BotExternalReachReason }
+  ): {
+    previousContext: NormalizedExternalReach
+    nextContext: NormalizedExternalReach
+    commit: () => void
+  } {
     const live = normalize(liveContext)
-    const previousContext = this.lastSynced.get(botId) ?? this.withoutPending(botId, live)
-    this.consumeGain(botId, gained)
-    if (gained) {
-      this.setPending(botId, gained, false)
+    if (change.lost === 'automation' || change.lost === 'connector') {
+      const visible = this.withoutPending(botId, live)
+      const previousContext = this.lastSynced.get(botId) ?? {
+        ...visible,
+        ...(change.lost === 'automation'
+          ? { hasExternalAutomations: true }
+          : { imessageConnected: true })
+      }
+      const nextContext: NormalizedExternalReach = {
+        ...visible,
+        ...(change.lost === 'automation'
+          ? { hasExternalAutomations: false }
+          : { imessageConnected: false })
+      }
+      return {
+        previousContext,
+        nextContext,
+        commit: () => {
+          this.lastSynced.set(botId, nextContext)
+        }
+      }
     }
-    const nextContext = this.withoutPending(botId, live)
-    this.lastSynced.set(botId, nextContext)
-    return { previousContext, nextContext }
+    const previousContext = this.lastSynced.get(botId) ?? this.withoutPending(botId, live)
+    const nextContext = this.withoutPending(botId, live, change.gained)
+    return {
+      previousContext,
+      nextContext,
+      commit: () => {
+        if (change.gained) {
+          this.setPending(botId, change.gained, false)
+        }
+        this.lastSynced.set(botId, nextContext)
+      }
+    }
   }
 
   /** Computes before/after out-of-record reach for an `update` step without consuming queued gains. */
@@ -119,17 +150,25 @@ export class BotExternalReachTracker {
     this.unreconciledGains.delete(botId)
   }
 
-  private withoutPending(botId: string, live: NormalizedExternalReach): NormalizedExternalReach {
+  private withoutPending(
+    botId: string,
+    live: NormalizedExternalReach,
+    resolvingGain?: BotExternalReachReason
+  ): NormalizedExternalReach {
     const counts = this.pendingGains.get(botId)
     const unreconciled = this.unreconciledGains.get(botId)
     if (!counts && !unreconciled) {
       return live
     }
-    const hideAutomation = (counts?.automation ?? 0) > 0 || unreconciled?.has('automation') === true
-    const hideConnector = (counts?.connector ?? 0) > 0 || unreconciled?.has('connector') === true
+    const automationPending =
+      (counts?.automation ?? 0) - (resolvingGain === 'automation' ? 1 : 0) > 0 ||
+      (resolvingGain !== 'automation' && unreconciled?.has('automation') === true)
+    const connectorPending =
+      (counts?.connector ?? 0) - (resolvingGain === 'connector' ? 1 : 0) > 0 ||
+      (resolvingGain !== 'connector' && unreconciled?.has('connector') === true)
     return {
-      hasExternalAutomations: hideAutomation ? false : live.hasExternalAutomations,
-      imessageConnected: hideConnector ? false : live.imessageConnected
+      hasExternalAutomations: automationPending ? false : live.hasExternalAutomations,
+      imessageConnected: connectorPending ? false : live.imessageConnected
     }
   }
 }
@@ -153,47 +192,56 @@ export function reconcileStoredBotExternalReach(input: {
   tracker: BotExternalReachTracker
   store: BotStore & Partial<Pick<RuntimeStore, 'getSettings'>>
   botId: string
-  change: { gained?: BotExternalReachReason; allowDeleting?: boolean }
+  change: {
+    gained?: BotExternalReachReason
+    lost?: BotExternalReachReason
+    allowDeleting?: boolean
+  }
   liveContext: BotExternalReachContext | undefined
   notifyBotsWritten: (catalogChanged: boolean) => void
   botPermissionChanged?: (bot: Bot) => void
 }): Bot | null {
   const { tracker, store, botId, change, liveContext, notifyBotsWritten, botPermissionChanged } =
     input
-  const stored = (change.allowDeleting ? store.getBotsIncludingPending() : store.getBots()).find(
-    (entry) => entry.id === botId
-  )
-  if (!stored || (!change.allowDeleting && stored.deleting)) {
+  try {
+    const stored = (change.allowDeleting ? store.getBotsIncludingPending() : store.getBots()).find(
+      (entry) => entry.id === botId
+    )
+    if (!stored || (!change.allowDeleting && stored.deleting)) {
+      return null
+    }
+    const { previousContext, nextContext, commit } = tracker.prepareSync(botId, liveContext, change)
+    const settings = store.getSettings?.() ?? null
+    const policy = evaluateExternalReachAutoDowngrade({
+      previous: stored,
+      next: stored,
+      settings,
+      declaredModes: botDeclaredPermissionModes(settings, stored.agent),
+      previousContext,
+      nextContext
+    })
+    const next = applyExternalReachPolicy(stored, policy)
+    const changed =
+      next.permissionMode !== stored.permissionMode ||
+      next.allowExternalFullAccess !== stored.allowExternalFullAccess ||
+      next.pendingAutoDowngradePermissionSync !== stored.pendingAutoDowngradePermissionSync ||
+      JSON.stringify(next.externalReachAutoDowngradeNotice) !==
+        JSON.stringify(stored.externalReachAutoDowngradeNotice)
+    if (!changed) {
+      commit()
+      return stored
+    }
+    const saved: Bot = { ...next, updatedAt: Date.now() }
+    store.saveBot(saved)
+    commit()
+    notifyBotsWritten(false)
+    if (policy.downgraded) {
+      botPermissionChanged?.(saved)
+    }
+    return saved
+  } finally {
     tracker.consumeGain(botId, change.gained)
-    return null
   }
-  const { previousContext, nextContext } = tracker.resolveSync(botId, liveContext, change.gained)
-  const settings = store.getSettings?.() ?? null
-  const policy = evaluateExternalReachAutoDowngrade({
-    previous: stored,
-    next: stored,
-    settings,
-    declaredModes: botDeclaredPermissionModes(settings, stored.agent),
-    previousContext,
-    nextContext
-  })
-  const next = applyExternalReachPolicy(stored, policy)
-  const changed =
-    next.permissionMode !== stored.permissionMode ||
-    next.allowExternalFullAccess !== stored.allowExternalFullAccess ||
-    next.pendingAutoDowngradePermissionSync !== stored.pendingAutoDowngradePermissionSync ||
-    JSON.stringify(next.externalReachAutoDowngradeNotice) !==
-      JSON.stringify(stored.externalReachAutoDowngradeNotice)
-  if (!changed) {
-    return stored
-  }
-  const saved: Bot = { ...next, updatedAt: Date.now() }
-  store.saveBot(saved)
-  notifyBotsWritten(false)
-  if (policy.downgraded) {
-    botPermissionChanged?.(saved)
-  }
-  return saved
 }
 
 /** Updates or clears the persisted `pendingAutoDowngradePermissionSync` flag on a stored bot. */

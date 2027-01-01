@@ -260,12 +260,18 @@ export function evaluateExternalReachAutoDowngrade(
   const nextReach = describeBotExternalReach(next, nextContext)
   const baseNotice = dismissNotice ? undefined : next.externalReachAutoDowngradeNotice
 
+  const resetToDefault = explicitPermissionMode === null
   if (!nextReach.hasExternalReach) {
     return {
       downgraded: false,
       permissionMode: next.permissionMode,
       allowExternalFullAccess: undefined,
-      externalReachAutoDowngradeNotice: undefined
+      externalReachAutoDowngradeNotice: undefined,
+      ...(!resetToDefault &&
+      explicitPermissionMode !== 'full-access' &&
+      next.pendingAutoDowngradePermissionSync
+        ? { pendingAutoDowngradePermissionSync: true as const }
+        : {})
     }
   }
 
@@ -281,7 +287,6 @@ export function evaluateExternalReachAutoDowngrade(
     }
   }
 
-  const resetToDefault = explicitPermissionMode === null
   const gainedExternalReach = !prevReach.hasExternalReach && nextReach.hasExternalReach
   if (gainedExternalReach && (resetToDefault || next.allowExternalFullAccess !== true)) {
     const modes = effectiveDeclaredModes(next.agent, settings, declaredModes)
@@ -338,6 +343,7 @@ export function applyExternalReachPolicy(bot: Bot, policy: ExternalReachAutoDown
 export {
   automationExplicitPermissionMode,
   permissionModeExceedsCeiling,
+  resolveAutomationRunCeiling,
   resolveBotAutomationPermissionMode,
   resolveEffectiveBotPermissionMode,
   resolveExistingChatAutomationPermission,

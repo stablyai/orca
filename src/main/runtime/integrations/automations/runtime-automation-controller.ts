@@ -68,11 +68,12 @@ export class RuntimeAutomationController {
   botHasOtherExternalReach: (botId: string) => boolean = () => false
   /** Marks a bot's external-automation gain as pending/unreconciled while persistence flushes. */
   onBotExternalAutomationPending: (botId: string, pending: boolean) => void = () => {}
-  /** Notifies bot permission policy when a bot gains or loses all enabled external-input automations. */
+  /** Notifies bot permission policy when a bot gains or loses all enabled external-input automations.
+   *  Returns `false` if bot reconciliation failed so the tracker keeps the transition pending. */
   onBotExternalAutomationChanged: (
     botId: string,
     transition: 'gained' | 'lost'
-  ) => Promise<void> | void = () => {}
+  ) => Promise<boolean | void> | boolean | void = () => {}
   private readonly externalReach = new RuntimeAutomationExternalReachTracker(() => ({
     onPending: this.onBotExternalAutomationPending,
     onChanged: this.onBotExternalAutomationChanged
@@ -354,6 +355,7 @@ export class RuntimeAutomationController {
           ...options,
           resolvedRepo
         })
+        this.externalReach.noteInMemoryLosses(store, hadExternalByBot)
         await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
       } catch (error) {
         this.externalReach.recordFailedMutations(store, hadExternalByBot)

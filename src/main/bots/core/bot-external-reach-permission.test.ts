@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { resolveBotPermissionMode } from '../bot-permission-mode'
 import { BotController } from './bot-controller'
 import { makeTestBot } from './bot.test-fixture'
@@ -339,5 +340,290 @@ describe('host BotController external-reach auto-downgrade enforcement', () => {
       gained: 'connector'
     })
     expect(afterIMessage?.permissionMode).toBe('full-access')
+  })
+
+  it('keeps sync pending for unreadable Home chats and group seats (ignoring deleted ones) and preserves pending sync when external reach is removed', async () => {
+    const {
+      hasPendingBotHomePermissionSync,
+      resetPendingBotHomePermissionSyncForTests,
+      syncBotHomePermission,
+      syncDefaultBotHomePermissions
+    } = await import('../workspaces/bot-home-permission-sync')
+    const homeRecord = {
+      provider: 'claude',
+      permissionMode: 'full-access',
+      lease: { runtimeFence: 1 }
+    }
+    const groupSeatRecord = {
+      provider: 'claude',
+      permissionMode: 'full-access',
+      lease: { runtimeFence: 1 }
+    }
+    let homeUnreadable = true
+    let groupSeatUnreadable = true
+    const deletedIds = new Set(['deleted-seat'])
+    const hostOverride = {
+      deps: {
+        store: {
+          readOnly: false,
+          deletedChats: { hasSession: (id: string) => deletedIds.has(id) },
+          isSessionUnreadable: (id: string) =>
+            (id === 'home-unreadable' && homeUnreadable) ||
+            (id === 'group-seat-unreadable' && groupSeatUnreadable),
+          getRecord: (id: string) =>
+            id === 'home-unreadable'
+              ? homeRecord
+              : id === 'group-seat-unreadable'
+                ? groupSeatRecord
+                : null
+        }
+      },
+      mutations: {
+        setOption: async (
+          _caller: { callerKey: string },
+          params: { envelope: { sessionId: string }; value: string }
+        ) => {
+          const rec = params.envelope.sessionId === 'home-unreadable' ? homeRecord : groupSeatRecord
+          rec.permissionMode = params.value
+          return { ok: true as const }
+        }
+      }
+    }
+    const h = createHarness(
+      makeTestBot({
+        id: 'bot-unreadable',
+        agent: 'claude',
+        permissionMode: 'full-access',
+        chatSessionId: 'home-unreadable'
+      })
+    )
+    const downgraded = await h.controller.update('bot-unreadable', { google: true })
+    expect(downgraded.permissionMode).toBe('ask')
+    expect(downgraded.pendingAutoDowngradePermissionSync).toBe(true)
+
+    const readableGroupDb = {
+      botGroups: {
+        botGroupStorageState: () => 'populated',
+        records: {
+          readBotGroupsIncludingLegacy: () => [
+            {
+              folderWorkspaceId: 'group-ws-1',
+              members: [
+                { botId: 'bot-unreadable', sessionId: 'group-seat-unreadable', addedAt: 1 },
+                { botId: 'bot-unreadable', sessionId: 'deleted-seat', addedAt: 1 }
+              ]
+            }
+          ]
+        }
+      }
+    }
+    const rt: Parameters<typeof syncBotHomePermission>[0] = {
+      parts: {
+        bots: {
+          records: {
+            list: () => [h.bot()],
+            setHomePermissionFollowed: async () => {},
+            setPendingAutoDowngradePermissionSync: (botId, pending) =>
+              h.controller.setPendingAutoDowngradePermissionSync(botId, pending)
+          }
+        },
+        host: {
+          requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
+        },
+        orchestration: { getExistingOrchestrationDbForReceipts: () => readableGroupDb },
+        chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
+      }
+    }
+
+    // 1. Both Home and group seat unreadable -> sync stays pending even with readable group inventory.
+    await syncBotHomePermission(rt, 'bot-unreadable', { retryOnFailure: true, hostOverride })
+    expect(homeRecord.permissionMode).toBe('full-access')
+    expect(groupSeatRecord.permissionMode).toBe('full-access')
+    expect(hasPendingBotHomePermissionSync('bot-unreadable')).toBe(true)
+    expect(h.bot().pendingAutoDowngradePermissionSync).toBe(true)
+
+    // 2. Home becomes readable while group seat is still unreadable -> Home narrows, sync STILL stays pending.
+    homeUnreadable = false
+    await syncBotHomePermission(rt, 'bot-unreadable', { retryOnFailure: true, hostOverride })
+    expect(homeRecord.permissionMode).toBe('ask')
+    expect(groupSeatRecord.permissionMode).toBe('full-access')
+    expect(hasPendingBotHomePermissionSync('bot-unreadable')).toBe(true)
+    expect(h.bot().pendingAutoDowngradePermissionSync).toBe(true)
+
+    // 3. Removing external reach preserves pendingAutoDowngradePermissionSync across restart.
+    const disconnected = await h.controller.update('bot-unreadable', { google: false })
+    expect(disconnected.externalReachAutoDowngradeNotice).toBeUndefined()
+    expect(disconnected.pendingAutoDowngradePermissionSync).toBe(true)
+
+    // 4. Restart + group seat becomes readable -> narrows group seat, ignores deleted seat, clears marker.
+    resetPendingBotHomePermissionSyncForTests()
+    groupSeatUnreadable = false
+    await syncDefaultBotHomePermissions(rt, { hostOverride })
+    expect(groupSeatRecord.permissionMode).toBe('ask')
+    expect(hasPendingBotHomePermissionSync('bot-unreadable')).toBe(false)
+    expect(h.bot().pendingAutoDowngradePermissionSync).toBeUndefined()
+  })
+
+  it('orders last-source loss before replacement gain and preserves pending loss across syncExternalReach failures', async () => {
+    const { RuntimeAutomationController } =
+      await import('../../runtime/integrations/automations/runtime-automation-controller')
+    const { createAutomation, updateAutomation } =
+      await import('../../persistence/scheduling-automations/automation-definition-operations')
+    const { getDefaultPersistedState } = await import('#shared/orca-profiles/constants')
+
+    const botId = 'bot-loss-order'
+    const state: PersistedState = {
+      ...getDefaultPersistedState('/tmp'),
+      settings: {
+        ...getDefaultPersistedState('/tmp').settings,
+        agentPermissionDefault: 'full-access'
+      },
+      bots: [
+        makeTestBot({
+          id: botId,
+          agent: 'claude',
+          permissionMode: 'full-access',
+          allowExternalFullAccess: true
+        })
+      ],
+      automations: []
+    }
+    const ops = {
+      state,
+      storageAuthority: 'desktop' as const,
+      flush: () => {},
+      recordCreated: () => {}
+    }
+    const auto1 = createAutomation(ops, {
+      name: 'First watch',
+      prompt: 'Read mail',
+      agentId: 'claude',
+      bot: { botId, runsIn: 'new', resultsTo: 'chat' },
+      on: [{ id: 'gmail-1', source: 'gmail', event: 'new_email' }],
+      projectId: '',
+      workspaceMode: 'existing',
+      workspaceId: 'folder:bot-ws-1',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: 1
+    })
+    let failSaveBotOnce = false
+    const store = partialRuntimeStore({
+      getSettings: () => state.settings,
+      getBots: () => state.bots ?? [],
+      getBotsIncludingPending: () => state.bots ?? [],
+      saveBot: (...bots: Bot[]) => {
+        if (failSaveBotOnce) {
+          failSaveBotOnce = false
+          throw new Error('transient bot save failure')
+        }
+        for (const next of bots) {
+          state.bots = (state.bots ?? []).map((entry) => (entry.id === next.id ? next : entry))
+        }
+      },
+      removeBot: () => false,
+      getProjectGroups: () => [],
+      createProjectGroup: () => {
+        throw new Error('unused')
+      },
+      getFolderWorkspaces: () => [],
+      updateFolderWorkspace: () => null,
+      listAutomations: () => state.automations ?? [],
+      createAutomation: (input, options) => createAutomation(ops, input, options),
+      updateAutomation: (id, updates, options) => updateAutomation(ops, id, updates, options),
+      flushPendingOrThrowAsync: async () => {}
+    })
+    let gate = Promise.withResolvers<void>()
+    let holdRead = false
+    const botController = new BotController({
+      getStore: () => store,
+      notifyBotsWritten: vi.fn(),
+      createFolderWorkspace: vi.fn(),
+      deleteFolderWorkspace: vi.fn(),
+      deleteBotAutomations: vi.fn(),
+      externalReachContext: (id) => ({
+        hasExternalAutomations: (state.automations ?? []).some(
+          (entry) => entry.enabled && entry.bot?.botId === id && (entry.on?.length ?? 0) > 0
+        ),
+        imessageConnected: false
+      }),
+      botsRoot: () => '/nonexistent-bots-root',
+      slackIconsRoot: () => '/nonexistent-slack-icons',
+      shareRolesFile: () => '/nonexistent-share-roles.json',
+      filesystem: {
+        ...localBotHomeFilesystem,
+        readText: async () => {
+          if (holdRead) {
+            holdRead = false
+            await gate.promise
+          }
+          return null
+        }
+      }
+    })
+    const automationController = new RuntimeAutomationController(store, {
+      showRepo: async () => {
+        throw new Error('unused')
+      },
+      showManagedWorktree: async () => {
+        throw new Error('unused')
+      }
+    })
+    automationController.webhooks.set({
+      advertised: () => true,
+      signedOut: () => false,
+      settle: async ({ next }) => ({ on: [...next], operationId: undefined }),
+      saved: () => {},
+      abandoned: () => {}
+    })
+    automationController.onBotExternalAutomationPending = (id, pending) => {
+      botController.setPendingExternalReach(id, 'automation', pending)
+    }
+    // Mirrors runtime-subscriptions.ts: catches failure, returns false instead of acknowledging success.
+    automationController.onBotExternalAutomationChanged = async (id, transition) => {
+      try {
+        await botController.syncExternalReach(
+          id,
+          transition === 'gained' ? { gained: 'automation' } : { lost: 'automation' }
+        )
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    // Part A: syncExternalReach failure on loss preserves pending loss until retry succeeds.
+    failSaveBotOnce = true
+    await automationController.update(auto1.id, { enabled: false })
+    expect((state.bots ?? []).find((b) => b.id === botId)?.allowExternalFullAccess).toBe(true)
+    await automationController.update(auto1.id, { enabled: false })
+    expect((state.bots ?? []).find((b) => b.id === botId)?.allowExternalFullAccess).toBeUndefined()
+
+    // Part B: Re-enable + opt back into Full access, then disable while BotController queue is held,
+    // and create a replacement external automation before the queued loss runs -> must clear old opt-in and downgrade to ask.
+    await automationController.update(auto1.id, { enabled: true })
+    await botController.update(botId, { permissionMode: 'full-access' })
+    expect((state.bots ?? []).find((b) => b.id === botId)?.allowExternalFullAccess).toBe(true)
+
+    gate = Promise.withResolvers<void>()
+    holdRead = true
+    const blocker = botController.update(botId, { name: 'Holding queue' })
+    const disabling = automationController.update(auto1.id, { enabled: false })
+    const replacing = automationController.create({
+      name: 'Replacement watch',
+      prompt: 'Read replacement',
+      agentId: 'claude',
+      bot: { botId, runsIn: 'new', resultsTo: 'chat' },
+      on: [{ id: 'wh-wh_0000000000000099', source: 'webhook', event: 'call', rev: 1 }],
+      rrule: 'FREQ=DAILY',
+      dtstart: 2
+    })
+    gate.resolve()
+    await Promise.all([blocker, disabling, replacing])
+
+    const finalBot = (state.bots ?? []).find((b) => b.id === botId)
+    expect(finalBot?.allowExternalFullAccess).toBeUndefined()
+    expect(finalBot?.permissionMode).toBe('ask')
+    expect(finalBot?.externalReachAutoDowngradeNotice?.reason).toBe('automation')
   })
 })

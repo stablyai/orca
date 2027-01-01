@@ -56,14 +56,19 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
     botId,
     transition
   ) => {
-    await parts.bots.records
-      .syncExternalReach(botId, transition === 'gained' ? { gained: 'automation' } : {})
-      .catch((error: unknown) =>
-        console.warn(
-          '[bots] could not sync external-reach permission after automation change',
-          error
-        )
+    if (!parts.host.store) {
+      return false
+    }
+    try {
+      await parts.bots.records.syncExternalReach(
+        botId,
+        transition === 'gained' ? { gained: 'automation' } : { lost: 'automation' }
       )
+      return true
+    } catch (error: unknown) {
+      console.warn('[bots] could not sync external-reach permission after automation change', error)
+      return false
+    }
   }
   followAgentChanges(parts)
   parts.threads.start()

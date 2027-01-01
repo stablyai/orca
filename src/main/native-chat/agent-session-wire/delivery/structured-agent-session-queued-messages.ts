@@ -57,6 +57,8 @@ function preparedCardKey(
 export async function claimPreparedQueuedMessage(input: {
   claim: (admit?: JournalAutomaticAdmit) => Promise<JournalAutomaticSubmissionResult>
   baseAdmit?: JournalAutomaticAdmit
+  /** Synchronous live policy check run inside `admit`: true forces re-preparation before commit. */
+  needsPrepare?: (card: AutomaticNeedsAdmissionCard) => boolean
   prepareQueuedMessage?: (card: AutomaticNeedsAdmissionCard) => Promise<void>
   settleRefused: (messageId: string, error: unknown) => Promise<unknown>
   getChatPermissionMode?: () => string | undefined
@@ -75,7 +77,7 @@ export async function claimPreparedQueuedMessage(input: {
       }
       if (input.prepareQueuedMessage) {
         const key = preparedCardKey(card, input.getChatPermissionMode?.())
-        if (preparedKey !== key) {
+        if (preparedKey !== key || input.needsPrepare?.(card) === true) {
           pendingPrepare = card
           return false
         }
@@ -108,6 +110,11 @@ export async function claimPreparedQueuedMessage(input: {
 
 type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** Synchronous live check inside `admit`: true forces re-preparation (closes bot-downgrade TOCTOU). */
+  needsQueuedMessagePrepare?: (
+    sessionId: string,
+    card: { messageId: string; body: AgentJournalMessageItem }
+  ) => boolean
   /** Runs in-lock before claiming a waiting queued card; throws to refuse dispatch of that card. */
   prepareQueuedMessage?: (
     sessionId: string,
@@ -287,6 +294,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
           }
         ),
       baseAdmit,
+      needsPrepare: this.deps.needsQueuedMessagePrepare
+        ? (card) => this.deps.needsQueuedMessagePrepare!(sessionId, card)
+        : undefined,
       prepareQueuedMessage: this.deps.prepareQueuedMessage
         ? (card) => this.deps.prepareQueuedMessage!(sessionId, card)
         : undefined,
