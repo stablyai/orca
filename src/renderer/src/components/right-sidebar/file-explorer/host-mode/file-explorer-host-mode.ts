@@ -90,14 +90,19 @@ export async function fetchHostDirectoryListing(
   if (!previous || next.hasMore === undefined) {
     return next
   }
-  // The cursor came from a folder the host spells differently, so its page cannot be appended.
-  if (next.resolvedPath !== previous.resolvedPath) {
-    return fetchHostDirectoryListing(source, dirPath, filter)
-  }
   // An entry that changed type since the last page is listed again; only its new row is true.
   const relisted = new Set(next.entries.map((entry) => entry.name))
   const kept = previous.entries.filter((entry) => !relisted.has(entry.name))
-  return { ...next, entries: [...kept, ...next.entries] }
+  const entries = [...kept, ...next.entries]
+  const { total = 0 } = next
+  // A folder the host now spells differently, or one that changed between pages: start over.
+  if (
+    next.resolvedPath !== previous.resolvedPath ||
+    (next.hasMore ? entries.length >= total : entries.length !== total)
+  ) {
+    return fetchHostDirectoryListing(source, dirPath, filter)
+  }
+  return { ...next, entries }
 }
 
 async function listsAsDirectory(source: HostBrowseSource, path: string): Promise<boolean> {

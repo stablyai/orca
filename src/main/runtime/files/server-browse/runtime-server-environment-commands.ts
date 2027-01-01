@@ -52,7 +52,13 @@ export class RuntimeServerEnvironmentCommands {
     if (!dirStat.isDirectory()) {
       throw new Error(`${dirPath} is not a directory`)
     }
-    const entries = await readdirWithFileTypes(dirPath)
+    const { filterHostBrowseEntries } = await import('#shared/file-listing/host-directory-browse')
+    const read = await readdirWithFileTypes(dirPath)
+    // Before the links are followed: one that cannot match needs no stat.
+    const entries =
+      options.limit === undefined
+        ? read
+        : filterHostBrowseEntries(read, options.query ?? '', options.hideDotfiles)
     const mapped = await Promise.all(
       entries
         .filter((entry) => entry.name !== '.' && entry.name !== '..')
@@ -71,12 +77,8 @@ export class RuntimeServerEnvironmentCommands {
       pathFlavor
     }
     if (options.limit !== undefined) {
-      const [{ dirEntryPageAfter }, { filterHostBrowseEntries }] = await Promise.all([
-        import('#shared/file-listing/file-dir-page'),
-        import('#shared/file-listing/host-directory-browse')
-      ])
-      const matching = filterHostBrowseEntries(mapped, options.query ?? '', options.hideDotfiles)
-      listing = { ...listing, ...dirEntryPageAfter(matching, options.after, options.limit) }
+      const { dirEntryPageAfter } = await import('#shared/file-listing/file-dir-page')
+      listing = { ...listing, ...dirEntryPageAfter(mapped, options.after, options.limit) }
     }
     if (!options.markGitRepos) {
       return listing

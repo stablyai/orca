@@ -41,6 +41,8 @@ export type FileExplorerHostBrowser = {
   refresh: () => void
   /** The host may hold more entries that match the filter. */
   incomplete: boolean
+  /** Whether `listing` can answer the current filter, so its counts are about it. */
+  answered: boolean
   /** Appends the next page, or asks again for a filter the host has not answered. */
   loadMore: () => void
   activateEntry: (entry: DirEntry) => void
@@ -61,7 +63,10 @@ function answersFilter(
   listedFor: HostBrowseFilter,
   filter: HostBrowseFilter
 ): boolean {
-  if (listedFor.query === filter.query && listedFor.showDotfiles === filter.showDotfiles) {
+  if (
+    listing.hasMore === undefined ||
+    (listedFor.query === filter.query && listedFor.showDotfiles === filter.showDotfiles)
+  ) {
     return true
   }
   // Only a whole unfiltered folder is filtered here: Unicode folding can make a longer query match more.
@@ -105,8 +110,8 @@ export function useFileExplorerHostBrowser({
   // Clicks race over the network: only the latest listing or file open may land.
   const listingGenerationRef = useRef(0)
   const activationGenerationRef = useRef(0)
-  // Whether the latest listing request only asks the host for a changed filter.
-  const asksForFilterRef = useRef(false)
+  // The filter the latest listing request was sent for; null once a newer filter dropped it.
+  const requestedForRef = useRef<HostBrowseFilter | null>(null)
   // Folders entered from a row that was no link; what a server holds below any other may lie outside.
   const plainFoldersRef = useRef(new Set<string>())
   // Counts the user's own clicks: opening a file may itself end the visit, which must not drop it.
@@ -128,7 +133,7 @@ export function useFileExplorerHostBrowser({
   const startListing = useCallback(
     (key: string, dirPath: string, filter: HostBrowseFilter, previous?: HostDirectoryListing) => {
       const generation = ++listingGenerationRef.current
-      asksForFilterRef.current = false
+      requestedForRef.current = filter
       const source = sourceRef.current
       if (!source) {
         return
@@ -192,14 +197,6 @@ export function useFileExplorerHostBrowser({
     [sessionKey, startListing]
   )
 
-  const askForFilter = useCallback(
-    (filter: HostBrowseFilter) => {
-      relist(filter)
-      asksForFilterRef.current = true
-    },
-    [relist]
-  )
-
   const navigate = useCallback(
     (dirPath: string) => {
       if (!sessionKey) {
@@ -209,7 +206,9 @@ export function useFileExplorerHostBrowser({
       clickRef.current++
       const shown = sessionRef.current?.key === sessionKey ? sessionRef.current : null
       if (shown?.listing?.resolvedPath === dirPath) {
-        relist(filterRef.current)
+        const { listing, listedFor } = shown
+        // Asking as before keeps a whole folder whole, whatever is typed by the time it arrives.
+        relist(answersFilter(listing, listedFor, filterRef.current) ? listedFor : filterRef.current)
         return
       }
       // The typed filter belongs to the folder being left.
@@ -224,39 +223,44 @@ export function useFileExplorerHostBrowser({
   )
 
   const listing = current?.listing ?? null
-  const hostFilters =
-    listing?.hasMore !== undefined && !isRemoteFileBrowserFilterQueryTooLarge(filter.query)
+  const tooLarge = isRemoteFileBrowserFilterQueryTooLarge(filter.query)
   const answered =
-    !hostFilters || (current !== null && answersFilter(listing, current.listedFor, filter))
-  const incomplete = hostFilters && (listing.hasMore === true || !answered)
+    tooLarge || !current?.listing || answersFilter(current.listing, current.listedFor, filter)
+  const incomplete = !tooLarge && (listing?.hasMore === true || !answered)
   const pendingPath = current?.pendingPath ?? null
   const leaving = pendingPath !== null && pendingPath !== listing?.resolvedPath
 
   // Runs again only for a new filter, a new listing or a folder that failed to open, so a failed
   // request is not repeated on its own.
   useEffect(() => {
-    if (leaving || (answered && !asksForFilterRef.current)) {
+    const requestedFor = requestedForRef.current
+    if (
+      leaving ||
+      (answered && (!listing || !requestedFor || answersFilter(listing, requestedFor, filter)))
+    ) {
       return
     }
-    // What is still loading was asked for with the previous filter.
+    // What is still loading was asked for with a filter that cannot answer this one.
+    requestedForRef.current = null
     listingGenerationRef.current++
     setSession((prev) => (prev?.pendingPath ? { ...prev, pendingPath: null } : prev))
     if (answered) {
       return
     }
-    const timer = setTimeout(() => askForFilter(filter), HOST_FILTER_DEBOUNCE_MS)
+    const timer = setTimeout(() => {
+      // Load more or Refresh may have asked for this filter already.
+      if (!requestedForRef.current) {
+        relist(filter)
+      }
+    }, HOST_FILTER_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [answered, askForFilter, filter, leaving, listing])
+  }, [answered, filter, leaving, listing, relist])
 
   const loadMore = useCallback(() => {
     if (listing && incomplete && pendingPath === null) {
-      if (answered) {
-        relist(filter, listing)
-      } else {
-        askForFilter(filter)
-      }
+      relist(filter, answered ? listing : undefined)
     }
-  }, [answered, askForFilter, filter, incomplete, listing, pendingPath, relist])
+  }, [answered, filter, incomplete, listing, pendingPath, relist])
 
   const loading = sessionKey !== null && (current === null || current.pendingPath !== null)
   const showLoading = useNativeChatDelayedFlag(loading, HOST_LOADING_SHOW_DELAY_MS, {
@@ -378,6 +382,7 @@ export function useFileExplorerHostBrowser({
       navigateUp,
       refresh,
       incomplete,
+      answered,
       loadMore,
       activateEntry
     }),
@@ -392,6 +397,7 @@ export function useFileExplorerHostBrowser({
       navigateUp,
       refresh,
       incomplete,
+      answered,
       loadMore,
       activateEntry
     ]

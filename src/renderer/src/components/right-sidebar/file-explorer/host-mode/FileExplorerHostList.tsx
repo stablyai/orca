@@ -135,7 +135,7 @@ export function FileExplorerHostList({
         >
           <ChevronsDown className="size-3 shrink-0 text-muted-foreground" />
           <span className="truncate">{t('fileExplorer.host.loadMore', 'Load more')}</span>
-          {browser.listing.hasMore ? (
+          {browser.listing.hasMore && browser.answered ? (
             <span className="ml-auto shrink-0 text-muted-foreground">
               {t('fileExplorer.host.loadedOfTotal', '{{loaded}} of {{total}}', {
                 loaded: counts.format(browser.listing.entries.length),

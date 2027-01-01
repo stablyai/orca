@@ -34,6 +34,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -167,6 +168,50 @@ it('a later folder click drops a file the editor is still comparing with an open
   await act(async () => editorReady.resolve())
 
   expect(useAppStore.getState().openFiles).toEqual([])
+})
+
+it('starts over when an entry moved before the cursor, which the last page cannot show', async () => {
+  const before = {
+    resolvedPath: '/srv',
+    entries: [file('f'), file('m')],
+    pathFlavor: 'posix' as const
+  }
+  // The dangling link `z` got its target, so the host now sorts it first, as a folder.
+  const entries = [folder('z', true), ...before.entries]
+  callRuntimeRpc.mockImplementation(async (_target, _method, { after }) => ({
+    ...before,
+    entries: after ? [] : entries,
+    total: 3,
+    hasMore: false
+  }))
+  const listing = await fetchHostDirectoryListing(runtime, '/srv', filter, before)
+  expect(listing.entries).toEqual(entries)
+})
+
+it('the filter timer does not drop the answer Load more is already waiting for', async () => {
+  vi.useFakeTimers()
+  const found = Promise.withResolvers<void>()
+  let asked = 0
+  callRuntimeRpc.mockImplementation(async (_target, _method, { path, query }) => {
+    if (query && ++asked > 1) {
+      throw new Error('timed out')
+    }
+    await (query && found.promise)
+    const entries = [file(query || 'a')]
+    return { resolvedPath: path, entries, pathFlavor: 'posix', total: 9, hasMore: !query }
+  })
+  const { result, rerender } = renderHook(
+    (filter) =>
+      useFileExplorerHostBrowser({ visitKey: '1', source: runtime, ...workspace, filter }),
+    { initialProps: filter }
+  )
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  rerender({ ...filter, query: 'z' })
+  act(() => result.current.loadMore())
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  await act(async () => found.resolve())
+
+  expect(result.current.listing?.entries).toEqual([file('z')])
 })
 
 it('opens a local outside file by its resolved path, which a repointed link cannot change', () => {
