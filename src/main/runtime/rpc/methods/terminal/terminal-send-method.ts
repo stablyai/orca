@@ -6,8 +6,8 @@ import { isComposerOccupiedRefusal } from '../../../terminal/input/occupied-agen
 import { defineMethod } from '../../core'
 import { isUntypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import {
-  assertCodexChatComposer,
-  mobileCodexChatPaste,
+  assertCodexChatWritable,
+  mobileCodexChatText,
   assertTerminalAgentSendable
 } from '../../terminal/terminal-agent-send-guard'
 import { TerminalSend } from '#shared/rpc-contract/terminal/terminal-unary-params'
@@ -179,9 +179,9 @@ export const TERMINAL_SEND_METHODS = [
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const codexPty = leaf?.ptyId
-        const codexPaste = mobileCodexChatPaste(runtime, codexPty, params)
+        const codexText = mobileCodexChatText(runtime, codexPty, params)
         const beforeWrite =
-          codexPaste ||
+          codexText ||
           assertSequenceBinding ||
           assertSendPreconditions ||
           promptGuard?.beforeWrite ||
@@ -190,11 +190,11 @@ export const TERMINAL_SEND_METHODS = [
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
                 await promptGuard?.beforeWrite?.(ptyId)
-                if (codexPaste) {
+                if (codexText) {
                   if (!ptyId || ptyId !== codexPty) {
                     throw new Error('terminal_guard_not_writable')
                   }
-                  await assertCodexChatComposer(runtime, ptyId)
+                  await assertCodexChatWritable(runtime, ptyId)
                   assertTerminalSendExactPtyBinding(runtime, params.terminal, ptyId)
                 }
                 assertSequenceBinding?.(ptyId)
@@ -254,7 +254,7 @@ export const TERMINAL_SEND_METHODS = [
             : await runtime.parts.input.sendTerminal(
                 params.terminal,
                 {
-                  text: codexPaste ?? params.text,
+                  text: codexText ?? params.text,
                   enter: params.enter === true,
                   interrupt: params.interrupt === true
                 },

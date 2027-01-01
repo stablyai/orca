@@ -16,7 +16,7 @@ import { isStockPlaceholder } from '#shared/terminal/input/terminal-composer-sto
 import { showsOpenCodexMenu } from '../../terminal/wait/codex-open-menu'
 
 // Only mobile Chat sends plain text with a clear and Enter in one request.
-export function mobileCodexChatPaste(
+export function mobileCodexChatText(
   runtime: OrcaRuntimeService,
   ptyId: string | null | undefined,
   params: z.infer<typeof TerminalSend>
@@ -39,11 +39,24 @@ export function mobileCodexChatPaste(
   ) {
     return undefined
   }
-  return wrapTerminalBracketedPasteText(text)
+  const { screens } = runtime.parts
+  const screen = screens.trustedScreens.read(ptyId)
+  if (!screen) {
+    return text
+  }
+  // Reattached terminals can supply a provider projection with typed text removed from the grid.
+  const row = screen.lines.findLastIndex((line) => line.startsWith('\u203a'))
+  const prompt = screen.lines[row]
+  const composer =
+    screens.readCaughtUpComposerTypedText(ptyId) !== null ||
+    (prompt &&
+      (isStockPlaceholder(prompt.slice(1).trim(), []) ||
+        (projectedComposerDraft(screen) && projectedPromptRow(screen.lines) === row)))
+  return composer ? wrapTerminalBracketedPasteText(text) : text
 }
 
-// A Codex menu can ignore a paste but accept its trailing Enter.
-export async function assertCodexChatComposer(
+// A menu can swallow the paste but accept Enter. A missing frame alone says nothing about focus.
+export async function assertCodexChatWritable(
   runtime: OrcaRuntimeService,
   ptyId: string
 ): Promise<void> {
@@ -51,28 +64,13 @@ export async function assertCodexChatComposer(
   await screens.trustedScreens.catchUp(ptyId)
   const screen = screens.trustedScreens.read(ptyId)
   if (
-    !screen ||
     agents.getPaneTerminalAgent(ptyId) !== 'codex' ||
     records.ptysById.get(ptyId)?.lastAgentStatus === 'permission' ||
-    input.terminalInputHolds.readForDelivery(ptyId, 'codex') !== null ||
-    showsOpenCodexMenu({ lines: screen.lines, alternateScreen: true })
+    input.terminalInputHolds.isAwaitingUserInput(ptyId) ||
+    (screen && showsOpenCodexMenu({ lines: screen.lines, alternateScreen: true }))
   ) {
     throw new Error('terminal_guard_not_writable')
   }
-  if (screens.readCaughtUpComposerTypedText(ptyId) !== null) {
-    return
-  }
-  // Reattached terminals can supply only a provider projection, with typed text removed from the grid.
-  const row = screen.lines.findLastIndex((line) => line.startsWith('\u203a'))
-  const prompt = screen.lines[row]
-  if (
-    prompt &&
-    (isStockPlaceholder(prompt.slice(1).trim(), []) ||
-      (projectedComposerDraft(screen) && projectedPromptRow(screen.lines) === row))
-  ) {
-    return
-  }
-  throw new Error('terminal_guard_not_writable')
 }
 
 const AGENT_STATUS_RECHECK_INTERVAL_MS = 150
