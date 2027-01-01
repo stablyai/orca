@@ -736,6 +736,7 @@
     },
     "loadingActivity": "Carregando atividade…",
     "loadingBots": "Carregando bots…",
+    "loadingThreads": "Carregando threads…",
     "createProject": {
       "errors": {
         "nameEmpty": "O nome não pode estar vazio",
@@ -3047,9 +3048,9 @@
         "hostTarget": "Host",
         "launchCommand": "Comando",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Verificado a partir do arquivo auxiliar .sha256",
+        "checksumSidecar": "Verificado pelo arquivo .sha256 ou pelo release do GitHub",
         "pinnedPackage": "Pacote",
-        "checksumSidecarNotice": "Este publicador não lista um SHA-256 embutido no registro. O Orca verificará a existência de um arquivo auxiliar .sha256 antes de adicionar e cancelará se nenhum for publicado.",
+        "checksumSidecarNotice": "Este publicador não lista um SHA-256 embutido no registro. O Orca procurará um arquivo .sha256 ou a soma de verificação do release do GitHub antes de adicionar e cancelará se nenhum dos dois for publicado.",
         "managedPackageTrustNotice": "Instala um pacote {{runner}} gerenciado isolado em {{host}}, fixado na versão v{{version}}. Adicione apenas pacotes de publicadores confiáveis.",
         "envHint": "Pares KEY=value opcionais passados ao iniciar. Deixe vazio se o agente usar o próprio login.",
         "adding": "Adicionando…",

@@ -152,6 +152,7 @@
     },
     "loadingActivity": "Aktivität wird geladen…",
     "loadingBots": "Bots werden geladen…",
+    "loadingThreads": "Threads werden geladen…",
     "startupWorktreeRefresh": {
       "loading": "Arbeitsbereiche werden geladen…"
     },
@@ -1569,9 +1570,9 @@
         "hostTarget": "Host",
         "launchCommand": "Befehl",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Aus .sha256-Begleitdatei verifiziert",
+        "checksumSidecar": "Anhand der .sha256-Datei oder des GitHub-Release verifiziert",
         "pinnedPackage": "Paket",
-        "checksumSidecarNotice": "Dieser Herausgeber nennt keine integrierte SHA-256-Prüfsumme in der Registry. Orca sucht vor dem Hinzufügen nach einer .sha256-Begleitdatei und bricht ab, wenn keine veröffentlicht ist.",
+        "checksumSidecarNotice": "Dieser Herausgeber nennt keine integrierte SHA-256-Prüfsumme in der Registry. Orca sucht vor dem Hinzufügen nach einer .sha256-Datei oder der Prüfsumme des GitHub-Release und bricht ab, wenn keine von beiden veröffentlicht ist.",
         "managedPackageTrustNotice": "Installiert ein isoliertes verwaltetes {{runner}}-Paket auf {{host}}, fixiert auf v{{version}}. Füge nur Pakete von Herausgebern hinzu, denen du vertraust.",
         "envHint": "Optionale KEY=value-Paare, die beim Start übergeben werden. Leer lassen, wenn der Agent seine eigene Anmeldung verwendet.",
         "adding": "Wird hinzugefügt…",

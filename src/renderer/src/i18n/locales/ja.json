@@ -143,8 +143,8 @@
         "captionBuiltIn": "Orca に組み込み済み",
         "captionRegistry": "公式 ACP レジストリ",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": ".sha256 サイドカーファイルで検証済み",
-        "checksumSidecarNotice": "この発行元はレジストリに SHA-256 を直接記載していません。Orca は追加前に別途公開された .sha256 ファイルを確認し、見つからなければ追加を中止します。",
+        "checksumSidecar": ".sha256 ファイルまたは GitHub リリースで検証済み",
+        "checksumSidecarNotice": "この発行元はレジストリに SHA-256 を直接記載していません。Orca は追加前に .sha256 ファイルまたは GitHub リリースのチェックサムを確認し、どちらも公開されていなければ追加を中止します。",
         "chipAll": "すべて",
         "chipBuiltIn": "組み込み",
         "customHeading": "カスタム Agent を追加",
@@ -27433,6 +27433,7 @@
     },
     "loadingActivity": "アクティビティを読み込み中…",
     "loadingBots": "Bots を読み込み中…",
+    "loadingThreads": "スレッドを読み込み中…",
     "startupWorktreeRefresh": {
       "loading": "ワークスペースを読み込み中…"
     },

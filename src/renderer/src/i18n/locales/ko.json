@@ -121,8 +121,8 @@
         "captionBuiltIn": "Orca 기본 제공",
         "captionRegistry": "공식 ACP 레지스트리",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "별도의 .sha256 파일로 검증됨",
-        "checksumSidecarNotice": "이 게시자는 레지스트리에 SHA-256을 직접 기재하지 않았습니다. Orca는 추가하기 전에 별도의 .sha256 파일을 확인하며, 공개된 파일이 없으면 추가를 취소합니다.",
+        "checksumSidecar": ".sha256 파일 또는 GitHub 릴리스로 검증됨",
+        "checksumSidecarNotice": "이 게시자는 레지스트리에 SHA-256을 직접 기재하지 않았습니다. Orca는 추가하기 전에 .sha256 파일 또는 GitHub 릴리스의 체크섬을 확인하며, 둘 다 공개되지 않았으면 추가를 취소합니다.",
         "chipAll": "전체",
         "chipBuiltIn": "기본 제공",
         "customHeading": "사용자 지정 에이전트 추가",
@@ -27444,6 +27444,7 @@
     },
     "loadingActivity": "활동 로드 중…",
     "loadingBots": "봇 불러오는 중…",
+    "loadingThreads": "스레드 불러오는 중…",
     "startupWorktreeRefresh": {
       "loading": "워크스페이스를 찾는 중…"
     },

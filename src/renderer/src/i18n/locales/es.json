@@ -243,9 +243,9 @@
         "hostTarget": "Host",
         "launchCommand": "Comando",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Verificado desde el archivo adjunto .sha256",
+        "checksumSidecar": "Verificado desde el archivo .sha256 o la versión de GitHub",
         "pinnedPackage": "Paquete",
-        "checksumSidecarNotice": "Este editor no incluye un SHA-256 en el registro. Orca comprobará que exista un archivo adjunto .sha256 antes de añadirlo y cancelará si no se publica ninguno.",
+        "checksumSidecarNotice": "Este editor no incluye un SHA-256 en el registro. Orca buscará un archivo .sha256 o la suma de verificación de la versión de GitHub antes de añadirlo y cancelará si no se publica ninguno de los dos.",
         "managedPackageTrustNotice": "Instala un paquete {{runner}} gestionado y aislado en {{host}}, fijado a la versión v{{version}}. Añade solo paquetes de editores de confianza.",
         "envHint": "Pares KEY=value opcionales que se pasan al iniciar. Déjalo vacío si el agente usa su propio inicio de sesión.",
         "adding": "Añadiendo…",
@@ -28772,6 +28772,7 @@
     },
     "loadingActivity": "Cargando actividad…",
     "loadingBots": "Cargando bots…",
+    "loadingThreads": "Cargando hilos…",
     "startupWorktreeRefresh": {
       "loading": "Cargando espacios de trabajo…"
     },

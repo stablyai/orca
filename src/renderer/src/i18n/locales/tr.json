@@ -148,6 +148,7 @@
     },
     "loadingActivity": "Etkinlik yükleniyor…",
     "loadingBots": "Bots yükleniyor…",
+    "loadingThreads": "İleti dizileri yükleniyor…",
     "createProject": {
       "errors": {
         "nameEmpty": "Ad boş olamaz",
@@ -1469,8 +1470,8 @@
         "captionBuiltIn": "Orca’da yerleşik",
         "captionRegistry": "Resmî ACP kayıt defteri",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Ayrı .sha256 dosyasıyla doğrulandı",
-        "checksumSidecarNotice": "Bu yayıncı kayıt defterinde doğrudan SHA-256 belirtmemiş. Orca eklemeden önce ayrı bir .sha256 dosyası olup olmadığını kontrol eder. Dosya yayımlanmamışsa ekleme işlemini iptal eder.",
+        "checksumSidecar": ".sha256 dosyasıyla veya GitHub sürümüyle doğrulandı",
+        "checksumSidecarNotice": "Bu yayıncı kayıt defterinde doğrudan SHA-256 belirtmemiş. Orca eklemeden önce bir .sha256 dosyası veya GitHub sürümünün sağlama toplamı olup olmadığını kontrol eder. İkisi de yayımlanmamışsa ekleme işlemini iptal eder.",
         "chipAll": "Tümü",
         "chipBuiltIn": "Yerleşik",
         "customHeading": "Özel ajan ekle",

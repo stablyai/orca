@@ -331,6 +331,18 @@ A daemon can outlive an update. The version that started it is then the one that
 - **Later builds read `macos-daemon-v5` on Apple silicon and `macos-daemon-v5-x64` on Intel**, so the chips ramp apart. Earlier apps skip both names.
 - **Before a build with these names ships, both files need a 0% entry for both.** Without one, that build runs the daemon on Node even for people who opted in.
 - `helper_switch_name` on `bun_aot_runtime_health` says which name an install read. Rows without it come from 1.4.325 or earlier.
+- **A Bun start that misses its deadline** (`launchd_deadline`) no longer ends Bun for that app version at once. Builds whose rows carry `failure_counted` use Node until the app restarts and then try Bun again; the second miss in a row ends it, and a good start clears the first. A crash, a hang in use and `launchd_exited-before-ready` still end it at once. Every miss still sends its fallback row, so the limits below count it as before. The row also has:
+
+| Field               | Values                                                                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `failure_counted`   | `no`: its time was gone before bootstrap, so nothing is remembered. `first`: remembered for the next start. `off`: Bun is off for this app version on that Mac |
+| `launch_step`       | How far it got: `before_bootstrap`, `bootstrap` (`launchctl` itself timed out) or `waiting_for_answer`                                                         |
+| `launch_job`        | What launchd last said about the job: `starting` (never ran), `running`, `stopped`, `missing` or `unreadable`                                                  |
+| `launch_time_left`  | How much of the 15 s was left when Bun's part began: `none`, `lt_5s`, `5s_10s`, `gte_10s`. Looking for a running daemon and replacing it uses the same 15 s    |
+| `previous_job_wait` | Time to release the previous launchd job: `lt_1s`, `1s_3s`, `gte_3s`                                                                                           |
+| `launch_slept`      | The Mac woke from sleep during Bun's part. Sleep counts towards both the deadline and `failure_ms`                                                             |
+
+`failure_ms` covers Bun's part up to the switch to Node, including stopping its job and the wait for Node's copy, so it can exceed 15 s without sleep. `after_slow_start = true` on a good start says the one before it was given up on without an answer: that Mac was slow, Bun was not broken.
 
 - **A failed download is a `bun_aot_runtime_lifecycle` row** with `action = 'download_failed'` and `component = 'daemon_jit'`. `signature_invalid` and `self_check_failed` block the version on that Mac. `signature_timeout` and `self_check_timeout` keep the download and check it again at the next app start; the third one ends in `_gave_up` and blocks the version. Apps without these four values send the first two for a timeout as well.
 

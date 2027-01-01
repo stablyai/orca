@@ -1,3 +1,4 @@
+import { useEditorAutoFocusOwnerRef } from '../../commands/editor-command-owner-context'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFileOwnerRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
@@ -112,6 +113,7 @@ export default function RichMarkdownEditor({
   // Read the live instance because ProseMirror retains the first handleKeyDown closure, whose editor was null.
   const editorRef = useRef<Editor | null>(null)
   const cancelAutoFocusRef = useRef<(() => void) | null>(null)
+  const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
   // onCreate repairs emit onUpdate; suppress them so initialization cannot mark untouched files dirty.
   const isInitializingRef = useRef(true)
   // Ignore maintenance transactions from reloads, repairs and image refreshes so split panes cannot dirty shared content without user edits.
@@ -214,6 +216,7 @@ export default function RichMarkdownEditor({
     handleEmojiPickRef: menu.handleEmojiPickRef,
     typedEmptyOrderedListMarkerRef,
     cancelAutoFocusRef,
+    autoFocusOwnerRef,
     fileId,
     serializeTimerRef,
     pendingEditGenerationRef,

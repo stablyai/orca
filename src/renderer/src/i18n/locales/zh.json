@@ -243,9 +243,9 @@
         "hostTarget": "主机",
         "launchCommand": "命令",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "通过随附的 .sha256 文件验证",
+        "checksumSidecar": "通过 .sha256 文件或 GitHub 发布版本验证",
         "pinnedPackage": "软件包",
-        "checksumSidecarNotice": "此发布者未在官方 ACP 目录中直接列出 SHA-256。Orca 会在添加前查找随附的 .sha256 文件，如果发布者未提供，则取消添加。",
+        "checksumSidecarNotice": "此发布者未在官方 ACP 目录中直接列出 SHA-256。Orca 会在添加前查找 .sha256 文件或 GitHub 发布版本的校验和，如果两者都未提供，则取消添加。",
         "managedPackageTrustNotice": "将在 {{host}} 上安装隔离的托管 {{runner}} 软件包，版本固定为 v{{version}}。请只添加你信任的发布者的软件包。",
         "envHint": "启动时传递的 KEY=value 键值对（可选）。如果智能体使用自己的登录方式，请留空。",
         "adding": "正在添加…",
@@ -27450,6 +27450,7 @@
     },
     "loadingActivity": "正在加载活动…",
     "loadingBots": "正在加载 bots…",
+    "loadingThreads": "正在加载对话…",
     "startupWorktreeRefresh": {
       "loading": "正在发现工作区…"
     },
