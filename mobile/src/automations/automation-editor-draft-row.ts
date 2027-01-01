@@ -96,7 +96,12 @@ function slotFor(key: string): Slot {
           return pageDraftRowBackend(key)
         },
         snapshot: () => created.edits,
-        saved: (unchanged) => unchanged || saveTextStarts(key),
+        saved: (unchanged) => {
+          if (!unchanged) {
+            markTextStarts(key, created.edits ?? {}, {})
+            saveTextStarts(key)
+          }
+        },
         restore: (saved) => {
           const parsed = editsSchema.safeParse(saved)
           if (created.dropped || !parsed.success || Object.keys(parsed.data).length === 0) {
@@ -155,7 +160,7 @@ export function saveAutomationEditorDraft(
   if (slot.closed) {
     return
   }
-  markTextStarts(key, edits ?? {}, starts)
+  markTextStarts(key, edits ?? {}, starts, slot.row.state() === 'pending')
   slot.edits = edits
   slot.row.save(edits ? 'deferred' : 'immediate')
 }

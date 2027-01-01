@@ -71,16 +71,19 @@ export function useAutomationEditorDraft(
     return watchAutomationEditorDraft(
       draftKey,
       (edits) => {
+        // Now: a save still due from before these edits clears them by the next render.
+        const known = keptTextStarts(draftKey, edits)
         Object.keys(edits).forEach((field) => chosen.current.add(field))
         setDraft((form) => laySavedEdits(form, original.current, edits))
-        setStarts((now) => ({ ...now, ...keptTextStarts(draftKey, edits) }))
+        setStarts((now) => ({ ...now, ...known }))
       },
       (edits, before) => {
+        const known = keptTextStarts(draftKey, edits)
         // A choice equal to what the form opened on is no edit, so it is this editor's alone.
         const own = [...chosen.current].filter((field) => !(field in before))
         chosen.current = new Set([...own, ...Object.keys(edits)])
         setDraft({ ...original.current, ...edits })
-        setStarts((now) => ({ ...now, ...keptTextStarts(draftKey, edits) }))
+        setStarts((now) => ({ ...now, ...known }))
       }
     )
   }, [draftKey])

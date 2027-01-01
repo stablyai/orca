@@ -86,8 +86,14 @@ export function keptTextStarts(key: string, kept: Partial<AutomationText>): Text
   return starts
 }
 
-/** Marks each kept text with its start; where none is given it keeps the one it has. */
-export function markTextStarts(key: string, kept: Partial<AutomationText>, starts: TextStarts) {
+/** Marks each kept text with its start; where none is given it keeps the one it has. `unread`: the row may hold
+ *  more text, so no other mark goes. */
+export function markTextStarts(
+  key: string,
+  kept: Partial<AutomationText>,
+  starts: TextStarts,
+  unread = false
+) {
   const known = keptTextStarts(key, kept)
   const next = FIELDS.flatMap((field) => {
     const start = starts[field] ?? known[field]
@@ -95,7 +101,7 @@ export function markTextStarts(key: string, kept: Partial<AutomationText>, start
       ? [`${field}:${draftTextHash(kept[field])}:${start}`]
       : []
   })
-  marks.set(key, next)
+  marks.set(key, unread ? [...next, ...(marks.get(key) ?? [])] : next)
 }
 
 /** For once the draft row has landed, so its marks never go first. */
