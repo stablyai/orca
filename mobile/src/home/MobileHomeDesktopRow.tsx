@@ -4,7 +4,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { statusDotColor } from '../components/feedback/StatusDot'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
-import { verdictDisplayLabel } from '../transport/connection/connection-health'
+import { isComputerOff, verdictLabelBesideName } from '../transport/connection/connection-health'
 import { mobileConnectionPathAccessibilityLabel } from '../transport/connection/mobile-connection-path-label'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
@@ -18,6 +18,10 @@ import {
 import { homeListStylesSheet as stylesSheet } from './home-list-styles'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { spacing, type } from '../theme/mobile-theme'
+import {
+  HomeComputerUpdateButton,
+  type HomeComputerUpdate
+} from './updates/HomeComputerUpdateButton'
 
 const MACHINE_GLYPHS: Record<'laptop' | 'desktop' | 'server', LucideIcon> = {
   laptop: Laptop,
@@ -66,7 +70,8 @@ export function MobileHomeDesktopRow(props: {
   credentialStatus?: HostCatalogEntry['credentialStatus']
   state: ConnectionState
   verdict: ConnectionVerdict
-  path: MobileConnectionPath
+  /** None where the phone holds no connection. */
+  path: MobileConnectionPath | undefined
   // The row owns fresh/stale/unavailable wording so callers cannot hide retained counts again (STA-3123).
   worktreeInfo?: HostWorktreeInfo
   /** Agents on this computer waiting on the user. */
@@ -74,8 +79,11 @@ export function MobileHomeDesktopRow(props: {
   /** Folded away under Not connected: how long ago it was last connected ("3d"), which tells
    *  same-named computers apart. */
   seenAgo?: string
+  /** Its Orca update, which takes the right of the row while there is one. */
+  update?: HomeComputerUpdate
   onPress: () => void
-  onLongPress: () => void
+  /** None when the row has no actions. */
+  onLongPress: (() => void) | undefined
 }) {
   const styles = useThemedStyles(stylesSheet)
   const ownStyles = useThemedStyles(ownStylesSheet)
@@ -99,7 +107,7 @@ export function MobileHomeDesktopRow(props: {
       ? t('components.hostCard.pairingTemporarilyUnavailable', 'Pairing temporarily unavailable')
       : sameNetworkOnly
         ? t('components.hostCard.offlineSameWifiOnly', 'Offline · same Wi-Fi only')
-        : verdictDisplayLabel(props.verdict, t)
+        : verdictLabelBesideName(props.verdict, t)
   const statusVerdict: ConnectionVerdict = credentialMissing
     ? { kind: 'auth-failed', label: statusLabel }
     : credentialUnavailable
@@ -108,7 +116,9 @@ export function MobileHomeDesktopRow(props: {
   const dotColor = statusDotColor(colors, props.state, statusVerdict)
   // The words take the dot's severity, so an amber warning never reads red.
   const statusColor =
-    PROBLEM_VERDICTS.has(statusVerdict.kind) && (props.seenAgo === undefined || credentialMissing)
+    PROBLEM_VERDICTS.has(statusVerdict.kind) &&
+    !isComputerOff(statusVerdict) &&
+    (props.seenAgo === undefined || credentialMissing)
       ? dotColor
       : colors.textMuted
   const worktreeSummary = worktreeSummaries(props.worktreeInfo, t)
@@ -118,9 +128,13 @@ export function MobileHomeDesktopRow(props: {
     : credentialUnavailable
       ? t('components.hostCard.unlockHint', 'Unlock your phone, then tap to retry')
       : null
-  // The verdict's own second line (what to check on the desktop); credential copy wins.
+  // The verdict's own second line (what to check on the desktop); credential copy wins, and a computer
+  // that is only off explains itself once opened.
   const verdictDetail =
-    props.seenAgo === undefined && credentialHint === null && 'detail' in props.verdict
+    props.seenAgo === undefined &&
+    credentialHint === null &&
+    !isComputerOff(props.verdict) &&
+    'detail' in props.verdict
       ? (props.verdict.detail ?? null)
       : null
   // A relayed server whose rows can't be sent in one reply: its agents aren't listed, so say why.
@@ -150,6 +164,7 @@ export function MobileHomeDesktopRow(props: {
     : seen && !credentialHint
       ? seen
       : statusLabel
+  const { update } = props
   const needsYou = connected ? props.needsYou : 0
   const needsYouLabel =
     needsYou > 0
@@ -162,7 +177,7 @@ export function MobileHomeDesktopRow(props: {
     display.machineLine ?? display.descriptorLine,
     statusLabel,
     seen,
-    connected ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
+    connected && props.path ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
     connected ? worktreeSummary.accessibility : null,
     needsYouLabel,
     ...details.map((line) => line.text)
@@ -173,23 +188,34 @@ export function MobileHomeDesktopRow(props: {
     title: display.title
   })
 
-  return (
+  const row = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityActions={[{ name: 'longpress', label: optionsLabel }]}
+      accessibilityActions={
+        props.onLongPress ? [{ name: 'longpress', label: optionsLabel }] : undefined
+      }
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === 'longpress') {
-          props.onLongPress()
+          props.onLongPress?.()
         }
       }}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+      style={({ pressed }) => [
+        styles.row,
+        update && ownStyles.besideUpdate,
+        pressed && styles.rowPressed
+      ]}
       onPress={props.onPress}
       onLongPress={props.onLongPress}
       delayLongPress={400}
     >
       <View style={styles.status}>
-        <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
+        <View
+          style={[
+            styles.statusDot,
+            { backgroundColor: update?.away ? colors.statusAmber : dotColor }
+          ]}
+        />
       </View>
       <View style={[styles.text, ownStyles.text]}>
         {/* One line: the name, then how it is on the right; a problem's hint follows under it. */}
@@ -197,13 +223,13 @@ export function MobileHomeDesktopRow(props: {
           <Text style={[styles.title, ownStyles.name]} numberOfLines={1}>
             {display.title}
           </Text>
-          {state ? (
+          {state && !update ? (
             <Text style={[ownStyles.state, { color: statusColor }]} numberOfLines={1}>
               {state}
             </Text>
           ) : null}
         </View>
-        {details.map((line) => (
+        {(update?.away ? [] : details).map((line) => (
           <Text key={line.key} style={styles.detail} numberOfLines={3}>
             {line.text}
           </Text>
@@ -211,9 +237,19 @@ export function MobileHomeDesktopRow(props: {
       </View>
     </Pressable>
   )
+  return update ? (
+    <View style={ownStyles.withUpdate}>
+      {row}
+      <HomeComputerUpdateButton computer={display.title} update={update} />
+    </View>
+  ) : (
+    row
+  )
 }
 
 const ownStylesSheet = themedStyleSheet(() => ({
+  withUpdate: { flexDirection: 'row', alignItems: 'center' },
+  besideUpdate: { flex: 1, minWidth: 0 },
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 24 },
   text: { paddingBottom: 11, paddingRight: spacing.lg },
   name: { flexShrink: 1, fontWeight: '400' },

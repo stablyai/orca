@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ExternalLink, Github, Terminal } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import type { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -11,6 +12,7 @@ import { OnboardingInlineCommandTerminal } from './OnboardingInlineCommandTermin
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 
 type GitHubSetupState = 'checking' | 'connected' | 'not-installed' | 'not-authenticated'
 
@@ -31,6 +33,7 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
   const { compact = false } = props
   const preflightStatus = useAppStoreKey('preflightStatus')
   const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
+  const preflightFailed = useAppStoreKey('preflightStatusError', (error) => error !== null)
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
 
   const state: GitHubSetupState = preflightStatusLoading
@@ -64,7 +67,9 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
                 </IntegrationStatusPill>
               ) : (
                 <IntegrationStatusPill tone="neutral">
-                  {t('auto.components.onboarding.IntegrationsStep.c1547656f0', 'Checking…')}
+                  {preflightFailed && !preflightStatusLoading
+                    ? t('components.integrations.statusUnavailable', 'Unavailable')
+                    : t('auto.components.onboarding.IntegrationsStep.c1547656f0', 'Checking…')}
                 </IntegrationStatusPill>
               )}
             </div>
@@ -111,7 +116,7 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
           ) : null}
         </div>
       </div>
-      {state === 'not-authenticated' && githubTerminalOpen ? (
+      <Collapse open={state === 'not-authenticated' && githubTerminalOpen}>
         <div className={cn(compact ? 'px-4 pb-4' : 'px-5 pb-5')}>
           <OnboardingInlineCommandTerminal
             command="gh auth login"
@@ -126,7 +131,7 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
             )}
           />
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }
@@ -139,7 +144,8 @@ export function LinearRow(props: { compact?: boolean } = {}): React.JSX.Element 
 
   const [dialogOpen, setDialogOpen] = useState(false)
 
-  const workspaceCount = linearStatus.workspaces?.length ?? (linearStatus.connected ? 1 : 0)
+  const linearConnected = hasUsableLinearAccess(linearStatus)
+  const workspaceCount = linearStatus.workspaces?.length ?? (linearConnected ? 1 : 0)
 
   return (
     <>
@@ -154,14 +160,14 @@ export function LinearRow(props: { compact?: boolean } = {}): React.JSX.Element 
                 <h3 className="text-[15px] font-semibold leading-tight text-foreground">
                   {t('auto.components.onboarding.IntegrationsStep.27743304b1', 'Linear')}
                 </h3>
-                {linearStatus.connected ? (
+                {linearConnected ? (
                   <IntegrationStatusPill tone="connected">
                     {t('auto.components.onboarding.IntegrationsStep.c91a5782f1', 'Connected')}
                   </IntegrationStatusPill>
                 ) : null}
               </div>
               <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-                {linearStatus.connected
+                {linearConnected
                   ? workspaceCount === 1
                     ? t(
                         'auto.components.onboarding.IntegrationsStep.linearWorkspacesLinkedSingular',
@@ -181,7 +187,7 @@ export function LinearRow(props: { compact?: boolean } = {}): React.JSX.Element 
             </div>
           </div>
           <div className={cn('flex items-center gap-2', compact ? 'flex-wrap' : 'shrink-0')}>
-            {linearStatus.connected ? (
+            {linearConnected ? (
               <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)}>
                 {t(
                   'auto.components.onboarding.IntegrationsStep.dd9c186a8b',
@@ -193,7 +199,7 @@ export function LinearRow(props: { compact?: boolean } = {}): React.JSX.Element 
                 {t('auto.components.onboarding.IntegrationsStep.04ef416712', 'Add Linear access')}
               </Button>
             )}
-            {!linearStatus.connected ? (
+            {!linearConnected ? (
               <Button variant="ghost" size="sm" onClick={() => void checkLinearConnection(true)}>
                 {t('auto.components.onboarding.IntegrationsStep.80e3ce0bc9', 'Re-check')}
               </Button>

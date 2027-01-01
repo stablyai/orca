@@ -3,7 +3,7 @@
 import type { OrcaProfileAuthStatus } from './orca-profiles/orca-profiles'
 
 /** The capability auth sets for accounts that can use the web console. */
-export const ORCA_CLOUD_CONSOLE_CAPABILITY = 'billing'
+const ORCA_CLOUD_CONSOLE_CAPABILITY = 'billing'
 
 const ORCA_CLOUD_CONSOLE_SECTIONS = ['home'] as const
 export type OrcaCloudConsoleSection = (typeof ORCA_CLOUD_CONSOLE_SECTIONS)[number]

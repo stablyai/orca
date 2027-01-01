@@ -1,7 +1,4 @@
-import {
-  isWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../shared/workspace/identity/workspace-scope'
+import { isWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -33,7 +30,7 @@ export function assertWorktreeParentFlagsCompatible(
   }
 }
 
-export function getWorkspaceKeyParentSelector(selector: string): string | undefined {
+function getWorkspaceKeyParentSelector(selector: string): string | undefined {
   const rawSelector = selector.startsWith('id:') ? selector.slice('id:'.length) : selector
   return isWorkspaceKey(rawSelector) ? rawSelector : undefined
 }

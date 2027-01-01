@@ -7,10 +7,10 @@ import {
   isCodexMethodNotFoundError,
   type CodexAppServerRpc
 } from '../../app-server/codex-app-server-session'
-import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
+import type { CodexStructuredPermissionPolicy } from '#shared/agent-launch/permissions/codex-permission-policy'
 
 /** Bound local setup requests so optional visuals do not delay the first prompt indefinitely. */
-export const CODEX_VISUALS_SETUP_BUDGET_MS = 2_000
+const CODEX_VISUALS_SETUP_BUDGET_MS = 2_000
 
 const SKILL_ROOTS_METHOD = 'skills/extraRoots/set'
 const WRITABLE_ROOTS_KEY = 'sandbox_workspace_write.writable_roots'
@@ -165,25 +165,4 @@ export async function prepareCodexThreadSkills(
       : writableRootsConfig(connection, { cwd: launch.cwd, folder: visuals.folder }, report)
   ])
   return { ...writable, rootsTaken }
-}
-
-/** Codex takes roots at thread open and rereads their contents; run setup after initialize and
- *  before opening. A Codex that takes no roots has the linked skills listed on the bot's next turn. */
-export async function withCodexSkillRootsThreadConfig<
-  T extends CodexSkillRootsLaunch & {
-    threadConfig?: Record<string, unknown>
-    linkedSkillsRefused?: () => void
-  }
->(
-  connection: CodexVisualsConnection,
-  launch: T,
-  log: { logger?: StructuredAgentSessionLogger; sessionId: string }
-): Promise<T & { threadConfig?: Record<string, unknown> }> {
-  const { threadConfig, rootsTaken } = await prepareCodexThreadSkills(connection, launch, log)
-  if (!rootsTaken) {
-    launch.linkedSkillsRefused?.()
-  }
-  return threadConfig
-    ? { ...launch, threadConfig: { ...launch.threadConfig, ...threadConfig } }
-    : launch
 }

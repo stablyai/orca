@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
+import { createReadStream } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -8,14 +8,12 @@ import {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION,
   orcadArtifactFilenames,
+  orcadIdentityFilenames,
   orcadMobileWebAssetFilenames
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
-import {
-  COMPAT_SERVER_TARGETS,
-  SERVER_TARGETS
-} from '../../../shared/node-runtime/node-runtime-pin'
-import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneArtifactFilenames } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
+import { COMPAT_SERVER_TARGETS, SERVER_TARGETS } from '#shared/node-runtime/node-runtime-pin'
+import { orcadAgentBrowserNativeName } from '#shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 
 /** Hash installed bytes in the build's order; a version marker is not proof of delivery. */
 export async function readOrcadArtifactIdentity(directory: string): Promise<string> {
@@ -92,8 +90,8 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
     target,
     orcadMobileWebAssetFilenames(await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8'))
   )
-  if (existsSync(join(directory, browser))) {
+  if (await pathExists(browser)) {
     filenames.push(browser)
   }
-  return filenames
+  return orcadIdentityFilenames(filenames)
 }

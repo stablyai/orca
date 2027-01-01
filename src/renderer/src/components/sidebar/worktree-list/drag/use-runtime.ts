@@ -2,14 +2,14 @@ import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { flushSync } from 'react-dom'
-import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatus } from '#shared/worktree/types'
 import {
   classifyWindowDropRelease,
   isOutsideDropWindow,
   useWindowDropHighlightTracker
 } from '@/lib/workspace/ownership/window-drop'
 import { clearWorkspaceKanbanSidebarDropTargetVisual } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
-import { setSidebarPointerDragDocumentStyles } from './worktree-sidebar-pointer-drag-dom'
+import { setSidebarPointerDragDocumentStyles } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import type {
   WorktreeSidebarDragPoint,
   WorktreeSidebarDragSession

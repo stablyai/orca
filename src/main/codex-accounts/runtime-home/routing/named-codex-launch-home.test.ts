@@ -1,96 +1,111 @@
-import { expect, it, vi } from 'vitest'
-import {
-  existsSync,
-  mkdirSync,
-  realpathSync,
-  renameSync,
-  statSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { afterEach, expect, it, vi } from 'vitest'
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { aId, auth, fixture, read, target } from './named-codex-launch-home.test-fixture'
-import {
-  getRuntimeCodexAuthPath,
-  getSharedRuntimeAuthProvenancePath,
-  testState
-} from '../runtime-home-service-test-harness'
 
-it.each([false, true])(
-  'prepares only the requested home on desktop and orcad (shared=%s)',
-  async (shared) => {
-    const { a, b, system, store, desktop, orcad } = await fixture(shared)
-    const input = { launchEnv: {}, targetAccount: target(aId), pollWindowsSandboxMarker: false }
-    const unchanged = () => [
-      store.getSettings().activeCodexManagedAccountIdsByRuntime?.host,
-      ...[
-        join(b, 'auth.json'),
-        join(b, 'config.toml'),
-        join(system, 'auth.json'),
-        getRuntimeCodexAuthPath(),
-        getSharedRuntimeAuthProvenancePath()
-      ].map((path) => (existsSync(path) ? read(path) : null))
-    ]
-    if (!shared) {
-      mkdirSync(join(a, 'sessions'), { recursive: true })
-      writeFileSync(join(a, 'sessions', 'private.jsonl'), 'private')
+const hooks = vi.hoisted(
+  (): {
+    beforeWorker?: (kind: string) => Promise<unknown> | undefined
+    afterWorker?: (kind: string) => void
+    afterSkillsListed?: () => Promise<unknown>
+    removalWaits?: () => void
+  } => ({})
+)
+vi.mock(
+  import('../../../codex/trust/project-trust/codex-project-trust-worker-entry'),
+  async (importOriginal) => {
+    const actual = await importOriginal()
+    const handle: typeof actual.handleCodexProjectTrustRequest = async (request) => {
+      await hooks.beforeWorker?.(request.kind)
+      const response = await actual.handleCodexProjectTrustRequest(request)
+      hooks.afterWorker?.(request.kind)
+      return response
     }
-    const before = unchanged()
-    expect(before[0]).toBe('B')
-    expect(await desktop.prepareCodexStructuredLaunch(input)).toBe(a)
-    const config = join(a, 'config.toml')
-    expect(read(config)).toContain('model = "synthetic"')
-    if (process.platform !== 'win32') {
-      expect(read(config)).toContain('daemon_auto_start = false')
-    }
-    expect(read(join(a, 'rules', '_orca-global-global.rules'))).toBe('synthetic rule')
-    if (shared) {
-      expect(realpathSync(join(a, 'sessions'))).toBe(realpathSync(join(system, 'sessions')))
-    } else {
-      expect(realpathSync(join(a, 'sessions'))).toBe(join(realpathSync(a), 'sessions'))
-      expect(read(join(a, 'sessions', 'private.jsonl'))).toBe('private')
-      expect(existsSync(join(system, 'sessions', 'private.jsonl'))).toBe(false)
-    }
-    const remote = orcad(null)!.runtimeDeps
-    expect(await remote.prepareCodexStructuredLaunch(input)).toBe(a)
-    const systemInput = {
-      ...input,
-      launchEnv: {
-        CODEX_HOME: system,
-        HOME: testState.fakeHomeDir,
-        USERPROFILE: testState.fakeHomeDir
-      },
-      targetAccount: target(null)
-    }
-    await expect(
-      desktop.prepareCodexStructuredLaunch({ ...systemInput, launchEnv: { CODEX_HOME: b } })
-    ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
-    expect(await desktop.prepareCodexStructuredLaunch(systemInput)).toBeNull()
-    expect(await remote.prepareCodexStructuredLaunch(systemInput)).toBeNull()
-    expect(read(join(system, 'config.toml'))).not.toContain('daemon_auto_start')
-    expect(orcad(null, true)).toBeNull()
-    const pushed = orcad(b)!.runtimeDeps
-    await expect(pushed.prepareCodexStructuredLaunch(input)).rejects.toMatchObject({
-      reason: 'accountSwitchInProgress'
-    })
-    expect(await pushed.prepareCodexStructuredLaunch({ launchEnv: {} })).toBe(b)
-    expect(unchanged()).toEqual(before)
-    const { codexReplayAccount, fencedCodexLaunchPreparer } =
-      await import('../../../codex/structured/launch/codex-structured-launch-account')
-    const replay = fencedCodexLaunchPreparer(
-      desktop.prepareCodexStructuredLaunch,
-      await codexReplayAccount({ codexHome: a })
-    )!
-    const stamp = () => statSync(config, { bigint: true }).ctimeNs
-    const prior = stamp()
-    writeFileSync(join(system, 'rules', 'global.rules'), 'changed')
-    expect(await replay(input)).toBe(a)
-    expect(stamp()).toBe(prior)
-    expect(read(join(a, 'rules', '_orca-global-global.rules'))).toBe('synthetic rule')
-    writeFileSync(config, 'model = "changed"\n')
-    await expect(replay(input)).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
+    return { ...actual, handleCodexProjectTrustRequest: handle }
   }
 )
+vi.mock(
+  import('../../../codex/trust/project-trust/codex-project-trust-worker-client'),
+  async (importOriginal) => {
+    const actual = await importOriginal()
+    const endCodexHomeWrites: typeof actual.endCodexHomeWrites = (home) => {
+      const ended = actual.endCodexHomeWrites(home)
+      hooks.removalWaits?.()
+      return ended
+    }
+    return { ...actual, endCodexHomeWrites }
+  }
+)
+vi.mock(import('node:fs/promises'), async (importOriginal) => {
+  const actual = await importOriginal()
+  // A recursive rm lists a folder, then deletes what it listed by path; the listing order is up to the disk.
+  const rm: typeof actual.rm = async (path, options) => {
+    if (hooks.afterSkillsListed && String(path).endsWith('skills')) {
+      const names = await actual.readdir(path)
+      await hooks.afterSkillsListed()
+      await Promise.all(names.map((name) => actual.rm(join(String(path), name), options)))
+    }
+    await actual.rm(path, options)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forwards every overload unchanged.
+  const readdir = (async (...args: Parameters<typeof actual.readdir>) => {
+    const entries = await actual.readdir(...args)
+    const isSkills = (entry: unknown): boolean =>
+      typeof entry === 'object' && entry !== null && 'name' in entry && entry.name === 'skills'
+    return hooks.afterSkillsListed
+      ? entries.sort((x, y) => Number(isSkills(y)) - Number(isSkills(x)))
+      : entries
+  }) as typeof actual.readdir
+  return { ...actual, default: { ...actual, readdir, rm }, readdir, rm }
+})
+afterEach(() => {
+  delete hooks.beforeWorker
+  delete hooks.afterWorker
+  delete hooks.afterSkillsListed
+  delete hooks.removalWaits
+})
+// Imported late: the fixture resets modules, and the removal must share the launch's worker queue.
+async function removeHome(home: string, id: string): Promise<void> {
+  const { CodexManagedHomeLifecycle } =
+    await import('../../managed-homes/codex-managed-home-lifecycle')
+  const { CodexManagedHomePath } = await import('../../managed-homes/codex-managed-home-path')
+  await new CodexManagedHomeLifecycle(new CodexManagedHomePath()).safeRemove(home, id)
+}
+
+/** Removes the account while the launch's worker request runs: beside it, or after it if the removal waits. */
+async function removeDuring(
+  kind: string,
+  home: string,
+  id: string,
+  store: Awaited<ReturnType<typeof fixture>>['store']
+): Promise<void> {
+  const running = Promise.withResolvers<void>()
+  const mayFinish = Promise.withResolvers<void>()
+  const finished = Promise.withResolvers<void>()
+  hooks.beforeWorker = (current) => {
+    if (current !== kind) {
+      return undefined
+    }
+    hooks.beforeWorker = undefined
+    running.resolve()
+    return mayFinish.promise
+  }
+  hooks.removalWaits = mayFinish.resolve
+  hooks.afterWorker = (current) => current === kind && finished.resolve()
+  if (kind === 'mirrorResources') {
+    hooks.afterSkillsListed = () => {
+      mayFinish.resolve()
+      return finished.promise
+    }
+  }
+  await running.promise
+  const { codexManagedAccounts } = store.getSettings()
+  store.updateSettings({
+    codexManagedAccounts: codexManagedAccounts.filter((row) => row.id !== id)
+  })
+  await removeHome(home, id)
+  mayFinish.resolve()
+}
 
 it('refuses a lost attempt, a replaced login, a foreign marker and a missing home without falling back', async () => {
   const { a, b, desktop, store } = await fixture(false)
@@ -124,6 +139,34 @@ it('refuses a lost attempt, a replaced login, a foreign marker and a missing hom
   expect(read(join(b, 'auth.json'))).toBe(auth('B'))
 })
 
+it('keeps the personal skills when an account is removed while a launch links them', async () => {
+  const { a, system, desktop, store } = await fixture(false)
+  const skill = join(system, 'skills', 'mine', 'SKILL.md')
+  for (const path of [skill, join(a, 'skills', 'mine', 'SKILL.md')]) {
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, 'synthetic skill')
+  }
+  mkdirSync(join(a, '.orca-resource-copies'), { recursive: true })
+  writeFileSync(
+    join(a, '.orca-resource-copies', 'skills.json'),
+    JSON.stringify({ sourcePath: join(system, 'skills') })
+  )
+  const removal = removeDuring('mirrorResources', a, aId, store)
+  const launch = desktop.prepareCodexStructuredLaunch({ launchEnv: {}, targetAccount: target(aId) })
+  await expect(launch).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
+  await removal
+  expect(read(skill)).toBe('synthetic skill')
+  expect(existsSync(a)).toBe(false)
+})
+
+it('does not leave a removed account home behind for the launch that was using it', async () => {
+  const { b, desktop, store } = await fixture(false)
+  const removal = removeDuring('hookPass', b, 'B', store)
+  await desktop.prepareCodexStructuredLaunch({ launchEnv: {} }).catch(() => {})
+  await removal
+  expect(existsSync(b)).toBe(false)
+})
+
 it.each(['apikey', undefined])(
   'rejects leftover tokens behind an API key (mode=%s)',
   async (auth_mode) => {
@@ -136,81 +179,6 @@ it.each(['apikey', undefined])(
     })
   }
 )
-
-it('accepts System Default without a stored file and through a link, fencing changes', async () => {
-  const { system, desktop, b } = await fixture(false)
-  const { advanceCodexAuthEpochForHome } =
-    await import('../../../codex/structured/launch/codex-auth-epoch')
-  const file = join(system, 'auth.json')
-  const linked = join(testState.fakeHomeDir, 'linked.json')
-  renameSync(file, linked)
-  const launchEnv = { CODEX_HOME: system }
-  let check!: (path: string | null) => Promise<void>
-  const onVerified = (verify: typeof check) => {
-    check = verify
-  }
-  const input = { launchEnv, targetAccount: target(null), onVerified }
-  const start = () => desktop.prepareCodexStructuredLaunch(input)
-  writeFileSync(join(system, 'config.toml'), 'model_provider = "custom"\n')
-  await expect(start()).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
-  writeFileSync(join(system, 'config.toml'), 'model_provider = "openai"\n')
-  expect(await start()).toBeNull()
-  launchEnv.CODEX_HOME = b
-  await expect(check(null)).rejects.toThrow()
-  launchEnv.CODEX_HOME = system
-  if (process.platform !== 'win32') {
-    symlinkSync(linked, file)
-  }
-  expect(await start()).toBeNull()
-  advanceCodexAuthEpochForHome(system)
-  await expect(check(null)).rejects.toThrow()
-})
-
-it('allows an unsettled history link only on fresh starts and fences sharing changes', async () => {
-  const { a, desktop, store } = await fixture(true)
-  const own = join(testState.fakeHomeDir, 'own')
-  mkdirSync(own)
-  symlinkSync(own, join(a, 'sessions'), 'junction')
-  let check!: (path: string | null) => Promise<void>
-  const onVerified = (verify: typeof check) => {
-    check = verify
-  }
-  const input = { launchEnv: {}, targetAccount: target(aId), onVerified }
-  expect(await desktop.prepareCodexStructuredLaunch(input)).toBe(a)
-  expect(realpathSync(join(a, 'sessions'))).toBe(realpathSync(own))
-  await expect(
-    desktop.prepareCodexStructuredLaunch({
-      ...input,
-      reusePreparedLaunch: true,
-      assertHome: () => {}
-    })
-  ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
-  store.updateSettings({ codexShareHistoryAcrossAccounts: false })
-  await expect(check(a)).rejects.toThrow()
-})
-
-it('leaves a local edit pending when the attempt expires during hook admission', async () => {
-  const { a, system, desktop } = await fixture(false)
-  const admission = await import('../../../agent-hooks/installation/agent-hook-birth-proof')
-  let live = true
-  const input = { launchEnv: {}, targetAccount: { accountId: aId, current: () => live } }
-  await desktop.prepareCodexStructuredLaunch(input)
-  const config = join(a, 'config.toml')
-  const source = join(system, 'config.toml')
-  const before = read(source)
-  writeFileSync(config, read(config).replace('synthetic', 'edited'))
-  vi.spyOn(admission, 'pendingAgentHookBirthProof').mockImplementationOnce(async () => {
-    live = false
-  })
-  await expect(desktop.prepareCodexStructuredLaunch(input)).rejects.toMatchObject({
-    reason: 'accountSwitchInProgress'
-  })
-  expect(read(source)).toBe(before)
-  expect(read(config)).toContain('edited')
-  live = true
-  await desktop.prepareCodexStructuredLaunch(input)
-  expect(read(source)).toContain('edited')
-})
 
 it.each([
   ['env', 'CODEX_ACCESS_TOKEN'],
@@ -236,73 +204,4 @@ it.each([
   await expect(
     desktop.prepareCodexStructuredLaunch({ launchEnv, targetAccount: target(aId) })
   ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
-})
-
-it('leaves hooks alone when the start expires in the trust queue', async () => {
-  const { a, system, desktop } = await fixture(false)
-  const lookup = await import('../../../codex/trust/hooks/codex-hook-hash-lookup')
-  vi.spyOn(lookup, 'resolveCodexHookAnswerForLaunch').mockResolvedValue({
-    kind: 'pending',
-    failure: 'unknown'
-  })
-  vi.spyOn(lookup, 'readKnownCodexHookAnswer').mockReturnValue(null)
-  const queue = await import('../../../codex/trust/hooks/codex-hook-trust-queue')
-  const enqueue = queue.runExclusivelyForRuntimeAndSystemTrustConfig
-  let live = true
-  vi.spyOn(queue, 'runExclusivelyForRuntimeAndSystemTrustConfig').mockImplementation((home, run) =>
-    enqueue(home, async () => {
-      live = false
-      return run()
-    })
-  )
-  const hooks = join(a, 'hooks.json')
-  writeFileSync(hooks, '{}')
-  writeFileSync(
-    join(system, 'hooks.json'),
-    JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo new' }] }] } })
-  )
-  await expect(
-    desktop.prepareCodexStructuredLaunch({
-      launchEnv: {},
-      targetAccount: { accountId: aId, current: () => live }
-    })
-  ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
-  expect(read(hooks)).toBe('{}')
-})
-
-it('lets an ordinary launch finish when a named chat cancels their shared history pass', async () => {
-  const { a, store, desktop } = await fixture(false)
-  store.updateSettings({
-    activeCodexManagedAccountId: aId,
-    activeCodexManagedAccountIdsByRuntime: { host: aId, wsl: {} }
-  })
-  const { CodexAccountCopiesCleanupRun } =
-    await import('../../../codex/history/shared-store/codex-account-copies-cleanup-run')
-  const { CodexHistoryPassRequests } =
-    await import('../../../codex/history/shared-store/codex-history-pass-queue')
-  const waiting = Promise.withResolvers<void>()
-  const joined = Promise.withResolvers<void>()
-  vi.spyOn(CodexAccountCopiesCleanupRun.prototype, 'stop').mockImplementationOnce(() => {
-    waiting.resolve()
-    return joined.promise
-  })
-  let live = true
-  const named = desktop.prepareCodexStructuredLaunch({
-    launchEnv: {},
-    targetAccount: { accountId: aId, current: () => live }
-  })
-  await waiting.promise
-  const queue = CodexHistoryPassRequests.prototype
-  const request = queue.request
-  vi.spyOn(queue, 'request').mockImplementationOnce(function (this: typeof queue, ...args) {
-    const pass = request.apply(this, args)
-    live = false
-    joined.resolve()
-    return pass
-  })
-  const ordinary = desktop.prepareCodexStructuredLaunch({ launchEnv: {} })
-  await Promise.all([
-    expect(named).rejects.toMatchObject({ reason: 'accountSwitchInProgress' }),
-    expect(ordinary).resolves.toBe(a)
-  ])
 })

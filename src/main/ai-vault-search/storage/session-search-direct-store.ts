@@ -10,7 +10,7 @@ import {
   DIRECT_SESSION_SEARCH_COMMIT_CHARS,
   type SessionSearchFileWrite
 } from './session-search-index-writer'
-import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import { SessionSearchStore } from './session-search-store'
 import type {
   AntigravityColumnUpdate,

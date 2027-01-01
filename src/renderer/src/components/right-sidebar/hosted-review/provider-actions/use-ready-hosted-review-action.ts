@@ -1,41 +1,47 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { toast } from 'sonner'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { translate } from '@/i18n/i18n'
 import { markGitHubHostedReviewReadyForReview } from './hosted-review-github-actions'
 import { markGitLabHostedReviewReadyForReview } from './hosted-review-gitlab-actions'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import type { HostedReviewActionState } from './use-hosted-review-action-state'
 
 export function useReadyHostedReviewAction({
   reviewNumber,
   gitlabProject,
+  githubRepository,
   githubPR,
   repo,
   isGitLab,
   shortLabel,
   reviewLabel,
   onRefreshReview,
-  setActionError
+  actionState
 }: {
   reviewNumber: number
   gitlabProject?: GitLabProjectRef
+  githubRepository?: GitHubRepositoryIdentity
   githubPR?: PRInfo | null
   repo: Repo
   isGitLab: boolean
   shortLabel: string
   reviewLabel: string
-  onRefreshReview: () => Promise<void>
-  setActionError: (message: string | null) => void
+  onRefreshReview: () => Promise<boolean | void>
+  actionState: Pick<
+    HostedReviewActionState,
+    'readying' | 'setReadying' | 'setActionError' | 'writeLock'
+  >
 }): {
-  readying: boolean
   handleMarkReadyForReview: () => Promise<void>
 } {
-  const [readying, setReadying] = useState(false)
+  const { readying, setReadying, setActionError, writeLock } = actionState
   const handleMarkReadyForReview = useCallback(async () => {
-    if (readying) {
+    if (readying || !writeLock.take()) {
       return
     }
     setReadying(true)
@@ -50,7 +56,7 @@ export function useReadyHostedReviewAction({
         : await markGitHubHostedReviewReadyForReview({
             repo,
             prNumber: reviewNumber,
-            prRepo: githubPR?.prRepo ?? null
+            prRepo: githubPR?.prRepo ?? githubRepository ?? null
           })
       if (!result.ok) {
         const message = codeHostErrorText(result)
@@ -78,9 +84,11 @@ export function useReadyHostedReviewAction({
     } finally {
       setReadying(false)
       await onRefreshReview().catch(() => {})
+      writeLock.release()
     }
   }, [
     githubPR?.prRepo,
+    githubRepository,
     gitlabProject,
     isGitLab,
     onRefreshReview,
@@ -89,8 +97,10 @@ export function useReadyHostedReviewAction({
     reviewLabel,
     reviewNumber,
     setActionError,
-    shortLabel
+    setReadying,
+    shortLabel,
+    writeLock
   ])
 
-  return { readying, handleMarkReadyForReview }
+  return { handleMarkReadyForReview }
 }

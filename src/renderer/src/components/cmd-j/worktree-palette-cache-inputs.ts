@@ -1,12 +1,12 @@
 import type { AppState } from '@/store/types'
 
-export type WorktreePaletteCacheInputs = {
+type WorktreePaletteCacheInputs = {
   prCache: AppState['prCache'] | null
   issueCache: AppState['issueCache'] | null
   hostedReviewCache: AppState['hostedReviewCache'] | null
 }
 
-export const EMPTY_WORKTREE_PALETTE_CACHE_INPUTS: WorktreePaletteCacheInputs = Object.freeze({
+const EMPTY_WORKTREE_PALETTE_CACHE_INPUTS: WorktreePaletteCacheInputs = Object.freeze({
   prCache: null,
   issueCache: null,
   hostedReviewCache: null

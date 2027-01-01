@@ -3,8 +3,9 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
-import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
-import { redactString, redactTextTail } from '../../../shared/observability/redactor'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
+import { unixSocketPathFits } from '#shared/network/unix-socket-path-limit'
+import { redactString, redactTextTail } from '#shared/observability/redactor'
 import {
   spawnManagedProviderProcess,
   STDERR_TAIL_MAX_CHARS,
@@ -217,27 +218,10 @@ export async function resolveSharedServerTempRoot(
 
 /** Races `promise` against `signal` abort and always detaches the abort listener. */
 export function awaitWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) {
-    return promise
-  }
-  if (signal.aborted) {
-    return Promise.reject(new AcpConnectionClosedError('ACP shared server open aborted'))
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => {
-      reject(new AcpConnectionClosedError('ACP shared server open aborted'))
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort)
-        resolve(value)
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', onAbort)
-        reject(error)
-      }
-    )
+  return sharedPromiseSettlementWaiters(promise).wait({
+    signal,
+    deferSettled: true,
+    createAbortError: () => new AcpConnectionClosedError('ACP shared server open aborted')
   })
 }
 

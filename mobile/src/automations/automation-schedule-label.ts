@@ -1,8 +1,8 @@
 import {
   describeAutomationSchedule,
   type AutomationScheduleDescriptor
-} from '../../../src/shared/automations/scheduling/automation-schedules'
-import { hasAutomationSchedule } from '../../../src/shared/automation-event-triggers'
+} from '#shared/automations/scheduling/automation-schedules'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileAutomation } from './automation-reply-schema'
 
@@ -16,10 +16,7 @@ export function formatAutomationScheduleDescriptor(
     return t('auto.components.automations.automation.schedule.label.086a5a9fe2', 'Invalid schedule')
   }
   if (descriptor.kind === 'custom') {
-    if (descriptor.expression) {
-      return descriptor.expression
-    }
-    return t('auto.components.automations.automation.schedule.label.ba20c92073', 'Custom schedule')
+    return descriptor.expression
   }
   if (descriptor.kind === 'hourly') {
     return t(
@@ -68,9 +65,29 @@ export function formatAutomationSchedule(
   )
 }
 
+type ScheduledAutomation = Pick<MobileAutomation, 'rrule' | 'dtstart' | 'timezone' | 'once'>
+
 /** The schedule, with its time zone only when it isn't the phone's. */
 export function automationScheduleText(
-  automation: Pick<MobileAutomation, 'rrule' | 'dtstart' | 'timezone' | 'once'>,
+  automation: ScheduledAutomation,
+  t: Translate,
+  locale: string
+): string {
+  const cadence = automationCadenceText(automation, t, locale)
+  const zone = automationOtherTimeZone(automation)
+  return zone ? `${cadence} · ${zone}` : cadence
+}
+
+/** The zone its times are in, when that is not this phone's. */
+export function automationOtherTimeZone(automation: ScheduledAutomation): string | undefined {
+  return hasAutomationSchedule(automation) &&
+    automation.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone
+    ? automation.timezone
+    : undefined
+}
+
+export function automationCadenceText(
+  automation: ScheduledAutomation,
   t: Translate,
   locale: string
 ): string {
@@ -80,8 +97,5 @@ export function automationScheduleText(
       ? t('automations.mobile.once', 'Once')
       : t('automations.botTarget.noSchedule', 'Only on events')
   }
-  const schedule = formatAutomationSchedule(automation.rrule, t, locale)
-  return automation.timezone === Intl.DateTimeFormat().resolvedOptions().timeZone
-    ? schedule
-    : `${schedule} · ${automation.timezone}`
+  return formatAutomationSchedule(automation.rrule, t, locale)
 }

@@ -2,7 +2,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export function deleteWorkspacesCountLabel(count: number, t: Translate = translate): string {
+function deleteWorkspacesCountLabel(count: number, t: Translate = translate): string {
   return t(
     'auto.components.sidebar.workspaceBatchActionLabels.deleteCount',
     'Delete {{count}} Workspaces',

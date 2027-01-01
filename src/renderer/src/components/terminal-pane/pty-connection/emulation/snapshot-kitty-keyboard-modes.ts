@@ -1,7 +1,17 @@
-import { parseTerminalKittyKeyboardFlags } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-export function bindSnapshotKittyKeyboardModes(session: ConnectPanePtySession): void {
+export type SnapshotKittyKeyboardModes = {
+  applySnapshotKittyKeyboardModes: (
+    snapshotData: string,
+    snapshot: { kittyKeyboardFlags?: number; snapshotSeq?: number }
+  ) => void
+}
+
+type SnapshotKittyKeyboardModesSession = SnapshotKittyKeyboardModes &
+  Pick<ConnectPanePtySession, 'kittyKeyboardModes' | 'rendererSequence'>
+
+export function bindSnapshotKittyKeyboardModes(session: SnapshotKittyKeyboardModesSession): void {
   session.applySnapshotKittyKeyboardModes = function (
     snapshotData: string,
     snapshot: { kittyKeyboardFlags?: number; snapshotSeq?: number }
@@ -15,6 +25,6 @@ export function bindSnapshotKittyKeyboardModes(session: ConnectPanePtySession): 
       return
     }
     // Publish the baseline atomically with flags so quiet panes can serialize coherently without waiting for more output.
-    session.recordRendererOrderedSeq({ seq: snapshot.snapshotSeq })
+    session.rendererSequence.record({ seq: snapshot.snapshotSeq })
   }
 }

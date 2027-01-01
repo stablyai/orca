@@ -1,11 +1,22 @@
-import fs from 'node:fs'
-import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { hash } from 'node:crypto'
+import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
+import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
+import { readTrackedSourcesMatching } from '../../ratchet-baseline/ratchet-baseline.mjs'
+
+const SCAN_ROOTS = ['src/renderer/src', 'tests']
+const CANDIDATE_NEEDLES = [
+  'agentStatusByPaneKey',
+  'AcceptedAgentStatuses',
+  'AgentStatusEntry',
+  'acceptedAgentStatuses'
+]
 
 /** Accepted rows are a keyed owner, so Record idioms silently lose their contents. */
 export function violations(file, text) {
+  const ts = getTypeScript()
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const nodes = []
   const walk = (node) => {
@@ -179,31 +190,32 @@ export function violations(file, text) {
 }
 
 export function collect(root = process.cwd()) {
-  const files = execFileSync(
-    'git',
-    [
-      'ls-files',
-      '-z',
-      '--cached',
-      '--others',
-      '--exclude-standard',
-      '--',
-      'src/renderer/src',
-      'tests'
-    ],
-    // The file list outgrows the default 1 MiB buffer on large trees.
-    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  const sources = readTrackedSourcesMatching(root, SCAN_ROOTS, CANDIDATE_NEEDLES, (file) =>
+    /\.[jt]sx?$/.test(file)
   )
-    .split('\0')
-    .filter((file) => /\.[jt]sx?$/.test(file) && fs.existsSync(path.join(root, file)))
-  return files.flatMap((file) => {
-    const text = fs.readFileSync(path.join(root, file), 'utf8')
-    return /agentStatusByPaneKey|AcceptedAgentStatuses|AgentStatusEntry|acceptedAgentStatuses/.test(
-      text
-    )
-      ? violations(file, text)
-      : []
+  const cache = openCloneResultCache(root, {
+    name: 'agent-status-map-v1',
+    disableVariable: 'ORCA_FILE_COUNTS_CACHE',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 20_000
   })
+  const failures = []
+  const ordered = [...sources.entries()].sort(([left], [right]) =>
+    left < right ? -1 : left > right ? 1 : 0
+  )
+  for (const [file, text] of ordered) {
+    const key = hash('sha256', `${file}\0${text}`, 'base64url')
+    let found = cache.get(key)
+    if (found === undefined) {
+      found = violations(file, text)
+      cache.set(key, found)
+    }
+    if (found.length > 0) {
+      failures.push(...found)
+    }
+  }
+  cache.save()
+  return failures
 }
 export function main() {
   const failures = collect()

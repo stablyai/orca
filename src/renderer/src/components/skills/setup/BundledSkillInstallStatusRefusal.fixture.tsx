@@ -3,9 +3,9 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type {
   BundledSkillInstallResult,
   BundledSkillOpOutcome
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
-import { summarizeBundledSkillOutcomes } from '../../../../../shared/skills/bundled/bundled-skill-summary'
-import type { SkillBackupHost } from '../freshness/skill-backup-location'
+} from '#shared/skills/bundled/bundled-skill-plan'
+import { summarizeBundledSkillOutcomes } from '#shared/skills/bundled/bundled-skill-summary'
+import type { SkillBackupHost } from '@/lib/skills/presentation/skill-backup-location'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
 
 const SKILLS = '/Users/sam/.agents/skills'

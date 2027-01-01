@@ -22,9 +22,9 @@ import type {
   WindowBoundsRect,
   WindowDropPoint
 } from '../window-ownership/window-ownership-contracts'
+import { isPlainRecord } from '../validation/plain-record'
 
-/** Main-only control invoke channel for window host callbacks into backend ownership. */
-export const BACKEND_WINDOW_HOST_CORE_CHANNEL = 'windowHost:core' as const
+export { BACKEND_WINDOW_HOST_CORE_CHANNEL } from './backend-control-lane-channels'
 
 export type SerializableOwnershipReleaseResponse = OwnershipReleaseResponse
 type OpenReq = {
@@ -39,31 +39,30 @@ type OpenReq = {
 const s = () => z.string().min(1)
 const u = () => z.number().int().nonnegative()
 const nn = () => z.number().nonnegative()
-const rec = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 const strs = (v: unknown): boolean => Array.isArray(v) && v.every(str)
 const snap = (v: unknown): v is WindowOwnershipSnapshot =>
-  rec(v) && Array.isArray(v.claims) && rec(v.ownerByWorkspace)
+  isPlainRecord(v) && Array.isArray(v.claims) && isPlainRecord(v.ownerByWorkspace)
 const rect = (v: unknown): v is WindowBoundsRect =>
-  rec(v) && [v.x, v.y, v.width, v.height].every(Number.isFinite)
+  isPlainRecord(v) && [v.x, v.y, v.width, v.height].every(Number.isFinite)
 const isOpen = (v: unknown): v is OpenReq =>
-  rec(v) &&
+  isPlainRecord(v) &&
   ['project', 'bot', 'workspace', 'tab'].includes(String(v.kind)) &&
   str(v.windowKey) &&
   parseWindowClaim(v.primaryClaim) !== null
 const isRel = (v: unknown): v is OwnershipReleaseRequest =>
-  rec(v) && str(v.transferId) && strs(v.workspaces)
+  isPlainRecord(v) && str(v.transferId) && strs(v.workspaces)
 const isMoved = (v: unknown): v is OwnershipMovedNotice =>
-  rec(v) && str(v.fromWindowKey) && str(v.toWindowKey) && strs(v.workspaces)
+  isPlainRecord(v) && str(v.fromWindowKey) && str(v.toWindowKey) && strs(v.workspaces)
 const isFail = (v: unknown): v is OwnershipMoveFailedNotice =>
-  rec(v) &&
+  isPlainRecord(v) &&
   typeof v.targetWindowKey === 'string' &&
   typeof v.reason === 'string' &&
   strs(v.workspaces)
 const isPay = (v: unknown): v is WindowOwnershipPayload => decodeWindowOwnershipPayload(v) !== null
 const isSegs = (v: unknown): v is HeldPtyInputSegment[] =>
-  Array.isArray(v) && v.every((x) => rec(x) && str(x.data) && isTerminalInputKind(x.inputKind))
+  Array.isArray(v) &&
+  v.every((x) => isPlainRecord(x) && str(x.data) && isTerminalInputKind(x.inputKind))
 const cz = <T>(fn: (v: unknown) => v is T) => z.custom<T>(fn)
 
 const rowZ = () =>
@@ -73,7 +72,11 @@ const rowZ = () =>
     rendererId: u(),
     windowId: u(),
     crashed: z.boolean(),
-    focused: z.boolean()
+    focused: z.boolean(),
+    focusRank: u().optional(),
+    visible: z.boolean().optional(),
+    minimized: z.boolean().optional(),
+    loading: z.boolean()
   })
 const relRespZ = () =>
   z.object({
@@ -88,6 +91,11 @@ const persistedRecordZ = () =>
     parentWindowKey: z.string().optional(),
     payload: z.unknown().optional()
   })
+export const BackendWindowRestoreSchema = lazyZodSchema(() =>
+  z.object({ records: z.array(persistedRecordZ()), owners: z.record(z.string(), s()) })
+)
+export type BackendWindowRestore = z.infer<typeof BackendWindowRestoreSchema>
+
 const restoredRecordZ = () =>
   z.object({
     windowKey: s(),
@@ -108,6 +116,12 @@ const workspaceRefZ = () =>
     workspaceKey: s()
   })
 
+const statusBarVisibleZ = () =>
+  z.object({
+    whenMainVisible: z.boolean(),
+    whenMainHidden: z.boolean()
+  })
+
 export const BackendWindowVisibilityStateSchema = lazyZodSchema(() =>
   z.object({
     live: z.boolean(),
@@ -116,12 +130,16 @@ export const BackendWindowVisibilityStateSchema = lazyZodSchema(() =>
     battery: z.boolean(),
     reconnected: z.boolean().optional(),
     labels: labelsZ().optional(),
+    statusBarVisible: statusBarVisibleZ().optional(),
     windows: z.array(rowZ()).default([])
   })
 )
 export type BackendWindowVisibilityState = z.infer<typeof BackendWindowVisibilityStateSchema>
 export type BackendWindowTableRow = BackendWindowVisibilityState['windows'][number]
 export type BackendWindowLabels = NonNullable<BackendWindowVisibilityState['labels']>
+export type BackendStatusBarVisibilitySnapshot = NonNullable<
+  BackendWindowVisibilityState['statusBarVisible']
+>
 export const BackendWindowOpenResultSchema = lazyZodSchema(() =>
   z.object({ ok: z.boolean(), row: rowZ().optional() })
 )
@@ -214,7 +232,10 @@ export const BackendWindowHostCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ windowKey: s(), bounds: cz(rect).nullable() })
     }),
     z.object({ call: z.literal('snapshot') }),
-    z.object({ call: z.literal('otherWindowTabs'), args: z.object({ askingWindowKey: s() }) }),
+    z.object({
+      call: z.literal('otherWindowTabs'),
+      args: z.object({ askingWindowKey: s(), alsoIn: z.array(workspaceRefZ()).optional() })
+    }),
     z.object({ call: z.literal('settled') }),
     z.object({ call: z.literal('waitReady'), args: z.object({ windowKey: s(), timeoutMs: nn() }) }),
     z.object({

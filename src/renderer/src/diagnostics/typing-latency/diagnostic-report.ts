@@ -7,7 +7,6 @@ import {
   type LatencyPercentiles,
   type TypingScaleCensus
 } from './diagnostic-summary'
-import './echo-instrumentation'
 import type { InstrumentedPane } from './echo-instrumentation'
 import { listProbePanes } from './pane-target'
 import {
@@ -23,7 +22,7 @@ import {
 } from './renderer-long-tasks'
 import type { ExactLatencySampleWindow } from './sample-window'
 
-export type AmbiguousBurstState = {
+type AmbiguousBurstState = {
   inputCounts: number[]
   firstOutputParseFromFirstDispatchMs: number[]
   firstOutputParseFromLastDispatchMs: number[]

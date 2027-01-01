@@ -13,7 +13,7 @@ import type { NativeChatVideoPlayer } from './video/use-native-chat-video-player
  *  A video's marks show only on their own frame and hide while a frame is captured. */
 /** The video element's look. While a frame is captured it has square corners and no shadow: the
  *  capture reads its whole box, and a rounded corner would send the backdrop behind it. */
-export function nativeChatVideoElementClass(capturing: boolean): string {
+function nativeChatVideoElementClass(capturing: boolean): string {
   return cn(
     'pointer-events-none size-full object-contain',
     capturing ? 'rounded-none' : 'rounded-md shadow-floating'
@@ -40,6 +40,7 @@ export function NativeChatMediaViewerPicture({
   onShownFrame,
   editor,
   annotating,
+  movable,
   onPlace,
   onOpenNote,
   imageLoadedSrc,
@@ -68,6 +69,7 @@ export function NativeChatMediaViewerPicture({
   onShownFrame: <T extends NativeChatMediaNote>(list: readonly T[]) => T[]
   editor: NativeChatNotesEditor
   annotating: boolean
+  movable: boolean
   onPlace: (mark: NativeChatNoteMark) => void
   onOpenNote: (id: string) => void
   /** The image source already read, so it isn't loaded again. */
@@ -112,7 +114,7 @@ export function NativeChatMediaViewerPicture({
               src={shown}
               alt={title}
               draggable={false}
-              className="pointer-events-none size-full select-none rounded-md shadow-floating ring-1 ring-black/10 dark:ring-white/10"
+              className="pointer-events-none size-full select-none shadow-floating ring-1 ring-black/10 dark:ring-white/10"
             />
           )}
           <div ref={layerRef} className="absolute inset-0">
@@ -120,8 +122,13 @@ export function NativeChatMediaViewerPicture({
               <NativeChatMediaMarks
                 notes={isVideo ? onShownFrame(notes) : notes}
                 pending={shownPending}
+                size={{
+                  width: view ? view.size.width * view.scale : 0,
+                  height: view ? view.size.height * view.scale : 0
+                }}
                 selectedId={editor.editing?.id ?? pending?.id ?? null}
                 annotating={annotating}
+                movable={movable}
                 onPlace={onPlace}
                 onOpen={onOpenNote}
                 onMove={editor.move}

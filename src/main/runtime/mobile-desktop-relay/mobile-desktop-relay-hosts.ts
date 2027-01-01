@@ -1,12 +1,12 @@
-import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
-import type { ManagedOrcadDeploymentSummary } from '../../../shared/execution-host/managed-orcad-execution-host'
-import type { EphemeralVmHostLifecycle } from '../../../shared/execution-host/execution-host-health'
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import type { RuntimeEnvironmentSource } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
-import type { BrowserPageCreationPlacement } from '../../../shared/browser/client-hosting/browser-client-host-placement'
+import type { RelayedClientAudience } from '#shared/remote-runtime/relay/relayed-client-audience'
+import type { ManagedOrcadDeploymentSummary } from '#shared/execution-host/managed-orcad-execution-host'
+import type { EphemeralVmHostLifecycle } from '#shared/execution-host/execution-host-health'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { RuntimeEnvironmentSource } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import type { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
 import type { RelayLink, RelayedPhone } from './mobile-desktop-relay-link'
 
 export type MobileDesktopRelayHost = {
@@ -49,7 +49,7 @@ export type MobileDesktopRelayCallOptions = {
   timeoutMs?: number
   expected?: Pick<MobileDesktopRelayHostListing, 'pairingRevision' | 'runtimeId'>
   /** This desktop's own read (a cache refresh), not a client's: it never wakes a WSL host Orca
-   *  stopped idle, nor counts as use of it (E9). */
+   *  stopped idle, nor counts as use of it. */
   background?: boolean
   /** Who a refusal is worded for, when a link's own client is not a phone. Wording only. */
   audience?: RelayedClientAudience

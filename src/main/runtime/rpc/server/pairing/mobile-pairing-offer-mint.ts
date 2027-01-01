@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import { PAIRING_OFFER_VERSION } from '../../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { encodePairingOffer } from '../../../../../shared/remote-runtime/pairing/pairing'
-import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import { PAIRING_OFFER_VERSION } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import type { RuntimePairingReach } from '#shared/remote-runtime/pairing/runtime-pairing-reach'
 import {
   mobileRelayMintFailureFromUnknown,
   type MobileRelayMintFailure
-} from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+} from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { DeviceRegistry } from './device-registry'
 import { isExpiredPairingOffer, type AccountPhone } from './device-entry'
@@ -28,6 +28,7 @@ export type AutomaticMobilePairingArgs = {
   address?: string | null
   name?: string
   rotate?: boolean
+  rotateFromDeviceId?: string
   offerTtlMs?: number
   createdByDeviceId?: string
   reach: RuntimePairingReach
@@ -121,7 +122,10 @@ export async function mintAutomaticMobilePairingOffer(
     )
   // Unbound legacy automatic rows cannot be re-shown.
   const needsRotation = Boolean(
-    args.rotate || switchingPendingPolicy || (pending != null && pending.relayBinding === undefined)
+    args.rotate ||
+    switchingPendingPolicy ||
+    (pending != null &&
+      (pending.deviceId === args.rotateFromDeviceId || pending.relayBinding === undefined))
   )
   const reusingPending = !needsRotation && pending != null
   const candidateDeviceId = reusingPending ? pending.deviceId : randomUUID()
@@ -258,14 +262,17 @@ export async function mintAutomaticMobilePairingOffer(
     webClientUrl,
     offerExpiresAt,
     connectionMode: 'automatic',
-    pairingUrl: encodePairingOffer({
-      v: PAIRING_OFFER_VERSION,
-      endpoint: directEndpoint,
-      deviceToken,
-      publicKeyB64,
-      pairedDeviceId: candidateDeviceId,
-      scope: 'mobile',
-      relay: relayPairing.relay
-    })
+    pairingUrl: encodePairingOffer(
+      {
+        v: PAIRING_OFFER_VERSION,
+        endpoint: directEndpoint,
+        deviceToken,
+        publicKeyB64,
+        pairedDeviceId: candidateDeviceId,
+        scope: 'mobile',
+        relay: relayPairing.relay
+      },
+      relayPairing.now
+    )
   }
 }

@@ -1,10 +1,9 @@
-import { getTerminalNoticeLifetime } from '../provider-notices/terminal-notice-lifetime'
+import { getTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { captureNotificationTransportOwner } from '@/attention/notification-subject-owner'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { TerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-refs'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
 import { restoreExpandedLayoutFrom } from '../layout/expand/expanded-pane-layout'
-import '../parking/output-watchers/terminal-parked-tab-watchers'
 import { captureParkedTerminalPaneCandidates } from '../parking/output-watchers/terminal-parked-watcher-registry'
 import { shouldDetachPaneTransportOnUnmount } from './pane-transport-unmount'
 import { cancelQueuedTerminalPaneSplitRequests } from '../layout/split/terminal-pane-split-request-routing'
@@ -72,7 +71,6 @@ export function cleanupTerminalPaneMount(args: {
   disposeAll(refs.mouseHideDisposablesRef.current)
   disposeAll(refs.imeCompositionDisposablesRef.current)
   disposeAll(refs.imeNativeTextForwarderDisposablesRef.current)
-  refs.restoredViewportBlankingPanesRef.current.clear()
 
   captureParkedTerminalPaneCandidates(
     tabId,
@@ -98,14 +96,9 @@ export function cleanupTerminalPaneMount(args: {
   for (const [paneId, transport] of paneTransportsRef.current) {
     const ptyId = transport.getPtyId()
     const deferredSplitHandoff = deferredSplitHandoffs.get(paneId)
-    if (deferredSplitHandoff) {
-      if (tabStillExists && !ptyId) {
-        // Retain only transient launch identity across whole-tab remounts; dispose old transport/xterm.
-        releaseDeferredSplitPaneHandoff(deferredSplitHandoff)
-      } else {
-        clearDeferredSplitPaneHandoff(deferredSplitHandoff)
-      }
-      deferredSplitHandoffs.delete(paneId)
+    const keepsHandoff = tabStillExists && !ptyId
+    if (deferredSplitHandoff && !keepsHandoff) {
+      clearDeferredSplitPaneHandoff(deferredSplitHandoff)
     }
     if (
       shouldDetachPaneTransportOnUnmount({
@@ -119,6 +112,11 @@ export function cleanupTerminalPaneMount(args: {
     } else {
       transport.destroy?.()
     }
+    if (deferredSplitHandoff && keepsHandoff) {
+      // Retain only transient launch identity across whole-tab remounts, with the input `destroy` hands over.
+      releaseDeferredSplitPaneHandoff(deferredSplitHandoff)
+    }
+    deferredSplitHandoffs.delete(paneId)
   }
   if (!tabStillExists) {
     // Cleanup also covers transports removed by a racing close.

@@ -1,4 +1,4 @@
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { routeLocalGitOptions } from './local-git-runtime-route'
 import type { ResolvedCommand } from './wsl-command-resolution'
 import { usesHostGitForWslLinkedWorktree } from './wsl-linked-worktree-git-routing'

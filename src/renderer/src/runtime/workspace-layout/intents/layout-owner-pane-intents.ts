@@ -1,5 +1,5 @@
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { TabDragActivationSnapshot } from '@/store/slices/tabs/tabs-slice-contract'
 
 /** Intents outlive their frame only when a tab never mounts again; keep the newest few. */
@@ -133,7 +133,7 @@ export function takePaneCloseIntent(tabId: string, leafId: string): PaneCloseKin
 }
 
 /** Row fields only this window knows, for a tab main's frame will create. */
-export type TabRowFields = Pick<TerminalTab, 'pendingActivationSpawn'>
+type TabRowFields = Pick<TerminalTab, 'pendingActivationSpawn'>
 
 const rowFields = new Map<string, TabRowFields>()
 
@@ -153,7 +153,7 @@ export function takeTabRowFields(tabId: string): TabRowFields | null {
 }
 
 /**
- * A tab the user moved out of `fromGroupId`, selected in the frame flush that shows it moved (L120).
+ * A tab the user moved out of `fromGroupId`, selected in the frame flush that shows it moved.
  * `selection` is the workspace's selection the move left (null until known); any other selection
  * by then means the user chose since, and the intent is dropped.
  */
@@ -248,10 +248,10 @@ export function clearCreatedTabSelectionsForWorktree(
   }
 }
 
-export type PendingCreatedTabOutcome = 'main' | 'local' | 'dropped'
+type PendingCreatedTabOutcome = 'main' | 'local' | 'dropped'
 
 /** A main-first terminal tab create still in flight so immediate follow-up mutations can route to it. */
-export type PendingCreatedTab = {
+type PendingCreatedTab = {
   worktreeId: string
   tabId: string
   settled: Promise<PendingCreatedTabOutcome>

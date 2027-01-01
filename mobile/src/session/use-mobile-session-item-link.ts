@@ -9,6 +9,7 @@ import {
   type MobileSessionItemOutcome,
   type MobileSessionItemTarget
 } from './mobile-session-item-target'
+import { failToast } from '../components/feedback/fail-toast'
 
 export function useMobileSessionItemLink(
   showToast: (message: string) => void
@@ -48,7 +49,10 @@ export function useMobileSessionItemLink(
           : previous
       )
       if (outcome === 'missing') {
-        showToast(t('session.nativeChatView.linkedMessageMissing', 'Couldn’t find that message.'))
+        failToast(
+          showToast,
+          t('session.nativeChatView.linkedMessageMissing', 'Couldn’t find that message.')
+        )
       }
     },
     [showToast, t]

@@ -7,12 +7,12 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+} from '#shared/file-access/cross-platform-path'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import type {
   ActiveRightSidebarTab,
   RightSidebarExplorerView
-} from '../../../../../../shared/ui-chrome/ui-chrome-types'
+} from '#shared/ui-chrome/ui-chrome-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   ORCA_WORKTREE_FILE_CHANGE_EVENT,
@@ -27,7 +27,8 @@ type UseGitStatusFileWatchRefreshParams = {
   activeWorktreeId: string | null
   runtimeEnvironmentId?: string | null
   enabled: boolean
-  fetchStatus: () => void
+  /** Gets the change batches since its last call. */
+  fetchStatus: (changes: readonly FsChangedPayload[]) => void
   gitStatusHugeByWorktree: Record<string, unknown> | undefined
   /** Precomputed boolean from parent so callers avoid subscribing to raw openFiles/sidebar state twice. */
   interactiveConsumerVisible?: boolean
@@ -153,21 +154,25 @@ export function useGitStatusFileWatchRefresh({
     }
 
     let refreshTimer: ReturnType<typeof setTimeout> | null = null
+    let changes: FsChangedPayload[] = []
 
-    const scheduleRefresh = (): void => {
+    const scheduleRefresh = (payload: FsChangedPayload): void => {
       if (!isWindowVisible()) {
         return
       }
+      changes.push(payload)
       // Nudge once per atomic-write burst; never delay an armed nudge or continuous agent writes could starve refresh.
       if (refreshTimer) {
         return
       }
       refreshTimer = setTimeout(() => {
         refreshTimer = null
+        const batch = changes
+        changes = []
         if (!isWindowVisible()) {
           return
         }
-        fetchStatusRef.current()
+        fetchStatusRef.current(batch)
       }, WATCH_REFRESH_DEBOUNCE_MS)
     }
     const handleFsChanged = (event: Event): void => {
@@ -180,7 +185,7 @@ export function useGitStatusFileWatchRefresh({
       }
       const { payload } = detail
       if (shouldRefreshGitStatusForFileChange(payload, worktreePath)) {
-        scheduleRefresh()
+        scheduleRefresh(payload)
       }
     }
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleFsChanged as EventListener)

@@ -1,7 +1,15 @@
 // Card JSON 2.0 progress/steps builders and chat-list summary previews.
-import { formatNativeChatDuration } from '../../shared/native-chat/transcript/turns/native-chat-duration'
+import { replaceInlineLinks } from '#shared/markdown/markdown-inline-links'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { formatPlanSteps } from '../local-connectors/plan-steps'
+import type { ConnectorOwnActivity } from '../../shared/connectors/connector-turn-activity-contract'
+import {
+  larkActivityText,
+  larkCardText,
+  larkTurnTime,
+  mapLarkCardText,
+  type LarkCardText
+} from './lark-card-words'
 
 /** Safe margin below Feishu/Lark's 30 KB interactive card limit. */
 export const LARK_CARD_MAX_BYTES = 24 * 1024
@@ -12,10 +20,10 @@ export type LarkCard2 = {
     wide_screen_mode: true
     update_multi: true
     width_mode?: 'compact'
-    summary?: { content: string }
+    summary?: LarkCardText
   }
   header?: {
-    title: { tag: 'plain_text'; content: string }
+    title: { tag: 'plain_text' } & LarkCardText
     template?: 'blue' | 'wathet' | 'turquoise' | 'green' | 'yellow' | 'orange' | 'red' | 'grey'
   }
   body: { elements: Record<string, unknown>[] }
@@ -23,12 +31,11 @@ export type LarkCard2 = {
 
 export type LarkCardStep = { title: string; status: 'completed' | 'in_progress' | 'pending' }
 
-export type LarkSettledStatusKind = 'done' | 'failed' | 'stopped'
+export type LarkSettledStatusKind = 'done' | 'failed' | 'stopped' | 'background'
 
 export const LARK_CARD_SUMMARY_MAX_BYTES = 120
 const LARK_CARD_SUMMARY_SCAN_MAX_CHARS = 2_048
 export const LARK_STEP_TITLE_MAX_CHARS = 120
-export const LARK_WORKING_STATUS_TEXT = 'Working…'
 
 export const collapseCardLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
@@ -75,7 +82,7 @@ export function serializedCardByteLength(card: LarkCard2): number {
 export function makeCard(
   elements: Record<string, unknown>[],
   header?: LarkCard2['header'],
-  summary?: string,
+  summary?: string | LarkCardText,
   widthMode?: 'compact'
 ): LarkCard2 {
   return {
@@ -84,7 +91,7 @@ export function makeCard(
       wide_screen_mode: true,
       update_multi: true,
       ...(widthMode ? { width_mode: widthMode } : {}),
-      ...(summary ? { summary: { content: summary } } : {})
+      ...(summary ? { summary: mapLarkCardText(summary) } : {})
     },
     ...(header ? { header } : {}),
     body: { elements }
@@ -105,38 +112,13 @@ function isTableSeparatorLine(line: string): boolean {
   return cells.length > 0 && cells.every((cell) => /^:?-{2,}:?$/.test(cell.trim()))
 }
 
-/** Linear-time single-line Markdown link/image stripper (`[label](url)` / `![alt](url)` -> `label`). */
 function stripLineLinks(line: string): string {
-  if (!line.includes('](') || !line.includes(')')) {
-    return line
-  }
-  let out = ''
-  let cursor = 0
-  while (cursor < line.length) {
-    const mid = line.indexOf('](', cursor)
-    if (mid === -1) {
-      out += line.slice(cursor)
-      break
-    }
-    const close = line.indexOf(')', mid + 2)
-    if (close === -1) {
-      out += line.slice(cursor)
-      break
-    }
-    let open = mid - 1
-    while (open >= cursor && line[open] !== '[') {
-      open -= 1
-    }
-    if (open < cursor) {
-      out += line.slice(cursor, mid + 2)
-      cursor = mid + 2
-      continue
-    }
-    const start = open > cursor && line[open - 1] === '!' ? open - 1 : open
-    out += line.slice(cursor, start) + line.slice(open + 1, mid)
-    cursor = close + 1
-  }
-  return out
+  return replaceInlineLinks(line, (label) => label, {
+    includeImages: true,
+    allowEmptyLabel: true,
+    previewLabels: true,
+    allowTitles: true
+  })
 }
 
 export function markdownSummaryPreview(markdown: string, fallback?: string): string | undefined {
@@ -182,22 +164,28 @@ export const formatPlanStepsMarkdown = (steps: readonly LarkCardStep[]): string 
 export function formatSettledStatusTitle(input: {
   kind: LarkSettledStatusKind
   tookMs?: number
-}): string {
-  const label = input.kind === 'done' ? 'Done' : input.kind === 'failed' ? 'Failed' : 'Stopped'
-  return input.tookMs !== undefined
-    ? `${label} · ${formatNativeChatDuration(Math.max(1, Math.round(input.tookMs / 1_000)))}`
-    : label
+}): LarkCardText {
+  const { kind, tookMs } = input
+  return larkCardText((words) =>
+    tookMs === undefined ? words[kind] : `${words[kind]} · ${larkTurnTime(words, tookMs)}`
+  )
 }
 
 export function buildStatusCard(input: {
-  statusText: string
+  /** None while the turn has said nothing yet. */
+  statusText?: string
+  /** Set when Orca wrote `statusText` itself. */
+  own?: ConnectorOwnActivity
   isCommand?: boolean
   steps?: readonly LarkCardStep[]
   canStop?: boolean
   stopValue?: Record<string, string>
 }): LarkCard2 {
-  const statusText =
-    clipCardChars(input.statusText, LARK_STEP_TITLE_MAX_CHARS) || LARK_WORKING_STATUS_TEXT
+  const statusText = clipCardChars(input.statusText ?? '', LARK_STEP_TITLE_MAX_CHARS)
+  const said = input.own ? larkActivityText(input.own) : statusText
+  const status = said
+    ? mapLarkCardText(said, (line) => clipCardChars(line, LARK_STEP_TITLE_MAX_CHARS))
+    : larkCardText((words) => words.working)
   const columns: Record<string, unknown>[] = [
     {
       tag: 'column',
@@ -212,7 +200,7 @@ export function buildStatusCard(input: {
             token: statusIconToken(statusText, input.isCommand),
             color: 'blue'
           },
-          text: { tag: 'plain_text', content: statusText, lines: 1 }
+          text: { tag: 'plain_text', ...status, lines: 1 }
         }
       ]
     }
@@ -228,7 +216,7 @@ export function buildStatusCard(input: {
           type: 'default',
           size: 'tiny',
           icon: { tag: 'standard_icon', token: 'stop_outlined', color: 'grey' },
-          text: { tag: 'plain_text', content: 'Stop' },
+          text: { tag: 'plain_text', ...larkCardText((words) => words.stop) },
           behaviors: [{ type: 'callback', value: input.stopValue }]
         }
       ]
@@ -245,5 +233,5 @@ export function buildStatusCard(input: {
   if (planMarkdown) {
     elements.push({ tag: 'markdown', text_size: 'notation', content: planMarkdown })
   }
-  return makeCard(elements, undefined, formatCardSummary(statusText), 'compact')
+  return makeCard(elements, undefined, mapLarkCardText(status, formatCardSummary), 'compact')
 }

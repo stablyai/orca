@@ -2,7 +2,7 @@ import {
   readAgentAttentionUnreadReason,
   type ReadableAgentAttentionUnread
 } from './agent-attention-contract'
-import { CHAT_PANE_ADDRESS_PREFIX } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { CHAT_PANE_ADDRESS_PREFIX } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   chatReadMarkAliases,
   hasLoadedChatReadMarkAliases,
@@ -13,9 +13,9 @@ import {
 import {
   agentAttentionTurnAt,
   type AgentAttentionTurn
-} from '../../../shared/agent-status/presentation/agent-turn-unread'
+} from '#shared/agent-status/presentation/agent-turn-unread'
 
-export { agentAttentionTurnAt, type AgentAttentionTurn }
+export { agentAttentionTurnAt }
 
 /** Subject-keyed turn bookkeeping the acknowledgement policy reads; no surface shape here. */
 export type AgentAttentionTurnRecords = {
@@ -23,7 +23,7 @@ export type AgentAttentionTurnRecords = {
   acknowledgedTurnStartedAt: Record<string, number>
 }
 
-export function readAgentAttentionTurnStartedAt(
+function readAgentAttentionTurnStartedAt(
   records: Pick<AgentAttentionTurnRecords, 'liveTurns'>,
   subjectKey: string
 ): number | null {

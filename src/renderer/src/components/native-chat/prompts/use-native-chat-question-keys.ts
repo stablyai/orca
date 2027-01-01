@@ -1,11 +1,14 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
-import { isInNativeChatPaneOf } from './use-native-chat-prompt-card-focus'
+import { endInterruptedMessage } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { isInNativeChatPaneOf } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 
 /** Keep question shortcuts scoped to its pane, including when a replaced row drops focus. */
 export function useNativeChatQuestionKeys(
   cardRef: RefObject<HTMLElement | null>,
-  enabled: boolean,
+  /** `card`: only keys pressed inside the card, while the message box below keeps the others. */
+  scope: 'pane' | 'card' | 'none',
   optionCount: number,
   onPick: (optionIndex: number, via: 'digit') => void,
   onStep: (delta: 1 | -1) => boolean
@@ -24,7 +27,7 @@ export function useNativeChatQuestionKeys(
       !isInNativeChatPaneOf(card, target) ||
       // A card under an open subagent sheet is out of reach; its digits must not answer it.
       card?.closest('[inert]') ||
-      (!isNumberKey && !card?.contains(target))
+      ((!isNumberKey || scope === 'card') && !card?.contains(target))
     ) {
       return
     }
@@ -34,7 +37,7 @@ export function useNativeChatQuestionKeys(
     const focusedIndex = rows.findIndex((row) => row.contains(target))
     if (
       event.repeat ||
-      event.isComposing ||
+      isImeOwnedKeyboardEvent(event) ||
       event.metaKey ||
       event.ctrlKey ||
       event.altKey ||
@@ -76,20 +79,18 @@ export function useNativeChatQuestionKeys(
     } else if (
       (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
       // The card itself holds focus as it opens, so ←/→ step from there too.
-      (focusedIndex !== -1 ||
-        target === card ||
-        target?.closest('[data-native-chat-question-step]'))
+      (focusedIndex !== -1 || target === card) &&
+      onStep(event.key === 'ArrowRight' ? 1 : -1)
     ) {
-      if (onStep(event.key === 'ArrowRight' ? 1 : -1)) {
-        event.preventDefault()
-      }
+      event.preventDefault()
+      endInterruptedMessage(card)
     }
   })
   useEffect(() => {
-    if (!enabled) {
+    if (scope === 'none') {
       return
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [enabled])
+  }, [scope])
 }

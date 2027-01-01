@@ -1,5 +1,5 @@
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { AntigravityAccountSelectionChange } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountSelectionChange } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityAccountsApi } from './agent-account-api'
 
 export const antigravityAccountsApi = {

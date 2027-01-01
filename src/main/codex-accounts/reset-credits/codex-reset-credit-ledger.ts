@@ -1,4 +1,4 @@
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type {
   CodexResetCreditAttemptLedger,
   DurableCodexResetCreditAttempt
@@ -8,7 +8,6 @@ import type {
   CodexRateLimitResetOutcome,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { Store } from '../../persistence/loading-store/store'
 import { profileStateWriterFailureOutcome } from '../../persistence/profile-state/writer/profile-state-writer-errors'
 
 export type CodexResetCreditAttempt = {
@@ -23,7 +22,7 @@ export type CodexResetCreditAttempt = {
 export function resetScopeKey(scope: CodexResetCreditExpectedScope): string {
   return JSON.stringify([
     scope.target.runtime,
-    scope.target.wslDistro,
+    scope.target.wslDistro?.toLowerCase(),
     scope.accountId,
     scope.accountRevision,
     scope.offerRevision
@@ -35,7 +34,7 @@ export function resetAccountScopeKey(
 ): string {
   return JSON.stringify([
     scope.target.runtime,
-    scope.target.wslDistro,
+    scope.target.wslDistro?.toLowerCase(),
     scope.accountId,
     scope.accountRevision
   ])
@@ -50,8 +49,8 @@ export class CodexResetCreditLedger {
   private mutationQueue: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly store: Pick<
-      Store,
+    private readonly saved: Pick<
+      StoreParts['codexResetCredits'],
       'getCodexResetCreditAttemptLedger' | 'replaceCodexResetCreditAttemptLedgerAndFlush'
     >
   ) {
@@ -105,33 +104,12 @@ export class CodexResetCreditLedger {
     return attempt
   }
 
-  getPendingForAccount(
-    target: RateLimitRuntimeTarget,
-    account: CodexManagedAccount
-  ): { idempotencyKey: string; expectedScope: CodexResetCreditExpectedScope } | null {
-    const accountScopeKey = resetAccountScopeKey({
-      target,
-      accountId: account.id,
-      accountRevision: account.updatedAt
-    })
-    const idempotencyKey = this.unresolvedKeyByAccountScope.get(accountScopeKey)
-    if (!idempotencyKey) {
-      return null
-    }
-    const attempt = this.attemptsByKey.get(idempotencyKey)
-    if (attempt?.state !== 'providerPending') {
-      throw new Error('Codex reset-credit attempt state is inconsistent.')
-    }
-    // Resolve unknown provider outcomes with the original key to avoid another spend.
-    return { idempotencyKey, expectedScope: attempt.expectedScope }
-  }
-
   hasPendingForTarget(target: RateLimitRuntimeTarget): boolean {
     return [...this.attemptsByKey.values()].some(
       (attempt) =>
         attempt.state === 'providerPending' &&
         attempt.expectedScope.target.runtime === target.runtime &&
-        attempt.expectedScope.target.wslDistro === target.wslDistro
+        attempt.expectedScope.target.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
     )
   }
 
@@ -197,7 +175,7 @@ export class CodexResetCreditLedger {
       if (attempts.length !== this.durableLedger.attempts.length) {
         const nextLedger: CodexResetCreditAttemptLedger = { version: 1, attempts }
         // Persist first so failed flushes leave memory guards aligned with the ledger reloaded on restart.
-        await this.store.replaceCodexResetCreditAttemptLedgerAndFlush(nextLedger)
+        await this.saved.replaceCodexResetCreditAttemptLedgerAndFlush(nextLedger)
         this.durableLedger = structuredClone(nextLedger)
       }
     }
@@ -214,7 +192,7 @@ export class CodexResetCreditLedger {
 
   private hydrate(): void {
     try {
-      const ledger = this.store.getCodexResetCreditAttemptLedger()
+      const ledger = this.saved.getCodexResetCreditAttemptLedger()
       this.durableLedger = ledger
       for (const durable of ledger.attempts) {
         const attempt: CodexResetCreditAttempt = {
@@ -271,7 +249,7 @@ export class CodexResetCreditLedger {
       attempts[index] = nextAttempt
     }
     const nextLedger: CodexResetCreditAttemptLedger = { version: 1, attempts }
-    await this.store.replaceCodexResetCreditAttemptLedgerAndFlush(nextLedger)
+    await this.saved.replaceCodexResetCreditAttemptLedgerAndFlush(nextLedger)
     this.durableLedger = structuredClone(nextLedger)
   }
 }

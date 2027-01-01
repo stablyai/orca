@@ -58,24 +58,6 @@ export function ownerByWorkspaceRecord(
   return record
 }
 
-/**
- * Pure ownership resolution (entries only for non-main owners):
- * 1. Matching workspace claim (when non-archived and instanceId agrees if both are known).
- * 2. Else, if non-archived workspace whose ancestor path reaches a claimed bot home (including the home itself), that bot window.
- * 3. Else, if non-archived worktree whose lineage root is a worktree in a claimed project, that project window.
- * 4. Else main (omitted).
- *
- * `workspaces` and `membershipRoots` must come from the same unfiltered rows revision (pass
- * `EMPTY_WORKSPACE_MEMBERSHIP_ROOTS` when `hasMembershipClaim(windowClaims)` is false).
- */
-export function desiredOwners(
-  windowClaims: readonly WindowClaims[],
-  workspaces: Iterable<OwnershipWorkspaceRow>,
-  membershipRoots: WorkspaceMembershipRoots
-): Map<WorkspaceIdentity, string> {
-  return resolveWorkspaceOwners(windowClaims, workspaces, membershipRoots, (key) => key)
-}
-
 /** Each claimed item's window, first one winning. */
 export type ClaimOwnerIndex<T extends string = string> = {
   readonly workspaceClaimsByIdentity: ReadonlyMap<
@@ -139,7 +121,7 @@ export function ownerAbove<T extends string>(
     owner === options.except ? undefined : owner
   const anchor = membershipRoots.enclosingClaimAnchorByIdentity?.get(identity)
   const botHome = anchor ?? membershipRoots.botHomeByIdentity.get(identity)
-  // K1: a bot claim on the anchor itself beats any conflicting workspace claim on that home.
+  // A bot claim on the anchor itself beats any conflicting workspace claim on that home.
   const nestedOwner =
     (botHome && botHome !== identity ? allowed(botOwnerByHome.get(botHome)) : undefined) ??
     (anchor ? allowed(workspaceClaimsByIdentity.get(anchor)?.owner) : undefined)
@@ -152,6 +134,16 @@ export function ownerAbove<T extends string>(
   )
 }
 
+/**
+ * Pure ownership resolution (entries only for non-main owners):
+ * 1. Matching workspace claim (when non-archived and instanceId agrees if both are known).
+ * 2. Else, if non-archived workspace whose ancestor path reaches a claimed bot home (including the home itself), that bot window.
+ * 3. Else, if non-archived worktree whose lineage root is a worktree in a claimed project, that project window.
+ * 4. Else main (omitted).
+ *
+ * `workspaces` and `membershipRoots` must come from the same unfiltered rows revision (pass
+ * `EMPTY_WORKSPACE_MEMBERSHIP_ROOTS` when `hasMembershipClaim(windowClaims)` is false).
+ */
 export function resolveWorkspaceOwners<T extends string>(
   windowClaims: readonly WindowClaims[],
   workspaces: Iterable<OwnershipWorkspaceRow>,
@@ -182,7 +174,7 @@ export function resolveWorkspaceOwners<T extends string>(
       continue
     }
 
-    // K1: a bot's home always resolves to its bot window (never split by a workspace claim on the home).
+    // A bot's home always resolves to its bot window (never split by a workspace claim on the home).
     const directBotOwner = botOwnerByHome.get(identity)
     if (directBotOwner !== undefined) {
       desired.set(identity, directBotOwner)
@@ -222,7 +214,7 @@ export function resolveWorkspaceOwners<T extends string>(
   return desired
 }
 
-/** Ordering hint for P4 persistence: the enclosing workspace, bot, or project window of a nested workspace claim, else undefined. */
+/** Ordering hint for window-list persistence: the enclosing workspace, bot, or project window of a nested workspace claim, else undefined. */
 export function parentWindowKeyOfClaim(
   claim: WindowClaim,
   windowClaims: readonly WindowClaims[] | ClaimOwnerIndex,

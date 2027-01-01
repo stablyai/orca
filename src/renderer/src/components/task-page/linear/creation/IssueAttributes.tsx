@@ -1,13 +1,14 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { Popover, PopoverClose, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { linearLabelCountLabel } from './linear-attribute-count-labels'
+import { LinearAttributeLoadFailure } from './LinearAttributeLoadFailure'
 import { ChevronDown, LoaderCircle, Check, UserRound, FolderKanban, Tag } from 'lucide-react'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 export function TaskPageLinearIssueAttributes({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'newLinearIssue'>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const {
@@ -24,10 +25,11 @@ export function TaskPageLinearIssueAttributes({
     setNewLinearIssueLabelIds,
     newLinearIssueProjects,
     newLinearIssueProjectsLoading,
+    newLinearIssueProjectsFailed,
     newLinearStates,
     newLinearMembers,
     newLinearLabels
-  } = model
+  } = groups.newLinearIssue
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border/40 pt-4 mt-2">
       <Popover>
@@ -66,8 +68,11 @@ export function TaskPageLinearIssueAttributes({
             </div>
           ) : (
             <div>
+              {newLinearStates.error && newLinearStates.data.length === 0 && (
+                <LinearAttributeLoadFailure />
+              )}
               {newLinearStates.data.map((s) => (
-                <button
+                <PopoverClose
                   key={s.id}
                   type="button"
                   onClick={() => setNewLinearIssueStateId(s.id)}
@@ -83,7 +88,7 @@ export function TaskPageLinearIssueAttributes({
                     <span>{s.name}</span>
                   </div>
                   {newLinearIssueStateId === s.id && <Check className="size-3 text-foreground" />}
-                </button>
+                </PopoverClose>
               ))}
             </div>
           )}
@@ -111,7 +116,7 @@ export function TaskPageLinearIssueAttributes({
                         className="size-3.5 rounded-full flex-shrink-0"
                       />
                     ) : (
-                      <UserRound className="size-3.5 text-muted-foreground/70" />
+                      <UserRound className="size-3.5 text-muted-foreground opacity-70 forced-colors:opacity-100" />
                     )}
                     <span className="truncate max-w-[100px]">{selectedAssignee.displayName}</span>
                   </>
@@ -119,7 +124,7 @@ export function TaskPageLinearIssueAttributes({
               }
               return (
                 <>
-                  <UserRound className="size-3.5 text-muted-foreground/70" />
+                  <UserRound className="size-3.5 text-muted-foreground opacity-70 forced-colors:opacity-100" />
                   <span>{t('auto.components.TaskPage.d2a876ca53', 'Assignee')}</span>
                 </>
               )
@@ -137,19 +142,22 @@ export function TaskPageLinearIssueAttributes({
             </div>
           ) : (
             <div>
-              <button
+              <PopoverClose
                 type="button"
                 onClick={() => setNewLinearIssueAssigneeId(null)}
                 className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueAssigneeId === null ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
               >
                 <div className="flex items-center gap-2">
-                  <UserRound className="size-3.5 text-muted-foreground/50" />
+                  <UserRound className="size-3.5 text-muted-foreground opacity-50 forced-colors:opacity-100" />
                   <span>{t('auto.components.TaskPage.42a9160321', 'Unassigned')}</span>
                 </div>
                 {newLinearIssueAssigneeId === null && <Check className="size-3 text-foreground" />}
-              </button>
+              </PopoverClose>
+              {newLinearMembers.error && newLinearMembers.data.length === 0 && (
+                <LinearAttributeLoadFailure />
+              )}
               {newLinearMembers.data.map((m) => (
-                <button
+                <PopoverClose
                   key={m.id}
                   type="button"
                   onClick={() => setNewLinearIssueAssigneeId(m.id)}
@@ -163,14 +171,14 @@ export function TaskPageLinearIssueAttributes({
                         className="size-3.5 rounded-full flex-shrink-0"
                       />
                     ) : (
-                      <UserRound className="size-3.5 text-muted-foreground/70" />
+                      <UserRound className="size-3.5 text-muted-foreground opacity-70 forced-colors:opacity-100" />
                     )}
                     <span className="truncate">{m.displayName}</span>
                   </div>
                   {newLinearIssueAssigneeId === m.id && (
                     <Check className="size-3 text-foreground" />
                   )}
-                </button>
+                </PopoverClose>
               ))}
             </div>
           )}
@@ -225,7 +233,7 @@ export function TaskPageLinearIssueAttributes({
               label: t('auto.components.TaskPage.69591944e7', 'Low')
             }
           ].map((p) => (
-            <button
+            <PopoverClose
               key={p.val}
               type="button"
               onClick={() => setNewLinearIssuePriority(p.val)}
@@ -236,7 +244,7 @@ export function TaskPageLinearIssueAttributes({
                 <span>{p.label}</span>
               </div>
               {newLinearIssuePriority === p.val && <Check className="size-3 text-foreground" />}
-            </button>
+            </PopoverClose>
           ))}
         </PopoverContent>
       </Popover>
@@ -273,7 +281,7 @@ export function TaskPageLinearIssueAttributes({
             </div>
           ) : (
             <div>
-              <button
+              <PopoverClose
                 type="button"
                 onClick={() => setNewLinearIssueProjectId(null)}
                 className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueProjectId === null ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
@@ -283,9 +291,12 @@ export function TaskPageLinearIssueAttributes({
                   <span>{t('auto.components.TaskPage.1742eafc14', 'No Project')}</span>
                 </div>
                 {newLinearIssueProjectId === null && <Check className="size-3 text-foreground" />}
-              </button>
+              </PopoverClose>
+              {newLinearIssueProjectsFailed && newLinearIssueProjects.length === 0 && (
+                <LinearAttributeLoadFailure />
+              )}
               {newLinearIssueProjects.map((p) => (
-                <button
+                <PopoverClose
                   key={p.id}
                   type="button"
                   onClick={() => setNewLinearIssueProjectId(p.id)}
@@ -296,7 +307,7 @@ export function TaskPageLinearIssueAttributes({
                     <span className="truncate">{p.name}</span>
                   </div>
                   {newLinearIssueProjectId === p.id && <Check className="size-3 text-foreground" />}
-                </button>
+                </PopoverClose>
               ))}
             </div>
           )}
@@ -310,7 +321,7 @@ export function TaskPageLinearIssueAttributes({
             disabled={newLinearIssueSubmitting}
             className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs border border-border/80 bg-muted/15 hover:bg-muted/50 active:bg-muted transition-colors text-foreground/80 cursor-pointer disabled:opacity-50"
           >
-            <Tag className="size-3.5 text-muted-foreground/70" />
+            <Tag className="size-3.5 text-muted-foreground opacity-70 forced-colors:opacity-100" />
             <span>
               {newLinearIssueLabelIds.length === 0
                 ? t('auto.components.TaskPage.d0ca4aa1d0', 'Labels')
@@ -329,6 +340,9 @@ export function TaskPageLinearIssueAttributes({
             </div>
           ) : (
             <div>
+              {newLinearLabels.error && newLinearLabels.data.length === 0 && (
+                <LinearAttributeLoadFailure />
+              )}
               {newLinearLabels.data.map((l) => {
                 const isSelected = newLinearIssueLabelIds.includes(l.id)
                 return (

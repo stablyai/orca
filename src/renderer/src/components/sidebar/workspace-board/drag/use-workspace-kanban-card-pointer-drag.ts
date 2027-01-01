@@ -113,7 +113,7 @@ export function useWorkspaceKanbanCardPointerDrag({
       }
 
       if (commitTarget.isPinDrop) {
-        pinWorktreesRef.current(state.worktreeIds)
+        pinWorktreesRef.current(state.worktreeKeys)
       } else if (commitTarget.status) {
         dropWorktreesInStatusRef.current({
           worktreeKeys: state.worktreeKeys,

@@ -6,7 +6,7 @@ import {
 const INITIAL_RESPONSE_CAPACITY_BYTES = 64 * 1024
 
 export const API_RESPONSE_MAX_BYTES = 16 * 1024 * 1024
-export const API_RESPONSE_JSON_LIMITS: JsonTextStructureLimits = {
+const API_RESPONSE_JSON_LIMITS: JsonTextStructureLimits = {
   structuralTokens: 1_000_000,
   nestingDepth: 128
 }

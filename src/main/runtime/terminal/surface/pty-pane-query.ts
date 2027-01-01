@@ -1,21 +1,21 @@
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { isPaneSleepRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceLayoutLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { isPaneSleepRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   terminalHoldsPane,
   type MainTerminalSurfaces,
   type BoundTerminal
 } from './terminal-surface-index'
 import { pairedRuntimeHostOfBinding } from './terminal-surface-routing'
-// Read pane copies only in the window-owned branch; main-owned builds use layout alone. Delete these copies with the legacy branch (L80).
+// A terminal's pane comes from main's layout alone, never from its record's own copies.
 
 import {
   isTerminalLeafId,
   makePaneKey,
   parsePaneKey
-} from '../../../../shared/workspace-layout/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+} from '#shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { assembledBoundLeavesOf } from './terminal-surface-assembled'
 import { verifyLeavesBindingPty, verifyMainPtysForPane } from './terminal-surface-oracle'
@@ -36,7 +36,7 @@ export type PtyPaneSource = Pick<
 export type PtyPaneOf = (pty: PtyPaneSource) => PtyPane
 
 /** The pane main's layout binds a terminal to; null when no pane main owns holds it. */
-export type MainPaneOfPty = (ptyId: string) => { tabId: string; leafId: string } | null
+type MainPaneOfPty = (ptyId: string) => { tabId: string; leafId: string } | null
 
 const NO_PANE: PtyPane = Object.freeze({ tabId: null, paneKey: null, recordedAtGraphSequence: 0 })
 
@@ -186,7 +186,7 @@ export function findMainPaneForPty(
   )
 }
 
-export function findMainTerminalPane(
+function findMainTerminalPane(
   ptyId: string,
   leaves: MainTerminalSurfaces['leaves'],
   facts: MainTerminalSurfaces['paneFacts'],

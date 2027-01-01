@@ -1,11 +1,11 @@
-import { app, ipcMain } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { translateMain } from '../../i18n/main-i18n'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   AgentSessionAttachmentPathUploadResult,
   AgentSessionAttachmentUploadProgressEvent,
   AgentSessionAttachmentUploadTarget
-} from '../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import {
   resolveAttachmentEnvironmentId,
   uploadExternalPathsToAgentSessionAttachments
@@ -16,7 +16,8 @@ import { createSenderScopedRequestCancellations } from '../renderer-requests/sen
 const UPLOAD_PROGRESS_THROTTLE_MS = 250
 
 export function registerAgentSessionAttachmentUploadHandlers(
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  isHostWindowDocument: (event: Parameters<IpcHandleListener>[0]) => boolean
 ): void {
   const cancellations = createSenderScopedRequestCancellations()
 
@@ -26,7 +27,8 @@ export function registerAgentSessionAttachmentUploadHandlers(
       event,
       args: AgentSessionAttachmentUploadTarget & { paths: string[]; requestId?: string }
     ): Promise<AgentSessionAttachmentPathUploadResult> => {
-      const userDataPath = app.getPath('userData')
+      const userDataPath = getAppEnvironment().getPath('userData')
+      const fromWindow = isHostWindowDocument(event)
       // Abort on reload/close or explicit chip removal; the server sweeps abandoned part files.
       const requestController = cancellations.begin(event, args.requestId)
       const lifetime = requestController ? null : abortWhenRendererGone(event.sender)
@@ -57,6 +59,7 @@ export function registerAgentSessionAttachmentUploadHandlers(
             ...args,
             environmentId: await resolveAttachmentEnvironmentId(userDataPath, args.environmentId),
             userDataPath,
+            fromWindow,
             signal: requestController?.signal ?? lifetime?.signal,
             translate: translateMain,
             onProgress: emitProgress

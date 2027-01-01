@@ -14,8 +14,8 @@ import {
 } from './hermes-gateway-plugin-currency'
 import { getConfigEnablement, parseHermesConfig } from './hermes-config-yaml'
 import { inSessionFileTurn } from './hermes-session-file-queue'
-import { SHARED_TOOL_PROCESS_BOT_FIELD } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import { SHARED_TOOL_PROCESS_BOT_FIELD } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { AgentCliInstallationError } from '../native-chat/agent-launch/agent-cli-installation-error'
 import {

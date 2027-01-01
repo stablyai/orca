@@ -1,9 +1,10 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   parseJiraFavouriteFilterList,
   type JiraFavouriteFilterList
-} from '../../../../shared/jira/jira-favourite-filters'
-import { JiraFavouriteFilterParams } from '../../../../shared/rpc-contract/jira/jira-favourite-filter-params'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/jira/jira-favourite-filters'
+import { JiraFavouriteFilterParams } from '#shared/rpc-contract/jira/jira-favourite-filter-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 
 export type JiraFavouriteFiltersResult =
@@ -29,12 +30,7 @@ export async function jiraListFavouriteFiltersForTarget(
           })
         : await window.api.jira.listFavouriteFilters(args)
   } catch (error) {
-    if (
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      error.code === 'method_not_found'
-    ) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_228)) {
       return UNSUPPORTED_FAVOURITE_FILTERS
     }
     throw error

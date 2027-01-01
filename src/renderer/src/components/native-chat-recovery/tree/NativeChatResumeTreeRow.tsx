@@ -135,26 +135,3 @@ export function ResumeTreeRow({
     </div>
   )
 }
-
-/** A group node's "x of y" on the right of its row. */
-export function ResumeTreeCount({
-  selectedCount,
-  total
-}: {
-  selectedCount: number
-  total: number
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  if (total === 0) {
-    return null
-  }
-  return (
-    <span className="ml-auto shrink-0 pl-2 text-[11px] tabular-nums text-muted-foreground">
-      {t(
-        'auto.components.NativeChatResumeOnRestartModal.workspaceSelectedCount',
-        '{{value0}} of {{value1}}',
-        { value0: selectedCount, value1: total }
-      )}
-    </span>
-  )
-}

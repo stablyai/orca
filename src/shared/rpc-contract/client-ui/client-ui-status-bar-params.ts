@@ -27,7 +27,7 @@ type MissingStatusBarItem = Exclude<StatusBarItemId, (typeof STATUS_BAR_ITEM_VAL
 const _assertAllStatusBarItemsKnown: MissingStatusBarItem extends never ? true : never = true
 void _assertAllStatusBarItemsKnown
 
-const KNOWN_STATUS_BAR_ITEM_SET: ReadonlySet<string> = new Set(STATUS_BAR_ITEM_VALUES)
+export const KNOWN_STATUS_BAR_ITEM_SET: ReadonlySet<string> = new Set(STATUS_BAR_ITEM_VALUES)
 
 const StatusBarUsageFormat = lazyZodSchema(() =>
   z.object({

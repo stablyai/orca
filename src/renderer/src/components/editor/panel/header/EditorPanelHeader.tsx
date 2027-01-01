@@ -1,13 +1,14 @@
-import type { GitExecutableBitChange } from '../../../../../../shared/git/status/git-status-types'
-import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import type { GitExecutableBitChange } from '#shared/git/status/git-status-types'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useMemo, useRef } from 'react'
 import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
-import { ArrowDown, ArrowUp, Columns2, Eye, FileText, ListTree, Rows2 } from 'lucide-react'
+import { Copy, Eye } from 'lucide-react'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import EditorViewToggle, {
   CSV_VIEW_MODE_METADATA,
   CUSTOM_EDITOR_SOURCE_METADATA,
@@ -23,10 +24,10 @@ import { useClearNotesConfirm } from '../../review-note-delivery/notes-copy-clea
 import { EditorPanelActionsMenu } from './EditorPanelActionsMenu'
 import { EditorFileLocationMenuItems } from './EditorFileLocationMenuItems'
 import { useTranslate } from '@/i18n/use-translate'
+import { DiffHeaderControls, OpenDiffTargetButton } from './DiffHeaderControls'
+import { EditorHeaderIconButton } from './EditorHeaderIconButton'
+import { MarkdownTableOfContentsButton } from './MarkdownTableOfContentsButton'
 import { EditorPanelHeaderPath } from './EditorPanelHeaderPath'
-import { useDiffNavigation } from '../../diff/review/diff-navigation-context'
-import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { editorArtifactSourceKey } from '../editor-artifact-upload'
 import { useEditorHeaderReloadControls } from '../../external-changes/reload-from-disk/EditorHeaderReloadControls'
@@ -61,6 +62,7 @@ type EditorPanelHeaderProps = GitExecutableBitChange & {
   sideBySide: boolean
   openFileState: EditorHeaderOpenFileState
   onCopyPath: () => void
+  onCopyMarkdown?: () => void
   onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich') => void
   onOpenPreview: () => void
   onOpenMarkdownPreview: () => void
@@ -100,6 +102,7 @@ export function EditorPanelHeader({
   openFileState,
   executableBitChange,
   onCopyPath,
+  onCopyMarkdown,
   onOpenDiffTargetFile,
   onOpenPreview,
   onOpenMarkdownPreview,
@@ -112,9 +115,6 @@ export function EditorPanelHeader({
   onReloadFromDisk
 }: EditorPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
-  const sideBySideToggleLabel = sideBySide
-    ? t('auto.components.editor.EditorPanelHeader.94756f08ba', 'Switch to inline diff')
-    : t('auto.components.editor.EditorPanelHeader.e836faacfa', 'Switch to side-by-side diff')
   const headerRef = useRef<HTMLDivElement>(null)
   const reloadControls = useEditorHeaderReloadControls(activeFile, headerRef, onReloadFromDisk)
   const { owner: commentOwner, comments: diffComments } = useVisibleWorktreeDiffComments(
@@ -140,9 +140,6 @@ export function EditorPanelHeader({
     (settings) => settings?.editorWordWrap !== false
   )
   const updateSettings = appStoreActions.updateSettings
-  const { changeCount, goToPreviousDiff, goToNextDiff } = useDiffNavigation()
-  const previousChangeShortcut = useShortcutKeyDetails('editor.previousChange')
-  const nextChangeShortcut = useShortcutKeyDetails('editor.nextChange')
 
   // Why: Markdown edit tabs expose the default view on right-click; other files keep a plain switcher.
   const canSetMarkdownDefaultView = isMarkdown && activeFile.mode === 'edit'
@@ -198,120 +195,22 @@ export function EditorPanelHeader({
       {reloadControls.headerControls}
       {canOpenPreview && (
         <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
-                onClick={onOpenPreview}
-                aria-label={t('auto.components.editor.EditorViewToggle.0d193dc03c', 'Preview')}
-              >
-                <Eye size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {t('auto.components.editor.EditorViewToggle.0d193dc03c', 'Preview')}
-            </TooltipContent>
-          </Tooltip>
+          <EditorHeaderIconButton
+            label={t('auto.components.editor.EditorViewToggle.0d193dc03c', 'Preview')}
+            icon={Eye}
+            onClick={onOpenPreview}
+          />
         </TooltipProvider>
       )}
       {isSingleDiff && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                onClick={() => onOpenDiffTargetFile(isMarkdown ? 'rich' : undefined)}
-                aria-label={t('auto.components.editor.EditorPanelHeader.a10d9b8337', 'Open file')}
-                disabled={!openFileState.canOpen}
-              >
-                <FileText size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {openFileState.canOpen
-                ? isMarkdown
-                  ? t(
-                      'auto.components.editor.EditorPanelHeader.f0fd4174b5',
-                      'Open file tab to use rich markdown editing'
-                    )
-                  : t('auto.components.editor.EditorPanelHeader.9b80bbe1de', 'Open file tab')
-                : t(
-                    'auto.components.editor.EditorPanelHeader.c98ce191da',
-                    'This diff has no modified-side file to open'
-                  )}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        <OpenDiffTargetButton
+          canOpen={openFileState.canOpen}
+          isMarkdown={isMarkdown}
+          onOpen={onOpenDiffTargetFile}
+        />
       )}
       {isDiffSurface && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
-                onClick={onToggleSideBySide}
-                aria-label={sideBySideToggleLabel}
-              >
-                {sideBySide ? <Rows2 size={14} /> : <Columns2 size={14} />}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {sideBySideToggleLabel}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                onClick={goToPreviousDiff}
-                aria-label={t(
-                  'auto.components.editor.EditorPanelHeader.2076ecfc9c',
-                  'Previous change'
-                )}
-                disabled={changeCount === 0}
-              >
-                <ArrowUp size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {t('auto.components.editor.EditorPanelHeader.2076ecfc9c', 'Previous change')}
-              {previousChangeShortcut.keys.length > 0 && (
-                <ShortcutKeyCombo
-                  keys={previousChangeShortcut.keys}
-                  doubleTap={previousChangeShortcut.doubleTap}
-                  className="ml-1.5"
-                />
-              )}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                onClick={goToNextDiff}
-                aria-label={t('auto.components.editor.EditorPanelHeader.631dab0df3', 'Next change')}
-                disabled={changeCount === 0}
-              >
-                <ArrowDown size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {t('auto.components.editor.EditorPanelHeader.631dab0df3', 'Next change')}
-              {nextChangeShortcut.keys.length > 0 && (
-                <ShortcutKeyCombo
-                  keys={nextChangeShortcut.keys}
-                  doubleTap={nextChangeShortcut.doubleTap}
-                  className="ml-1.5"
-                />
-              )}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        <DiffHeaderControls sideBySide={sideBySide} onToggleSideBySide={onToggleSideBySide} />
       )}
       {hasEditorToggle &&
         !activeFile.csvPreviewOnly &&
@@ -323,37 +222,11 @@ export function EditorPanelHeader({
           editorViewToggle
         ))}
       {canShowMarkdownTableOfContents && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className={`p-1 rounded hover:bg-accent hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground ${
-                  showMarkdownTableOfContents && !isMarkdownTableOfContentsDisabled
-                    ? 'bg-accent text-foreground'
-                    : 'text-muted-foreground'
-                }`}
-                onClick={onToggleMarkdownTableOfContents}
-                disabled={isMarkdownTableOfContentsDisabled}
-                aria-label={t(
-                  'auto.components.editor.EditorPanelHeader.5447c4f68f',
-                  'Table of Contents'
-                )}
-                aria-pressed={showMarkdownTableOfContents}
-              >
-                <ListTree size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {isMarkdownTableOfContentsDisabled
-                ? t(
-                    'auto.components.editor.EditorPanelHeader.146cb5473c',
-                    'Table of Contents is available in rich or preview mode'
-                  )
-                : t('auto.components.editor.EditorPanelHeader.5447c4f68f', 'Table of Contents')}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        <MarkdownTableOfContentsButton
+          shown={showMarkdownTableOfContents}
+          disabled={isMarkdownTableOfContentsDisabled}
+          onToggle={onToggleMarkdownTableOfContents}
+        />
       )}
       {!isDiffSurface && createArtifactRequest ? (
         <ArtifactPublishButton
@@ -367,7 +240,15 @@ export function EditorPanelHeader({
           activeFile.mode === 'edit' ||
           activeFile.mode === 'markdown-preview' ||
           (isSingleDiff && openFileState.canOpen) ? (
-            <EditorFileLocationMenuItems file={activeFile} onCopyPath={onCopyPath} />
+            <>
+              <EditorFileLocationMenuItems file={activeFile} onCopyPath={onCopyPath} />
+              {onCopyMarkdown ? (
+                <DropdownMenuItem onSelect={onCopyMarkdown}>
+                  <Copy />
+                  {t('editor.panelHeader.copyAsMarkdown', 'Copy as Markdown')}
+                </DropdownMenuItem>
+              ) : null}
+            </>
           ) : undefined
         }
         reloadAction={reloadControls.menuItem}

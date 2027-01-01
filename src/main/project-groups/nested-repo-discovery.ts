@@ -3,8 +3,9 @@ import { basename, dirname, join, resolve } from 'node:path'
 import type {
   NestedRepoCandidate,
   NestedRepoScanResult
-} from '../../shared/project/groups/project-group-types'
-import { inspectGitRepoAccessAsync } from '../git/repositories/discovery/repo-detection'
+} from '#shared/project/groups/project-group-types'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { isWslBackedPath } from '../wsl/filesystem/wsl-mapped-drive-last-known'
 import {
@@ -135,7 +136,7 @@ export async function scanNestedRepos(args: {
     isSelectedPathGitRepo: async (path: string) =>
       (await mayNeedGitDiscovery(path, args.signal)) &&
       !args.signal?.aborted &&
-      (await inspectGitRepoAccessAsync(path)).isRepo
+      (await inspectGitRepoForRegistrationAsync(path)).isRepo
   }
   const buildResult = (selectedPathKind: NestedRepoScanResult['selectedPathKind']) => ({
     selectedPath: args.path,
@@ -198,7 +199,11 @@ export async function scanNestedRepos(args: {
     let entries: NestedRepoDirectoryEntry[]
     try {
       entries = await filesystem.readDirectory(currentFolder.path)
-    } catch {
+    } catch (error) {
+      // A missing folder must not pass for one without repositories.
+      if (currentFolder.depth === 0 && isFileMissing(error)) {
+        throw error
+      }
       continue
     }
     if (noteAbort()) {
@@ -266,7 +271,7 @@ export async function scanNestedRepos(args: {
     }
   }
 
-  // A plain folder in a repo holding repos of its own offers those; otherwise it stands for the repo around it.
+  // A plain folder offers the repos it holds; without any, only a tracked one stands for the repo around it.
   const usesEnclosingRepo =
     repos.length === 0 && (await filesystem.isSelectedPathGitRepo(args.path))
   return buildResult(usesEnclosingRepo ? 'git_repo' : 'non_git_folder')

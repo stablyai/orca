@@ -2,13 +2,13 @@ import {
   findTransport,
   PRIMARY_RUNTIME_METADATA_FILE,
   type RuntimeMetadata
-} from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
@@ -27,30 +27,8 @@ import { openPosixLockDescriptor } from './posix-lock-descriptor'
 
 export const ORCAD_RUNTIME_METADATA_MAX_BYTES = 64 * 1024
 
-export function parseEndpointPort(
-  endpoint: string | null | undefined,
-  options: { websocketOnly?: boolean } = {}
-): number | null {
-  if (!endpoint) {
-    return null
-  }
-  try {
-    const url = new URL(endpoint)
-    const isWs = url.protocol === 'ws:' || url.protocol === 'wss:'
-    const isHttp = url.protocol === 'http:' || url.protocol === 'https:'
-    if (!isWs && (options.websocketOnly || !isHttp)) {
-      return null
-    }
-    const port = url.port
-      ? Number(url.port)
-      : url.protocol === 'ws:' || url.protocol === 'http:'
-        ? 80
-        : 443
-    return Number.isInteger(port) && port > 0 && port <= 65_535 ? port : null
-  } catch {
-    return null
-  }
-}
+import { parseEndpointPort } from './orcad-endpoint-port'
+export { parseEndpointPort } from './orcad-endpoint-port'
 
 function isTransportEntry(value: unknown): value is RuntimeMetadata['transports'][number] {
   return (

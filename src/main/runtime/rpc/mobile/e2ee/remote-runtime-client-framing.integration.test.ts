@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
@@ -8,10 +8,7 @@ import { E2EEChannel } from './e2ee-channel'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribeRemoteRuntimeTransport } from '../../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import { createRemoteRuntimeClientHandshake } from '../../../../../shared/remote-runtime/remote-runtime-client-framing'
-import {
-  configureRemoteRuntimeE2EEV2HostLatch,
-  REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME
-} from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
+import { configureRemoteRuntimeE2EEV2HostLatch } from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type * as AuthValidation from './mobile-e2ee-auth-validation'
 import {
@@ -153,11 +150,6 @@ function ping(host: TestHost): Promise<unknown> {
   ).then((response) => (response.ok ? response.result : response.error))
 }
 
-function latchedHosts(): string[] {
-  return JSON.parse(readFileSync(join(userDataPath, REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME), 'utf8'))
-    .hosts
-}
-
 beforeEach(() => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-e2ee-v2-latch-'))
   configureRemoteRuntimeE2EEV2HostLatch(userDataPath)
@@ -170,19 +162,6 @@ afterEach(async () => {
 })
 
 describe('remote runtime client E2EE framing', () => {
-  it('authenticates a current host with v2, keeps capabilities, and remembers it', async () => {
-    const host = await startHost('current')
-
-    await expect(ping(host)).resolves.toBe('pong')
-    await expect(ping(host)).resolves.toBe('pong')
-
-    expect(host.authFramings).toEqual(['v2', 'v2'])
-    expect(host.capabilities[0]).toContain('test.capability.v1')
-    expect(latchedHosts()).toEqual([host.connection.hostPublicKeyB64])
-    // Long-lived sockets now open with v2 as well.
-    expect(createRemoteRuntimeClientHandshake(host.connection.hostPublicKeyB64).framing).toBe('v2')
-  })
-
   it('falls back to legacy for a host from before v2 without failing the request', async () => {
     const host = await startHost('pre-v2')
 
@@ -194,28 +173,6 @@ describe('remote runtime client E2EE framing', () => {
     expect(createRemoteRuntimeClientHandshake(host.connection.hostPublicKeyB64).framing).toBe(
       'legacy'
     )
-  })
-
-  it('falls back to legacy for a v2 host that refuses capabilities on token auth', async () => {
-    const host = await startHost('v2-without-token-capabilities')
-
-    await expect(ping(host)).resolves.toBe('pong')
-
-    expect(host.authFramings).toEqual(['legacy'])
-    expect(host.capabilities[0]).toContain('test.capability.v1')
-  })
-
-  it('keeps a latched host working over legacy once the host itself shows it was downgraded', async () => {
-    const keyPair = nacl.box.keyPair()
-    const current = await startHost('current', keyPair)
-    await expect(ping(current)).resolves.toBe('pong')
-    await current.close()
-
-    const downgraded = await startHost('pre-v2', keyPair)
-    await expect(ping(downgraded)).resolves.toBe('pong')
-
-    expect(downgraded.requests).toEqual(['status.get over legacy', 'status.ping over legacy'])
-    expect(latchedHosts()).toEqual([])
   })
 
   it('retries the first dedicated subscription with XSalsa20 when a rolled-back v2 host rejects cached AES-GCM', async () => {

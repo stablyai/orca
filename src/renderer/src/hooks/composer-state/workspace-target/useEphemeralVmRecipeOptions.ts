@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+} from '#shared/execution-host/execution-host'
+import type { OrcaVmRecipe } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
-import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useTranslate } from '@/i18n/use-translate'
 
 type EphemeralVmRecipeOptionsArgs = {
   enabled: boolean
@@ -16,16 +17,33 @@ type EphemeralVmRecipeOptionsArgs = {
   repoExecutionHostId: ExecutionHostId | null
   projectGroupTarget: boolean
   initialRecipeId?: string
+  isRestoredTarget: boolean
+  /** Only for the first project, and never over the user's pick; otherwise any project listing it gets it. */
+  restoresInitialRecipeOnce: boolean
 }
 
 export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs): {
   recipes: OrcaVmRecipe[]
   selectedRecipeId: string | null
   setSelectedRecipeId: (recipeId: string | null) => void
+  /** Asked for, but the list to pick it from has not been read. */
+  unlistedRecipeId: string | null
+  /** A draft's recipe is still being looked up; creating now would run without it. */
+  restoringRecipe: boolean
   error: string | null
 } {
+  const t = useTranslate()
   const [recipes, setRecipes] = useState<OrcaVmRecipe[]>([])
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
+  const [listed, setListed] = useState(false)
+  const [settled, setSettled] = useState(false)
+  const [userChangedSelection, setUserChangedSelection] = useState(false)
+  const userChangedSelectionRef = useRef(false)
+  const handleSelectRecipeId = useCallback((recipeId: string | null): void => {
+    userChangedSelectionRef.current = true
+    setUserChangedSelection(true)
+    setSelectedRecipeId(recipeId)
+  }, [])
   // Failures stay coded until render so a language switch relocalizes them.
   const [errors, setErrors] = useState<EphemeralVmFailure[]>([])
   const requestGeneration = useRef(0)
@@ -43,6 +61,8 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
       if (resetSelection) {
         setRecipes([])
         setSelectedRecipeId(null)
+        setListed(false)
+        setSettled(false)
         setErrors([])
       }
       if (!canLoad || !args.repoId) {
@@ -56,9 +76,13 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           }
           const nextRecipes = result.recipes ?? []
           setRecipes(nextRecipes)
+          setListed(result.status !== 'error' || result.messageCode === 'orcaYamlParseFailed')
+          setSettled(true)
           setSelectedRecipeId((current) => {
             if (resetSelection) {
               return args.initialRecipeId &&
+                (!args.restoresInitialRecipeOnce ||
+                  (args.isRestoredTarget && !userChangedSelectionRef.current)) &&
                 nextRecipes.some((recipe) => recipe.id === args.initialRecipeId)
                 ? args.initialRecipeId
                 : null
@@ -89,10 +113,17 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           }
           setRecipes([])
           setSelectedRecipeId(null)
-          setErrors([{ error: cause instanceof Error ? cause.message : String(cause) }])
+          setErrors([{ error: errorMessage(cause) }])
+          setSettled(true)
         })
     },
-    [args.initialRecipeId, args.repoId, canLoad]
+    [
+      args.initialRecipeId,
+      args.repoId,
+      args.restoresInitialRecipeOnce,
+      args.isRestoredTarget,
+      canLoad
+    ]
   )
 
   useEffect(() => {
@@ -103,7 +134,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   }, [load])
 
   useEffect(() => {
-    if (!window.api.plugins?.onChanged) {
+    if (!canLoad || !window.api.plugins?.onChanged) {
       return
     }
     return window.api.plugins.onChanged((event) => {
@@ -111,9 +142,23 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
         load(false)
       }
     })
-  }, [load])
+  }, [canLoad, load])
 
-  useUiLanguageRevision()
-  const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
-  return { recipes, selectedRecipeId, setSelectedRecipeId, error }
+  const error =
+    errors
+      .map((failure) => ephemeralVmErrorText(failure, t))
+      .filter(Boolean)
+      .join('\n') || null
+  const unlistedRecipeId =
+    !listed && canLoad && args.isRestoredTarget && !userChangedSelection
+      ? (args.initialRecipeId ?? null)
+      : null
+  return {
+    recipes,
+    selectedRecipeId,
+    setSelectedRecipeId: handleSelectRecipeId,
+    unlistedRecipeId,
+    restoringRecipe: args.restoresInitialRecipeOnce && unlistedRecipeId !== null && !settled,
+    error
+  }
 }

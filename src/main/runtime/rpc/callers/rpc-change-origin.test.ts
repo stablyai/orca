@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { AgentJournalHarnessSwitchSchema } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
-import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { agentSessionGoalCheckDisplay } from '../../../../shared/agent-session/thread-goals/agent-session-goal-check-display'
-import { latestNativeChatOrcaStopCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import * as core from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { AgentJournalHarnessSwitchSchema } from '#shared/agent-session/journal/agent-session-status-row-schemas'
+import * as ps from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { agentSessionGoalCheckDisplay } from '#shared/agent-session/thread-goals/agent-session-goal-check-display'
+import { latestNativeChatOrcaStopCut } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import * as core from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { effectiveHandoverExecutionOptions } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveSwitchModelDisplayLabel } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
@@ -23,7 +23,14 @@ describe('host provenance extraction, strict schemas, and boundary invariants', 
     const bA = makeTestBot({ id: 'a', folderWorkspaceId: 'wa', chatSessionId: 'sa' })
     const bB = makeTestBot({ id: 'b', folderWorkspaceId: 'wb', chatSessionId: 'sb' })
     const lookAround = { botOfLook: () => null }
-    const rt = { bots: { enabled: () => true, list: () => [bA, bB] }, lookAround }
+    const rt = {
+      parts: {
+        bots: {
+          lookAround,
+          records: { enabled: () => true, list: () => [bA, bB] }
+        }
+      }
+    }
     const als = '11111111-1111-4111-8111-111111111111'
     const [wA, wB] = [folderWorkspaceKey('wa'), folderWorkspaceKey('wb')]
     const ws: Record<string, string> = { sa: wA, sb: wB, su: 'folder:x', [als]: 'folder:x' }

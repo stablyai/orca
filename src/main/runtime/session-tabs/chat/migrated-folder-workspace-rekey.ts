@@ -1,7 +1,7 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { peekOpenedAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-slot'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
@@ -12,19 +12,19 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 export function collectMigratedFolderWorktreePairs(
   store: Pick<
     RuntimeStore,
-    'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost' | 'getFolderWorkspaces' | 'getProjectGroups'
+    'getAllWorktreeMetaForHost' | 'getFolderWorkspaces' | 'getProjectGroups'
   >
 ): [string, string][] {
-  const groups = store.getProjectGroups?.() ?? []
+  const groups = store.getProjectGroups()
   const activeLocalFolderKeys = new Set<string>(
-    (store.getFolderWorkspaces?.() ?? [])
+    store
+      .getFolderWorkspaces()
       .filter(
         (workspace) => getFolderWorkspaceHostId(workspace, groups) === LOCAL_EXECUTION_HOST_ID
       )
       .map((workspace) => folderWorkspaceKey(workspace.id))
   )
-  const metaById =
-    store.getAllWorktreeMetaForHost?.(LOCAL_EXECUTION_HOST_ID) ?? store.getAllWorktreeMeta()
+  const metaById = store.getAllWorktreeMetaForHost(LOCAL_EXECUTION_HOST_ID)
   const pairs: [string, string][] = []
   for (const [worktreeId, meta] of Object.entries(metaById)) {
     if (meta.hostId && meta.hostId !== LOCAL_EXECUTION_HOST_ID) {
@@ -83,7 +83,7 @@ export async function reconcileMigratedFolderSessionsAtStartup(
   try {
     // Only rekey pairs captured before the flush so any concurrent upgrade runs its own durable flush first.
     const durablePairs = new Set(orphaned.map(([fromId, toId]) => `${fromId}\0${toId}`))
-    await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     const pairs = collectMigratedFolderWorktreePairs(store).filter(
       ([fromId, toId]) =>
         durablePairs.has(`${fromId}\0${toId}`) && recordStore.hasLoadedLocalFolderWorkspace(fromId)

@@ -1,8 +1,8 @@
-import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnLifecycle } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { CodexDispatchRequestOrigin } from '../turns/codex-structured-dispatch-echo'
 
-export const MAX_CODEX_RECENT_TURNS = 256
-export const MAX_CODEX_RECENT_TURN_BYTES = 256 * 1024
+const MAX_CODEX_RECENT_TURNS = 256
+const MAX_CODEX_RECENT_TURN_BYTES = 256 * 1024
 
 export type CodexJournalRequestOrigin = CodexDispatchRequestOrigin & { userItemId: string }
 

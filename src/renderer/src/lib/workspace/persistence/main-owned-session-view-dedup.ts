@@ -1,6 +1,6 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import { isLayoutSessionField } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { isLayoutSessionField } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   presentViewRecordMaps,
   viewRecordWorkspacesOf,
@@ -8,24 +8,24 @@ import {
   withWindowViewRecord,
   type WindowViewRecord,
   type WindowViewRecordMapName
-} from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+} from '#shared/workspace-layout/persistence/window-view-record'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
   diffJsonValues,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
-import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   failRendererLayoutCacheOracle,
   isRendererLayoutCacheOracleEnabled
 } from '../../../runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
-import { workspaceMembership } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+import { workspaceMembership } from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { ownWorkspaceKeys } from '../ownership/own-workspace-entries'
 
 export function changedVisitWorkspacesOf(patch: WorkspaceSessionEntriesPatch): Set<string> {
@@ -52,7 +52,7 @@ export function filterInitialSeededWorkspaces(
 }
 
 /** Main treats `workspaces` as a key set, so equality and oracle checks compare it order-insensitively. */
-export function withSortedViewWorkspaces(
+function withSortedViewWorkspaces(
   record: WindowViewRecord | undefined
 ): WindowViewRecord | undefined {
   return record ? { ...record, workspaces: [...record.workspaces].sort() } : undefined
@@ -68,20 +68,6 @@ export function hasWindowViewRecordMaps(view: WindowViewRecord): boolean {
     view.terminalRows !== undefined ||
     view.tabLabels !== undefined ||
     view.browserTabs !== undefined
-  )
-}
-
-export function isUnchangedWindowView(
-  previousView: WindowViewRecord | null,
-  rawView: WindowViewRecord,
-  workspaces: ReadonlySet<string> | null
-): boolean {
-  return (
-    previousView !== null &&
-    workspaces !== null &&
-    previousView.workspaces.length === workspaces.size &&
-    previousView.workspaces.every((key) => workspaces.has(key)) &&
-    structuralValuesEqual(withSortedViewWorkspaces(previousView), withSortedViewWorkspaces(rawView))
   )
 }
 

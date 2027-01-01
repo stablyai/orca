@@ -14,14 +14,17 @@ export type LarkBridgeDeps = {
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
+  getBotIdForApp?: (appId: string) => string | undefined
   resolveLocalBotName?: (appId: string) => string | undefined
-  resolveActorName?: (appId: string, openId: string) => string
+  /** Null for somebody whose name isn't known. */
+  resolveActorName?: (appId: string, openId: string) => string | null
   getRouter: () => LarkRouter
   getInstallationId?: (appId: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
   patchThrottleMs?: number
+  quietMs?: number
   outboxRetryBaseMs?: number
   topicHistoryTimeoutMs?: number
 }

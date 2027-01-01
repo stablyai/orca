@@ -1,4 +1,4 @@
-import type { AgentJournalQuestion } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
 
 export type MobileChatQuestion = {
   question: string
@@ -6,6 +6,8 @@ export type MobileChatQuestion = {
   prompt?: { itemId: string; expectedRevision: number }
   /** Its questions, answered on the stepped ask card; a lone question is a group of one. */
   questions: readonly AgentJournalQuestion[]
+  /** Where a chat keeps this prompt's unsent answer. */
+  draftKey?: string
 }
 
 export function mobileChatQuestionKey(question: MobileChatQuestion): string {

@@ -1,4 +1,4 @@
-export type WebContentsProcessInfo<TSession = unknown> = {
+type WebContentsProcessInfo<TSession = unknown> = {
   session: TSession
   getOSProcessId(): number
   isDestroyed?(): boolean

@@ -7,7 +7,7 @@ import {
   getAutomationHostTargetKey,
   getAutomationListedTargetFromHostId
 } from '../hosts/automation-host-client'
-import { ALL_AUTOMATION_HOSTS_FILTER } from '../../../../../shared/automations/ownership/automation-host-filter'
+import { ALL_AUTOMATION_HOSTS_FILTER } from '#shared/automations/ownership/automation-host-filter'
 import { useAutomationRunLinkTarget } from './automation-run-link-context'
 import { canRerunAutomationRun } from './automation-run-view-state'
 import { getAutomationRunDetailsWorkspaceName } from './automation-run-workspace-display'
@@ -301,5 +301,3 @@ export function useAutomationRunPageState({
     isSelectedAutomationRunPageRerunPending
   }
 }
-
-export type AutomationRunPageState = ReturnType<typeof useAutomationRunPageState>

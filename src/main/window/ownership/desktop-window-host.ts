@@ -1,14 +1,14 @@
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowFolds,
   type WindowOwnershipSnapshot
-} from '../../../shared/window-ownership/window-claims'
-import { movedWorkspaces } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import { movedWorkspaces } from '#shared/window-ownership/window-ownership-snapshot-reader'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import type {
@@ -50,7 +50,7 @@ export type DesktopWindowHostDeps = {
   readonly getKeybindings?: () => KeybindingOverrides | undefined
 }
 
-export type DesktopWindowHostWindowPort = Omit<WindowOwnershipWindowPort, 'openWindow'> & {
+type DesktopWindowHostWindowPort = Omit<WindowOwnershipWindowPort, 'openWindow'> & {
   openWindow(request: OpenOwnedWindowRequest, titleOverride?: string | null): boolean
 }
 
@@ -263,7 +263,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     }
   }
 
-  // Register P4 restore filter and stage-1 openers BEFORE restoreSecondaryWindowsAfterPrimary (§6.5 step 5).
+  // Register the restore filter and window openers BEFORE restoreSecondaryWindowsAfterPrimary.
   const unregisterRestore = registerDesktopWindowOwnershipRestore({
     restoredWindow: (windowKey) => core.restoredWindow(windowKey),
     openSecondaryWindow: openSecondaryFullWindow,

@@ -1,4 +1,4 @@
-import type { NativeChatVisualTheme } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
+import type { NativeChatVisualTheme } from '#shared/native-chat/visuals/native-chat-visual-shell'
 import { paletteForScheme, radii, type MobileColorScheme } from '../../../theme/mobile-theme'
 
 // Match desktop’s chart tokens; initialize visual styles before author content runs.

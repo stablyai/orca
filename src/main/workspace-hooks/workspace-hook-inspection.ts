@@ -1,12 +1,12 @@
 import { access } from 'node:fs/promises'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
-import { scopeHooksToRepoKind } from '../../shared/folder-workspaces/folder-workspace-hooks'
-import { ORCA_YAML_TOP_LEVEL_KEYS } from '../../shared/workspace-setup/orca-yaml-top-level-keys'
-import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
-import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
-import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { scopeHooksToRepoKind } from '#shared/folder-workspaces/folder-workspace-hooks'
+import { ORCA_YAML_TOP_LEVEL_KEYS } from '#shared/workspace-setup/orca-yaml-top-level-keys'
+import { parseOrcaYamlFile } from '#shared/workspace-setup/orca-yaml'
+import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { blockedWslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { orcaYamlPath } from './orca-yaml-path'
@@ -33,7 +33,7 @@ export async function inspectWorkspaceHooks(
   repo: Pick<WorkspaceHookOwner, 'path' | 'kind'>,
   background?: boolean
 ) {
-  // An offline bridge project's orca.yaml is reached only over 9P (slice 10): no hooks, as loadHooks.
+  // An offline bridge project's orca.yaml is reached only over 9P: no hooks, as loadHooks.
   if (wslBridgeOfflineDistroOfPath(repo.path)) {
     return { status: 'ok' as const, hasHooks: false, hooks: null, mayNeedUpdate: false }
   }
@@ -74,13 +74,20 @@ async function readWorkspaceHookConfig(repo: Pick<WorkspaceHookOwner, 'path' | '
         () => true,
         () => false
       ))
-    return { hasHooks, hooks: null, mayNeedUpdate: false }
+    return {
+      hasHooks,
+      hooks: null,
+      mayNeedUpdate: false,
+      ...(hasHooks ? { unreadable: true as const } : {})
+    }
   }
 
-  const hooks = scopeHooksToRepoKind(repo, parseOrcaYaml(content))
+  const parsed = parseOrcaYamlFile(content)
+  const hooks = scopeHooksToRepoKind(repo, parsed ?? null)
   return {
     hasHooks: true,
     hooks,
-    mayNeedUpdate: !hooks && hasUnrecognizedOrcaYamlKeys(content)
+    mayNeedUpdate: !hooks && hasUnrecognizedOrcaYamlKeys(content),
+    ...(parsed === undefined ? { unreadable: true as const } : {})
   }
 }
