@@ -141,6 +141,9 @@ export function nativeChatSignInNoticeView(
   if (input.kind !== 'notSignedIn') {
     return null
   }
+  if (input.account === 'bundled') {
+    return null
+  }
   const entry = agentSessionSetupFor(input.agent)
   // Antigravity signs agy in from here where agy's login serves the chat (setup offers it), else
   // Settings has the saved method: a key, gcloud or Enterprise's project.

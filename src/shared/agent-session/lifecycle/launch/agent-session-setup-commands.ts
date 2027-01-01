@@ -214,7 +214,11 @@ export function agentSessionSignInCommand(
 ): string | null {
   const entry = agentSessionSetupFor(agent)
   // Why: host terminals follow the selected managed Claude account; other managed logins aren't known to land.
-  if (!entry || (options.account === 'managed' && entry.agent !== 'claude')) {
+  if (
+    !entry ||
+    options.account === 'bundled' ||
+    (options.account === 'managed' && entry.agent !== 'claude')
+  ) {
     return null
   }
   const head = resolveSignInOverrideHead(options)
@@ -276,7 +280,11 @@ export function agentSessionSignInDisplayCommand(
   }
 ): string | null {
   const entry = agentSessionSetupFor(agent)
-  if (!entry || (options.account === 'managed' && entry.agent !== 'claude')) {
+  if (
+    !entry ||
+    options.account === 'bundled' ||
+    (options.account === 'managed' && entry.agent !== 'claude')
+  ) {
     return null
   }
   const argv = signInStockArgv(entry, options)

@@ -2,9 +2,10 @@ import {
   getManagedAccountDisplayName,
   getOptionalEmailAccountInlineLabel
 } from '#shared/agent-accounts/managed-account-display-names'
-import type {
-  AgentSessionAccountKind,
-  AgentSessionUnavailable
+import {
+  isAgentSessionAccountKind,
+  type AgentSessionAccountKind,
+  type AgentSessionUnavailable
 } from '#shared/agent-session/failures/agent-session-availability'
 import type {
   AntigravityAccountUsage,
@@ -79,7 +80,7 @@ export function nativeChatSignInAccount(input: {
 }
 
 function accountKind(value: unknown): AgentSessionAccountKind | undefined {
-  return value === 'managed' || value === 'system' ? value : undefined
+  return isAgentSessionAccountKind(value) ? value : undefined
 }
 
 const AGY_SIGNED_OUT: AgentSessionUnavailable = { reason: 'notSignedIn', account: 'system' }

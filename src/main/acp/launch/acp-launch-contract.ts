@@ -8,6 +8,7 @@ import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import type { AcpSkillRootsLoader } from './acp-skill-roots'
 import type { AcpInstructionsDelivery } from './acp-instructions'
+import type { StructuredAgentCommand } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type * as cliConversations from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
@@ -141,6 +142,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** True for user- or plugin-defined custom ACP connectors. */
   custom?: true
   command: string
+  /** Specializes the launch spec for the resolved binary (for example, an app-bundled CLI build). */
+  specForCommand?(command: string, prefixArgs?: readonly string[]): AcpLaunchSpec
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
   /** Drops Command setting arguments only the terminal agent takes. */
@@ -173,6 +176,14 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   launchesWithModel?: true
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
+  /** Per-launch environment resolved after the command is chosen (for example, an app-bundled
+   *  CLI's desktop auth file). Applied after `spec.env`; callbacks must preserve explicit user overrides. */
+  resolveEnv?(input: {
+    command: string
+    prefixArgs: readonly string[]
+    env: Readonly<Record<string, string>>
+    homePath?: string
+  }): Promise<Readonly<Record<string, string>> | undefined>
   /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */
   fullAccessEnv?: Readonly<Record<string, string>>
   /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
@@ -228,6 +239,11 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   refusedVersionIsAnotherProgram?: true
   /** Searched after PATH. */
   installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
+  /** A program run through another one, tried only when no command of this name is found. */
+  fallbackLaunchCommand?(input: {
+    env: Readonly<Record<string, string>>
+    homePath: string
+  }): Promise<StructuredAgentCommand | null>
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over
    *  PATH and excludes `minimumVersions`. */
   managedRuntime?: ManagedRuntime

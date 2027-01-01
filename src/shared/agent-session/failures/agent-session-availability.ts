@@ -1,6 +1,10 @@
 import { agentSessionSetupFor } from '../lifecycle/launch/agent-session-setup-commands'
 
-export type AgentSessionAccountKind = 'managed' | 'system'
+export type AgentSessionAccountKind = 'managed' | 'system' | 'bundled'
+
+export function isAgentSessionAccountKind(value: unknown): value is AgentSessionAccountKind {
+  return value === 'managed' || value === 'system' || value === 'bundled'
+}
 
 /** Host-probed chat/account unavailability; absent older-host/pending verdicts remain unknown and display nothing. */
 export type AgentSessionUnavailable =
@@ -22,7 +26,7 @@ export function readAgentSessionUnavailable(value: unknown): AgentSessionUnavail
   const account = 'account' in value ? value.account : undefined
   return {
     reason: 'notSignedIn',
-    ...(account === 'managed' || account === 'system' ? { account } : {})
+    ...(isAgentSessionAccountKind(account) ? { account } : {})
   }
 }
 
@@ -40,9 +44,13 @@ export function agentSessionSignInCopyId(provider: string, account?: AgentSessio
         ? account === 'system'
           ? 'antigravitySystemNotSignedIn'
           : 'antigravityNotSignedIn'
-        : signIn && 'slashCommand' in signIn
-          ? 'interactiveAgentNotSignedIn'
-          : signIn?.loginCommand.length
-            ? 'agentCommandNotSignedIn'
-            : 'agentNotSignedIn'
+        : signIn?.agent === 'codebuddy' && account === 'bundled'
+          ? 'codebuddyBundledNotSignedIn'
+          : account === 'bundled'
+            ? 'agentNotSignedIn'
+            : signIn && 'slashCommand' in signIn
+              ? 'interactiveAgentNotSignedIn'
+              : signIn?.loginCommand.length
+                ? 'agentCommandNotSignedIn'
+                : 'agentNotSignedIn'
 }

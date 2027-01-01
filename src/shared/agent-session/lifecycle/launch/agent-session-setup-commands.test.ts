@@ -3,9 +3,16 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readAgentSessionUnavailable } from '../../failures/agent-session-availability'
+import {
+  readAgentSessionFailureFact,
+  readWholeAgentSessionFailureFact
+} from '../../failures/agent-session-failure'
+import { readAgentSessionRefusalDetails } from '../../failures/agent-session-refusal-details'
 import {
   agentSessionInstallCommand,
   agentSessionSignInCommand,
+  agentSessionSignInDisplayCommand,
   customAgentSignInCommand
 } from './agent-session-setup-commands'
 
@@ -153,5 +160,37 @@ describe('sign-in honors the Command setting', () => {
     expect(agentSessionInstallCommand('gemini', 'win32')).toBe(
       'npm.cmd install -g @google/gemini-cli'
     )
+  })
+})
+
+describe('a CLI bundled in a desktop app, signed in only through that app', () => {
+  it('offers no terminal sign-in, unlike the standalone CLI', () => {
+    for (const options of [
+      { account: 'bundled', remote: false, shell: 'posix' },
+      { account: 'bundled', remote: true, shell: 'posix', commandOverride: '/opt/codebuddy' }
+    ] as const) {
+      expect(agentSessionSignInCommand('codebuddy', options)).toBeNull()
+      expect(agentSessionSignInDisplayCommand('codebuddy', options)).toBeNull()
+    }
+    expect(agentSessionSignInCommand('codebuddy', { remote: false, shell: 'posix' })).toBe(
+      'codebuddy'
+    )
+  })
+
+  it('keeps the account through every reader of a stored or remote failure', () => {
+    const fact = { kind: 'notSignedIn', account: 'bundled' }
+
+    expect(readAgentSessionFailureFact(fact)).toEqual(fact)
+    expect(readWholeAgentSessionFailureFact(fact)).toEqual(fact)
+    expect(
+      readAgentSessionRefusalDetails('agent_session_operation_invalid', {
+        reason: 'notSignedIn',
+        account: 'bundled'
+      })
+    ).toMatchObject({ account: 'bundled' })
+    expect(readAgentSessionUnavailable({ reason: 'notSignedIn', account: 'bundled' })).toEqual({
+      reason: 'notSignedIn',
+      account: 'bundled'
+    })
   })
 })

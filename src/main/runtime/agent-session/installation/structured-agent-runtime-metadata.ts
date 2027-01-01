@@ -14,6 +14,7 @@ import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structure
 import {
   acpHostProgramTakesNewChats,
   resolveAcpLaunchCommand,
+  resolveAcpLaunchSpecForCommand,
   selectAcpHostAccountHome,
   selectAcpHostAccountHomeForCatalog
 } from '../../../acp/launch/acp-launch-command'
@@ -48,6 +49,7 @@ import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
 } from '../../../pty/environment/windows-app-path'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import type {
   StructuredAgentAccountHomeRequest,
   StructuredAgentChatProgram,
@@ -59,16 +61,37 @@ export type StructuredAgentRuntimeCatalogEntry =
   | { kind: 'pi' | 'muse' | 'codex' | 'claude' | 'zcode'; metadata: StructuredAgentRuntimeMetadata }
   | { kind: 'acp'; metadata: StructuredAgentRuntimeMetadata; spec: AcpLaunchSpec }
 
+/** The program a chat would run, with the environment its build needs. */
+async function resolveAcpCommandAndEnv(
+  spec: AcpLaunchSpec,
+  shellEnv: Readonly<Record<string, string>>,
+  options: Parameters<typeof resolveAcpLaunchCommand>[2]
+) {
+  const env = { ...shellEnv, ...spec.env }
+  inheritWindowsDiscoveryPath(shellEnv, env)
+  const invocation = await resolveAcpLaunchCommand(spec, env, options)
+  const effectiveSpec = await resolveAcpLaunchSpecForCommand(
+    spec,
+    invocation.command,
+    invocation.prefixArgs
+  )
+  if (effectiveSpec === spec) {
+    return { ...invocation, env }
+  }
+  const launchEnv = overlayEnvironmentVariables(env, effectiveSpec.env, process.platform)
+  inheritWindowsDiscoveryPath(shellEnv, launchEnv)
+  return { ...invocation, env: launchEnv }
+}
+
 // Why the host's data folder: a start runs Orca's installed release before PATH.
 function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
   const { agent, managedRuntime } = spec
   return {
-    resolve: async (shellEnv, commandSettings) => {
-      const env = { ...shellEnv, ...spec.env }
-      inheritWindowsDiscoveryPath(shellEnv, env)
-      const options = { commandSettings, dataDirectory: getProfileUserDataPath() }
-      return { ...(await resolveAcpLaunchCommand(spec, env, options)), env }
-    },
+    resolve: (shellEnv, commandSettings) =>
+      resolveAcpCommandAndEnv(spec, shellEnv, {
+        commandSettings,
+        dataDirectory: getProfileUserDataPath()
+      }),
     ...(managedRuntime ? { installable: () => managedRuntime.pin() !== null } : {}),
     // Hosts without the user's own install can install Orca's copy.
     ...(isManagedAgentCli(agent) ? { installable: () => managedAgentCli(agent).available() } : {}),
@@ -116,15 +139,8 @@ export function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata
     ...(minimumVersions
       ? {
           launchCheck: {
-            resolveLaunch: async (shellEnv, commandSettings) => {
-              const env = { ...shellEnv, ...spec.env }
-              inheritWindowsDiscoveryPath(shellEnv, env)
-              const invocation = await resolveAcpLaunchCommand(spec, env, {
-                commandSettings,
-                dataDirectory: null
-              })
-              return { ...invocation, env }
-            },
+            resolveLaunch: (shellEnv, commandSettings) =>
+              resolveAcpCommandAndEnv(spec, shellEnv, { commandSettings, dataDirectory: null }),
             minimumVersions,
             ...(spec.versionArgs ? { versionArgs: spec.versionArgs } : {})
           }

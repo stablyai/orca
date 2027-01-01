@@ -163,6 +163,8 @@ export function startFailureCopy(t: Translate) {
         'Sign in to {{agent}} by running `{{loginCommand}}` and using `{{slashCommand}}` on the computer running this chat.',
         values
       ),
+    codebuddyBundledNotSignedIn: (values) =>
+      t('session.failure.codebuddyBundledNotSignedIn', COPY.codebuddyBundledNotSignedIn, values),
     agentNotSignedIn: (values) =>
       t('session.failure.agentNotSignedIn', 'Sign in to {{agent}}.', values),
     cliMissing: (values) =>

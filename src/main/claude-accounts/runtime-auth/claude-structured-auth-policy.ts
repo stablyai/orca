@@ -6,7 +6,7 @@ import { getSelectedClaudeAccountIdForTarget } from '../selection/runtime-select
 
 /** Label sign-in failures without changing inherited Anthropic authentication. */
 export type ClaudeStructuredAuthPolicy = {
-  account: AgentSessionAccountKind
+  account: Exclude<AgentSessionAccountKind, 'bundled'>
 }
 
 /** Structured Claude runs a native local child, so use the host account selection. */
