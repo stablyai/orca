@@ -36739,7 +36739,8 @@
       "everyone": "Everyone who has {{name}}",
       "note": "They can read all of it and write in it.",
       "share": "Share chat",
-      "failed": "Couldn't change who this chat is shared with"
+      "failed": "Couldn't change who this chat is shared with",
+      "ended": "{{name}} stopped sharing “{{title}}”."
     }
   },
   "plugins": {

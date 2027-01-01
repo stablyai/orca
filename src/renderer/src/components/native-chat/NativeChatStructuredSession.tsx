@@ -1,3 +1,4 @@
+import { EndedChatShareNotice } from '@/components/bots/chat-tree/EndedChatShareNotice'
 import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
@@ -456,6 +457,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                   }}
                 />
+                <EndedChatShareNotice {...{ home, focusComposer }} sessionId={props.sessionId} />
                 <NativeChatStructuredDockFooter
                   pane={activeProps}
                   paneKey={paneKey}

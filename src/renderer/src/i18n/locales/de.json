@@ -36630,7 +36630,8 @@
       "everyone": "Alle, die {{name}} haben",
       "note": "Sie können alles lesen und mitschreiben.",
       "share": "Chat teilen",
-      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden"
+      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden",
+      "ended": "{{name}} teilt „{{title}}“ nicht mehr."
     }
   },
   "plugins": {

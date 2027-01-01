@@ -36521,7 +36521,8 @@
       "everyone": "{{name}} kullanan herkes",
       "note": "Tamamını okuyabilir ve yazabilirler.",
       "share": "Sohbeti paylaş",
-      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi"
+      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi",
+      "ended": "{{name}}, “{{title}}” sohbetini paylaşmayı durdurdu."
     }
   },
   "plugins": {
