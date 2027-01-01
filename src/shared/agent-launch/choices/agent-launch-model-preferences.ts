@@ -7,6 +7,7 @@ import {
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import { zcodeModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-zcode'
 import { requiresLiveEffortOption } from '../../agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { launchAcceptsChoice } from '../../agent-session/options/launch/agent-session-option-launch-values'
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
@@ -85,10 +86,16 @@ export function checkAgentLaunchModelPreferences(args: {
   if (piRefusal) {
     return refuse('invalid_argument', piRefusal)
   }
+  const zcodeRefusal = args.agent === 'zcode' ? zcodeModelOptionIdRefusal(args.model) : undefined
+  if (zcodeRefusal) {
+    return refuse('invalid_argument', zcodeRefusal)
+  }
 
   const listedEfforts = args.listedEfforts ?? undefined
   if (args.effort && !requiresLiveEffortOption(args.agent)) {
-    const supported = listedEfforts ? ` Supported efforts: ${listedEfforts.join(', ')}.` : ''
+    const supported = listedEfforts?.length
+      ? ` Supported efforts: ${listedEfforts.join(', ')}.`
+      : ''
     if ((args.agent === 'opencode' || args.agent === 'opencode2') && args.model.includes('#')) {
       return refuse(
         'invalid_argument',
@@ -103,7 +110,10 @@ export function checkAgentLaunchModelPreferences(args: {
         : undefined)
     const accepted = option
       ? launchAcceptsChoice(catalog, model, option, args.effort, listedEfforts)
-      : !model && catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true
+      : !model &&
+        (listedEfforts
+          ? listedEfforts.includes(args.effort)
+          : catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true)
     if (!accepted) {
       return refuse(
         'invalid_argument',

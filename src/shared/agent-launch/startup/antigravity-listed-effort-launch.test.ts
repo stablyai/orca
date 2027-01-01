@@ -45,4 +45,59 @@ it('starts exactly the efforts the host lists for a model', () => {
   expect(launch('max', efforts).refused).toBe(true)
   expect(launch('xhigh', undefined).refused).toBe(true)
   expect(launch('high', undefined).refused).toBe(false)
+  expect(
+    'refusal' in
+      checkAgentLaunchModelPreferences({
+        agent: 'antigravity',
+        model: 'gemini-4-neon',
+        effort: 'high',
+        listedEfforts: null
+      })
+  ).toBe(false)
+})
+
+// zcode requires provider/model ids independently of discovery and distinguishes known-empty from unknown effort lists.
+it('enforces zcode model id syntax and distinguishes known-empty from unknown effort lists', () => {
+  const model = 'account:bigmodel-individual-coding-plan/GLM-5.4'
+  for (const bad of ['GLM-5.4', '/GLM-5.4', 'provider/', ' provider/model']) {
+    expect('refusal' in checkAgentLaunchModelPreferences({ agent: 'zcode', model: bad })).toBe(true)
+  }
+  expect(
+    'refusal' in
+      checkAgentLaunchModelPreferences({ agent: 'zcode', model, effort: 'low', listedEfforts: [] })
+  ).toBe(true)
+  expect(
+    checkAgentLaunchModelPreferences({
+      agent: 'zcode',
+      model,
+      effort: 'low',
+      listedEfforts: undefined
+    })
+  ).toEqual({ preferences: { model, effort: 'low' } })
+  expect(
+    'refusal' in
+      checkAgentLaunchModelPreferences({
+        agent: 'zcode',
+        model,
+        effort: 'medium',
+        listedEfforts: undefined
+      })
+  ).toBe(true)
+  expect(
+    checkAgentLaunchModelPreferences({
+      agent: 'zcode',
+      model,
+      effort: 'enabled',
+      listedEfforts: ['enabled']
+    })
+  ).toEqual({ preferences: { model, effort: 'enabled' } })
+  expect(
+    'refusal' in
+      checkAgentLaunchModelPreferences({
+        agent: 'zcode',
+        model,
+        effort: 'low',
+        listedEfforts: ['enabled']
+      })
+  ).toBe(true)
 })

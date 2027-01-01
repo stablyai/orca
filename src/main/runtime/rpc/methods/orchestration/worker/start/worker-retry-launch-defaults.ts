@@ -33,7 +33,7 @@ type RetryServerRuntime = {
 type AgentLaunchers = Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncher'>
 
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
-  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
+  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/(?:id|model)|does not list model|does not support effort|requested launch preferences|^--effort requires --model\.$/
 
 /** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
 export async function withRetryWorkerLaunchDefaults<
@@ -149,7 +149,12 @@ export async function prepareRemoteOwnedRetryLaunch<
       capabilities,
       serverName,
       // The server's own worker-start checks the level against its listing.
-      listedEfforts: params.agent === 'antigravity' ? ANTIGRAVITY_EFFORT_LEVELS : undefined
+      listedEfforts:
+        params.agent === 'antigravity'
+          ? ANTIGRAVITY_EFFORT_LEVELS
+          : params.agent === 'zcode' && params.effort
+            ? [params.effort]
+            : undefined
     })
     return {
       params: { ...params, model: plan.model, effort: plan.effort },
