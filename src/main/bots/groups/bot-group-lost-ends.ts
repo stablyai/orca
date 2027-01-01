@@ -70,14 +70,24 @@ function note(groups: BotGroupRuntime, ends: LostEnd[]): void {
 
 async function lostEnds(groups: BotGroupRuntime, seat: LostEndSeat): Promise<LostEnd[]> {
   const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
-  const { snapshot } = await readStructuredJournal(host, seat.sessionId, (reads) =>
-    reads.operationWindow({
-      caller: 'bot-group-lost-ends',
-      includeUnansweredHistory: true,
-      latestTurns: LAST_TURNS,
-      withoutToolOutput: true
-    })
+  const windowAnchors = {
+    caller: 'bot-group-lost-ends',
+    includeUnansweredHistory: true,
+    latestTurns: LAST_TURNS,
+    withoutToolOutput: true
+  } as const
+  let { snapshot } = await readStructuredJournal(host, seat.sessionId, (reads) =>
+    reads.operationWindow(windowAnchors)
   )
+  // Settle a crashed running turn via cold open; idle unloaded seats stay closed.
+  if (
+    typeof host.hasSession === 'function' &&
+    !host.hasSession(seat.sessionId) &&
+    snapshot.items.some(({ body }) => body.kind === 'turn' && body.state === 'running')
+  ) {
+    const reads = await host.journalReads(seat.sessionId)
+    snapshot = (await reads.operationWindow(windowAnchors)).snapshot
+  }
   const takesOver = botGroupRoomTakesOver(groups, seat)
   // Reports from before answers were saved this way stay as that release left them.
   const lines = groups.store.roomMessages(seat.groupId, seat.threadId, 40)

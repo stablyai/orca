@@ -1,4 +1,4 @@
-// Guards against read-only bot/connector journal reads opening unloaded chats in host.sessions.
+// Guards #101570: read-only bot/connector journal reads must not open unloaded chats in host.sessions.
 import { afterEach, expect, it, vi } from 'vitest'
 import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
