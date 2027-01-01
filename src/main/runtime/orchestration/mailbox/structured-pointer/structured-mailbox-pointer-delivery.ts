@@ -279,7 +279,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
           db,
           mailboxHandle,
           target,
-          this.deps.host.mailHeld?.(target.sessionId, mailboxHandle) ? [] : resend,
+          await this.hold.resendable(db, mailboxHandle, target, resend, currentReservedTypes),
           senderSnapshot
         )) === 'park'
       ) {
