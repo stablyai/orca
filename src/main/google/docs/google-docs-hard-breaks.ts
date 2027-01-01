@@ -3,7 +3,7 @@ import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { codeSpanEnds } from './google-docs-markdown-scan'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
-type HardBreak = 'spaces' | 'backslash'
+export type HardBreak = 'spaces' | 'backslash'
 
 type MarkdownParser = { parse(source: string): Nodes }
 

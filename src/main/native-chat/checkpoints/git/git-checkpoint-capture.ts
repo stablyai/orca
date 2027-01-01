@@ -127,6 +127,52 @@ async function requireClaimedBlobs(claim: ClaimedCaptureIndex | undefined): Prom
   }
 }
 
+/** One capture's own files, inside the repository so they can be linked and moved into place. */
+type CaptureScratch = {
+  tempIndexPath: string
+  keptIndexPath: string
+  privateObjects: string
+}
+
+async function removeCaptureScratch(scratch: CaptureScratch): Promise<boolean> {
+  const results = await Promise.allSettled([
+    rm(scratch.tempIndexPath, { force: true }),
+    rm(`${scratch.tempIndexPath}.lock`, { force: true }),
+    rm(scratch.keptIndexPath, { force: true }),
+    rm(scratch.privateObjects, { recursive: true, force: true })
+  ])
+  return results.every((result) => result.status === 'fulfilled')
+}
+
+/** Gives the folder up to the sweep. If the removal failed (on Windows a timed-out Git child can
+ *  still hold files open), one more try runs first, once `exits` settle; the caller isn't delayed. */
+function releaseCaptureScratch(
+  scratch: CaptureScratch,
+  removed: boolean,
+  exits: readonly Promise<void>[]
+): void {
+  const release = () => privateObjdirsInUse.delete(path.basename(scratch.privateObjects))
+  if (removed || exits.length === 0) {
+    release()
+    return
+  }
+  void Promise.allSettled(exits).then(async () => {
+    await removeCaptureScratch(scratch)
+    release()
+  })
+}
+
+/** The error to give up with; undefined when leaving out some nested repositories may help. */
+function finalStagingError(error: unknown, intoKeptIndex: boolean): unknown {
+  if (error instanceof CheckpointDiskSpaceError) {
+    return error
+  }
+  if (intoKeptIndex) {
+    return new StaleCaptureIndexError()
+  }
+  return error instanceof CheckpointUnreadFileError ? error : undefined
+}
+
 async function captureOnce(
   rawTarget: CheckpointGitTarget,
   checkpointRef: string,
@@ -141,8 +187,8 @@ async function captureOnce(
   const keptIndexPath = `${tempIndexPath}.keep`
   const sharedObjects = path.join(gitCommonDir, 'objects')
   const privateObjects = await mkdtemp(path.join(sharedObjects, PRIVATE_OBJDIR_PREFIX))
-  const privateObjdirName = path.basename(privateObjects)
-  privateObjdirsInUse.add(privateObjdirName)
+  const scratch: CaptureScratch = { tempIndexPath, keptIndexPath, privateObjects }
+  privateObjdirsInUse.add(path.basename(privateObjects))
   const privateLfs = path.join(privateObjects, 'lfs')
   void sweepStaleCheckpointScratch(gitCommonDir)
   const pendingChildExits = new Set<Promise<void>>()
@@ -234,14 +280,9 @@ async function captureOnce(
     try {
       unopenedFolders = await stageFiles([])
     } catch (error) {
-      if (error instanceof CheckpointDiskSpaceError) {
-        throw error
-      }
-      if (previousTree !== undefined) {
-        throw new StaleCaptureIndexError()
-      }
-      if (error instanceof CheckpointUnreadFileError) {
-        throw error
+      const final = finalStagingError(error, previousTree !== undefined)
+      if (final !== undefined) {
+        throw final
       }
       const exclusions = await listUnbornNestedRepoExclusions(
         target,
@@ -308,28 +349,10 @@ async function captureOnce(
     }
     throw error
   } finally {
-    const removeScratch = async (): Promise<boolean> => {
-      const results = await Promise.allSettled([
-        rm(tempIndexPath, { force: true }),
-        rm(`${tempIndexPath}.lock`, { force: true }),
-        rm(keptIndexPath, { force: true }),
-        rm(privateObjects, { recursive: true, force: true })
-      ])
-      return results.every((result) => result.status === 'fulfilled')
-    }
-    // Snapshot pending exits before removeScratch so a child exiting mid-rm still triggers a retry.
+    // Snapshot pending exits before the removal so a child exiting mid-rm still triggers a retry.
     const exits = [...pendingChildExits]
-    const removed = await removeScratch()
-    // On Windows a timed-out git child can still hold privateObjects or tempIndexPath handles
-    // during finally; retry once its termination settles without delaying the caller.
-    if (!removed && exits.length > 0) {
-      void Promise.allSettled(exits).then(async () => {
-        await removeScratch()
-        privateObjdirsInUse.delete(privateObjdirName)
-      })
-    } else {
-      privateObjdirsInUse.delete(privateObjdirName)
-    }
+    const removed = await removeCaptureScratch(scratch)
+    releaseCaptureScratch(scratch, removed, exits)
   }
 }
 
