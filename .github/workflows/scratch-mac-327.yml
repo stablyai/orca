@@ -84,6 +84,53 @@ jobs:
             path: '${{ runner.temp }}/lab',
             retention-days: 30
           }
+  # The launcher of a pull request against real launchd; no secrets, no product patch.
+  slow:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).slow
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - { arch: arm64, os: macos-15 }
+          - { arch: x64, os: macos-15-intel }
+    name: slow start ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: '${{ fromJSON(needs.plan.outputs.j).slow }}' }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node }
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+        with: { out-dir: '${{ runner.temp }}/bun-aot-runtime' }
+      - name: Build the terminal daemon and its helpers
+        env:
+          ORCA_ELECTRON_VITE_TARGET: main
+          ORCAD_BUN_EXECUTABLE: ${{ runner.temp }}/orca-bun-aot-1.5.0/package/bin/bun
+        run: |
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs
+          node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --app-version 1.0.1 --out-dir "$RUNNER_TEMP/daemon-jit"
+      - name: Check
+        env:
+          ORCA_PROOF_JIT_RUNTIME: ${{ runner.temp }}/daemon-jit/orca-daemon-runtime
+        run: |
+          git rev-parse HEAD | tee "$RUNNER_TEMP/slow-start-results.txt"
+          node lab-src/lab/macd/slow-start-patch.mjs
+          git diff --stat -- src | tee -a "$RUNNER_TEMP/slow-start-results.txt"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/macos-launchd-daemon/run-launchd-daemon-proof.mjs slow
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: slow-start-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/slow-start-results.txt
+            ${{ runner.temp }}/launchd-proof-slow-*.json
+          retention-days: 30
   linux:
     needs: plan
     if: fromJSON(needs.plan.outputs.j).linux[0]

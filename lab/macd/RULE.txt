@@ -680,3 +680,20 @@ EARLY   Added before its run, asked for by the coordinator. Explains the two una
 ENDS HOURLY, result  Run 53181497293 (43ff572553a3), job 164686177961, macOS 15.8.3 arm64: every judged line held in both rounds, no FAIL line, every service on Bun under launchd. The app log has the
           line exactly 4 times in the whole run, one for each SIGKILL (2 found=live, 2 found=next_start). The next service was on Node after all 4, the existing fallback.
           Not covered: that telemetry accepts the row, macOS 26, Intel, the time to a usable terminal on Bun.
+
+SLOWSTART  Added before its run, asked for by the coordinator. PR #102176 at 21e45ba8e3cd, before its merge: one macOS 15 arm64 and one Intel CI Mac, one round. The repo's own launchd proof
+          (self-signed stand-in app, real launcher, real staged-rollout code, real launchd, Bun helper built in the job) with nine added steps, each a process of its own, so a restart is a real one.
+          PRODUCT PATCHES: none; the job prints the diff of src, which must be empty. STAND-INS, all outside the product: (1) the app around the launcher is the proof's, signed with a
+          throwaway certificate the Mac is told to trust, library validation off; (2) the switch comes from a policy file in the test profile, opted in; (3) a receiver in place of PostHog takes the
+          rows, each checked against the strict schema; (4) "time gone" is a 15.5 s wait in the launcher's own beforeDaemonSpawn hook; (5) "doesn't answer" is the good Bun service, frozen with
+          SIGSTOP as soon as it exists; (6) the download address serves nothing; (7) "exits" is a planted helper that ends with code 1. launchctl is the real one, not slowed.
+          Steps, in this order on one profile, all lines must hold:
+          early        time gone before bootstrap: Node; row launchd_deadline, `no`, before_bootstrap, none; no mark, no marker. A second start in that session: Node, Bun not tried, no row.
+          control      next app start: Bun, without after_slow_start.
+          first        frozen: Node; `first`, waiting_for_answer, running, not slept; mark there, Bun not off, its checked copy still there. A second start in that session as above.
+          good         next app start: the mark is still there; Bun from the same copy; after_slow_start; mark gone.
+          first-again  as first.    second  next app start, frozen: Node; `off`; marker there.    third  next app start: Node, Bun not tried, no row.
+          exits        own profile: Node; launchd_exited-before-ready, `off` at once, marker, no mark.
+          Always: the service is under launchd, no fork, signed as the app; it answers in a terminal. With Node: no Bun process and no Bun job under either label. Nothing is downloaded after the setup.
+          A freeze that came too late is a script fault, not a result. Recorded, not judged: time to a ready service.
+          Not covered: a job launchd never runs, launchctl itself hanging, real sleep, the real signed app, whether PostHog accepts the rows.
