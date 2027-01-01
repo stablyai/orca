@@ -16,7 +16,7 @@ import {
   readOrcadStateFileSectionCommand,
   type OrcadConnectStateSnapshot
 } from '../../../managed-server/activation/orcad-connect-state-snapshot'
-import { probeInstallLockExistsCommand } from '../../../managed-server/install/remote-install-lock-commands'
+import { probeInstallLockExistsCommand } from '../../../managed-server/install/install-lock/remote-install-lock-commands'
 import { ORCAD_LOCK_FILE_NAME } from '../../../orcad/instance-lock/orcad-instance-lock'
 import {
   parseWslGuestIdentity,

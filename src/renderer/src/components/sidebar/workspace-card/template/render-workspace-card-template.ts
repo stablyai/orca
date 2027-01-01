@@ -13,7 +13,7 @@ type CompiledWorkspaceCard = CompiledCardTemplate<WorktreeCardController>
 
 const compiledTemplates = new WeakMap<CardTemplate, CompiledWorkspaceCard>()
 
-export function getCompiledWorkspaceCard(template: CardTemplate): CompiledWorkspaceCard {
+function getCompiledWorkspaceCard(template: CardTemplate): CompiledWorkspaceCard {
   let compiled = compiledTemplates.get(template)
   if (!compiled) {
     compiled = compileCardTemplate(template, WORKSPACE_CARD_ELEMENTS)
