@@ -32,6 +32,18 @@ import {
   type OpenExplorerSearchOptions
 } from './file-explorer-search-shortcut'
 
+// The native toolbar menu owns bare ArrowDown, not any Explorer row shortcut.
+function shouldYieldToolbarMenuArrowDown(event: KeyboardEvent): boolean {
+  return (
+    event.key === 'ArrowDown' &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    Boolean(document.activeElement?.closest('[data-explorer-toolbar] [aria-haspopup="menu"]'))
+  )
+}
+
 export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
   return (
     isEditableTarget(target) ||
@@ -147,6 +159,9 @@ export function useFileExplorerKeys(opts: {
 
     const onKeyDown = (e: KeyboardEvent): void => {
       if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
+        return
+      }
+      if (shouldYieldToolbarMenuArrowDown(e)) {
         return
       }
       const platform = getShortcutPlatform()

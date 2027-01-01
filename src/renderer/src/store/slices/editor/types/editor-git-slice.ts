@@ -143,6 +143,8 @@ export type EditorGitSlice = {
   consumePendingMarkdownAnchor: (pending: PendingMarkdownAnchor) => void
   pendingEditorFocusRequest: PendingEditorFocusRequest | null
   consumeEditorFocusRequest: (token: number) => void
+  /** Focuses the editor tab in front once its content shows, unless something takes the keyboard first. */
+  requestFrontEditorFocus: (worktreeId: string, tab: { id: string; entityId: string }) => void
 
   hydrateEditorSession: (
     session: WorkspaceSessionState,

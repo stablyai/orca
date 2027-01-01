@@ -1,4 +1,4 @@
-import { KEPT_CLAUDE_CREATE } from '../../../src/shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { KEPT_CLAUDE_CREATE } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig

@@ -3,9 +3,8 @@ import {
   isWslHostIdleStopped,
   withWslHostIdleStop
 } from '../../wsl/host-lifecycle/wsl-host-idle-stop'
-import { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
-import { ipcMain } from 'electron'
-import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
+import type { AgentHookIpcRegistrar } from '../agent-hooks/agent-hooks'
 import { noteWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
 import type {
   WslHostAddResult,
@@ -63,6 +62,10 @@ import {
 } from './wsl-host-launch-wiring'
 
 type WslHostHandlerArgs = {
+  registrar: Pick<AgentHookIpcRegistrar, 'handle' | 'removeHandler'>
+  broadcast?: (channel: string, payload: unknown) => void
+  onFocus?: (recheck: () => Promise<void>) => void
+  afterPaint: (task: () => void) => void
   hostInitialization?: Promise<void>
   store: Store
   getUserDataPath: () => string
@@ -90,13 +93,13 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
   const created = new WslHostService({
     userDataPath: args.getUserDataPath,
     ...runGate,
-    ...wslHostWindowPublishers,
+    ...wslHostWindowPublishers(args.broadcast),
     pairingChanged: (environmentId) => void args.invalidateTransport(environmentId),
     ready: (environmentId, distro) => {
       void getRuntimeEnvironmentStatus(args.getUserDataPath(), environmentId, undefined, {
         reconnect: true
       }).catch(() => {})
-      pushHostAccounts(args.getUserDataPath, environmentId, distro)
+      pushHostAccounts(args.getUserDataPath, environmentId, distro, true)
       pushHostChatAutoName(args.getUserDataPath, environmentId, args.store)
       void automationWake?.learn(environmentId)
       void retryWslMoveRewriteOnHostReady(args.getUserDataPath(), environmentId).catch(() => {})
@@ -191,7 +194,7 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
       })
     }
   })
-  startWslHostServiceThenLaunchConnect(created)
+  startWslHostServiceThenLaunchConnect(created, args.afterPaint, args.onFocus)
   return created
 }
 
@@ -216,8 +219,9 @@ function releaseHoldersWhileGatedOff(userDataPath: string): void {
 }
 
 export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise<void> {
+  const { registrar } = args
   for (const channel of WSL_HOST_HANDLER_CHANNELS) {
-    ipcMain.removeHandler(channel)
+    registrar.removeHandler?.(channel)
   }
   // Install no API without a service, matching the preload gate.
   if (!canCreateWslHostService()) {
@@ -233,8 +237,8 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
     }
     wsl = service
   })()
-  const handle: typeof ipcMain.handle = (channel, listener) =>
-    ipcMain.handle(channel, async (...params) => {
+  const handle: AgentHookIpcRegistrar['handle'] = (channel, listener) =>
+    registrar.handle(channel, async (...params) => {
       await ready
       return listener(...params)
     })
@@ -284,23 +288,17 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
   )
   const capability = (): WslHostCapability => wslHostCapability(wsl, args.store)
   handle('wslHosts:getCapability', capability)
-  void ready.then(() => pushWslHostCapabilityOnNewWorkChange(capability)).catch(() => {})
+  void ready
+    .then(() => pushWslHostCapabilityOnNewWorkChange(capability, args.broadcast))
+    .catch(() => {})
   handle('wslHosts:getStatuses', () => wsl.getStatuses())
   registerWslHostLaunchHandlers(handle, args.getUserDataPath)
-  const visibleWork = new WslHostVisibleWorkByWindow()
+  const visibleWork = new WslHostVisibleWorkByWindow((ids) => wsl.setVisibleWork(ids))
   handle('wslHosts:setVisibleWork', (event, request: { environmentIds: string[] }) => {
-    const sender = event.sender
-    const windowId = sender.id
-    const ids = Array.isArray(request.environmentIds) ? request.environmentIds : []
-    if (!visibleWork.has(windowId)) {
-      const lifetime = abortWhenRendererGone(sender)
-      lifetime.signal.addEventListener(
-        'abort',
-        () => wsl.setVisibleWork(visibleWork.forget(windowId)),
-        { once: true }
-      )
-    }
-    wsl.setVisibleWork(visibleWork.report(windowId, ids))
+    visibleWork.report(
+      event.sender,
+      Array.isArray(request.environmentIds) ? request.environmentIds : []
+    )
   })
   // A workspace on this host became active: connects a running distro, never boots it.
   handle(

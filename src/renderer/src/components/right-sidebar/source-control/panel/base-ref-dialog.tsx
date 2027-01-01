@@ -5,6 +5,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function BaseRefDialog({
@@ -17,9 +18,13 @@ export function BaseRefDialog({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const returnFocus = useDialogFocusReturn(open)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(85vh,36rem)] max-w-xl flex-col overflow-hidden">
+      <DialogContent
+        className="flex max-h-[min(85vh,36rem)] max-w-xl flex-col overflow-hidden"
+        onCloseAutoFocus={returnFocus}
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle className="text-sm">
             {t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}

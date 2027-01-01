@@ -6,7 +6,9 @@ import { makeRepo } from '../../../persistence/persistence-test-harness'
 import {
   authorityProfile,
   B as CHAT,
+  C as OPEN_CHAT,
   openAuthorityRuntime,
+  physicalReload,
   root
 } from '../../agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { WorkspaceChatRecords } from './workspace-chat-records'
@@ -59,4 +61,16 @@ it('moves a chat from a folder workspace to a project, still starting in its own
   const tabs = saved.profile.getWorkspaceSession('local').unifiedTabs ?? {}
   expect(tabs[saved.workspace] ?? []).toEqual([])
   expect(tabs[toWorkspace]).toMatchObject([{ entityId: CHAT }])
+})
+
+it('counts a closed chat as closed after a restart on a profile with no bots', async () => {
+  const saved = await authorityProfile([], { records: [CHAT, OPEN_CHAT] })
+  const first = await openAuthorityRuntime(saved)
+  await first.store.showSessionTabs([CHAT, OPEN_CHAT])
+  await first.store.setSessionTabVisibility(CHAT, false)
+
+  const { store } = await physicalReload(first)
+
+  expect(store.isSessionExplicitlyClosed(CHAT)).toBe(true)
+  expect(store.isSessionExplicitlyClosed(OPEN_CHAT)).toBe(false)
 })

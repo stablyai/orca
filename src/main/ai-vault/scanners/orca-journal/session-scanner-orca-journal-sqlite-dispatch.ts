@@ -27,7 +27,7 @@ import { captureOrcaJournalSqliteSession } from './session-scanner-orca-journal-
 import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
 
 const FORGOTTEN_CHAT_PREFIX = 'journal.forgotten-chat:'
-export const ORCA_JOURNAL_DISCOVERY_PAGE_SIZE = 256
+export const ORCA_JOURNAL_DISCOVERY_PAGE_SIZE = 64
 
 export function readOrcaJournalDiscoveryRows(args: {
   dbPath: string
@@ -57,6 +57,7 @@ export function readOrcaJournalDiscoveryRows(args: {
           ? `AND NOT EXISTS (SELECT 1 FROM agent_session_store_meta m WHERE m.key = '${FORGOTTEN_CHAT_PREFIX}' || r.session_id)`
           : ''
         // Page by session_id keyset so each statement releases its WAL read snapshot between pages.
+        // kind = 'message' already implies the kind NOT IN filter, but SQLite needs it to use journal_items_send_place.
         const statement = db.prepare(`
           SELECT
             r.session_id AS session_id,
@@ -76,12 +77,14 @@ export function readOrcaJournalDiscoveryRows(args: {
             AND c.epoch IS NOT NULL
             AND c.last_sequence > 0
             AND json_valid(r.record_json)
+            AND (CASE WHEN json_valid(r.record_json) THEN json_extract(r.record_json, '$.location.executionHostId') END) = ?
             ${forgottenFilter}
             AND EXISTS (
               SELECT 1 FROM journal_items AS i
               WHERE i.session_id = r.session_id
                 AND i.epoch = c.epoch
                 AND i.hidden = 0
+                AND (i.kind IS NULL OR i.kind NOT IN ('tool-call', 'diff'))
                 AND i.root = 1
                 AND i.kind = 'message'
                 AND i.message_role IN ('user', 'assistant')
@@ -105,7 +108,7 @@ export function readOrcaJournalDiscoveryRows(args: {
           const startedAt = performance.now()
           let page: unknown[]
           try {
-            page = statement.all(afterSessionId, pageSize)
+            page = statement.all(afterSessionId, LOCAL_EXECUTION_HOST_ID, pageSize)
           } finally {
             args.onSnapshot?.(performance.now() - startedAt)
           }

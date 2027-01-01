@@ -1,10 +1,24 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
+import {
+  openInWindowShowingTab,
+  revealInWindowShowingFile
+} from '@/store/slices/editor/opening/open-in-window-showing-file'
+import type { EditorSlice } from '@/store/slices/editor/types/editor-slice'
 import {
   clearComposerPsr4Cache,
   findPhpLocalSymbolImport,
   findRustLocalSymbolImport,
   parseComposerPsr4Json
 } from './language-import-resolvers'
+import {
+  clearPendingNavigationRestore,
+  navigateEditorHistory
+} from './monaco-navigation-history-controller'
+import {
+  editorNavigationHistory as history,
+  type EditorNavigationLocation
+} from './navigation-history'
 import {
   clearDefinitionResolutionCache,
   resolveSymbolDefinitions,
@@ -13,10 +27,184 @@ import {
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { clearTsconfigPathsCache } from './tsconfig-paths-resolver'
 
+const openFile = vi.fn<EditorSlice['openFile']>(() => 'b')
+const store: Pick<
+  EditorSlice,
+  'openFiles' | 'openFile' | 'editorViewMode' | 'pendingEditorReveal' | 'setPendingEditorReveal'
+> = {
+  openFiles: [],
+  editorViewMode: {},
+  openFile,
+  pendingEditorReveal: null,
+  setPendingEditorReveal(reveal) {
+    store.pendingEditorReveal = reveal
+    if (reveal) {
+      revealInWindowShowingFile(useAppStore.getState, reveal)
+    }
+  }
+}
+vi.mock('@/store/index', () => ({ useAppStore: { getState: () => store } }))
+vi.mock('@/lib/workspace/ownership/window-ownership-host', () => ({ windowHostId: () => null }))
+vi.mock('@/runtime/workspace-layout/frames/layout-frame-source-holds', () => ({
+  isShownInAnotherWindow: () => true
+}))
+
+describe('closed diff history', () => {
+  const editor: Parameters<typeof navigateEditorHistory>[1] = {
+    getPosition: () => null,
+    setPosition: vi.fn(),
+    revealPositionInCenterIfOutsideViewport: vi.fn(),
+    focus: vi.fn()
+  }
+  const a: EditorNavigationLocation = {
+    worktreeId: 'wt',
+    filePath: '/a.ts',
+    relativePath: 'a.ts',
+    runtimeEnvironmentId: null,
+    line: 1,
+    column: 1,
+    mode: 'edit'
+  }
+  const b = { ...a, filePath: '/b.ts', relativePath: 'b.ts', line: 8, column: 4 }
+  const diff: EditorNavigationLocation = { ...b, mode: 'diff', diffSide: 'original' }
+  const c = { ...a, filePath: '/c.ts', relativePath: 'c.ts' }
+
+  beforeEach(() => {
+    vi.stubGlobal('window', globalThis)
+    store.openFiles = [{ ...b, id: 'b', mode: 'edit', language: 'typescript', isDirty: false }]
+    history.record(a)
+  })
+
+  afterEach(() => {
+    clearPendingNavigationRestore()
+    vi.unstubAllGlobals()
+    history.clear('wt')
+    store.pendingEditorReveal = null
+  })
+
+  it('steps past the reopened source on Back and keeps both Forward destinations', () => {
+    history.record(diff)
+    history.record(c)
+    navigateEditorHistory('back', editor, c)
+    expect(store.pendingEditorReveal).toMatchObject({ filePath: '/b.ts', line: 8, column: 4 })
+    // A file shown in two groups must be revealed in both; canApply limits it to the first.
+    expect(store.pendingEditorReveal?.canApply).toBeUndefined()
+    store.pendingEditorReveal?.onApplied?.()
+    expect(history.back('wt', b)).toEqual(a)
+    expect(history.forward('wt', a)).toEqual(b)
+    expect(history.forward('wt', b)).toEqual(c)
+  })
+
+  it('forwards the closed diff position to the window already showing the source', () => {
+    const messages: unknown[] = []
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        postMessage(message: unknown) {
+          messages.push(structuredClone(message))
+        }
+      }
+    )
+    store.openFiles = []
+    openFile.mockImplementationOnce((file, options) => {
+      openInWindowShowingTab('elsewhere', 'wt', 'other-tab', {
+        action: 'openFile',
+        args: [file, options]
+      })
+      return options?.requireShownForResult ? Promise.resolve(undefined) : 'elsewhere'
+    })
+    history.record(diff)
+    history.record(c)
+    navigateEditorHistory('back', editor, c)
+    expect(messages).toMatchObject([
+      { kind: 'open', tabId: 'other-tab' },
+      { kind: 'reveal', tabId: 'other-tab', reveal: { fileId: 'elsewhere', line: 8, column: 4 } }
+    ])
+  })
+
+  it('drops the pending source reveal when a second Back restores the same file', () => {
+    history.record(b)
+    history.record({ ...diff, line: 40 })
+    history.record(c)
+    navigateEditorHistory('back', editor, c)
+    expect(store.pendingEditorReveal).toMatchObject({ filePath: '/b.ts', line: 40 })
+    navigateEditorHistory('back', editor, b)
+    expect(editor.setPosition).toHaveBeenLastCalledWith({ lineNumber: 8, column: 4 })
+    expect(store.pendingEditorReveal).toBeNull()
+  })
+
+  it('remembers the opened macOS path alias and steps past it on Back', async () => {
+    const source = { ...b, filePath: '/README.ts', relativePath: 'README.ts' }
+    history.record({ ...diff, filePath: '/Readme.ts', relativePath: 'Readme.ts' })
+    history.record(c)
+    const opened = Promise.withResolvers<string>()
+    openFile.mockReturnValueOnce(opened.promise)
+    navigateEditorHistory('back', editor, c)
+    store.openFiles.push({
+      ...source,
+      id: 'readme',
+      mode: 'edit',
+      language: 'typescript',
+      isDirty: false
+    })
+    opened.resolve('readme')
+    await opened.promise
+    expect(store.pendingEditorReveal).toMatchObject({ filePath: '/README.ts', line: 8, column: 4 })
+    store.pendingEditorReveal?.onApplied?.()
+    expect(history.forward('wt')).toEqual(c)
+    expect(history.back('wt')).toEqual(source)
+    expect(history.back('wt', source)).toEqual(a)
+  })
+
+  it('ignores a late source open after moving to another position in the same diff', async () => {
+    const opened = Promise.withResolvers<string>()
+    openFile.mockReturnValueOnce(opened.promise)
+    history.record(diff)
+    history.record({ ...diff, line: 40 })
+    history.record(c)
+    navigateEditorHistory('back', editor, c)
+    expect(history.back('wt')).toEqual(diff)
+    opened.resolve('b')
+    await opened.promise
+    expect(store.pendingEditorReveal).toBeNull()
+    expect(history.back('wt', diff)).toEqual(a)
+  })
+})
+
 describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
   beforeEach(() => {
     clearDefinitionResolutionCache()
     clearTsconfigPathsCache()
+  })
+
+  it('follows compact imports through a star re-export for definition and hover', async () => {
+    const files: Record<string, string> = {
+      '/repo/src/index.ts': "export*from'./format'",
+      '/repo/src/format.ts':
+        '// shared utility\nexport function format(input: string) { return input }'
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      readFile: async (path) => (files[path] ? { content: files[path] } : null),
+      pathsExist: async (paths) => paths.map((path) => path in files)
+    }
+    const request = {
+      worktreePath: '/repo',
+      filePath: '/repo/src/app.ts',
+      relativePath: 'src/app.ts',
+      languageId: 'typescript',
+      sourceText: "import{format as show}from'./index'\nshow('ok')",
+      lineText: "show('ok')",
+      lineNumber: 2,
+      column: 2,
+      symbolName: 'show'
+    }
+    const definitions = await resolveSymbolDefinitions(request, host)
+    expect(definitions.map((target) => `${target.relativePath}:${target.line}`)).toEqual([
+      'src/format.ts:2'
+    ])
+    const hover = await resolveSymbolHoverPreview(request, host, () => 'typescript')
+    expect(hover?.signature).toContain('function format(')
   })
 
   it('follows 2-hop export * and aliased named re-exports without workspace ripgrep and terminates on cycles', async () => {
@@ -71,6 +259,36 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     expect(defaultReexport[0]?.relativePath).toBe('src/sub/widget.ts')
     expect(defaultReexport[0]?.line).toBe(1)
     expect(searchFiles).not.toHaveBeenCalled()
+
+    const firstImport = `import { publicFormat as format } from './index'`
+    files['/repo/src/legacy.ts'] = 'export const publicFormat = 0'
+    const sourceName = await resolveSymbolDefinitions(
+      {
+        ...publicFormatRequest,
+        sourceText: `${firstImport}\nimport { publicFormat } from './legacy'`,
+        lineText: firstImport,
+        lineNumber: 1,
+        column: firstImport.indexOf('publicFormat') + 1,
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    expect(sourceName.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/sub/impl.ts:2'])
+
+    files['/repo/src/format.ts'] = [
+      "import { internalFormat } from './sub/impl'",
+      'export { internalFormat as publicFormat }',
+      'function preview() { const internalFormat = 0; return internalFormat }'
+    ].join('\n')
+    const localExport = await resolveSymbolDefinitions(
+      {
+        ...publicFormatRequest,
+        sourceText: "import { publicFormat } from './format'\npublicFormat('hi')",
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    expect(localExport).toMatchObject([{ relativePath: 'src/sub/impl.ts', line: 2 }])
 
     // Circular barrel must terminate cleanly without hanging.
     const cycleCaller = `import { missingSym } from './cycle-a'\nmissingSym()\n`

@@ -84,13 +84,13 @@ export function TaskPageJiraFilters({
   const selectView = (view: typeof activeJiraPreset | 'workspace'): void => {
     setJiraSearchInput('')
     setAppliedJiraSearch('')
+    void clearJiraSavedFilterSelection().catch(() => {})
     if (view === 'workspace') {
       setJiraHasWorkspace(true)
       setTaskResumeState({ jiraQuery: '' })
       return
     }
     setJiraHasWorkspace(false)
-    void clearJiraSavedFilterSelection().catch(() => {})
     setActiveJiraPreset(view)
     setTaskResumeState({ jiraPreset: view, jiraQuery: '' })
     setJiraRefreshNonce((n) => n + 1)
@@ -167,7 +167,11 @@ export function TaskPageJiraFilters({
               label: preset.label,
               disabled: jiraSavedFiltersPending
             })),
-            { value: 'workspace', label: t('jira.workspace.mode', 'Has Workspace') }
+            {
+              value: 'workspace',
+              label: t('jira.workspace.mode', 'Has Workspace'),
+              disabled: jiraSavedFiltersPending
+            }
           ]}
         />
       }

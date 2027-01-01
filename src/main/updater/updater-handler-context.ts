@@ -110,7 +110,7 @@ export function createUpdaterHandlerContext(
     markUpdateCheckEventAttempt: () => attempts.markEvent(),
     markUpdateAvailableEventPending: (attemptId) => attempts.markAvailableEventPending(attemptId),
     markMissingManifestPrereleaseFallbackChecking: () => prereleaseFallback.markChecking(),
-    performQuitAndInstall: () => installs.install('manual'),
+    performQuitAndInstall: () => installs.install('after-staging'),
     commitStagedMacInstall: () => installer.commitStagedMacInstall(),
     finishMacStaging: () => macStaging.finish(),
     failMacStaging: (error) => {
