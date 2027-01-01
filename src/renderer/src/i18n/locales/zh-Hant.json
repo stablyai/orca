@@ -32128,7 +32128,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
       "unshared": "此代理程式已不再分享。",
-      "ownerLeft": "{{owner}} 已不在 {{team}} 團隊中，因此 {{bot}} 已停止分享。",
       "removeEnded": "移除 {{bot}}"
     },
     "whoCanAsk": {
@@ -38125,9 +38124,7 @@
     "alreadyOpen": "此檔案已在該工作區中開啟。",
     "failed": "無法將分頁移到該工作區。",
     "otherHost": "分頁只能在同一主機上的工作區之間移動。",
-    "menuItem": "移至工作區…",
-    "title": "將分頁移至工作區",
-    "description": "選擇同一主機上的工作區。"
+    "menuItem": "移至工作區"
   },
   "pullRequestSidebar": {
     "changes": "變更",

@@ -197,7 +197,7 @@ export function BotRow({
           ) : null
         }
         line={
-          sharedHost?.ownerLeft ? (
+          sharedHost?.ended ? (
             <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
               {t('bots.row.noLongerShared', 'No longer shared')}
             </span>
