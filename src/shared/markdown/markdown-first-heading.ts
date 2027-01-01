@@ -1,10 +1,11 @@
 import { createMarkdownFenceTracker } from './markdown-fence-scanner'
 
-const HEADING = /^ {0,3}#{1,6}[ \t]+(?=\S)/
+// A lower level is a section such as `## Context`, which does not name the document.
+const HEADING = /^ {0,3}#[ \t]+(?=\S)/
 // The fence tracker reads no list markers: `- ```sh`, closed by an indented line.
 const LISTED_FENCE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+(?:\[[ xX]\][ \t]+)?(?=`{3}|~{3})/
 
-/** The text of the first `#` heading outside fenced code. */
+/** The document's title: its first level-1 `#` heading outside fenced code. */
 export function markdownFirstHeading(markdown: string): string | undefined {
   const fences = createMarkdownFenceTracker()
   let itemIndent = 0
