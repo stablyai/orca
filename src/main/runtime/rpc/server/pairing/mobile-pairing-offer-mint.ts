@@ -158,6 +158,76 @@ function withdrawRelayOffer(
   }
 }
 
+type DirectOffer = {
+  available: true
+  endpoint: string
+  offerExpiresAt: number | null
+  webClientUrl: string | null
+}
+
+/** Re-checks the creator without re-minting, so crossing the reuse margin keeps the offer. */
+function showPendingOfferAgain(
+  host: AutomaticMobilePairingHost,
+  args: AutomaticMobilePairingArgs,
+  {
+    deviceId,
+    pending,
+    binding
+  }: { deviceId: string; pending: NonNullable<PendingOffer>; binding: RelayDeviceBinding }
+): PairingOfferUnavailable | DirectOffer {
+  const offerExpiresAt = pending.offerExpiresAt ?? null
+  const prerequisites = host.validatePrerequisites(args)
+  if (!prerequisites.available) {
+    revokeUnpairedRelayInvite(host, deviceId, binding)
+    return prerequisites
+  }
+  return { available: true, endpoint: prerequisites.endpoint, offerExpiresAt, webClientUrl: null }
+}
+
+/** Saves a new offer under the id its Relay invite was made for; any failure takes the invite back. */
+function createNewOffer(
+  host: AutomaticMobilePairingHost,
+  args: AutomaticMobilePairingArgs,
+  {
+    deviceId,
+    pending,
+    needsRotation,
+    binding
+  }: {
+    deviceId: string
+    pending: PendingOffer
+    needsRotation: boolean
+    binding: RelayDeviceBinding
+  }
+): PairingOfferUnavailable | DirectOffer {
+  if (needsRotation && !host.queuePendingRelayRevokes(args.createdByDeviceId)) {
+    host.queueRelayDeviceRevoke(binding)
+    return pairingUnavailable(
+      'device_registry_unavailable',
+      'Could not persist Relay cleanup before rotating the pairing code.'
+    )
+  }
+  const direct = host.createDirectOffer({ ...args, rotate: needsRotation, deviceId })
+  if (!direct.available) {
+    host.queueRelayDeviceRevoke(binding)
+    return direct
+  }
+  if (direct.deviceId !== deviceId) {
+    if (pending?.deviceId !== direct.deviceId) {
+      host.discardPendingDevice(direct.deviceId)
+    }
+    host.queueRelayDeviceRevoke(binding)
+    return host.superseded()
+  }
+  const { endpoint, offerExpiresAt, webClientUrl } = direct
+  if (!host.storeConnectionMode(deviceId, 'automatic')) {
+    host.queueOrRetainRelayDeviceRevoke(deviceId, binding)
+    host.discardPendingDevice(deviceId)
+    return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
+  }
+  return { available: true, endpoint, offerExpiresAt, webClientUrl }
+}
+
 export async function mintAutomaticMobilePairingOffer(
   host: AutomaticMobilePairingHost,
   args: AutomaticMobilePairingArgs,
@@ -211,49 +281,12 @@ export async function mintAutomaticMobilePairingOffer(
     return host.superseded()
   }
 
-  let directEndpoint = prerequisites.endpoint
-  let offerExpiresAt: number | null = pending?.offerExpiresAt ?? null
-  let webClientUrl: string | null = null
-  if (reusingPending) {
-    // Re-check creator synchronously without re-minting so crossing the reuse margin keeps the offer.
-    const postMintPrerequisites = host.validatePrerequisites(args)
-    if (!postMintPrerequisites.available) {
-      revokeUnpairedRelayInvite(host, candidateDeviceId, relayPairing.binding)
-      return postMintPrerequisites
-    }
-    directEndpoint = postMintPrerequisites.endpoint
-  } else {
-    if (needsRotation && !host.queuePendingRelayRevokes(args.createdByDeviceId)) {
-      host.queueRelayDeviceRevoke(relayPairing.binding)
-      return pairingUnavailable(
-        'device_registry_unavailable',
-        'Could not persist Relay cleanup before rotating the pairing code.'
-      )
-    }
-    const direct = host.createDirectOffer({
-      ...args,
-      rotate: needsRotation,
-      deviceId: candidateDeviceId
-    })
-    if (!direct.available) {
-      host.queueRelayDeviceRevoke(relayPairing.binding)
-      return direct
-    }
-    if (direct.deviceId !== candidateDeviceId) {
-      if (pending?.deviceId !== direct.deviceId) {
-        host.discardPendingDevice(direct.deviceId)
-      }
-      host.queueRelayDeviceRevoke(relayPairing.binding)
-      return host.superseded()
-    }
-    directEndpoint = direct.endpoint
-    offerExpiresAt = direct.offerExpiresAt
-    webClientUrl = direct.webClientUrl
-    if (!host.storeConnectionMode(candidateDeviceId, 'automatic')) {
-      host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
-      host.discardPendingDevice(candidateDeviceId)
-      return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
-    }
+  const minted = { deviceId: candidateDeviceId, binding: relayPairing.binding }
+  const offer = reusingPending
+    ? showPendingOfferAgain(host, args, { ...minted, pending })
+    : createNewOffer(host, args, { ...minted, pending, needsRotation })
+  if (!offer.available) {
+    return offer
   }
 
   let bound = false
@@ -283,14 +316,14 @@ export async function mintAutomaticMobilePairingOffer(
   return {
     available: true,
     deviceId: candidateDeviceId,
-    endpoint: directEndpoint,
-    webClientUrl,
-    offerExpiresAt,
+    endpoint: offer.endpoint,
+    webClientUrl: offer.webClientUrl,
+    offerExpiresAt: offer.offerExpiresAt,
     connectionMode: 'automatic',
     pairingUrl: encodePairingOffer(
       {
         v: PAIRING_OFFER_VERSION,
-        endpoint: directEndpoint,
+        endpoint: offer.endpoint,
         deviceToken,
         publicKeyB64,
         pairedDeviceId: candidateDeviceId,
