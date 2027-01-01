@@ -1,6 +1,4 @@
-// Reads the project list of the host that runs a bot from that host, not from the merged
-// all-host store: twin hosts can share a project id, and the merged rows carry this computer's
-// display names and secret declarations for it.
+// Reads a bot host's project list from that host: twin hosts can share a project id with different names and secrets.
 import { useEffect, useState } from 'react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -42,14 +40,14 @@ async function readHostProjects(hostId: ExecutionHostId): Promise<readonly Proje
     )
     return adoptEndpointProjectCatalog(target, response.projects, []).projects
   } catch {
-    // An unreachable host or a host that refuses the read leaves no catalog to offer.
+    // An unreachable host or a refused read leaves no catalog to offer.
     return null
   }
 }
 
 export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjectCatalog {
   const offline = useBotHostOffline(hostId)
-  // 流恢复会让 generation 前进但主机仍在线；旧读取被丢弃后必须重新读取，否则会一直停在 loading。
+  // Stream recovery advances the generation while the host stays live, so a discarded read needs a new one.
   const [epoch, setEpoch] = useState(0)
   const [state, setState] = useState<HostCatalogState>(() => ({ hostId, epoch: 0, ...LOADING }))
 

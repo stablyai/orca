@@ -40,7 +40,7 @@ export function BotProjectBindingGroup({
   const bindingLabel = missingBinding
     ? catalog.status === 'loading'
       ? t('settings.bots.skills.loadingProjects', 'Loading projects…')
-      : t('bots.settingsView.projectUnavailable', 'Project unavailable')
+      : t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
     : null
   const disabled = controlsOff || catalog.status !== 'ready'
   const selectableProjects = useMemo(
