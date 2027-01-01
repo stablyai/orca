@@ -37,7 +37,7 @@ const bot: Bot = {
 it('opens an accessible chat information popover with Home and child chat content', () => {
   render(<BotRowChatInfoPopover bot={bot} />)
   const trigger = screen.getByRole('button', { name: 'Show chats for Info bot' })
-  expect(trigger).toHaveAttribute('data-bot-row-chat-info', '')
+  expect(trigger.getAttribute('data-bot-row-chat-info')).toBe('')
 
   fireEvent.click(trigger)
 
