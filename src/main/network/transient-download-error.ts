@@ -6,6 +6,9 @@ export type HttpStatusError = Error & {
   retryable?: boolean
 }
 
+export const httpStatusError = (message: string, httpStatusCode: number): HttpStatusError =>
+  Object.assign(new Error(message), { httpStatusCode })
+
 const RETRYABLE_NET_ERROR =
   /net::ERR_(CONTENT_LENGTH_MISMATCH|INCOMPLETE_CHUNKED_ENCODING|CONNECTION_(RESET|CLOSED|ABORTED|REFUSED|TIMED_OUT)|EMPTY_RESPONSE|NETWORK_CHANGED|TIMED_OUT|INTERNET_DISCONNECTED|ADDRESS_UNREACHABLE|NAME_NOT_RESOLVED|SOCKET_NOT_CONNECTED|HTTP2_PROTOCOL_ERROR|QUIC_PROTOCOL_ERROR)\b/
 // Node reports mid-body aborts by code; Chromium uses net::ERR_* messages.
