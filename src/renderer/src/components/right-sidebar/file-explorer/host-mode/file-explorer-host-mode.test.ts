@@ -43,7 +43,9 @@ async function browseServer(
   targetOf = (path: string): object => {
     const relativePath = posix.relative(workspace.worktreePath, path)
     return { kind: 'worktree-file', provider: 'local', relativePath }
-  }
+  },
+  worktreePath = workspace.worktreePath,
+  pathFlavor = 'posix'
 ) {
   let answerSlow = (): void => {}
   callRuntimeRpc.mockImplementation(async (_target, method, params) => {
@@ -59,10 +61,16 @@ async function browseServer(
       await new Promise<void>((resolve) => (answerSlow = resolve))
     }
     const resolvedPath = params.path.replace('~', '/home/allen/codes/home/allen')
-    return { resolvedPath, entries: [], pathFlavor: 'posix' }
+    return { resolvedPath, entries: [], pathFlavor }
   })
   const { result } = renderHook(() =>
-    useFileExplorerHostBrowser({ visitKey: '1', source: runtime, ...workspace, filter })
+    useFileExplorerHostBrowser({
+      visitKey: '1',
+      source: runtime,
+      worktreeId: 'wt-1',
+      worktreePath,
+      filter
+    })
   )
   await vi.waitFor(() => expect(result.current.listing).not.toBeNull())
   const click = (entry: DirEntry) => act(async () => result.current.activateEntry(entry))
@@ -118,6 +126,19 @@ it('opens a server file below a workspace link read-only, as the link may lead o
   await navigate('~')
   expect(await opensGuarded(file('a.ts'))).toBe(true)
   await navigate('/home/allen/codes/home')
+  expect(await opensGuarded(file('a.ts'))).toBe(true)
+})
+
+it('keeps a file below plain folders editable on a Windows server that spells its drive in lower case', async () => {
+  const { click, opensGuarded } = await browseServer(
+    () => ({ kind: 'worktree-file', provider: 'local', relativePath: 'src/lib/a.ts' }),
+    'c:\\repo',
+    'win32'
+  )
+  await click(folder('src'))
+  await click(folder('lib'))
+  expect(await opensGuarded(file('a.ts'))).toBe(false)
+  await click(folder('link', true))
   expect(await opensGuarded(file('a.ts'))).toBe(true)
 })
 
