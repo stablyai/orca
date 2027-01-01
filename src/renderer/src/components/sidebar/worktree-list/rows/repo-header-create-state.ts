@@ -18,22 +18,30 @@ export function getRepoHeaderCreateState(
     label: string
     /** From selectRepoSshGateInput, so a paired server's own target reads that server's state. */
     sshGate: { connectionId: string | null; status: SshConnectionStatus | null }
+    startsChat?: boolean
   },
   t: Translate = translate
 ): RepoHeaderCreateState {
+  const chatLabel = input.startsChat
+    ? t('threads.newChatIn', 'New chat in {{project}}', { project: input.label })
+    : null
   if (!isGitRepoKind(input.repo)) {
     return {
       disabled: false,
-      tooltip: t(
-        'auto.components.sidebar.repo.header.create.state.62e71f2d5d',
-        'Create workspace for {{value0}}',
-        { value0: input.label }
-      ),
-      ariaLabel: t(
-        'auto.components.sidebar.repo.header.create.state.62e71f2d5d',
-        'Create workspace for {{value0}}',
-        { value0: input.label }
-      ),
+      tooltip:
+        chatLabel ??
+        t(
+          'auto.components.sidebar.repo.header.create.state.62e71f2d5d',
+          'Create workspace for {{value0}}',
+          { value0: input.label }
+        ),
+      ariaLabel:
+        chatLabel ??
+        t(
+          'auto.components.sidebar.repo.header.create.state.62e71f2d5d',
+          'Create workspace for {{value0}}',
+          { value0: input.label }
+        ),
       requiresSshReconnect: false
     }
   }
@@ -57,16 +65,20 @@ export function getRepoHeaderCreateState(
 
   return {
     disabled: false,
-    tooltip: t(
-      'auto.components.sidebar.repo.header.create.state.992cfbc44b',
-      'Create new worktree for {{value0}}',
-      { value0: input.label }
-    ),
-    ariaLabel: t(
-      'auto.components.sidebar.repo.header.create.state.992cfbc44b',
-      'Create new worktree for {{value0}}',
-      { value0: input.label }
-    ),
+    tooltip:
+      chatLabel ??
+      t(
+        'auto.components.sidebar.repo.header.create.state.992cfbc44b',
+        'Create new worktree for {{value0}}',
+        { value0: input.label }
+      ),
+    ariaLabel:
+      chatLabel ??
+      t(
+        'auto.components.sidebar.repo.header.create.state.992cfbc44b',
+        'Create new worktree for {{value0}}',
+        { value0: input.label }
+      ),
     requiresSshReconnect: false
   }
 }

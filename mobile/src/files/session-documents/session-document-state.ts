@@ -28,7 +28,7 @@ export type MarkdownDocState =
   | { status: 'error'; message: string }
 
 export type FileDocState =
-  | { status: 'ready'; kind: 'media'; media: MobileFileMedia }
+  | { status: 'ready'; kind: 'media'; media: MobileFileMedia; refreshSeq?: number }
   | { status: 'loading' }
   | { status: 'ready'; kind: 'file'; content: string; truncated: boolean; byteLength: number }
   | { status: 'ready'; kind: 'diff'; lines: MobileDiffLine[]; truncated: boolean }

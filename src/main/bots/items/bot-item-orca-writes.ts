@@ -3,6 +3,7 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import { isOpenBotItemStatus, type BotItemActor } from '#shared/bots/items/bot-items'
 import type { ItemWaitEnded } from '#shared/automations/item-wait-events'
+import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-waiting-check-back'
 import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { assertBotItemText, mailsItemChat, type BotItemWriteOutcome } from './bot-items-input'
 import type { BotItemsReads } from './bot-items-reads'
@@ -11,9 +12,6 @@ import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemSteps } from './bot-item-steps'
 import type { BotItemTransactions } from './bot-item-transactions'
-
-/** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
-export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
 
 export class BotItemOrcaWrites {
   constructor(
