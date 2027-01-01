@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { revealDashboardAgent } from './navigation/reveal-dashboard-agent'
 import { AgentKanbanBoard } from './board/AgentKanbanBoard'
+import { acknowledgeDashboardAgents } from './acknowledge-dashboard-agents'
 import { isXtermHelperTextarea } from '../terminal-pane/input/focus/regular-terminal-focus-ownership'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { DashboardRevealAgentArgs as AgentRevealArgs } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
@@ -53,9 +53,6 @@ function AgentDashboardDrawerBody({
   useAgentDashboardTelemetry('in_window')
 
   // Pop-out IPC rejects this renderer; in-window reads/reveals must use the store directly.
-  const handleAckAgent = useCallback((paneKey: string, intent: AgentSubjectReadIntent) => {
-    useAppStore.getState().acknowledgeAgents([paneKey], undefined, intent)
-  }, [])
   const handleRevealAgent = useCallback(
     (args: AgentRevealArgs) => {
       if (revealDashboardAgent(args)) {
@@ -78,7 +75,7 @@ function AgentDashboardDrawerBody({
       snapshot={snapshot}
       // Let the companion sheet’s sidebar surface show through.
       containerClassName="h-full w-full bg-transparent"
-      onAckAgent={handleAckAgent}
+      onAckAgents={acknowledgeDashboardAgents}
       onRevealAgent={handleRevealAgent}
       onDialogWorktreeChange={appStoreActions.setAgentDashboardDialogWorktreeId}
       onBrowserForeground={onFocusHandoff}

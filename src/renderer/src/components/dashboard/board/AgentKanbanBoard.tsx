@@ -15,6 +15,8 @@ import { Badge } from '@/components/ui/badge'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import { ActivityInboxMarkAllRead } from '@/components/activity/inbox/ActivityInboxMarkAllRead'
+import type { DashboardAgentRead } from '../acknowledge-dashboard-agents'
 import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
 import { AgentDashboardToolbar } from './AgentDashboardToolbar'
 import { AgentTerminalDialog } from '../terminal-preview/AgentTerminalDialog'
@@ -27,8 +29,13 @@ import { dashboardCardIndex } from '../snapshot/dashboard-card-changes'
 import { dashboardBucketLabel } from '@/components/dashboard/dashboard-bucket-label'
 
 /** Relay acknowledgments to the main renderer; optional calls tolerate dev-HMR preload skew until restart. */
-function ackAgentViaPopoutRelay(paneKey: string, intent: AgentSubjectReadIntent): void {
-  void window.api.dashboard.ackAgent?.(paneKey, intent)
+function ackAgentsViaPopoutRelay(
+  reads: readonly DashboardAgentRead[],
+  intent: AgentSubjectReadIntent
+): void {
+  for (const { paneKey, shownStateAt } of reads) {
+    void window.api.dashboard.ackAgent?.(paneKey, intent, shownStateAt)
+  }
 }
 
 /** Reveal via main-window IPC; optional calls tolerate the same dev-HMR preload skew as acknowledgments. */
@@ -43,7 +50,8 @@ function KanbanColumn({
   repoIconsByRepoId,
   now,
   dialogPaneKey,
-  onOpenTerminal
+  onOpenTerminal,
+  onMarkRead
 }: {
   bucket: DashboardBucket
   cards: DashboardCard[]
@@ -52,9 +60,13 @@ function KanbanColumn({
   now: number
   dialogPaneKey: string | null
   onOpenTerminal: (card: DashboardCard) => void
+  onMarkRead: (cards: readonly DashboardCard[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const label = dashboardBucketLabel(bucket, t)
+  // The lane holds every filtered card, including rows the virtualizer has not mounted.
+  const unreadCards =
+    bucket === 'done' ? lane.indexes.map((index) => cards[index]).filter((card) => card.unseen) : []
   // State, not a ref: the list's virtualizer must re-render once the parent scroller attaches.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
 
@@ -68,9 +80,20 @@ function KanbanColumn({
         <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
           {label}
         </span>
-        <span className="ml-auto rounded-full bg-background px-1.5 text-[11px] tabular-nums text-muted-foreground">
-          {lane.indexes.length}
-        </span>
+        <div className="ml-auto flex items-center gap-1">
+          {bucket === 'done' ? (
+            // Negative margin keeps this header as tall as its button-less siblings.
+            <div className="-my-1 flex">
+              <ActivityInboxMarkAllRead
+                disabled={unreadCards.length === 0}
+                onMarkAllRead={() => onMarkRead(unreadCards)}
+              />
+            </div>
+          ) : null}
+          <span className="rounded-full bg-background px-1.5 text-[11px] tabular-nums text-muted-foreground">
+            {lane.indexes.length}
+          </span>
+        </div>
       </header>
       <div
         ref={setScrollElement}
@@ -101,7 +124,7 @@ type AgentKanbanBoardProps = {
   /** Fill the pop-out window or the in-window drawer’s host. */
   containerClassName?: string
   /** Default to the pop-out IPC relay; in-window hosts acknowledge directly in the store. */
-  onAckAgent?: (paneKey: string, intent: AgentSubjectReadIntent) => void
+  onAckAgents?: (reads: readonly DashboardAgentRead[], intent: AgentSubjectReadIntent) => void
   /** Default to the pop-out IPC relay; in-window hosts activate locally and close their overlay. */
   onRevealAgent?: (args: AgentRevealArgs) => void
   /** Workspace of the agent open in the dialog; null once it closes or the board unmounts. */
@@ -117,7 +140,7 @@ type AgentKanbanBoardProps = {
 export function AgentKanbanBoard({
   snapshot,
   containerClassName = 'h-screen w-screen',
-  onAckAgent = ackAgentViaPopoutRelay,
+  onAckAgents = ackAgentsViaPopoutRelay,
   onRevealAgent = revealAgentViaPopoutRelay,
   onDialogWorktreeChange,
   onClose,
@@ -203,11 +226,19 @@ export function AgentKanbanBoard({
   const clickAcked = useRef<{ paneKey: string; stateChangedAt: number } | null>(null)
   const handleOpenTerminal = useCallback(
     (card: DashboardCard) => {
-      onAckAgent(card.paneKey, 'explicit')
+      onAckAgents([{ paneKey: card.paneKey }], 'explicit')
       clickAcked.current = { paneKey: card.paneKey, stateChangedAt: card.stateChangedAt }
       setOpenedCard(card)
     },
-    [onAckAgent]
+    [onAckAgents]
+  )
+  const handleMarkRead = useCallback(
+    (cards: readonly DashboardCard[]) =>
+      onAckAgents(
+        cards.map((card) => ({ paneKey: card.paneKey, shownStateAt: card.stateChangedAt })),
+        'explicit'
+      ),
+    [onAckAgents]
   )
   // Acknowledge state changes while watched so open-dialog cards do not become unseen again.
   useEffect(() => {
@@ -220,9 +251,9 @@ export function AgentKanbanBoard({
         clicked.stateChangedAt === dialogCard.stateChangedAt
       )
     ) {
-      onAckAgent(dialogCard.paneKey, 'view')
+      onAckAgents([{ paneKey: dialogCard.paneKey }], 'view')
     }
-  }, [dialogCard?.paneKey, dialogCard?.unseen, dialogCard?.stateChangedAt, onAckAgent])
+  }, [dialogCard?.paneKey, dialogCard?.unseen, dialogCard?.stateChangedAt, onAckAgents])
 
   return (
     // Pop-outs have no app provider; supply the card tooltip provider in either host.
@@ -292,6 +323,7 @@ export function AgentKanbanBoard({
                 now={now}
                 dialogPaneKey={openedCard?.paneKey ?? null}
                 onOpenTerminal={handleOpenTerminal}
+                onMarkRead={handleMarkRead}
               />
             ))}
           </div>
