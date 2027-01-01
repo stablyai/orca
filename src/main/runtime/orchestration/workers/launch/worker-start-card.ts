@@ -10,7 +10,6 @@ import type { AgentType } from '#shared/agent-status/contracts/agent-status-type
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { parseWorkerTerminalPriorOwnerIds } from '../../db/pane-key-match'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import {
   sessionCallerOf,
@@ -165,47 +164,91 @@ export async function prepareWorkerStartCard(
   }
 }
 
+const FOLLOW_UP_ANCESTORS_SQL = `WITH RECURSIVE chain(id) AS (
+  SELECT value FROM json_each(?)
+  UNION
+  SELECT d.follow_up_of_dispatch_id
+    FROM dispatch_contexts d
+    JOIN chain c ON d.id = c.id
+   WHERE d.follow_up_of_dispatch_id IS NOT NULL
+)
+SELECT id FROM chain`
+
+const LINEAGE_RESOURCE_IDS_SQL = `SELECT id
+  FROM worker_terminal_resources
+ WHERE owner_dispatch_id IN (SELECT value FROM json_each(?))
+UNION
+SELECT resource_id AS id
+  FROM worker_terminal_resource_prior_owners
+ WHERE dispatch_id IN (SELECT value FROM json_each(?))`
+
+const RESOURCE_DISPATCH_IDS_SQL = `SELECT origin_dispatch_id AS id
+  FROM worker_terminal_resources
+ WHERE id IN (SELECT value FROM json_each(?))
+UNION
+SELECT owner_dispatch_id AS id
+  FROM worker_terminal_resources
+ WHERE id IN (SELECT value FROM json_each(?))
+UNION
+SELECT dispatch_id AS id
+  FROM worker_terminal_resource_prior_owners
+ WHERE resource_id IN (SELECT value FROM json_each(?))`
+
 /** Dispatch ids in a continued worker's lineage, covering follow-ups and terminal reuse. */
-function followUpLineageIds(
+export function followUpLineageIds(
   getDb: () => OrchestrationDb,
   dispatchId: string,
   followUpOf?: string
 ): string[] {
-  const seen = new Set<string>()
-  const queue = followUpOf ? [dispatchId, followUpOf] : [dispatchId]
-  const enqueue = (id: string | null | undefined): void => {
-    if (id && !seen.has(id)) {
-      queue.push(id)
-    }
-  }
-  try {
-    const db = getDb()
-    for (let i = 0; i < queue.length; i += 1) {
-      const id = queue[i]!
-      if (seen.has(id)) {
-        continue
+  const seenDispatches = new Set<string>()
+  const seenResources = new Set<string>()
+  const collectUnseen = (rows: readonly { id?: unknown }[], seen: Set<string>): string[] => {
+    const fresh: string[] = []
+    for (const row of rows) {
+      if (typeof row.id === 'string' && row.id && !seen.has(row.id)) {
+        seen.add(row.id)
+        fresh.push(row.id)
       }
-      seen.add(id)
-      enqueue(db.dispatches.getDispatchContextById(id)?.follow_up_of_dispatch_id)
-      const resource =
-        db.workerTerminals.getWorkerTerminalResourceByOwner(id) ??
-        db.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(id)
-      if (resource) {
-        enqueue(resource.origin_dispatch_id)
-        enqueue(resource.owner_dispatch_id)
-        const priors = parseWorkerTerminalPriorOwnerIds(resource.prior_owner_dispatch_ids) ?? []
-        for (const prior of priors) {
-          enqueue(prior)
+    }
+    return fresh
+  }
+  let frontier = [...new Set(followUpOf ? [dispatchId, followUpOf] : [dispatchId])]
+  try {
+    const db = getDb().db
+    while (frontier.length > 0) {
+      const newlyDiscovered = collectUnseen(
+        db.prepare(FOLLOW_UP_ANCESTORS_SQL).all(JSON.stringify(frontier)),
+        seenDispatches
+      )
+      if (newlyDiscovered.length === 0) {
+        break
+      }
+      const dispatchJson = JSON.stringify(newlyDiscovered)
+      const newResources = collectUnseen(
+        db.prepare(LINEAGE_RESOURCE_IDS_SQL).all(dispatchJson, dispatchJson),
+        seenResources
+      )
+      if (newResources.length === 0) {
+        break
+      }
+      const resourceJson = JSON.stringify(newResources)
+      const resourceDispatches = db
+        .prepare(RESOURCE_DISPATCH_IDS_SQL)
+        .all(resourceJson, resourceJson, resourceJson)
+      frontier = []
+      for (const row of resourceDispatches) {
+        if (typeof row.id === 'string' && row.id && !seenDispatches.has(row.id)) {
+          frontier.push(row.id)
         }
       }
     }
   } catch (error) {
     logStartCardFailure(error)
-    for (const id of queue) {
-      seen.add(id)
+    for (const id of frontier) {
+      seenDispatches.add(id)
     }
   }
-  return [...seen]
+  return [...seenDispatches]
 }
 
 function logStartCardFailure(error: unknown): void {

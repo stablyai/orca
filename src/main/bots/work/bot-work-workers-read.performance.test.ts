@@ -12,6 +12,8 @@ import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-s
 import { makeRepo } from '../../persistence/persistence-test-harness'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { followUpLineageIds } from '../../runtime/orchestration/workers/launch/worker-start-card'
+import SyncDatabase from '../../sqlite/sync-database'
 import { BotItemLinkJoin } from '../items/bot-items-link-join'
 import { LinkedWorkerStates } from '../items/bot-items-linked-worker-states'
 import type { BotWorkLinkStore } from './bot-work-local-workspace'
@@ -296,6 +298,115 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
       }
     } finally {
       rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('uses partial index idx_bot_work_superseded_dispatch for reopenSuperseded', () => {
+    const root = mkdtempSync(join(tmpdir(), 'bot-work-perf-idx-'))
+    const path = join(root, 'bot-work.sqlite')
+    const store = BotWorkStore.open(path)
+    try {
+      const first = store.makeCurrent({
+        botId: 'bot-1',
+        address: { source: 'slack', externalId: 'T1:C1:1' },
+        taskId: 'task-1',
+        dispatchId: 'd-1',
+        host: 'local'
+      })!
+      store.makeCurrent({
+        botId: 'bot-1',
+        address: { source: 'slack', externalId: 'T1:C1:1' },
+        taskId: 'task-2',
+        dispatchId: 'd-2',
+        host: 'local'
+      })
+      store.close(first, 'superseded')
+
+      const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+      let reopenSql = ''
+      try {
+        expect(store.reopenSuperseded(['d-1'])).toBe(1)
+        reopenSql = String(prepare.mock.calls.at(-1)?.[0])
+      } finally {
+        prepare.mockRestore()
+      }
+
+      const raw = new SyncDatabase(path)
+      try {
+        const plan = raw
+          .prepare(`EXPLAIN QUERY PLAN ${reopenSql}`)
+          .all(JSON.stringify(['d-1']))
+          .map((row) => String(row.detail ?? ''))
+        const usesIndex =
+          /SEARCH bot_work USING (?:COVERING )?INDEX idx_bot_work_superseded_dispatch\b/
+        expect(plan.some((line) => usesIndex.test(line))).toBe(true)
+        expect(plan.some((line) => /\bSCAN bot_work\b/.test(line))).toBe(false)
+      } finally {
+        raw.close()
+      }
+    } finally {
+      store.dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('bounds followUpLineageIds SQL at scale across reused terminal custody chains', async () => {
+    const io = countIo()
+    try {
+      await expectIoAtScale(
+        (size) => {
+          const localDb = new OrchestrationDb(':memory:')
+          const createDispatch = (spec: string, followUpOf?: string): string => {
+            const task = localDb.tasks.createTask({ runId: 'run_legacy_local', spec })
+            return localDb.workerStarts.createStartingWorkerDispatch({
+              creator: { kind: 'system' },
+              maxDepth: 50,
+              taskId: task.id,
+              followUpOf,
+              startOptions: { agent: 'codex' }
+            }).dispatch.id
+          }
+          const rootBeforeTerminal = createDispatch('root-before-terminal')
+          const ids: string[] = [createDispatch('terminal-0', rootBeforeTerminal)]
+          const resource = localDb.workerTerminals.createWorkerTerminalResourceStatement({
+            dispatchId: ids[0]!,
+            worktreeId: null,
+            terminalHandle: 'term-1',
+            paneKey: 'pane-1',
+            processIncarnation: '1',
+            ownership: 'owned'
+          })
+          for (let i = 1; i <= size; i += 1) {
+            const nextId = createDispatch(`terminal-${i}`)
+            localDb.workerTerminals.transferWorkerTerminalResourceStatement({
+              resourceId: resource.id,
+              toDispatchId: nextId,
+              terminalHandle: 'term-1',
+              paneKey: 'pane-1',
+              processIncarnation: '1',
+              hostScope: null
+            })
+            ids.push(nextId)
+          }
+          io.spy('sql', localDb.db, 'prepare')
+          return { localDb, head: ids[size]!, root: rootBeforeTerminal }
+        },
+        ({ localDb, head, root }, size) => {
+          const lineage = followUpLineageIds(() => localDb, head)
+          expect(lineage).toHaveLength(size + 2)
+          expect(lineage).toContain(root)
+        },
+        {
+          n: 10,
+          io,
+          ceiling: { sql: 5, rpc: 0, fs: 0 },
+          cleanup: ({ localDb }) => {
+            localDb.close()
+          }
+        }
+      )
+    } finally {
+      io.restore()
     }
   })
 })
