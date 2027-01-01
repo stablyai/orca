@@ -1,7 +1,10 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { readClaudeCatalogObservation } from '../../claude/model-catalog/claude-model-catalog-observation'
 import { acpModelCatalogStampWithConfig } from '../../acp/discovery/acp-model-catalog-input-stamp'
 import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
+import { createStructuredAgentEnvironmentResolvers } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
+import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import type { StructuredAgentModelCatalogDeps } from '../../runtime/agent-session/installation/structured-agent-runtime-registration-types'
 import { seedAccountList } from './agent-model-catalog-account-list'
 import { createAgentModelCatalogService } from './agent-model-catalog-service'
 import type { AgentModelCatalogServiceDeps } from './agent-model-catalog-service-contract'
@@ -203,4 +206,80 @@ it.each([
     listed.resolve()
     await service.stop()
   }
+})
+
+it('skips Claude catalog prewarm on darwin while still listing on linux, win32, and explicit darwin reads', async () => {
+  const deps: StructuredAgentModelCatalogDeps = {
+    stateDirectory: '/test-state',
+    resolveWorkspacePath: async () => '/test-workspace',
+    resolveLaunchArgs: () => [],
+    resolveClaudeAuthPolicy: () => ({ account: 'system' })
+  }
+  const environment = createStructuredAgentEnvironmentResolvers({
+    resolveEnvironment: async () => ({})
+  })
+  const runForPlatform = async (platform: NodeJS.Platform) => {
+    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+    try {
+      const discovery = structuredAgentRuntimeMetadata('claude')!.modelCatalog({
+        deps,
+        environment
+      })
+      if (discovery.kind !== 'probe') {
+        throw new Error('expected Claude model catalog probe')
+      }
+      let runs = 0
+      const service = createAgentModelCatalogService({
+        store: new AgentModelCatalogStore(),
+        getConversation: () => undefined,
+        getRecord: () => undefined,
+        drivesRecord: () => true,
+        resolveAccountHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/test-claude' }),
+        hasChatRecords: (agent) => agent === 'claude',
+        probes: {
+          claude: async () => {
+            runs += 1
+            return signedIn
+          }
+        },
+        listsOnDemand: discovery.listsOnDemand ? new Set(['claude']) : new Set()
+      })
+      try {
+        await service.prewarm()
+        const afterPrewarm = { runs, snapshot: service.snapshot({ agent: 'claude' }) }
+        const explicit =
+          platform === 'darwin'
+            ? await service.read({ agent: 'claude', waitForListing: true })
+            : undefined
+        return { afterPrewarm, explicit, runs }
+      } finally {
+        await service.stop()
+      }
+    } finally {
+      platformSpy.mockRestore()
+    }
+  }
+
+  const darwin = await runForPlatform('darwin')
+  expect(darwin.afterPrewarm.runs).toBe(0)
+  expect(darwin.afterPrewarm.snapshot.origin).toBe('unknown')
+  expect(darwin.runs).toBe(1)
+  expect(darwin.explicit).toMatchObject({
+    origin: 'probe',
+    models: [{ id: 'claude-sonnet' }, { id: 'gateway-model' }]
+  })
+
+  const linux = await runForPlatform('linux')
+  expect(linux.afterPrewarm.runs).toBe(1)
+  expect(linux.afterPrewarm.snapshot).toMatchObject({
+    origin: 'probe',
+    models: [{ id: 'claude-sonnet' }, { id: 'gateway-model' }]
+  })
+
+  const win32 = await runForPlatform('win32')
+  expect(win32.afterPrewarm.runs).toBe(1)
+  expect(win32.afterPrewarm.snapshot).toMatchObject({
+    origin: 'probe',
+    models: [{ id: 'claude-sonnet' }, { id: 'gateway-model' }]
+  })
 })
