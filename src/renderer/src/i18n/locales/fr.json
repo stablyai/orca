@@ -34703,7 +34703,10 @@
       "reachTeams": "Publier dans Microsoft Teams en tant que {{name}}",
       "controlBriefOwnName": "Ces personnes peuvent faire travailler {{name}} dans {{service}}, sous son propre nom.",
       "controlBriefIfAddedOwnName": "Toute personne que vous ajoutez peut faire travailler {{name}} dans {{service}}, sous son propre nom.",
-      "reachOwnName": "Travailler dans {{service}} en tant que {{name}}"
+      "reachOwnName": "Travailler dans {{service}} en tant que {{name}}",
+      "controlBriefAsApp": "Ces personnes peuvent faire travailler {{name}} sur GitHub en tant que orca-bots.",
+      "controlBriefIfAddedAsApp": "Toute personne que vous ajoutez peut faire travailler {{name}} sur GitHub en tant que orca-bots.",
+      "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}"
     },
     "accessRequest": {
       "toast": "{{person}} a demandé l’accès à {{name}}",
@@ -36048,6 +36051,13 @@
         "status": "gh déconnecté sur {{host}}",
         "line": "gh est déconnecté sur {{host}}. Exécutez-y <code>gh auth login</code>.",
         "copy": "Copier {{text}}"
+      },
+      "worksAs": {
+        "account": "Travaille en tant que @{{name}}, via gh sur {{host}}.",
+        "app": "Travaille en tant que orca-bots. Exécutez <code>gh auth login</code> sur {{host}} pour qu’il travaille en votre nom.",
+        "appNoGh": "Travaille en tant que orca-bots. Il a besoin de gh sur {{host}} pour ouvrir des pull requests.",
+        "copy": "Copier {{text}}",
+        "thisComputer": "cet ordinateur"
       }
     },
     "slack": {
@@ -36662,7 +36672,8 @@
       "tab": "Personnes",
       "search": "Rechercher des personnes",
       "youOwner": "Vous · propriétaire",
-      "viewTabs": "Voir les onglets",
+      "lastChat": "Dernier chat {{when}}",
+      "notOpened": "N’a pas encore ouvert {{name}}",
       "removeAccess": "Retirer l’accès…",
       "noMatch": "Aucune personne ne correspond.",
       "newSinceLooked": "Nouveau depuis votre dernière visite",
