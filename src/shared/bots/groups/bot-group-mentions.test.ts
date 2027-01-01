@@ -55,6 +55,8 @@ it.each([
   ['https://x.org/@Alice', false],
   ['@Bob check https://x.org/issue-@everyone', false],
   ['https://x.org/search?q=assignee:@Alice', false],
+  ['**https://x.org**@Alice check', true],
+  ['~~https://x.org~~@Alice check', true],
   ['https://x.org/search?q=ping+@Alice', false],
   [String.raw`@Bob check {"message":"Say \"@everyone hello\" now"}`, false],
   [String.raw`{"message":"Say \"@Alice hello\""} @Alice check`, true],
