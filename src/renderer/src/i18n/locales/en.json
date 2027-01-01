@@ -35587,7 +35587,12 @@
       "assignee": {
         "you": "You",
         "pick": "Assignee: {{name}}",
-        "paused": "Paused"
+        "paused": "Paused",
+        "withNote": "Include a handoff note",
+        "note": "Handoff note (optional)",
+        "saving": "Reassigning…",
+        "reassign": "Reassign",
+        "changed": "The assignee changed. Copy your note, then close this dialog and choose an assignee again."
       },
       "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
       "search": {
