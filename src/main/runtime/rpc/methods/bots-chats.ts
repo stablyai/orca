@@ -10,7 +10,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { botChatForOpen } from './bots/chats/chat-reach'
 import { botNamed, namedOrCallerBot } from './bots/access/caller-bot'
-import { focusOpensBotGroupRoom } from './bots/chats/chat-group-room'
+import { addBotChatGroupIds, focusOpensBotGroupRoom } from './bots/chats/chat-group-room'
 import { BOT_CHATS_CLOSE_METHOD } from './bots/chats/chats-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
@@ -28,19 +28,21 @@ const BOT_CHATS_METHOD = defineMethod({
     const { bot, caller } = namedOrCallerBot(params, context)
     // With the agent named, the claim only marks which row is the asking chat, so a paired client's
     // counts; a teammate's client asks from none (they reach every chat, rule 1).
-    const asking = botShareScopeOf(context)
+    const share = botShareScopeOf(context)
+    const asking = share
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
-    return {
-      bot: bot.name,
-      chats: await readBotChats(
-        runtime,
-        bot,
-        asking ?? null,
-        params.all ?? false,
-        params.excludeWorkers ? 'chats' : 'sessions'
-      )
+    const chats = await readBotChats(
+      runtime,
+      bot,
+      asking ?? null,
+      params.all ?? false,
+      params.excludeWorkers ? 'chats' : 'sessions'
+    )
+    if (params.includeGroupIds && !share) {
+      addBotChatGroupIds(runtime, bot.id, chats)
     }
+    return { bot: bot.name, chats }
   }
 })
 
