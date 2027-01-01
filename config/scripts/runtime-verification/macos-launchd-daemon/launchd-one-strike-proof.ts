@@ -1,5 +1,5 @@
-// A JIT binary that fails once, or runs out of time at three app starts, must stay off for that app version,
-// through the real switch, download and breaker.
+// A JIT binary that fails once, gives no answer at two app starts, or runs out of time in its check at three, must
+// stay off for that app version, through the real switch, download and breaker.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -163,13 +163,22 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
     Boolean(resolveDaemonJitRuntimePath()) === (kind === 'planted'),
     'only the planted helper is still trusted after the update'
   )
+  if (kind === 'planted') {
+    const missed = await launch()
+    await proveIdentity(missed.session, 'node')
+    check(daemonJitSelection() === 'on', 'one start without an answer does not turn it off')
+    check(!resolveDaemonJitRuntimePath(), 'this session stays on Node')
+    await stop(missed.session)
+    await startApp(JIT_VERSION)
+    check(resolveDaemonJitRuntimePath(), 'the next app start still has the same helper to try')
+  }
   const first = await launch()
   await proveIdentity(first.session, 'node')
   console.log(`[strike] ${kind}: Node answered in ${first.readyMs} ms after the update`)
   for (let i = 0; i < 40 && daemonJitSelection() === 'on'; i++) {
     await delay(250)
   }
-  check(daemonJitSelection() === 'failed', 'one failure turns the JIT daemon off')
+  check(daemonJitSelection() === 'failed', 'the JIT daemon is off')
   await stop(first.session)
   await startApp(JIT_VERSION)
   check(daemonJitSelection() === 'failed', 'it stays off after a restart of the same version')
