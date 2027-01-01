@@ -180,7 +180,7 @@ export class UpdateDownloads {
     this.metered.cancelProbe()
     this.pendingRetry = null
     if (this.activeDownload) {
-      this.activeDownload.token?.cancel()
+      this.activeDownload.token.cancel()
       this.clearActiveDownload(this.activeDownload)
     }
     this.updater.available.endDownload()
@@ -274,7 +274,7 @@ export class UpdateDownloads {
     this.clearStallTimer(attempt)
     this.pendingRetry = this.pendingRetry === attempt ? null : this.pendingRetry
     this.updater.macStaging.finish()
-    attempt.token?.dispose()
+    attempt.token.dispose()
     this.activeDownload = this.activeDownload === attempt ? null : this.activeDownload
   }
 
@@ -282,7 +282,7 @@ export class UpdateDownloads {
     this.clearStallTimer(attempt)
     attempt.stallTimer = setTimeout(() => {
       if (this.isAttemptActive(attempt)) {
-        attempt.token?.cancel()
+        attempt.token.cancel()
         this.settleAttemptFailure(attempt, 'download_stalled')
       }
     }, AUTO_DOWNLOAD_STALL_TIMEOUT_MS)
@@ -519,7 +519,7 @@ export class UpdateDownloads {
       prepareElectronUpdaterProxySession()
       const updater = feed.autoUpdater()
       this.activeNativeDownload = attempt
-      await (attempt.token ? updater.downloadUpdate(attempt.token) : updater.downloadUpdate())
+      await updater.downloadUpdate(attempt.token)
     } catch (err) {
       if (this.isAttemptActive(attempt)) {
         this.settleDownloadError(attempt, err)
