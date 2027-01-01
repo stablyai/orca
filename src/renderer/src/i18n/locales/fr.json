@@ -16604,7 +16604,7 @@
           "typeIconTheme": "Thème d’icônes de fichiers",
           "typeSyntax": "Coloration syntaxique",
           "typeInstructions": "Instructions pour les agents",
-          "typePanel": "Panneau latéral",
+          "typePanel": "Panneau",
           "typeWorker": "Code en arrière-plan",
           "adds": "Ajoute à Orca",
           "replaces": "Remplace votre raccourci pour {{value0}}",

@@ -15596,7 +15596,7 @@
           "typeIconTheme": "文件图标主题",
           "typeSyntax": "语法高亮",
           "typeInstructions": "智能体指令",
-          "typePanel": "侧边栏面板",
+          "typePanel": "面板",
           "typeWorker": "后台代码",
           "adds": "为 Orca 添加",
           "replaces": "替换你为 {{value0}} 设置的快捷键",

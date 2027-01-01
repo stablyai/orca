@@ -16946,7 +16946,7 @@
           "typeIconTheme": "Dosya simgesi teması",
           "typeSyntax": "Söz dizimi vurgulama",
           "typeInstructions": "Ajan talimatları",
-          "typePanel": "Kenar çubuğu paneli",
+          "typePanel": "Panel",
           "typeWorker": "Arka plan kodu",
           "adds": "Orca'ya ekledikleri",
           "replaces": "{{value0}} için kısayolunuzun yerini alır",

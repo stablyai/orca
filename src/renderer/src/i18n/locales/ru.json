@@ -17538,7 +17538,7 @@
           "typeIconTheme": "Тема значков файлов",
           "typeSyntax": "Подсветка синтаксиса",
           "typeInstructions": "Инструкции для агентов",
-          "typePanel": "Боковая панель",
+          "typePanel": "Панель",
           "typeWorker": "Фоновый код",
           "adds": "Добавляет в Orca",
           "replaces": "Заменяет ваше сочетание клавиш для «{{value0}}»",

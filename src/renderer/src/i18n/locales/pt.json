@@ -13326,7 +13326,7 @@
           "typeIconTheme": "Tema de ícones de arquivo",
           "typeSyntax": "Realce de sintaxe",
           "typeInstructions": "Instruções para agentes",
-          "typePanel": "Painel lateral",
+          "typePanel": "Painel",
           "typeWorker": "Código em segundo plano",
           "adds": "Adiciona ao Orca",
           "replaces": "Substitui seu atalho de {{value0}}",

@@ -15591,7 +15591,7 @@
           "typeIconTheme": "파일 아이콘 테마",
           "typeSyntax": "구문 강조",
           "typeInstructions": "에이전트 지침",
-          "typePanel": "사이드바 패널",
+          "typePanel": "패널",
           "typeWorker": "백그라운드 코드",
           "adds": "Orca에 추가되는 항목",
           "replaces": "{{value0}}의 단축키를 대체합니다",
