@@ -30,7 +30,7 @@ export function useTabGroupActivationCommands({
   const setActiveBrowserTab = appStoreActions.setActiveBrowserTab
 
   const activateTerminal = useCallback(
-    (terminalId: string) => {
+    (terminalId: string, leafId?: string) => {
       const item = groupTabs.find(
         (candidate) => candidate.entityId === terminalId && candidate.contentType === 'terminal'
       )
@@ -43,7 +43,8 @@ export function useTabGroupActivationCommands({
         useAppStore.getState(),
         worktreeId
       )
-      const activeLeafId = worktreeState.terminalLayoutsByTabId[terminalId]?.activeLeafId ?? null
+      const activeLeafId =
+        leafId ?? worktreeState.terminalLayoutsByTabId[terminalId]?.activeLeafId ?? null
       if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
         void activateWebRuntimeSessionTab({
           worktreeId,
@@ -55,8 +56,10 @@ export function useTabGroupActivationCommands({
       }
       setActiveTab(terminalId)
       setActiveTabType('terminal', worktreeId)
-      // Why: restore xterm focus to the store-active leaf so keyboard input can't drift to a sibling pane.
-      focusTerminalTabSurface(terminalId, activeLeafId)
+      // A pane pick schedules its own focus. A delayed tab restore would override it.
+      if (!leafId) {
+        focusTerminalTabSurface(terminalId, activeLeafId)
+      }
     },
     [
       activateTab,

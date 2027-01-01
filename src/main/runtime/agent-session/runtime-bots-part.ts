@@ -1,3 +1,4 @@
+import { botGitHubOf } from '../../bots/github/bot-github-runtime'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot, BotAgent } from '#shared/bot-types'
 import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
@@ -51,7 +52,7 @@ import type { RuntimeWorktreeLineageController } from '../workspaces/lineage/run
 import { AgentQuestionChecks } from './bots/agent-question-checks'
 import type { BotWishes } from '../../bots/wishes/bot-wishes'
 import { runtimeBotWishes } from '../../bots/wishes/runtime-bot-wishes'
-import { BotAnnouncements } from './bots/bot-announcements'
+import { BotAnnouncements, type BotChatShareChange } from './bots/bot-announcements'
 import { botAttentionRules } from './bots/bot-attention-rules'
 import { createBotRecords } from './bots/bot-records'
 import { forgetDeletedBot, leaveBotGroups, type BotMessagingHosts } from './bots/bot-removal'
@@ -72,7 +73,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<
     ConnectorGitHubInstallations,
-    'track' | 'ids' | 'firstAnswer'
+    'track' | 'ids' | 'firstAnswer' | 'appUser'
   > | null = null
   /** Null until Telegram is configured or its setup starts. */
   telegramHost: TelegramHostService | null = null
@@ -123,7 +124,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
       },
       leaveGroups: (botId) => leaveBotGroups(deps, botId),
       forget: (botId) => this.forgetBot(botId),
-      forgetLogins: async (botId) => this.chatAppHostLifecycle?.forgetBot(botId),
+      forgetLogins: async (botId) => {
+        await botGitHubOf(this).disconnect(botId)
+        await this.chatAppHostLifecycle?.forgetBot(botId)
+      },
       servedProfileId: () => this.servedOrcaProfileId
     })
     this.announcements = new BotAnnouncements(deps, this.records, () =>
@@ -172,6 +176,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   readonly notifySharedBotsChanged = (): void => this.announcements.emit({ kinds: ['bot'] })
 
+  /** A deleted bot's copies were cleaned up; these agents may still have some. */
+  readonly notifyCopiesLeft = (botId: string, copiesLeft: readonly string[]): void =>
+    this.announcements.emit({ botIds: [botId], kinds: ['chats'], copiesLeft })
+
   readonly notifyBotAccessRequestsChanged = (): void =>
     this.notifyBotsChanged({ kinds: ['access'] })
 
@@ -188,6 +196,13 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   onBotsWritten(listener: () => void): () => void {
     return this.announcements.onWritten(listener)
   }
+
+  onChatSharesChanged(listener: (change: BotChatShareChange) => void): () => void {
+    return this.announcements.onChatSharesChanged(listener)
+  }
+
+  readonly chatSharesChanged = (change: BotChatShareChange): void =>
+    this.announcements.chatSharesChanged(change)
 
   agentListChangedBotIds(paneKeys: ReadonlySet<string> | null): string[] | undefined {
     return this.workspaces.botsShownIn(paneKeys)

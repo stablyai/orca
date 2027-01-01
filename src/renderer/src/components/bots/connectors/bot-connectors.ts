@@ -14,12 +14,12 @@ import {
 import { IMESSAGE_HOST_CAPABILITY } from '#shared/connector-imessage-contract'
 import { MessageCircle, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { useBotDiscord } from '@/lib/bot-discord-state'
-import { useBotGitHub } from '@/lib/bot-github-state'
+import { useBotDiscord } from '@/lib/bots/connectors/bot-discord-state'
+import { useBotGitHub } from '@/lib/bots/connectors/bot-github-state'
 import { useBotLark } from '@/lib/bot-lark-state'
-import { useBotLinear } from '@/lib/bot-linear-state'
-import { imessageState } from '@/lib/bot-imessage-state'
-import { useTeamsOffer } from '@/lib/bot-teams-state'
+import { useBotLinear } from '@/lib/bots/connectors/bot-linear-state'
+import { imessageState } from '@/lib/bots/connectors/bot-imessage-state'
+import { useTeamsOffer } from '@/lib/bots/connectors/bot-teams-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
 import {
   botDiscordServers,

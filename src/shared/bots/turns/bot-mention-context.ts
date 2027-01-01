@@ -1,6 +1,11 @@
 // A bot picked under `@` in a workspace chat: the message names it as `[Bot: <name>](bot:<id>)`, one on
 // a paired server as `(bot:<id>@<server id>)`, or one of its chats as `(bot-chat:<id>/<chatId>)`, bound
 // to what was picked, and only that message tells the agent who the bot is and how to ask it.
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import type { Bot } from '../../bot-types'
 import {
   BOT_ADDRESS_PREFIX,
@@ -84,13 +89,17 @@ export function botMentionChatsMatching<Chat extends { search: string }>(
   chats: readonly Chat[],
   filter: string
 ): readonly Chat[] {
-  const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+  const words = filter
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => toComposedSearchQuery(foldSearchText(word)))
   if (words.length === 0) {
     return chats
   }
   return chats.filter((chat) => {
-    const text = chat.search.toLowerCase()
-    return words.every((word) => text.includes(word))
+    const text = foldSearchText(chat.search)
+    return words.every((word) => includesComposedSearchText(text, word))
   })
 }
 
