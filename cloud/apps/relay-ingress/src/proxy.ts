@@ -100,8 +100,10 @@ export function createIngressProxy(config: IngressConfig) {
     }
     const kind = route(req.url ?? '')
     const headers = await outboundHeaders(req, true)
-    // A client that closed during the await already fired its only 'close', so it would stay in `tunnels` forever.
-    if (client.destroyed) { return }
+    // A client that closed during the await already fired 'close', so nothing would untrack it.
+    if (client.destroyed) {
+      return
+    }
     const upstream = tlsConnect({
       host: config.upstream.hostname,
       port: upstreamPort,
