@@ -9,10 +9,10 @@ import {
   selectActiveTabForWorktree,
   selectFrontTab
 } from '@/store/slices/tabs/active-tab-selection'
-import { NUMBER_SHORTCUT_EVENTS } from '../../../../shared/keybindings/number-shortcut-events'
-import { isBotSideChatTab } from '../../../../shared/bots/chats/bot-home-tab'
-import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { NUMBER_SHORTCUT_EVENTS } from '#shared/keybindings/number-shortcut-events'
+import { isBotSideChatTab } from '#shared/bots/chats/bot-home-tab'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { findBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { BOT_SLOT_COUNT, chatSlots, readBotSlots } from './bot-number-slots'
 import { openBotSession } from './chats/bot-session-open'

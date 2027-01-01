@@ -1,4 +1,4 @@
-import { withNumberShortcutFallback } from '../../../shared/keybindings/number-shortcut-events'
+import { withNumberShortcutFallback } from '#shared/keybindings/number-shortcut-events'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
 import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
