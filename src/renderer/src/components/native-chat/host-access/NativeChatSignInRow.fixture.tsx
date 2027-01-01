@@ -6,7 +6,7 @@ import { structuredSessionNotices } from '../messages/notices/native-chat-struct
 import { NativeChatNoticeRow } from '../messages/notices/NativeChatNoticeRow'
 import { MessageRow } from '../messages/rows/NativeChatMessageRow'
 import { NativeChatHostSetupContext, type NativeChatHostSetup } from './native-chat-host-setup'
-import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 
 type FixtureAgent = 'antigravity' | 'claude' | 'codex' | 'opencode' | 'pi' | 'omp'
 type FixtureState = 'signedOut' | 'signingIn' | 'signedIn'

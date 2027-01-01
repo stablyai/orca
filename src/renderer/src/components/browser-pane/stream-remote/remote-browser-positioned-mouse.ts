@@ -5,7 +5,7 @@ import type {
   RemoteBrowserImagePoint,
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
-import type { BrowserMouseModifier } from '../../../../../shared/rpc-contract/browser/browser-params'
+import type { BrowserMouseModifier } from '#shared/rpc-contract/browser/browser-params'
 
 const MOUSE_RPC_OPTIONS = { timeoutMs: 15_000, suppressFeatureInteraction: true } as const
 
@@ -58,7 +58,10 @@ export async function sendPositionedMouseButtonRpc(args: {
     },
     MOUSE_RPC_OPTIONS
   )
-  positionedButtonSupportByHost.set(cacheKey, isPositionedResult(result))
+  // An off-page cancellation reports cancelled instead of positioned.
+  if (method === 'browser.mouseDown') {
+    positionedButtonSupportByHost.set(cacheKey, isPositionedResult(result))
+  }
   if (captureClipboard && args.shouldWriteClipboard?.()) {
     await writeRemoteStreamedClipboardText(result, args.onCopied)
   }

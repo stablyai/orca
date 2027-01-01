@@ -5,11 +5,10 @@ import type {
   AgentCompletionCoordinator,
   AgentCompletionStatusSnapshot
 } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator-types'
-import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { dispatchTerminalNotification } from '../../notifications/dispatch-terminal-notification'
 import { getPtyIdForPaneKey } from '../../../../lib/pane-manager/pane-layout/pane-key-pty-id'
 import { dispatchAgentHookTerminalLifecycle } from '@/components/terminal-pane/agent-completion/agent-hook-terminal-lifecycle'
-import { applyUnmountedPaneCacheTimer } from './agent-hook-unmounted-pane-cache-timer'
 import { isAgentTaskCompleteTrackingEnabledFromState as isAgentHookCompletionTrackingEnabled } from '../../notifications/agent-task-complete-policy'
 import {
   shouldSyncAgentHookCompletionForStoreUpdate,
@@ -104,7 +103,7 @@ function syncAgentTaskCompleteTrackingEnabled(enabled: boolean): void {
   wasAgentTaskCompleteTrackingEnabled = enabled
 }
 
-export function syncAgentHookCompletionNotificationSettings(): boolean {
+function syncAgentHookCompletionNotificationSettings(): boolean {
   pruneClosedPaneCoordinators()
   const enabled = isAgentTaskCompleteTrackingEnabled()
   syncAgentTaskCompleteTrackingEnabled(enabled)
@@ -149,9 +148,7 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
       hasChildProcesses: false
     }),
     dispatchHookLifecycle: (payload) => {
-      if (!dispatchAgentHookTerminalLifecycle(paneKey, payload)) {
-        applyUnmountedPaneCacheTimer(paneKey, payload)
-      }
+      dispatchAgentHookTerminalLifecycle(paneKey, payload)
     },
     onHookDispatchRefused: (kind, reason) =>
       finishDrops.recordHookDispatchRefused(kind, reason, worktreeId, paneKey),

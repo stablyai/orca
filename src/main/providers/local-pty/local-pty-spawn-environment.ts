@@ -16,7 +16,10 @@ import { removeUnspecifiedPaneIdentityEnv } from './local-pty-launch-context'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import type { PtySpawnOptions } from '../pty/provider-contract'
-import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import {
+  removeOrcaVirtualDisplayEnv,
+  stripInheritedAgentSessionEnv
+} from '#shared/agent-launch/startup/parent-agent-session-env'
 
 /** Pane ownership must be fresh even when Orca itself was launched inside an agent. */
 export function buildLocalPtySpawnEnvironment(args: {
@@ -55,7 +58,7 @@ export function buildLocalPtySpawnEnvironment(args: {
     shellPath: plan.shellPath,
     isWsl: plan.isWslShell,
     wslDistro: plan.launchWslDistro,
-    // Main's background starts get the same E9 prep as a passive restore (STA-12870).
+    // Main's background starts get the same no-boot prep as a passive restore (STA-12870).
     wslPassiveRestore: spawn.wslPassiveRestore === true || spawn.wslBackgroundStart === true
   })
 }
@@ -89,6 +92,7 @@ export function buildInheritedLocalPtyEnvironment(
   stripPiProcessOwnerEnv(spawnEnv)
   removeAppImageRuntimeEnv(spawnEnv)
   removeChromiumDisabledSessionBus(spawnEnv)
+  removeOrcaVirtualDisplayEnv(spawnEnv, explicitEnv)
   removeInheritedNoColor(spawnEnv)
   stripInheritedAgentSessionEnv(spawnEnv, { launchEnv: explicitEnv, envToDelete })
   for (const key of envToDelete) {

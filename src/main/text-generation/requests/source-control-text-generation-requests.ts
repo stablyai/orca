@@ -11,14 +11,19 @@ import {
 } from '../../../shared/source-control/ai/generation/pull-request-generation'
 import {
   buildBranchNamePrompt,
+  humanizeBranchSlug,
   sanitizeBranchSlug,
   type BranchNameWorkContext
 } from '../../../shared/source-control/ai/naming/branch-name-from-work'
+import { sanitizeGeneratedConversationName } from '#shared/source-control/ai/generation/conversation-name-generation'
 import {
   cleanGeneratedCommitMessage,
   stripPrefilledReasoningPreamble
 } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
-import { STAGED_DIFF_BYTE_BUDGET } from '../../../shared/source-control/ai/generation/commit-message-prompt'
+import {
+  STAGED_DIFF_BYTE_BUDGET,
+  truncateDiffForPrompt
+} from '../../../shared/source-control/ai/generation/commit-message-prompt'
 import { isCustomAgentId } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -106,7 +111,10 @@ export async function generateCommitMessage(input: {
           basePrompt: buildCommitMessagePrompt(context, '', diffBudget),
           branch: context.branch ?? '(detached)',
           stagedFiles: context.stagedSummary,
-          stagedPatch: context.stagedPatch,
+          stagedPatch:
+            diffBudget === undefined
+              ? context.stagedPatch
+              : truncateDiffForPrompt(context.stagedPatch, diffBudget),
           linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
         })
       : buildCommitMessagePrompt(context, params.customPrompt ?? '', diffBudget)
@@ -155,7 +163,10 @@ export async function generatePullRequestFields(input: {
           currentBody: context.currentBody,
           commitSummary: context.commitSummary,
           changedFiles: context.changeSummary,
-          patch: context.patch,
+          patch:
+            diffBudget === undefined
+              ? context.patch
+              : truncateDiffForPrompt(context.patch, diffBudget),
           linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
         })
       : buildPullRequestFieldsPrompt(context, params.customPrompt ?? '', diffBudget)
@@ -207,6 +218,25 @@ function parsePullRequestFieldsOutput(
   }
 }
 
+function workspaceTitleFromOutput(raw: string): string {
+  const name = sanitizeGeneratedConversationName(raw) ?? ''
+  if (!/[\p{L}\p{N}]/u.test(name)) {
+    return ''
+  }
+  // Custom templates may still ask for kebab-case; prefer the raw slug because `name` is clipped.
+  const asciiSlug = [raw.trim(), name].find((text) => /^[!-~]+$/.test(text) && /[-_/]/.test(text))
+  if (asciiSlug) {
+    return humanizeBranchSlug(sanitizeBranchSlug(asciiSlug))
+  }
+  // CJK has no case or word spaces: '/' or a Latin word touching CJK (utf-8文字) means prose, not a slug.
+  const isUnicodeSlug =
+    /^[\p{L}\p{M}\p{N}]+(?:[-_]+[\p{L}\p{M}\p{N}]+)+[-_]*$/u.test(name) &&
+    !/\p{Lu}|[\p{Ll}\p{N}]\p{Lo}|\p{Lo}[\p{Ll}\p{N}]/u.test(name)
+  return isUnicodeSlug
+    ? humanizeBranchSlug(name.replace(/_/g, '-'))
+    : name.replace(/^\p{Ll}(?!\p{Ll}*\p{Lu})/u, (letter) => letter.toUpperCase())
+}
+
 export async function generateBranchName(input: {
   context: BranchNameWorkContext
   params: GenerateParams
@@ -231,9 +261,11 @@ export async function generateBranchName(input: {
   if (!result.success) {
     return result
   }
-  const slug = sanitizeBranchSlug(result.rawOutput)
-  return slug
-    ? { success: true, slug, rawOutput: result.rawOutput, agentLabel: result.agentLabel }
+  const name = context.titleOnly
+    ? workspaceTitleFromOutput(result.rawOutput)
+    : sanitizeBranchSlug(result.rawOutput)
+  return name
+    ? { success: true, name, rawOutput: result.rawOutput, agentLabel: result.agentLabel }
     : {
         success: false,
         ...textGenerationFailure('branchNameEmptyAfterSanitization'),

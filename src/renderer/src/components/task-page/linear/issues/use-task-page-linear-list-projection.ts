@@ -1,4 +1,4 @@
-import type { TaskPageLinearListSelectionModel } from './use-task-page-linear-list-selection'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useMemo, useCallback, useEffect } from 'react'
 import { filterLinearIssuesBySearchQuery } from '@/components/task-page/linear/issues/task-page-linear-in-orca-issues'
 import {
@@ -8,25 +8,46 @@ import {
 import { compareLinearIssues } from './task-page-linear-issue-grouping'
 import { settleTaskPageLinearIssueTargetPage } from './task-page-linear-cache-selectors'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
-import { useTaskPageLinearListPresentation } from './use-task-page-linear-list-presentation'
-export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearListSelectionModel) {
+export function useTaskPageLinearListProjection(
+  groups: Pick<
+    TaskPageGroups,
+    | 'accountScope'
+    | 'linearIssueList'
+    | 'linearView'
+    | 'linearProject'
+    | 'linearCustomViews'
+    | 'linearTeamPicker'
+    | 'activeLinearList'
+  >
+) {
   const {
-    linearMode,
     setLinearIssueLimit,
     setLinearIssuePage,
     setLinearIssueLoadingTargetPage,
     appliedLinearSearch,
-    linearOrderBy,
+    linearError,
+    linearErrorIsPartial,
+    linearListLoadedWhole
+  } = groups.linearIssueList
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { linearMode, linearOrderBy } = groups.linearView
+  const {
+    linearProjectIssuesError,
     selectedLinearProject,
     linearProjectTab,
     setLinearProjectIssueLimit,
     setLinearProjectIssuePage,
-    setLinearProjectIssueLoadingTargetPage,
+    setLinearProjectIssueLoadingTargetPage
+  } = groups.linearProject
+  const {
     selectedLinearCustomView,
+    linearCustomViewContentsError,
     setLinearCustomViewIssueLimit,
     setLinearCustomViewIssuePage,
-    setLinearCustomViewIssueLoadingTargetPage,
-    linearTeamSelection,
+    setLinearCustomViewIssueLoadingTargetPage
+  } = groups.linearCustomViews
+  const { linearTeamSelection } = groups.linearTeamPicker
+  const {
     activeLinearIssues,
     activeLinearIssueLoading,
     activeLinearIssueError,
@@ -36,7 +57,7 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     activeLinearIssueCanRequestMore,
     activeLinearIssueLimit,
     displayedLinearIssues
-  } = model
+  } = groups.activeLinearList
   const filteredLinearIssues = useMemo(() => {
     const searchedIssues =
       linearMode === 'in-orca'
@@ -58,9 +79,15 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     linearMode,
     linearTeamSelection
   ])
+  // Each page is sorted where it is shown; sorting a list that still grows would reshuffle pages already read.
+  const sortsAllPages =
+    linearMode === 'in-orca' || (linearListLoadedWhole && !activeLinearIssueContextLabel)
   const orderedLinearIssues = useMemo(
-    () => [...filteredLinearIssues].sort((a, b) => compareLinearIssues(a, b, linearOrderBy)),
-    [filteredLinearIssues, linearOrderBy]
+    () =>
+      sortsAllPages
+        ? [...filteredLinearIssues].sort((a, b) => compareLinearIssues(a, b, linearOrderBy))
+        : filteredLinearIssues,
+    [filteredLinearIssues, sortsAllPages, linearOrderBy]
   )
   const loadedLinearIssuePages = Math.max(
     1,
@@ -69,11 +96,20 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
   const pendingUnloadedPage =
     activeLinearIssueLoadingTargetPage !== null &&
     activeLinearIssueLoadingTargetPage >= loadedLinearIssuePages
+  // In 'all', the error can be one workspace's, which must not stop paging the others.
+  const activeLinearIssueReadFailed =
+    selectedLinearWorkspaceId !== 'all'
+      ? activeLinearIssueError !== null
+      : selectedLinearProject && linearProjectTab === 'issues'
+        ? linearProjectIssuesError !== null
+        : selectedLinearCustomView?.model === 'issue'
+          ? linearCustomViewContentsError !== null
+          : linearError !== null && !linearErrorIsPartial
   const linearIssueTotalPages =
     orderedLinearIssues.length === 0
       ? 1
       : loadedLinearIssuePages +
-        (pendingUnloadedPage || (activeLinearIssueCanRequestMore && !activeLinearIssueError)
+        (pendingUnloadedPage || (activeLinearIssueCanRequestMore && !activeLinearIssueReadFailed)
           ? 1
           : 0)
   const visibleLinearIssuePage = Math.min(
@@ -166,7 +202,9 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     ]
   )
   const showLinearEmptyFilteredLoadMore =
-    orderedLinearIssues.length === 0 && !activeLinearIssueError && activeLinearIssueCanRequestMore
+    orderedLinearIssues.length === 0 &&
+    !activeLinearIssueReadFailed &&
+    activeLinearIssueCanRequestMore
   const handleLinearEmptyFilteredLoadMore = useCallback(() => {
     setActiveLinearIssueLoadingTargetPage(null)
     ensureActiveLinearIssueLimit(activeLinearIssueLimit + LINEAR_ITEM_LIMIT)
@@ -179,7 +217,7 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
       page: activeLinearIssueLoadingTargetPage,
       loadedPages: loadedLinearIssuePages,
       canRequestMore: activeLinearIssueCanRequestMore,
-      hasError: activeLinearIssueError !== null
+      hasError: activeLinearIssueReadFailed
     })
     if (settledPage !== null) {
       setActiveLinearIssuePage(settledPage)
@@ -191,7 +229,7 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     ensureActiveLinearIssueLimit(activeLinearIssueLimit + LINEAR_ITEM_LIMIT)
   }, [
     activeLinearIssueCanRequestMore,
-    activeLinearIssueError,
+    activeLinearIssueReadFailed,
     activeLinearIssueLimit,
     activeLinearIssueLoading,
     activeLinearIssueLoadingTargetPage,
@@ -216,41 +254,14 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     setActiveLinearIssuePage,
     visibleLinearIssuePage
   ])
-  const nextModel = model as typeof model & {
-    filteredLinearIssues: typeof filteredLinearIssues
-    orderedLinearIssues: typeof orderedLinearIssues
-    loadedLinearIssuePages: typeof loadedLinearIssuePages
-    linearIssueTotalPages: typeof linearIssueTotalPages
-    visibleLinearIssuePage: typeof visibleLinearIssuePage
-    pagedLinearIssues: typeof pagedLinearIssues
-    showLinearIssuePagination: typeof showLinearIssuePagination
-    setActiveLinearIssuePage: typeof setActiveLinearIssuePage
-    setActiveLinearIssueLoadingTargetPage: typeof setActiveLinearIssueLoadingTargetPage
-    ensureActiveLinearIssueLimit: typeof ensureActiveLinearIssueLimit
-    handleLinearIssuePageChange: typeof handleLinearIssuePageChange
-    showLinearEmptyFilteredLoadMore: typeof showLinearEmptyFilteredLoadMore
-    handleLinearEmptyFilteredLoadMore: typeof handleLinearEmptyFilteredLoadMore
+  return {
+    filteredLinearIssues,
+    linearIssueTotalPages,
+    visibleLinearIssuePage,
+    pagedLinearIssues,
+    showLinearIssuePagination,
+    handleLinearIssuePageChange,
+    showLinearEmptyFilteredLoadMore,
+    handleLinearEmptyFilteredLoadMore
   }
-  nextModel.filteredLinearIssues = filteredLinearIssues
-  nextModel.orderedLinearIssues = orderedLinearIssues
-  nextModel.loadedLinearIssuePages = loadedLinearIssuePages
-  nextModel.linearIssueTotalPages = linearIssueTotalPages
-  nextModel.visibleLinearIssuePage = visibleLinearIssuePage
-  nextModel.pagedLinearIssues = pagedLinearIssues
-  nextModel.showLinearIssuePagination = showLinearIssuePagination
-  nextModel.setActiveLinearIssuePage = setActiveLinearIssuePage
-  nextModel.setActiveLinearIssueLoadingTargetPage = setActiveLinearIssueLoadingTargetPage
-  nextModel.ensureActiveLinearIssueLimit = ensureActiveLinearIssueLimit
-  nextModel.handleLinearIssuePageChange = handleLinearIssuePageChange
-  nextModel.showLinearEmptyFilteredLoadMore = showLinearEmptyFilteredLoadMore
-  nextModel.handleLinearEmptyFilteredLoadMore = handleLinearEmptyFilteredLoadMore
-  return nextModel
 }
-export type TaskPageLinearListProjectionPreludeModel = ReturnType<
-  typeof useTaskPageLinearListProjectionPrelude
->
-export function useTaskPageLinearListProjection(model: TaskPageLinearListSelectionModel) {
-  const projectionModel = useTaskPageLinearListProjectionPrelude(model)
-  return useTaskPageLinearListPresentation(projectionModel)
-}
-export type TaskPageLinearListProjectionModel = ReturnType<typeof useTaskPageLinearListProjection>

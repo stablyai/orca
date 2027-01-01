@@ -2,23 +2,27 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import { initialContentForNewFile } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
-import { renamedFileName } from '../../../../../../shared/file-names/renamed-file-name'
-import { basename, dirname, joinPath } from '@/lib/path'
+import { initialContentForNewFile } from '#shared/editor/notebooks/new-ipynb-content'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
+import { renamedFileName } from '#shared/file-names/renamed-file-name'
+import { basename, dirname, getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
-import type { TreeNode } from '../tree/file-explorer-types'
-import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
+import {
+  commitFileExplorerOp,
+  startFileExplorerOp
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   createRuntimePath,
-  deleteRuntimePath
+  discardRuntimePath
 } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '../navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { getFileExplorerDeletionEditors } from './file-explorer-deletion-editors'
 import {
   isMissingRuntimePathError,
@@ -27,6 +31,7 @@ import {
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
@@ -90,9 +95,7 @@ async function assertCreatedPathUnchanged(
   if (
     !unchanged ||
     (kind === 'file' &&
-      getFileExplorerDeletionEditors(state, state.openFiles, path, context).some(
-        (file) => file.isDirty
-      ))
+      getFileExplorerDeletionEditors(state, path, context).some((file) => file.isDirty))
   ) {
     throw new Error(
       translate(
@@ -166,6 +169,7 @@ export function useFileExplorerInlineInput({
         depth: node.depth,
         existingName: node.name,
         existingPath: node.path,
+        existingIsDirectory: node.isDirectory,
         operationOwner: node.operationOwner
       }),
     []
@@ -184,13 +188,18 @@ export function useFileExplorerInlineInput({
         inlineInput?.type === 'rename'
           ? renamedFileName(value, inlineInput.existingName ?? '')
           : value.trim()
+      // Enter closes the field from inside it; after a click elsewhere the focus belongs there.
+      const field = document.activeElement
+      if (field instanceof HTMLInputElement && scrollRef.current?.contains(field)) {
+        scheduleScrollFocus()
+      }
       if (!inlineInput || !name || !activeWorktreeId || !worktreePath) {
         setInlineInput(null)
         return
       }
       const run = async (): Promise<void> => {
         if (inlineInput.type === 'rename' && inlineInput.existingPath) {
-          await renameFileOnDisk({
+          const renamed = renameFileOnDisk({
             oldPath: inlineInput.existingPath,
             newName: name,
             worktreeId: activeWorktreeId,
@@ -198,9 +207,14 @@ export function useFileExplorerInlineInput({
             operationOwner: inlineInput.operationOwner,
             refreshDir
           })
+          // A click elsewhere also submits, and Undo then belongs there.
+          if (scrollRef.current?.contains(document.activeElement)) {
+            awaitUndoAfterFileOperation()
+          }
+          await renamed
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
-          const historyMark = getFileExplorerHistoryMark()
+          const started = startFileExplorerOp()
           try {
             const operationGuard = captureFileExplorerOperationGuard(
               activeWorktreeId,
@@ -228,11 +242,11 @@ export function useFileExplorerInlineInput({
             operationGuard.assertCurrent()
             await createRuntimePath(fileContext, fullPath, kind)
             const parentForRefresh = inlineInput.parentPath
-            commitFileExplorerOp(historyMark, {
+            commitFileExplorerOp(started, {
               undo: async () => {
                 const context = currentContext()
                 await assertCreatedPathUnchanged(context, fullPath, kind)
-                await deleteRuntimePath(context, fullPath, kind === 'directory')
+                await discardRuntimePath(context, fullPath, kind === 'directory')
                 await refreshDir(parentForRefresh)
               },
               redo: async () => {
@@ -243,19 +257,32 @@ export function useFileExplorerInlineInput({
             await refreshDir(inlineInput.parentPath)
             if (inlineInput.type === 'file') {
               const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)
-              openFile(
+              // The open notes who holds focus, so the tree must have it before then.
+              if (scrollFocusFrameRef.current !== null) {
+                cancelScrollFocusFrame()
+                scrollRef.current?.focus()
+              }
+              await openFile(
                 {
                   filePath: fullPath,
-                  relativePath: worktreePath ? fullPath.slice(worktreePath.length + 1) : name,
+                  relativePath: getRelativePathInsideRoot(fullPath, worktreePath) ?? name,
                   worktreeId: activeWorktreeId,
                   runtimeEnvironmentId: runtimeEnvironmentId ?? undefined,
                   language: detectLanguage(name),
                   mode: 'edit'
                 },
-                { suppressActiveRuntimeFallback: runtimeEnvironmentId === null }
+                {
+                  suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
+                  newlyCreated: true,
+                  // A slow host can answer after the user has moved on to another field.
+                  focusEditor: typingFocusTarget() === null
+                }
               )
             }
+            started.end()
           } catch (err) {
+            // Why: ended in both branches, not in finally, which the React Compiler can't lower.
+            started.end()
             await refreshDir(inlineInput.parentPath)
             toast.error(
               stripIpcInvokeWrapper(
@@ -272,9 +299,17 @@ export function useFileExplorerInlineInput({
       }
       void run()
       setInlineInput(null)
-      scheduleScrollFocus()
     },
-    [inlineInput, activeWorktreeId, worktreePath, refreshDir, openFile, scheduleScrollFocus]
+    [
+      inlineInput,
+      activeWorktreeId,
+      worktreePath,
+      refreshDir,
+      openFile,
+      cancelScrollFocusFrame,
+      scheduleScrollFocus,
+      scrollRef
+    ]
   )
 
   return {

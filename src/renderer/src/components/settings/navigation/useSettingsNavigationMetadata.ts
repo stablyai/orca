@@ -1,11 +1,11 @@
-import { isSettingsFileActive } from '../../../../../shared/settings/settings-file/settings-file-types'
+import { isSettingsFileActive } from '#shared/settings/settings-file/settings-file-types'
 import { shallow } from '@/store/shallow'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
-import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+} from '#shared/execution-host/execution-host'
+import { buildExecutionHostRegistry } from '#shared/execution-host/execution-host-registry'
+import { getProjectGroupingSettings } from '#shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import {
   useAppStoreWithHostStatuses,
@@ -17,7 +17,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import {
   relayedWslHostOf,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -25,6 +25,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useSettingsNavigationWindowsHost } from './use-settings-navigation-windows-host'
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useAppStore } from '@/store/index'
 import {
   useAppStoreFields,
@@ -49,20 +50,19 @@ import {
   getOptInOnlyExperimentVisibility,
   type OptInOnlyExperimentVisibility
 } from '../advanced/experimental-search'
-import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-profiles/account-deletion'
-import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { isOrcaAccountSelfDeleteAvailable } from '#shared/orca-profiles/account-deletion'
+import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
-import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
-import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
+import { isFloatingWorkspaceInSettings } from '#shared/settings/floating-workspace-cohort'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
-
-export { buildSettingsNavigationMetadata }
 
 const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []
 
@@ -133,6 +133,10 @@ export function useSettingsNavigationMetadata(
       runtimeEnvironments: fieldValue
     })
   )
+  const showAutomaticAccountSwitching = useAppStoreKey(
+    'runtimeEnvironments',
+    (fieldValue) => !wslHostDistroForTarget(pickedHost ?? runtimeTarget, fieldValue)
+  )
   const browserHost = useAppStoreKey('browserSessionHostIdOverride')
   // A removed host falls back to the default even before Browser settings mounts.
   const checkOverride =
@@ -178,10 +182,11 @@ export function useSettingsNavigationMetadata(
     )
   )
   const showSettingsFile = isSettingsFileActive(settings?.settingsFileState)
-  const showRemoteServerUpdates = useAppStoreKey(
-    'remoteServerUpdates',
-    (remoteServerUpdates) => remoteServerUpdates.size > 0
-  )
+  const {
+    includeUpdatesHeading: showUpdatesHeading,
+    includeRemoteServerUpdates: showRemoteServerUpdates,
+    selfUpdatingServerLabel
+  } = useUpdatesGroupSearchOptions(pickedHost ?? runtimeTarget)
   const mcpServersAvailable = useMcpServersAvailable(
     isWebClient ? { kind: 'local' } : runtimeTarget,
     isWebClient ? undefined : pickedHost
@@ -226,11 +231,14 @@ export function useSettingsNavigationMetadata(
               defaultWorktreeHostAvailable,
               promptCacheTimerEnabled,
               showZcodeCliSetup,
+              showAutomaticAccountSwitching,
               showLocalNotifications,
               showLocalBrowserSettings,
               showUpdateDelay,
               showSettingsFile,
               showRemoteServerUpdates,
+              showUpdatesHeading,
+              selfUpdatingServerLabel,
               repos,
               bots,
               projectGroups,
@@ -270,11 +278,14 @@ export function useSettingsNavigationMetadata(
       defaultWorktreeHostAvailable,
       promptCacheTimerEnabled,
       showZcodeCliSetup,
+      showAutomaticAccountSwitching,
       showLocalNotifications,
       showLocalBrowserSettings,
       showUpdateDelay,
       showSettingsFile,
       showRemoteServerUpdates,
+      showUpdatesHeading,
+      selfUpdatingServerLabel,
       repos,
       bots,
       projectGroups,

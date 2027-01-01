@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabels } from '../use-bot-host-label'
+import { useBotHostLabels } from '../hosts/use-bot-host-label'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
 import {
   SETTINGS_GROUP_BLOCK_CLASS,
@@ -18,14 +18,14 @@ import {
 } from '@/components/settings/section-layout/SettingsGroup'
 import { useBots, useHostBots } from '@/lib/bot-catalog'
 import { slackGrantCalls } from '@/lib/slack-grant-calls'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   slackTeamState,
   useBotSlack,
   useBotSlackSnapshot,
   type BotSlackView
 } from '@/lib/bot-slack-state'
-import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
+import { botSlackApps, type Bot } from '#shared/bot-types'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 

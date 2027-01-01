@@ -1,25 +1,29 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { Check, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useReviewPopover } from './use-review-popover'
+import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getScreenSubmitModifierLabel,
   handleScreenFormSubmitKey
 } from '@/lib/keyboard/screen-submit-shortcut'
-import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
+import type { GitHubPRViewerReview } from '#shared/github/pull-requests/pr-review-submission'
 
 /** Approve beside Merge. The popover is the confirm step, since an approval notifies people. */
 export function PRApprovePopover({
+  headSha,
   viewerReview,
   ready,
-  pending,
+  pending: reviewPending,
   onApprove,
   className
 }: {
+  headSha: string | undefined
   viewerReview: GitHubPRViewerReview | undefined
   /** False until the details name the head commit the approval attaches to. */
   ready: boolean
@@ -28,8 +32,9 @@ export function PRApprovePopover({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
-  const [body, setBody] = useState('')
+  const { open, setOpen, checkHead } = useReviewPopover(headSha)
+  const { body, setBody, sending, send } = useUnsentGitHubText('approval')
+  const pending = reviewPending || sending
   const approveLabel = t('auto.components.PullRequestPage.reviewApprove', 'Approve')
   const approved = viewerReview?.approved === true
   const unavailableReason = viewerReview?.didAuthor
@@ -67,8 +72,7 @@ export function PRApprovePopover({
   }
 
   const approve = async (): Promise<void> => {
-    if (ready && !pending && (await onApprove(body))) {
-      setBody('')
+    if (ready && !pending && checkHead() && (await send(() => onApprove(body)))) {
       setOpen(false)
     }
   }

@@ -1,5 +1,5 @@
 import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
-import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../host/host-shutdown-state'
 import {
   isDaemonRestartInFlight,
   LocalPtyProviderChangedError
@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
-import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/agent-launch/startup/jcode-runtime-dir'
+import { JCODE_RUNTIME_DIR_ENV_KEY } from '#shared/agent-launch/startup/jcode-runtime-dir'
 import { SessionNotFoundError } from '../../daemon/protocol/daemon-errors'
 import { isInheritedVsCodeGitAskpassDead } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { prepareMacosTccLoginShell } from '../shell-launch/macos/tcc-login-shell'
@@ -92,7 +92,7 @@ export async function spawnLocalPty(
       plan = plan.finish(resolved)
     }
     throwIfCanceled()
-    // Daemon-off (the daemon failed to start) a restore spawns here: same E9 hold as the daemon's.
+    // Daemon-off (the daemon failed to start) a restore spawns here: same stopped-distro hold as the daemon's.
     await holdPassiveRestoreOfStoppedWslDistro(args, plan.launchWslDistro ?? undefined)
     throwIfCanceled()
     if (args.prevalidatedCwd !== plan.validationCwd) {

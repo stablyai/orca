@@ -24,11 +24,13 @@ function FilterOptionRow({
   option,
   isSelected,
   isActive,
+  onFocus,
   onToggle
 }: {
   option: PaletteFilterOption
   isSelected: boolean
   isActive: boolean
+  onFocus: () => void
   onToggle: () => void
 }): React.JSX.Element {
   return (
@@ -37,6 +39,7 @@ function FilterOptionRow({
       role="option"
       aria-selected={isSelected}
       data-active={isActive ? 'true' : undefined}
+      onFocus={onFocus}
       onClick={onToggle}
       className={cn(
         'flex w-full cursor-pointer items-center gap-2.5 px-2.5 text-left text-[13px] outline-none',
@@ -295,6 +298,9 @@ export function PaletteFilterFieldOptions({
                     option={option}
                     isSelected={selected.has(option.id)}
                     isActive={virtualItem.index === activeIndex}
+                    onFocus={() =>
+                      setHighlight({ field: group.field, query: normalizedQuery, id: option.id })
+                    }
                     onToggle={() => onToggle(option.id)}
                   />
                 </div>

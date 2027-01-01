@@ -1,9 +1,20 @@
-import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { runPowerShellAgentCommands } from './powershell-agent-exit.test-fixture'
 import { resolveWindowsShellLaunchArgs } from './shell-args'
+import { buildWslPaneCdCommand } from './wsl-pane-cd-command'
 
 vi.mock('../../local-pty/local-pty-shell-ready-wrapper-generation', () => ({
   ensureShellReadyWrappersAt: () => true
@@ -25,6 +36,26 @@ describe('resolveWindowsShellLaunchArgs', () => {
     }
   )
 
+  it.runIf(process.platform === 'win32')(
+    'reports wrapped exits once without changing the next command’s status',
+    () => {
+      const output = runPowerShellAgentCommands(
+        'claude 130',
+        'omp 7',
+        'cmd /d /c exit 9',
+        'cmd /d /c exit 0',
+        '$lock = [IO.File]::Open("$PWD\\claude.exe", "CreateNew"); try { claude 2>$null } finally { $lock.Dispose() }'
+      )
+      expect(output.match(/133;D;-?\d+/g)).toEqual([
+        '133;D;130',
+        '133;D;7',
+        '133;D;1',
+        '133;D;0',
+        '133;D;1'
+      ])
+    }
+  )
+
   // Wrapper growth once used up this budget unnoticed, so every PowerShell startup command was typed instead.
   it.each(['powershell.exe', 'pwsh.exe'])(
     'delivers a long prompt from a long folder in %s arguments',
@@ -41,56 +72,62 @@ describe('resolveWindowsShellLaunchArgs', () => {
       expect(`"${shellPath}" ${resolved.shellArgs.join(' ')}`.length).toBeLessThan(32_767)
     }
   )
-
-  // Runs the pane's real `cd` step in /bin/sh against a stub `wslpath`; returns where it lands.
-  function startPaneIn(dir: string, wslpathScript: string | null): string {
-    mkdirSync(join(dir, 'bin'))
-    if (wslpathScript !== null) {
-      writeFileSync(join(dir, 'bin', 'wslpath'), `#!/bin/sh\n${wslpathScript}\n`)
-      chmodSync(join(dir, 'bin', 'wslpath'), 0o755)
-    }
-    const { shellArgs } = resolveWindowsShellLaunchArgs('wsl.exe', 'C:\\src\\app', 'C:\\', {
-      distro: 'Ubuntu'
-    })
-    const setup = shellArgs.at(-1)!
-    const cdStep = setup.slice(0, setup.indexOf(' && export PATH='))
-    return execFileSync('/bin/sh', ['-c', `${cdStep} && pwd`], {
-      env: {
-        PATH: `${join(dir, 'bin')}:/usr/bin:/bin`,
-        HOME: join(dir, 'home')
-      },
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore']
-    }).trim()
-  }
-
-  it.skipIf(process.platform === 'win32')(
-    'starts a WSL pane in the drive mount the distro reports, not a fixed /mnt/',
-    () => {
-      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-cwd-')))
-      try {
-        // A distro with `[automount] root = /` mounts C: at /c, which this folder stands in for.
-        mkdirSync(join(dir, 'c', 'src', 'app'), { recursive: true })
-        expect(startPaneIn(dir, `echo '${dir}/c/'`)).toBe(`${dir}/c/src/app`)
-      } finally {
-        rmSync(dir, { recursive: true, force: true })
-      }
-    }
-  )
-
-  it.skipIf(process.platform === 'win32').each([
-    ['is missing', null],
-    ['fails', 'exit 1'],
-    ['prints nothing', 'exit 0'],
-    ['prints a relative path', "echo 'c/'"]
-  ])('still starts a WSL pane, in $HOME, when wslpath %s', (_case, wslpathScript) => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-cwd-')))
-    try {
-      // `[automount] enabled = false` or an old WSL, with no /mnt/c either.
-      mkdirSync(join(dir, 'home'))
-      expect(startPaneIn(dir, wslpathScript)).toBe(join(dir, 'home'))
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  })
 })
+
+// Needs the kernel's own mount table.
+it.runIf(process.platform === 'linux')(
+  "opens a WSL pane at home when the distro's own folder sits where the drive folder should be",
+  () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'wsl-pane-cd-')))
+    try {
+      for (const folder of ['bin', 'home', 'q/project']) {
+        mkdirSync(join(root, folder), { recursive: true })
+      }
+      writeFileSync(join(root, 'bin/wslpath'), `#!/bin/sh\necho '${root}/q/'\n`)
+      chmodSync(join(root, 'bin/wslpath'), 0o755)
+      const { stdout, stderr } = spawnSync(
+        'sh',
+        ['-c', `${buildWslPaneCdCommand('Q:\\project')} && pwd`],
+        { env: { PATH: `${root}/bin:/usr/bin:/bin`, HOME: `${root}/home` }, encoding: 'utf8' }
+      )
+      expect(stdout.trim()).toBe(`${root}/home`)
+      expect(stderr).toContain(`did not open ${root}/q/project`)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
+
+// The kernel writes such a folder as `Team\0402024\134new`.
+it.runIf(process.platform === 'linux')(
+  'opens a WSL pane on a share whose mount folder has a space or a backslash in its name',
+  () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'wsl-pane-cd-')))
+    try {
+      const share = join(root, 'Team 2024\\new')
+      for (const folder of [join(root, 'bin'), join(root, 'home'), join(share, 'project')]) {
+        mkdirSync(folder, { recursive: true })
+      }
+      symlinkSync(share, join(root, 'q'))
+      writeFileSync(join(root, 'bin/wslpath'), `#!/bin/sh\necho '${root}/q/'\n`)
+      chmodSync(join(root, 'bin/wslpath'), 0o755)
+      // A real mount needs root: every mount here is shown as the share.
+      const mounts = readFileSync('/proc/self/mountinfo', 'utf8').replace(
+        /^(\S+ \S+ \S+ \S+) .*$/gm,
+        (_line, ids: string) => `${ids} ${root}/Team\\0402024\\134new rw - cifs //server/share rw`
+      )
+      writeFileSync(join(root, 'mountinfo'), mounts)
+      const command = buildWslPaneCdCommand('Q:\\project').replace(
+        '/proc/self/mountinfo',
+        `${root}/mountinfo`
+      )
+      const { stdout, stderr } = spawnSync('sh', ['-c', `${command} && pwd`], {
+        env: { PATH: `${root}/bin:/usr/bin:/bin`, HOME: `${root}/home` },
+        encoding: 'utf8'
+      })
+      expect({ stdout: stdout.trim(), stderr }).toEqual({ stdout: `${root}/q/project`, stderr: '' })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)

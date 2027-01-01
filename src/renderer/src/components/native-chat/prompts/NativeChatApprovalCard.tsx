@@ -3,23 +3,24 @@ import { useId, useRef } from 'react'
 import { NativeChatApprovalContext, NativeChatApprovalRequest } from './NativeChatApprovalContext'
 import { NativeChatApprovalHeader } from './NativeChatApprovalHeader'
 import { NativeChatApprovalOption } from './NativeChatApprovalOption'
+import { useReadBeforePress } from './use-read-before-press'
 import { getNativeChatSendModifierLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+import { nativeChatSendShortcut } from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
-import { approvalBlockedPathToShow } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
+import { approvalBlockedPathToShow } from '#shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
 import {
   isNewerApprovalSubject,
   isPlanApprovalSubject,
   isUrlApprovalSubject,
   readApprovalUrl,
   URL_APPROVAL_OPEN_OPTION_ID
-} from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
-import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
+import type { ChatApproval } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import {
   PROMPT_CARD_FOCUS_TARGET_SELECTOR,
   useNativeChatPromptCardFocus
-} from './use-native-chat-prompt-card-focus'
+} from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { useNativeChatApprovalQuietDetail } from './use-native-chat-approval-quiet-detail'
 import { useApprovalCardFrameClasses } from './native-chat-approval-card-frame'
 import { useNativeChatDockRefit } from '../pane/dock/use-native-chat-dock-fit'
@@ -57,7 +58,7 @@ export type NativeChatApprovalCardProps = {
   /** Read off a terminal screen (folder trust, startup menus): keeps the full card. */
   parsedFromTerminal?: boolean
   wrapOptions?: boolean
-  /** A reply line in the card's footer beside the choices; its words go with the decline. */
+  /** A reply field above the choices; its words go with the decline. */
   declineWords?: NativeChatApprovalDeclineWords
 }
 
@@ -82,6 +83,7 @@ export function NativeChatApprovalCard({
   const t = useTranslate()
   const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const cardRef = useRef<HTMLDivElement>(null)
+  const answersRef = useRef<HTMLDivElement>(null)
   const contentId = useId()
   const contentRef = useRef<HTMLDivElement>(null)
   const neededPath = approvalBlockedPathToShow(approval)
@@ -97,11 +99,14 @@ export function NativeChatApprovalCard({
   const withWords = declineWords?.value.trim() ? declineWords : undefined
   const stacked = placement !== 'composer'
   const joined = placement === 'dock'
+  // Takes a reply in the chat's own slot, where it has room to space its parts out.
+  const roomy = declineWords !== undefined && !stacked
   // A tool call's prompt reads as a quiet transcript row; plan reviews, sign-ins and prompts read
   // off a terminal screen keep the full card.
   const quiet = !parsedFromTerminal && url === null && !isPlanApprovalSubject(approval.subject)
   const {
     text: quietDetailText,
+    change: quietDetailChange,
     otherArguments: quietOtherArguments,
     textRef: quietDetailRef,
     otherArgumentsRef: quietOtherArgumentsRef,
@@ -118,6 +123,7 @@ export function NativeChatApprovalCard({
     approval.detail
   )
   useNativeChatPromptCardFocus(cardRef, shouldFocus && !stacked)
+  const wasRead = useReadBeforePress(answersRef)
   // The dock observes no box that grows with this capped content: a new countdown or detail asks it to re-fit.
   useNativeChatDockRefit(cardRef, !stacked, [
     countdown,
@@ -128,7 +134,7 @@ export function NativeChatApprovalCard({
     approval.detail
   ])
   const escape = onCancel ?? (isSubmitting ? undefined : onCollapse)
-  const frame = useApprovalCardFrameClasses({ stacked, joined, quiet })
+  const frame = useApprovalCardFrameClasses({ stacked, joined, quiet, roomy })
 
   const renderOption = (
     opt: ChatApproval['options'][number],
@@ -146,10 +152,13 @@ export function NativeChatApprovalCard({
         enterHint={declineWords !== undefined && look.primary}
         enterModifier={sendsWords ? getNativeChatSendModifierLabel(sendShortcut) : undefined}
         describedBy={hasContext ? contentId : undefined}
-        quiet={quiet}
+        quiet={quiet || roomy}
         disabled={newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)}
         sending={isSubmitting && opt.send === submittingOption}
-        onClick={() => {
+        onClick={(event) => {
+          if (!wasRead(event)) {
+            return
+          }
           if (sendsWords) {
             withWords.onSend()
             return
@@ -191,7 +200,9 @@ export function NativeChatApprovalCard({
                 if (event.key === 'Escape' && !event.nativeEvent.isComposing && escape) {
                   event.preventDefault()
                   event.stopPropagation()
-                  escape()
+                  if (!event.repeat && wasRead(event.nativeEvent)) {
+                    escape()
+                  }
                 }
               }}
               // The chat's own approval keeps its title and choices visible as the dock fits a short pane.
@@ -205,16 +216,18 @@ export function NativeChatApprovalCard({
                 joined={joined}
                 stacked={stacked}
                 isSubmitting={isSubmitting}
-                onCancel={onCancel}
+                onCancel={onCancel && ((event) => wasRead(event) && onCancel())}
                 onCollapse={onCollapse}
               />
               {hasContext ? (
                 <NativeChatApprovalContext
                   approval={approval}
+                  change={quietDetailChange}
                   countdown={countdown}
                   neededPath={neededPath}
                   newerSubject={newerSubject}
                   quiet={quiet}
+                  roomy={roomy}
                   joined={joined}
                   stacked={stacked}
                   contentId={contentId}
@@ -225,9 +238,11 @@ export function NativeChatApprovalCard({
                     url={url}
                     quietDetail={{
                       text: quietDetailText,
+                      change: quietDetailChange,
                       otherArguments: quietOtherArguments,
                       open: quietDetailOpen
                     }}
+                    roomy={roomy}
                     quietDetailRef={quietDetailRef}
                     quietOtherArgumentsRef={quietOtherArgumentsRef}
                     scrollContainerRef={contentRef}
@@ -235,11 +250,11 @@ export function NativeChatApprovalCard({
                 </NativeChatApprovalContext>
               ) : null}
               <NativeChatApprovalActions
+                answersRef={answersRef}
                 approval={approval}
                 url={url}
                 declineWords={declineWords}
                 quiet={quiet}
-                joined={joined}
                 stacked={stacked}
                 wrapOptions={wrapOptions}
                 renderOption={renderOption}

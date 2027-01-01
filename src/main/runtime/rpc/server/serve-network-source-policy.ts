@@ -1,7 +1,7 @@
 // Which source addresses `orca serve` accepts, decided once at startup.
-import { classifyRemotePairingHostname } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { classifyRemotePairingHostname } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import { resolveAdvertisedPairingHostname } from './pairing/network/pairing-endpoint'
-import { isPairingWildcardHostname } from '../../../../shared/network/pairing-url'
+import { isPairingWildcardHostname } from '#shared/remote-runtime/pairing/pairing-url'
 import { classifyNetworkSource } from '../transports/websocket/source-admission/network-source-class'
 import {
   PublicSourceRefusal,
@@ -20,7 +20,7 @@ export type ServeNetworkSourceOptions = {
   pairingAddress: string | null
 }
 
-export type ServeNetworkSourcePolicy =
+type ServeNetworkSourcePolicy =
   | { kind: 'local-only'; forced?: true }
   | { kind: 'public-allowed'; reason: 'flag' | 'paired-public' | 'pairing-address' }
   | { kind: 'grandfathered'; devices: number }
@@ -65,7 +65,7 @@ function advertisesNonLocalAddress(pairingAddress: string | null): boolean {
   return kind === 'public' || kind === 'custom'
 }
 
-export function describeServeNetworkSourcePolicy(
+function describeServeNetworkSourcePolicy(
   policy: ServeNetworkSourcePolicy,
   pairingAddress: string | null
 ): string {

@@ -1,12 +1,12 @@
-import type { SessionReadTerminalScrollbackResult } from '../../../../shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { SessionReadTerminalScrollbackResult } from '#shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   readHostTerminalScrollback,
   type HostTerminalScrollbackReadRequest
 } from './host-terminal-scrollback-read'
 
-export type RuntimeClientScrollbackHost = {
+type RuntimeClientScrollbackHost = {
   getStore(): RuntimeStore | null
   resolveWorkspaceSelector(selector: string): Promise<{ id: string }>
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
@@ -20,8 +20,9 @@ export class RuntimeClientScrollback {
     request: HostTerminalScrollbackReadRequest
   ): Promise<SessionReadTerminalScrollbackResult> {
     const store = this.host.getStore()
-    const readSnapshot = store?.readTerminalScrollbackSnapshotAsync
-    const statSnapshotSize = store?.statTerminalScrollbackSnapshotSize
+    const sessions = store?.parts.sessions
+    const readSnapshot = sessions?.readTerminalScrollbackSnapshotAsync
+    const statSnapshotSize = sessions?.statTerminalScrollbackSnapshotSize
     if (!store || !readSnapshot || !statSnapshotSize) {
       throw new Error('runtime_unavailable')
     }
@@ -30,8 +31,8 @@ export class RuntimeClientScrollback {
         resolveWorktreeId: async (selector) =>
           (await this.host.resolveWorkspaceSelector(selector)).id,
         getWorkspaceSession: (worktreeId) => this.host.getWorkspaceSession(worktreeId),
-        statSnapshotSize: (ref) => statSnapshotSize.call(store, ref),
-        readSnapshot: (ref) => readSnapshot.call(store, ref)
+        statSnapshotSize: (ref) => statSnapshotSize.call(sessions, ref),
+        readSnapshot: (ref) => readSnapshot.call(sessions, ref)
       },
       request
     )

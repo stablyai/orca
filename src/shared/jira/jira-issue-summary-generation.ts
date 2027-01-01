@@ -1,7 +1,8 @@
+import { sliceAtGraphemeCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import type { TextGenerationFailureFields } from '../text-generation/text-generation-failure-copy'
 
 /** Jira rejects summaries longer than 255 characters. */
-export const JIRA_ISSUE_SUMMARY_MAX_LENGTH = 255
+const JIRA_ISSUE_SUMMARY_MAX_LENGTH = 255
 
 export type JiraIssueSummaryGenerationContext = {
   description: string
@@ -54,6 +55,8 @@ export function buildJiraIssueSummaryPrompt(context: JiraIssueSummaryGenerationC
   return sections.join('\n')
 }
 
+const LEADING_HEADING_MARKER = /^#+(?:\s+|$)/
+
 const WRAPPING_QUOTE_PAIRS = [
   ['"', '"'],
   ["'", "'"],
@@ -69,7 +72,28 @@ const WRAPPING_QUOTE_PAIRS = [
 
 // Only a pair that wraps the whole line is decoration. If the inner text uses
 // the same quotes, the outer marks belong to separate quoted terms. The ASCII
-// apostrophe is exempt because it also appears inside words.
+// apostrophe also appears inside words, so its outer marks are separate only
+// when the inner text closes the first one and opens a term for the last one.
+function hasSeparateSingleQuotedTerms(inner: string): boolean {
+  let depth = 0
+  let closesOuterQuote = false
+  for (let index = inner.indexOf("'"); index !== -1; index = inner.indexOf("'", index + 1)) {
+    const before = inner[index - 1] ?? ''
+    const isBeforeWord = /[\p{L}\p{M}\p{N}]/u.test(inner[index + 1] ?? '')
+    if (isBeforeWord && /[\p{L}\p{M}\p{N}]/u.test(before)) {
+      continue
+    }
+    if (isBeforeWord || /[\s\p{Ps}]/u.test(before)) {
+      depth += 1
+    } else if (depth > 0) {
+      depth -= 1
+    } else {
+      closesOuterQuote = true
+    }
+  }
+  return closesOuterQuote && depth > 0
+}
+
 function unwrapWrappingQuotePairs(text: string): string {
   let current = text
   while (current.length >= 2) {
@@ -78,7 +102,9 @@ function unwrapWrappingQuotePairs(text: string): string {
       ([opener, closer]) =>
         current.startsWith(opener) &&
         current.endsWith(closer) &&
-        (opener === "'" || (!inner.includes(opener) && !inner.includes(closer)))
+        (opener === "'"
+          ? !hasSeparateSingleQuotedTerms(inner)
+          : !inner.includes(opener) && !inner.includes(closer))
     )
     if (!wrapsWholeLine) {
       break
@@ -97,16 +123,7 @@ export function sanitizeGeneratedJiraIssueSummary(raw: string): string {
     return ''
   }
   const cleaned = unwrapWrappingQuotePairs(
-    line
-      .replace(/^#+\s*/, '')
-      .replace(/\s+/g, ' ')
-      .trim()
+    line.replace(LEADING_HEADING_MARKER, '').replace(/\s+/g, ' ').trim()
   )
-  let truncated = cleaned.slice(0, JIRA_ISSUE_SUMMARY_MAX_LENGTH)
-  const lastCodeUnit = truncated.charCodeAt(truncated.length - 1)
-  // Truncation must not leave half of a surrogate pair.
-  if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) {
-    truncated = truncated.slice(0, -1)
-  }
-  return truncated.trim()
+  return sliceAtGraphemeCodeUnitLimit(cleaned, JIRA_ISSUE_SUMMARY_MAX_LENGTH).trim()
 }

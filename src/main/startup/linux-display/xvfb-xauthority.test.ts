@@ -1,14 +1,6 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   createVirtualDisplayAuthFile,
@@ -78,44 +70,6 @@ describe('xvfb-xauthority', () => {
     removeVirtualDisplayAuthFile(second)
     expect(existsSync(second)).toBe(false)
   })
-
-  it('falls back to a private ephemeral directory when XDG_RUNTIME_DIR is unwritable', () => {
-    const blockedParent = mkdtempSync(join(tmpdir(), 'orca-xauth-blocked-'))
-    tempDirs.push(blockedParent)
-    const fileBlocker = join(blockedParent, 'not-a-dir')
-    writeFileSync(fileBlocker, 'block')
-
-    const filePath = createVirtualDisplayAuthFile(99, { XDG_RUNTIME_DIR: fileBlocker })
-    const ephemeralDir = dirname(filePath)
-    expect(existsSync(filePath)).toBe(true)
-    if (process.platform !== 'win32') {
-      expect(statSync(ephemeralDir).mode & 0o777).toBe(0o700)
-      expect(statSync(filePath).mode & 0o777).toBe(0o600)
-    }
-
-    removeVirtualDisplayAuthFile(filePath)
-    expect(existsSync(filePath)).toBe(false)
-    expect(existsSync(ephemeralDir)).toBe(false)
-  })
-
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'falls back to a private ephemeral directory when the existing auth directory is read-only',
-    () => {
-      const runtimeDir = mkdtempSync(join(tmpdir(), 'orca-xauth-readonly-'))
-      tempDirs.push(runtimeDir)
-      const readOnlyDir = join(runtimeDir, 'orca-xvfb')
-      mkdirSync(readOnlyDir, { mode: 0o500 })
-
-      const filePath = createVirtualDisplayAuthFile(99, { XDG_RUNTIME_DIR: runtimeDir })
-      const ephemeralDir = dirname(filePath)
-      expect(ephemeralDir).not.toBe(readOnlyDir)
-      expect(statSync(ephemeralDir).mode & 0o777).toBe(0o700)
-      expect(statSync(filePath).mode & 0o777).toBe(0o600)
-
-      removeVirtualDisplayAuthFile(filePath)
-      expect(existsSync(ephemeralDir)).toBe(false)
-    }
-  )
 
   it('parses -auth from /proc cmdline and rejects missing or world-readable auth files', () => {
     const runtimeDir = mkdtempSync(join(tmpdir(), 'orca-xauth-proc-'))

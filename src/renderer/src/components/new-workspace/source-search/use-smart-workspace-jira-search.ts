@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from 'react'
-import { searchJiraIssuesByKeyOrText } from '../../../../../shared/jira/jira-issue-input-search'
-import { isBareJiraIssueNumber } from '../../../../../shared/jira/jira-search-input-jql'
-import { restrictJiraQueryToProject } from '../../../../../shared/jira/jira-project-reference'
+import { searchJiraIssuesByKeyOrText } from '#shared/jira/jira-issue-input-search'
+import { isBareJiraIssueNumber } from '#shared/jira/jira-search-input-jql'
+import { restrictJiraQueryToProject } from '#shared/jira/jira-project-reference'
 import { searchScopedTaskPageJiraIssues } from '../../task-page/jira/listing/task-page-jira-scoped-search'
-import { RESULT_LIMIT } from '../name-field/smart-workspace-name-field-model'
+import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { useSourceSearchRecovery } from './use-source-search-recovery'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 

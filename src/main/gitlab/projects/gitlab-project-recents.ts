@@ -1,7 +1,7 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { computeNextGitLabRecents } from '../../../shared/gitlab/gitlab-projects'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { computeNextGitLabRecents } from '#shared/gitlab/gitlab-projects'
 
-export type GitLabProjectRecentsStore = {
+type GitLabProjectRecentsStore = {
   getSettings(): Pick<GlobalSettings, 'gitlabProjects'>
   updateSettings(updates: Pick<GlobalSettings, 'gitlabProjects'>): unknown
 }

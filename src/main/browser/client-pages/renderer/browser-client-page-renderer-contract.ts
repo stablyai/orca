@@ -1,11 +1,10 @@
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type {
   BrowserClientPageRendererIdentity,
   BrowserClientPageRetiredGuest
-} from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 
 export type BrowserClientPageMountOptions = {
-  metadataRevision?: number
   restoresHistory?: boolean
 }
 

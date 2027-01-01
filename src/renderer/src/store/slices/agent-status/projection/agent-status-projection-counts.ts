@@ -2,8 +2,8 @@ import type { DashboardBucket } from '../../../../../../shared/agent-status/pres
 import {
   dashboardRowBucketProjection,
   readAgentRowTurnRecords
-} from '@/components/dashboard/rows/dashboard-row-bucket'
-import { collectActiveDashboardOwnerIds } from '@/components/dashboard/snapshot/dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-row-bucket'
+import { collectActiveDashboardOwnerIds } from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import {
   selectWorktreesByRepo,
   selectFolderWorkspaces

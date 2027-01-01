@@ -1,33 +1,53 @@
 import { invalidateReviewLookupsAfterPRMutation } from '../../pull-requests/refresh/pr-mutation-review-invalidation'
-import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { PRConflictSummary } from '#shared/github/pull-requests/pull-request-types'
 import { getPRConflictSummary } from '../../pull-requests/conflicts/conflict-summary'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { mergeGitHubPRStack } from '../../pull-requests/stacks/github-pr-stack-async-merge'
 import { githubPRStackExecutionScope, type GhExecOptions } from './../github-exec-scope'
 import { detectRepositoryMergeMetadata } from './../detect/repository-merge-metadata'
 import type { PullRequestLookupData } from './../lookup/pull-request-lookup-data'
 import { getRestPRByNumber, getPRByNumber } from './../lookup/pr-number-lookup'
 import { STACK_METADATA_UNAVAILABLE_ERROR } from './../lookup/pr-stack-summary-cache'
-import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { codeHostFailure } from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const PR_HEAD_MOVED_MERGE_ERROR =
   'This pull request changed since you loaded it. Refresh and review the latest commits before merging.'
 
-/** `expectedHeadSha` fences the merge to the head the caller reviewed; GitHub refuses it if the head moved. */
+// Hosts may write one branch as `main`, `refs/heads/main` or `owner:main`; no branch name holds a colon.
+const shortBranchName = (ref: string): string => ref.replace(/^(?:[^:]*:)?(?:refs\/heads\/)?/, '')
+
+// Names no branch: the phone looks for words like 404 or permission in this text.
+function mergeTargetMovedError(data: PullRequestLookupData, shownBase: string): string | null {
+  const base = data.stack?.baseRefName ?? data.baseRefName
+  if (!base || shortBranchName(base) === shortBranchName(shownBase)) {
+    return null
+  }
+  return data.stack
+    ? 'This pull request is part of a stack that merges into another branch, together with the pull requests below it. Refresh and check it before merging.'
+    : 'This pull request now merges into another branch. Refresh and check it before merging.'
+}
+
+// The merge endpoint lets bypass users merge what `gh pr merge` refuses (blocked, behind, conflicts), so unknown states are out too.
+const REST_MERGEABLE_STATES = new Set(['CLEAN', 'UNSTABLE', 'HAS_HOOKS'])
+
+/** `shown`: what the caller showed. GitHub refuses the merge if the head moved from `headSha`; one that lands
+ *  elsewhere than in `baseRefName` is refused here. */
 export async function mergePR(
   repoPath: string,
   prNumber: number,
   method: 'merge' | 'squash' | 'rebase' = 'squash',
   connectionId?: string | null,
   prRepo?: GitHubApiRepository | null,
-  expectedHeadSha?: string | null,
+  shown: { headSha?: string | null; baseRefName?: string | null } = {},
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> {
+  const { headSha: expectedHeadSha, baseRefName: expectedBaseRefName } = shown
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,
@@ -56,6 +76,10 @@ export async function mergePR(
     if (expectedHeadSha && restData.headRefOid && restData.headRefOid !== expectedHeadSha) {
       return { ok: false, error: PR_HEAD_MOVED_MERGE_ERROR }
     }
+    const targetMoved = expectedBaseRefName && mergeTargetMovedError(restData, expectedBaseRefName)
+    if (targetMoved) {
+      return { ok: false, error: targetMoved }
+    }
     if (restData.stack) {
       const mergeMetadata = await detectRepositoryMergeMetadata(
         ownerRepo,
@@ -81,7 +105,8 @@ export async function mergePR(
       ownerRepo,
       ghOptions,
       connectionId,
-      localGitOptions
+      localGitOptions,
+      expectedBaseRefName
     )
     if (mergeBlocker) {
       return { ok: false, error: mergeBlocker }
@@ -95,7 +120,29 @@ export async function mergePR(
     if (expectedHeadSha) {
       args.push('--match-head-commit', expectedHeadSha)
     }
-    await ghExecFileAsync(args, ghOptions)
+    await ghExecFileAsync(args, ghOptions).catch((err: unknown) => {
+      if (
+        !expectedHeadSha ||
+        !REST_MERGEABLE_STATES.has(restData.mergeStateStatus ?? '') ||
+        !/unknown flag:\s*--match-head-commit(?!\S)/.test(extractExecError(err).stderr)
+      ) {
+        throw err
+      }
+      // gh before 2.13 has no --match-head-commit; the merge endpoint's `sha` keeps the same fence.
+      return ghExecFileAsync(
+        [
+          'api',
+          '-X',
+          'PUT',
+          `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${prNumber}/merge`,
+          '-f',
+          `merge_method=${method}`,
+          '-f',
+          `sha=${expectedHeadSha}`
+        ],
+        ghOptions
+      )
+    })
     return { ok: true }
   } catch (err) {
     const message =
@@ -115,7 +162,8 @@ export async function getPRMergeBlocker(
   ownerRepo: GitHubApiRepository | null,
   ghOptions: GhExecOptions,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  expectedBaseRefName?: string | null
 ): Promise<string | null> {
   if (!ownerRepo) {
     return null
@@ -130,6 +178,10 @@ export async function getPRMergeBlocker(
     )
     if (!pr) {
       return null
+    }
+    const moved = expectedBaseRefName && mergeTargetMovedError(pr, expectedBaseRefName)
+    if (moved) {
+      return moved
     }
     if (pr.reviewDecision === 'REVIEW_REQUIRED') {
       return 'This pull request requires review approval before it can be merged.'
@@ -156,7 +208,8 @@ export async function getPRMergeBlocker(
       pr.baseRefName,
       pr.baseRefOid,
       pr.headRefOid,
-      localGitOptions
+      localGitOptions,
+      ownerRepo
     )
     return formatMergeConflictBlocker(pr.baseRefName, summary)
   } catch {

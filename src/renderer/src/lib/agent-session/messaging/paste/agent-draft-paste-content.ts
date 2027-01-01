@@ -1,34 +1,32 @@
-import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
-import { readUtf8CodePointAt } from '../../../../../../shared/text/utf8-byte-limits'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { readUtf8CodePointAt } from '#shared/text/utf8-byte-limits'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START,
   normalizeTerminalPasteLineEndings,
   wrapTerminalBracketedPasteText
-} from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import {
   AGENT_DRAFT_PASTE_MAX_BYTES,
   getSanitizedUtf8ByteLengthForCodePoint,
   iterateAgentDraftPasteContentChunks,
   measureSanitizedUtf8ByteLength
-} from '../../../../../../shared/terminal/input/agent-draft-paste-chunks'
-import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input/paste/terminal-pty-input-transaction'
+} from '#shared/terminal/input/agent-draft-paste-chunks'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import {
   sendRuntimePtyInputBatchVerified,
   sendRuntimePtyInputVerified
 } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
-import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 
 // Bracketed paste keeps generated prompts together without triggering per-character TUI edits.
-export const AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES = 64 * 1024
+const AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES = 64 * 1024
 const AGENT_DRAFT_PASTE_PREFLIGHT_YIELD_CODE_UNITS = 256 * 1024
 
-export type AgentDraftPtyInputWriter = (data: string) => boolean | Promise<boolean>
-export type AgentDraftPtyInputBatchWriter = (
-  chunks: readonly string[]
-) => boolean | Promise<boolean>
+type AgentDraftPtyInputWriter = (data: string) => boolean | Promise<boolean>
+type AgentDraftPtyInputBatchWriter = (chunks: readonly string[]) => boolean | Promise<boolean>
 
 export async function sendAgentDraftPasteContent(
   ptyId: string,

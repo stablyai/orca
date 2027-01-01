@@ -1,19 +1,14 @@
-import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { MobileSessionGroups } from './mobile-session-groups'
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Platform,
   View,
   useWindowDimensions,
   type HostInstance,
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming
-} from 'react-native-reanimated'
 import { composerInputStylesSheet } from '../components/composer-input/composer-input-styles'
+import { DIM_FADE } from '../components/motion/dim-fade'
 import { TextField } from '../components/composer-input/TextField'
 import { MobileTerminalLiveInputStatus } from '../terminal/session/input-controls/MobileTerminalLiveInputStatus'
 import {
@@ -39,42 +34,35 @@ import {
 } from '../terminal/session/accessory-keys/use-session-terminal-key-rail'
 import { terminalDockStylesSheet } from '../terminal/session/accessory-keys/terminal-dock-styles'
 import { useThemedStyles } from '../theme/themed-styles'
-import { SHEET_CURVE } from '../components/motion/sheet-motion-values'
+import { AppColorScheme } from '../theme/AppColorScheme'
+import { MotionView } from '../components/motion/css-transition'
+import { useKeyboardFollow } from '../components/motion/keyboard-follow'
+import { MobileSessionColumnContext } from './mobile-session-column'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { MobileSessionController } from './use-mobile-session-controller'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useLiveInputCaptureText } from '../terminal/session/input-controls/live-input-capture'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
+import { heldPressStyle } from '../platform/held-press-long-press'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
+import { useTerminalDockPlace } from '../terminal/session/accessory-keys/use-terminal-dock-place'
+import { terminalRailStylesSheet } from '../terminal/session/accessory-keys/terminal-rail-styles'
+import { terminalToolbarStylesSheet } from '../terminal/session/accessory-keys/terminal-toolbar-styles'
 import { useTerminalInInstalledApp } from '../terminal/session/accessory-keys/terminal-in-installed-app'
 import {
   usePhoneDockExpansion,
   type PhoneDockExpansionController
 } from '../terminal/session/accessory-keys/use-phone-dock-expansion'
 
-// Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
-const IOS_KEYBOARD_MOTION_MS = 250
-
 export type MobileSessionCommandDockController = Pick<
-  MobileSessionController,
-  | 'dockBottomInset'
-  | 'insets'
-  | 'liveInputHiddenRef'
-  | 'dictationMode'
-  | 'dictationEnabled'
-  | 'canSend'
-  | 'dictation'
-  | 'liveDictationText'
-  | 'cancelDictation'
-  | 'handleDictationToggle'
-  | 'handleDictationPressIn'
-  | 'handleDictationPressOut'
-  | 'isAttaching'
-  | 'isAttachmentBusy'
-  | 'attachImage'
-  | 'focusLiveInput'
-  | 'dismissSoftwareKeyboard'
+  MobileSessionGroups,
+  | 'screenLayout'
+  | 'dictationSettings'
+  | 'liveInput'
+  | 'dictationControls'
+  | 'terminalSend'
+  | 'attachments'
+  | 'presentation'
 > &
   SessionTerminalKeyRailController &
   SessionCommandDockVisibilityState &
@@ -85,7 +73,7 @@ export type MobileSessionCommandDockController = Pick<
 
 // The key row above one live field in the chat composer's pill: every letter typed goes straight to the terminal, shell or agent.
 export function MobileSessionCommandDock({
-  controller,
+  controller: session,
   terminalHeight,
   onOverlapChange
 }: {
@@ -94,21 +82,19 @@ export function MobileSessionCommandDock({
   /** How far the open keys reach up over the terminal, which lifts its output like the keyboard. */
   onOverlapChange?: (overlap: number) => void
 }) {
+  const { controller, inRail, keysOverField, railGround, panel } = useTerminalDockPlace(session)
   const inputStyles = useThemedStyles(composerInputStylesSheet)
+  const toolbarStyles = useThemedStyles(terminalToolbarStylesSheet)
+  const railStyles = useThemedStyles(terminalRailStylesSheet)
+  const offStyle = [inputStyles.disabled, DIM_FADE]
   const dockStyles = useThemedStyles(terminalDockStylesSheet)
   const rail = useSessionTerminalKeyRail(controller)
   const live = useContext(MobileDictationLiveContext)
-  const keyboardLift = useMobileSessionKeyboardLift(controller.dockBottomInset)
-  // Ride the keyboard's curve instead of jumping to where it will stop.
-  const lift = useSharedValue(keyboardLift)
-  useEffect(() => {
-    lift.value = withTiming(keyboardLift, {
-      duration: Platform.OS === 'ios' ? IOS_KEYBOARD_MOTION_MS : 0,
-      easing: Easing.bezier(...SHEET_CURVE)
-    })
-  }, [keyboardLift, lift])
-  // The page build has no worklet plugin, so the style names what it reads.
-  const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }), [lift])
+  const keyboardLift = useMobileSessionKeyboardLift(
+    controller.presentation.dockBottomInset,
+    useContext(MobileSessionColumnContext)
+  )
+  const follow = useKeyboardFollow(keyboardLift)
   // The field's ✕, which the held mic may be released over.
   const dictationCancelRef = useRef<HostInstance>(null)
   // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
@@ -119,40 +105,42 @@ export function MobileSessionCommandDock({
   const phoneBar =
     useTerminalInInstalledApp() &&
     !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
-  const { insets, liveInputHiddenRef } = controller
+  const { insets } = controller.screenLayout
+  const { liveInputHiddenRef } = controller.liveInput
   const dockShown = sessionCommandDockShown(controller)
-  const phoneDock = phoneBar && !rail.keysInRail
+  const fieldHidden = phoneBar && !rail.keysInRail && !inRail && !keysOverField
+  const pillShown = fieldHidden || keysOverField || inRail
+  const [ownWidth, setOwnWidth] = useState(0)
+  const dockWidth = fieldHidden ? windowSize.width - insets.left - insets.right : ownWidth
   useLayoutEffect(() => {
-    liveInputHiddenRef.current = dockShown && phoneDock
+    liveInputHiddenRef.current = dockShown && fieldHidden
     return () => {
       liveInputHiddenRef.current = false
     }
-  }, [dockShown, liveInputHiddenRef, phoneDock])
+  }, [dockShown, liveInputHiddenRef, fieldHidden])
   const expansion = usePhoneDockExpansion({
     controller,
-    enabled: phoneDock,
+    enabled: pillShown,
     terminalHeight,
-    width: windowSize.width - insets.left - insets.right,
-    keyboardLift
+    width: dockWidth,
+    keyboardLift,
+    fieldShown: !fieldHidden
   })
   const overlap = expansion.height ?? 0
   useLayoutEffect(() => {
     onOverlapChange?.(overlap)
   }, [onOverlapChange, overlap])
+  const { dictationMode, dictationEnabled } = controller.dictationSettings
+  const { canSend } = controller.liveInput
   const {
-    dictationMode,
-    dictationEnabled,
-    canSend,
     dictation,
     liveDictationText,
     cancelDictation,
     handleDictationToggle,
     handleDictationPressIn,
-    handleDictationPressOut,
-    isAttaching,
-    isAttachmentBusy,
-    attachImage
-  } = controller
+    handleDictationPressOut
+  } = controller.dictationControls
+  const { isAttaching, isAttachmentBusy, attachImage } = controller.attachments
   if (!dockShown) {
     return null
   }
@@ -178,74 +166,87 @@ export function MobileSessionCommandDock({
       dictationEnabled={dictationEnabled}
       buttonStyle={buttonStyle}
       dictationCancelRef={dictationCancelRef}
-      disabledButtonStyle={inputStyles.disabled}
+      disabledButtonStyle={offStyle}
       onDictationToggle={handleDictationToggle}
       onDictationPressIn={handleDictationPressIn}
       onDictationPressOut={handleDictationPressOut}
       onDictationCancel={cancelDictation}
     />
   )
+  const pillButton = inRail ? [toolbarStyles.item, railStyles.item] : inputStyles.ghostButton
   const liveField = (
     <LiveInputField
       controller={controller}
       onFocus={expansion.cancelAwait}
-      trailing={phoneDock ? null : liveStatus}
+      trailing={fieldHidden ? null : liveStatus}
     />
   )
   return (
-    <Animated.View
-      // The open keys sit in the dock but take no room from the terminal above it, so opening them
-      // never resizes the terminal; they cover its bottom rows, which lift into view like the keyboard.
+    <MotionView
       style={[
         dockStyles.dock,
-        { paddingBottom: insets.bottom, marginTop: -overlap },
-        phoneDock && { paddingLeft: insets.left, paddingRight: insets.right },
-        liftStyle
+        { paddingBottom: insets.bottom },
+        fieldHidden && { paddingLeft: insets.left, paddingRight: insets.right },
+        railGround !== null && { backgroundColor: railGround },
+        follow
       ]}
+      onLayout={(event) => setOwnWidth(event.nativeEvent.layout.width)}
     >
-      {(!phoneDock || expansion.sheetScope !== null) && (
-        <MobileTerminalMoreKeysSheet
-          key={phoneDock ? expansion.sheetScope : 'row-or-rail'}
-          controller={controller}
-          visible={phoneDock ? expansion.sheetVisible : rail.moreKeysVisible}
-          besideRail={rail.keysInRail}
-          phoneBar={phoneBar}
-          onClose={phoneDock ? expansion.collapse : rail.closeMoreKeys}
-        />
+      {(!pillShown || expansion.sheetScope !== null) && (
+        <AppColorScheme>
+          <MobileTerminalMoreKeysSheet
+            key={pillShown ? expansion.sheetScope : 'row-or-rail'}
+            controller={controller}
+            visible={pillShown ? expansion.sheetVisible : rail.moreKeysVisible}
+            besideRail={rail.keysInRail}
+            phoneBar={pillShown || phoneBar}
+            onClose={pillShown ? expansion.collapse : rail.closeMoreKeys}
+          />
+        </AppColorScheme>
       )}
       {rail.keysInRail ? null : (
         <MobileSessionAccessoryKeys
           controller={controller}
-          variant={phoneBar ? 'phoneBar' : 'row'}
-          onMoreKeys={phoneBar ? expansion.toggle : rail.openMoreKeys}
+          variant={pillShown ? 'phoneBar' : 'row'}
+          onMoreKeys={pillShown ? expansion.toggle : rail.openMoreKeys}
           dockHeight={expansion.height}
           onCollapseDock={expansion.collapse}
           toolbar={
-            phoneDock
+            pillShown
               ? {
                   trailing: (
-                    <View ref={keepsKeyboard} style={dockStyles.toolbarTrailing}>
-                      {mic(inputStyles.ghostButton)}
+                    <View
+                      // Around a field that shows, the strip or the pill keeps the keyboard.
+                      ref={fieldHidden ? keepsKeyboard : undefined}
+                      style={inRail ? railStyles.trailing : dockStyles.toolbarTrailing}
+                    >
+                      {mic(
+                        inRail && dictationMode === 'hold'
+                          ? [pillButton, heldPressStyle]
+                          : pillButton
+                      )}
                       <MobileTerminalKeyboardToggle
                         canSend={canSend}
                         keyboardUp={keyboardLift > 0}
-                        buttonStyle={inputStyles.ghostButton}
-                        disabledButtonStyle={inputStyles.disabled}
-                        onShowKeyboard={controller.focusLiveInput}
-                        onDismissKeyboard={controller.dismissSoftwareKeyboard}
+                        buttonStyle={pillButton}
+                        disabledButtonStyle={offStyle}
+                        onShowKeyboard={controller.liveInput.focusLiveInput}
+                        onDismissKeyboard={controller.terminalSend.dismissSoftwareKeyboard}
                       />
                     </View>
                   ),
                   status: liveStatus,
-                  statusShown: dictating || isAttaching,
-                  width: windowSize.width - insets.left - insets.right,
-                  maxPadBottom: terminalHeight
+                  statusShown: fieldHidden && (dictating || isAttaching),
+                  width: dockWidth,
+                  maxPadBottom: fieldHidden ? terminalHeight : terminalHeight - keyboardLift,
+                  rail: inRail,
+                  panel
                 }
               : undefined
           }
         />
       )}
-      {phoneDock ? (
+      {fieldHidden ? (
         // The field still takes every keystroke and IME composition; the toolbar replaces its face.
         <View style={dockStyles.hiddenLiveField} pointerEvents="none">
           {liveField}
@@ -258,29 +259,22 @@ export function MobileSessionCommandDock({
             keyboardUp={keyboardLift > 0}
             dictating={dictating}
             buttonStyle={inputStyles.controlButton}
-            disabledButtonStyle={inputStyles.disabled}
+            disabledButtonStyle={offStyle}
             onAttachImage={() => void attachImage('library')}
             onAttachFile={() => void attachImage('files')}
-            onDismissKeyboard={controller.dismissSoftwareKeyboard}
+            onDismissKeyboard={controller.terminalSend.dismissSoftwareKeyboard}
           />
           {liveField}
-          {mic(inputStyles.controlButton)}
+          {pillShown ? null : mic(inputStyles.controlButton)}
         </View>
       )}
-    </Animated.View>
+    </MotionView>
   )
 }
 
-export type LiveInputFieldController = Pick<
-  MobileSessionController,
-  | 'liveInputCapture'
-  | 'handleLiveInputChange'
-  | 'handleLiveInputKeyPress'
-  | 'bindLiveInputField'
-  | 'liveInputRef'
-  | 'submitLiveInput'
-  | 'canSend'
-  | 'dockKeys'
+type LiveInputFieldController = Pick<
+  MobileSessionGroups,
+  'liveInputDraft' | 'liveInput' | 'terminalSend' | 'dockKeys'
 >
 
 // Only this field reads the typed text, so a keystroke re-renders it and not the dock or session.
@@ -295,16 +289,11 @@ function LiveInputField({
 }) {
   const inputStyles = useThemedStyles(composerInputStylesSheet)
   const t = useMobileTranslation()
-  const {
-    liveInputCapture,
-    handleLiveInputChange,
-    handleLiveInputKeyPress,
-    bindLiveInputField,
-    liveInputRef,
-    submitLiveInput,
-    canSend,
-    dockKeys
-  } = controller
+  const { liveInputCapture } = controller.liveInputDraft
+  const { handleLiveInputChange, handleLiveInputKeyPress, liveInputRef, canSend } =
+    controller.liveInput
+  const { bindLiveInputField, submitLiveInput } = controller.terminalSend
+  const { dockKeys } = controller
   const text = useLiveInputCaptureText(liveInputCapture)
   return (
     <TextField

@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '#shared/agent-session/failures/agent-session-write-notice-copy'
 import { ChevronDown } from 'lucide-react'
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -18,7 +18,7 @@ import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/
 import {
   hiddenCharacterRemovalNotice,
   stripHiddenPromptCharacters
-} from '../../../../../../../shared/text/prompt-hidden-characters'
+} from '#shared/text/prompt-hidden-characters'
 import type { NativeChatMediaViewerProps } from '../native-chat-media-viewer-props'
 import type { NativeChatMediaNote } from '../native-chat-media-notes'
 import { videoNotesText } from './video-tab-notes-text'

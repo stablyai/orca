@@ -7,7 +7,7 @@ const MUSE_MIN_USAGE_VERSION: readonly number[] = [1, 4, 13]
 // Same shape the `muse` launcher accepts in `.muse-version`, e.g. `1.4.14-R7309.1`.
 const MUSE_VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)-R\d+(?:\.\d+)?$/
 
-export type MuseInstall =
+type MuseInstall =
   // The launcher's `.muse-version` names the active build; `program` is its binary when present.
   | {
       kind: 'versioned'

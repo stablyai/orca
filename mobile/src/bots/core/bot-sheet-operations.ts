@@ -1,13 +1,12 @@
 import * as z from 'zod'
-import {
-  BotActivityViewSchema,
-  type BotActivityView
-} from '../../../../src/shared/bots/bot-activity-schema'
+import { BotActivityViewSchema, type BotActivityView } from '#shared/bots/work/bot-activity-schema'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { phoneBotReply, type PhoneBot } from './host-bots-operations'
-import { botMemberSource, type BotMember } from '../../../../src/shared/bot-types'
+import { BotDeletePlanSchema, type BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { botMemberSource, type BotMember } from '#shared/bot-types'
 
 export type SheetBot = PhoneBot
 
@@ -21,6 +20,17 @@ export const botUpdate = bindDeferredRpcOperation(
   })
 )
 
+/** A teammate's change to one place the shared bot is in. */
+export const botConnectionSet = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.connection.set',
+    method: 'bots.connection.set',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('bot-connection-set', phoneBotReply)
+  })
+)
+
 export const botAvatarUpload = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.avatar.upload',
@@ -31,16 +41,46 @@ export const botAvatarUpload = bindDeferredRpcOperation(
   })
 )
 
-/** Its folder, soul and memory stay: the phone never sends deleteFolder, as the desktop never does. */
+/** `confirmed` is the `readBotDeletePlan` answer the person said yes to; `changed` is a newer one, with
+ *  nothing deleted. */
 export const botDelete = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.delete',
     method: 'bots.delete',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-deleted', z.looseObject({ deleted: z.boolean() }))
+    read: rpcResultVariant(
+      'bot-deleted',
+      z.looseObject({
+        deleted: z.boolean(),
+        changed: BotDeletePlanSchema.optional(),
+        copiesLeft: z.array(z.string()).optional()
+      })
+    )
   })
 )
+
+const botDeletePlan = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.delete-plan',
+    method: 'bots.deletePlan',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('bot-delete-plan', BotDeletePlanSchema)
+  })
+)
+
+/** What a whole delete will do; null on a host that only knows how to keep the folder and chats. */
+export async function readBotDeletePlan(
+  client: RpcClient,
+  botId: string
+): Promise<BotDeletePlan | null> {
+  const response = await botDeletePlan.request(client, { botId }, { failWhenDisconnected: true })
+  // Hosts before v1.4.330 refuse the phone as forbidden, before they could say the method is unknown.
+  return !response.ok && isMobileMethodUnavailableError(response.error.code, response.error.message)
+    ? null
+    : botDeletePlan.interpret(response)
+}
 
 /** A New bot from the phone; the host speaks first in its Home Chat, as for one made on the desktop. */
 export const botCreate = bindDeferredRpcOperation(
@@ -130,30 +170,4 @@ export async function saveRemovingMembers<U extends object>(
     }
   }
   return save(updates)
-}
-
-/** Keep only me: one removal each, on the host, so a concurrent edit is kept and an older host
- *  takes it. Resolves to the names of whoever couldn't be removed. */
-export async function removeEveryoneWhoCanAsk(
-  client: RpcClient,
-  bot: { id: string; members: readonly BotMember[] },
-  onBot: (bot: PhoneBot) => void
-): Promise<string[]> {
-  const failed: string[] = []
-  for (const member of bot.members) {
-    try {
-      onBot(
-        botUpdate.interpret(
-          await botUpdate.request(
-            client,
-            { botId: bot.id, updates: memberRemoval(member) },
-            { failWhenDisconnected: true }
-          )
-        ).bot
-      )
-    } catch {
-      failed.push(member.name || member.id)
-    }
-  }
-  return failed
 }

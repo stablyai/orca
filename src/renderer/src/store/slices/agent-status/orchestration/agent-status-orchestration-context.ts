@@ -1,5 +1,5 @@
-import type { AgentStatusOrchestrationContext } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { orchestrationFleetAttentionEqual } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-attention'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import { orchestrationFleetAttentionEqual } from '#shared/orchestration/fleet/orchestration-fleet-attention'
 
 export function orchestrationContextsEqual(
   a: AgentStatusOrchestrationContext,
@@ -13,6 +13,7 @@ export function orchestrationContextsEqual(
     a.displayName === b.displayName &&
     a.parentTerminalHandle === b.parentTerminalHandle &&
     a.parentPaneKey === b.parentPaneKey &&
+    a.restoredParentPaneKey === b.restoredParentPaneKey &&
     a.coordinatorHandle === b.coordinatorHandle &&
     a.orchestrationRunId === b.orchestrationRunId &&
     orchestrationFleetAttentionEqual(a.attention, b.attention)

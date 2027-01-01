@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { ManagedPaneInternal } from '@/lib/pane-manager/pane-manager-types'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
@@ -12,10 +12,11 @@ import { shouldClaimRemoteDesktopViewport } from '../../viewport/remote-desktop-
 import { deferTerminalGeometryMutationDuringRebuild } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-rebuild'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PtySizing, PaneSessionBase } from '../pane-session-field-groups'
 
 // Hidden (display:none) worktrees collapse panes to 0x0, where fit proposals clamp to 2x1; reporting that would poison desktop restore baselines.
 function readVisibleProposedTerminalGrid(
-  session: ConnectPanePtySession
+  session: Pick<ConnectPanePtySession, 'readPaneSize' | 'readProposedTerminalGrid'>
 ): { cols: number; rows: number } | null {
   const paneSize = session.readPaneSize()
   if (paneSize && (paneSize.width <= 0 || paneSize.height <= 0)) {
@@ -34,7 +35,11 @@ export type PtyResizeGeometry = {
   cancelScheduledConnectFrame: () => void
 }
 
-export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
+type PtyResizeGeometrySession = PaneSessionBase &
+  PtySizing &
+  Pick<ConnectPanePtySession, 'liveScrollbackRestore' | 'connectFrame'>
+
+export function installPtyResizeGeometry(session: PtyResizeGeometrySession): void {
   session.handleObservedPaneGeometry = (): void => {
     session.pendingGeometryReportRaf = null
     if (session.disposed) {
@@ -96,27 +101,28 @@ export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
         })
       ) {
         // A focused visible layout change releases parking; update xterm before claiming to avoid rendering the previous owner’s grid.
-        session.suppressViewportClaimTerminalResize = true
-        try {
-          session.pane.terminal.resize(proposed.cols, proposed.rows)
-        } finally {
-          session.suppressViewportClaimTerminalResize = false
+        session.viewportClaim.resizeTerminal(proposed.cols, proposed.rows)
+        if (session.transport.resize(proposed.cols, proposed.rows, { claim: true })) {
+          session.pane.fitAddon.recordFit?.('geometry-report')
         }
-        session.transport.resize(proposed.cols, proposed.rows, { claim: true })
       }
       return
     }
     if (isRemoteRuntimePtyId(currentPtyId)) {
-      session.transport.resize(proposed.cols, proposed.rows)
+      if (!session.transport.resize(proposed.cols, proposed.rows)) {
+        return
+      }
     } else {
       window.api.pty.reportGeometry(currentPtyId, proposed.cols, proposed.rows)
     }
+    // This proposal becomes the desktop grid to restore when the phone leaves.
+    session.pane.fitAddon.recordFit?.('geometry-report')
   }
   session.geometryReportObserver =
     typeof ResizeObserver === 'undefined'
       ? null
       : new ResizeObserver(() => {
-          session.foregroundGridDriftProbeSettled = false
+          session.gridDriftProbe.noteGeometryChange()
           const paneSize = session.readPaneSize()
           if (
             paneSize &&

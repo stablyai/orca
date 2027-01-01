@@ -2,9 +2,9 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { readViewBase } from '../../query/host-read-client'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   subscribeSharedClientEvents,
@@ -12,6 +12,7 @@ import {
 } from '../../transport/connection/shared-client-events'
 import { relayHostsListRead } from './server-workspace-operations'
 import { readDirectPairingInstallations } from './direct-pairing-installations-read'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Count polling cadence from the last completed read.
 const RELAY_HOSTS_POLL_MS = 3000
@@ -263,8 +264,6 @@ export function relayHostsFeed(client: RpcClient): RelayHostsFeed {
   return feed
 }
 
-const noSubscription = (): (() => void) => () => {}
-
 /** `all` keeps servers this phone also pairs with directly, for resolving a route already open. */
 export function useRelayHosts(
   client: RpcClient | null,
@@ -274,7 +273,7 @@ export function useRelayHosts(
   const feed = client ? relayHostsFeed(client) : null
   const pushed = hostCapabilities.includes(MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY)
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener, pushed) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener, pushed) : subscribeToNothing()),
     [feed, pushed]
   )
   const readHosts = () => (scope === 'all' ? feed?.getAllSnapshot() : feed?.getSnapshot()) ?? null

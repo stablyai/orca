@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { readHostPlaces, type HostPlaces } from './project-admission-operations'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /**
  * Each computer's home and default parent, read once a Clone or New repository view needs them and kept for

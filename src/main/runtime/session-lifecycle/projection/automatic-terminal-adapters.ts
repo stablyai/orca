@@ -2,19 +2,20 @@ import {
   offHostLimitRecorder,
   type CooldownStore
 } from '../../terminal/recovery/terminal-usage-limit-cooldown'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { claudeLaunchAccountId } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { isAgyAccountCoolingDown } from '../../../antigravity/agy-quota-group'
-import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { isAgyAccountCoolingDown } from '../../../antigravity/accounts/agy-quota-group'
+import { agyTerminalIsForeign } from '../../../antigravity/credentials/agy-terminal-authority'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
   detectAntigravityTerminalUsageLimit,
   detectClaudeTerminalUsageLimit
 } from '../../terminal/recovery/terminal-usage-limit-detect'
-import { warmTerminalPaneAccounts } from '../../terminal/identity/terminal-pane-account-registry'
+import { warmTerminalPaneAccounts } from '../../../pty/pane/terminal-pane-account-registry'
 import * as paneAccounts from '../../terminal/identity/terminal-pane-account-match'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -23,10 +24,14 @@ import type {
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { claudeTerminalPaneAccount } from './claude-terminal-pane-account'
-import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import { readAgentPaneForeground, paneMoveForeground } from './agent-pane-foreground-read'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 
-type PaneRecord = { pty: RuntimePtyWorktreeRecord; session: AgentProviderSessionMetadata | null }
+type PaneRecord = {
+  pty: RuntimePtyWorktreeRecord
+  session: AgentProviderSessionMetadata | null
+  cannotFollow?: true
+}
 type RestartedClaudeEntry = {
   session: AgentProviderSessionMetadata
   accountId: string | null | undefined
@@ -66,7 +71,7 @@ export type AutomaticTerminalRuntime = {
   getAgentStatusRowsForPane(paneKey: string): readonly AgentStatusIpcPayload[]
   getAgentStatusRowsForSessionId?(sessionId: string): readonly AgentStatusIpcPayload[]
   agyTerminalOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
-  agyInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'>
+  agyInFront(ptyId: string, move?: 'initial' | 'retry'): ReturnType<typeof readAgentPaneForeground>
   forgetAgyInvocation(ptyId: string): void
   readonly persistedPaneAccounts?: paneAccounts.PersistedPaneAccountOps
 }
@@ -87,7 +92,11 @@ export const liveSnapshotGuards = (
     ? {
         sessionRowPaneKeys: (sessionId: string): string[] =>
           rt.getAgentStatusRowsForSessionId!(sessionId)
-            .filter((row) => row.agentType === agent && row.providerSession?.id === sessionId)
+            .filter(
+              (row) =>
+                conversationAgentOf(row.agentType) === agent &&
+                row.providerSession?.id === sessionId
+            )
             .map((row) => row.paneKey)
       }
     : {})
@@ -114,13 +123,23 @@ export function createClaudeAutomaticTerminalAdapter(
   }
   const isTeam = (ptyId: string) =>
     rt.handleByPtyId.has(ptyId) && rt.claudeAgentTeams.holdsHandle(rt.handleByPtyId.get(ptyId)!)
-  const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
-    agent: 'claude',
-    pty: pane.pty,
-    paneKey,
-    session: pane.session,
-    ...(!pane.session || isTeam(pane.pty.ptyId) ? { cannotFollow: true } : {})
-  })
+  const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => {
+    const { pty, session } = pane
+    const cannotFollowReason = !session
+      ? 'missing_session'
+      : pane.cannotFollow
+        ? 'shared_session'
+        : isTeam(pty.ptyId)
+          ? 'team_lead'
+          : undefined
+    return {
+      agent: 'claude',
+      pty,
+      paneKey,
+      session,
+      ...(cannotFollowReason && { cannotFollow: true, cannotFollowReason })
+    }
+  }
   return {
     agents: ['claude'],
     resumes: true,
@@ -151,13 +170,18 @@ export function createClaudeAutomaticTerminalAdapter(
       })
     },
     paneAccount: (pane) => claudeTerminalPaneAccount(rt, pane, () => getSnapshot('folders')),
-    paneStillMoves: async (pane) => {
+    paneStillMoves: async (pane, move) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const cur = pty?.connected ? rt.claudePaneOf(pty) : null
-      return (
-        Boolean(
-          cur && pane.session && cur.session?.id === pane.session.id && !isTeam(pane.pty.ptyId)
-        ) && (await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'claude')) === true
+      if (!cur || !pane.session || cur.session?.id !== pane.session.id) {
+        return false
+      }
+      if (isTeam(pane.pty.ptyId)) {
+        return move ? 'team_lead' : false
+      }
+      return paneMoveForeground(
+        await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'claude', move),
+        move
       )
     },
     noteRestarted: (ptyId, accountId, context) => {
@@ -234,7 +258,7 @@ export function createAntigravityAutomaticTerminalAdapter(
       const p = rt.persistedPaneAccounts?.match('antigravity', pane)
       return p?.matched && p.accountId ? p.accountId : undefined
     },
-    paneStillMoves: async (pane) => {
+    paneStillMoves: async (pane, move) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const terminal = pty?.connected ? rt.agyTerminalOf(pty) : null
       if (!terminal || !pane.session || terminal.session?.id !== pane.session.id) {
@@ -244,13 +268,13 @@ export function createAntigravityAutomaticTerminalAdapter(
         rt.persistedPaneAccounts?.forget(pane.pty.ptyId)
         return false
       }
-      const running = await rt.agyInFront(pane.pty.ptyId)
-      if (running === false) {
+      const running = await rt.agyInFront(pane.pty.ptyId, move)
+      if (running === false || running === 'tmux') {
         rt.forgetAgyInvocation(pane.pty.ptyId)
         rt.persistedPaneAccounts?.forget(pane.pty.ptyId)
         explicitlyNotedPtyIds.delete(pane.pty.ptyId)
       }
-      return running === true
+      return paneMoveForeground(running, move)
     },
     noteRestarted: (ptyId, accountId, context) => {
       if (context?.previousPtyId) {

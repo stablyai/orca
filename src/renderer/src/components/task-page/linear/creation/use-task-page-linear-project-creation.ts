@@ -1,24 +1,36 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import {
   taskProviderErrorMessage,
   taskProviderErrorText
 } from '@/lib/work-items/task-provider-error-copy'
-import type { TaskPageGitHubIssueCreationModel } from '../../github/issue-creation/use-task-page-github-issue-creation'
-import { useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { linearCreateProject } from '@/runtime/linear/runtime-linear-project-client'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreationModel) {
+import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
+export function useTaskPageLinearProjectCreation(
+  groups: Pick<
+    TaskPageGroups,
+    | 'providerStatus'
+    | 'accountScope'
+    | 'linearProjectList'
+    | 'linearView'
+    | 'linearProject'
+    | 'linearNavigation'
+    | 'newLinearProject'
+  >
+) {
+  const { providerRuntimeContextKey, providerRuntimeContextKeyRef } = groups.providerStatus
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { setLinearProjectSearchInput, setAppliedLinearProjectSearch, setLinearProjectsResult } =
+    groups.linearProjectList
+  const { setLinearRefreshNonce } = groups.linearView
+  const { setSelectedLinearProjectDetail } = groups.linearProject
+  const { openLinearProjectContext } = groups.linearNavigation
   const {
-    settings,
-    linearTaskSourceContext,
-    setLinearRefreshNonce,
-    setLinearProjectSearchInput,
-    setAppliedLinearProjectSearch,
-    setLinearProjectsResult,
-    setSelectedLinearProjectDetail,
-    openLinearProjectContext,
+    source,
+    sourceKey,
     setNewLinearProjectOpen,
     newLinearProjectName,
     setNewLinearProjectName,
@@ -42,7 +54,15 @@ export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreat
     setNewLinearProjectSubmitting,
     newLinearProjectTargetTeam,
     discardNewLinearProjectDraft
-  } = model
+  } = groups.newLinearProject
+  const viewKey = JSON.stringify([providerRuntimeContextKey, sourceKey, selectedLinearWorkspaceId])
+  const viewKeyRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    viewKeyRef.current = viewKey
+    return () => {
+      viewKeyRef.current = null
+    }
+  }, [viewKey])
   const handleCreateNewLinearProject = useCallback(async (): Promise<void> => {
     if (!newLinearProjectTargetTeam) {
       return
@@ -51,24 +71,28 @@ export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreat
     if (!name || newLinearProjectSubmitting) {
       return
     }
+    const scope = getLinearSourceScope(source)
+    if (
+      scope.contextKey !== sourceKey ||
+      providerRuntimeContextKeyRef.current !== providerRuntimeContextKey
+    ) {
+      return
+    }
     setNewLinearProjectSubmitting(true)
     try {
-      const result = await linearCreateProject(
-        linearTaskSourceContext ?? defaultScopeSource(settings),
-        {
-          name,
-          description: newLinearProjectDescription.trim() || undefined,
-          content: newLinearProjectContent.trim() || undefined,
-          teamIds: [newLinearProjectTargetTeam.id],
-          workspaceId: newLinearProjectTargetTeam.workspaceId,
-          leadId: newLinearProjectLeadId || undefined,
-          memberIds: newLinearProjectMemberIds.length > 0 ? newLinearProjectMemberIds : undefined,
-          labelIds: newLinearProjectLabelIds.length > 0 ? newLinearProjectLabelIds : undefined,
-          priority: newLinearProjectPriority,
-          startDate: newLinearProjectStartDate || undefined,
-          targetDate: newLinearProjectTargetDate || undefined
-        }
-      )
+      const result = await linearCreateProject(source, {
+        name,
+        description: newLinearProjectDescription.trim() || undefined,
+        content: newLinearProjectContent.trim() || undefined,
+        teamIds: [newLinearProjectTargetTeam.id],
+        workspaceId: newLinearProjectTargetTeam.workspaceId,
+        leadId: newLinearProjectLeadId || undefined,
+        memberIds: newLinearProjectMemberIds.length > 0 ? newLinearProjectMemberIds : undefined,
+        labelIds: newLinearProjectLabelIds.length > 0 ? newLinearProjectLabelIds : undefined,
+        priority: newLinearProjectPriority,
+        startDate: newLinearProjectStartDate || undefined,
+        targetDate: newLinearProjectTargetDate || undefined
+      })
       if (!result.ok) {
         toast.error(
           taskProviderErrorMessage(result) ||
@@ -101,6 +125,10 @@ export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreat
       setNewLinearProjectPriority(0)
       setNewLinearProjectStartDate('')
       setNewLinearProjectTargetDate('')
+      setLinearRefreshNonce((n) => n + 1)
+      if (viewKeyRef.current !== viewKey || !scope.isCurrentRuntime()) {
+        return
+      }
       setAppliedLinearProjectSearch('')
       setLinearProjectSearchInput('')
       setLinearProjectsResult((current) => ({
@@ -109,7 +137,6 @@ export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreat
       }))
       setSelectedLinearProjectDetail(result.project)
       openLinearProjectContext(result.project)
-      setLinearRefreshNonce((n) => n + 1)
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -132,8 +159,11 @@ export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreat
     newLinearProjectTargetDate,
     newLinearProjectTargetTeam,
     openLinearProjectContext,
-    linearTaskSourceContext,
-    settings,
+    source,
+    viewKey,
+    sourceKey,
+    providerRuntimeContextKey,
+    providerRuntimeContextKeyRef,
     discardNewLinearProjectDraft,
     setNewLinearProjectMemberIds,
     setNewLinearProjectOpen,
@@ -152,10 +182,5 @@ export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreat
     setNewLinearProjectSubmitting,
     setAppliedLinearProjectSearch
   ])
-  const nextModel = model as typeof model & {
-    handleCreateNewLinearProject: typeof handleCreateNewLinearProject
-  }
-  nextModel.handleCreateNewLinearProject = handleCreateNewLinearProject
-  return nextModel
+  return { handleCreateNewLinearProject }
 }
-export type TaskPageLinearProjectCreationModel = ReturnType<typeof useTaskPageLinearProjectCreation>

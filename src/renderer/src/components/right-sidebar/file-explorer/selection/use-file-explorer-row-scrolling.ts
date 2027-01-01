@@ -1,14 +1,27 @@
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
+import {
+  observeElementOffset,
+  useVirtualizer,
+  type Range,
+  type Virtualizer
+} from '@tanstack/react-virtual'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { DirCache } from '../tree/file-explorer-types'
+import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual-range'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { useFileExplorerAutoReveal } from '../navigation/useFileExplorerAutoReveal'
 import { useFileExplorerReveal } from '../navigation/useFileExplorerReveal'
 import { appStoreActions } from '@/store/actions'
 
 const estimateFileExplorerRowHeight = (): number => 26
+
+const observeFileExplorerScrollOffset: typeof observeElementOffset = (instance, cb) => {
+  if (instance.scrollElement) {
+    cb(instance.scrollElement.scrollTop, false)
+  }
+  return observeElementOffset(instance, cb)
+}
 
 type UseFileExplorerRowScrollingParams = {
   visibleRowCount: number
@@ -35,6 +48,7 @@ type UseFileExplorerRowScrollingParams = {
 type UseFileExplorerRowScrollingResult = {
   virtualizer: Virtualizer<HTMLDivElement, Element>
   scrollToIndex: (index: number) => void
+  followOpenedLink: (path: string) => void
   flashingPath: string | null
   cancelRevealTimers: () => void
   explorerShellRef: RefObject<HTMLDivElement | null>
@@ -83,11 +97,22 @@ export function useFileExplorerRowScrolling({
     [inlineInputIndex, rowProjection]
   )
 
+  const editIndex = renamePath ? (rowProjection.getIndexByPath(renamePath) ?? -1) : inlineInputIndex
+  // Why: an unmounted name field loses its text without a blur, then takes the keyboard when it returns.
+  const rangeExtractor = useCallback(
+    (range: Range) => extractPinnedVirtualRange(range, [editIndex]),
+    [editIndex]
+  )
   const virtualizer = useVirtualizer({
     count: totalCount,
     getScrollElement,
+    observeElementOffset: observeFileExplorerScrollOffset,
     estimateSize: estimateFileExplorerRowHeight,
+    // Keep the tree's vertical inset in the same coordinates as scrollToIndex.
+    paddingStart: 8,
+    paddingEnd: 8,
     overscan: 10,
+    rangeExtractor,
     getItemKey,
     useFlushSync: false
   })
@@ -137,7 +162,6 @@ export function useFileExplorerRowScrolling({
   })
 
   // Splitting a compact path can move the rename field below the viewport.
-  const editIndex = renamePath ? (rowProjection.getIndexByPath(renamePath) ?? -1) : inlineInputIndex
   useEffect(() => {
     if (editIndex >= 0) {
       virtualizer.scrollToIndex(editIndex, { align: 'auto' })
@@ -151,9 +175,31 @@ export function useFileExplorerRowScrolling({
     [virtualizer]
   )
 
+  // Opening a folder link sorts it with the folders, which can move the clicked row out of view.
+  const [openedLink, setOpenedLink] = useState<{ path: string } | null>(null)
+  const followedLinkRef = useRef(openedLink)
+  const followOpenedLink = useCallback((path: string) => setOpenedLink({ path }), [])
+  useEffect(() => {
+    if (openedLink === null || openedLink === followedLinkRef.current) {
+      return
+    }
+    // Set together with the row's move, so only that commit may scroll.
+    followedLinkRef.current = openedLink
+    const index = rowProjection.getIndexByPath(openedLink.path)
+    if (index === null || selectedPath !== openedLink.path) {
+      return
+    }
+    virtualizer.scrollToIndex(index, { align: 'auto' })
+    // A focused row that leaves the rendered range drops focus, and arrow keys with it.
+    if (document.activeElement === document.body) {
+      scrollRef.current?.focus()
+    }
+  }, [openedLink, rowProjection, scrollRef, selectedPath, virtualizer])
+
   return {
     virtualizer,
     scrollToIndex,
+    followOpenedLink,
     flashingPath,
     explorerShellRef,
     setExplorerShellRef,

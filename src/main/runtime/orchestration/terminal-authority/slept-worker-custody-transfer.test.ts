@@ -18,14 +18,14 @@ function startWorker(
   processIncarnation: string,
   sleptProcessIncarnation?: string
 ) {
-  const started = db.createStartingWorkerDispatch({
+  const started = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskSpec: 'Reply PONG',
     taskRunId: 'run_legacy_local',
     startOptions: {}
   })
-  db.prepareStartingWorkerAuthority({
+  db.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: started.dispatch.id,
     handle: 'term_worker',
     paneKey: PANE,
@@ -43,8 +43,8 @@ function startWorker(
 it("keeps Orca's custody when a worker reuses a slept worker's pane after its resume", () => {
   db = new OrchestrationDb(':memory:')
   const first = startWorker('created', 'pty-stopped:inc-stopped')
-  db.markWorkerDispatchReady(first.dispatch.id)
-  db.settleWorkerReport({
+  db.workerDispatches.markWorkerDispatchReady(first.dispatch.id)
+  db.workerReports.settleWorkerReport({
     taskId: first.task.id,
     dispatchId: first.dispatch.id,
     outcome: 'succeeded',
@@ -53,7 +53,7 @@ it("keeps Orca's custody when a worker reuses a slept worker's pane after its re
 
   const second = startWorker('external', 'pty-resumed:inc-resumed', 'pty-stopped:inc-stopped')
 
-  expect(db.getWorkerTerminalResourceByOwner(second.dispatch.id)).toMatchObject({
+  expect(db.workerTerminals.getWorkerTerminalResourceByOwner(second.dispatch.id)).toMatchObject({
     ownership_state: 'owned',
     process_incarnation: 'pty-resumed:inc-resumed'
   })

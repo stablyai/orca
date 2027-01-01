@@ -74,7 +74,7 @@ export function hasFreshAttributedAgentStatus(
 }
 
 /** Latest prior Done/blocked/waiting timestamp, excluding user-stopped turns; null when none qualifies. */
-export function mostRecentAttentionInHistory(history: AgentStateHistoryEntry[]): number | null {
+function mostRecentAttentionInHistory(history: AgentStateHistoryEntry[]): number | null {
   let max = 0
   for (const h of history) {
     // Why: history rows keep the verdict, so filter a stopped turn like the current entry.
@@ -315,7 +315,7 @@ export function collectTabPaneInputs(
     return panes
   }
 
-  // Why: split-pane tabs host multiple agents, one title each; mirrors getWorkingAgentsPerWorktree precedence.
+  // Why: split-pane tabs host multiple agents, one title each.
   const tabLayout = sources.terminalLayoutsByTabId?.[tab.id]
   for (const runtimePaneId in paneTitles) {
     if (!Object.hasOwn(paneTitles, runtimePaneId)) {

@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { checkedBrowserCommandSignal } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
-import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
-import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
+import { resolveTabCreateWorkspace } from './browser-tab-on-this-device'
+import type { RuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
+import type { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
+import type { BrowserTabSplitDirection } from '#shared/browser/workspaces/browser-tab-split-direction'
 import {
   publishCreatedBrowserSessionTab,
   resolveBrowserTabCreateFocus,
@@ -15,7 +16,7 @@ import {
 } from './browser-tab-create-publication'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import { BrowserError } from '../../../browser/browser-error'
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
+import { waitForTabRegistration } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 import {
@@ -116,9 +117,8 @@ export class RuntimeBrowserTabCreation {
       selectsHostList: caller?.selectsHostList
     })
     // #21353: every placement must accept folder workspaces.
-    const worktree = params.worktree
-      ? await this.host.resolveBrowserWorkspace(params.worktree)
-      : undefined
+    const { onThisDevice, worktree, thisDeviceSelector, thisDeviceWslFolder } =
+      await resolveTabCreateWorkspace(this.host, params, isPairedOrRemoteCaller)
     const signal = checkedBrowserCommandSignal(caller?.signal)
     const worktreeId = worktree?.id
     const sessionPartition = browserSessionRegistry.resolveKnownPartition(params.profileId)
@@ -187,9 +187,20 @@ export class RuntimeBrowserTabCreation {
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
       // A window's page joins, or follows, the tab or group a paired desktop named.
-      { browserTabId, targetGroupId, afterTabId, hostId: worktree?.hostId, signal }
+      {
+        browserTabId,
+        targetGroupId,
+        afterTabId,
+        hostId: worktree?.hostId,
+        onThisDevice,
+        thisDeviceSelector,
+        thisDeviceWslFolder,
+        signal
+      }
     )
 
+    // On this device the window picked the workspace; the page id alone names the tab.
+    const pageWorktreeId = onThisDevice ? undefined : worktreeId
     // Wait for operability, but retain the created id if mounting times out.
     if (params.waitForRegistration !== false) {
       try {
@@ -203,7 +214,7 @@ export class RuntimeBrowserTabCreation {
     await publishCreatedBrowserSessionTab(this.host, {
       placementKind: 'renderer',
       browserPageId,
-      worktreeId,
+      worktreeId: pageWorktreeId,
       focus,
       ...(caller?.pairedDeviceId ? { clientNavigationId: caller.pairedDeviceId } : {}),
       targetGroupId: params.targetGroupId
@@ -212,13 +223,13 @@ export class RuntimeBrowserTabCreation {
     if (url && url !== 'about:blank') {
       const navigate = async (): Promise<void> => {
         // Nobody reads a new tab's effects, so its first load skips the settle.
-        const result = await bridge.goto(url, worktreeId, browserPageId, {
+        const result = await bridge.goto(url, pageWorktreeId, browserPageId, {
           reportEffects: false,
           awaitFirstLoad: true
         })
         this.targets.notifyRendererNavigation(browserPageId, result.url, result.title)
-        if (this.host.getAvailableAuthoritativeWindowId() === null && worktreeId) {
-          this.host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
+        if (this.host.getAvailableAuthoritativeWindowId() === null && pageWorktreeId) {
+          this.host.notifyHeadlessBrowserSessionTabsChanged?.(pageWorktreeId)
         }
       }
       if (params.waitForRegistration === true) {

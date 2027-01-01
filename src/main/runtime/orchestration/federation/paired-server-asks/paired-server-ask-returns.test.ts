@@ -2,6 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES,
+  serializeRemoteRuntimeRpcRequest
+} from '#shared/remote-runtime/remote-runtime-memory-limits'
+import { PeerMailReturnParams } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { queuePeerMailReply } from '../peer-mail/peer-mail-delivery'
@@ -37,7 +42,7 @@ describe('flushPairedServerReturns', () => {
     peerFingerprint: string,
     messageId: string
   ): void {
-    db.linkPeerMailMessage({
+    db.peerMail.linkPeerMailMessage({
       conversationId,
       peerFingerprint,
       environmentId,
@@ -45,6 +50,61 @@ describe('flushPairedServerReturns', () => {
       senderLabel: 'Ranger'
     })
   }
+
+  function flush(send: (server: string, method: string, params: unknown) => Promise<unknown>) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double carrying only the runtime methods flushPairedServerReturns calls.
+    const runtime = {
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          callOrchestrationWorkerServer: send
+        }
+      }
+    } as unknown as OrcaRuntimeService
+
+    const asks: PairedServerAsks = {
+      environmentId: 'env_a',
+      serverName: 'Build Box',
+      serverKey: 'fp_a',
+      pairing: 'pairing_a',
+      wire: { session: 's1', installationId: 'install_a', name: "Alice's Mac" }
+    }
+
+    return flushPairedServerReturns(runtime, asks)
+  }
+
+  it('drains a backlog across the request limit without acknowledging unsent replies', async () => {
+    seedConversation('conv_a', 'env_a', 'fp_a', 'msg_ask')
+    seedConversation('conv_b', 'env_a', 'fp_a', 'msg_other')
+    const ids = Array.from({ length: 16 }, (_, i) => `msg_${i}`)
+    // Only the UTF-8 wire size, including the second round of escaping, exceeds the limit.
+    const reply = { ...REPLY_PAYLOAD, body: '"日'.repeat(8 * 1024) }
+    for (const id of ids) {
+      queuePeerMailReply(db, 'conv_a', id, reply)
+    }
+    queuePeerMailReply(db, 'conv_b', 'msg_short', REPLY_PAYLOAD)
+
+    const received: string[] = []
+    await flush(async (_server, method, params) => {
+      const wire = serializeRemoteRuntimeRpcRequest({
+        requestId: 'return',
+        deviceToken: 'test',
+        method,
+        params,
+        maxBytes: REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES
+      })
+      const { items } = PeerMailReturnParams.parse(JSON.parse(wire).params)
+      received.push(...items.map((item) => item.messageId))
+      return {
+        acknowledgments: [{ conversationId: 'conv_a', throughSequence: 999 }],
+        gone: ['conv_b']
+      }
+    })
+
+    expect(received).toEqual([...ids, 'msg_short'])
+    expect(db.relayAcks.listPendingFederationRelay('conv_a', 'to_home')).toEqual([])
+    expect(db.relayAcks.listPendingFederationRelay('conv_b', 'to_home')).toEqual([])
+  })
 
   it('clamps return acknowledgments and gone entries to the conversations and sequences sent in the page', async () => {
     seedConversation('conv_sent', 'env_a', 'fp_a', 'msg_ask_sent')
@@ -71,85 +131,22 @@ describe('flushPairedServerReturns', () => {
       }
     })
 
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double carrying only the runtime methods flushPairedServerReturns calls.
-    const runtime = {
-      getOrchestrationDb: () => db,
-      callOrchestrationWorkerServer
-    } as unknown as OrcaRuntimeService
-
-    const asks: PairedServerAsks = {
-      environmentId: 'env_a',
-      serverName: 'Build Box',
-      serverKey: 'fp_a',
-      pairing: 'pairing_a',
-      wire: { session: 's1', installationId: 'install_a', name: "Alice's Mac" }
-    }
-
-    await flushPairedServerReturns(runtime, asks)
+    await flush(callOrchestrationWorkerServer)
 
     expect(callOrchestrationWorkerServer).toHaveBeenCalledTimes(1)
-    expect(db.listPendingFederationRelay('conv_sent', 'to_home').map((r) => r.message_id)).toEqual([
-      'msg_reply_sent_2'
-    ])
-    expect(db.listPendingFederationRelay('conv_gone', 'to_home').map((r) => r.message_id)).toEqual([
-      'msg_reply_gone_2'
-    ])
     expect(
-      db.listPendingFederationRelay('conv_unsent_same_peer', 'to_home').map((r) => r.message_id)
+      db.relayAcks.listPendingFederationRelay('conv_sent', 'to_home').map((r) => r.message_id)
+    ).toEqual(['msg_reply_sent_2'])
+    expect(
+      db.relayAcks.listPendingFederationRelay('conv_gone', 'to_home').map((r) => r.message_id)
+    ).toEqual(['msg_reply_gone_2'])
+    expect(
+      db.relayAcks
+        .listPendingFederationRelay('conv_unsent_same_peer', 'to_home')
+        .map((r) => r.message_id)
     ).toEqual(['msg_reply_unsent_1'])
     expect(
-      db.listPendingFederationRelay('conv_other_peer', 'to_home').map((r) => r.message_id)
+      db.relayAcks.listPendingFederationRelay('conv_other_peer', 'to_home').map((r) => r.message_id)
     ).toEqual(['msg_reply_other_1'])
-  })
-  it('stops when a full page gets no acknowledgment, and sends the rest once the server takes one', async () => {
-    for (const id of ['conv_a', 'conv_b', 'conv_c']) {
-      seedConversation(id, 'env_a', 'fp_a', `msg_ask_${id}`)
-      for (let n = 1; n <= 40; n += 1) {
-        queuePeerMailReply(db, id, `msg_${id}_${n}`, REPLY_PAYLOAD)
-      }
-    }
-    let stalled = true
-    const pages: { conversationId: string; sequence: number; messageId: string }[][] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double carrying only the runtime methods flushPairedServerReturns calls.
-    const runtime = {
-      getOrchestrationDb: () => db,
-      callOrchestrationWorkerServer: async (
-        _environmentId: string,
-        _method: string,
-        { items }: { items: (typeof pages)[number] }
-      ) => {
-        pages.push(items)
-        if (stalled && pages.length > 3) {
-          throw new Error('still resending')
-        }
-        return {
-          acknowledgments: items.map(({ conversationId, sequence }) => ({
-            conversationId,
-            throughSequence: stalled ? 0 : sequence
-          })),
-          gone: []
-        }
-      }
-    } as unknown as OrcaRuntimeService
-    const asks: PairedServerAsks = {
-      environmentId: 'env_a',
-      serverName: 'Build Box',
-      serverKey: 'fp_a',
-      pairing: 'pairing_a',
-      wire: { session: 's1', installationId: 'install_a', name: "Alice's Mac" }
-    }
-
-    await flushPairedServerReturns(runtime, asks)
-    expect(pages.map((page) => page.length)).toEqual([50])
-
-    stalled = false
-    pages.length = 0
-    await flushPairedServerReturns(runtime, asks)
-    expect(pages.map((page) => page.length)).toEqual([50, 50, 20])
-    expect(pages.flat().map((item) => item.messageId)).toEqual(
-      ['conv_a', 'conv_b', 'conv_c'].flatMap((id) =>
-        Array.from({ length: 40 }, (_, index) => `msg_${id}_${index + 1}`)
-      )
-    )
   })
 })

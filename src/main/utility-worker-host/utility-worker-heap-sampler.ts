@@ -18,7 +18,7 @@ const REPORT_CHANGE_BYTES = 64 * 2 ** 20
 const MARKS = [WORKER_HEAP_PRESSURED_BYTES, WORKER_HEAP_BREADCRUMB_BYTES]
 
 /** Any isolate counts on its own, so one reader growing while another shrinks is still reported. */
-export function utilityWorkerHeapReportChanged(
+function utilityWorkerHeapReportChanged(
   last: UtilityWorkerHeapReport | undefined,
   next: UtilityWorkerHeapReport
 ): boolean {

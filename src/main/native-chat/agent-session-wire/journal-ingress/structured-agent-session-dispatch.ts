@@ -6,7 +6,7 @@ import type {
 } from '../../agent-session-journal/writing/journal-writer-step'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
 import type {
   StructuredAgentSessionEventTarget,
@@ -243,7 +243,11 @@ export function notifyCompactedSteps(
   outcomes: readonly JournalStepOutcome[]
 ): void {
   if (bound.onCompacted && compactedBySteps(steps, outcomes)) {
-    bound.onCompacted()
+    bound.onCompacted(
+      !steps.some(
+        (step) => step.kind === 'settlement' && step.resolution.kind === 'history-catch-up'
+      )
+    )
   }
 }
 
@@ -261,8 +265,10 @@ export function compactedBySteps(
       // An import can find a compaction and nothing to write.
       return step.resolution.kind === 'history-catch-up' && step.resolution.compacted === true
     }
+    // A helper's compaction leaves the chat's own context as it was.
     return (
       outcome.wrote &&
+      !('options' in step && step.options.agentId) &&
       ((step.kind === 'item' && isAgentSessionCompactionRow(step.body)) ||
         (step.kind === 'resolved-item' &&
           'body' in step.resolution &&

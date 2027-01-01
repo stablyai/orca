@@ -1,3 +1,4 @@
+import { composeWorktreeId } from '#shared/worktree/id'
 import { readRuntimeListingMetadata, readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
 import type { RuntimeManagedWorktreeQueryDependencies } from './runtime-managed-worktree-query-dependencies'
 import { resolveWorktreeHostRouting } from './worktree-launch-host-repo'
@@ -31,22 +32,32 @@ import {
   type WorktreeVisibilitySourceMatcher
 } from '../../../../shared/worktree/visibility/visibility-sources'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
+import {
+  keptUnlistedLineageIds,
+  keptUnlistedWorktreeIds
+} from '../../../workspaces/removal/kept-unlisted-worktrees'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
 import {
   canPruneAuthoritativeLocalMetadata,
   pruneMetadataMissingFromAuthoritativeLocalScan
-} from '../../../ipc/worktrees/listing/authoritative-local-worktree-metadata-pruning'
+} from '../../../workspaces/catalog/authoritative-local-worktree-metadata-pruning'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
 import { scanRuntimeWorktreesUntilNotOvertaken } from './runtime-witnessed-worktree-scan'
 import { listDetectedRuntimeFolderWorkspaces } from './runtime-worktree-filesystem'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
+import { OvertakenWorktreeRelist } from '../../../workspaces/catalog/overtaken-worktree-relist'
 import {
   getRetiredNameRegistryForRepo,
   hasRetiredNameRegistryStore
 } from '../../../workspaces/removal/retirement/worktree-name-retirement'
 
 export class RuntimeManagedWorktreeQueries {
+  private readonly overtakenRelist = new OvertakenWorktreeRelist((repoId) =>
+    // Dropping the scans here would let this announcement overtake the listing it asks for.
+    this.deps.events().notifyWorktreesChanged(repoId, { invalidateGitScans: false })
+  )
+
   constructor(private readonly deps: RuntimeManagedWorktreeQueryDependencies) {}
 
   async list(
@@ -57,8 +68,9 @@ export class RuntimeManagedWorktreeQueries {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
-    const resolved = await this.deps.listResolved()
+    // Resolve the scope first: a one-repo query scans that repo, not the whole fleet.
     const scopedRepo = repoSelector ? await this.deps.resolveRepo(repoSelector) : null
+    const resolved = await this.deps.listResolved(scopedRepo ?? undefined)
     const repos = this.deps.getStore()?.getRepos() ?? []
     const repoLookup = createRepoRowExecutionHostLookup(repos)
     const matchers = buildRuntimeWorktreeVisibilityMatchers(
@@ -143,7 +155,7 @@ export class RuntimeManagedWorktreeQueries {
       )
     }
     const scan = await scanRuntimeWorktreesUntilNotOvertaken(store, repo, this.deps.scanRepo)
-    // Publish overtaken scans as non-authoritative: throwing would drop client rows. Prune nothing; the overtaking mutation's event requests a fresh listing.
+    // Publish overtaken scans as non-authoritative: throwing would drop client rows. Prune nothing; clients list again once the repo is quiet.
     if (scan.ok && !scan.superseded && scan.authorityCurrent()) {
       // Headless hosts lack ipcMain listings; runtime must sweep its own metadata too (#17776).
       if (scan.metadataPruneExpectation && canPruneAuthoritativeLocalMetadata(store)) {
@@ -156,10 +168,20 @@ export class RuntimeManagedWorktreeQueries {
           isCallerCurrent: scan.authorityCurrent
         })
       }
+      const keptLineageIds = scan.lineagePrune
+        ? await keptUnlistedLineageIds(store, repo, scan.worktrees)
+        : []
       if (scan.lineagePrune && scan.authorityCurrent()) {
-        pruneLineageForMissingRepoWorktrees(store, repo, scan.worktrees, scan.lineagePrune)
+        pruneLineageForMissingRepoWorktrees(store, repo, scan.worktrees, {
+          ...scan.lineagePrune,
+          preservedMetadataCandidateIds: new Set(keptLineageIds)
+        })
       }
     }
+    const keptWorktreeIds =
+      scan.ok && !scan.superseded && scan.authorityCurrent()
+        ? await keptUnlistedWorktreeIds(store, repo, scan.worktrees)
+        : []
     const matcher = createWorktreeVisibilitySourceMatcher(
       [repo.path, ...scan.worktrees.map((worktree) => worktree.path)],
       resolveCustomWorktreeVisibilitySources(repo, visibilityDefaults),
@@ -169,7 +191,7 @@ export class RuntimeManagedWorktreeQueries {
     const listed = readRuntimeListingMetadata(store, repo, scan)
     const repoOwnerCount = listed.repoOwnerCount
     const detected = scan.worktrees.map((gitWorktree) => {
-      const id = `${repo.id}::${gitWorktree.path}`
+      const id = composeWorktreeId(repo.id, gitWorktree.path)
       const meta = readWorktreeMetaForHost(store, id, expectedHostId) ?? listed.ownedMeta(id)
       const worktree = {
         ...mergeWorktree(repo.id, gitWorktree, meta, repo.displayName),
@@ -185,15 +207,22 @@ export class RuntimeManagedWorktreeQueries {
       )
       return scan.ok ? result : applyMetadataFallbackVisibility(result)
     })
+    const authoritative = scan.ok && !scan.superseded && scan.authorityCurrent()
+    if (authoritative) {
+      this.overtakenRelist.listed(repo.id)
+    } else if (scan.ok || scan.overtaken) {
+      this.overtakenRelist.overtaken(repo.id)
+    }
     return {
       repoId: repo.id,
       repoKind: 'git',
-      authoritative: scan.ok && !scan.superseded && scan.authorityCurrent(),
+      authoritative,
       source: scan.ok ? 'git' : 'metadata-fallback',
       workspaceMetadata: listed.workspaceMetadata,
       // Stamp the scan's starting generation: that is the catalog its rows describe.
       catalogVersion: localWorktreeCatalogVersionAt(scan.scanGeneration),
-      worktrees: projectWorktreeLineageWithHostPeers(store, repo, detected)
+      worktrees: projectWorktreeLineageWithHostPeers(store, repo, detected),
+      ...(authoritative && keptWorktreeIds.length > 0 ? { keptWorktreeIds } : {})
     }
   }
 

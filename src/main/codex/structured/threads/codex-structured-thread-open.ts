@@ -14,12 +14,21 @@ import {
   waitForCodexThreadClosings,
   waitForCodexWriterRelease
 } from '../../app-server/codex-thread-closings'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { forgetArchivedWorkerThread } from '../../history/archive/codex-archived-worker-threads'
+import {
+  cancelCodexThreadArchive,
+  isCodexThreadArchived,
+  reindexRestoredCodexThread,
+  restoreCodexThread
+} from '../../history/archive/codex-thread-archive'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
   readCodexSandboxPolicy,
   type CodexSandboxPolicy
 } from '../launch/codex-structured-sandbox-policy'
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
 export type CodexOpenedThread = {
   threadId: string
@@ -28,15 +37,62 @@ export type CodexOpenedThread = {
   thread?: Record<string, unknown>
   historyMode?: 'legacy' | 'paginated'
   model?: string
+  modelProvider?: string
+  /** Confirmed only when the built-in `openai` provider uses OpenAI's own endpoint. */
+  modelProviderDefaultEndpoint?: boolean
   effort?: string | null
   /** Present, including null, only when this app-server reports the effective tier. */
   serviceTier?: string | null
   sandbox?: CodexSandboxPolicy
+  /** Absent when an older app-server resumes the thread. */
+  collaborationMode?: unknown
   ephemeral?: true
 }
 
 function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null
+}
+
+const CONFIG_READ_TIMEOUT_MS = 2_000
+// `config/read` fills in Codex's built-in ChatGPT endpoint; any other value is an override.
+const OFFICIAL_CHATGPT_ENDPOINTS: ReadonlySet<string> = new Set([
+  'https://chatgpt.com/backend-api',
+  'https://gov.chatgpt.com/backend-api'
+])
+
+function isOfficialChatGptEndpoint(value: string | null): boolean {
+  return value === null || OFFICIAL_CHATGPT_ENDPOINTS.has(value.trim().replace(/\/+$/, ''))
+}
+
+/** Built-in `openai` may still point at a custom endpoint (`openai_base_url`, `chatgpt_base_url`)
+ *  that rejects Codex's orphan tool outputs, so only a config without overrides confirms it. */
+async function readOpenAiDefaultEndpoint(
+  connection: Pick<CodexAppServerConnection, 'request'>,
+  cwd: string,
+  timeoutMs: number | null | undefined
+): Promise<boolean | undefined> {
+  try {
+    const response = await connection.request(
+      'config/read',
+      { cwd },
+      {
+        timeoutMs:
+          timeoutMs === null || timeoutMs === undefined
+            ? CONFIG_READ_TIMEOUT_MS
+            : Math.min(timeoutMs, CONFIG_READ_TIMEOUT_MS)
+      }
+    )
+    const config = asRecord(asRecord(response)?.config)
+    if (!config) {
+      return undefined
+    }
+    return (
+      nonEmptyString(config.openai_base_url) === null &&
+      isOfficialChatGptEndpoint(nonEmptyString(config.chatgpt_base_url))
+    )
+  } catch {
+    return undefined
+  }
 }
 
 /** Only this thread-specific resume error proves no rollout; archived resumes report "is archived". */
@@ -100,12 +156,14 @@ function shellEnvironmentSetConfig(
 }
 
 /** What the opens of one start learned about the saved thread they resume. */
-export type CodexResumeEvidence = { archived: boolean }
+type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
   connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
   launch: {
     cwd: string
+    /** null is the user's own home. */
+    codexHome?: string | null
     resumeThreadId: string | null
     supersedeIfUnsaved?: boolean
     permissionPolicy?: CodexStructuredPermissionPolicy
@@ -126,7 +184,9 @@ export async function openCodexThread(
   const threadSettings = {
     cwd: launch.cwd,
     ...launch.permissionPolicy,
-    ...(Object.keys(config).length > 0 ? { config } : {})
+    ...(Object.keys(config).length > 0 ? { config } : {}),
+    // On resume too: Codex doesn't save these, and a compaction rebuilds the context without them.
+    ...(launch.developerInstructions ? { developerInstructions: launch.developerInstructions } : {})
   }
   const startThread = (): Promise<unknown> => {
     throwIfSignalAborted(signal)
@@ -137,11 +197,7 @@ export async function openCodexThread(
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
         ...(launch.ephemeral ? { ephemeral: true } : {}),
-        ...(launch.model ? { model: launch.model } : {}),
-        // A resumed thread keeps the instructions it started with; Codex ignores new ones.
-        ...(launch.developerInstructions
-          ? { developerInstructions: launch.developerInstructions }
-          : {})
+        ...(launch.model ? { model: launch.model } : {})
       },
       { timeoutMs }
     )
@@ -188,16 +244,29 @@ export async function openCodexThread(
       })
     // A retry without a refused MCP server must still protect an archived conversation.
     const evidence = launch.resumeEvidence ?? { archived: false }
+    const codexHome = launch.codexHome === null ? getSystemCodexHomePath() : launch.codexHome
     try {
+      await cancelCodexThreadArchive(resumeThreadId)
       opened = await resume().catch(async (error: unknown) => {
         if (!isCodexArchivedThreadError(error, resumeThreadId)) {
+          // An account home that never saw the archive only finds the rollout gone.
+          if (
+            codexHome &&
+            isCodexNoRolloutError(error, resumeThreadId) &&
+            (await isCodexThreadArchived(resumeThreadId, codexHome))
+          ) {
+            evidence.archived = true
+            if (await restoreCodexThread(resumeThreadId, codexHome)) {
+              return resume()
+            }
+          }
           throw error
         }
         evidence.archived = true
         throwIfSignalAborted(signal)
         await connection
           .request('thread/unarchive', { threadId: resumeThreadId }, { timeoutMs })
-          .catch((unarchiveError: unknown) => {
+          .catch(async (unarchiveError: unknown) => {
             // Something else already unarchived it; the retry below reopens it.
             if (
               !isCodexAppServerRequestError(unarchiveError) ||
@@ -205,8 +274,13 @@ export async function openCodexThread(
             ) {
               throw Object.assign(error, { cause: unarchiveError })
             }
+            if (codexHome) {
+              await reindexRestoredCodexThread(resumeThreadId, codexHome)
+            }
           })
-        return resume()
+        const reopened = await resume()
+        await forgetArchivedWorkerThread(resumeThreadId)
+        return reopened
       })
     } catch (error) {
       throwIfSignalAborted(signal)
@@ -257,13 +331,18 @@ export async function openCodexThread(
       ? (result.thread as Record<string, unknown>)
       : {}
   const model = nonEmptyString(result.model)
+  const modelProvider = nonEmptyString(result.modelProvider) ?? nonEmptyString(thread.modelProvider)
+  const modelProviderDefaultEndpoint =
+    modelProvider === 'openai'
+      ? await readOpenAiDefaultEndpoint(connection, launch.cwd, timeoutMs)
+      : undefined
   const effort = nonEmptyString(result.reasoningEffort)
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
   const serviceTier = nonEmptyString(result.serviceTier)
   const sandbox = readCodexSandboxPolicy(result.sandbox)
-  const ephemeral =
-    thread.ephemeral === true ||
-    (launch.ephemeral === true && (!resumeThreadId || supersededThreadId !== undefined))
+  const started = !resumeThreadId || supersededThreadId !== undefined
+  const ephemeral = thread.ephemeral === true || (launch.ephemeral === true && started)
+  const collaborationMode = started ? { mode: 'default' } : result.collaborationMode
   return {
     threadId,
     reportedPermissionMode: reportedCodexPermissionMode(result),
@@ -274,8 +353,11 @@ export async function openCodexThread(
       ? { historyMode: thread.historyMode }
       : {}),
     ...(model ? { model } : {}),
+    ...(modelProvider ? { modelProvider } : {}),
+    ...(modelProviderDefaultEndpoint === undefined ? {} : { modelProviderDefaultEndpoint }),
     ...(effort || result.reasoningEffort === null ? { effort } : {}),
     ...(sandbox ? { sandbox } : {}),
+    ...(collaborationMode ? { collaborationMode } : {}),
     ...(serviceTierKnown ? { serviceTier } : {})
   }
 }

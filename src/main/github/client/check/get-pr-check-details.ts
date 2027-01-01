@@ -1,14 +1,15 @@
-import type { PRCheckRunDetails } from '../../../../shared/github/checks/check-types'
+import type { PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import {
   GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS,
   GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE
-} from '../../../../shared/github/checks/check-details-deadline'
+} from '#shared/github/checks/check-details-deadline'
 import type { GhExecOptions } from './../github-exec-scope'
+import { isNotFoundGhError } from './../gh-error-predicates'
 import {
   nullableString,
   mapCheckAnnotations,
@@ -29,6 +30,19 @@ import {
 } from './check-details-admission-lifetime'
 import { snapshotCheckJobLogExecution } from './check-job-log-execution'
 import { isCheckRunsPermissionDenied } from './rest-pr-check-pages'
+
+const MAX_ANNOTATIONS = 20
+
+function failuresFirst(
+  annotations: PRCheckRunDetails['annotations']
+): PRCheckRunDetails['annotations'] {
+  if (annotations.length <= MAX_ANNOTATIONS) {
+    return annotations
+  }
+  const rank = (annotation: (typeof annotations)[number]): number =>
+    annotation.annotationLevel === 'failure' ? 0 : 1
+  return annotations.toSorted((left, right) => rank(left) - rank(right)).slice(0, MAX_ANNOTATIONS)
+}
 
 export async function getPRCheckDetails(
   repoPath: string,
@@ -115,11 +129,15 @@ export async function getPRCheckDetails(
         (checkRun?.status !== 'completed' || output?.annotations_count !== 0)
       ) {
         try {
-          const annotationsResult = await fetchMetadata([
-            'api',
-            `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}/annotations?per_page=20`
-          ])
-          annotations = mapCheckAnnotations(JSON.parse(annotationsResult.stdout))
+          const fetchAnnotations = (perPage: number) =>
+            fetchMetadata(['api', `${checkRunPath}/annotations?per_page=${perPage}`])
+          const { stdout } = await fetchAnnotations(100).catch((err: unknown) => {
+            if (err instanceof Error && 'outputTruncated' in err && err.outputTruncated === true) {
+              return fetchAnnotations(MAX_ANNOTATIONS)
+            }
+            throw err
+          })
+          annotations = failuresFirst(mapCheckAnnotations(JSON.parse(stdout)))
         } catch (err) {
           rethrowCheckDetailsAbort(controller.signal, err)
           console.warn('getPRCheckDetails', 'annotations_failed')
@@ -130,7 +148,7 @@ export async function getPRCheckDetails(
 
     const workflowRunId = args.workflowRunId ?? getWorkflowRunIdFromCheckRun(checkRun)
     const detailsUrl = nullableString(checkRun?.details_url) ?? args.url ?? null
-    let jobs: PRCheckRunDetails['jobs'] = []
+    let jobs: PRCheckRunDetails['jobs'] | undefined
     if (workflowRunId) {
       try {
         // Why: a refused check-run read already fetched the opened job itself.
@@ -154,6 +172,10 @@ export async function getPRCheckDetails(
         })
       } catch (err) {
         rethrowCheckDetailsAbort(controller.signal, err)
+        // A 404 is final: the run was deleted, or the status links to another repository's run.
+        if (!checkRun && jobs === undefined && !isNotFoundGhError(err)) {
+          throw err
+        }
         console.warn('getPRCheckDetails', 'workflow_jobs_failed')
       }
       await waitPrevious()
@@ -171,7 +193,7 @@ export async function getPRCheckDetails(
       summary: nullableString(output?.summary),
       text: nullableString(output?.text),
       annotations,
-      jobs
+      jobs: jobs ?? []
     }
   } catch {
     console.warn(

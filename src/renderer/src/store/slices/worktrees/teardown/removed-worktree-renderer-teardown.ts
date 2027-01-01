@@ -1,21 +1,21 @@
 import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-retirement'
 import { retireRemovedWorktreeTerminalNotices } from '../../../terminals/retirement/terminal-notice-removal'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorktreeCatalogVersion } from '#shared/worktree/catalog/catalog-version'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import {
   cleanupEphemeralVmRuntimesForDeleted,
   type PairedWorkspaceVmCleanup
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
-import { forgetForegroundTerminalTabs } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
+import { forgetForegroundTerminalTabs } from '@/store/terminals/parking/foreground-terminal-tabs'
 import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { disposeRemovedWorktreeParkedTerminalWatchers } from '../../../../components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { detachedHeadAutoDerivedDisplayNames } from '../metadata/detached-head-display-name'
 import { applyRemoveWorktreeSuccessState } from './remove-worktree-store-cleanup'
-import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
+import { purgeOrphanedRuntimeSshProjects } from './purge/orphaned-runtime-ssh-project-purge'
 import { deleteWorkspaceChatDrafts } from './removed-worktree-chat-drafts'
 import {
   flushPurgedWorkspaceEdits,
@@ -45,6 +45,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
   const cleanupVm = (scope = requiredExecutionHostId) =>
     cleanupEphemeralVmRuntimesForDeleted({
+      deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
       paired: args.paired,
       ...(scope
         ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: scope }] }
@@ -101,9 +102,6 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   // Retire the desktop profile before a stalled PTY can hand its owner ID to a new checkout.
   void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
   await get().shutdownWorktreeTerminals(worktreeId, {
-    shutdownReason: 'remove-worktree',
-    // The backend removal above already killed the workspace's PTYs.
-    backendOwnsPtyTeardown: true,
     preserveWorkspace: () => {
       if (args.paired?.pairingRevision() === null || args.checkoutReplaced()) {
         return 'replaced'

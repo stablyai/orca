@@ -4,13 +4,13 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { LinuxPenguinIcon } from '@/components/icons/LinuxPenguinIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDistro } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { useWslDistroList } from '@/components/sidebar/host-admission/wsl/use-wsl-distro-list'
 import {
   wsl1DistroReason,
   wslDistroStateLabel
 } from '@/components/sidebar/host-admission/wsl/wsl-host-distro-model'
-import { getWslHostServerFilesMissingLabel } from '@/components/sidebar/host-admission/wsl/wsl-host-row-status'
+import { getWslHostServerFilesMissingLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import { useWslHostServerFilesMissing } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { RunTargetRow } from './RunTargetComboboxRow'
 import { wslDistroMenuRows } from './wsl-distro-menu-rows'

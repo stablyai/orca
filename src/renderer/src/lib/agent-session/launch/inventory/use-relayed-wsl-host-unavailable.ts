@@ -1,15 +1,15 @@
 // A relayed WSL host's own reason it can't be reached, for surfaces that would otherwise show only a
 // failed probe. Follows both its paired machine's status and the machine's latest host list.
 import { useSyncExternalStore } from 'react'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
-} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { relayedWslHostUnavailable } from '@/runtime/hosts/platform/relayed-wsl-host-platform-fact'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 
-export type RelayedWslHostReach =
+type RelayedWslHostReach =
   | { kind: 'reachable' }
   /** Its machine is still being reached: not yet a reason, nor yet a failure. */
   | { kind: 'checking' }

@@ -1,6 +1,6 @@
 import { FolderOpen } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { useTranslate } from '@/i18n/use-translate'

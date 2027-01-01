@@ -1,10 +1,11 @@
+import type { threadMessageIdentity } from '#shared/notifications/thread-snooze'
 import type {
   ParsedAgentStatusPayload,
   TurnEndDisposition
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { ProgramStatusFacet } from '../../../../../shared/program-status/facet'
-import type { RecognizedAgentProcess } from '../../../../../shared/agent-status/process/agent-process-recognition'
-import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { ProgramStatusFacet } from '#shared/program-status/facet'
+import type { RecognizedAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
+import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 export type AgentCompletionStatusSnapshot = ParsedAgentStatusPayload & {
   programStatus?: ProgramStatusFacet | null
@@ -15,6 +16,8 @@ export type AgentCompletionStatusSnapshot = ParsedAgentStatusPayload & {
   turnEndDisposition?: TurnEndDisposition
   /** Renderer-local boundary used only to reject a delayed cross-host completion. */
   localStateStartedAt?: number
+  /** A local terminal title can still describe the previous turn when the host reports this one. */
+  hostMessage?: ReturnType<typeof threadMessageIdentity> & { provider?: string }
 }
 
 export type AgentCompletionDispatchMeta = {
@@ -24,7 +27,7 @@ export type AgentCompletionDispatchMeta = {
   agentStatus?: AgentCompletionStatusSnapshot
 }
 
-export type AgentAttentionDispatchMeta = {
+type AgentAttentionDispatchMeta = {
   source: 'hook'
   agentStatus: AgentCompletionStatusSnapshot
 }

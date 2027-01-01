@@ -1,7 +1,8 @@
+// oxlint-disable-next-line no-restricted-imports -- only main-process code loads this helper
 import { createHash } from 'node:crypto'
 
-export const MAX_IN_FLIGHT_PROMISE_DEDUPE_ENTRIES = 128
-export const MAX_IN_FLIGHT_PROMISE_DEDUPE_KEY_CODE_UNITS = 64 * 1024
+const MAX_IN_FLIGHT_PROMISE_DEDUPE_ENTRIES = 128
+const MAX_IN_FLIGHT_PROMISE_DEDUPE_KEY_CODE_UNITS = 64 * 1024
 
 function boundInFlightKey(key: string): string {
   if (key.length <= MAX_IN_FLIGHT_PROMISE_DEDUPE_KEY_CODE_UNITS) {

@@ -9,7 +9,7 @@ export type WorktreeCopyBudget = {
 }
 
 // Repo-authored include lists can stall creation on huge trees; cap both bytes and costly tiny-file counts.
-export const DEFAULT_WORKTREE_COPY_BUDGET: WorktreeCopyBudget = {
+const DEFAULT_WORKTREE_COPY_BUDGET: WorktreeCopyBudget = {
   maxBytes: 2 * 1024 * 1024 * 1024,
   maxEntries: 50_000
 }
@@ -17,13 +17,13 @@ export const DEFAULT_WORKTREE_COPY_BUDGET: WorktreeCopyBudget = {
 // Sizing headroom lets later small entries survive measurement of a refused dependency tree.
 const WORKTREE_COPY_SIZING_HEADROOM = 5
 
-export type WorktreeCopyBudgetExceededReason =
+type WorktreeCopyBudgetExceededReason =
   | 'bytes'
   | 'entries'
   /** Not this entry's fault: earlier entries used up the total sizing walk. */
   | 'sizing'
 
-export type WorktreeCopySizeVerdict =
+type WorktreeCopySizeVerdict =
   | { withinBudget: true; bytes: number; entries: number }
   | { withinBudget: false; reason: WorktreeCopyBudgetExceededReason }
 
@@ -34,12 +34,12 @@ export type SkippedWorktreeCopyPath = {
   mayBePartial?: boolean
 }
 
-export type WorktreeCopyAdmitOptions = {
+type WorktreeCopyAdmitOptions = {
   /** Copy-on-write skips byte charges while retaining entry-count limits. */
   bytesAreCopied?: boolean
 }
 
-export type WorktreeCopyBudgetTracker = {
+type WorktreeCopyBudgetTracker = {
   /** Await admissions sequentially: each measures against then consumes the remaining budget; refused copies consume none. */
   admit: (source: string, options?: WorktreeCopyAdmitOptions) => Promise<WorktreeCopySizeVerdict>
   /** Charge bytes if a predicted clone needs real copying; false forbids that fallback. */

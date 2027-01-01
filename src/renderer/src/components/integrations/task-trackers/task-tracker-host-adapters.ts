@@ -1,5 +1,5 @@
+import type { JiraConnectResult } from '../../../../../shared/rpc-contract/jira/jira-rpc-results'
 import {
-  type JiraConnectResult,
   jiraConnectForTarget,
   jiraDisconnectForTarget,
   jiraTestConnectionForTarget
@@ -12,13 +12,10 @@ import {
   linearStatusOfHost,
   linearTestConnectionForTarget
 } from '@/runtime/linear/runtime-linear-account-client'
-import {
-  looksLikeAuthError,
-  withoutLinearAccountWorkspaces
-} from '@/store/slices/linear/linear-cache'
+import { withoutLinearAccountWorkspaces } from '@/store/slices/linear/linear-cache'
 import type { JiraConnectArgs, JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { JiraConnectDialogHost } from './jira-connect-dialog'
 import type { LinearApiKeyDialogHost } from './linear-api-key-dialog'
 import {
@@ -31,7 +28,7 @@ import {
   type HostIntegrationConnection
 } from './use-host-integration-connection'
 
-export type HostLinearConnection = HostIntegrationConnection<
+type HostLinearConnection = HostIntegrationConnection<
   LinearConnectionStatus,
   string,
   LinearConnectResult,
@@ -39,7 +36,7 @@ export type HostLinearConnection = HostIntegrationConnection<
   string
 >
 
-export type HostJiraConnection = HostIntegrationConnection<
+type HostJiraConnection = HostIntegrationConnection<
   JiraConnectionStatus,
   JiraConnectArgs,
   JiraConnectResult,
@@ -88,7 +85,7 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
   test: linearTestConnectionForTarget,
   disconnect: linearDisconnectForTarget,
   afterConnect: (result, status) => (result.ok ? linearStatusWithAccess(status, result) : status),
-  // A passing test can re-file the key under another workspace; a key the provider refuses is dropped.
+  // A passing test can re-file the key under another workspace.
   afterTest: (result, workspaceId, status) =>
     result.ok
       ? linearStatusWithAccess(
@@ -97,9 +94,9 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
             : status,
           result
         )
-      : looksLikeAuthError(result.error)
-        ? withoutLinearAccountWorkspaces(status, [workspaceId])
-        : status,
+      : status,
+  // Only the host knows whether the failure flagged the saved login.
+  rereadAfterTest: (result) => !result.ok,
   afterDisconnect: (workspaceId, status) => withoutLinearAccountWorkspaces(status, [workspaceId]),
   failedResult: (error) => ({ ok: false, error }),
   updateHostToChange: (t, host) =>
@@ -147,12 +144,12 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
 }
 
 /** Linear access on the host the Settings picker names. */
-export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinearConnection {
+function useHostLinearConnection(hostScope: SettingsHostScope): HostLinearConnection {
   return useHostIntegrationConnection(hostScope, LINEAR_ADAPTER)
 }
 
 /** Jira access on the host the Settings picker names. */
-export function useHostJiraConnection(hostScope: SettingsHostScope): HostJiraConnection {
+function useHostJiraConnection(hostScope: SettingsHostScope): HostJiraConnection {
   return useHostIntegrationConnection(hostScope, JIRA_ADAPTER)
 }
 

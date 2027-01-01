@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { botLinkUnreachableLine, botLinkUpdateNeededLine, joinHostNames } from './bot-link-copy'

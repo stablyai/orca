@@ -1,20 +1,17 @@
 // An item note's rows: one per item with what happened to it, asks as their own rows, and the owner's
 // comments with their item's row. The words still come from the shared note lines.
-import type {
-  BotItemNoteItem,
-  BotItemNoteView
-} from '../../../../../../src/shared/bots/bot-item-note'
+import type { BotItemNoteItem, BotItemNoteView } from '#shared/bots/items/bot-item-note'
 import {
   botItemNoteLines,
   botItemNoteRunLine,
   type BotItemNoteAskPreview,
   type BotItemNoteLine,
   type BotItemNoteLineChat
-} from '../../../../../../src/shared/bots/bot-item-note-lines'
-import type { BotItemNoteLineResult } from '../../../../../../src/shared/bots/bot-item-note-acts'
-import { botItemStatusName } from '../../../../../../src/shared/bots/bot-item-status-name'
-import type { BotItemCommentImage } from '../../../../../../src/shared/bots/bot-items'
-import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
+} from '#shared/bots/items/bot-item-note-lines'
+import type { BotItemNoteLineResult } from '#shared/bots/items/bot-item-note-acts'
+import { botItemStatusName } from '#shared/bots/items/bot-item-status-name'
+import type { BotItemCommentImage } from '#shared/bots/items/bot-items'
+import { resolveBotItemOwnerName } from '#shared/bots/items/bot-item-owner'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** `key`: its place among the note's comments, which a note never reorders. */

@@ -56,7 +56,7 @@ ORCA agent read <orca_session_id:id> --json
 - A reply comes to your own inbox, also from a paired server. Orca wakes you with it, or with a note naming the `check` command to run. To wait in this turn, run `ORCA orchestration check --wait --timeout-ms 60000 --json`. A timeout means no answer yet; do not send again. Never run another agent's `check`.
 - Answer received mail with `reply --id`; it finds its way back, also to another server.
 - For an agent on a paired server, find it with `ORCA agent list --environment <server> --json`, for a terminal agent take its handle from `ORCA terminal list --environment <server> --json`, and send with `--on <server>`, not `--environment`.
-- `ORCA agent read` gives what an agent said, not its screen. No `state` means unknown, not done. To put a message in a chat and follow its turn: `ORCA agent send <id> '<text>' --json`, then `ORCA agent wait <requestId> --json`. Only outcome `success` means it answered; after `timed_out`, wait again.
+- `ORCA agent read` gives what an agent said, not its screen. No `state` means unknown, not done. To put a message in a chat and follow its turn: `ORCA agent send <id> '<text>' --json`, then `ORCA agent wait <requestId> --json`. Only outcome `success` means it answered. After `timed_out`, wait again with the same request ID. If the stage stays `queued`, check whether the chat needs Resume in Orca. Do not resend the message.
 - Mail comes from you, not the user. When an agent needs its user's decision, ask the user to answer that agent directly. If mail is refused, follow the refusal or tell the user; never fall back to `terminal send`.
 
 ## Worktrees
@@ -77,6 +77,7 @@ ORCA worktree rm --worktree id:<repoId>::<path> --json
 - Name a workspace with `id:<repoId>::<path>`, `name:<name>`, `path:<path>`, `branch:<branch>`, `issue:<number>`, `identity:<key>`, `folder:<folderId>`, or `active` for the one you are in. Quote it.
 - Removing a workspace can also stop the agents working in it. `worktree rm` needs an exact selector, not `active`. If it refuses, for example over uncommitted work, stop and tell the user; `--force` throws that work away, so add it only when the user agrees to lose it.
 - Removing the workspace you run in ends your session, so report first. `removing: true` with `stopsCaller: true` means it started, not that it finished.
+- Every worktree of a repository shares one `git stash`: set work aside with a WIP commit instead. Never run a bare `git stash pop`, `drop` or `clear`; restore your own entry with `git stash apply <sha>`.
 - `--setup run|skip` overrides the project's setup policy. Pass `--activate` or `--run-hooks` only when the user asked to switch the view. Do not close extra tabs unless you have checked they are unused shells.
 - After a restart or `terminal_handle_stale`, list again and use only the new handle; never send to both.
 - Run `ORCA workspace cleanup` or change its rules only when the user explicitly asks.

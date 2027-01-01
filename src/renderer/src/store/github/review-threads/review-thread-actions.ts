@@ -32,16 +32,16 @@ export const createReviewThreadActions = (
       )
       const repoId = options?.repoId ?? repo?.id
       const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-      const cacheKey = sourceScopedRepoCacheKey(
+      const cacheKey = sourceScopedRepoCacheKey({
         repoPath,
         repoId,
-        prCommentsCacheSuffix(prNumber, options?.prRepo),
-        requestSettings,
-        repo?.connectionId,
-        repo?.executionHostId,
-        options?.sourceContext,
-        repo !== undefined
-      )
+        suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+        settings: requestSettings,
+        connectionId: repo?.connectionId,
+        executionHostId: repo?.executionHostId,
+        sourceContext: options?.sourceContext,
+        hasRepoOwner: repo !== undefined
+      })
 
       const inFlightKey = reviewThreadInFlightKey(cacheKey, threadId)
       // Why: overlapping opposite requests can settle in either order; true keeps callers from toasting or rolling back.
@@ -82,7 +82,7 @@ export const createReviewThreadActions = (
           )
           ok =
             requestContext.target.kind === 'environment'
-              ? await callRuntimeRpc<boolean>(
+              ? await callRuntimeRpc(
                   { kind: 'environment', environmentId: requestContext.target.environmentId },
                   'github.resolveReviewThread',
                   {

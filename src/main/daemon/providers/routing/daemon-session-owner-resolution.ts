@@ -41,6 +41,11 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     this.providers = [...providers]
   }
 
+  addProvider(provider: T): void {
+    this.providers.push(provider)
+    this.invalidateInventory()
+  }
+
   // Proven-gone providers contribute no rows, so removing them leaves in-flight inventories valid.
   private forgetProvider(provider: T): void {
     const index = this.providers.indexOf(provider)
@@ -95,16 +100,12 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     })
   }
 
-  async resolve(
-    sessionId: string,
-    expectedIncarnationId?: string,
-    authoritative = false
-  ): Promise<DaemonSessionOwnerResolution<T>> {
+  async resolve(sessionId: string): Promise<DaemonSessionOwnerResolution<T>> {
     const inventory = await this.inventory()
     if (inventory.epoch !== this.epoch) {
       return { kind: 'unknown' }
     }
-    return this.resolveInventory(inventory, sessionId, expectedIncarnationId, authoritative)
+    return this.resolveInventory(inventory, sessionId, undefined, false)
   }
 
   resolveForAttach(opts: PtySpawnOptions & { sessionId: string }) {
@@ -161,12 +162,17 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     )
   }
 
-  async discoverRoutes(): Promise<void> {
+  async discoverRoutes(): Promise<boolean> {
     // Explicit discovery supersedes pending observations; ordinary readers share them.
     this.invalidateInventory()
-    await this.inventory(false, undefined, false, true)
+    const inventory = await this.inventory(false, undefined, false, true)
     this.failedProviderCooldowns.clear()
     this.cachedInventory = null
+    return (
+      inventory.complete &&
+      inventory.epoch === this.epoch &&
+      [...inventory.candidatesBySessionId.keys()].every((id) => this.routes.has(id))
+    )
   }
 
   async listProcesses(

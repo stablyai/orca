@@ -1,14 +1,14 @@
+import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agents'
 import type { ResumeInvocation } from './resume-invocations'
-import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 import {
   isOrcaJournalSessionPath,
   splitOrcaJournalSessionPath
-} from '../../../shared/ai-vault/session-display/orca-journal-session-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { AgentSessionConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
+} from '#shared/ai-vault/session-display/orca-journal-session-path'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   STRUCTURED_AGENT_RUNTIME_METADATA,
   structuredAgentRuntimeMetadata
@@ -19,12 +19,43 @@ import {
 } from '../../native-chat/conversation-adoption/structured-conversation-key'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
+  activeOwnershipKeys,
   agentSessionLeasePossiblyWriting,
+  bestOwnership,
+  historyOwnershipKeys,
   listStructuredProviderSessionOwnership,
+  ownershipKey,
+  pastOwnership,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 
-// Each row asks the store's ownership index, so a projection never walks every saved chat.
+/** Every chat holding a row's exact id. It asks the store's ownership index, so a projection never
+ *  walks every saved chat. */
+export function rowConversationOwners(
+  store: Pick<
+    NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>['deps']['store'],
+    'conversationsKeyedBy'
+  >
+): (rowAgent: string, sessionId: string) => StructuredProviderSessionOwnership[] {
+  // A long chain's links can fill a page, so each chat's active links are projected once.
+  const projected = new Map<string, Map<string, StructuredProviderSessionOwnership[]>>()
+  const activeOf = (view: AgentSessionConversationView) => {
+    let byKey = projected.get(view.sessionId)
+    if (!byKey) {
+      byKey = Map.groupBy(listStructuredProviderSessionOwnership([view]), ownershipKey)
+      projected.set(view.sessionId, byKey)
+    }
+    return byKey
+  }
+  return (rowAgent, sessionId) =>
+    historyRowOwners(rowAgent).flatMap((provider) => {
+      const key = ownershipKey({ provider, providerSessionId: sessionId })
+      return store
+        .conversationsKeyedBy(historyOwnershipKeys, key)
+        .flatMap((view) => activeOf(view).get(key) ?? pastOwnership(view, provider, sessionId))
+    })
+}
+
 export function historyRowOwnershipLookup():
   | ((row: {
       agent: string
@@ -37,16 +68,7 @@ export function historyRowOwnershipLookup():
     return null
   }
   const { store } = host.deps
-  // A long chain's links can fill a page, so each chat is projected once per projection.
-  const projected = new Map<string, Map<string, StructuredProviderSessionOwnership[]>>()
-  const ownedBy = (view: AgentSessionConversationView) => {
-    let byKey = projected.get(view.sessionId)
-    if (!byKey) {
-      byKey = Map.groupBy(listStructuredProviderSessionOwnership([view]), ownershipKey)
-      projected.set(view.sessionId, byKey)
-    }
-    return byKey
-  }
+  const ownersOf = rowConversationOwners(store)
   return (row) => {
     const journal = row.filePath ? splitOrcaJournalSessionPath(row.filePath) : null
     if (journal) {
@@ -55,16 +77,7 @@ export function historyRowOwnershipLookup():
         ? journalConversationOwnership(view, row.sessionId)
         : null
     }
-    // Per provider the first head link, else the first link, in listing order.
-    const owners = historyRowOwners(row.agent)
-    const found = owners.flatMap((owner) => {
-      const key = ownershipKey({ provider: owner, providerSessionId: row.sessionId })
-      const owned = store
-        .conversationsKeyedBy(ownershipKeys, key.toLowerCase())
-        .flatMap((view) => ownedBy(view).get(key) ?? [])
-      return owned.find((ownership) => ownership.role === 'head') ?? owned[0] ?? []
-    })
-    const matched = found.find((ownership) => ownership.role === 'head') ?? found[0] ?? null
+    const matched = bestOwnership(ownersOf(row.agent, row.sessionId))
     if (matched || row.filePath) {
       return matched
     }
@@ -72,7 +85,7 @@ export function historyRowOwnershipLookup():
     const direct = store.getConversation(row.sessionId)
     return direct &&
       direct.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
-      owners.includes(direct.provider)
+      historyRowOwners(row.agent).includes(direct.provider)
       ? journalConversationOwnership(direct, row.sessionId)
       : null
   }
@@ -107,15 +120,15 @@ function chatRowPriority(
   filePath: string | undefined
 ): number {
   if (ownership.role !== 'head') {
-    return 0
+    return ownership.role === 'earlier' ? 1 : 0
   }
   if (filePath && isCursorAcpSessionStorePath(filePath)) {
-    return 1
-  }
-  if (filePath && isOrcaJournalSessionPath(filePath)) {
     return 2
   }
-  return 3
+  if (filePath && isOrcaJournalSessionPath(filePath)) {
+    return 3
+  }
+  return 4
 }
 
 function journalConversationOwnership(
@@ -161,19 +174,6 @@ export function historyRowOfDeletedChat():
     )
 }
 
-const ownershipKey = (ownership: { provider: string; providerSessionId: string }): string =>
-  `${ownership.provider}\0${ownership.providerSessionId}`
-
-// Every link of a chat whose agent lists history, as `listStructuredProviderSessionOwnership` keys it.
-const ownershipKeys: AgentSessionConversationKeys = ({ provider, providerHandleChain }) => {
-  const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
-  return history
-    ? providerHandleChain.map((link) =>
-        ownershipKey({ provider, providerSessionId: history.rowSessionId(link) }).toLowerCase()
-      )
-    : []
-}
-
 /** One history row agent can correspond to several chat providers. */
 const HISTORY_ROW_OWNERS = new Map<string, StructuredAgentId[]>()
 for (const { definition, sessionHistory } of STRUCTURED_AGENT_RUNTIME_METADATA) {
@@ -186,7 +186,13 @@ for (const { definition, sessionHistory } of STRUCTURED_AGENT_RUNTIME_METADATA) 
 }
 
 export function historyRowOwners(rowAgent: string): readonly StructuredAgentId[] {
-  return HISTORY_ROW_OWNERS.get(rowAgent) ?? []
+  const builtIn = HISTORY_ROW_OWNERS.get(rowAgent)
+  if (builtIn) {
+    return builtIn
+  }
+  return structuredAgentRuntimeMetadata(rowAgent) !== null || isValidCustomAcpAgentId(rowAgent)
+    ? [rowAgent]
+    : []
 }
 /** Match path-derived ownership only within the request's local or WSL distro namespace. */
 export function ownershipMatchesResumePath(
@@ -215,7 +221,7 @@ export function resumeCommandOwners(invocations: readonly ResumeInvocation[]) {
   if (invocations.length === 1 && one?.target && !one.history.resumeTargetMatches) {
     const key = ownershipKey({ provider: one.provider, providerSessionId: one.target })
     return listStructuredProviderSessionOwnership(
-      store.conversationsKeyedBy(ownershipKeys, key.toLowerCase())
+      store.conversationsKeyedBy(activeOwnershipKeys, key.toLowerCase())
     )
   }
   return listStructuredProviderSessionOwnership(store.listConversations())

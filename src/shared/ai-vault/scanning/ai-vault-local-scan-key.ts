@@ -12,8 +12,16 @@ export function aiVaultLocalScanKey(args?: AiVaultListArgs): string {
 export function aiVaultLocalScanScopeKey(args?: AiVaultListArgs): string {
   return JSON.stringify({
     scopePaths: [...new Set(args?.scopePaths ?? [])].sort(),
+    ...aiVaultListKeyFlags(args)
+  })
+}
+
+/** The flags that change which sessions a list holds, so lists that differ in one never share a result. */
+export function aiVaultListKeyFlags(args?: AiVaultListArgs) {
+  return {
     includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
+    ...(args?.includeArchived === true ? { includeArchived: true } : {}),
     // A scope-only result lacks the newest sessions elsewhere, so it never serves a full request.
     ...(args?.scopeOnly === true ? { scopeOnly: true } : {})
-  })
+  }
 }

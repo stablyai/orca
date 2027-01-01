@@ -1,15 +1,15 @@
 // Repair over trusted host access, but accept only offers matching the desktop's pinned server key.
-import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { refreshManagedOrcadPairing } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import { assertRuntimeEnvironmentNotReconciling } from '../../../shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { errorMessage } from '#shared/errors/error-message'
+import { getManagedOrcadFenceEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { refreshManagedOrcadPairing } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { assertRuntimeEnvironmentNotReconciling } from '#shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
   getPreferredPairingOffer,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadHostTarget, OrcadHostTransport } from '../install/orcad-host-transport'
 import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'
@@ -24,10 +24,10 @@ import { notifyManagedOrcadPairingRepaired } from './orcad-managed-pairing-repai
 import { ManagedOrcadEventWindow } from './orcad-managed-event-window'
 
 // Cap servers that keep refusing fresh pairing offers to avoid endless repair.
-export const MAX_PAIRING_REPAIRS_PER_WINDOW = 3
-export const PAIRING_REPAIR_WINDOW_MS = 10 * 60_000
+const MAX_PAIRING_REPAIRS_PER_WINDOW = 3
+const PAIRING_REPAIR_WINDOW_MS = 10 * 60_000
 // Briefly cache failures so reconnecting panes do not each reread the host.
-export const PAIRING_REPAIR_FAILURE_HOLD_MS = 15_000
+const PAIRING_REPAIR_FAILURE_HOLD_MS = 15_000
 
 type ManagedOrcadHostAccess = { target: OrcadHostTarget; connection: OrcadHostTransport }
 

@@ -17,6 +17,7 @@ import {
   type NativeChatViewTab,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type NativeChatDisclosureStore = {
   deferToolRunMount?: boolean
@@ -25,7 +26,11 @@ export type NativeChatDisclosureStore = {
   /** Opening with `group` (a key prefix) closes that group's other open keys: one open at a time. */
   write: (key: string, open: boolean, group?: string) => void
   toolRunMeasurements: Map<string, VirtualItem[]>
+  reasoningScroll: Map<string, NativeChatReasoningScroll>
 }
+
+/** Where a reader left a reasoning box, so its live and finished boxes share one position. */
+export type NativeChatReasoningScroll = { followsEnd: boolean; scrollTop: number }
 
 export const NativeChatDisclosureContext = createContext<NativeChatDisclosureStore | null>(null)
 
@@ -33,6 +38,8 @@ export const NativeChatDisclosureContext = createContext<NativeChatDisclosureSto
 export const MAX_NATIVE_CHAT_DISCLOSURES = 512
 
 const NO_DISCLOSURES: ReadonlyMap<string, boolean> = new Map()
+
+const disclosureSlot = (memoryKey = ''): string => `disclosures:${memoryKey}`
 
 // One tab listener per transcript. Scrolling and other changes to the tab leave every disclosure alone.
 function observeDisclosures(tab: NativeChatViewTab, slot: string) {
@@ -62,7 +69,22 @@ function observeDisclosures(tab: NativeChatViewTab, slot: string) {
   return { read: (key: string) => read()?.get(key), subscribe }
 }
 
-const noSubscription = () => () => {}
+/** Reads what a chat tab remembers of being opened, without rerendering as it changes. */
+export function useNativeChatDisclosureReader(
+  memoryKey?: string
+): (key: string) => boolean | undefined {
+  const tab = useContext(NativeChatViewTabContext)
+  return useCallback(
+    (key) =>
+      tab
+        ? readNativeChatViewMemory<ReadonlyMap<string, boolean>>(
+            tab,
+            disclosureSlot(memoryKey)
+          )?.get(key)
+        : undefined,
+    [tab, memoryKey]
+  )
+}
 
 /** `memoryKey` names the transcript within its chat tab, so a released chat view returns with its disclosures. */
 export function useNativeChatDisclosures(
@@ -70,15 +92,18 @@ export function useNativeChatDisclosures(
   deferToolRunMount = false
 ): NativeChatDisclosureStore {
   const tab = useContext(NativeChatViewTabContext)
-  const slot = `disclosures:${memoryKey ?? ''}`
+  const slot = disclosureSlot(memoryKey)
   const [open, setOpen] = useNativeChatViewState<ReadonlyMap<string, boolean>>(
     slot,
     NO_DISCLOSURES,
     KEPT_TRANSCRIPTS_PER_TAB
   )
   const [toolRunMeasurements] = useState(() => new Map<string, VirtualItem[]>())
+  const [reasoningScroll] = useState(() => new Map<string, NativeChatReasoningScroll>())
   const write = useCallback(
     (key: string, next: boolean, group?: string) => {
+      // A block the reader reopens starts afresh; only a live box and its finished row share a position.
+      reasoningScroll.delete(key)
       setOpen((current) => {
         const others =
           next && group !== undefined
@@ -103,14 +128,14 @@ export function useNativeChatDisclosures(
         return updated
       })
     },
-    [setOpen]
+    [reasoningScroll, setOpen]
   )
   // A tab-backed context stays stable so opening a result only rerenders the rows whose values changed.
   const local = tab ? NO_DISCLOSURES : open
   return useMemo(() => {
     const reader = tab ? observeDisclosures(tab, slot) : { read: (key: string) => local.get(key) }
-    return { ...reader, write, toolRunMeasurements, deferToolRunMount }
-  }, [tab, slot, local, write, toolRunMeasurements, deferToolRunMount])
+    return { ...reader, write, toolRunMeasurements, reasoningScroll, deferToolRunMount }
+  }, [tab, slot, local, write, toolRunMeasurements, reasoningScroll, deferToolRunMount])
 }
 
 export type NativeChatDisclosure = {
@@ -134,7 +159,7 @@ export function useNativeChatDisclosure(
     local.key === key && local.initialOpen === initialOpen ? local.open : initialOpen
   const read = () => (isStored ? store.read(key) : undefined)
   const saved = useSyncExternalStore(
-    isStored && store.subscribe ? store.subscribe : noSubscription,
+    isStored && store.subscribe ? store.subscribe : subscribeToNothing,
     read,
     read
   )

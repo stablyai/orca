@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import type { WorktreeDeleteIdentity } from './worktree-delete-request'
 
 export function useDeleteWorktreeDialogTargets(args: {

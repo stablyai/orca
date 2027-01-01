@@ -8,7 +8,7 @@ import {
   type BrowserClientPageRendererReply as RendererReply,
   type BrowserClientPageRendererRequest as RendererRequest,
   type BrowserClientPageRetiredGuest
-} from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import type {
   BrowserClientPageMountOptions,
   BrowserClientPageRenderer
@@ -172,14 +172,10 @@ export class BrowserClientPageRendererBridgeRegistry {
     state: RendererState,
     candidate: RendererPageIdentity,
     signal: AbortSignal,
-    { metadataRevision, restoresHistory }: BrowserClientPageMountOptions = {}
+    { restoresHistory }: BrowserClientPageMountOptions = {}
   ): Promise<{ webContentsId: number }> {
     const page = BrowserClientPageRendererIdentity.parse(candidate)
-    const reply = await this.request(
-      state,
-      { type: 'mountPage', page, metadataRevision: metadataRevision || undefined, restoresHistory },
-      signal
-    )
+    const reply = await this.request(state, { type: 'mountPage', page, restoresHistory }, signal)
     if (reply.type !== 'mounted') {
       throw rendererReplyFailure(reply, 'browser_client_page_mount_failed')
     }

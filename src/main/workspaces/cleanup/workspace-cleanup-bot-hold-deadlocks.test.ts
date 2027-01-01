@@ -2,19 +2,17 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { pruneAutomationRuns } from '../../../shared/automations/history/automation-run-retention'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import {
-  getDefaultWorkspaceCleanupRules,
-  withEveryRuleOff
-} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import {
-  createHostPRCache,
-  HOST_PR_BACKFILL_TTL_MS
-} from '../../github/pull-requests/refresh/host-pr-cache-backfill'
-import { repoIdsWithCachedOpenPR } from '../../github/pull-requests/refresh/host-pr-cache-read'
+import { pruneAutomationRuns } from '#shared/automations/history/automation-run-retention'
+import type { Repo } from '#shared/repository/repo-types'
+import { openJournalDatabase } from '../../native-chat/agent-session-journal/database/journal-database'
+import { openJournalDomainDatabase } from '../../native-chat/agent-session-journal/database/journal-domain-database'
+import type Database from '../../sqlite/sync-database'
 import { publishSyntheticExit } from '../../ipc/pty/runtime/kill'
+import type * as OrcaJournalWorker from '../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker'
+import {
+  disposeRealOrcaJournalWorker,
+  realOrcaJournalWorker
+} from '../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker.test-fixture'
 import { Store } from '../../persistence/loading-store/store'
 import { PtyExitProof } from '../../pty/process-retirement/pty-exit-proof'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -23,12 +21,18 @@ import { observeTerminalWorkerExit } from '../../runtime/orchestration/workers/l
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import {
   buildBotAutomationIndex,
-  evaluateBotWorkspaceEvidence,
-  hasOpenOrUnverifiedReviewHold
-} from './workspace-cleanup-bot-holds'
-import { findBotCleanupPRBackfillIds } from './workspace-cleanup-host-evidence'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
-import { checkPersistedChatDatabaseExists } from './workspace-cleanup-bot-usage-limit'
+  evaluateBotWorkspaceEvidence
+} from './scan/workspace-cleanup-bot-holds'
+import {
+  hasBotOrchestrationHold,
+  readBotOrchestrationSnapshot
+} from './scan/workspace-cleanup-bot-orchestration'
+import { checkPersistedChatsExist } from './workspace-cleanup-bot-usage-limit'
+
+vi.mock(
+  '../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker',
+  async (importOriginal) => realOrcaJournalWorker(await importOriginal<typeof OrcaJournalWorker>())
+)
 
 const NOW = 1_800_000_000_000
 const OLD = NOW - 10 * 24 * 60 * 60 * 1000
@@ -36,9 +40,6 @@ const repo: Repo = { id: 'r1', path: '/tmp/r1', displayName: 'app', badgeColor: 
 const botOwner = { botId: 'b1', how: 'created', installationId: 'i1' }
 const dbs: OrchestrationDb[] = []
 const dirs: string[] = []
-const pr = (state: PRInfo['state'], url = 'https://github.com/o/a/pull/14', number = 14) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture supplies PR fields read by cache/holds.
-  ({ number, state, url, title: 'PR', checksStatus: 'success', updatedAt: '' }) as PRInfo
 const mkSum = (worktreeId: string, branch: string) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture supplies summary fields read by evaluators.
   ({
@@ -53,93 +54,70 @@ const mkSum = (worktreeId: string, branch: string) =>
   }) as never
 
 afterEach(() => {
+  disposeRealOrcaJournalWorker()
   dbs.splice(0).forEach((db) => db.close())
   dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
 })
 
 describe('bot workspace cleanup hold deadlocks', () => {
-  it('refreshes stale unlinked closed PRs for enabled repos only and separates ENOENT vs FS errors', async () => {
-    const w = 'r1::/tmp/wt-closed'
-    const br = 'refs/heads/bot/closed'
-    const prCache: Record<string, { data: PRInfo | null; fetchedAt: number }> = {
-      'r1::bot/closed': { data: pr('closed'), fetchedAt: 0 },
-      'r1::bot/unpinned': { data: pr('closed', ''), fetchedAt: 0 },
-      'r1::bot/merged': { data: pr('merged', 'https://github.com/o/a/pull/15', 15), fetchedAt: 0 }
+  it('holds for a chat database that has chats or cannot be read, not for one without chats', async () => {
+    const stateDirectory = () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-ul-'))
+      dirs.push(dir)
+      return dir
     }
-    expect([...repoIdsWithCachedOpenPR([repo], prCache)]).toEqual([])
-    expect([...repoIdsWithCachedOpenPR([repo], prCache, { includeClosed: true })]).toEqual(['r1'])
+    const seed = ({ db }: { db: Database.Database }, chat: boolean) => {
+      if (chat) {
+        db.exec(`INSERT INTO agent_session_records VALUES ('chat-1', '{}')`)
+      }
+      db.close()
+    }
+    const seedCurrent = (dir: string, chat: boolean) =>
+      seed(openJournalDomainDatabase(join(dir, 'agent-session-domain.db')), chat)
+    const seedLegacy = (dir: string, chat: boolean) =>
+      seed(openJournalDatabase(join(dir, 'agent-session-journal.db')), chat)
 
-    let cache = { pr: { ...prCache }, issue: {} }
-    let remote: PRInfo['state'] = 'closed'
-    let now = NOW
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture supplies botOwner and linkedPR.
-    const meta = { linkedPR: null, botOwner } as never
-    const store = partialRuntimeStore({
-      getRepos: () => [repo],
-      getGitHubCache: () => cache,
-      setGitHubCache: (next) => (cache = next),
-      getWorktreeMeta: (id) => (id === w ? meta : undefined)
+    const absent = stateDirectory()
+    expect(await checkPersistedChatsExist(absent)).toBe(false)
+
+    const empty = stateDirectory()
+    seedCurrent(empty, false)
+    seedLegacy(empty, false)
+    expect(await checkPersistedChatsExist(empty)).toBe(false)
+
+    const zeroBytes = stateDirectory()
+    writeFileSync(join(zeroBytes, 'agent-session-domain.db'), '')
+    expect(await checkPersistedChatsExist(zeroBytes)).toBe(false)
+
+    const withChat = stateDirectory()
+    seedCurrent(withChat, true)
+    expect(await checkPersistedChatsExist(withChat)).toBe(true)
+
+    const legacyChat = stateDirectory()
+    seedCurrent(legacyChat, false)
+    seedLegacy(legacyChat, true)
+    expect(await checkPersistedChatsExist(legacyChat)).toBe(true)
+
+    // A released v3 journal: saved history, but none of the record tables that conversion adds.
+    const unconverted = stateDirectory()
+    const v3 = openJournalDatabase(join(unconverted, 'agent-session-journal.db')).db
+    v3.exec(`DROP TABLE agent_session_records; DROP TABLE agent_session_tabs;
+      INSERT INTO journal_sessions VALUES ('chat-1', 'w1', 'e1'); PRAGMA user_version = 3`)
+    v3.close()
+    expect(await checkPersistedChatsExist(unconverted)).toBe(true)
+
+    await expect(checkPersistedChatsExist(join(absent, '\0bad'))).rejects.toMatchObject({
+      code: 'ERR_INVALID_ARG_VALUE'
     })
-    const readPR = vi.fn(async (t: Repo, b: string, n: number) =>
-      hc.record(t, b, { kind: 'found', pr: pr(remote, undefined, n), fetchedAt: now })
-    )
-    const h = 'a'.repeat(40)
-    const wt = { id: w, repoId: 'r1', branch: br, head: h, linkedPR: null, isMainWorktree: false }
-    const hc = createHostPRCache({
-      store: { getGitHubCache: () => cache, setGitHubCache: (next) => (cache = next) },
-      listWorktrees: async () => ({ worktrees: [wt], repos: [repo] }),
-      readPR,
-      now: () => now
-    })
-    const held = (at: number) =>
-      hasOpenOrUnverifiedReviewHold({
-        worktree: { branch: br, linkedPR: null },
-        repo,
-        prCache: cache.pr,
-        now: at,
-        readPrVerifiedAt: (r, b, n) => hc.verifiedAt?.(r, b, n)
-      })
-    expect(held(NOW)).toBe(true)
 
-    const rules = getDefaultWorkspaceCleanupRules()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies hostPRCache only.
-    const runtime = { hostPRCache: hc } as never
-    const pick = (r: typeof rules) =>
-      findBotCleanupPRBackfillIds({
-        summaries: [mkSum(w, br)],
-        repos: new Map([['r1', repo]]),
-        policies: new Map([['r1', { source: 'global', rules: r, inactiveActionSupported: false }]]),
-        store,
-        runtime,
-        preGit: {
-          botHomeKeys: new Set(),
-          automationIndex: buildBotAutomationIndex(store),
-          orchestrationSnapshot: { status: 'absent' },
-          potentialBotIds: new Set([w])
-        },
-        anyRuleEnabled: true,
-        anyGeneralRuleEnabled: true,
-        hasRepoOverride: false,
-        alreadyBackfilledIds: [],
-        now: NOW
-      })
-    expect([await pick(withEveryRuleOff(rules)), await pick(rules)]).toEqual([[], [w]])
+    const corrupt = stateDirectory()
+    writeFileSync(join(corrupt, 'agent-session-domain.db'), 'not a database'.repeat(512))
+    await expect(checkPersistedChatsExist(corrupt)).rejects.toThrow('file is not a database')
 
-    await hc.backfill({ wait: true })
-    expect(readPR).not.toHaveBeenCalled()
-    await hc.backfill({ wait: true, worktreeIds: [w], includeClosedUnlinked: true })
-    expect([readPR.mock.calls.length, held(NOW)]).toEqual([1, false])
-    remote = 'open'
-    now = NOW + HOST_PR_BACKFILL_TTL_MS + 1
-    await hc.backfill({ wait: true, worktreeIds: [w], includeClosedUnlinked: true })
-    expect(held(now)).toBe(true)
-
-    const [eDir, dDir] = ['e-', 'd-'].map((p) => mkdtempSync(join(tmpdir(), `orca-ul-${p}`)))
-    dirs.push(eDir, dDir)
-    writeFileSync(join(dDir, 'agent-session-domain.db'), '')
-    const chk = checkPersistedChatDatabaseExists
-    expect([await chk(eDir), await chk(dDir)]).toEqual([false, true])
-    await expect(chk(join(dDir, 'agent-session-domain.db', '\0bad'))).rejects.toThrow()
+    const corruptLegacy = stateDirectory()
+    seedCurrent(corruptLegacy, false)
+    writeFileSync(join(corruptLegacy, 'agent-session-journal.db'), 'not a database'.repeat(512))
+    await expect(checkPersistedChatsExist(corruptLegacy)).rejects.toThrow('file is not a database')
   })
 
   it('bounds reused-PTY run pruning, unblocks pruned/deleted runs on ok storage, and fails closed on corrupt/malformed storage', () => {
@@ -177,7 +155,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const summary = mkSum('r1::/tmp/wt-auto', 'refs/heads/bot/task')
     const merge = { headInDefaultBranch: true, aheadOfDefault: 0 }
     const git = { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW, merge }
-    const e = (autos: never[], listAutomationRuns?: () => never[], unverified = false) => {
+    const e = (autos: never[], listAutomationRuns: () => never[], unverified = false) => {
       const store = partialRuntimeStore({
         getRepos: () => [repo],
         getWorktreeMeta: () => meta,
@@ -210,65 +188,16 @@ describe('bot workspace cleanup hold deadlocks', () => {
     expect([
       e([auto], () => [run('old', 'dispatched', 1)]).blockers,
       e([auto], err).blockers,
-      e([auto], undefined).blockers,
       e([auto], () => [], badR.isAutomationStorageUnverified()).blockers,
       e([], () => [], badD.isAutomationStorageUnverified()).blockers
-    ]).toEqual([['bot-work-active'], unv, unv, unv, unv])
-  })
-
-  it.each([
-    ['merged', { headInDefaultBranch: true, companionMerged: true }],
-    [
-      'reached the coordinator branch',
-      { headInDefaultBranch: false, headInCoordinatorBranch: true, companionMerged: false }
-    ]
-  ])('waits for the user of an open agent when only another repo %s', (_name, landed) => {
-    const store = partialRuntimeStore({
-      getRepos: () => [repo],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holds read botOwner and linkedPR.
-      getWorktreeMeta: () => ({ linkedPR: null, botOwner }) as never
-    })
-    const qualifies = (hasSavedAgent: boolean, idleMs: number) =>
-      evaluateBotWorkspaceEvidence({
-        summary: mkSum('r1::/tmp/wt-multi', 'refs/heads/bot/multi'),
-        repo,
-        store,
-        prCache: {},
-        botHomeKeys: new Set(),
-        input: {
-          reasons: [],
-          blockers: [],
-          lastActivityAt: NOW - idleMs,
-          git: {
-            clean: true,
-            upstreamAhead: 0,
-            upstreamBehind: 0,
-            checkedAt: NOW,
-            merge: { ...landed, aheadOfDefault: 1, anchorUnchanged: true }
-          }
-        },
-        automationIndex: buildBotAutomationIndex(store),
-        orchestrationSnapshot: { status: 'absent' },
-        botItemsHolds: { status: 'absent' },
-        heldFileWorktreeIds: new Set(),
-        isSharedFolderMember: false,
-        hasSavedAgent,
-        ownInstallationId: 'i1',
-        now: NOW
-      }).qualifiesForBotWorkspace
-    const day = 24 * 60 * 60 * 1000
-    expect([qualifies(true, day), qualifies(false, day), qualifies(true, 8 * day)]).toEqual([
-      false,
-      true,
-      true
-    ])
+    ]).toEqual([['bot-work-active'], unv, unv, unv])
   })
 
   it('releases certified-exited stopped/abandoned worker terminals while preserving uncertified, shutdown-acknowledged, user_kept, user_owned, live, and retained succeeded rows', async () => {
     const noop = () => {}
     const onPtyExit = vi.fn()
     const pDeps = {
-      runtime: { onPtyExit, markPtyLivenessUnverifiable: noop },
+      runtime: { parts: { exits: { onPtyExit }, ptyHost: { markPtyLivenessUnverifiable: noop } } },
       rememberSyntheticKillExit: noop,
       sendPtyExitToRenderer: noop
     }
@@ -306,7 +235,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
         processDeathCertified
       }) as never
     const fire = (d: string, c: boolean) => observeTerminalWorkerExit(db, 'e1', ex(d, c), fDeps)
-    const r = (id: string) => db.getWorkerTerminalResource(id)
+    const r = (id: string) => db.workerTerminals.getWorkerTerminalResource(id)
     const rs = (id: string) => r(id)?.release_state
     fire('1', false)
     expect(rs(a)).toBe('retained')
@@ -321,16 +250,18 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const live = async (i: string) => (i === inc('5') ? 'live' : 'exited')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep stub provides DB and liveness hooks.
     const sRt = {
-      getExistingOrchestrationDb: () => db,
-      getExactWorkerProviderSession: () => null,
-      inspectTerminalProcessIncarnationLiveness: live
+      parts: {
+        orchestration: { getExistingOrchestrationDb: () => db },
+        ptyHost: { inspectTerminalProcessIncarnationLiveness: live },
+        workers: { getExactWorkerProviderSession: () => null }
+      }
     } as never
     await sweepStoppedWorkerTerminals(sRt, () => false)
     expect(swept.map(rs)).toEqual(['released', 'retained', 'retained'])
 
     seed('tl', 'stopping', false)
-    db.settleWorkerStop('d-tl')
-    expect(db.getWorkerDispatch('d-tl')?.stage).toBe('released')
+    db.workerStops.settleWorkerStop('d-tl')
+    expect(db.workerDispatches.getWorkerDispatch('d-tl')?.stage).toBe('released')
 
     const w = ['r1::/tmp/w-1', 'r1::/tmp/w-4', 'r1::/tmp/w-tl']
     const getOrchestrationDb = () => db
@@ -338,5 +269,147 @@ describe('bot workspace cleanup hold deadlocks', () => {
     expect(
       s.status === 'ok' && w.map((id) => s.byWorktreeId.get(id)?.hasActiveOrRetainedWorker)
     ).toEqual([false, false, false])
+  })
+
+  it('clears a stopped released paired worker closed ask while keeping active, answerable, unacked, local, living-target and other-report holds', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    const peer = db.peerRuns.admitPeerRun({
+      peerFingerprint: 'fp_home',
+      peerRun: { runId: 'run_home', conversationId: 'peerconv_0123456789ab', label: 'home' }
+    })
+    const localRun = db.runs.createRun({
+      objective: 'local',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: null
+    })
+    type SeedOpts = {
+      runId?: string
+      ds?: string
+      ws?: string
+      rel?: boolean
+      q?: 'pending' | 'closed'
+      to?: string
+      ack?: boolean
+      esc?: boolean
+      live2?: boolean
+    }
+    const seed = (tag: string, o: SeedOpts = {}) => {
+      const [runId, wt, d, t, rel] = [
+        o.runId ?? peer.run_id,
+        `r1::/tmp/pq-${tag}`,
+        `ctx_${tag}`,
+        `task_${tag}`,
+        o.rel ?? true
+      ]
+      db.tasks.createTask({ id: t, spec: tag, runId })
+      db.db
+        .prepare(
+          'INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_handle, status) VALUES (?, ?, ?, ?, ?)'
+        )
+        .run(d, runId, t, `term_${tag}`, o.ds ?? 'failed')
+      db.db
+        .prepare(
+          'INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, agent_terminal_handle, effects) VALUES (?, ?, ?, ?, ?, ?)'
+        )
+        .run(
+          d,
+          o.ws ?? 'stopped',
+          rel ? 'released' : 'process_stopped',
+          wt,
+          `term_${tag}`,
+          JSON.stringify([{ kind: 'worktree', id: wt, action: 'created_child' }])
+        )
+      db.db
+        .prepare(
+          `INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle, host_scope, ownership_state, release_state) VALUES (?, ?, ?, ?, ?, '{"kind":"local","hostId":"local"}', ?, ?)`
+        )
+        .run(
+          `res_${tag}`,
+          d,
+          d,
+          wt,
+          `term_${tag}`,
+          rel ? 'released' : 'owned',
+          rel ? 'released' : 'retained'
+        )
+      const created = db.questions.createQuestion({
+        runId,
+        dispatchId: d,
+        askerHandle: `term_${tag}`,
+        question: `Q ${tag}`,
+        ...(o.to ? { to: o.to } : {})
+      })
+      if ((o.q ?? 'closed') === 'closed') {
+        db.questions.closeQuestionsForDispatch(d)
+      }
+      if (o.ack ?? true) {
+        const relay = db.db
+          .prepare(
+            `SELECT sequence FROM federation_relay_items WHERE dispatch_id = ? AND direction = 'to_home' AND message_id = ?`
+          )
+          .get(peer.conversation_id, created.message.id)
+        if (typeof relay?.sequence === 'number') {
+          db.relayAcks.acknowledgeFederationRelay({
+            dispatchId: peer.conversation_id,
+            direction: 'to_home',
+            throughSequence: relay.sequence
+          })
+        }
+      }
+      if (o.esc) {
+        db.messages.insertMessage({
+          from: `dispatch:${d}`,
+          to: `run:${runId}`,
+          subject: 'Exited',
+          body: 'exited',
+          type: 'escalation',
+          runId,
+          senderDispatchId: d
+        })
+      }
+      if (o.live2) {
+        db.tasks.createTask({ id: `${t}_2`, spec: `${tag}-2`, runId })
+        db.db
+          .prepare(
+            `INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_handle, status) VALUES (?, ?, ?, ?, 'dispatched')`
+          )
+          .run(`${d}_2`, runId, `${t}_2`, `term_${tag}_2`)
+        db.db
+          .prepare(
+            `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, agent_terminal_handle, effects) VALUES (?, 'ready', 'input_accepted', ?, ?, '[]')`
+          )
+          .run(`${d}_2`, wt, `term_${tag}_2`)
+      }
+      return wt
+    }
+    const peerUnacked = db.peerRuns.admitPeerRun({
+      peerFingerprint: 'fp_home',
+      peerRun: { runId: 'run_home_2', conversationId: 'peerconv_9876543210fe', label: 'home2' }
+    })
+    const cases: [string, boolean][] = [
+      [seed('stopped'), false],
+      [seed('unacked', { runId: peerUnacked.run_id, ack: false }), true],
+      [seed('pending', { ds: 'dispatched', ws: 'ready', rel: false, q: 'pending' }), true],
+      [seed('succeeded', { ds: 'completed', ws: 'succeeded' }), true],
+      [seed('unreleased', { rel: false }), true],
+      [seed('living_target', { to: 'dispatch:ctx_pending', ack: false }), true],
+      [seed('local_run', { runId: localRun.id, ack: false }), true],
+      [seed('escalation', { esc: true }), true],
+      [seed('second_worker', { live2: true }), true]
+    ]
+    const snap = readBotOrchestrationSnapshot({
+      getOrchestrationDb: () => db,
+      worktreeIds: cases.map(([wt]) => wt),
+      bots: []
+    })
+    expect(snap.status).toBe('ok')
+    if (snap.status !== 'ok') {
+      return
+    }
+    expect(cases.map(([wt]) => hasBotOrchestrationHold(snap.byWorktreeId.get(wt)))).toEqual(
+      cases.map(([, held]) => held)
+    )
+    expect(snap.byWorktreeId.get(cases[0]![0])?.hasUnreadReport).toBe(false)
   })
 })

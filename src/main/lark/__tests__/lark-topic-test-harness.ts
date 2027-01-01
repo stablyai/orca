@@ -2,15 +2,16 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
-import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
-import { makeTestBot } from '../../bots/bot.test-fixture'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type {
   ConversationEvent,
   ConversationWatchListener
 } from '../../external-conversations/external-conversation-events'
 import { ConversationChain } from '../../external-conversations/external-conversation-chain'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
+import type { LocalMessageTriggers } from '../../local-connectors/message-triggers'
 import { LarkCredentialStore } from '../lark-credential-store'
 import { LarkHostService } from '../lark-host-service'
 import { LarkStateStore } from '../lark-state-store'
@@ -21,7 +22,7 @@ export const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
 export const APP_PIP = 'cli_a1b2c3d4e5f60002'
 export const APP_EXTERNAL = 'cli_a1b2c3d4e5f60099'
 
-export type CapturedTurn = {
+type CapturedTurn = {
   kind: 'start' | 'send'
   externalId: string
   deliveryId: string
@@ -60,46 +61,11 @@ export function historyTextMsg(input: {
   }
 }
 
-/** Matches the real Card JSON 2.0 shape returned by Feishu GET /im/v1/messages (markdown body omitted). */
-export function historyCard2Msg(input: {
-  id: string
-  threadId: string
-  rootId?: string
-  createTime: string
-  senderId: string
-  title: string | null
-}): Record<string, unknown> {
-  return {
-    message_id: input.id,
-    chat_id: 'oc_topic_grp',
-    thread_id: input.threadId,
-    ...(input.rootId ? { root_id: input.rootId } : {}),
-    msg_type: 'interactive',
-    create_time: input.createTime,
-    sender: {
-      id: input.senderId,
-      id_type: 'app_id',
-      sender_type: 'app',
-      tenant_key: 'tenant_fixture'
-    },
-    body: {
-      content: JSON.stringify({
-        title: input.title,
-        elements: [
-          [
-            { tag: 'img', image_key: 'img_v3_placeholder' },
-            { tag: 'text', text: ' ' }
-          ]
-        ]
-      })
-    }
-  }
-}
-
 export function topicMentionEvent(input: {
   id: string
   threadId?: string
   rootId?: string
+  parentId?: string
   createTime?: string
   text: string
   botOpenId?: string
@@ -115,6 +81,7 @@ export function topicMentionEvent(input: {
       chat_type: 'group',
       ...(input.threadId ? { thread_id: input.threadId } : {}),
       ...(input.rootId ? { root_id: input.rootId } : {}),
+      ...(input.parentId ? { parent_id: input.parentId } : {}),
       ...(input.createTime ? { create_time: input.createTime } : {}),
       message_type: 'text',
       content: JSON.stringify({ text: input.text }),
@@ -130,7 +97,7 @@ export function topicMentionEvent(input: {
   }
 }
 
-export function makeFakeSeam(preLinked: string[] = []) {
+function makeFakeSeam(preLinked: string[] = []) {
   const linked = new Set<string>(preLinked)
   const gone = new Set<string>()
   const turns: CapturedTurn[] = []
@@ -142,6 +109,11 @@ export function makeFakeSeam(preLinked: string[] = []) {
     watch: (_host: unknown, listener: ConversationWatchListener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    receipts: {
+      known: () => false,
+      run: (_key: unknown, _id: string, _tool: string, _words: unknown, work: () => unknown) =>
+        work()
     },
     linkedChat: (key: { externalId: string }) =>
       linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
@@ -213,8 +185,10 @@ export async function createTopicHarness(
     extraMembers?: { openId: string; name: string }[]
     scout?: Partial<Parameters<FakeLarkServer['registerApp']>[0]>
     topicHistoryTimeoutMs?: number
+    quietMs?: number
     stateFile?: string
     preLinked?: string[]
+    messageTriggers?: LocalMessageTriggers
   } = {}
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'lark-topic-test-'))
@@ -301,7 +275,9 @@ export async function createTopicHarness(
     isEnabled: () => true,
     domainOverride: server.baseUrl,
     outboxRetryBaseMs: 20,
-    topicHistoryTimeoutMs: options.topicHistoryTimeoutMs
+    topicHistoryTimeoutMs: options.topicHistoryTimeoutMs,
+    quietMs: options.quietMs,
+    messageTriggers: options.messageTriggers
   })
   tracker.services.push(service)
   await service.start()

@@ -8,11 +8,12 @@ import {
 } from './mouse-input-encoding'
 import { oscLinkAtViewportPoint } from './osc-link-tap'
 import { viewportToCell } from '../viewport/viewport-cell'
-import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
+import { NAMED_RELATIVE_FOLDER_PATTERN } from '#shared/terminal/links/terminal-file-link-detection-ranges'
 import {
   findTerminalFileLinksAtBufferPosition,
   findTerminalHttpLinkAtBufferPosition
-} from '../../../../../src/shared/terminal/links/terminal-link-buffer-hit-testing'
+} from '#shared/terminal/links/terminal-link-buffer-hit-testing'
 
 // Release DOM focus inside this terminal document before native focuses the live TextInput.
 export function blurActiveElementInDocument(scope: TerminalDocumentScope) {
@@ -75,13 +76,22 @@ export function notifyTerminalSurfaceTap(
   if (cell && term) {
     // Desktop's link detectors take 1-based cells and rebuild rows that wrap.
     const position = { x: cell.col + 1, y: cell.row + 1 }
-    const buffer = term.buffer.active
+    // xterm's circular buffer can return the first row when a detector reads past the last.
+    const active = term.buffer.active
+    const buffer = {
+      getLine: (row: number) => (row >= 0 && row < active.length ? active.getLine(row) : undefined)
+    }
     const url = findTerminalHttpLinkAtBufferPosition(buffer, position, term.cols)
     if (url) {
       notify(scope, { type: 'open-url', url })
       return
     }
-    const { links, guesses } = findTerminalFileLinksAtBufferPosition(buffer, position, term.cols)
+    const readings = findTerminalFileLinksAtBufferPosition(buffer, position, term.cols)
+    // Why: a terminal tap opens no folder, so asking the host would only delay or lose the tap. Absolute ones stay: a longer reading may be a file.
+    const isNotRelativeFolder = ({ pathText }: ParsedFileLinkLocation): boolean =>
+      !NAMED_RELATIVE_FOLDER_PATTERN.test(pathText)
+    const links = readings.links.filter(isNotRelativeFolder)
+    const guesses = readings.guesses.filter(isNotRelativeFolder)
     // Why: a tap decides now, so only a written path or an unspaced `$` path makes it a file tap; prose beside a path stays keyboard focus.
     if (
       links.length > 0 ||

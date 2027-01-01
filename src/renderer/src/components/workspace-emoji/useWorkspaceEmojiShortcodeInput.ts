@@ -18,7 +18,7 @@ import {
   useCompleteShortcodesOnLoad,
   writeReplacementToFocusedInput
 } from './emoji-replacement-input'
-import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
+import type { StandardEmojiShortcodeEntry } from '#shared/text/emoji-shortcode-catalog'
 
 type WorkspaceEmojiShortcodeInputOptions = {
   disabled?: boolean
@@ -106,7 +106,7 @@ export function useWorkspaceEmojiShortcodeInput({
       if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
         void loadWorkspaceEmojiShortcodeDataset()
       }
-      pendingShortcodes.edit(nextValue, nextCursor)
+      pendingShortcodes.edit(nextValue, nextCursor, inputRef.current?.selectionEnd)
       const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
       if (completedEmoji && applyReplacement(completedEmoji)) {
         return

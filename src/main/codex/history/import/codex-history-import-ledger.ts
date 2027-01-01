@@ -1,10 +1,10 @@
 import { constants, type BigIntStats } from 'node:fs'
 import { copyFile, mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** One import folder's day folder (or `archived_sessions`) as last read; older ledgers' `waiting` is ignored. */
 export type ImportedFolder = {

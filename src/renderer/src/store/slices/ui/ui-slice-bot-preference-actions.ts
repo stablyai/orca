@@ -4,10 +4,11 @@ import {
   normalizeSidebarThreadsPosition,
   swapSidebarSections
 } from '../../../../../shared/sidebar-section-order'
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
-import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
-import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
+import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
+import { withBotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope-choice'
+import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/items/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
 import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import type { AppStoreGet, AppStoreSet } from '../../types'
@@ -40,6 +41,16 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
       const botChatFolds = withBotChatFold(get().botChatFolds, key, fold)
       set({ botChatFolds })
       window.api.ui.set({ botChatFolds }).catch(console.error)
+    },
+    botGroupItemsEverywhere: [],
+    setBotGroupItemsScope: (groupKey, scope) => {
+      const botGroupItemsEverywhere = withBotGroupItemsScope(
+        get().botGroupItemsEverywhere,
+        groupKey,
+        scope
+      )
+      set({ botGroupItemsEverywhere })
+      window.api.ui.set({ botGroupItemsEverywhere }).catch(console.error)
     },
     botItemActivityMarks: {},
     applyBotItemActivityMarks: (patch) => {
@@ -82,13 +93,31 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
       ).catch(console.error)
     },
     sidebarBotsHeight: null,
+    sidebarBotsHeightIsExact: false,
     sidebarThreadsHeight: null,
-    setSidebarSectionHeights: ({ bots, threads }) => {
+    sidebarThreadsSizedWithoutProjects: false,
+    setSidebarSectionHeights: ({
+      bots,
+      threads,
+      botsHeightIsExact,
+      threadsSizedWithoutProjects
+    }) => {
+      const saved = get()
+      const isExact = botsHeightIsExact ?? saved.sidebarBotsHeightIsExact
+      const sizedWithoutProjects =
+        threadsSizedWithoutProjects ?? saved.sidebarThreadsSizedWithoutProjects
       const heights = {
         ...(bots === undefined ? {} : { sidebarBotsHeight: normalizeSidebarBotsHeight(bots) }),
         ...(threads === undefined
           ? {}
-          : { sidebarThreadsHeight: normalizeSidebarBotsHeight(threads) })
+          : { sidebarThreadsHeight: normalizeSidebarBotsHeight(threads) }),
+        // Kept in the same write: each desktop write echoes every saved height back.
+        ...(isExact === saved.sidebarBotsHeightIsExact
+          ? {}
+          : { sidebarBotsHeightIsExact: isExact }),
+        ...(sizedWithoutProjects === saved.sidebarThreadsSizedWithoutProjects
+          ? {}
+          : { sidebarThreadsSizedWithoutProjects: sizedWithoutProjects })
       }
       window.api.ui.set(heights).catch(console.error)
       set(heights)

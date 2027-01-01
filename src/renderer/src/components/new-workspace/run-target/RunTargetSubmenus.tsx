@@ -13,12 +13,12 @@ import {
   COMBOBOX_MENU_ROW,
   COMBOBOX_POPOVER_SURFACE
 } from '../type-ahead/type-ahead-combobox-styles'
-import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDistro } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   useWslHostsAcceptNewWork,
   useWslHostsPaused
 } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { getWslHostsPausedShortLabel } from '@/components/sidebar/host-admission/wsl/wsl-host-row-status'
+import { getWslHostsPausedShortLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import { WslDistroSubmenuRow } from './WslDistroSubmenuRow'
 import { stepSubmenuOptionFocus } from './submenu-option-focus'
 import { pointerHeadsFor, useDelayedSubmenuClose } from './use-delayed-submenu-close'

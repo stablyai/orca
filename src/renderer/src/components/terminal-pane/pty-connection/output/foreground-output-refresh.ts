@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   terminalRewriteOutputRenderRefreshDecision,
   terminalRewriteOutputPrefersRenderRefresh,
@@ -11,7 +11,6 @@ import {
   declareRendererPtyDeliveryVisible
 } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 
-import { HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS } from '../output-restore/hidden-output-restore-limits'
 import {
   FOREGROUND_THROUGHPUT_IMMEDIATE_CHARS,
   FOREGROUND_INTERACTIVE_REDRAW_CHARS,
@@ -24,10 +23,11 @@ import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { syncRemoteOutputCadence } from './remote-output-cadence'
 import { bindHiddenGraphicsDelivery } from './hidden-graphics-delivery'
 import { bindModelRestoreNeededSubscription } from './model-restore-needed-subscription'
+import { takeSideEffectHandoffBatches } from '../../pty-transport/output/terminal-side-effect-handoff-buffer'
 
 import { terminalInputEchoAllowanceMs } from './terminal-input-echo-delay'
 
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { ForegroundOutputRefreshSession } from './foreground-output-refresh-session'
 
 export type ForegroundOutputRefresh = {
   foregroundRewriteChunkEndedWithCarriageReturn: boolean
@@ -44,7 +44,6 @@ export type ForegroundOutputRefresh = {
   remoteOutputFactConsumerPtyId: string | null
   hiddenDeliverySyncedPtyId: string | null
   releaseHiddenDeliveryClaim: (() => void) | null
-  noteHiddenOutputRestoreFloodBackpressure: () => void
   beforeTerminalOutputWrite: (data: string) => void
   consumeForegroundImmediateBudget: (dataLength: number) => boolean
   /** Absent until the deferred connect runs. */
@@ -58,25 +57,7 @@ export type ForegroundOutputRefresh = {
   }
 }
 
-export function bindForegroundOutputRefresh(session: ConnectPanePtySession): void {
-  // Extends the suppression window; every backpressure signal resets the timer so the deferred repaint fires once, SUPPRESS_MS after the last signal.
-  session.noteHiddenOutputRestoreFloodBackpressure = function (): void {
-    session.extendHiddenOutputRestoreFloodSuppression()
-    const ptyId = session.transport.getPtyId()
-    if (ptyId === null) {
-      return
-    }
-    session.clearHiddenOutputRestoreFloodRepaintTimer()
-    session.hiddenOutputRestoreFloodRepaintTimer = setTimeout(() => {
-      session.hiddenOutputRestoreFloodRepaintTimer = null
-      if (session.disposed || session.transport.getPtyId() !== ptyId) {
-        return
-      }
-      // Why one repaint: flood-dropped bytes leave a gap the live stream can't heal; once quiet, one snapshot restore repaints from main's authoritative buffer.
-      session.repaintAfterFloodWhenFollowingOutput(ptyId)
-    }, HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
-  }
-
+export function bindForegroundOutputRefresh(session: ForegroundOutputRefreshSession): void {
   const syncModelRestoreNeededSubscription = bindModelRestoreNeededSubscription(session)
 
   session.handleRemoteOutputPauseChanged = (paused, supported, dropsReported): void => {
@@ -92,7 +73,9 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
           session.dropSideEffectFactConsumer()
         }
       }
-      if (wasGated && session.hiddenOutputRestorePtyId === ptyId) {
+      // This pane now reads the bytes itself: a held fact would notify a second time on the next hide.
+      takeSideEffectHandoffBatches(ptyId)
+      if (wasGated && session.hiddenRestore.ptyId === ptyId) {
         session.requestHiddenOutputRestoreIfNeeded()
       }
       return
@@ -117,10 +100,10 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     }
     // Why: the gap invalidates cross-chunk carry, exactly like a local drop marker.
     session.transport.resetCrossChunkParserState?.()
-    const restoreWasInFlight = session.hiddenOutputRestoreInFlight !== null
+    const restoreWasInFlight = session.hiddenRestore.inFlight !== null
     session.markHiddenOutputRestoreNeeded()
     if (restoreWasInFlight) {
-      session.hiddenOutputRestoreFreshSnapshotNeeded = true
+      session.hiddenRestore.requireFreshSnapshot()
     }
   }
 

@@ -3,14 +3,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Text } from 'react-native'
 import { KeyRound, Wrench } from 'lucide-react-native'
-import type { NativeChatBotCardValues } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import { botToolAddedCardView } from '../../../../../../src/shared/bots/bot-tool-added-card-view'
-import { botToolSubtitle, botToolTitle } from '../../../../../../src/shared/bots/bot-tool-labels'
-import {
-  botToolSignInFace,
-  type BotToolSignInFace
-} from '../../../../../../src/shared/bots/bot-tool-sign-in-face'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+import type { NativeChatBotCardValues } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { botToolAddedCardView } from '#shared/bots/tools/bot-tool-added-card-view'
+import { botToolSubtitle, botToolTitle } from '#shared/bots/tools/bot-tool-labels'
+import { botToolSignInFace, type BotToolSignInFace } from '#shared/bots/tools/bot-tool-sign-in-face'
+import { toolChangeErrorText } from '../../../../bots/core/bot-failure-message'
 import {
   botToolsListRead,
   botToolRemove,
@@ -128,7 +125,7 @@ export function MobileBotToolAddedCard({
         sheet.close()
       })
       .catch((caught: unknown) => {
-        setError(errorMessage(caught))
+        setError(toolChangeErrorText(caught))
         // Closed while it waited, the row alone would hide that the tool is still there.
         sheet.show()
       })

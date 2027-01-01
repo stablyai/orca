@@ -1,4 +1,4 @@
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import {
   detachJournalNativePrefix,
   restoreJournalNativeState
@@ -7,7 +7,7 @@ import type { JournalReducerState } from '../projection/journal-reducer'
 import { JournalOutcomeFold } from './journal-outcome-codec'
 import type { JournalOutcomeSource } from './journal-outcome-format'
 import type Database from '../../../sqlite/sync-database'
-import type { JournalOutcomeItemAdmission } from '../journal-outcome-item-provenance'
+import type { JournalOutcomeItemAdmission } from '../items/journal-outcome-item-provenance'
 
 export type JournalOutcomeReadOptions = {
   admitItem?: JournalOutcomeItemAdmission
@@ -15,7 +15,7 @@ export type JournalOutcomeReadOptions = {
 
 // The key index orders each key's records newest first, so a range seek past the last key read lands
 // on the next key's newest record: one indexed seek per key, whatever its revisions number.
-export const JOURNAL_NEWEST_OUTCOME_SQL = `SELECT seq, field, entry_key, format, ordinal, value_json,
+const JOURNAL_NEWEST_OUTCOME_SQL = `SELECT seq, field, entry_key, format, ordinal, value_json,
   deleted FROM journal_outcomes WHERE generation = ? AND (field, entry_key) > (?, ?) AND seq <= ?
   ORDER BY field, entry_key, seq DESC LIMIT 1`
 

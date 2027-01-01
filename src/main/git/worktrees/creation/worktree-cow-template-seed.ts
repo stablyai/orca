@@ -1,6 +1,6 @@
 import { readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitExecOptions,
@@ -27,7 +27,7 @@ import {
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
 
-export type CowTemplateSeedOutcome = 'seeded' | 'fallback' | 'target-exists'
+type CowTemplateSeedOutcome = 'seeded' | 'fallback' | 'target-exists'
 
 const GITATTRIBUTES_DIFF_TIMEOUT_MS = 5_000
 

@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
-import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
 import { supportsSupervisedProviderChildLocation } from '../../../provider-process/supervised-provider-child-location'
 import { createAtRestHistorySink } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
@@ -111,6 +111,7 @@ export function createPiAtRestHistory() {
           readView: (history, signal) =>
             readPiHistoryJournalView(history, new Set([sessionFile]), signal),
           prepare: async ({ view, history, check, yieldTurn, signal }) => {
+            complete = false
             const header = await readPiSessionHeader(sessionFile).catch(() => null)
             if (
               !header ||

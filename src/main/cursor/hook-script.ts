@@ -16,18 +16,17 @@ import {
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
   buildPosixGrokReplayGuardLines,
   buildWindowsGrokReplayGuardLines
 } from '../agent-hooks/installation/scripts/grok-replay-guard'
-import { quoteStartupArg } from '../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { getCursorHookResponse, type CursorEvent } from './hook-events'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const CURSOR_HOOK_RESPONSE_ENV = 'ORCA_CURSOR_HOOK_RESPONSE'
 // Only beforeSubmitPrompt replies differently from {}; one wrapper avoids per-event PowerShell startup.
@@ -46,6 +45,7 @@ export function getWindowsPromptWrapperScript(): string {
     '@echo off',
     // Preserve literal ! characters in the percent-expanded core path.
     'setlocal DisableDelayedExpansion',
+    buildWindowsCmdPaneEarlyExitLine({ fallbackStdout: response }),
     `set "${CURSOR_HOOK_RESPONSE_ENV}=${response}"`,
     'set "ORCA_CURSOR_HOOK_CORE=%~dp0cursor-hook.cmd"',
     'if not exist "%ORCA_CURSOR_HOOK_CORE%" goto :missing_core',
@@ -149,9 +149,7 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
       'setlocal DisableDelayedExpansion',
       // Cursor permission hooks reject empty or invalid stdout (#15462).
       `if defined ${CURSOR_HOOK_RESPONSE_ENV} (echo %${CURSOR_HOOK_RESPONSE_ENV}%) else (echo {})`,
-      // Refresh endpoints for PTYs that survived an Orca restart.
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
+      buildWindowsCmdPaneEarlyExitLine(),
       ...buildWindowsGrokReplayGuardLines(),
       buildWindowsAgentHookPostCommand('cursor'),
       'exit /b 0',

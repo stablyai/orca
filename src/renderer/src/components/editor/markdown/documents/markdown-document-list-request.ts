@@ -1,4 +1,4 @@
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import { listRuntimeMarkdownDocuments } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
@@ -37,7 +37,7 @@ export function getMarkdownDocumentRelativePaths(
   return relativePaths
 }
 
-export function getMarkdownDocumentListRequestKey(
+function getMarkdownDocumentListRequestKey(
   context: RuntimeFileOperationArgs,
   rootPath: string
 ): string {

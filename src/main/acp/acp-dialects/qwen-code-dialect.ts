@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect, AcpRequestSettlement } from './acp-dialect'
 import { qwenCodeQuestionRequest } from './qwen-code-questions'
@@ -71,6 +71,8 @@ export const QWEN_CODE_ACP_DIALECT: AcpDialect = {
   settleRequest,
   detachedReplies: DETACHED_REPLIES,
   request: qwenCodeQuestionRequest,
+  // A hook's or safety check's reason; a plan's text there repeats its `rawInput`.
+  permissionContentIsReason: true,
   reactiveWakeups: true,
   compactCommand: '/compress',
   // Orca's /compact runs /compress, and /clear (also /reset, /new) would empty the session under

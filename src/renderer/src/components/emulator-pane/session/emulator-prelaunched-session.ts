@@ -3,9 +3,9 @@ import {
   simulatorPreviewStreamUrl,
   type EmulatorPaneSession,
   type EmulatorStreamInfo
-} from './emulator-pane-types'
+} from '@/lib/simulator/runtime/emulator-pane-types'
 
-export type PrelaunchedEmulatorSessionState = {
+type PrelaunchedEmulatorSessionState = {
   selectedUdid: string | null
   session: EmulatorPaneSession | null
   streamKey: string | null

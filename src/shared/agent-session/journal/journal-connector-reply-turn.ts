@@ -28,8 +28,8 @@ export function connectorReplyWords(
 
 /** The outcome a turn's end gives one request it answered. prose: its own root prose (empty when
  *  it wrote none). A success that wrote nothing is done without an answer, never a failure. A
- *  cancellation made only to take a newer message (`steered`) closes silently, answered together
- *  with the turn that takes the newer message. */
+ *  cancellation made only to take a newer message of the same conversation (`steered`) closes
+ *  silently, answered together with the turn that takes it. */
 export function connectorReplyTurnOutcome(turn: {
   outcome: AgentTurnOutcome
   steered?: boolean
@@ -133,7 +133,7 @@ export function isLaterSubmission(
 }
 
 /** Whether a submission is terminal/dead and will not run a later turn. */
-export function isNonLiveSubmission(sub: AgentJournalSubmission): boolean {
+function isNonLiveSubmission(sub: AgentJournalSubmission): boolean {
   return (
     sub.dispatchState === 'rejected' ||
     sub.notAnswered !== undefined ||

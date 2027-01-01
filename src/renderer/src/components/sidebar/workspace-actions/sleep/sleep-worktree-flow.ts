@@ -1,23 +1,21 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WorkspaceSleepOutcome } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  TERMINAL_HISTORY_NOT_WRITTEN,
+  type WorkspaceSleepOutcome
+} from '#shared/workspace/lifecycle/workspace-sleep'
+import { errorMessage } from '#shared/errors/error-message'
 import { workspaceSleepTarget } from './workspace-sleep-target'
 
 /** One per host asked to stop the workspace's chats. */
-export type WorkspaceSleepResult = {
+type WorkspaceSleepResult = {
   workspaceId: string
   executionHostId: ExecutionHostId
   stoppedSessionIds: string[]
   /** The whole workspace slept and is still asleep. */
   completed: boolean
-}
-
-/** Main sleeps workspace hosts; this window follows notices and reports the outcome for every entrypoint. */
-export async function runSleepWorktree(worktreeId: string): Promise<WorkspaceSleepResult[]> {
-  return runSleepWorktrees([worktreeId])
 }
 
 function describeSleepFailure(error: unknown): string {
@@ -27,6 +25,12 @@ function describeSleepFailure(error: unknown): string {
     return translate(
       'auto.components.sidebar.sleep.worktree.flow.twin.unattributed',
       "Orca couldn't tell which host runs this workspace's terminals, so the workspace was kept open. Reconnect its hosts and try again."
+    )
+  }
+  if (detail.includes(TERMINAL_HISTORY_NOT_WRITTEN)) {
+    return translate(
+      'auto.components.sidebar.sleep.worktree.flow.output.unsaved',
+      "Some terminal output couldn't be saved to disk, so the workspace was kept open. Make sure the disk has free space and Orca can access its data folder, then try again."
     )
   }
   if (detail.includes('legacy')) {
@@ -117,7 +121,7 @@ function toastSleepFailures(
   }
 }
 
-export type WorktreeSleepOutcome = {
+type WorktreeSleepOutcome = {
   /** Every workspace not verifiably slept, including one whose chat stop went unconfirmed. */
   failedWorktreeIds: string[]
   errors: string[]
@@ -127,7 +131,7 @@ export type WorktreeSleepOutcome = {
 }
 
 /** The sleep without the toast, for callers that report failures themselves. */
-export async function sleepWorktreesReportingFailures(
+async function sleepWorktreesReportingFailures(
   requestedWorktreeIds: readonly string[],
   // Why: only the user's Sleep hides its chats; a project move pauses through this core too.
   options: { markChatsAsleep?: boolean } = {}

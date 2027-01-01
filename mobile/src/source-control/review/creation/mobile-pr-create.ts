@@ -4,7 +4,7 @@ import type {
 } from './mobile-hosted-review-service'
 
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
-import { isHostedReviewCreateEligibilityConfirmable } from '../../../../../src/shared/source-control/hosted-review/hosted-review-create-confirmation'
+import { isHostedReviewCreateEligibilityConfirmable } from '#shared/source-control/hosted-review/hosted-review-create-confirmation'
 import { hostedReviewCopy } from './hosted-review-copy'
 
 export function getMobilePrCreateSuccessWarning(

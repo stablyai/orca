@@ -1,8 +1,8 @@
-import { projectPRCheckOwner } from '../../../../../../shared/github/checks/complete-pr-check-owner'
-import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
-import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
+import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import {
   recomputeTaskPageGitHubItemSoftHide,
   shouldSoftHideTaskPageGitHubWorkItem
@@ -20,14 +20,14 @@ import {
   setSoftHiddenItemKeys,
   setStickyHideEntry,
   updateSoftHiddenItemKey
-} from './task-page-github-work-item-mutation-registry'
-import { getLastConfirmedClientValue } from './task-page-github-confirmed-client-values'
-import { taskPageGitHubItemKey } from './task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { getLastConfirmedClientValue } from '@/store/github/task-records/task-page-github-confirmed-client-values'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type {
   PendingListOp,
   PendingOp,
   TaskPageGitHubListFamily
-} from './task-page-github-work-item-registry-types'
+} from '@/store/github/task-records/task-page-github-work-item-registry-types'
 
 export function freezeTaskPageGitHubUsers(
   users: readonly GitHubAssignableUser[]
@@ -39,7 +39,7 @@ export function freezeTaskPageGitHubUsers(
   }))
 }
 
-export function pendingListOpsForFamily(
+function pendingListOpsForFamily(
   ops: readonly PendingOp[],
   family: TaskPageGitHubListFamily
 ): PendingListOp[] {

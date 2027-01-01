@@ -1,6 +1,6 @@
-import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { agentSessionOwnerBindingsEqual } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { AgentSessionOwnerBinding } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { agentSessionOwnerBindingsEqual } from '#shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
+import { errorMessage } from '#shared/errors/error-message'
 import { addNodePtyRecoveryHint } from '../../../daemon/pty-subprocess/node-pty-error-hints'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -13,7 +13,7 @@ import { getRelayPtyId, tryGetProviderForPty } from '../../../providers/pty/regi
 import {
   KEEP_HISTORY_STOP_POLL_MS,
   KEEP_HISTORY_STOP_SETTLE_MS
-} from '../delivery/visibility-state'
+} from '../../../pty/delivery/visibility-state'
 import { clearProviderPtyState } from './state-cleanup'
 import {
   PtyExitProof,
@@ -103,7 +103,9 @@ export async function verifyPtyStopped(
     if (Date.now() >= deadline) {
       break
     }
-    if (await isProviderPtyLive(provider, ptyId, deadline)) {
+    // The rest of the settle window can be 1 ms, too short for any answer.
+    const answerBy = Math.min(Date.now() + KEEP_HISTORY_STOP_SETTLE_MS, opts.deadlineMs ?? Infinity)
+    if (await isProviderPtyLive(provider, ptyId, answerBy)) {
       return false
     }
   }
@@ -130,7 +132,11 @@ export function finishPtyShutdown(
   clearProviderPtyState(id, evidence instanceof PtyExitProof ? { exitProven: true } : {})
   if (connectionId) {
     // Keeps any relay-era undelivered stop on the lease: only host evidence may retire it.
-    store?.markSshRemotePtyLease(connectionId, getRelayPtyId(connectionId, id), evidence)
+    store?.parts.sshLeases.markSshRemotePtyLease(
+      connectionId,
+      getRelayPtyId(connectionId, id),
+      evidence
+    )
   }
   ptyOwnership.delete(id)
   return incarnationId

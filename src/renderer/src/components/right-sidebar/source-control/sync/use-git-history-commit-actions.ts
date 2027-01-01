@@ -7,27 +7,28 @@ import {
   trackCommitCompare,
   type CommitCompareReads
 } from './git-history-commit-compare'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitRemoteCommitUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 
 import { translate } from '@/i18n/i18n'
 import { explainCommitWithDefaultAgent } from './explain-commit-with-agent'
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 import type {
   GitBranchChangeEntry,
   GitCommitCompareResult
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
+} from '#shared/git/diff/git-diff-compare-types'
 import {
   shouldOpenSourceControlRowAsPreview,
   type SourceControlRowOpenEvent
 } from '../listing/split-open'
 import type { GitHistoryCommitAction } from './git-history-commit-context-menu'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 const EMPTY_BRANCH_CHANGE_ENTRIES: GitBranchChangeEntry[] = []
 
@@ -208,22 +209,19 @@ export function useGitHistoryCommitActions({
   )
 
   const copyCommitText = useCallback(async (text: string, label: string): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(text)
-      toast.success(
-        translate('auto.components.right.sidebar.SourceControl.bf5082de46', '{{value0}} copied', {
-          value0: label
-        })
+    await copyClipboardText({
+      text,
+      successMessage: translate(
+        'auto.components.right.sidebar.SourceControl.bf5082de46',
+        '{{value0}} copied',
+        { value0: label }
+      ),
+      failureMessage: translate(
+        'auto.components.right.sidebar.SourceControl.c06193ef57',
+        'Failed to copy {{value0}}',
+        { value0: label.toLowerCase() }
       )
-    } catch {
-      toast.error(
-        translate(
-          'auto.components.right.sidebar.SourceControl.c06193ef57',
-          'Failed to copy {{value0}}',
-          { value0: label.toLowerCase() }
-        )
-      )
-    }
+    })
   }, [])
 
   const handleCommitAction = useCallback(

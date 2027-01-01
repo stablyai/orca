@@ -1,12 +1,12 @@
 import {
-  orchestrationMailNotice,
+  isOrchestrationMessage,
   type AgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   OPERATOR_CLOSE_EXIT_CAUSE,
   type TerminalExitCause
-} from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { closedChatWorkersForSession } from '../../workers/lifecycle/chat-assignee'
@@ -17,10 +17,15 @@ import type { RuntimeMessageWaiter } from '../runtime-message-waiters'
 import type { OrchestrationStructuredMailboxPointerDelivery } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import { structuredSessionIdleEdgeMailboxes } from './structured-session-mail-target'
 
-export type StructuredSessionMailHost = {
+type StructuredSessionMailHost = {
   getPointerDelivery(): Pick<
     OrchestrationStructuredMailboxPointerDelivery<RuntimeMessageWaiter>,
-    'onJournalActivity' | 'statusChanged' | 'forgetSession' | 'withdrawStale' | 'owedNow'
+    | 'onJournalActivity'
+    | 'statusChanged'
+    | 'forgetSession'
+    | 'withdrawStale'
+    | 'owedNow'
+    | 'deliverRestoredForHandle'
   >
   getModelWait(): Pick<ChatWorkerModelWait, 'observe' | 'end'>
   getTurnStopReportDeps(): WorkerTurnStopReportDeps
@@ -109,9 +114,16 @@ export class StructuredSessionMail {
     this.host.getPointerDelivery().withdrawStale(mailboxes)
   }
 
-  /** Read current mailbox custody without settling a card or its reservation. */
+  /** Resolves once the cards a chat still held of mail moved to another mailbox are settled, so mail
+   *  they give back can be handed to its new owner. */
+  async settleMoved(mailboxes: readonly string[]): Promise<void> {
+    const delivery = this.host.getPointerDelivery()
+    await Promise.all(mailboxes.map((mailbox) => delivery.deliverRestoredForHandle(mailbox)))
+  }
+
+  /** Read a mail or Task card's current custody without settling the card or its reservation. */
   owed(sessionId: string, from: AgentMessageSource, claimedDeliveryId?: string): QueuedMessageOwed {
-    if (!orchestrationMailNotice(from)) {
+    if (!isOrchestrationMessage(from)) {
       return 'owed'
     }
     let db: OrchestrationDb | null

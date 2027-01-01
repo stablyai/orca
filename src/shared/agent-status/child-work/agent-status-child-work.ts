@@ -2,6 +2,7 @@ import {
   agentStatusSubjectsEqual,
   type AgentStatusSubject
 } from '../contracts/agent-status-subject'
+import type { AgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 
 export const AGENT_CHILD_WORK_KINDS = [
   'agent',
@@ -98,6 +99,8 @@ export type AgentChildWorkInput = {
   operation?: AgentChildWorkOperation
   /** Newest thing the child said; `outcome` says whether it is a result or an error. */
   lastMessage?: string
+  /** A workflow run's newest progress snapshot. */
+  workflow?: AgentChildWorkWorkflow
   firstObservedAt: number
   /** The child's own evidence clock: the last time the host admitted evidence for it. */
   observedAt: number

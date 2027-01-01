@@ -1,17 +1,17 @@
-import { describe, expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import {
-  captureRunAgentTurn,
-  judgeHeldRunTurn,
-  runAgentTurn,
-  type AutomationRunAgentEvidence
-} from './automation-run-agent-evidence'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AutomationRunAgentEvidence } from './automation-run-agent-evidence'
 import { createRuntimeAutomationRunTerminalObserver } from './runtime-terminal-run-observer'
 import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import { awaitTerminalOutcome } from '../../runtime/terminal/recovery/terminal-outcome-tracking'
+import { registerBoundPty } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
+import {
+  setupLayoutOwnerRuntime,
+  WORKTREE_ID
+} from '../../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
+import { readRunAgentShellReturn } from './run-agent-shell-return'
 
 const SENT_AT = 1_000_000
-const HELD_MS = 30_000
 
 function makeRun(): AutomationRun {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: observation reads only these fields.
@@ -35,77 +35,6 @@ function makeEvidence(
   }
 }
 
-describe('automation run observation for monitoring turns', () => {
-  it('measures held duration from mainAgent.stateStartedAt rather than row.stateStartedAt', () => {
-    const run = makeRun()
-    const evidence = makeEvidence([
-      {
-        state: 'working',
-        workingMode: 'monitoring',
-        // Combined working state started long ago, but mainAgent only finished 5s ago.
-        stateStartedAt: SENT_AT - 60_000,
-        mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1_000 }
-      }
-    ])
-
-    expect(judgeHeldRunTurn(evidence, run, SENT_AT, SENT_AT + 6_000, HELD_MS)).toBeNull()
-    expect(judgeHeldRunTurn(evidence, run, SENT_AT, SENT_AT + 1_000 + HELD_MS, HELD_MS)).toEqual({
-      kind: 'completed'
-    })
-  })
-
-  it('fails as interrupted when a monitoring turn ended in cancellation', () => {
-    const run = makeRun()
-    const evidence = makeEvidence(
-      [
-        {
-          state: 'working',
-          workingMode: 'monitoring',
-          stateStartedAt: SENT_AT - 5_000,
-          mainAgent: { state: 'done', outcome: 'cancellation', stateStartedAt: SENT_AT + 1_000 }
-        }
-      ],
-      { [SENT_AT + 1_000]: 'partial answer' }
-    )
-
-    expect(judgeHeldRunTurn(evidence, run, SENT_AT, SENT_AT + 1_000 + HELD_MS, HELD_MS)).toEqual({
-      kind: 'failed',
-      error: 'The agent was interrupted before it finished this run.',
-      errorCode: 'agentInterrupted'
-    })
-    expect(runAgentTurn(evidence, run, SENT_AT)).toEqual({
-      doneAt: SENT_AT + 1_000,
-      interrupted: true,
-      reply: { text: 'partial answer', truncated: false }
-    })
-  })
-})
-
-it('keeps the newest finished turn when its row clears before an older login failure', () => {
-  const rows = [
-    {
-      agentType: 'claude',
-      state: 'done',
-      stateStartedAt: SENT_AT + 1,
-      mainAgent: {
-        state: 'done',
-        stateStartedAt: SENT_AT + 1,
-        outcome: 'failure',
-        failure: { error: 'authentication_failed', message: 'Not logged in · Please run /login' }
-      }
-    },
-    { state: 'done', stateStartedAt: SENT_AT + 2, lastAssistantMessage: 'Finished' }
-  ] satisfies Parameters<typeof makeEvidence>[0]
-  const watch = captureRunAgentTurn(makeEvidence(rows), makeRun(), SENT_AT)
-  rows.pop()
-  expect(watch.turn()).toEqual({
-    doneAt: SENT_AT + 2,
-    interrupted: false,
-    reply: { text: 'Finished', truncated: true }
-  })
-  watch.stop()
-})
-
 it("settles a terminal run by how its agent's last turn ended", async () => {
   type Rows = Parameters<typeof makeEvidence>[0]
   const ended = (at: number, mainAgent: Partial<NonNullable<Rows[number]['mainAgent']>>): Rows => [
@@ -119,10 +48,12 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
   const settle = (evidence: AutomationRunAgentEvidence) =>
     createRuntimeAutomationRunTerminalObserver(
       {
-        getTerminalHandleForPaneKey: () => 'term-1',
-        waitForTerminal: async () => ({ satisfied: true }),
-        readTerminal: async () => ({ tail: ['screen'] }),
-        canOpenRunTerminals: () => true
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: { waitForTerminal: async () => ({ satisfied: true }) },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
       },
       evidence
     ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
@@ -172,42 +103,234 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
   })
 })
 
-it('does not complete a switched run before its restarted agent reports', async () => {
-  const stop = new AbortController()
-  let rows: Parameters<typeof makeEvidence>[0] = [
+it('blocks a signed-out Claude run unless the account switch continues it', async () => {
+  type Rows = Parameters<typeof makeEvidence>[0]
+  const turn = (at: number, mainAgent: Partial<NonNullable<Rows[number]['mainAgent']>>): Rows => [
+    {
+      agentType: 'claude',
+      state: 'done',
+      stateStartedAt: at,
+      mainAgent: { state: 'done', stateStartedAt: at, ...mainAgent }
+    }
+  ]
+  const authFailure = (message: string) =>
+    turn(SENT_AT + 1, {
+      outcome: 'failure',
+      failure: { error: 'authentication_failed', message }
+    })
+  const settle = (
+    evidence: AutomationRunAgentEvidence,
+    waitForTerminal = async () => ({ satisfied: true })
+  ) =>
+    createRuntimeAutomationRunTerminalObserver(
+      {
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: { waitForTerminal },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
+      },
+      evidence
+    ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+  const expired = authFailure('Login expired \u00b7 Please run /login')
+
+  expect(await settle(makeEvidence(expired))).toMatchObject({
+    status: 'dispatch_failed',
+    blockedReason: 'agent-sign-in-prompt'
+  })
+  const exited = Object.assign(new Error('terminal_exited'), {
+    terminalExitCause: { kind: 'exited', exitCode: 1 }
+  })
+  expect(
+    await settle(makeEvidence(expired), async () => {
+      throw exited
+    })
+  ).toMatchObject({ status: 'dispatch_failed', blockedReason: 'agent-sign-in-prompt' })
+  // An unconfirmed gateway 401 stays a provider error.
+  expect(
+    await settle(makeEvidence(authFailure('API Error: 401 custom gateway rejected key')))
+  ).toMatchObject({ status: 'dispatch_failed', errorCode: 'agentStoppedOnError' })
+
+  let rows = expired
+  const switched: AutomationRunAgentEvidence = {
+    ...makeEvidence([]),
+    getAgentStatusRowsForPane: () => rows,
+    awaitLimitSwitch: async () => {
+      rows = turn(SENT_AT + 2, { outcome: 'success' })
+      return { outcome: 'moved', continued: true }
+    }
+  }
+  expect(await settle(switched)).toMatchObject({ status: 'completed', error: null })
+})
+
+it('never fails a healthy run whose terminal is back at its shell', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  type Rows = Parameters<typeof makeEvidence>[0]
+  const finished: Rows = [
     {
       agentType: 'claude',
       state: 'done',
       stateStartedAt: SENT_AT + 1,
-      mainAgent: {
-        state: 'done',
-        stateStartedAt: SENT_AT + 1,
-        outcome: 'failure',
-        failure: { error: 'rate_limit' }
-      }
+      mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1, outcome: 'success' },
+      lastAssistantMessage: 'The report.'
     }
   ]
-  const observer = createRuntimeAutomationRunTerminalObserver(
-    {
-      getTerminalHandleForPaneKey: () => 'term-2',
-      waitForTerminal: async () => ({ satisfied: true }),
-      readTerminal: async () => ({ tail: ['screen'] }),
-      canOpenRunTerminals: () => true
-    },
-    {
-      ...makeEvidence([]),
-      getAgentStatusRowsForPane: () => rows,
-      awaitLimitSwitch: async () => {
-        rows = []
-        return { outcome: 'moved', continued: true }
+  const settle = (
+    rowReads: readonly Rows[],
+    shellReturns: readonly ('failed' | null)[]
+  ): ReturnType<
+    ReturnType<typeof createRuntimeAutomationRunTerminalObserver>['observeCompletion']
+  > => {
+    let waits = 0
+    return createRuntimeAutomationRunTerminalObserver(
+      {
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: {
+            waitForTerminal: async () => {
+              waits += 1
+              vi.setSystemTime(Date.now() + 30_000)
+              throw new Error('timeout')
+            }
+          },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
       },
-      agentCommandsForRun: () => {
-        stop.abort()
-        return ['claude']
+      {
+        ...makeEvidence([]),
+        getAgentStatusRowsForPane: () => rowReads[Math.min(waits, rowReads.length - 1)],
+        readShellReturn: async () => shellReturns[Math.min(waits, shellReturns.length) - 1]
       }
-    }
-  )
-  await expect(
-    observer.observeCompletion('term-1', { signal: stop.signal, run: makeRun() })
-  ).rejects.toThrow('request_aborted')
+    ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+  }
+
+  // The agent finished, then exited, which clears its status.
+  expect(await settle([finished, []], ['failed'])).toMatchObject({
+    status: 'completed',
+    outputSnapshot: { content: 'The report.' }
+  })
+  // The shell shows between restarts of an agent that goes on to finish.
+  expect(
+    await settle([[], [], [], [], [], finished], ['failed', null, 'failed', null])
+  ).toMatchObject({ status: 'completed' })
+  expect(await settle([[]], ['failed'])).toMatchObject({
+    status: 'dispatch_failed',
+    errorCode: 'agentNoCompletion'
+  })
 })
+
+it.each([
+  { exits: [130, 0], reported: true, ends: 'completed' },
+  { exits: [0, 1], reported: false, ends: 'completed' },
+  // Ctrl-Z, then a failed command: the agent may come back.
+  { exits: [146, 1], reported: false, ends: 'completed' },
+  { exits: [1, 0], reported: false, ends: 'dispatch_failed' }
+])(
+  'judges the exit of the agent, not of a later command: $exits, reported: $reported',
+  async ({ exits, reported, ends }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { runtime } = setupLayoutOwnerRuntime()
+    runtime.parts.ptyHost.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => 'zsh',
+      confirmShellForeground: async () => true,
+      supportsForegroundObservation: () => true,
+      inspectProcess: async (ptyId) => ({
+        foregroundProcess: 'zsh',
+        hasChildProcesses: false,
+        foregroundObservation: {
+          ptyId,
+          ptyIncarnationId: 'incarnation-a',
+          authorityGeneration: 'test',
+          observationEpoch: 1,
+          capturedAgeMs: 0,
+          verdict: 'observed',
+          source: 'pty-master',
+          foregroundKind: 'shell',
+          processName: 'zsh',
+          foregroundPgid: 33
+        }
+      })
+    })
+    const leafId = '22222222-2222-4222-8222-222222222222'
+    const paneKey = `tab-a:${leafId}`
+    registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
+      tabId: 'tab-a',
+      leafId,
+      incarnationId: 'incarnation-a',
+      agentLaunchAuthority: {
+        launchToken: 'token',
+        launchAgent: 'claude',
+        launchConfig: { agentArgs: '', agentEnv: {} }
+      }
+    })
+    if (reported) {
+      vi.spyOn(runtime.parts.agents, 'readPaneAgentIdentity').mockReturnValue({
+        status: {
+          paneKey,
+          state: 'done',
+          prompt: '',
+          agentType: 'claude',
+          connectionId: null,
+          receivedAt: SENT_AT,
+          stateStartedAt: SENT_AT
+        },
+        ended: true
+      })
+    }
+    for (const exit of exits) {
+      runtime.parts.ingestion.onPtyData(
+        'pty-a',
+        `\x1b]133;C\x07output\r\n\x1b]133;D;${exit}\x07`,
+        SENT_AT
+      )
+      await new Promise((settled) => setImmediate(settled))
+    }
+
+    const finished: Parameters<typeof makeEvidence>[0] = [
+      { state: 'done', stateStartedAt: SENT_AT + 1, lastAssistantMessage: 'The report.' }
+    ]
+    const run = { ...makeRun(), terminalPaneKey: paneKey, terminalPtyId: 'pty-a' }
+    let waits = 0
+    const observed = await createRuntimeAutomationRunTerminalObserver(
+      {
+        parts: {
+          records: runtime.parts.records,
+          input: {
+            waitForTerminal: async () => {
+              waits += 1
+              vi.setSystemTime(Date.now() + 30_000)
+              throw new Error('timeout')
+            }
+          },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
+      },
+      {
+        ...makeEvidence([]),
+        // Only a run still waiting sees the agent's report.
+        getAgentStatusRowsForPane: () => (waits > 4 ? finished : []),
+        readShellReturn: (judged, handle) =>
+          readRunAgentShellReturn(runtime, judged, handle, 'claude', {})
+      }
+    ).observeCompletion(runtime.parts.records.getTerminalHandleForPaneKey(paneKey)!, {
+      signal: new AbortController().signal,
+      run
+    })
+    expect(observed).toMatchObject(
+      ends === 'completed'
+        ? { status: 'completed', outputSnapshot: { content: 'The report.' } }
+        : { status: 'dispatch_failed', errorCode: 'agentNoCompletion' }
+    )
+  }
+)

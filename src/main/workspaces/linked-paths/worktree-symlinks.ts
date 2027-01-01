@@ -1,5 +1,5 @@
-import { symlink, mkdir, stat, lstat, unlink, realpath } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { symlink, mkdir, stat, lstat, unlink, readlink, realpath } from 'node:fs/promises'
+import { dirname, isAbsolute, resolve } from 'node:path'
 import {
   canCloneWithApfs,
   canCloneWithLinuxReflink,
@@ -15,8 +15,12 @@ import {
   type SkippedWorktreeCopyPath,
   type WorktreeCopyBudget
 } from './worktree-include-copy-budget'
+import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { getSafeRelativePath } from '../../git/worktrees/content-paths/worktree-symlink-detection'
-import { copyPath } from '../../../shared/copy-path'
+import { copyPath } from '#shared/copy-path'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { resolveContainedTargetParent } from './worktree-target-containment'
 
 type WorktreeLinkedPathOptions = {
   platform?: NodeJS.Platform
@@ -60,10 +64,44 @@ async function symlinkWorktreePath(
   }
 }
 
-async function copyWorktreePath(source: string, target: string): Promise<void> {
+/** Copies a relative link as written while it stays inside linkRoot; false leaves it to fs.cp. */
+async function copyContainedRelativeLink(
+  source: string,
+  target: string,
+  linkRoot: string
+): Promise<boolean> {
+  if (!(await lstat(source)).isSymbolicLink()) {
+    return false
+  }
+  const linkText = await readlink(source)
+  if (
+    isAbsolute(linkText) ||
+    !isDescendantOrEqualExact(resolve(dirname(target), linkText), linkRoot)
+  ) {
+    return false
+  }
+  await symlink(linkText, target)
+  return true
+}
+
+async function copyWorktreePath(
+  source: string,
+  target: string,
+  linkRoot: string,
+  platform: NodeJS.Platform
+): Promise<void> {
   await mkdir(dirname(target), { recursive: true })
-  // Preserve targets created by racing processes after preflight.
-  await copyPath(source, target, { recursive: true, force: false, errorOnExist: false })
+  await copyPath(source, target, {
+    recursive: true,
+    // Preserve targets created by racing processes after preflight.
+    force: false,
+    errorOnExist: false,
+    // fs.cp points relative links at the source; Windows needs that to detect the link type.
+    filter:
+      platform === 'win32'
+        ? undefined
+        : async (entry, copy) => !(await copyContainedRelativeLink(entry, copy, linkRoot))
+  })
 }
 
 /** Predicted clone failed and a real-copy fallback would exceed the byte budget. */
@@ -86,7 +124,7 @@ async function createWorktreeLinkedPath(
   predictedCopyOnWrite: boolean,
   realCopyFallbackAllowed: () => boolean,
   worktreePath: string
-): Promise<void> {
+): Promise<'linked' | 'copied'> {
   if (
     mode !== 'share' &&
     options.platform === 'darwin' &&
@@ -102,7 +140,7 @@ async function createWorktreeLinkedPath(
         apfsFilesystemCache
       )
     ) {
-      return
+      return 'copied'
     }
     // Whenever the probe predicted CoW (skipping byte charges), bill the real-copy fallback even on ApfsCloneUnavailableError.
     if (mode === 'copy' && predictedCopyOnWrite && !realCopyFallbackAllowed()) {
@@ -116,17 +154,24 @@ async function createWorktreeLinkedPath(
     predictedCopyOnWrite
   ) {
     if (await tryCloneWorktreePathWithLinuxReflink(copySource, target, worktreePath)) {
-      return
+      return 'copied'
     }
     if (!realCopyFallbackAllowed()) {
       throw new WorktreeCopyBudgetFallbackError(target)
     }
   }
   if (mode === 'copy') {
-    await copyWorktreePath(copySource, target)
-    return
+    await copyWorktreePath(
+      copySource,
+      target,
+      // A dereferenced entry moved, so only links within it still fit.
+      sourceIsSymbolicLink ? target : worktreePath,
+      options.platform ?? process.platform
+    )
+    return 'copied'
   }
   await symlinkWorktreePath(source, target, sourceIsDirectory, options.platform ?? process.platform)
+  return 'linked'
 }
 
 /** Probe copy-on-write eligibility without writing, so clone bytes can remain uncharged. */
@@ -169,7 +214,7 @@ async function materializeWorktreePaths(
   paths: readonly string[],
   mode: WorktreeMaterializeMode,
   options: WorktreeLinkedPathOptions = {}
-): Promise<SkippedWorktreeCopyPath[]> {
+): Promise<{ skipped: SkippedWorktreeCopyPath[]; linkedDirectories: string[] }> {
   const effectiveOptions = { platform: process.platform, ...options }
   // Reuse the process-wide volume probe cache for default deps; isolate custom test deps.
   const apfsFilesystemCache: DarwinFilesystemCache = options.apfsCloneDeps
@@ -177,9 +222,16 @@ async function materializeWorktreePaths(
     : sharedDarwinFilesystemCache
   const copyBudget = createWorktreeCopyBudgetTracker(options.copyBudget)
   const skipped: SkippedWorktreeCopyPath[] = []
+  const linkedDirectories: string[] = []
+  const canonicalWorktreeRoot = await realpathAcrossWslDriveMount(worktreePath)
+    .then((p) => resolve(p))
+    .catch(() => null)
+  if (!canonicalWorktreeRoot) {
+    return { skipped, linkedDirectories }
+  }
 
   for (const rawPath of paths) {
-    const safePath = getSafeRelativePath(rawPath)
+    const safePath = getSafeRelativePath(rawPath, { preserveEdgeSpaces: mode === 'copy' })
     if (!safePath.safe) {
       console.warn(`[worktree-symlinks] Skipping unsafe path "${rawPath}"`)
       continue
@@ -200,6 +252,16 @@ async function materializeWorktreePaths(
     }
 
     if (await targetExists(target)) {
+      continue
+    }
+
+    if (
+      (await resolveContainedTargetParent(worktreePath, canonicalWorktreeRoot, safePath.rel)) ===
+      null
+    ) {
+      console.warn(
+        `[worktree-symlinks] Skipping "${safePath.rel}": parent resolves outside worktree`
+      )
       continue
     }
 
@@ -236,7 +298,17 @@ async function materializeWorktreePaths(
     }
 
     try {
-      await createWorktreeLinkedPath(
+      if (
+        (await resolveContainedTargetParent(worktreePath, canonicalWorktreeRoot, safePath.rel, {
+          createMissing: true
+        })) === null
+      ) {
+        console.warn(
+          `[worktree-symlinks] Skipping "${safePath.rel}": parent resolves outside worktree`
+        )
+        continue
+      }
+      const outcome = await createWorktreeLinkedPath(
         source,
         copySource,
         target,
@@ -249,6 +321,9 @@ async function materializeWorktreePaths(
         () => bytesAreCopied || copyBudget.chargeBytes(measuredBytes),
         worktreePath
       )
+      if (outcome === 'linked' && sourceIsDirectory) {
+        linkedDirectories.push(safePath.rel)
+      }
     } catch (error) {
       if (error instanceof WorktreeCopyBudgetFallbackError) {
         // Failed directory clones can leave reserved contents; file clone publication leaves no partial target.
@@ -266,16 +341,18 @@ async function materializeWorktreePaths(
       )
     }
   }
-  return skipped
+  return { skipped, linkedDirectories }
 }
 
+/** Returns the directories it created as links; clones and files are left out. */
 export async function createWorktreeLinkedPaths(
   primaryPath: string,
   worktreePath: string,
   paths: readonly string[],
   options: WorktreeLinkedPathOptions = {}
-): Promise<void> {
-  await materializeWorktreePaths(primaryPath, worktreePath, paths, 'link', options)
+): Promise<string[]> {
+  return (await materializeWorktreePaths(primaryPath, worktreePath, paths, 'link', options))
+    .linkedDirectories
 }
 
 /** Copy includes independently, isolate per-path failures, and report budget refusals to the creator. */
@@ -285,7 +362,7 @@ export async function createWorktreeCopiedPaths(
   paths: readonly string[],
   options: WorktreeLinkedPathOptions = {}
 ): Promise<SkippedWorktreeCopyPath[]> {
-  return await materializeWorktreePaths(primaryPath, worktreePath, paths, 'copy', options)
+  return (await materializeWorktreePaths(primaryPath, worktreePath, paths, 'copy', options)).skipped
 }
 
 /** Shared directories always link; cloning would defeat one-install-for-all dependency sharing. */
@@ -294,17 +371,32 @@ export async function createWorktreeSharedPaths(
   worktreePath: string,
   paths: readonly string[],
   options: WorktreeLinkedPathOptions = {}
-): Promise<void> {
-  await materializeWorktreePaths(primaryPath, worktreePath, paths, 'share', options)
+): Promise<string[]> {
+  return (await materializeWorktreePaths(primaryPath, worktreePath, paths, 'share', options))
+    .linkedDirectories
 }
 
+/** Unlinks configured symlinks before Git removal, so they do not look untracked; regular files stay. */
 export async function removeWorktreeLinkedPaths(
   worktreePath: string,
   paths: readonly string[]
 ): Promise<void> {
+  const canonicalWorktreeRoot = await realpathAcrossWslDriveMount(worktreePath)
+    .then((p) => resolve(p))
+    .catch(() => null)
+  if (!canonicalWorktreeRoot) {
+    return
+  }
   for (const rawPath of paths) {
     const safePath = getSafeRelativePath(rawPath)
     if (!safePath.safe) {
+      continue
+    }
+    if (
+      (await resolveContainedTargetParent(worktreePath, canonicalWorktreeRoot, safePath.rel, {
+        requireExisting: true
+      })) === null
+    ) {
       continue
     }
     const target = resolve(worktreePath, safePath.rel)
@@ -314,22 +406,9 @@ export async function removeWorktreeLinkedPaths(
         await unlink(target)
       }
     } catch (error) {
-      if ((error as { code?: unknown })?.code !== 'ENOENT') {
+      if (!isFileMissing(error)) {
         console.error(`[worktree-symlinks] Failed to remove "${safePath.rel}" (${target}):`, error)
       }
     }
   }
-}
-
-/** Unlink configured symlinks before Git removal so shared paths do not look untracked.
- *
- *  Safety: only removes entries that are actually symbolic links. A regular
- *  file or directory at the same path is left alone — we never want to clobber
- *  something the user created that happens to share a name with a configured
- *  entry. Missing entries (ENOENT) are silently ignored. */
-export async function removeWorktreeSymlinks(
-  worktreePath: string,
-  paths: readonly string[]
-): Promise<void> {
-  await removeWorktreeLinkedPaths(worktreePath, paths)
 }

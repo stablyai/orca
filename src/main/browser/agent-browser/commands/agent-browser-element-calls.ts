@@ -1,12 +1,17 @@
 import { BrowserError } from '../../browser-error'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
-import { isEmbeddedGuest } from '../../cdp/input/guest-direct-key-input'
 import type { WebContents } from 'electron'
 import type { CapturedElement } from '../../cdp/commands/cdp-element-capture'
-import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessions'
+import {
+  emulateFrameFocus,
+  readRecord,
+  readString,
+  type GuestSessionCdpSender
+} from '../../cdp/input/guest-frame-input-sessions'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
+import { focusPageForPress } from './agent-browser-page-input'
 
 export type CapturedTarget = { wc: WebContents; captured: CapturedElement }
 
@@ -90,11 +95,16 @@ export class AgentBrowserElementCalls {
     functionDeclaration: string,
     { args = [], userGesture = false, movesFocus = false }: ElementFunctionOptions = {}
   ): Promise<unknown> {
+    if (movesFocus && captured.sessionId) {
+      const send: GuestSessionCdpSender = (method, params, sessionId) =>
+        wc.debugger.sendCommand(method, params, sessionId)
+      await emulateFrameFocus(wc, send, captured.sessionId)
+    }
     // A guest focus move discards the window's macOS IME composition (Chromium 150), as a press does.
-    const release =
-      movesFocus && isEmbeddedGuest(wc)
-        ? await this.executor.browserManager.guardUserFocusForAgentInput(wc.id)
-        : null
+    // Like a press it also needs the page to count as focused, or the page gets no focus events.
+    const release = movesFocus
+      ? await focusPageForPress(this.executor.browserManager, wc, wc.id)
+      : null
     let response: unknown
     try {
       response = await this.sendElementCdpCommand(

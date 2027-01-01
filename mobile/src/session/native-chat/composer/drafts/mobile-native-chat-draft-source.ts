@@ -1,5 +1,7 @@
 // What a chat's unsent draft saves to disk, and how a saved one comes back.
+import { canonicalJson } from '#shared/json/canonical-json'
 import {
+  mobileNativeChatDraftDestinationScopes,
   mobileNativeChatDraftInputScopes,
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
@@ -14,6 +16,7 @@ import {
   writeMobileNativeChatDraftSkills
 } from './mobile-native-chat-draft-table'
 import {
+  adoptMobileNativeChatInFlightSends,
   readMobileNativeChatInFlightSendsByScope,
   registerSavedMobileNativeChatInFlightSends,
   restoredFiles,
@@ -21,18 +24,79 @@ import {
   savedMobileNativeChatFiles
 } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
+  adoptMobileNativeChatOfflineSends,
   mobileNativeChatOfflineSendScopes,
+  pauseMobileNativeChatOfflineSends,
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
+import { moveMobileNativeChatTabDraft } from './mobile-native-chat-draft-move'
 import { setMobileNativeChatDraftSource } from './mobile-native-chat-draft-persistence'
+import type { MobileNativeChatDraftSource } from './mobile-native-chat-draft-port'
 import {
   isSavedDraftKept,
   type MobileNativeChatSavedDraft
 } from './mobile-native-chat-saved-drafts'
 
-setMobileNativeChatDraftSource({
-  saved: () => {
+type Chip = { readonly path: string | null }
+
+/** The chips held here, without those another page took off and with those it added. */
+function withOtherPagesChips<T extends Chip>(
+  held: readonly T[],
+  saved: readonly T[],
+  before: readonly Chip[]
+): T[] {
+  const has = (chips: readonly Chip[], { path }: Chip) => chips.some((chip) => chip.path === path)
+  return [
+    ...held.filter((chip) => !has(before, chip) || has(saved, chip)),
+    ...saved.filter((chip) => !has(before, chip) && !has(held, chip))
+  ]
+}
+
+const wordsOf = (draft?: MobileNativeChatSavedDraft): string =>
+  canonicalJson([draft?.text ?? '', draft?.skillOrigin, draft?.skills ?? []])
+
+const source: MobileNativeChatDraftSource = {
+  adopt: (scope, saved, before) => {
+    const live = source.saved([scope]).get(scope)
+    const unchanged = (partOf: (draft?: MobileNativeChatSavedDraft) => string): boolean =>
+      partOf(live) === partOf(before) && partOf(saved) !== partOf(before)
+    const target = unchanged((draft) => canonicalJson(draft?.targetSelection))
+    const post = unchanged((draft) => canonicalJson(draft?.unconfirmedPost))
+    updateMobileNativeChatDraftInputs(scope, (held) => ({
+      ...held,
+      images: withOtherPagesChips(
+        held.images,
+        restoredImages(saved?.images ?? []),
+        before?.images ?? []
+      ),
+      files: withOtherPagesChips(
+        held.files,
+        restoredFiles(saved?.files ?? []),
+        before?.files ?? []
+      ),
+      targetSelection: target ? saved?.targetSelection : held.targetSelection,
+      unconfirmedPost: post ? saved?.unconfirmedPost : held.unconfirmedPost
+    }))
+    if (unchanged(wordsOf)) {
+      writeMobileNativeChatDraftSkills(scope, null, saved?.skills ?? [])
+      const editGeneration = (readMobileNativeChatDraft(scope, null)?.editGeneration ?? 0) + 1
+      writeMobileNativeChatDraft(
+        scope,
+        { text: saved?.text ?? '', editGeneration, skillOrigin: saved?.skillOrigin },
+        null
+      )
+      notifyDrafts()
+    }
+    adoptMobileNativeChatInFlightSends(scope, saved?.inFlight ?? [], before?.inFlight ?? [])
+    if (canonicalJson(saved?.queued ?? []) !== canonicalJson(before?.queued ?? [])) {
+      adoptMobileNativeChatOfflineSends(scope, saved?.queued ?? [], before?.queued ?? [])
+    }
+  },
+  move: moveMobileNativeChatTabDraft,
+  pause: pauseMobileNativeChatOfflineSends,
+  held: () => [...mobileNativeChatDraftDestinationScopes(), ...mobileNativeChatOfflineSendScopes()],
+  saved: (only) => {
     const saved = new Map<string, MobileNativeChatSavedDraft>()
     const inFlightByScope = readMobileNativeChatInFlightSendsByScope()
     const scopes = [
@@ -41,7 +105,7 @@ setMobileNativeChatDraftSource({
       ...inFlightByScope.keys(),
       ...mobileNativeChatOfflineSendScopes()
     ]
-    for (const scope of new Set(scopes)) {
+    for (const scope of new Set(only ?? scopes)) {
       const inFlight = inFlightByScope.get(scope) ?? []
       // Chips riding a send are saved with it, not twice.
       const sending = new Set(
@@ -100,4 +164,6 @@ setMobileNativeChatDraftSource({
       notifyDrafts()
     }
   }
-})
+}
+
+setMobileNativeChatDraftSource(source)

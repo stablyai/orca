@@ -1,5 +1,6 @@
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
+  deferredMacQuitCancelled,
   isNativeUpdateInstallUnderWay,
   isQuittingForUpdate
 } from '../../updater/updater-service-slot'
@@ -21,9 +22,18 @@ export function isQuittingOrUpdating(): boolean {
 export const installedBundleRestart = createInstalledBundleRestartGate({
   isInstalledBundleReplaced: () => isInstalledBundleReplaced(),
   isQuitting: isQuittingOrUpdating,
-  registerRelaunch: () => relaunchApp('installed-bundle-replaced'),
+  registerRelaunch: (reason) => relaunchApp(reason),
   // Late-bound so modules that only import the quit path do not read app-relaunch at load.
   quitForRelaunch: () => quitForRegisteredRelaunch(),
   recordRendererExitBreadcrumb: () =>
     recordDurableCrashBreadcrumb('renderer_gone_installed_bundle_replaced')
 })
+
+// A cancelled updater deferral never reaches the normal renderer quit-veto handler.
+if (process.platform === 'darwin') {
+  deferredMacQuitCancelled.subscribe(() => {
+    if (installedBundleRestart.isRestarting() && !isQuittingOrUpdating()) {
+      installedBundleRestart.onQuitAborted()
+    }
+  })
+}

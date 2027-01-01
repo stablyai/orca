@@ -1,14 +1,14 @@
 import React, { useCallback, useMemo, useState } from 'react'
 
-import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/agent-status/presentation/agent-activity-display-mode'
-import { getWorktreeCardDetails } from '../../../../../../shared/worktree/row-display/card-properties'
+import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '#shared/agent-status/presentation/agent-activity-display-mode'
+import { getWorktreeCardDetails } from '#shared/worktree/row-display/card-properties'
 import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-scan-requests'
 import {
   getWorkspacePortsByWorktreeId,
   workspacePortTargetForWorktree
 } from '@/lib/workspace-ports/workspace-port-groups'
 import { appStoreActions } from '@/store/actions'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -16,7 +16,7 @@ import {
   shouldBeginWorktreeRename,
   type WorktreeCardProps
 } from './worktree-card-model'
-import { getDeleteStateForWorktreeHost } from '../../workspace-actions/deletion/worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { useWorktreeCardHostStatus } from './use-worktree-card-host-status'
 
@@ -25,6 +25,7 @@ function selectWorktreeCardSettings(settings: GlobalSettings | null) {
     return null
   }
   return {
+    experimentalUnifiedSidebar: settings.experimentalUnifiedSidebar,
     hostSettingOverrides: settings.hostSettingOverrides,
     compactWorktreeCards: settings.compactWorktreeCards,
     worktreeCardDetailsRow: settings.worktreeCardDetailsRow,

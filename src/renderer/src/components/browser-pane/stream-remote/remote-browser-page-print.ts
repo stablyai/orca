@@ -1,7 +1,6 @@
 import { toast } from 'sonner'
-import type { BrowserReadPrintPdfResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
@@ -46,7 +45,7 @@ export async function saveRemoteBrowserPagePrint(
   try {
     const name = `${sliceAtCodeUnitLimit(title.trim(), 120) || 'page'}.pdf`
     const saved = await streamDownloadedFile(name, (offset) =>
-      callRuntimeRpc<BrowserReadPrintPdfResult>(
+      callRuntimeRpc(
         page.target,
         'browser.readPrintPdf',
         { printId, offset },

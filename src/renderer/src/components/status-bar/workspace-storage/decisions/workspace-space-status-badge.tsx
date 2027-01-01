@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { Badge } from '../../../ui/badge'
 import { getWorkspaceSpaceStatusLabel } from '../workspace-space-format'
 import { useTranslate } from '@/i18n/use-translate'
