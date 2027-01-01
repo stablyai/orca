@@ -59,6 +59,34 @@ describe('secret lines left out of bot text', () => {
     })
   })
 
+  it('leaves out a password after a Chinese, Japanese or Korean label or a fullwidth colon', () => {
+    for (const line of [
+      '- 后台登录密码：canary',
+      '**密碼**: canary',
+      '{"令牌": "canary"}',
+      'パスワード＝canary',
+      '비밀번호: canary',
+      'DB_PASSWORD：canary',
+      '密码：',
+      '密码是 canary',
+      'パスワードは「canary」です'
+    ]) {
+      expect(redactBotText(line).text, line).toBe(BOT_TEXT_LEFT_OUT)
+    }
+  })
+
+  it('keeps Chinese, Japanese and Korean prose that names a password without giving one', () => {
+    const prose = [
+      '忘记密码后要重新登录',
+      '检查登录页、密码页和设置页',
+      '修复密码错误：提示不对',
+      '密码是必填项',
+      'パスワードは必須です',
+      '비밀번호 오류'
+    ].join('\n')
+    expect(redactBotText(prose)).toEqual({ text: prose, leftOut: 0 })
+  })
+
   it('leaves out a key block whole, to the end when it never ends', () => {
     const block = [
       'Before.',
