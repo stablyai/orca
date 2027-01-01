@@ -1,20 +1,24 @@
 import React from 'react'
-import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { hasComment, hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-meta-types'
 import { preloadCommentMarkdown } from '../../../comment-markdown/comment-markdown-lazy'
-import { useActivityThreadHoverCardIntent } from '@/components/activity/thread-preview/activity-thread-hover-card-intent'
+import {
+  HOVER_CARD_CLOSE_GRACE_MS,
+  useActivityThreadHoverCardIntent
+} from '@/components/activity/thread-preview/activity-thread-hover-card-intent'
 import type * as WorktreeCardHoverContentModule from './WorktreeCardHoverContent'
-import { getUnstoredLiveReviewRow } from '../review/workspace-hover-attachments'
+import { showsAttachmentCollection } from '../review/workspace-hover-attachments'
+import { useTitleEditingHold } from './use-title-editing-hold'
 
-const loadWorktreeCardHoverContent = (): Promise<typeof WorktreeCardHoverContentModule> =>
+export const loadWorktreeCardHoverContent = (): Promise<typeof WorktreeCardHoverContentModule> =>
   import('./WorktreeCardHoverContent')
 
-const LazyWorktreeCardHoverContent = lazyWithRetry(
+export const LazyWorktreeCardHoverContent = lazyWithRetry(
   () =>
     loadWorktreeCardHoverContent().then((module) => ({
       default: module.WorktreeCardHoverContent
@@ -38,14 +42,13 @@ export function WorktreeCardDetailsHover({
   children,
   branchName,
   workspaceTitle,
+  titleTab,
   identityNotes,
   renameFrom,
   identityOrder = 'workspace-first',
   workspaceTitleRenameDisabled = false,
   autoNameFailure,
   detailsAfter,
-  openDelay = 250,
-  closeDelay = 120,
   onRenameWorkspaceTitle,
   onWorkspaceTitleEditingChange,
   onEditIssue,
@@ -63,52 +66,23 @@ export function WorktreeCardDetailsHover({
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const detailsHoverControl = hoverControl ?? internalHoverControl
   const { hoverOpen, contextMenuOpen, handleHoverOpenChange, trackPointer } = detailsHoverControl
-  const [workspaceTitleEditing, setWorkspaceTitleEditing] = React.useState(false)
-  const pendingWorkspaceTitleCloseRef = React.useRef(false)
-  const handleWorkspaceTitleEditingChange = React.useCallback(
-    (editing: boolean): void => {
-      setWorkspaceTitleEditing(editing)
-      onWorkspaceTitleEditingChange?.(editing)
-      if (!editing && pendingWorkspaceTitleCloseRef.current) {
-        pendingWorkspaceTitleCloseRef.current = false
-        handleHoverOpenChange(false)
-      }
-    },
-    [handleHoverOpenChange, onWorkspaceTitleEditingChange]
-  )
-  const handleEffectiveHoverOpenChange = React.useCallback(
-    (next: boolean): void => {
-      if (!next && workspaceTitleEditing) {
-        pendingWorkspaceTitleCloseRef.current = true
-        return
-      }
-      pendingWorkspaceTitleCloseRef.current = false
-      handleHoverOpenChange(next)
-    },
-    [handleHoverOpenChange, workspaceTitleEditing]
-  )
-  // Same rest-to-peek intent as agent activity rows so passing pointers don't flash the card.
+  const {
+    editing: workspaceTitleEditing,
+    onEditingChange: handleWorkspaceTitleEditingChange,
+    onOpenChange: handleEffectiveHoverOpenChange
+  } = useTitleEditingHold(handleHoverOpenChange, onWorkspaceTitleEditingChange)
   const hoverIntent = useActivityThreadHoverCardIntent({
     open: hoverOpen || workspaceTitleEditing,
-    onOpenChange: handleEffectiveHoverOpenChange,
-    openDelay
+    heldOpen: detailsHoverControl.detailMenuOpen || workspaceTitleEditing,
+    onOpenChange: handleEffectiveHoverOpenChange
   })
   const showIdentityHeader = Boolean(branchName || workspaceTitle || identityNotes?.length)
   const attachments = getWorkspaceAttachments(workspace ?? {})
   const linkedItemsFilter =
     linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
-  const showAttachmentCollection = Boolean(
-    linkedItems &&
-    (linkedItemsFilter
-      ? attachments.some((item) =>
-          linkedItemsFilter === 'reviews' ? item.type !== 'issue' : item.type === 'issue'
-        )
-      : attachments.length > 1 ||
-        (attachments.length === 1 &&
-          ((!issue && !linearIssue && !jiraIssue && !review) ||
-            // A stored review that is not the live one stays listed beside it.
-            (attachments[0].type !== 'issue' &&
-              getUnstoredLiveReviewRow(attachments, review, referenceDetails) !== null))))
+  const showAttachmentCollection = showsAttachmentCollection(
+    { workspace, referenceDetails, issue, linearIssue, jiraIssue, review, comment },
+    linkedItems
   )
   const effectiveOpen = workspaceTitleEditing || (!contextMenuOpen && hoverOpen)
   const hasOpenedHover = useLatchedOpen(effectiveOpen)
@@ -138,7 +112,8 @@ export function WorktreeCardDetailsHover({
       open={effectiveOpen}
       onOpenChange={hoverIntent.onOpenChange}
       openDelay={0}
-      closeDelay={closeDelay}
+      closeDelay={HOVER_CARD_CLOSE_GRACE_MS}
+      contentRef={hoverIntent.contentRef}
     >
       <HoverCardTrigger
         asChild
@@ -153,8 +128,8 @@ export function WorktreeCardDetailsHover({
             preloadCommentMarkdown()
           }
         }}
-        onPointerLeave={() => {
-          hoverIntent.triggerHandlers.onPointerLeave()
+        onPointerLeave={(event) => {
+          hoverIntent.triggerHandlers.onPointerLeave(event)
           trackPointer(false)
         }}
       >
@@ -177,6 +152,7 @@ export function WorktreeCardDetailsHover({
             bot={bot}
             branchName={branchName}
             workspaceTitle={workspaceTitle}
+            titleTab={titleTab}
             identityNotes={identityNotes}
             renameFrom={renameFrom}
             identityOrder={identityOrder}

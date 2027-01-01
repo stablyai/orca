@@ -38,7 +38,7 @@ export async function runScanReportingProgress(args: {
   }
 }
 
-export function createPartialSessionStreamer(args: {
+function createPartialSessionStreamer(args: {
   limit?: number
   unlimited?: boolean
   signal: AbortSignal

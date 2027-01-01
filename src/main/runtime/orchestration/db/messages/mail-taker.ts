@@ -4,7 +4,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { messageIdBindings } from './message-read-mailboxes'
 import { noteQuestionEdge } from './question-edges'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 
 export type MailTaker =
   /** A chat, by its /clear lineage root. */

@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-// Picking bots in a dialog, in rows like the sidebar's: a picked one takes the sidebar's selected look and a
+// Picking bots in a dialog, in rows like the sidebar's: a picked one takes the sidebar's selected fill and a
 // check that pops in. A filter shows once the list no longer fits at a glance. New group and Import use it.
 import React, { useEffect, useRef } from 'react'
 import { Check, Search } from 'lucide-react'
@@ -7,19 +7,19 @@ import { Input } from '@/components/ui/input'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { matchBotSearchText } from '#shared/bots/sidebar/bot-sidebar-search'
 
 // A filter appears once the list no longer fits at a glance.
 export const FILTER_FROM = 10
 
-/** Rows whose name has the filter text, ignoring case. */
+/** Rows whose name matches the filter text, as Search bots does: case and accents aside. */
 export function filterByName<T>(
   items: readonly T[],
   query: string,
   name: (item: T) => string
 ): T[] {
-  const needle = query.trim().normalize('NFC').toLowerCase()
-  return needle
-    ? items.filter((item) => name(item).normalize('NFC').toLowerCase().includes(needle))
+  return query.trim()
+    ? items.filter((item) => matchBotSearchText(name(item), query) !== null)
     : [...items]
 }
 
@@ -95,8 +95,8 @@ export function BotPickRows({
       className={cn(
         'scrollbar-sleek flex flex-col overflow-y-auto',
         compact
-          ? 'min-h-0 max-h-58 rounded-md border border-border p-1'
-          : '-mx-1.5 max-h-75 gap-0.5 px-1.5 py-0.5'
+          ? 'min-h-0 max-h-64 gap-1 rounded-md border border-border p-1'
+          : '-mx-1.5 max-h-80 gap-1 px-1.5 py-1'
       )}
     >
       {children}
@@ -104,10 +104,10 @@ export function BotPickRows({
   )
 }
 
-export const BOT_PICK_POP_EASING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+const BOT_PICK_POP_EASING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
 
 /** Pops `el` in, as New group's faces and checks do. */
-export function popIn(el: HTMLElement | null, duration = 320): void {
+function popIn(el: HTMLElement | null, duration = 320): void {
   if (el && !readPrefersReducedMotion()) {
     el.animate(
       [
@@ -152,16 +152,20 @@ export function BotPickRow({
     <button
       type="button"
       {...button}
-      data-worktree-card-surface={indicator === 'badge' ? '' : undefined}
-      data-worktree-card-selected={indicator === 'badge' && on ? '' : undefined}
       className={cn(
-        'flex w-full items-center border border-transparent px-2 text-left outline-none transition-[background-color,border-color,box-shadow] duration-150 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50',
+        'flex w-full shrink-0 items-center border border-transparent px-2 text-left transition-[background-color,border-color,box-shadow] duration-150 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed',
+        flush ? 'h-10' : 'h-11',
+        // High contrast drops fills, so there a line marks the picked rows alone.
+        on
+          ? !flush && 'bg-worktree-sidebar-accent/70'
+          : 'disabled:opacity-50 forced-colors:border-[Canvas]',
         indicator === 'checkbox'
           ? cn(
-              flush ? 'h-10' : 'h-11',
-              'shrink-0 gap-2 rounded-md hover:bg-accent focus-visible:ring-inset aria-checked:bg-accent'
+              'gap-2 rounded-md focus-visible:ring-inset',
+              (flush || !on) && 'hover:bg-accent',
+              flush && 'aria-checked:bg-accent'
             )
-          : 'worktree-sidebar-card-hover gap-2.5 rounded-lg py-1.5'
+          : cn('gap-2.5 rounded-lg', !on && 'worktree-sidebar-card-hover')
       )}
     >
       <span className="relative shrink-0">

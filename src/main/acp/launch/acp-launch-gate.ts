@@ -6,7 +6,7 @@ import type { ProviderAcquisitionConnection } from '../../provider-process/provi
 import {
   agentSessionAccountHomePath,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 type SpawnWindowWaiter = {
   grant: () => void

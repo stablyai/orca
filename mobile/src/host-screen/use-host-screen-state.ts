@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import type { ExecutionHostHealth } from '../../../src/shared/execution-host/execution-host-health'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostHealth } from '#shared/execution-host/execution-host-health'
 import { storedHostDescriptor, type HostStoredDescriptor } from './identity/host-stored-identity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -10,14 +10,14 @@ import {
   type MobileViewState
 } from '../worktree/workspace-list/workspace-view-settings'
 
-import type { ServedProjectSections } from '../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
+import type { ServedProjectSections } from '#shared/sidebar-list/catalog/project-section-catalog-schema'
 import type { SectionRepo, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import {
   NO_SERVER_WORKSPACES,
   type ServerWorkspaces
 } from '../worktree/execution-hosts/server-workspaces'
-import type { ProjectGroup } from '../../../src/shared/project/groups/project-group-types'
-import { cachedHostWorktrees } from './catalog/host-list-queries'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { cachedHostCatalog } from './catalog/host-list-queries'
 import { cachedHostView, useHostViewMemory } from './view-settings/host-view-memory'
 
 export function useHostScreenState(
@@ -26,9 +26,11 @@ export function useHostScreenState(
 ) {
   const queryClient = useQueryClient()
   // The rows this world last read for the host, so a reopened list paints them in its first frame.
-  const [initialCache] = useState(() => cachedHostWorktrees(queryClient, hostId))
+  const [initialCache] = useState(() => cachedHostCatalog(queryClient, hostId))
   const clientRef = useRef<RpcClient | null>(null)
-  const [worktrees, setWorktrees] = useState<Worktree[]>(initialCache ?? [])
+  const [worktrees, setWorktrees] = useState<Worktree[]>(initialCache?.worktrees ?? [])
+  // The last row write accepted before `worktrees` was asked for.
+  const [writesSeen, setWritesSeen] = useState(initialCache?.writesSeen ?? 0)
   const [worktreesLoaded, setWorktreesLoaded] = useState(initialCache != null)
   // Retain catalog failure codes so broken hosts do not render as empty; clear on success (STA-3123).
   const [catalogError, setCatalogError] = useState<string | null>(null)
@@ -44,8 +46,17 @@ export function useHostScreenState(
   )
   const [error, setError] = useState('')
   // Keep action errors separate from identity errors so a failed action cannot replace the list and its recovery controls.
-  const [actionError, setActionError] = useState('')
-  const [lastKnownWorktrees, setLastKnownWorktrees] = useState<Worktree[]>(initialCache ?? [])
+  const [otherActionError, setOtherActionError] = useState('')
+  // Kept apart so a new mute clears only its own error; both share one notice.
+  const [muteError, setMuteError] = useState('')
+  const actionError = muteError || otherActionError
+  const setActionError = useCallback((message: string) => {
+    setMuteError('')
+    setOtherActionError(message)
+  }, [])
+  const [lastKnownWorktrees, setLastKnownWorktrees] = useState<Worktree[]>(
+    initialCache?.worktrees ?? []
+  )
   const [search, setSearch] = useState('')
   const [view, setView] = useState<MobileViewState>(
     () => cachedHostView(queryClient, hostId) ?? INITIAL_MOBILE_VIEW
@@ -106,6 +117,7 @@ export function useHostScreenState(
     setConfirmRemoveHost,
     setHostProjectGroups,
     setActionError,
+    setMuteError,
     setError,
     setHostLabelById,
     setHostHealthById,
@@ -127,6 +139,7 @@ export function useHostScreenState(
     setSleptIds,
     setWorktrees,
     setWorktreesLoaded,
+    setWritesSeen,
     showNewWorktree,
     showWorkspaceOptions,
     showPinnedInGroups,
@@ -136,7 +149,8 @@ export function useHostScreenState(
     viewRef,
     sleptIds,
     worktrees,
-    worktreesLoaded
+    worktreesLoaded,
+    writesSeen
   }
 }
 

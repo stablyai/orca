@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 /** One open viewer, across the images it steps through (each mounts its own body): where focus was
  *  when it opened, the opener's ancestors (to find its replacement), and how many bodies are
  *  mounted. */
-export type NativeChatMediaViewerFocusSession = {
+type NativeChatMediaViewerFocusSession = {
   opener: Element | null
   around: Element[]
   bodies: number
@@ -62,13 +62,12 @@ if (typeof document !== 'undefined') {
 // image over, so neither focus nor the last pressed control (in the closed set) is its tile.
 let nominated: Element | null = null
 
-// The draft image that took the opener's place (the marked copy that replaced a reopened chip):
-// focus goes to it by its attachment id, whatever number or label it now shows.
-let replacement: string | null = null
+// The message box that took the viewer's notes: they are sent from there, so focus goes to it.
+let focusNotesBox: (() => boolean) | null = null
 
-/** The marked copy that replaced this viewer's chip: closing returns focus to it. */
-export function nominateNativeChatMediaViewerReplacement(attachmentId: string | undefined): void {
-  replacement = attachmentId ?? null
+/** What the closing viewer gives focus to instead of its opener. */
+export function focusAfterNativeChatMediaViewer(focus: () => boolean): void {
+  focusNotesBox = focus
 }
 
 /** The control the next viewer to open returns focus to on close. */
@@ -109,16 +108,18 @@ function closeBody(session: NativeChatMediaViewerFocusSession, event: Event): vo
   const around = session.around
   session.opener = null
   session.around = []
-  const replacedBy = replacement
-    ? document.querySelector<HTMLElement>(
-        `[data-native-chat-attachment-id="${CSS.escape(replacement)}"]`
-      )
-    : null
-  replacement = null
+  const focusBox = focusNotesBox
+  focusNotesBox = null
+  if (focusBox?.()) {
+    event.preventDefault()
+    return
+  }
   const target =
     previous instanceof HTMLElement && previous.isConnected
       ? previous
-      : (replacedBy ?? (previous ? replacementFor(previous, around) : null))
+      : previous
+        ? replacementFor(previous, around)
+        : null
   if (target) {
     event.preventDefault()
     target.focus({ preventScroll: true })

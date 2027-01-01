@@ -6,21 +6,21 @@ import {
 import { peekConfirmedRunningWslDistrosObservation } from '../discovery/wsl-running-distro-cache'
 
 // App focus and a user's calls share one read per window; a running list never boots a distro.
-export const WSL_STOPPED_DISTRO_RECHECK_MS = 5_000
+const WSL_STOPPED_DISTRO_RECHECK_MS = 5_000
 
-// Work a running answer resumes: liveness's stop of a connected host and a launch connect.
-const RESUMABLE_DEFERRALS = ['wsl-orcad-liveness:', 'wsl-host-launch:']
+// Work a running answer resumes: liveness's stop of a connected host, a launch connect, agent mail.
+const RESUMABLE_DEFERRALS = ['wsl-orcad-liveness:', 'wsl-host-launch:', 'agent-mail:']
 // A renderer's refused read (explorer, Git status, preflight), live or past its poll lifetime.
 const READ_WAIT_DEFERRALS = ['renderer-reask:']
 /** Focus lists for read waits at most this often (STA-25141), yet a return still recovers promptly. */
-export const WSL_READ_WAIT_FOCUS_RECHECK_MS = 60_000
+const WSL_READ_WAIT_FOCUS_RECHECK_MS = 60_000
 
 /** Whether a running answer would act; a parked label alone (e.g. switched off) is no reason. */
-export function awaitsWslDistroStart(): boolean {
+function awaitsWslDistroStart(): boolean {
   return hasWslDistroWorkDeferred(RESUMABLE_DEFERRALS)
 }
 
-export type WslFocusRecheckOptions = {
+type WslFocusRecheckOptions = {
   /** Drops read waits nothing could show (project removed, distro unregistered) before listing. */
   pruneReadWaits?: () => Promise<void>
   now?: () => number
@@ -68,7 +68,7 @@ export function wasRunningReadCached(startedAt: number): boolean {
 /** Resolves true once a fresh read answered; a confirmed one drains the deferrals waiting on it. */
 export type WslStoppedDistroRecheck = (due: boolean) => Promise<boolean>
 
-export function createWslStoppedDistroRecheck(
+function createWslStoppedDistroRecheck(
   now: () => number = () => performance.now()
 ): WslStoppedDistroRecheck {
   let lastReadAt = -Infinity

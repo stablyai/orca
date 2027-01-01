@@ -26,6 +26,7 @@ export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): stri
   return JSON.stringify([
     facts(entry.discovered),
     facts(entry.live),
-    configuredDefaultFacts(entry.configured)
+    configuredDefaultFacts(entry.configured),
+    entry.configured?.fromDiscovery
   ])
 }

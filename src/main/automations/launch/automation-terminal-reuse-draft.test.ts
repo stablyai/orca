@@ -43,7 +43,7 @@ it.each([
     const { runtime, handle } = pane
     // No process or hooks run behind this pane, so say what they would: Claude is there and its last turn ended.
     vi.spyOn(runtime.parts.agents, 'readLaunchedAgentForeground').mockResolvedValue('agent')
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(handle)
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(handle)
     vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockReturnValue([
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse reads only these status fields.
       {

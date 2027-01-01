@@ -1,5 +1,5 @@
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitUpstreamDivergedProbeMode } from '../../../../../../shared/git/remotes/git-upstream-status'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitUpstreamDivergedProbeMode } from '#shared/git/remotes/git-upstream-status'
 
 export type GitRuntimeOperationOptions = {
   /** The worktree owner's transport; absent resolves it from the worktree's rows. */

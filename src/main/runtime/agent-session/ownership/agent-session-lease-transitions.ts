@@ -1,32 +1,34 @@
 import {
   agentSessionRunPlacement,
+  deathEvidenceEndsRun,
   deathEvidenceProvesRelayedRootExit,
+  withoutRelayedRunRuntime,
   withRelayedRunRootExited,
   type AgentSessionRunPlacement,
   type AgentSessionRunPlacementLaunch
-} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import { acquiredAccountAcrossLease } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import { acquiredAccountAcrossLease } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 /** Pure transitions applied by the store in one durable transaction.
  * Writer admission requires reservation, observed process identity and provider-handle proof at one fence. */
 
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   adjudicateAgentSessionRestart,
   evaluateAgentSessionAcquisition,
   type AgentSessionOwnerProbe
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+} from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import {
   appendAgentSessionProviderHandleLink,
   type AgentSessionProviderHandleLink
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleBelongsTo } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
-import type { AgentSessionDeathEvidence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleBelongsTo } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { nextAgentSessionFence } from '#shared/agent-session/lifecycle/leases/agent-session-next-fence'
+import type { AgentSessionDeathEvidence } from '#shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type {
   AgentSessionLease,
   AgentSessionProcessIdentity,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 
 export type AgentSessionReservation = {
   spawnToken: string
@@ -87,9 +89,14 @@ export function reserveAgentSessionOwner(args: {
     deathEvidenceProvesRelayedRootExit(record.lease.deathEvidence, placement.fence)
       ? withRelayedRunRootExited(record, placement.fence)
       : record
+  // Clearing the run's own death evidence must not make a later launch recover it.
+  const reservable =
+    placement && deathEvidenceEndsRun(record.lease.deathEvidence, placement.fence)
+      ? withoutRelayedRunRuntime(preserved, placement.fence)
+      : preserved
   return {
     disposition: 'reserved',
-    record: withLease(preserved, {
+    record: withLease(reservable, {
       ...record.lease,
       runtimeKind: 'native',
       runtimeFence: decision.nextFence,

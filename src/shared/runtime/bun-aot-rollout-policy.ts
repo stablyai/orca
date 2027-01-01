@@ -30,12 +30,16 @@ export const BUN_AOT_STAGED_HELPERS = [
   'macos-computer-sidecar',
   'terminal-daemon',
   'linux-daemon-v4',
+  // Read by 1.4.325 only, on both chips; it lacks a ready Node copy to fall back to.
   'macos-daemon-v4',
+  'macos-daemon-v5',
+  'macos-daemon-v5-x64',
   'windows-daemon-v4',
-  // The server on SSH Linux hosts, whatever the desktop's own platform.
-  'linux-server',
+  // The server on SSH and WSL Linux hosts, whatever the desktop's own platform. Never use the names without v2;
+  // docs/telemetry/bun-aot-rollout-dashboard.md says why, and what to check before raising these.
+  'linux-server-v2',
   // The same server on arm64 hosts, which ramp apart.
-  'linux-server-arm64',
+  'linux-server-arm64-v2',
   // That server's terminals, once it runs on Bun itself.
   'linux-server-daemon',
   // Not a Bun helper: xterm's faster parser for terminals that Node runs.
@@ -50,9 +54,11 @@ export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper>
   'terminal-daemon',
   'linux-daemon-v4',
   'macos-daemon-v4',
+  'macos-daemon-v5',
+  'macos-daemon-v5-x64',
   'windows-daemon-v4',
-  'linux-server',
-  'linux-server-arm64',
+  'linux-server-v2',
+  'linux-server-arm64-v2',
   'linux-server-daemon',
   'node-terminal-fast-path'
 ])

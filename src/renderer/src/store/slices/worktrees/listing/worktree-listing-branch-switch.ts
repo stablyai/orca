@@ -1,5 +1,5 @@
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   forgetDetachedOwner,
   hasDetachedHostedReviewOwners

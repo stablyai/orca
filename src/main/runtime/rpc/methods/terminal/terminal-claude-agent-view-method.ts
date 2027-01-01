@@ -6,6 +6,7 @@ import { defineMethod, defineStreamingMethod } from '../../core'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { TerminalViewClaudeAgent } from '#shared/rpc-contract/terminal/terminal-unary-params'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { isClaudeSideloadingRefused } from '../../../../claude/configuration/claude-sideload-policy'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
 import {
@@ -42,9 +43,9 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
     params: TerminalViewClaudeAgent,
     handler: async (params, { runtime, signal }): Promise<{ view: ClaudeAgentViewResult }> => {
       const inputSource = terminalInputSourceForClient(params.client)
-      const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
       const ptyId = leaf?.ptyId
-      const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
+      const paneKey = runtime.parts.records.getLiveTerminalPaneKey(params.terminal)
       if (!ptyId || !paneKey || isTerminalInputPaused(runtime.parts.views, ptyId, inputSource)) {
         return { view: { status: 'unavailable' } }
       }
@@ -111,8 +112,10 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
           }
         })
         if (view.status === 'unsupported' && matchedRow.connectionId == null) {
-          const configDir = runtime.requireStore().getSettings().agentDefaultEnv
-            ?.claude?.CLAUDE_CONFIG_DIR
+          const configDir = expandHomePrefix(
+            runtime.parts.host.requireStore().getSettings().agentDefaultEnv?.claude
+              ?.CLAUDE_CONFIG_DIR ?? ''
+          )
           if (await isClaudeSideloadingRefused({ configDir })) {
             return { view: { status: 'unsupported', reason: 'policy-blocked' } }
           }

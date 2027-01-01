@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
+import {
+  isPlaceholderRuntimeLinkName,
+  type RuntimeAccessGrant
+} from '#shared/remote-runtime/host-catalog/runtime-access-grants'
 import { Button } from '../../../ui/button'
 import { cn } from '@/lib/class-names'
 import { getIntlLocale, translate } from '@/i18n/i18n'
@@ -16,13 +19,12 @@ function formatAccessTimestamp(timestamp: number, intlLocale: string = getIntlLo
   }).format(new Date(timestamp))
 }
 
-// Why: main names each link "Runtime <date>"; show it as a link, not a runtime.
 function grantDisplayName(
   grant: RuntimeAccessGrant,
   t: Translate = translate,
   intlLocale: string = getIntlLocale()
 ): string {
-  return /^Runtime \d/.test(grant.name)
+  return isPlaceholderRuntimeLinkName(grant.name)
     ? t('auto.components.settings.RuntimeAccessGrantList.linkName', 'Link · {{value0}}', {
         value0: new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' }).format(
           new Date(grant.createdAt)

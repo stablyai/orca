@@ -32,7 +32,7 @@ export const rootOf = (message: {
 /** Mail that starts a request of its own: a change to the member's items, a worker's report or
  *  another computer's reply that lands after the request it served was stopped, which the bot's own
  *  chat reads too, or the same bot's request from one of its other chats. */
-export type OwnRequestMail = 'items' | 'reports' | 'chat'
+type OwnRequestMail = 'items' | 'reports' | 'chat'
 
 /** A mail's request, with the turn that sent it, asked for it or started its worker, when known. */
 type GroupMailRoot = BotGroupPeerScope & { operationId?: string }
@@ -122,7 +122,7 @@ function sentByOwnOtherChat(
   if (!sessionId || isBotGroupMemberSession(sessionId)) {
     return false
   }
-  const bot = botOfSession(groups.runtime.bots, sessionId)
+  const bot = botOfSession(groups.runtime.parts.bots.records, sessionId)
   return bot?.id === member.botId && botHomeOfChat(groups.runtime, bot, sessionId) === 'owner'
 }
 
@@ -139,7 +139,7 @@ export function mailRoot(
   if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
     return ownRequest(groups, groupId, member, mail.id, 'items')
   }
-  const db = groups.runtime.getOrchestrationDb()
+  const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const direct = db.botRequests.getBotRequest(mail.id)
   const request =
     direct ?? (mail.thread_id ? db.botRequests.getBotRequest(mail.thread_id) : undefined)
@@ -187,7 +187,7 @@ export function mailAnswererSession(
   // A question sent inside an older thread keeps that thread, so only `reply_to` names it.
   const repliedTo = mail.reply_to ?? mail.thread_id
   const request = repliedTo
-    ? groups.runtime.getOrchestrationDb().botRequests.getBotRequest(repliedTo)
+    ? groups.runtime.parts.orchestration.getOrchestrationDb().botRequests.getBotRequest(repliedTo)
     : null
   if (!repliedTo || !request) {
     return root.targetSessionId

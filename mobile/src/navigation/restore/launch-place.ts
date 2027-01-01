@@ -3,19 +3,20 @@ import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
   BRIDGE_ROUTE_HREF_PATTERN
 } from '../../mobile-web-shell/bridge/protocol/bridge-caps'
+import { BridgeRouteTrailSchema } from '../../mobile-web-shell/bridge/protocol/bridge-init-route'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { focusedIndex } from '../../mobile-web-shell/routing/native-stack-return'
-import { SESSION_REQUEST_PARAMS } from '../../session/session-pane-intent'
+import { SESSION_REQUEST_PARAMS, STANDALONE_SESSION_PARAM } from '../../session/session-pane-intent'
 import {
   HOST_SESSION_ROUTE,
   isStandaloneSessionHref,
   ITEM_ONLY_PARAM,
   type HostStackRouteTarget
 } from '../host-stack-navigation'
-import { hostParamMatches } from '../host-stack-route-match'
+import { hostParamMatches, isSameScreen } from '../host-stack-route-match'
 import { stringifyRouteHref } from '../route-href'
 
-const RESTORE_WITHIN_MS = 4 * 60 * 60 * 1000
+export const RESTORE_WITHIN_MS = 4 * 60 * 60 * 1000
 // Two launches in a row that never settled: the restored screen is what closes the app.
 const MAX_UNSETTLED_LAUNCHES = 2
 
@@ -36,15 +37,25 @@ const SPENT_PARAMS: ReadonlySet<string> = new Set([
   '#'
 ])
 
+const LISTED_SPENT_PARAMS: ReadonlySet<string> = new Set([
+  ...SPENT_PARAMS,
+  STANDALONE_SESSION_PARAM
+])
+
 const placeHrefSchema = z
   .string()
   .max(BRIDGE_MAX_ROUTE_HREF_CHARS)
   .regex(BRIDGE_ROUTE_HREF_PATTERN)
   .startsWith('/h/')
 
+const placeStackSchema = z.object({ screen: placeHrefSchema, trail: BridgeRouteTrailSchema })
+/** The app's own host screen and everything its page had open, bottom first. */
+export type PlaceStack = z.infer<typeof placeStackSchema>
+
 const launchPlaceSchema = z.object({
   /** The host screen on top of Home, or null for Home itself. */
   href: placeHrefSchema.nullable(),
+  stack: placeStackSchema.optional().catch(undefined),
   tab: z.string(),
   leftAt: z.number(),
   /** Launches in a row that restored this and never settled. */
@@ -52,7 +63,7 @@ const launchPlaceSchema = z.object({
 })
 export type LaunchPlace = z.infer<typeof launchPlaceSchema>
 
-type PlaceRoute = Readonly<{
+export type PlaceRoute = Readonly<{
   key?: string
   name: string
   params?: object
@@ -104,10 +115,10 @@ export function placeSessionTarget(href: string): HostStackRouteTarget | null {
   }
 }
 
-function withoutSpentParams(href: string): string {
+function withoutParams(href: string, spent: ReadonlySet<string>): string {
   const [path = '', query = ''] = href.split('?')
   const kept = new URLSearchParams(
-    [...new URLSearchParams(query)].filter(([key]) => !SPENT_PARAMS.has(key))
+    [...new URLSearchParams(query)].filter(([key]) => !spent.has(key))
   ).toString()
   return kept === '' ? path : `${path}?${kept}`
 }
@@ -149,6 +160,10 @@ export function screenHref(screen: PlaceRoute): string {
       params[key] = value
     }
   }
+  // Its first read must not start a server that was stopped meanwhile.
+  if (screen.name === '[hostId]/automations' && params.server) {
+    params.reopened = '1'
+  }
   const pathname: `/h/${string}` = `/h/${screen.name.replace(/\/index$/, '')}`
   return stringifyRouteHref({ pathname, params })
 }
@@ -166,33 +181,69 @@ export function isAtHome(state: PlaceNavigationState | undefined): boolean {
   return routes.length === 1 && routes[0]?.name === 'index'
 }
 
-/** The host screen the phone shows, as an href that reopens it; null on Home and its own screens.
- *  `pageSessions` holds the session each screen's page last showed, by route key. */
-export function placeHrefOf(
+/** What a screen's page last said it shows: its session, and its whole stack when it is more than one screen. */
+export type PagePlace = Readonly<{ session: string | null; trail?: string[] }>
+
+function placeStackOf(screen: PlaceRoute, page: PagePlace | undefined): PlaceStack | undefined {
+  const native = readPlaceHref(screenHref(screen))
+  return native !== null && page?.trail && pendingOpenHref(screen.params) === null
+    ? { screen: native, trail: page.trail }
+    : undefined
+}
+
+/** The host screen the phone shows, as what reopens it; `href` is null on Home and its own screens.
+ *  `pageOf` answers what a screen's page last showed. */
+export function placeOf(
   state: PlaceNavigationState | undefined,
-  pageSessions: ReadonlyMap<string, string>
-): string | null {
+  pageOf: (screen: PlaceRoute) => PagePlace | undefined
+): Pick<LaunchPlace, 'href' | 'stack'> {
   // An overlay above the host screen is not a place to return to; what is beneath it is.
   const host = appRoutes(state).findLast((route) => route.name === 'h')
   const screen = host && focusedHostScreen(host)
   if (!screen) {
-    return null
+    return { href: null }
   }
-  const shown =
-    pendingOpenHref(screen.params) ?? (screen.key ? pageSessions.get(screen.key) : undefined)
+  const page = pageOf(screen)
+  const stack = placeStackOf(screen, page)
+  const shown = pendingOpenHref(screen.params) ?? page?.session ?? null
   // A computer's page may only name a session of its own computer.
-  const own = shown !== undefined && hostParamMatches(hostParam(screen), placeHostId(shown) ?? '')
-  return readPlaceHref(own ? withoutSpentParams(shown) : screenHref(screen))
+  const own = shown !== null && hostParamMatches(hostParam(screen), placeHostId(shown) ?? '')
+  if (!own) {
+    return { href: readPlaceHref(screenHref(screen)), stack }
+  }
+  // Its page calls every session that is its own entry standalone, but this one's list is beneath it in the app.
+  const listed = host.state?.routes
+    .slice(0, focusedIndex(host.state))
+    .some(
+      (route) =>
+        route.name === '[hostId]/index' &&
+        hostParamMatches(hostParam(route), placeHostId(shown) ?? '')
+    )
+  return {
+    href: readPlaceHref(withoutParams(shown, listed ? LISTED_SPENT_PARAMS : SPENT_PARAMS)),
+    stack
+  }
+}
+
+function trailHolds(held: string, trail: readonly string[] | undefined): boolean {
+  const heldTarget = placeSessionTarget(held)
+  const top = trail?.findLast((href) => placeSessionTarget(href) !== null)
+  const topTarget = top === undefined ? null : placeSessionTarget(top)
+  return heldTarget !== null && topTarget !== null && isSameScreen(topTarget, heldTarget)
 }
 
 /** The session a page still counts as showing after it reports `href`, or null for its host's list. */
-export function pageSessionAfter(held: string | null, href: string): string | null {
+export function pageSessionAfter(
+  held: string | null,
+  href: string,
+  trail?: readonly string[]
+): string | null {
   if (placeSessionTarget(href) !== null) {
     return href
   }
-  // A page names only sessions. One opened without its host's list beneath can't have gone back to
-  // that list, so another of its screens (Source Control, Files) is over the session.
-  return held !== null && isStandaloneSessionHref(held) ? held : null
+  // A page names only sessions, so another of its screens (Source Control, Files) may be over one.
+  // A standalone one has no list beneath to go back to; the page's stack tells a listed one apart.
+  return held !== null && (isStandaloneSessionHref(held) || trailHolds(held, trail)) ? held : null
 }
 
 /** What a launch reopens, or null to start on Feed. */
@@ -212,7 +263,8 @@ export function launchPlaceToRestore(args: {
     return null
   }
   if (place.href !== null && !args.pairedHostIds.has(placeHostId(place.href) ?? '')) {
-    return { ...place, href: null }
+    return { ...place, href: null, stack: undefined }
   }
-  return place
+  // A screen on the stack may be what closed the app last time, so the second try is its session alone.
+  return place.attempts > 0 ? { ...place, stack: undefined } : place
 }

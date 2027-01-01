@@ -1,11 +1,11 @@
-import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
-import type { RuntimeNativeChatFileContext } from '../../../../src/shared/native-chat/file-access/native-chat-file-context'
-import type { RuntimeTerminalPathResolution } from '../../../../src/shared/terminal/runtime-terminal-file-path'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
+import type { RuntimeNativeChatFileContext } from '#shared/native-chat/file-access/native-chat-file-context'
+import type { RuntimeTerminalPathResolution } from '#shared/terminal/runtime-terminal-file-path'
 import { translate as t } from '../../i18n/mobile-i18n'
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { fileTapOpenRun } from './mobile-file-tap-operations'
 import { terminalArtifactPathResolve as fileTapPathResolve } from '../preview/mobile-file-preview-operations'
-import { mapWithConcurrency } from '../../../../src/shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   shouldActivateOpenedMobileSessionTab,
   type OpenedMobileSessionTabActivationState

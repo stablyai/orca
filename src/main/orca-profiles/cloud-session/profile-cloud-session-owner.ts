@@ -3,13 +3,15 @@ import type {
   OrcaCloudOrgSummary,
   OrcaProfileCloudSummary,
   OrcaProfileListState
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { loadOrCreateProfileIndex } from '../profile-index-store'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import {
+  clearMemoryCloudSession,
   clearOrcaCloudSession,
   flushUnsavedOrcaCloudSessions,
+  loadDesktopSession,
   orcaCloudSessionKey,
   readOrcaCloudSession,
   saveOrcaCloudSession,
@@ -76,6 +78,15 @@ function relink(
   return list
 }
 
+export function loadCloudSessionOnMiss(
+  profileId: string,
+  userDataPath: string
+): Promise<OrcaCloudSessionReadResult | undefined> | undefined {
+  return ownerOf(profileId, userDataPath).signedOut
+    ? undefined
+    : loadDesktopSession(profileId, userDataPath)
+}
+
 export function readCloudSession(
   profileId: string,
   userDataPath: string
@@ -103,7 +114,8 @@ export function sessionFromExchange(exchange: OrcaCloudSessionExchangeResponse):
     organizations: exchange.organizations,
     capabilities: exchange.capabilities,
     identity: { userId: exchange.cloud.userId, cloudProfileId: exchange.cloud.cloudProfileId },
-    wakeToken: exchange.wakeToken
+    wakeToken: exchange.wakeToken,
+    computerKey: exchange.computerKey
   }
 }
 
@@ -113,10 +125,16 @@ export function signInCloudSession(
   userDataPath: string,
   exchange: OrcaCloudSessionExchangeResponse,
   options: { requireSealed?: boolean } = {}
-): void {
-  saveOrcaCloudSession(profileId, userDataPath, sessionFromExchange(exchange), options)
+): ReturnType<typeof saveOrcaCloudSession> {
+  const persistence = saveOrcaCloudSession(
+    profileId,
+    userDataPath,
+    sessionFromExchange(exchange),
+    options
+  )
   invalidateCloudSessionChanges(profileId, userDataPath)
   ownerOf(profileId, userDataPath).signedOut = false
+  return persistence
 }
 
 /** Puts back the session an unfinished account change replaced; with none, signs out. */
@@ -125,6 +143,11 @@ export function restoreCloudSession(
   userDataPath: string,
   previous: OrcaCloudSessionReadResult
 ): void {
+  if (previous.status === 'unreadable' && previous.encryptionUnavailable) {
+    clearMemoryCloudSession(profileId, userDataPath, previous)
+    invalidateCloudSessionChanges(profileId, userDataPath)
+    return
+  }
   if (previous.status === 'found') {
     try {
       saveOrcaCloudSession(profileId, userDataPath, previous.session)
@@ -199,7 +222,9 @@ export function commitCloudSessionRotation(
     refreshToken: rotated.refreshToken,
     expiresAt: rotated.expiresAt,
     // Replaced on every rotation: an older token's object may no longer be this sign-in's.
-    wakeToken: rotated.wakeToken
+    wakeToken: rotated.wakeToken,
+    // Absent while the pairing key is still loading; the service then keeps the one it was told.
+    computerKey: rotated.computerKey ?? spent.computerKey
   }
   const linkUnmoved = owner.linkVersion === ticket.linkVersion && ticket.sequence > owner.committed
   const hasPolicyReply = rotated.capabilities !== spent.capabilities

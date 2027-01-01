@@ -7,7 +7,7 @@ import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { type BotGitHubView, readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { isSameBot } from '@/lib/bot-hosts'
-import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
+import { botMemberKey, botMembersFrom, type Bot } from '#shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
@@ -15,20 +15,26 @@ import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { gitHubHowToAsk } from './bot-github-copy'
 import {
   type ConnectorGitHubInstallation,
-  gitHubLoginFor
-} from '../../../../../shared/connector-bot-github-contract'
+  gitHubUserFor,
+  gitHubWorksAsOf
+} from '#shared/connector-bot-github-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
-import { addGitHubAccount, openGitHubInstall } from '@/lib/bot-github-install-record'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import {
+  addGitHubAccount,
+  openGitHubInstall
+} from '@/lib/bots/connectors/bot-github-install-record'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
 import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSignedOutLine'
+import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
+import { GitHubWorksAsLine } from './GitHubWorksAsLine'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { gitHubCardFace, gitHubInstallationFace, type GitHubCardFace } from './bot-github-card-face'
 
-/** One GitHub row's state and its people, for the row and for Who can ask; `ghHost`: where gh is
- *  signed out, when it is. */
+/** One GitHub row's state and its people, for the row and for Who can ask; `worksAs`: under whose name
+ *  the bot works, where its host says; `ghHost`: where it can't as gh is signed out. */
 export function useGitHubCard(
   bot: Bot,
   installation: ConnectorGitHubInstallation | undefined
@@ -36,21 +42,23 @@ export function useGitHubCard(
   view: BotGitHubView
   face: GitHubCardFace
   people: BotWhoCanAskService
+  worksAs: ConnectorWorksAs | undefined
   ghHost: string | null
 } {
   const view = useBotGitHub(bot.hostId)
   const login =
     view.status === 'ready' && installation
-      ? gitHubLoginFor(view.github, installation.installationId)
+      ? gitHubUserFor(view.github, installation.installationId)?.login
       : null
+  const worksAs = gitHubWorksAsOf(view.status === 'ready' ? view.github : null, bot.id)
   const hostName = useBotHostLabel(bot.hostId)
   const face =
     installation && login
-      ? gitHubInstallationFace(installation, login)
-      : gitHubCardFace(view, hostName)
-  const people = useGitHubWhoCanAsk(bot.hostId, face.ready, installation?.installationId)
-  const ghHost = useGhSignedOutHost(bot.hostId, view)
-  return { view, face, people, ghHost }
+      ? gitHubInstallationFace(installation, worksAs?.kind === 'bot' ? null : login)
+      : gitHubCardFace(view, hostName, worksAs?.kind === 'bot')
+  const people = useGitHubWhoCanAsk(bot, face.ready, installation?.installationId)
+  const signedOutHost = useGhSignedOutHost(bot.hostId, view)
+  return { view, face, people, worksAs, ghHost: worksAs ? null : signedOutHost }
 }
 
 /**
@@ -71,7 +79,7 @@ export function BotGitHubCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const { view, face, people, ghHost } = useGitHubCard(bot, installation)
+  const { view, face, people, worksAs, ghHost } = useGitHubCard(bot, installation)
   // Setting GitHub up signs in as the owner.
   const teammate = Boolean(bot.shareViewer)
   const mayRemove = useMaySetBotConnection(bot)
@@ -138,20 +146,24 @@ export function BotGitHubCard({
       }
       return
     }
+    // Only who leaves: the whole list would let back in people taken off elsewhere meanwhile.
+    const gitHubPeople = botMembersFrom(members, 'github')
     await updateBot(
       bot,
       partial
         ? {
             github: { removedInstallationIds: removed },
-            members: members.filter(
-              (member) =>
-                botMemberSource(member) !== 'github' ||
-                member.workspaceId !== installation?.installationId
-            )
+            removeMembers: gitHubPeople
+              .filter((member) => member.workspaceId === installation?.installationId)
+              .map(botMemberKey)
           }
         : {
             github: null,
-            members: members.filter((member) => botMemberSource(member) !== 'github')
+            // Each person once, for every org: a row per org can pass the host's limit on keys.
+            removeMembers: [...new Set(gitHubPeople.map((member) => member.id))].map((id) => ({
+              id,
+              source: 'github'
+            }))
           }
     ).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
@@ -176,7 +188,13 @@ export function BotGitHubCard({
         face.status ??
         (ghHost ? { label: ghSignedOutStatus(ghHost), tone: 'warning', listOnly: true } : null)
       }
-      lead={ghHost ? <GhSignedOutLine host={ghHost} /> : null}
+      lead={
+        worksAs && face.ready ? (
+          <GitHubWorksAsLine bot={bot} worksAs={worksAs} />
+        ) : ghHost ? (
+          <GhSignedOutLine host={ghHost} />
+        ) : null
+      }
       checking={view.status === 'loading'}
       fix={
         notReady

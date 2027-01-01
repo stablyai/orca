@@ -1,4 +1,4 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { useEffect } from 'react'
 import { ENTRY_REFRESH_GRACE_MS } from './checks-entry-refresh'

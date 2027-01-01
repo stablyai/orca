@@ -4,8 +4,8 @@ import { lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { ProviderProcessExit } from '../provider-process/managed-provider-process'
 import type { ArchiveDigest } from './runtime-archive-download'
 
@@ -37,8 +37,9 @@ export type ManagedRuntime = {
   pinWithFreshness?(): { value: ManagedRuntimePin | null; fresh: boolean }
   /** Runtimes that follow a published latest release look it up here; pin() answers from it. */
   refreshPin?(signal?: AbortSignal): Promise<void>
-  /** Marks any cached pin stale so the next refreshPin looks up again, keeping the last pin until it answers. */
-  invalidatePin?(): void
+  /** Marks any cached pin stale so the next refreshPin looks up again, keeping the last pin until it answers.
+   *  False, and nothing marked, when a lookup (running or failed too) began within `unlessAskedWithinMs`. */
+  invalidatePin?(unlessAskedWithinMs?: number): boolean
   /** An installed copy older than pin() is brought up to it without a click, as this build ships it. */
   updatesToPin?: true
   /** Validate startup without user credentials before publishing/reusing this pinned copy. */
@@ -110,7 +111,7 @@ const runtimeReleaseReceiptSchema = lazyZodSchema(() =>
   })
 )
 
-export type InstalledRuntimeRelease = {
+type InstalledRuntimeRelease = {
   folder: string
   version: string
   current: boolean

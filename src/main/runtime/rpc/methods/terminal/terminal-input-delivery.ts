@@ -7,6 +7,7 @@ import type { RpcCallerIdentity } from '../../callers/rpc-caller-identity'
 import { InvalidArgumentError } from '../../core'
 import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeKey } from '../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { TerminalViewsPart } from '../../../terminal/view/terminal-views-part'
 import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -147,7 +148,9 @@ export async function sendTerminalStreamInput(
   const floorClaim: MobileInputFloorClaimHolder = { current: null }
   const settlement = args.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}
   try {
-    const ptyId = clientId ? runtime.resolveLiveLeafForHandle(args.terminal)?.ptyId : undefined
+    const ptyId = clientId
+      ? runtime.parts.records.resolveLiveLeafForHandle(args.terminal)?.ptyId
+      : undefined
     if (ptyId && clientId && getTerminalInputSequenceLedger(runtime).isClosing(ptyId, clientId)) {
       return 'rejected'
     }
@@ -241,7 +244,7 @@ export function isTerminalSendGuardNotWritable(error: unknown): boolean {
 }
 
 function noteDesktopBridgeTerminalInput(
-  runtime: { getRuntimeId(): string },
+  runtime: RuntimeKey,
   terminal: string,
   getPeerKey: () => string | undefined,
   input: { enter?: unknown; interrupt?: unknown; text?: string; excludeQueryReplies?: boolean }
@@ -261,7 +264,7 @@ function noteDesktopBridgeTerminalInput(
 }
 
 export function terminalSendAfterWrite(
-  runtime: { getRuntimeId(): string },
+  runtime: RuntimeKey,
   params: {
     terminal: string
     inputKind?: string
@@ -305,7 +308,10 @@ export function assertTerminalSendExactPtyBinding(
   expectedPtyId: string | undefined
 ): void {
   try {
-    if (expectedPtyId && runtime.resolveLiveLeafForHandle(handle)?.ptyId === expectedPtyId) {
+    if (
+      expectedPtyId &&
+      runtime.parts.records.resolveLiveLeafForHandle(handle)?.ptyId === expectedPtyId
+    ) {
       return
     }
   } catch {

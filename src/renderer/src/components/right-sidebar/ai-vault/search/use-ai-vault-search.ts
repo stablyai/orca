@@ -3,22 +3,22 @@ import type {
   AiVaultSearchHit,
   AiVaultSearchRequest,
   AiVaultSearchResponse
-} from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
+} from '#shared/ai-vault/search/ai-vault-search-types'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   AiVaultAgent,
   AiVaultSearchSort,
   AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultSearchScopeIdentity } from '../../../../../../shared/ai-vault/search/ai-vault-search-scope'
-import { resolveAiVaultSearchSettings } from '../../../../../../shared/ai-vault/search/ai-vault-search-settings'
-import { aiVaultSearchQueryHasWords } from '../../../../../../shared/ai-vault/search/ai-vault-search-title-match'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSearchScopeIdentity } from '#shared/ai-vault/search/ai-vault-search-scope'
+import { resolveAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
+import { aiVaultSearchQueryHasWords } from '#shared/ai-vault/search/ai-vault-search-title-match'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAiVaultAssociationObservation } from '../scanning/ai-vault-association-observation'
@@ -223,7 +223,11 @@ export function useAiVaultPanelSearch(
   /** Which scope the host resolves; undefined searches everything it has. */
   within: AiVaultSearchScopeIdentity | undefined,
   executionHostScope: ExecutionHostScope,
-  { sort, submitted }: { sort: AiVaultSearchSort; submitted: boolean }
+  {
+    sort,
+    submitted,
+    allAgentsSelected = false
+  }: { sort: AiVaultSearchSort; submitted: boolean; allAgentsSelected?: boolean }
 ) {
   const settings = useAppStoreKey('settings', (settings) => settings?.aiVaultSearch)
   const policy = resolveAiVaultSearchSettings({ aiVaultSearch: settings })
@@ -257,13 +261,17 @@ export function useAiVaultPanelSearch(
     }
     // Tab names live on this client only, so it tells the host which sessions they match.
     const namedSessions = terminalSessionsNamed(trimmed, host, agents)
+    const filters = {
+      ...(allAgentsSelected ? {} : { agents: [...agents] }),
+      ...(sort === 'relevance' ? {} : { sort })
+    }
     return {
       query: trimmed,
-      filters: { agents: [...agents], ...(sort === 'relevance' ? {} : { sort }) },
+      ...(Object.keys(filters).length > 0 ? { filters } : {}),
       ...(within ? { within } : {}),
       ...(namedSessions.length > 0 ? { namedSessions } : {})
     }
-  }, [searching, scope, agents, trimmed, within, sort, host])
+  }, [searching, scope, agents, allAgentsSelected, trimmed, within, sort, host])
   const search = useAiVaultSearch(request, scope, policyKey, undebouncedFor ? 0 : undefined)
   const hostSearchOff =
     search.response?.kind === 'unavailable' &&

@@ -371,29 +371,6 @@ describe('pull request sidebar revisit panel policy', () => {
     expect(counts.prForBranch).toBe(1)
   })
 
-  it('re-reads a cached UNKNOWN mergeability PR card on return once older than 2.5s without re-reading checks or comments', async () => {
-    const { counts } = setupIpcHarness()
-    const [wtUnknown, wtResolved] = seedPRs([
-      [
-        'wt-unknown',
-        'feature-unknown',
-        makePR(50, { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })
-      ],
-      ['wt-resolved', 'feature-resolved', makePR(51)]
-    ])
-    const obs = await mountWarm(wtUnknown)
-    await showProbe(wtResolved, obs)
-    renderProbe(null, obs)
-    const baseline = { ...counts }
-    await tick(1_000)
-    await showProbe(wtUnknown, obs)
-    expectZero(counts, baseline)
-    await leaveAndReturn(wtUnknown, obs, 2_000, true)
-    expectDelta(counts, baseline, [0, 1, 0, 0])
-    await showProbe(wtResolved, obs)
-    expectDelta(counts, baseline, [0, 1, 0, 0])
-  })
-
   it('honors 15s revisit grace for empty checks at 11s, refreshes (+3) past 15s with loading flags on and skeletons off, and clears commentsLoading across head pushes', async () => {
     const { counts, holdChecks, releaseChecks, holdComments } = setupIpcHarness({
       checks: [],

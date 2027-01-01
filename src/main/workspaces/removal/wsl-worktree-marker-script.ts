@@ -165,7 +165,7 @@ const VERIFY_ADMIN_BACKLINK = [
 ]
 
 // An archive hook can restore a git-annex symlink. Only this checkout's own admin directory qualifies.
-export const wslArchiveSymlinkMarker = [
+const wslArchiveSymlinkMarker = [
   "'symbolic link#'*)",
   'orca_admin=$(CDPATH= cd -P -- "$orca_git" && pwd -P) &&',
   'orca_id=$(stat -c "%d:%i" -- "$orca_admin") &&',

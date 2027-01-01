@@ -1,12 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { LinuxPackageCommandUnavailableReason } from '../../../../shared/updater/update-status-types'
-import { isReleaseChannel, type ReleaseChannel } from '../../../../shared/updater/release-channel'
-import { PROFILE_STATE_LATEST_JSON_ROLLBACK_COMMAND } from '../../../../shared/updater/profile-state-build-compatibility'
-import {
-  UPDATER_FAILURE_COPY,
-  type UpdaterFailureCode
-} from '../../../../shared/updater/updater-failure-copy'
+import type { LinuxPackageCommandUnavailableReason } from '#shared/updater/update-status-types'
+import { isReleaseChannel, type ReleaseChannel } from '#shared/updater/release-channel'
+import { PROFILE_STATE_LATEST_JSON_ROLLBACK_COMMAND } from '#shared/updater/profile-state-build-compatibility'
+import { UPDATER_FAILURE_COPY, type UpdaterFailureCode } from '#shared/updater/updater-failure-copy'
 
 const CHANNEL_LABELS: Record<ReleaseChannel, (t: Translate) => string> = {
   stable: (t) => t('auto.components.settings.ReleaseChannelSection.stableLabel', 'Stable'),

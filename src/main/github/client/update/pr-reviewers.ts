@@ -3,8 +3,8 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import { codeHostFailure } from '#shared/source-control/code-host-failure-copy'
 
 const LOGIN = /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i
 const TEAM = /^([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)\/([a-z\d][a-z\d._-]*)$/i

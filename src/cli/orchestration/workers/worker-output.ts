@@ -3,32 +3,20 @@ import type {
   LegacyWorkerReadResult,
   WorkerReleaseResult
 } from '#shared/orchestration/workers/orchestration-worker-view-results'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { formatWorkerTranscriptMessage } from '../../../shared/native-chat/transcript/worker-transcript-text'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 
-export type WorkerStartReceipt = {
-  mode?: { detail: string }
-  run?: { id: string; objective: string; created: boolean }
-  taskId: string
-  dispatchId: string
-  state: string
-  failedStage?: string
-  lastError?: string
-  warning?: string
-  effects?: unknown[]
-  residualResources?: unknown[]
-  nextCommands?: string[]
-  /** `--item`: the item the worker was linked to. */
-  linkedItem?: LinkedItem
-}
-
-type LinkedItem = { number: number; title: string; chatTitle: string | null }
-
 /** Printed on every link so a wrong `--item` number is seen at once. */
-export function formatLinkedItem(item: LinkedItem): string {
-  const chat = item.chatTitle ? ` (owned by chat ${JSON.stringify(item.chatTitle)})` : ''
-  return `Linked to item ${item.number} ${JSON.stringify(item.title)}${chat}`
+export function formatLinkedItem(item: NonNullable<WorkerStartReceipt['linkedItem']>): string {
+  const bot = item.otherBotOwner
+  const owners = [
+    ...(bot ? [`bot ${JSON.stringify(bot.name ?? bot.botId)}`] : []),
+    ...(item.chatTitle ? [`chat ${JSON.stringify(item.chatTitle)}`] : [])
+  ]
+  const owned = owners.length > 0 ? ` (owned by ${owners.join(', ')})` : ''
+  return `Linked to item ${item.number} ${JSON.stringify(item.title)}${owned}`
 }
 
 export function formatWorkerStart(value: WorkerStartReceipt): string {

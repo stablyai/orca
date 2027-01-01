@@ -21,12 +21,7 @@ import {
   type ComputerUsePermissionSetupStatus
 } from './use-computer-use-permission-status'
 
-export type AgentCapabilityInstallStatusTone =
-  | 'ready'
-  | 'pending'
-  | 'checking'
-  | 'error'
-  | 'unavailable'
+type AgentCapabilityInstallStatusTone = 'ready' | 'pending' | 'checking' | 'error' | 'unavailable'
 
 export type AgentCapabilityInstallStatus = {
   label: string
@@ -34,7 +29,7 @@ export type AgentCapabilityInstallStatus = {
   installed?: boolean
 }
 
-export type AgentCapabilityReadiness = {
+type AgentCapabilityReadiness = {
   browserUseBlocked?: boolean
   browserUseSkillInstalled: boolean
   browserUseSkillLoading: boolean
@@ -48,7 +43,7 @@ export type AgentCapabilityReadiness = {
   orchestrationSkillLoading: boolean
 }
 
-export type AgentCapabilitySetupStatus = {
+type AgentCapabilitySetupStatus = {
   readiness: AgentCapabilityReadiness
   installStatus: Record<OnboardingFeatureSetupId, AgentCapabilityInstallStatus>
 }

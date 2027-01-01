@@ -1,9 +1,9 @@
 import type { CellSeat } from './cell-seat-log.js'
 
 // How often the cell checks its seat log against its live sessions, on a director's feed poll.
-export const CELL_SEAT_DRIFT_SWEEP_MS = 30_000
+const CELL_SEAT_DRIFT_SWEEP_MS = 30_000
 
-export type SeatBackingSession = {
+type SeatBackingSession = {
   state: string
   socket: unknown
   assignmentEpoch: number

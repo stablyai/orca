@@ -3,13 +3,13 @@ import { defineFixture } from '../../../../../component-fixtures/component-fixtu
 import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers'
 import { AgentLaunchPicker } from '../../../../agent/AgentLaunchPicker'
 import { AgentChoiceControls } from '../../../../agent/launch-settings/AgentChoiceControls'
-import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { AgentDedicatedChoices } from '../../../../../../../shared/agent-launch/choices/agent-launch-choices'
-import type { AgentSessionModelCatalogResult } from '../../../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 
 // Grok's ACP listing reports its levels highest-first; the fixtures feed that order as-is.
 const GROK_EFFORTS = [

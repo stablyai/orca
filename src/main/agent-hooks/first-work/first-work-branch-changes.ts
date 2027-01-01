@@ -11,7 +11,7 @@ import {
   offlineGitEnv
 } from '../../git/command-runner/git-environment/git-process-env'
 
-export type BranchChangesLookup =
+type BranchChangesLookup =
   | { kind: 'changes'; changes: BranchNameChanges }
   | { kind: 'nothing-yet' }
   /** An operational Git failure, timeout or abort: retryable, never partial evidence. */
@@ -56,7 +56,7 @@ function parseGitExitFields(error: unknown): GitExitFields {
 }
 
 /** Abort and timeout outrank clipping; clipping counts only with a clean exit the route observed. */
-export function classifyGitCaptureError(
+function classifyGitCaptureError(
   error: unknown,
   signal: AbortSignal | undefined,
   maxBuffer: number

@@ -1,11 +1,11 @@
-export type SelectionIntent = 'replace' | 'toggle' | 'range'
+type SelectionIntent = 'replace' | 'toggle' | 'range'
 
-export type SelectionResult = {
+type SelectionResult = {
   selectedIds: Set<string>
   anchorId: string
 }
 
-export type AreaSelectionResult = {
+type AreaSelectionResult = {
   selectedIds: Set<string>
   anchorId: string | null
 }

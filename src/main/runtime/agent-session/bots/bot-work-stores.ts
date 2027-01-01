@@ -20,7 +20,7 @@ export class BotWorkStores {
     botSessions: () => BotSessionHooks,
     changed: (scope: BotChangeScope) => void
   ) {
-    // The runtime's one bots DB worker: every bot store's SQL runs in it, off this thread.
+    // The runtime's one bots DB worker: the SQL for items and the work record runs in it, off this thread.
     const db = new BotsDbWorkerClient()
     const workRuntime = botWorkRuntime(deps)
     this.botWork = runtimeBotWork(workRuntime, db)
@@ -69,17 +69,18 @@ export class BotWorkStores {
 /** What the work record reads: orchestration, worktrees and the conversation store. */
 function botWorkRuntime({ host, orchestration, catalog, agents, chatHost }: RuntimeBotsDeps) {
   return {
-    getOrchestrationDb: () => orchestration.getOrchestrationDb(),
-    resolveOrchestrationWorkerServer: (selector) =>
-      orchestration.resolveOrchestrationWorkerServer(selector),
-    callOrchestrationWorkerServer: (...args) =>
-      orchestration.callOrchestrationWorkerServer(...args),
-    getOrchestrationFleetAgentStatusSnapshot: (...args) =>
-      orchestration.getOrchestrationFleetAgentStatusSnapshot(...args),
-    ensureStructuredAgentSessionHost: () => chatHost().ensureStructuredAgentSessionHost(),
-    getAgentStatusSnapshotFn: () => host.inputs.getAgentStatusSnapshot?.() ?? [],
     showManagedTerminalWorkspace: (...args) => catalog.showManagedTerminalWorkspace(...args),
     linkStore: () => host.store,
-    parts: { agents }
+    parts: {
+      host: {
+        getAgentStatusSnapshotFn: () => host.inputs.getAgentStatusSnapshot?.() ?? []
+      },
+      agents,
+      orchestration,
+      // Late: the chat host is built after the bots.
+      chatHost: {
+        ensureStructuredAgentSessionHost: () => chatHost().ensureStructuredAgentSessionHost()
+      }
+    }
   } satisfies BotWorkRuntime
 }

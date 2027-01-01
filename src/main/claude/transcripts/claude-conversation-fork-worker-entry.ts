@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 
 import { publishClaudeConversationTranscript } from './claude-conversation-transcript-publication'
-import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import { AgentConversationNotCopiedError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import {
   claudeConversationForkBoundary,
   isClaudeConversationEntry,
@@ -19,7 +19,7 @@ import {
   installWorkerSendLedger,
   signalHostedUtilityWorkerLoaded
 } from '../../worker-threads/worker-send-ledger'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-claude-rewind-transcript')
 
@@ -141,6 +141,6 @@ signalHostedUtilityWorkerLoaded()
   (error) =>
     parentPort?.postMessage({
       error: errorMessage(error),
-      copyError: error instanceof AgentConversationCopyError
+      ...(error instanceof AgentConversationNotCopiedError ? { notCopied: error.reason } : {})
     })
 )

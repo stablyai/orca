@@ -80,16 +80,6 @@ export function CodexUsagePane(): React.JSX.Element {
     'Enable Codex usage analytics'
   )
 
-  if (scanState === null && !failureMessage) {
-    return (
-      <ClaudeUsageLoadingState
-        title={title}
-        summaryCardCount={6}
-        summaryGridClassName="md:grid-cols-3"
-      />
-    )
-  }
-
   if (!scanState?.enabled) {
     return (
       <UsageTrackingPaneShell
@@ -215,7 +205,7 @@ export function CodexUsagePane(): React.JSX.Element {
           />
           <StatCard
             label={costCardLabel}
-            value={formatCost(summary?.estimatedCostUsd ?? null)}
+            value={formatCost(summary?.estimatedCostUsd ?? null, intlLocale)}
             icon={<Coins className="size-4" />}
           />
         </div>

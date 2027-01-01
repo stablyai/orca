@@ -1,12 +1,12 @@
-import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import {
   captureRuntimeEnvironmentRequestRevision,
   getRuntimeEnvironmentRevision,
   resolveContinuedRuntimeEnvironmentRevision
 } from '../environment-revisions/runtime-environment-revision'
 import { runtimeEnvironmentPairingChangedError } from '../environment-revisions/runtime-environment-pairing-refresh'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   canJoinCompatibilityCheck,
   runtimeCompatibilityChecks,
@@ -16,20 +16,21 @@ import { getRuntimeEnvironmentStatus, isIdleStopRefusal } from './runtime-compat
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 
 export async function runtimeEnvironmentSupportsCapability(
   environmentId: string,
   capability: RuntimeCapability,
   timeoutMs?: number,
-  admissionSignal?: AbortSignal
+  admissionSignal?: AbortSignal,
+  background?: boolean
 ): Promise<boolean> {
   const { supported } = await resolveRuntimeEnvironmentCapabilities(
     environmentId,
     [capability],
     timeoutMs,
     undefined,
-    { admissionSignal }
+    { admissionSignal, background }
   )
   return supported[0]
 }
@@ -88,7 +89,7 @@ async function resolveRuntimeEnvironmentCapabilities(
   {
     admissionSignal,
     wake,
-    background = false
+    background
   }: { admissionSignal?: AbortSignal; wake?: boolean; background?: boolean } = {}
 ): Promise<{ supported: boolean[]; status: RuntimeStatus }> {
   const readSupported = (status: RuntimeStatus) =>
@@ -167,7 +168,7 @@ async function resolveRuntimeEnvironmentCapabilities(
   }
   throwIfSignalAborted(admissionSignal)
   const status = await waitForPromiseWithSignal(
-    getRuntimeEnvironmentStatus(trimmed, timeoutMs, { wake, background }),
+    getRuntimeEnvironmentStatus(trimmed, timeoutMs, wake, background),
     admissionSignal
   )
   const supported = readSupported(status)

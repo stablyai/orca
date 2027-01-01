@@ -1,5 +1,5 @@
 import { persistMirrored, readMirroredKeyOrStore } from '../../storage/mirrored-storage-keys'
-import { isFiniteNumber } from '../../../../src/shared/validation/finite-number'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 const DIRECTION_PAD_STORAGE_KEY = 'orca:terminal-direction-pad'
 

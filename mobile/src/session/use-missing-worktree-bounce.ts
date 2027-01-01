@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { isSyntheticWorkspaceRoute } from './synthetic-workspace-route'
 import type { WorktreeShowResolution } from '../worktree/navigation/worktree-show-resolution'
 
-export function shouldBounceMissingWorktree(
+function shouldBounceMissingWorktree(
   worktreeId: string,
   resolution: WorktreeShowResolution
 ): boolean {

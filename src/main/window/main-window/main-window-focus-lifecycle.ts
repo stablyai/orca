@@ -1,7 +1,7 @@
 import { app, type BrowserWindow } from 'electron'
 import { stat } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
+import { isCrashReportReason } from '#shared/crash-reporting/crash-reporting'
 import * as RecoveryCircuitBreaker from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { createLowCommitOomRecoveryGate } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
@@ -66,6 +66,7 @@ export type MainWindowFocusLifecycle = {
   isFloatingTerminalInputFocused: () => boolean
   isMarkdownEditorFocused: () => boolean
   isRendererProcessGone: () => boolean
+  notifyQuitAborted: () => void
   isShortcutRecorderFocused: () => boolean
   isTerminalInputFocused: () => boolean
   /** Relays powerMonitor 'resume' so a suspend-frozen recovery-reload timer does not fire against an unbudgeted load. */
@@ -134,6 +135,7 @@ export function installMainWindowFocusLifecycle(args: {
   let recoveryEpoch = 0
   let lastLoadedEpoch = 0
   let disposed = false
+  let retryAfterQuitAbort: (() => void) | null = null
   const scheduleRendererRecovery = (details: Electron.RenderProcessGoneDetails): void => {
     if (
       rendererRecoveryTimer ||
@@ -145,6 +147,25 @@ export function installMainWindowFocusLifecycle(args: {
       mainWindow.isDestroyed()
     ) {
       return
+    }
+    if (details.reason === 'launch-failed') {
+      const current = (): boolean => !disposed && rendererProcessGone && lastGoneDetails === details
+      const retry = (): void => {
+        if (current()) {
+          scheduleRendererRecovery(details)
+        }
+      }
+      const resume = (): void => {
+        // Another window can still cancel a Quit chosen in the low-memory dialog.
+        if (opts?.getIsQuitting?.()) {
+          retryAfterQuitAbort = retry
+        } else {
+          retry()
+        }
+      }
+      if (recoveryReloadWatchdog.deferLaunchForLowCommitPrompt({ current, resume })) {
+        return
+      }
     }
     const epoch = ++recoveryEpoch
     // Preload during the recovery delay so the watchdog is ready before the timer fires.
@@ -307,6 +328,11 @@ export function installMainWindowFocusLifecycle(args: {
     isRendererProcessGone: () => rendererProcessGone,
     isShortcutRecorderFocused: focusMirror.isShortcutRecorderFocused,
     isTerminalInputFocused: focusMirror.isTerminalInputFocused,
+    notifyQuitAborted: () => {
+      const retry = retryAfterQuitAbort
+      retryAfterQuitAbort = null
+      retry?.()
+    },
     notifySystemResume: recoveryReloadWatchdog.notifySystemResume
   }
 }
