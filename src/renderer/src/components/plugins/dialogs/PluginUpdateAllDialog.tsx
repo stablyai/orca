@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { Button } from '../../ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../ui/dialog'
@@ -14,6 +14,38 @@ import {
 import { PluginUpdateReview } from '../review/PluginUpdateReview'
 import { installUpdates, loadUpdate, requiredNewerOrca } from '../state/plugin-update-approval'
 import type { PluginListEntry } from '../list/plugin-list-entries'
+
+/** Names the plugin or the count the review is about, else how many updates were opened. */
+function dialogTitle(
+  {
+    alone,
+    approvals,
+    rows,
+    opened
+  }: {
+    alone: UpdateCandidate | null
+    approvals: number
+    rows: number
+    opened: number
+  },
+  t: Translate
+): string {
+  if (alone) {
+    return t('auto.components.settings.PluginUpdateReview.title', 'Review update to {{value0}}', {
+      value0: alone.entry.name
+    })
+  }
+  if (rows === 0 && approvals > 1) {
+    return t('auto.components.settings.PluginUpdateReview.titleMany', 'Review {{value0}} updates', {
+      value0: approvals
+    })
+  }
+  return opened === 1
+    ? t('auto.components.settings.PluginUpdateAllDialog.updateOne', 'Update 1 plugin')
+    : t('auto.components.settings.PluginUpdateAllDialog.updateMany', 'Update {{value0}} plugins', {
+        value0: opened
+      })
+}
 
 function failureMessage(failed: readonly string[], updatedCount: number): string {
   return updatedCount === 0
@@ -144,23 +176,10 @@ export function PluginUpdateAllDialog({
     )
   }
 
-  const title = alone
-    ? t('auto.components.settings.PluginUpdateReview.title', 'Review update to {{value0}}', {
-        value0: alone.entry.name
-      })
-    : rows.length === 0 && approvals.length > 1
-      ? t('auto.components.settings.PluginUpdateReview.titleMany', 'Review {{value0}} updates', {
-          value0: approvals.length
-        })
-      : plugins.length === 1
-        ? t('auto.components.settings.PluginUpdateAllDialog.updateOne', 'Update 1 plugin')
-        : t(
-            'auto.components.settings.PluginUpdateAllDialog.updateMany',
-            'Update {{value0}} plugins',
-            {
-              value0: plugins.length
-            }
-          )
+  const title = dialogTitle(
+    { alone, approvals: approvals.length, rows: rows.length, opened: plugins.length },
+    t
+  )
   const grouped = approvals.length > 0 && rows.length > 0
 
   return (
