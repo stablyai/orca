@@ -1,6 +1,7 @@
 import { wslBridgeOfflineRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { WindowsPathAccess } from '#shared/file-access/windows-path-access'
 import {
+  isBrowserAttachmentFileToken,
   readBrowserAttachmentFile,
   releaseBrowserAttachmentFiles
 } from '@/lib/files/drop/browser-attachment-files'
@@ -59,6 +60,18 @@ const LOCAL_ATTACHMENT_INTAKE_CONCURRENCY = 4
 type ReadableAttachment = NativeChatReservedAttachment & {
   hostPath?: string
   isDirectory?: boolean
+  /** Unreadable local file kept as an @path reference instead of an attachment. */
+  referenceOnly?: boolean
+}
+
+/** Local agents read local paths themselves, so a file we cannot read still becomes an @path reference. */
+function localPathFallback(args: LocalIntake, entry: NativeChatReservedAttachment): boolean {
+  return (
+    args.owner.kind === 'local' &&
+    !args.wsl &&
+    !isAgentInlineImagePath(entry.path) &&
+    !isBrowserAttachmentFileToken(entry.path)
+  )
 }
 
 type FileRefusal = Exclude<IntakeRefusalInput, { kind: 'old-host' }>
@@ -272,6 +285,10 @@ function settleAttachmentOutcomes(
       }
       readable.push(outcome.entry)
     } else if (outcome.kind === 'refused') {
+      if (localPathFallback(args, outcome.entry)) {
+        readable.push({ ...outcome.entry, referenceOnly: true })
+        continue
+      }
       refused.push(outcome.refusal)
       if (
         chips.drop(outcome.entry.chipId) &&
@@ -284,6 +301,10 @@ function settleAttachmentOutcomes(
       }
       releaseBrowserAttachmentFiles([outcome.entry.path])
     } else {
+      if (localPathFallback(args, outcome.entry)) {
+        readable.push({ ...outcome.entry, referenceOnly: true })
+        continue
+      }
       failedNames.push(outcome.name)
       chips.drop(outcome.entry.chipId)
     }
@@ -438,13 +459,13 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
               staged: Boolean(stagingScope)
             }
             const stagedPaths = new Map<string, string[]>()
-            for (const { path, chipId, hostPath } of readable) {
+            for (const { path, chipId, hostPath, referenceOnly } of readable) {
               const scope =
-                !hostPath && stagingScope
+                !referenceOnly && !hostPath && stagingScope
                   ? nativeChatPendingAttachmentScope(stagingScope, chipId)
                   : null
               const retained =
-                !hostPath && (botDraft || isAgentInlineImagePath(path))
+                !referenceOnly && !hostPath && (botDraft || isAgentInlineImagePath(path))
                   ? chips.resolve(chipId, path, undefined, completion)
                   : chips.attachReferences([{ id: chipId, path: hostPath ?? path }], completion)
               if (retained && scope) {
