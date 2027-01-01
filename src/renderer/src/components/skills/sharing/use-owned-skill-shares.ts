@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { SkillCloudOwnedShare } from '#shared/skills/sharing/skill-cloud-contract'
 import { translate } from '@/i18n/i18n'
 
@@ -34,6 +35,8 @@ export type OwnedSkillShares = {
   loading: boolean
   error: string | null
   busyShareIds: ReadonlySet<string>
+  /** Package ids, not share ids: deleting a package removes all its links. */
+  pendingPackageDeletes: StoreApi<ReadonlySet<string>>
   refresh: () => void
   packageDeleted: (packageId: string) => void
   revoke: (share: SkillCloudOwnedShare) => Promise<void>
@@ -45,6 +48,8 @@ export function useOwnedSkillShares(): OwnedSkillShares {
   const [shares, setShares] = useState<SkillCloudOwnedShare[]>([])
   const [loading, setLoading] = useState(true)
   const [busyShareIds, setBusyShareIds] = useState<ReadonlySet<string>>(() => new Set())
+  // Rows unmount while an error shows; a store keeps their deletes without re-rendering every row.
+  const [pendingPackageDeletes] = useState(() => createStore<ReadonlySet<string>>(() => new Set()))
   const [error, setError] = useState<SharedLinksError | null>(null)
   const generation = useRef(0)
   const revokedDuringLoad = useRef<Set<string> | null>(null)
@@ -140,6 +145,7 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     loading,
     error: error?.message ?? null,
     busyShareIds,
+    pendingPackageDeletes,
     refresh: () => void load(),
     // Deleting a package kills all its links, so drop every row now instead of after the reload.
     packageDeleted: (packageId) => {
