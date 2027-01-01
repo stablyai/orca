@@ -58,7 +58,9 @@ type NamedWorkspace = { workspaceId?: string | null; urlKey?: string | null }
 const FIRST_ANSWER_WAIT_MS = 5_000
 const ASK_AGAIN_MS = 200
 // Making an issue takes the cloud several calls to Linear.
-const WORK_TIMEOUT_MS = 30_000
+const CHANGE_TIMEOUT_MS = 30_000
+// The command line waits 75 seconds for a change, so the answer on how to go on must come before.
+const COMMAND_MS = 55_000
 
 export type LinearOwnName = {
   bot: Bot
@@ -82,6 +84,7 @@ export async function underLinearOwnName<T>(
   if (!link) {
     return asToday()
   }
+  const until = Date.now() + COMMAND_MS
   const own: LinearOwnName = {
     bot: caller.bot,
     workspace: {
@@ -89,7 +92,7 @@ export async function underLinearOwnName<T>(
       name: link.workspaceName,
       ...(link.urlKey ? { urlKey: link.urlKey } : {})
     },
-    ask: (work, result) => askCloud(context, caller, link.workspaceId, work, result)
+    ask: (work, result) => askCloud(context, caller, link.workspaceId, work, result, until)
   }
   try {
     return await under(own)
@@ -262,7 +265,8 @@ async function askCloud<T extends z.ZodType>(
   { bot, run }: Caller,
   workspaceId: string,
   work: LinearOwnNameWork,
-  result: T
+  result: T,
+  until: number
 ): Promise<z.infer<T>> {
   const cloud = runtime.parts.bots.getConnectorCloud()
   const signedOut = () =>
@@ -272,21 +276,19 @@ async function askCloud<T extends z.ZodType>(
   }
   const path = `${CONNECTOR_PATHS.bots}/${encodeURIComponent(bot.id)}/linear/work`
   const body = { v: 1, workspaceId, ...(await run()), do: work }
-  const until = signal ?? new AbortController().signal
-  const transport: Pick<typeof cloud, 'call'> = {
-    call: (to, sent, schema, options) =>
-      cloud.call(to, sent, schema, { ...options, timeoutMs: WORK_TIMEOUT_MS })
-  }
-  // Sent again after a lost answer, a set could undo a newer change; the others carry an id of their own.
-  const answer =
-    work.op === 'set'
-      ? await transport.call(path, body, LinearOwnNameAnswer, { signal: until })
-      : await postWithRetries(
-          transport,
-          { path, body, schema: LinearOwnNameAnswer },
-          until,
-          Math.random
-        )
+  const sending = signal ?? new AbortController().signal
+  // A change goes out once: after a lost answer nothing may be sent again, under any name.
+  const answer = isChange(work)
+    ? await cloud.call(path, body, LinearOwnNameAnswer, {
+        signal: sending,
+        timeoutMs: Math.max(1_000, Math.min(CHANGE_TIMEOUT_MS, until - Date.now()))
+      })
+    : await postWithRetries(
+        cloud,
+        { path, body, schema: LinearOwnNameAnswer },
+        sending,
+        Math.random
+      )
   if (!answer.ok) {
     if (answer.error === 'bot_own_name_off') {
       throw new OwnNameOff()
@@ -294,13 +296,16 @@ async function askCloud<T extends z.ZodType>(
     if (answer.sessionRefused || answer.error === 'signed_out') {
       throw signedOut()
     }
-    throw unanswered(bot, work, answer)
+    throw unanswered(bot, work, workspaceId, answer)
   }
   if (!answer.value.ok) {
-    throw refused(work, answer.value)
+    throw refused(work, workspaceId, answer.value)
   }
   const read = result.safeParse(answer.value.result)
   if (!read.success) {
+    if (isChange(work)) {
+      throw unconfirmed(work, workspaceId)
+    }
     throw linearError('linear_network_error', "Orca Cloud's answer about Linear was unreadable.")
   }
   return read.data
@@ -309,6 +314,7 @@ async function askCloud<T extends z.ZodType>(
 function unanswered(
   { name }: Bot,
   work: LinearOwnNameWork,
+  workspaceId: string,
   { status, error }: { status: number | null; error: string | null }
 ): Error {
   if (error === 'invalid_request') {
@@ -324,15 +330,23 @@ function unanswered(
       `Orca Cloud couldn't reach Linear for ${name} (${error ?? 'no answer'}). Try again in a moment.`
     )
   }
+  return unconfirmed(work, workspaceId)
+}
+
+/** As with a person's sign-in: `writeId` where the same command may be sent again, else only a look. */
+function unconfirmed(work: Change, workspaceId: string, message?: string): Error {
+  const retry =
+    work.op === 'set'
+      ? `Run \`orca linear issue ${work.issue} --workspace ${workspaceId} --json\` and check it before retrying.`
+      : `Retry once with the same text and options as \`orca linear ${work.op === 'create' ? 'create' : `comment add ${work.issue}`} --workspace=${workspaceId} --write-id=${work.writeId}\`: that makes no second one.`
   return linearError(
     'linear_write_unconfirmed',
-    `Orca Cloud didn't answer, so it isn't known whether Linear made the change.`,
+    message ?? 'Linear may have applied the write, but Orca could not confirm it.',
     {
-      nextSteps: [
-        'writeId' in work
-          ? `Run the same command again with --write-id=${work.writeId}: that makes no second one.`
-          : `Run \`orca linear issue ${work.issue}\` and check it before trying again.`
-      ]
+      workspaceId,
+      ...('writeId' in work ? { writeId: work.writeId } : {}),
+      ...('issue' in work ? { issueIdentifier: work.issue } : {}),
+      nextSteps: [retry]
     }
   )
 }
@@ -344,15 +358,18 @@ const isChange = (work: LinearOwnNameWork): work is Change =>
 const REFUSAL_CODES: Readonly<Record<string, LinearErrorCode>> = {
   ambiguous: 'linear_team_required',
   unavailable: 'linear_network_error',
-  unconfirmed: 'linear_write_unconfirmed',
   refused: 'linear_write_failed',
   invalid_args: 'linear_write_failed'
 }
 
 function refused(
   work: LinearOwnNameWork,
+  workspaceId: string,
   { refusal, message }: { refusal: string; message: string }
 ): Error {
+  if (refusal === 'unconfirmed' && isChange(work)) {
+    return unconfirmed(work, workspaceId, work.op === 'set' ? message : undefined)
+  }
   const notFound = 'issue' in work ? 'linear_issue_not_found' : 'linear_team_required'
   const code = refusal === 'not_found' ? notFound : REFUSAL_CODES[refusal]
   return linearError(code ?? 'linear_permission_denied', message)

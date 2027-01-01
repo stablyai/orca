@@ -334,13 +334,16 @@ async function command(name: string, params: object) {
     async () => method?.handler(params as never, { runtime: mail.runtime } as never),
     RANGER_CHAT
   ).then(
-    () => 'done',
-    (error: { code?: string }) => error.code ?? String(error)
+    () => ({ outcome: 'done' }),
+    (error: { code?: string; data?: object }) => ({
+      outcome: error.code ?? String(error),
+      ...(error.data ? { data: error.data } : {})
+    })
   )
   setMainHttpClient(null)
   const works = asked.mock.calls.map(([, body]) => body.do.op)
   asked.mockClear()
-  return { outcome, works, sent: sent.mock.calls.length }
+  return { ...outcome, works, sent: sent.mock.calls.length }
 }
 
 it("changes nothing in Linear through the owner's sign-in, whatever a team's bot runs", async () => {
@@ -394,9 +397,28 @@ it('sends no change to an issue of another workspace, and no lost one twice', as
     outcome: 'linear_invalid_workspace',
     works: ['issue']
   })
-  asked.mockResolvedValue({ ok: false, status: null, error: 'unreachable' })
-  expect(await command('linear.issueSetState', { input: 'ENG-1', to: 'Done' })).toMatchObject({
-    outcome: 'linear_write_unconfirmed',
-    works: ['set']
-  })
+  // The answer got lost, and then the cloud had it off: the owner's sign-in makes no second one.
+  await signIn()
+  const writeId = '7f0c1f7e-3c52-4a53-9d5e-0c5f3a1b2c3d'
+  const lost = { ok: false, status: null, error: null }
+  const unclear = { ok: true, value: { ok: false, refusal: 'unconfirmed', message: 'Read it.' } }
+  const unreadable = { ok: true, value: { ok: true, result: {} } }
+  const changes: [string, object, string, object][] = [
+    ['linear.issueAddComment', { input: 'ENG-1', body: 'Done.', writeId }, 'comment', { writeId }],
+    ['linear.issueCreate', { teamInput: 'ENG', title: 'Fix', writeId }, 'create', { writeId }],
+    ['linear.issueSetState', { input: 'ENG-1', to: 'Done' }, 'set', { issueIdentifier: 'ENG-1' }]
+  ]
+  for (const [name, params, op, data] of changes) {
+    for (const first of [lost, unclear, unreadable]) {
+      asked.mockResolvedValue({ ok: false, status: 404, error: 'bot_own_name_off' })
+      asked.mockResolvedValueOnce(first)
+      expect(await command(name, params)).toMatchObject({
+        outcome: 'linear_write_unconfirmed',
+        works: [op],
+        sent: 0,
+        data: { workspaceId: 'org-1', ...data }
+      })
+      asked.mockReset()
+    }
+  }
 })
