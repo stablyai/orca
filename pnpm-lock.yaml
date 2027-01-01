@@ -208,7 +208,7 @@ patchedDependencies:
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': 67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1
-  electron-updater@6.8.12: 10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae
+  electron-updater@6.8.12: 2fe1ac60d3c93dc6d9ad984ef27269a343e0235cdfdde9aabc5a8a69ddeacb35
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
   marked@17.0.6: 67c8066a4e380faead9875a08a7023b97fc4a3942fae5dc515bebc78f0bb9309
   micromark-core-commonmark@2.0.4: 279bc0999aabf7368201a81155cbedbf2b99b4c04bb35b694f27af00896daeb2
@@ -484,7 +484,7 @@ importers:
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
       electron-updater:
         specifier: ^6.8.12
-        version: 6.8.12(patch_hash=10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 6.8.12(patch_hash=2fe1ac60d3c93dc6d9ad984ef27269a343e0235cdfdde9aabc5a8a69ddeacb35)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0)
       electron-vite:
         specifier: ^6.0.0
         version: 6.0.0(@swc/core@1.16.22)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.47.1)(tsx@4.23.16)(yaml@2.9.1))
@@ -11922,7 +11922,7 @@ snapshots:
 
   electron-to-chromium@1.5.422: {}
 
-  electron-updater@6.8.12(patch_hash=10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0):
+  electron-updater@6.8.12(patch_hash=2fe1ac60d3c93dc6d9ad984ef27269a343e0235cdfdde9aabc5a8a69ddeacb35)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:
       builder-util-runtime: 9.7.1(supports-color@7.2.0)
       fs-extra: 10.1.0
