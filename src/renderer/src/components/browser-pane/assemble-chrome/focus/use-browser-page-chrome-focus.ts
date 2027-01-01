@@ -20,6 +20,7 @@ import { useBrowserHistoryShortcut } from '../../history/use-browser-history-sho
 import { useBrowserAddressBarShortcut } from '../address-bar/use-browser-address-bar-shortcut'
 import { useWebviewDragPassthroughActive } from '../../host-guest/drag/use-webview-drag-passthrough-active'
 import { appStoreActions } from '@/store/actions'
+import { isBrowserPageAsking } from '../../page-prompts/browser-page-prompt-held-state'
 
 /** Frames an address-bar grab keeps retrying before it lets the guest have focus back. */
 const ADDRESS_BAR_FOCUS_FRAMES = 6
@@ -186,7 +187,8 @@ export function useBrowserPageChromeFocus({
         if (cancelled) {
           return
         }
-        if (!stillWanted()) {
+        // A prompt that waited for this tab opens with it, and the guest's focus would land after the prompt's.
+        if (!stillWanted() || isBrowserPageAsking(browserTabId)) {
           settled = true
           return
         }
