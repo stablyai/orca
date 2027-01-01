@@ -1,9 +1,10 @@
 import { constants } from 'node:fs'
 import type { ReadStream } from 'node:fs'
-import { lstat, open } from 'node:fs/promises'
+import { lstat, open, type FileHandle } from 'node:fs/promises'
 import { finished } from 'node:stream/promises'
 import type { SFTPWrapper } from 'ssh2'
 import { latchLateSftpStreamErrors, type SftpStreamErrorLatch } from './sftp-stream-late-error'
+import { isSameLocalFile } from '../local-file-identity'
 import { sftpSessionClosedError } from '../ssh-file-transfer-abort'
 
 // Buffer 2 MiB so ssh2 _writev pipelines requests instead of waiting one RTT per chunk, matching fastPut's 64 × 32 KiB window.
@@ -25,6 +26,43 @@ function watchSessionClose(sftp: SFTPWrapper): { closed: Promise<'closed'>; rele
   return { closed, release: () => sftp.removeListener('close', onClose) }
 }
 
+/** Refuses a source that is no plain file, or whose path now leads to another file than the opened one. */
+async function assertOpenedUploadSource(handle: FileHandle, localPath: string): Promise<void> {
+  const statResult = await lstat(localPath)
+  if (statResult.isSymbolicLink() || !statResult.isFile()) {
+    throw new Error(`Unsupported upload source: ${localPath}`)
+  }
+  const openedStat = await handle.stat()
+  if (!openedStat.isFile() || !isSameLocalFile(openedStat, statResult)) {
+    throw new Error(`File changed during upload: ${localPath}`)
+  }
+}
+
+/** Settles when both streams have, or the session closed; a stream that fails takes the other with it. */
+async function pipeUntilDone(
+  readStream: ReadStream,
+  writeStream: ReturnType<SFTPWrapper['createWriteStream']>,
+  sessionClosed: Promise<'closed'>
+): Promise<void> {
+  const readDone = finished(readStream, { cleanup: true }).catch((error: unknown) => {
+    writeStream.destroy()
+    throw error
+  })
+  const writeDone = finished(writeStream, { cleanup: true }).catch((error: unknown) => {
+    readStream.destroy(error instanceof Error ? error : undefined)
+    throw error
+  })
+  readStream.pipe(writeStream)
+  const results = await Promise.race([Promise.allSettled([readDone, writeDone]), sessionClosed])
+  if (results === 'closed') {
+    throw sftpSessionClosedError()
+  }
+  const failure = results.find((result) => result.status === 'rejected')
+  if (failure?.status === 'rejected') {
+    throw failure.reason
+  }
+}
+
 export async function uploadFileWithWindow(
   sftp: SFTPWrapper,
   localPath: string,
@@ -44,19 +82,7 @@ export async function uploadFileWithWindow(
   }
   try {
     options?.signal?.throwIfAborted()
-    const statResult = await lstat(localPath)
-    if (statResult.isSymbolicLink() || !statResult.isFile()) {
-      throw new Error(`Unsupported upload source: ${localPath}`)
-    }
-    const openedStat = await handle.stat()
-    if (
-      !openedStat.isFile() ||
-      openedStat.size !== statResult.size ||
-      (statResult.ino !== 0 && openedStat.ino !== 0 && openedStat.ino !== statResult.ino) ||
-      (statResult.dev !== 0 && openedStat.dev !== 0 && openedStat.dev !== statResult.dev)
-    ) {
-      throw new Error(`File changed during upload: ${localPath}`)
-    }
+    await assertOpenedUploadSource(handle, localPath)
     // Validate local source before creating any remote file.
     options?.signal?.throwIfAborted()
     writeStream = sftp.createWriteStream(remotePath, {
@@ -83,26 +109,7 @@ export async function uploadFileWithWindow(
       abortTransfer()
     }
     try {
-      const readDone = finished(readStream, { cleanup: true }).catch((error: unknown) => {
-        writeStream?.destroy()
-        throw error
-      })
-      const writeDone = finished(writeStream, { cleanup: true }).catch((error: unknown) => {
-        readStream?.destroy(error instanceof Error ? error : undefined)
-        throw error
-      })
-      readStream.pipe(writeStream)
-      const results = await Promise.race([
-        Promise.allSettled([readDone, writeDone]),
-        sessionClosed.closed
-      ])
-      if (results === 'closed') {
-        throw sftpSessionClosedError()
-      }
-      const failure = results.find((result) => result.status === 'rejected')
-      if (failure?.status === 'rejected') {
-        throw failure.reason
-      }
+      await pipeUntilDone(readStream, writeStream, sessionClosed.closed)
     } finally {
       options?.signal?.removeEventListener('abort', abortTransfer)
     }
