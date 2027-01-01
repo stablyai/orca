@@ -2,13 +2,14 @@ import { diffArrays, type ChangeObject } from 'diff'
 import { createMarkdownFenceTracker } from '../markdown-fence-scanner'
 import { detectDominantEol, restoreEol, toLf } from '../../editor/saving/editor-line-endings'
 import { diffWithinBudget, type DiffBudget } from './rich-markdown-diff-budget'
+import { mergeEdits, type BaseEdit } from './rich-markdown-edit-merge'
 import { matchListIndents, nestsListsLikeEdit } from './rich-markdown-list-indent-style'
 import {
   matchInsertedListMarkers,
   onlyDropsTrailingListItemSpaces
 } from './rich-markdown-list-marker-style'
 import { createTablePaddingMatcher, isPipeTable } from './rich-markdown-table-source-style'
-import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
+import { mergeWords3Way } from './rich-markdown-three-way-merge'
 
 // Bound UTF-16 length so the throwaway safety parse stays within the serialization debounce budget.
 const RECONCILE_SIZE_CAP_CODE_UNITS = 50_000
