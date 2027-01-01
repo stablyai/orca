@@ -3,14 +3,11 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { regenerateStructuredAgentSessionNameOutcome } from '@/runtime/native-chat/naming/structured-agent-session-name-regeneration'
-import {
-  clearLegacyStructuredChatCustomLabel,
-  restoreLegacyStructuredChatCustomLabel
-} from '@/runtime/native-chat/naming/structured-chat-rename'
+import { regenerateStructuredAgentSessionName } from '@/runtime/native-chat/naming/structured-agent-session-name-regeneration'
+import { migrateLegacyStructuredChatCustomLabel } from '@/runtime/native-chat/naming/structured-chat-rename'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
-import { STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { STRUCTURED_AGENT_SESSION_REGENERATE_TITLE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type RegenerateTabTitleState = {
@@ -37,7 +34,7 @@ export function useRegenerateTabTitle(args: {
   )
   const support = useStructuredAgentSessionHostCapabilityState(
     target,
-    STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY,
+    STRUCTURED_AGENT_SESSION_REGENERATE_TITLE_RUNTIME_CAPABILITY,
     true
   )
   const feed = useMemo(
@@ -77,47 +74,33 @@ export function useRegenerateTabTitle(args: {
     const storedCustomLabel =
       useAppStore.getState().unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
         ?.customLabel ?? null
-    const wasUserNamed = feed?.getNamingSnapshot().get(sessionId)?.conversationNameSource === 'user'
     const failedMessage = t(
       'components.tab.bar.SortableTabContextMenu.regenerateTitleFailed',
       "Couldn't regenerate tab title"
     )
     void (async () => {
-      // Clear any stale legacy alias before regenerating so a refused clear cannot leave it behind to overwrite the new title.
-      if (storedCustomLabel) {
-        const cleared = await clearLegacyStructuredChatCustomLabel(
+      // Upload any legacy alias to the host before clearing it so a failed run or close keeps it.
+      if (storedCustomLabel !== null) {
+        const migration = await migrateLegacyStructuredChatCustomLabel(
           useAppStore.getState,
           worktreeId,
           tabId,
           storedCustomLabel,
           target
         )
-        if (!cleared) {
+        if (migration === 'aborted') {
+          return
+        }
+        if (migration === 'failed') {
           toast.error(failedMessage)
           return
         }
       }
-      const outcome = await regenerateStructuredAgentSessionNameOutcome(target, sessionId)
-      if (outcome !== 'accepted') {
-        // Restore only on explicit host refusal; on transport error the host may still be regenerating.
-        if (
-          outcome === 'refused' &&
-          storedCustomLabel &&
-          !wasUserNamed &&
-          feed?.getNamingSnapshot().get(sessionId)?.conversationNameSource !== 'user'
-        ) {
-          void restoreLegacyStructuredChatCustomLabel(
-            useAppStore.getState,
-            worktreeId,
-            tabId,
-            storedCustomLabel,
-            target
-          )
-        }
+      if (!(await regenerateStructuredAgentSessionName(target, sessionId))) {
         toast.error(failedMessage)
       }
     })()
-  }, [empty, feed, regenerating, sessionId, support, t, tabId, target, worktreeId])
+  }, [empty, regenerating, sessionId, support, t, tabId, target, worktreeId])
 
   if (!active || !target || support !== 'supported') {
     return null

@@ -1,6 +1,6 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { STRUCTURED_AGENT_SESSION_REGENERATE_TITLE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { FixtureCodeBackdrop } from '../../../component-fixtures/FixtureCodeBackdrop'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { SortableTabContextMenu } from './SortableTabContextMenu'
@@ -18,7 +18,7 @@ function makeMenuFixture(
     setup: isNativeChat
       ? () => {
           setLocalRuntimeCapabilitiesForTests([
-            STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY
+            STRUCTURED_AGENT_SESSION_REGENERATE_TITLE_RUNTIME_CAPABILITY
           ])
           const runtime = window.api.runtime
           const subscribe = runtime.subscribe.bind(runtime)

@@ -257,79 +257,69 @@ export async function uploadLegacyStructuredChatRename(
   )
 }
 
-/** Clears a stale window-local chat alias when the user explicitly regenerates the host title. */
-export function clearLegacyStructuredChatCustomLabel(
-  get: () => AppState,
-  worktreeId: string,
-  tabId: string,
-  alias: string,
-  target: RuntimeClientTarget
-): Promise<boolean> {
-  const tab = get().unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
-  if (!tab || tab.contentType !== 'agent-session' || tab.customLabel !== alias) {
-    return Promise.resolve(true)
-  }
-  return dropLegacyAlias(get, tab, alias, executionHostIdForStructuredTarget(target))
-}
+type LegacyAliasMigrationOutcome = 'ready' | 'aborted' | 'failed'
 
-/** Restores a legacy alias cleared before a refused regeneration, unless the tab changed since. */
-export function restoreLegacyStructuredChatCustomLabel(
+/**
+ * Durably uploads a legacy tab alias to the host before clearing it so a failed regeneration or
+ * app close never loses the old name, and a succeeding regeneration is not hidden behind it.
+ */
+export async function migrateLegacyStructuredChatCustomLabel(
   get: () => AppState,
   worktreeId: string,
   tabId: string,
   alias: string,
   target: RuntimeClientTarget
-): Promise<boolean> {
-  const tab = get().unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
-  if (!tab || tab.contentType !== 'agent-session' || tab.customLabel !== null) {
-    return Promise.resolve(false)
-  }
+): Promise<LegacyAliasMigrationOutcome> {
   const owner = executionHostIdForStructuredTarget(target)
-  const matches = () => {
+  const state = get()
+  const initial = state.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+  if (!initial || initial.contentType !== 'agent-session') {
+    return 'aborted'
+  }
+  if (!sameStructuredRenameHost(structuredAgentSessionOwnerForTab(state, initial), owner)) {
+    return 'failed'
+  }
+  if (initial.customLabel !== alias) {
+    return initial.customLabel === null ? 'ready' : 'aborted'
+  }
+  const name = normalizeAgentSessionConversationName(alias)
+  if (name !== null && !(await nameChatUnlessUserNamed(target, initial.entityId, name))) {
+    return 'failed'
+  }
+  const readCurrent = () => {
     const latest = get()
-    const current = latest.unifiedTabsByWorktree[tab.worktreeId]?.find(
-      (entry) => entry.id === tab.id
-    )
-    return (
-      current?.contentType === 'agent-session' &&
-      current.entityId === tab.entityId &&
-      current.customLabel === null &&
-      sameStructuredRenameHost(structuredAgentSessionOwnerForTab(latest, current), owner)
-    )
-  }
-  const restore = () => {
-    if (matches()) {
-      get().setTabCustomLabel(tab.id, alias, { recordInteraction: false })
-    }
-  }
-  return new Promise((resolve) => {
+    const tab = latest.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
     if (
-      !sendTabChangeToLayoutOwner(
-        get(),
-        tab,
-        (id) => ({
-          type: 'renameTab',
-          tabId: id,
-          kind: 'custom',
-          title: alias
-        }),
-        () => {
-          restore()
-          resolve(true)
-        },
-        {
-          shown: () => {
-            restore()
-            resolve(true)
-          },
-          refused: () => resolve(false)
-        }
-      )
+      !tab ||
+      tab.contentType !== 'agent-session' ||
+      tab.entityId !== initial.entityId ||
+      !sameStructuredRenameHost(structuredAgentSessionOwnerForTab(latest, tab), owner)
     ) {
-      restore()
-      resolve(true)
+      return null
     }
-  })
+    return tab
+  }
+  const current = readCurrent()
+  if (!current) {
+    return 'aborted'
+  }
+  if (current.customLabel === null) {
+    return 'ready'
+  }
+  if (current.customLabel !== alias) {
+    return 'aborted'
+  }
+  if (await dropLegacyAlias(get, current, alias, owner)) {
+    return 'ready'
+  }
+  const afterDrop = readCurrent()
+  if (!afterDrop) {
+    return 'aborted'
+  }
+  if (afterDrop.customLabel === null) {
+    return 'ready'
+  }
+  return afterDrop.customLabel === alias ? 'failed' : 'aborted'
 }
 
 /** Clears the tab's own name only if it is still the one the host just answered for. */
