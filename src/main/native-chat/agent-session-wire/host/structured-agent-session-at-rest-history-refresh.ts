@@ -1,3 +1,4 @@
+import type { AgentSessionSuggestionFeedback } from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
 import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { releaseStaleChild } from './structured-agent-session-idle-child-history-refresh'
@@ -227,13 +228,22 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
       let active = true
       let ready = false
       let shownNow = input.liveTextViewer === undefined || input.liveTextShown === true
+      let previous: AgentSessionSuggestionFeedback | undefined =
+        input.suggestionsReady === undefined ? undefined : { ready: input.suggestionsReady }
       const wrappedInput: AgentSessionSubscribeInput = input.onLiveTextShown
         ? {
             ...input,
             onLiveTextShown: (set) => {
-              input.onLiveTextShown?.((shown) => {
-                set(shown)
-                if (!active) {
+              input.onLiveTextShown?.((shown, suggestions) => {
+                set(shown, suggestions)
+                // A repeated shown=true refreshes on focus. A draft or receipt alone should not read history.
+                const feedbackChanged =
+                  suggestions &&
+                  (suggestions.ready !== previous?.ready ||
+                    suggestions.displayed !== previous?.displayed ||
+                    suggestions.accepted !== previous?.accepted)
+                previous = suggestions ?? previous
+                if (!active || (feedbackChanged && shownNow === shown)) {
                   return
                 }
                 shownNow = shown

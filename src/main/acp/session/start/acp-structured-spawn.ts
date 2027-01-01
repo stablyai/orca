@@ -132,7 +132,10 @@ export async function spawnAcpStructuredConnection(input: {
           ...(relayed ? { relayed } : {}),
           ...acpConnectionProtocolOptions(spec),
           // Only a chat can show a URL request's card, so other connections never advertise it.
-          clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
+          clientCapabilities: {
+            ...withAcpUrlElicitation(spec.dialect.clientCapabilities),
+            _meta: { ...spec.dialect.clientCapabilities?._meta, 'orca.prediction': { version: 1 } }
+          },
           steerMethod: spec.dialect.steerMethod,
           promptBusy: spec.dialect.promptBusy,
           concurrentPrompts: spec.dialect.promptSteers === true,

@@ -1,4 +1,8 @@
 import type {
+  PredictionCapability,
+  PredictionSource
+} from '../../prompt-suggestions/session-prediction'
+import type {
   AgentJournalMcpApp,
   McpAppToolResult
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
@@ -352,6 +356,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     sessionId: string
     fence: number
   }): Promise<StructuredAgentSessionLiveOptions>
+  predictionCapability?(source: PredictionSource): Promise<PredictionCapability | null>
   /** A fresh independent text task; never acquires or writes a turn in the chat. */
   generateText?(input: {
     agent: string

@@ -1,5 +1,6 @@
 import {
   AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SUGGESTION_FEEDBACK_CAPABILITY,
   AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
@@ -31,6 +32,7 @@ export type HostSubscribeCapabilities = {
   textAppend: AgentSessionTextAppendCapabilities | null
   promptSuggestions: boolean
   liveTextViewer: boolean
+  suggestionFeedback?: boolean
   subscribeInstallsHost: boolean
 }
 
@@ -41,6 +43,7 @@ function decodeSubscribeCapabilities(advertised: readonly string[]): HostSubscri
       toolOutputAppend: advertised.includes(AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY)
     }),
     promptSuggestions: advertised.includes(AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY),
+    suggestionFeedback: advertised.includes(AGENT_SESSION_SUGGESTION_FEEDBACK_CAPABILITY),
     liveTextViewer: advertised.includes(AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY),
     subscribeInstallsHost: advertised.includes(
       AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY

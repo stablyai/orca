@@ -1,7 +1,10 @@
 import type { NativeChatEscapeStopBehavior } from '../input/composer/native-chat-escape-stop'
 import type { NativeChatSendShortcut } from '../input/composer/native-chat-send-shortcut'
 import type { NativeChatProviderChoices } from './native-chat-providers'
-import type { PromptSuggestionPredictorConfig } from '../prompt-suggestions/prompt-suggestion-predictor-config'
+import type {
+  PredictionPolicy,
+  PromptSuggestionPredictorConfig
+} from '../prompt-suggestions/prompt-suggestion-predictor-config'
 
 export type NativeChatAppearanceSettings = {
   /** Absent: the system UI font while the IDE font is the default, else the IDE font. */
@@ -56,9 +59,10 @@ export type NativeChatGlobalSettings = {
   nativeChatComposerMarkdown?: boolean
   /** The agent's suggested next prompt in an empty composer. Absent means on. */
   nativeChatPromptSuggestions?: boolean
-  /** Opt-in sidecar next-prompt suggestions for ACP and other agents without native predictions. Absent means off. */
+  /** Additional requests on this host require explicit opt-in. */
   nativeChatPromptSuggestionsFallback?: boolean
-  /** Which connected CLI predictor generates sidecar next-prompt suggestions (`auto` or explicit agent/model). */
+  nativeChatPredictionPolicy?: PredictionPolicy
+  /** Legacy auto selections now stay on the current agent. */
   nativeChatPromptSuggestionPredictor?: PromptSuggestionPredictorConfig
   /** The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones. */
   nativeChatComposerDetails?: boolean
@@ -242,7 +246,7 @@ export function nativeChatShowsPromptSuggestions(
   return settings?.nativeChatPromptSuggestions !== false
 }
 
-/** Opt-in sidecar suggestions require both the master switch and explicit opt-in. */
+/** The host gate covers both temporary session requests and an authorized fallback. */
 export function nativeChatUsesSidecarPromptSuggestions(
   settings:
     | {

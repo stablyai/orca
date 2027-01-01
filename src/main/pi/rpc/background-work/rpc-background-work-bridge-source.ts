@@ -4,6 +4,7 @@
 // the answer leaves as a status line.
 // Every native chat loads this file, so it also carries the chat's stand-ins for Pi's TUI-only commands.
 
+import { predictionExtensionSource } from './prediction-extension-source'
 export const PI_BACKGROUND_WORK_STATUS_KEY = 'orca-background-work'
 export const PI_RELOAD_STATUS_KEY = 'orca-reload'
 export const PI_BACKGROUND_WORK_DIR_ENV = 'ORCA_PI_BACKGROUND_WORK_DIR'
@@ -13,6 +14,7 @@ const SESSION_LIVENESS_REGISTRY_KEY = '@agegr/pi-web/session-liveness/v1'
 
 export function getPiBackgroundWorkBridgeSource(): string {
   return [
+    predictionExtensionSource(false),
     `const REGISTRY = Symbol.for(${JSON.stringify(SESSION_LIVENESS_REGISTRY_KEY)})`,
     `const STATUS_KEY = ${JSON.stringify(PI_BACKGROUND_WORK_STATUS_KEY)}`,
     `const RELOAD_STATUS_KEY = ${JSON.stringify(PI_RELOAD_STATUS_KEY)}`,
@@ -58,6 +60,7 @@ export function getPiBackgroundWorkBridgeSource(): string {
     'export default function (pi) {',
     '  const registry = sessionLivenessRegistry()',
     `  const dir = process.env.${PI_BACKGROUND_WORK_DIR_ENV}`,
+    "  if (process.env.ORCA_PI_PREDICTION === '1') installPredictions(pi, dir)",
     '  let close = null',
     "  pi.on('session_start', (_event, ctx) => {",
     '    close?.()',

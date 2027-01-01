@@ -76,6 +76,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     preparedAccount?: contract.AcpPreparedAccount
     /** The launched program's version, when its check or managed release names it. */
     version?: string
+    predictionDirectory?: string
     /** OpenCode 2.3.1+ background compaction state applied at launch, when controllable. */
     backgroundCompactionApplied?: boolean
     /** The home this launch runs on (moved home before first turn, else the record's home). */
@@ -105,6 +106,10 @@ export type AcpStructuredLaunchPartDeps = {
   inheritedEnv?: NodeJS.ProcessEnv
   probeVersion?: AgentCliVersionReader
   dataDirectory: string
+  sessionPredictions?: () => boolean
+  prepareOmpPrediction?: (
+    dataDirectory: string
+  ) => Promise<{ extension: string; directory: string }>
   /** This host's opt-in to background compaction; when provided and false, disables OpenCode 2.x's default. */
   backgroundCompaction?: () => boolean
 } & Pick<AcpLaunchVisualsDeps, 'logger'>

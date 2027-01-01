@@ -299,13 +299,14 @@ export function useMobileNativeChatComposerMenu(input: {
     input.focusField()
   }
 
-  const acceptSuggestion = (suggestion: string): void => {
+  const acceptSuggestion = (suggestion: string): boolean => {
     const clean = input.stripFieldEdit?.('', suggestion) ?? suggestion
     if (clean !== '') {
       onFieldChange(clean)
       placeCaret(clean.length)
     }
     input.focusField()
+    return clean !== ''
   }
 
   return {

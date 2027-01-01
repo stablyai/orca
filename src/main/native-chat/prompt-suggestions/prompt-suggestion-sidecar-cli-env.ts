@@ -3,92 +3,11 @@ import {
   processEnvWithoutAgentSession,
   stripInheritedAgentSessionEnv
 } from '../../../shared/agent-launch/startup/parent-agent-session-env'
-import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { getCommitMessageAgentSpec } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../shared/source-control/ai/generation/commit-message-host-key'
-import {
-  getDiscoveredModels,
-  readSourceControlAiModelChoiceForHost
-} from '../../../shared/source-control/ai/settings/source-control-ai-model-selection'
-import { normalizeSourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings'
-import {
-  HISTORY_CLEAN_SIDECAR_PREDICTORS,
-  type PromptSuggestionPredictorConfig
-} from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
-
-export type CandidatePredictor = {
-  agentId: TuiAgent
-  model?: string
-}
-
-export function resolveSidecarCandidates(
-  config: PromptSuggestionPredictorConfig | undefined,
-  disabledTuiAgents: readonly TuiAgent[] | undefined
-): CandidatePredictor[] {
-  if (config?.mode === 'agent') {
-    if (!isTuiAgentEnabled(config.agentId, disabledTuiAgents)) {
-      return []
-    }
-    return [{ agentId: config.agentId, ...(config.model ? { model: config.model } : {}) }]
-  }
-  return HISTORY_CLEAN_SIDECAR_PREDICTORS.filter((agentId) =>
-    isTuiAgentEnabled(agentId, disabledTuiAgents)
-  ).map((agentId) => ({ agentId }))
-}
-
-export function resolveSidecarCliModel(
-  agentId: TuiAgent,
-  explicitModel: string | undefined,
-  settings: Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi'>
-): string | null {
-  if (explicitModel) {
-    return explicitModel
-  }
-  if (agentId === 'claude') {
-    return 'haiku'
-  }
-  const spec = getCommitMessageAgentSpec(agentId)
-  if (!spec) {
-    return null
-  }
-  const source = normalizeSourceControlAiSettings(
-    settings.sourceControlAi,
-    settings.commitMessageAi
-  )
-  const discovered = getDiscoveredModels(
-    source,
-    settings.commitMessageAi,
-    LOCAL_COMMIT_MESSAGE_HOST_KEY,
-    agentId
-  )
-  const saved = readSourceControlAiModelChoiceForHost(
-    {
-      selectedModelByAgent: source.selectedModelByAgent,
-      selectedModelByAgentByHost: source.selectedModelByAgentByHost
-    },
-    LOCAL_COMMIT_MESSAGE_HOST_KEY,
-    agentId
-  )
-  return (
-    saved ?? discovered.find((m) => m.isDefault)?.id ?? discovered[0]?.id ?? spec.defaultModelId
-  )
-}
-
-export function resolveSidecarLowEffort(agentId: TuiAgent, modelId: string): string | undefined {
-  if (agentId === 'claude' || agentId === 'codex') {
-    return 'low'
-  }
-  const model = getCommitMessageAgentSpec(agentId)?.models.find((entry) => entry.id === modelId)
-  return (
-    model?.thinkingLevels?.find((level) => level.id === 'low')?.id ?? model?.defaultThinkingLevel
-  )
-}
 
 /** Non-cryptographic digest so cache keys vary with lookup env without retaining secret values. */
 export function fingerprintLookupEnv(env: NodeJS.ProcessEnv | undefined): string {
@@ -134,6 +53,12 @@ export async function resolveSidecarCliEnv(
   wslDistro: string | undefined,
   signal?: AbortSignal
 ): Promise<{ ok: true; env?: NodeJS.ProcessEnv } | { ok: false }> {
+  if (agentId === 'codex' && !resolvers?.prepareForCodexLaunch) {
+    return { ok: false }
+  }
+  if (agentId === 'claude' && !resolvers?.prepareForClaudeLaunch) {
+    return { ok: false }
+  }
   if (!resolvers) {
     return { ok: true }
   }
@@ -164,6 +89,12 @@ export async function resolveSidecarCliEnv(
       )
       const wslHome = codexHome ? parseWslUncPath(codexHome) : null
       const resolved = wslDistro ? wslHome?.linuxPath : !wslHome ? codexHome : null
+      if (
+        codexHome &&
+        (!resolved || (wslDistro && wslHome?.distro.toLowerCase() !== wslDistro.toLowerCase()))
+      ) {
+        return { ok: false }
+      }
       if (resolved) {
         base.CODEX_HOME = resolved
       } else {

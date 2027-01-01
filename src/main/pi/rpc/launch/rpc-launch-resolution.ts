@@ -71,6 +71,7 @@ export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
   probeVersion?: AgentCliVersionReader
   resolveFullAccess?: () => boolean
+  sessionPredictions?: () => boolean
   ensureBackgroundWorkBridge?: () => Promise<PiBackgroundWorkLaunch | null>
   extensionPolicy?: () => PiExtensionPolicy
   logger?: StructuredAgentSessionLogger
@@ -144,6 +145,10 @@ export function resolvePiRpcInvocation(deps: {
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory },
     deps.operation
   )
+}
+
+function supportsSessionPredictions(version: AgentCliVersionCheck): boolean {
+  return version.status === 'ready' && version.version === '1.12.0'
 }
 
 export function piRpcLaunchPart(
@@ -256,7 +261,17 @@ export function piRpcLaunchPart(
         ...(sessionFile ? { sessionFile } : {}),
         ...(forkFile ? { forkFile } : {}),
         ...(replacement ? { replacement } : {}),
-        ...(backgroundWork ? { backgroundWork } : {}),
+        ...(backgroundWork
+          ? {
+              backgroundWork,
+              prediction:
+                deps.sessionPredictions?.() === true &&
+                supportsSessionPredictions(launchVersion) &&
+                !botTools.botId &&
+                !basis.toolFree &&
+                !basis.readOnly
+            }
+          : {}),
         ...bgCompaction,
         ...(rosterExtension ? { rosterExtension } : {}),
         ...(instructionsFile ? { instructionsFile } : {}),

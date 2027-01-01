@@ -33,6 +33,7 @@ export type PiRpcLaunchOptions = {
   /** Absent: every tool Pi has. */
   tools?: PiToolLimit
   /** Orca's background-work bridge for this launch; absent when it could not be prepared. */
+  prediction?: boolean
   backgroundWork?: PiBackgroundWorkLaunch
   /** Orca's background-compaction hook extension path; absent when unavailable or limited-tools. */
   backgroundCompactionExtension?: string
@@ -213,7 +214,10 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
     env: {
       ...options.env,
       ...(options.backgroundWork
-        ? { [PI_BACKGROUND_WORK_DIR_ENV]: options.backgroundWork.directory }
+        ? {
+            ORCA_PI_PREDICTION: options.prediction ? '1' : '0',
+            [PI_BACKGROUND_WORK_DIR_ENV]: options.backgroundWork.directory
+          }
         : {}),
       ...(options.botTools ? { [PI_BOT_TOOLS_ENV]: options.botTools.servers } : {})
     },

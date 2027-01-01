@@ -59,6 +59,7 @@ export type AcpStructuredChild = Pick<
   resumed?: boolean
   /** True once an unpooled child's login was retired (e.g. account switch or direct-login change). */
   loginInvalidated?: boolean
+  predictionDirectory?: string
   /** True once an unpooled child's auth config was retired (`scope === 'auth'`). */
   authRetired?: boolean
   /** OpenCode 2.3.1+ background compaction setting applied at spawn (absent for kept reattaches). */

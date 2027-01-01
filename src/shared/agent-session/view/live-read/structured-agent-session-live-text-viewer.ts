@@ -1,3 +1,6 @@
+import type { AgentSessionSuggestionFeedback } from '../../agent-session-wire'
+import type { suggestionViewer } from './prompt-suggestion-viewer'
+
 /** A reader whose host sends it live text only while it says it is shown. */
 export type StructuredAgentSessionLiveTextViewer = {
   /** Whether the host takes the viewer param and call; a rejection means no. */
@@ -7,9 +10,15 @@ export type StructuredAgentSessionLiveTextViewer = {
   subscribeShown: (changed: () => void) => () => void
   /** Calls `refresh` when an already-shown viewer returns to view or focus; returns what stops listening. */
   subscribeRefresh?: (refresh: () => void) => () => void
+  suggestions?: ReturnType<typeof suggestionViewer>
   /** Tells the host, naming this read's viewer (one connection can carry several windows) and
    *  numbering the report, since reports can arrive out of order. */
-  setShown: (viewerId: string, shown: boolean, seq: number) => Promise<unknown>
+  setShown: (
+    viewerId: string,
+    shown: boolean,
+    seq: number,
+    suggestions?: AgentSessionSuggestionFeedback
+  ) => Promise<unknown>
 }
 
 /** Keeps the host told whether this read's viewer is shown. An open carries the state in its
@@ -40,6 +49,8 @@ export function createLiveTextViewerReport(
   let told: boolean | 'unconfirmed' | null = null
   let opened: boolean | null = null
   let seq = 0
+  let lastFeedback: AgentSessionSuggestionFeedback | undefined
+  let pendingFeedback = false
   let retry: { timer: ReturnType<typeof setTimeout> | null; left: number } = {
     timer: null,
     left: REPORT_RETRIES
@@ -58,7 +69,12 @@ export function createLiveTextViewerReport(
     if (forceShown && !shown) {
       return
     }
-    if (shown === told && !forceShown) {
+    const feedback = viewer.suggestions?.read(shown)
+    const changed =
+      feedback?.ready !== lastFeedback?.ready ||
+      feedback?.displayed !== lastFeedback?.displayed ||
+      feedback?.accepted !== lastFeedback?.accepted
+    if (shown === told && !forceShown && !changed) {
       return
     }
     if (!retrying) {
@@ -66,34 +82,54 @@ export function createLiveTextViewerReport(
     }
     told = shown
     const attempt = retry
-    viewer.setShown(id, shown, ++seq).catch(() => {
-      if (attempt !== retry || told !== shown) {
-        return
-      }
-      // Unconfirmed, so the host may still hold either state: say it again, a bounded number of
-      // times, and send the current state on any later change.
-      told = 'unconfirmed'
-      if (attempt.left === 0) {
-        return
-      }
-      const wait = REPORT_RETRY_MS * 2 ** (REPORT_RETRIES - attempt.left)
-      attempt.left -= 1
-      attempt.timer = setTimeout(() => {
-        attempt.timer = null
-        tell(true)
-      }, wait)
-    })
+    lastFeedback = feedback
+    // Until acknowledged, a newer visibility report must carry the state it can overtake.
+    pendingFeedback ||= changed
+    viewer
+      .setShown(id, shown, ++seq, pendingFeedback ? feedback : undefined)
+      .then(() => {
+        if (attempt === retry) {
+          pendingFeedback = false
+        }
+      })
+      .catch(() => {
+        if (attempt !== retry || told !== shown) {
+          return
+        }
+        // Unconfirmed, so the host may still hold either state: say it again, a bounded number of
+        // times, and send the current state on any later change.
+        told = 'unconfirmed'
+        if (attempt.left === 0) {
+          return
+        }
+        const wait = REPORT_RETRY_MS * 2 ** (REPORT_RETRIES - attempt.left)
+        attempt.left -= 1
+        attempt.timer = setTimeout(() => {
+          attempt.timer = null
+          tell(true)
+        }, wait)
+      })
   }
   const stop = viewer?.subscribeShown(() => tell())
+  const stopSuggestions = viewer?.suggestions?.subscribe(() => tell())
   const stopRefresh = viewer?.subscribeRefresh?.(() => tell(false, true))
   return {
     id,
     /** The `shown` state for an open that asks for the viewer, or undefined for one that doesn't. */
-    opening: (asksViewer: boolean): { shown: boolean; seq: number } | undefined => {
+    opening: (asksViewer: boolean) => {
       cancelRetry()
       told = null
       opened = asksViewer && viewer ? viewer.shown() : null
-      return opened === null ? undefined : { shown: opened, seq: ++seq }
+      const feedback = opened === null ? undefined : viewer?.suggestions?.read(opened)
+      lastFeedback = feedback && { ready: feedback.ready }
+      pendingFeedback = false
+      return opened === null
+        ? undefined
+        : {
+            shown: opened,
+            seq: ++seq,
+            ...(lastFeedback ? { suggestionsReady: lastFeedback.ready } : {})
+          }
     },
     registered: (): void => {
       if (opened !== null) {
@@ -107,6 +143,7 @@ export function createLiveTextViewerReport(
       cancelRetry()
       stop?.()
       stopRefresh?.()
+      stopSuggestions?.()
     }
   }
 }

@@ -1,3 +1,5 @@
+import { suggestionViewer } from '#shared/agent-session/view/live-read/prompt-suggestion-viewer'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { StructuredAgentSessionReplyTextInterest } from './structured-agent-session-read-owner-contract'
 import { startStructuredAgentSessionLiveRead } from '#shared/agent-session/view/live-read/structured-agent-session-live-read'
 import {
@@ -6,6 +8,7 @@ import {
 } from '#shared/agent-session/view/live-read/agent-session-text-append'
 import {
   AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SUGGESTION_FEEDBACK_CAPABILITY,
   AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY
@@ -25,6 +28,7 @@ const LOCAL_TEXT_APPEND: AgentSessionTextAppendCapabilities = { textAppend: 1, t
 function environmentSubscribeAsks(environmentId: string): {
   textAppend: Promise<AgentSessionTextAppendCapabilities | null>
   promptSuggestions: Promise<boolean>
+  suggestionFeedback: Promise<boolean>
   liveTextViewer: Promise<boolean>
 } {
   const supported = runtimeEnvironmentSupportsCapabilities(
@@ -33,17 +37,19 @@ function environmentSubscribeAsks(environmentId: string): {
       AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
       AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY,
       AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
-      AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY
+      AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
+      AGENT_SESSION_SUGGESTION_FEEDBACK_CAPABILITY
     ],
     undefined,
     // A host from before live text keeps its cached answer: reopening chats doesn't re-ask it.
     [AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY]
-  ).catch(() => [false, false, false, false])
+  ).catch(() => [false, false, false, false, false])
   return {
     textAppend: supported.then(([textAppend, toolOutputAppend]) =>
       agentSessionTextAppendRequest({ textAppend, toolOutputAppend })
     ),
     promptSuggestions: supported.then(([, , promptSuggestions]) => promptSuggestions === true),
+    suggestionFeedback: supported.then((values) => values[4] === true),
     liveTextViewer: supported.then(([, , , liveTextViewer]) => liveTextViewer === true)
   }
 }
@@ -74,17 +80,26 @@ export function startStructuredAgentSessionReadTransport(
       visibility: documentViewerVisibility(read.sessionId, () => sendsShownTail)
     },
     // Only a shown window takes live text; a hidden one gets saves, and the newest text on show.
-    liveTextViewer: documentLiveTextViewer(
-      viewer,
-      (viewerId, shown, seq) =>
-        callStructuredAgentSession(target, 'agentSession.liveTextShown', {
-          sessionId: read.sessionId,
-          viewerId,
-          shown,
-          seq
-        }),
-      replyText
-    ),
+    liveTextViewer: {
+      suggestions: showsPromptSuggestions
+        ? suggestionViewer(
+            structuredAgentSessionDraftScopeKey(read.sessionId),
+            asks?.suggestionFeedback ?? true
+          )
+        : undefined,
+      ...documentLiveTextViewer(
+        viewer,
+        (viewerId, shown, seq, suggestions) =>
+          callStructuredAgentSession(target, 'agentSession.liveTextShown', {
+            sessionId: read.sessionId,
+            viewerId,
+            shown,
+            ...(suggestions ? { suggestions } : {}),
+            seq
+          }),
+        replyText
+      )
+    },
     readCurrentRequests: (request) =>
       callStructuredAgentSession(target, 'agentSession.currentRequests', request),
     subscribe: (params, onEvent, onError, onClose) =>

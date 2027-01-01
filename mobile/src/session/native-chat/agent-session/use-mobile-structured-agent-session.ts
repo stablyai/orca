@@ -71,7 +71,11 @@ export function useMobileStructuredAgentSession(
     })
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
-  const sessionState = useMobileStructuredAgentState(stateArgs, args.showsPromptSuggestions)
+  const sessionState = useMobileStructuredAgentState(
+    stateArgs,
+    args.showsPromptSuggestions,
+    args.composerScopeKey
+  )
   const { state, stateRef, queuedMessages, savedAt } = sessionState
   const common = { ...stateArgs, stateRef, onSendError, hostSupport }
   const agentName = effectiveAgent

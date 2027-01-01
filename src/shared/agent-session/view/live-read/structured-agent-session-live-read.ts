@@ -135,7 +135,10 @@ export function startStructuredAgentSessionLiveRead(args: {
   const applyLiveEvent = (
     event: AgentSessionSubscribeEvent,
     options?: { opensSubscription: true }
-  ): void =>
+  ): void => {
+    if (event.type === 'batch' && event.promptSuggestion !== undefined) {
+      args.liveTextViewer?.suggestions?.observe(event.promptSuggestion)
+    }
     applyLiveAgentSessionEvent(
       frame,
       { applyEvent: args.applyEvent, getCursor: args.getCursor, isStopped: () => stopped },
@@ -143,6 +146,7 @@ export function startStructuredAgentSessionLiveRead(args: {
       event,
       options
     )
+  }
   /** Resume from the last applied cursor on a new stream, which starts with whole items. */
   const replaceStream = (eventOpenGeneration: number): void => {
     frame.replacedOpenGeneration = eventOpenGeneration

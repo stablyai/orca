@@ -12,6 +12,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatBackgroundCompaction: false,
     nativeChatClaudeArtifactTool: false,
     nativeChatPromptSuggestionsFallback: false,
+    nativeChatPredictionPolicy: { currentAgent: true },
     nativeChatPromptSuggestionPredictor: { mode: 'auto' as const },
     nativeChatInlineVisuals: true,
     nativeChatLinkPreviews: true,

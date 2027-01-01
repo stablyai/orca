@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { noteNativeChatImeTyping } from '@/store/native-chat/mounted-composers/native-chat-composer-ime-hold'
@@ -28,6 +28,7 @@ export function useNativeChatComposerTextInput({
   | 'onDraftChange'
   | 'onImeSettled'
 > & { replaysHangulChord: boolean }) {
+  const [composing, setComposing] = useState(false)
   const deferredImeClear = useDeferredImeClear(composingSubmissionRef)
   const hangulChord = useMacHangulSendChord()
   // Remember the editor’s last draft because chip node views can flushSync a render before its onChange publishes.
@@ -48,6 +49,7 @@ export function useNativeChatComposerTextInput({
   const blur = useLatestHandler(() => {
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.reset()
+    setComposing(false)
     if (compositionWasActive) {
       settleImeValue(textareaRef.current!)
     }
@@ -62,11 +64,13 @@ export function useNativeChatComposerTextInput({
     noteNativeChatImeTyping(draftScopeKey, 'ime')
     deferredImeClear.begin(textareaRef.current!)
     imeEnterGesture.setComposing(true)
+    setComposing(true)
   })
   const compositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
     noteNativeChatImeTyping(draftScopeKey, 'ime')
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.setComposing(false)
+    setComposing(false)
     if (compositionWasActive) {
       settleImeValue(textareaRef.current!)
     }
@@ -100,5 +104,12 @@ export function useNativeChatComposerTextInput({
     editorDraftRef.current = draft
   }, [deferredImeClear, draft, imeEnterGesture, textareaRef])
 
-  return { change, blur, compositionStart, compositionEnd, ownsKeyDown: hangulChord.ownsKeyDown }
+  return {
+    change,
+    blur,
+    composing,
+    compositionStart,
+    compositionEnd,
+    ownsKeyDown: hangulChord.ownsKeyDown
+  }
 }

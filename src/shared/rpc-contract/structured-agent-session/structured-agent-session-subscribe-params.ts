@@ -14,6 +14,7 @@ const SubscribeCapabilities = lazyZodSchema(() =>
       .object({
         id: z.string().min(16).max(64),
         shown: z.boolean(),
+        suggestionsReady: z.boolean().optional(),
         // The viewer's report sequence, so a report older than this one is ignored.
         seq: z.number().int().nonnegative()
       })
@@ -39,6 +40,14 @@ export const LiveTextShownParams = lazyZodSchema(() =>
       // The viewer's own id from its subscribe: random, and on whatever connection the call takes.
       viewerId: z.string().min(16).max(64),
       shown: z.boolean(),
+      suggestions: z
+        .object({
+          ready: z.boolean(),
+          displayed: z.string().min(1).max(256).optional(),
+          accepted: z.string().min(1).max(256).optional()
+        })
+        .strict()
+        .optional(),
       // Increases with each report from this viewer; an older one arriving late is ignored.
       seq: z.number().int().nonnegative()
     })

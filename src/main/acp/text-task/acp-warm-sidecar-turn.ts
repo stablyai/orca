@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { selectFastAntigravityModelId } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 
 export type WarmSidecarRunInput = {
   accountHome: AgentSessionAccountHome
@@ -131,15 +130,14 @@ export async function executeWarmSidecarTurn(input: {
     sessionId = started.sessionId
     const availableModels =
       started.response.models?.availableModels?.map((model) => model.modelId) ?? []
-    const targetModel =
-      spec.agent === 'antigravity'
-        ? selectFastAntigravityModelId(availableModels, input.model)
-        : input.model
-    if (
-      targetModel &&
-      started.response.models?.currentModelId !== targetModel &&
-      connection.setModel
-    ) {
+    const targetModel = input.model
+    if (!targetModel || !availableModels.includes(targetModel)) {
+      return null
+    }
+    if (started.response.models?.currentModelId !== targetModel) {
+      if (!connection.setModel) {
+        return null
+      }
       await waitForPromiseWithSignal(connection.setModel(targetModel), turnSignal)
       turnSignal.throwIfAborted()
     }

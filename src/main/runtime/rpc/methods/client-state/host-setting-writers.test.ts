@@ -39,6 +39,9 @@ afterEach(async () => {
 })
 
 const before = {
+  nativeChatPromptSuggestionsFallback: false,
+  nativeChatPredictionPolicy: { currentAgent: true },
+  nativeChatPromptSuggestionPredictor: { mode: 'auto' },
   codexTerminalServerIsolation: true,
   terminalScopeHistoryByWorktree: true,
   artifactSharingEnabled: false,
@@ -50,6 +53,9 @@ const before = {
   customCliAgents: undefined
 }
 const after = {
+  nativeChatPromptSuggestionsFallback: true,
+  nativeChatPredictionPolicy: { currentAgent: false },
+  nativeChatPromptSuggestionPredictor: { mode: 'agent', agentId: 'codex', model: 'gpt-5.6-terra' },
   codexTerminalServerIsolation: false,
   terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,

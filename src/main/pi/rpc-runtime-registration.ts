@@ -26,6 +26,10 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
         PI_RPC_AGENT,
         structuredAgentLaunchSources(context),
         piRpcLaunchPart({
+          sessionPredictions: () =>
+            deps.sidecarPromptSuggestions?.isEnabled() === true &&
+            deps.sidecarPromptSuggestions.getSettings().nativeChatPredictionPolicy?.currentAgent !==
+              false,
           logger: deps.logger,
           dataDirectory: deps.stateDirectory,
           extensionPolicy: deps.piExtensionPolicy

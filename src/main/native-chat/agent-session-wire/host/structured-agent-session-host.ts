@@ -372,6 +372,7 @@ export class StructuredAgentSessionHost {
 
   publishChildWorkEvidence = this.clientDelivery.publishChildWork
   hasChildWorkOpen = this.clientDelivery.childWorkOpen
+  clearPromptSuggestions = () => this.clientDelivery.subscribers.promptSuggestions.clearAll()
   publishPromptSuggestion: StructuredAgentSessionClientDelivery['subscribers']['promptSuggestions']['publish'] =
     (id, s) => this.clientDelivery.subscribers.promptSuggestions.publish(id, s)
   unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)

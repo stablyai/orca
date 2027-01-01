@@ -2,6 +2,11 @@ import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
 } from '../../antigravity/chat/antigravity-chat-auth-environment'
+import {
+  acpPredictionLaunch,
+  planAcpPrediction,
+  privatePredictionAgent
+} from './acp-prediction-launch'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
 import { botToolsOffInstruction } from '../../bots/tools/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
@@ -171,11 +176,16 @@ export function acpStructuredLaunchPart(
     // Only a folder with skills: these agents read it once, so a later link reaches them as a list.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
     const roots = [...(visuals ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
+    const predictor = privatePredictionAgent(spec.agent, basis, deps.sessionPredictions)
     // PATH may have changed since chat creation; a kept-only reattach never runs the program.
     const versioned = await resolveAcpVersionedSpec(
       invocation,
       basis,
-      { cwd, chat: identity.sessionId, wantVersion: roots.length > 0 },
+      {
+        cwd,
+        chat: identity.sessionId,
+        wantVersion: roots.length > 0 || predictor !== null
+      },
       deps.probeVersion
     )
     const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned
@@ -208,6 +218,7 @@ export function acpStructuredLaunchPart(
     const { tools, toolsOff } = mcp
     const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
     const own = await basis.instructions(linkedSkillsSection(linked, unloaded))
+    const predictionPlan = planAcpPrediction(predictor, versioned, !!tools.botId || !!kept)
     const delivered = await acpInstructionsWithVisuals(
       spec,
       deps,
@@ -217,7 +228,8 @@ export function acpStructuredLaunchPart(
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
         env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
-        version: probedVersion
+        version: probedVersion,
+        ...predictionPlan.instructions
       },
       visuals && !skillLoaded ? visuals : null
     )
@@ -248,8 +260,10 @@ export function acpStructuredLaunchPart(
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
     const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
     const { cliDirs: additionalDirs } = visualsPack
+    const prediction = await acpPredictionLaunch(predictionPlan, deps, instructions, launched.env)
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
+      ...prediction.args,
       ...userArgs,
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])
@@ -257,6 +271,7 @@ export function acpStructuredLaunchPart(
     return {
       launch: {
         spec: effectiveSpec,
+
         sessionId: identity.sessionId,
         dataDirectory: deps.dataDirectory,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
@@ -274,6 +289,7 @@ export function acpStructuredLaunchPart(
         fullAccess,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...visualsPack.fields,
+        ...prediction.fields,
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,
         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),

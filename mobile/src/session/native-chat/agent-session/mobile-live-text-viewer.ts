@@ -1,3 +1,4 @@
+import { suggestionViewer } from '#shared/agent-session/view/live-read/prompt-suggestion-viewer'
 import { AppState } from 'react-native'
 import type { StructuredAgentSessionLiveTextViewer } from '#shared/agent-session/view/live-read/structured-agent-session-live-text-viewer'
 import { currentAppStateStatus } from '../../../platform/app-state-status'
@@ -13,9 +14,18 @@ export function mobileLiveTextViewer(
   hold: {
     cached: HostSubscribeCapabilities | null
     capabilities: Promise<HostSubscribeCapabilities> | null
-  }
+  },
+  suggestionScope?: string | null
 ): StructuredAgentSessionLiveTextViewer {
   return {
+    suggestions: suggestionScope
+      ? suggestionViewer(
+          suggestionScope,
+          hold.cached?.suggestionFeedback ??
+            hold.capabilities?.then((caps) => caps.suggestionFeedback === true) ??
+            false
+        )
+      : undefined,
     supported:
       hold.cached?.liveTextViewer ??
       hold.capabilities?.then((caps) => caps.liveTextViewer) ??
@@ -26,7 +36,13 @@ export function mobileLiveTextViewer(
       const subscription = AppState.addEventListener('change', changed)
       return () => subscription.remove()
     },
-    setShown: (viewerId, shown, seq) =>
-      callAgentSession(client, 'agentSession.liveTextShown', { sessionId, viewerId, shown, seq })
+    setShown: (viewerId, shown, seq, suggestions) =>
+      callAgentSession(client, 'agentSession.liveTextShown', {
+        sessionId,
+        viewerId,
+        shown,
+        seq,
+        ...(suggestions ? { suggestions } : {})
+      })
   }
 }

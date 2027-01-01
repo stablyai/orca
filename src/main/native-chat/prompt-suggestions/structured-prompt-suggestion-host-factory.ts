@@ -19,9 +19,14 @@ export function createHostSidecarPromptSuggestions(
     logger?: StructuredAgentSessionLogger
   },
   store: { getRecord: StructuredPromptSuggestionControllerDeps['getRecord'] },
-  adapter: { generateText?: StructuredPromptSuggestionControllerDeps['generateNativeText'] },
+  adapter: {
+    promptSuggestionInterestChanged?: StructuredPromptSuggestionControllerDeps['nativeInterest']
+    predictionCapability?: StructuredPromptSuggestionControllerDeps['predictionCapability']
+    generateText?: StructuredPromptSuggestionControllerDeps['generateNativeText']
+  },
   getHost: () => {
     hasChildWorkOpen: (sessionId: string) => boolean
+    clearPromptSuggestions: () => void
     publishPromptSuggestion: StructuredPromptSuggestionControllerDeps['publishPromptSuggestion']
   } | null
 ): StructuredSidecarPromptSuggestionsHostHook | undefined {
@@ -32,7 +37,10 @@ export function createHostSidecarPromptSuggestions(
         resolveWorkspacePath: deps.resolveWorkspacePath,
         stateDirectory: deps.stateDirectory,
         hasChildWorkOpen: (id) => getHost()?.hasChildWorkOpen(id) ?? false,
+        clearPromptSuggestions: () => getHost()?.clearPromptSuggestions(),
         publishPromptSuggestion: (id, s) => getHost()?.publishPromptSuggestion(id, s),
+        nativeInterest: adapter.promptSuggestionInterestChanged?.bind(adapter),
+        predictionCapability: adapter.predictionCapability?.bind(adapter),
         generateNativeText: adapter.generateText
           ? (input) => adapter.generateText!(input)
           : undefined,

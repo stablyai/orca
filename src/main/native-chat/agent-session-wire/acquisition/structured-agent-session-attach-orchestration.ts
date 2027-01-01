@@ -252,8 +252,11 @@ async function runAttachUnderAbort(
           journal,
           fence,
           publish: (a, r) => context.subscribers.publish(sessionId, journal, a, r),
-          publishPromptSuggestion: (suggestion) =>
-            context.subscribers.promptSuggestions.publish(sessionId, suggestion),
+          publishPromptSuggestion: (suggestion) => {
+            if (!suggestion || context.deps.sidecarPromptSuggestions?.nativeEnabled?.() !== false) {
+              context.subscribers.promptSuggestions.publish(sessionId, suggestion)
+            }
+          },
           publishContextUsage: (usage) =>
             context.subscribers.contextUsage.publish(sessionId, usage),
           liveTextReaders: () => context.subscribers.liveTextReaders(sessionId),

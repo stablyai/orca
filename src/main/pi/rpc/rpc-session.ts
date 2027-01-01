@@ -70,6 +70,11 @@ export class PiRpcSession {
   private readonly reading = new ReaderPauseHolds<'lane' | 'journal'>(() => this.connection)
   private unbindReadingControl?: () => void
   private readonly probeDirectory: string | null
+  predictionSessionId?: string
+
+  get predictionDirectory(): string | null {
+    return this.resolvedLaunch.prediction ? this.probeDirectory : null
+  }
   readonly endedBeforeAcquire: boolean
 
   get shrinksImages(): boolean {
@@ -191,6 +196,7 @@ export class PiRpcSession {
       deps,
       resolvesConfig,
       (state) => {
+        this.predictionSessionId = state.sessionId
         this.backgroundCompaction.observeState(state)
         this.turns.usage.modelInForce(state.model ?? undefined)
         this.optionObservations.seed(state)

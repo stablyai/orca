@@ -2,7 +2,20 @@ import * as z from 'zod'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import type { PromptSuggestionPredictorConfig } from './prompt-suggestion-predictor-config'
+import type {
+  PredictionPolicy,
+  PromptSuggestionPredictorConfig
+} from './prompt-suggestion-predictor-config'
+
+export const PredictionPolicySchema: z.ZodType<PredictionPolicy> = lazyZodSchema(() =>
+  z.object({
+    currentAgent: z.boolean(),
+    authorizedRoute: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional()
+  })
+)
 
 export const PromptSuggestionPredictorSchema: z.ZodType<PromptSuggestionPredictorConfig> =
   lazyZodSchema(() =>

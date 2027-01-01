@@ -21,7 +21,8 @@ export const STRUCTURED_AGENT_SESSION_LIVE_TEXT_SHOWN_METHOD = defineMethod({
     setLiveTextViewerShown(
       liveTextViewerKey(params.sessionId, params.viewerId),
       params.shown,
-      params.seq
+      params.seq,
+      params.suggestions
     )
     return { ok: true as const }
   }
