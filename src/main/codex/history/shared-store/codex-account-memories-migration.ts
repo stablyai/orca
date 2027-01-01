@@ -119,22 +119,26 @@ async function resolveReadyStage(
   return true
 }
 
-/**
- * Migrates stale memories links created by older builds back into real per-home folders by
- * copying from the store (never modifying or deleting the store's files) and recovers unique
- * notes from legacy `memories*.orca-profile-merge` folders. Returns false when retryable work stays.
- */
-export async function migrateStaleMemoriesLinks(args: {
+type MemoriesMigration = {
   accountHome: string
   storeHome: string
   platform: NodeJS.Platform
+  stagingRoot: string
   onWarning: (error: unknown) => void
-}): Promise<boolean> {
-  const { accountHome, storeHome, platform, onWarning } = args
-  const stagingRoot = join(accountHome, MEMORIES_MIGRATION_DIR)
+  /** Warns and keeps the migration pending, so a later pass retries. */
+  keepPending: (error: unknown) => void
+}
+
+type LegacyMergeFolder = { entryName: string; targetName: string }
+
+async function findMemoriesWork(accountHome: string): Promise<{
+  hasStagingRoot: boolean
+  linkNames: Set<string>
+  mergeFolders: LegacyMergeFolder[]
+}> {
   let hasStagingRoot = false
   const linkNames = new Set<string>()
-  const mergeFolders: { entryName: string; targetName: string }[] = []
+  const mergeFolders: LegacyMergeFolder[] = []
   for (const entry of await readEntries(accountHome)) {
     if (entry.name === MEMORIES_MIGRATION_DIR) {
       hasStagingRoot = true
@@ -147,92 +151,129 @@ export async function migrateStaleMemoriesLinks(args: {
       }
     }
   }
+  return { hasStagingRoot, linkNames, mergeFolders }
+}
+
+/** Drops unfinished copies and names the finished ones; null when the staging path is no folder. */
+async function readStagedMemories({
+  stagingRoot,
+  onWarning,
+  keepPending
+}: MemoriesMigration): Promise<Set<string> | null> {
+  const readyNames = new Set<string>()
+  const stagingStat = await lstatIfPresent(stagingRoot)
+  if (stagingStat && !stagingStat.isDirectory()) {
+    onWarning(new Error(`Memories migration staging path is not a directory: ${stagingRoot}`))
+    return null
+  }
+  for (const entry of await readEntries(stagingRoot)) {
+    if (!entry.isDirectory()) {
+      continue
+    }
+    if (TMP_STAGE.test(entry.name)) {
+      await removeTree(join(stagingRoot, entry.name)).catch(keepPending)
+    } else if (entry.name.endsWith(READY_SUFFIX)) {
+      const base = entry.name.slice(0, -READY_SUFFIX.length)
+      if (isMemoryDirectoryName(base)) {
+        readyNames.add(base)
+      }
+    }
+  }
+  return readyNames
+}
+
+async function migrateMemoriesLink(
+  { accountHome, storeHome, platform, stagingRoot, keepPending }: MemoriesMigration,
+  name: string,
+  hasReadyStage: boolean
+): Promise<void> {
+  const link = join(accountHome, name)
+  const tmpDir = join(stagingRoot, `${name}.${randomUUID()}${TMP_SUFFIX}`)
+  const readyDir = join(stagingRoot, `${name}${READY_SUFFIX}`)
+  try {
+    if (hasReadyStage && (await resolveReadyStage(readyDir, link, storeHome, name, platform))) {
+      return
+    }
+    const kind = await classifyStoreMemoriesLink(link, storeHome, name)
+    if (kind === false) {
+      return
+    }
+    if (kind === 'dangling') {
+      await removeDirectoryLink(link)
+      return
+    }
+    const target = await realpath(link)
+    await ensureDirectory(stagingRoot)
+    try {
+      await copyDirectoryTree(target, tmpDir)
+      await renameFileWithWindowsRetryAsync(tmpDir, readyDir)
+    } catch (error) {
+      await removeTree(tmpDir).catch(() => {})
+      throw error
+    }
+    await removeDirectoryLink(link)
+    await finishReadySwap(readyDir, link, target, platform)
+  } catch (error) {
+    keepPending(error)
+  }
+}
+
+async function recoverLegacyMergeFolder(
+  { accountHome, keepPending }: MemoriesMigration,
+  { entryName, targetName }: LegacyMergeFolder
+): Promise<void> {
+  const mergeDir = join(accountHome, entryName)
+  const targetDir = join(accountHome, targetName)
+  try {
+    const targetStat = await lstatIfPresent(targetDir)
+    if (!targetStat) {
+      await renameFileWithWindowsRetryAsync(mergeDir, targetDir)
+    } else if (targetStat.isDirectory()) {
+      await mergeMissingTree(mergeDir, targetDir, true)
+    } else {
+      keepPending(
+        new Error(`Cannot recover ${entryName} while ${targetName} is not a real directory`)
+      )
+    }
+  } catch (error) {
+    keepPending(error)
+  }
+}
+
+/**
+ * Migrates stale memories links created by older builds back into real per-home folders by
+ * copying from the store (never modifying or deleting the store's files) and recovers unique
+ * notes from legacy `memories*.orca-profile-merge` folders. Returns false when retryable work stays.
+ */
+export async function migrateStaleMemoriesLinks(args: {
+  accountHome: string
+  storeHome: string
+  platform: NodeJS.Platform
+  onWarning: (error: unknown) => void
+}): Promise<boolean> {
+  const { accountHome, onWarning } = args
+  const stagingRoot = join(accountHome, MEMORIES_MIGRATION_DIR)
+  const { hasStagingRoot, linkNames, mergeFolders } = await findMemoriesWork(accountHome)
   if (!hasStagingRoot && linkNames.size === 0 && mergeFolders.length === 0) {
     return true
   }
   mergeFolders.sort((left, right) => left.entryName.localeCompare(right.entryName))
 
   let complete = true
-  const readyNames = new Set<string>()
-  if (hasStagingRoot) {
-    const stagingStat = await lstatIfPresent(stagingRoot)
-    if (stagingStat && !stagingStat.isDirectory()) {
-      onWarning(new Error(`Memories migration staging path is not a directory: ${stagingRoot}`))
-      return false
-    }
-    for (const entry of await readEntries(stagingRoot)) {
-      if (!entry.isDirectory()) {
-        continue
-      }
-      if (TMP_STAGE.test(entry.name)) {
-        await removeTree(join(stagingRoot, entry.name)).catch((error) => {
-          complete = false
-          onWarning(error)
-        })
-      } else if (entry.name.endsWith(READY_SUFFIX)) {
-        const base = entry.name.slice(0, -READY_SUFFIX.length)
-        if (isMemoryDirectoryName(base)) {
-          readyNames.add(base)
-        }
-      }
-    }
+  const keepPending = (error: unknown): void => {
+    complete = false
+    onWarning(error)
   }
-
+  const migration: MemoriesMigration = { ...args, stagingRoot, keepPending }
+  const readyNames = hasStagingRoot ? await readStagedMemories(migration) : new Set<string>()
+  if (!readyNames) {
+    return false
+  }
   for (const name of new Set([...readyNames, ...linkNames])) {
-    const link = join(accountHome, name)
-    const tmpDir = join(stagingRoot, `${name}.${randomUUID()}${TMP_SUFFIX}`)
-    const readyDir = join(stagingRoot, `${name}${READY_SUFFIX}`)
-    try {
-      if (
-        readyNames.has(name) &&
-        (await resolveReadyStage(readyDir, link, storeHome, name, platform))
-      ) {
-        continue
-      }
-      const kind = await classifyStoreMemoriesLink(link, storeHome, name)
-      if (kind === false) {
-        continue
-      }
-      if (kind === 'dangling') {
-        await removeDirectoryLink(link)
-        continue
-      }
-      const target = await realpath(link)
-      await ensureDirectory(stagingRoot)
-      try {
-        await copyDirectoryTree(target, tmpDir)
-        await renameFileWithWindowsRetryAsync(tmpDir, readyDir)
-      } catch (error) {
-        await removeTree(tmpDir).catch(() => {})
-        throw error
-      }
-      await removeDirectoryLink(link)
-      await finishReadySwap(readyDir, link, target, platform)
-    } catch (error) {
-      complete = false
-      onWarning(error)
-    }
+    await migrateMemoriesLink(migration, name, readyNames.has(name))
   }
-
-  for (const { entryName, targetName } of mergeFolders) {
-    const mergeDir = join(accountHome, entryName)
-    const targetDir = join(accountHome, targetName)
-    try {
-      const targetStat = await lstatIfPresent(targetDir)
-      if (!targetStat) {
-        await renameFileWithWindowsRetryAsync(mergeDir, targetDir)
-      } else if (targetStat.isDirectory()) {
-        await mergeMissingTree(mergeDir, targetDir, true)
-      } else {
-        complete = false
-        onWarning(
-          new Error(`Cannot recover ${entryName} while ${targetName} is not a real directory`)
-        )
-      }
-    } catch (error) {
-      complete = false
-      onWarning(error)
-    }
+  for (const mergeFolder of mergeFolders) {
+    await recoverLegacyMergeFolder(migration, mergeFolder)
   }
 
   if ((await lstatIfPresent(stagingRoot))?.isDirectory()) {
