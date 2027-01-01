@@ -16,6 +16,7 @@ import { LAUNCH_PICTURE_TARGETS_KEY } from '../bridge/app-page/launch-picture-ta
  * screen reads and this file does not name is a preference that silently falls back to its default
  * inside the page and keeps working outside it, which is the failure the grant exists to end
  */
+const PROVIDER_DISPLAY_KEY = 'orca:usagePercentageDisplayByProvider'
 const CLOSED_BOT_GROUP_THREADS_PREFIX = 'orca:closedBotGroupThreads:'
 
 export const TERMINAL_SHORTCUT_STORAGE_KEYS = [
@@ -35,6 +36,7 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:nativeChatText',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
+  PROVIDER_DISPLAY_KEY,
   'orca:fileExplorerCompactFolders',
   /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
   'orca:terminal-input-history',
@@ -70,6 +72,7 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:newAgentSurface',
   /** Whether usage bars show the percentage used or remaining. */
   'orca:usagePercentageDisplay',
+  PROVIDER_DISPLAY_KEY,
   'orca:fileExplorerCompactFolders',
   /** Dictation and sent chat messages, for the terminal toolbar's History. */
   'orca:terminal-input-history',
@@ -134,6 +137,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChatText',
   'orca:newAgentSurface',
   'orca:usagePercentageDisplay',
+  PROVIDER_DISPLAY_KEY,
   'orca:fileExplorerCompactFolders',
   'orca:terminal-input-history',
   'orca:terminal-direction-pad',
@@ -283,6 +287,11 @@ export function isPageStorageKeyForRoute(
   )
 }
 
+// Native Appearance owns this device-wide map. Pages only follow its updates.
+export function isReadOnlyPageStorageKey(key: string): boolean {
+  return key === PROVIDER_DISPLAY_KEY
+}
+
 // Refuse writes to oversized values omitted from init, including from old pages that ignore storageOversize; otherwise default data could overwrite the native journal.
 export function pageMayWriteStorageKey(
   key: string,
@@ -293,6 +302,7 @@ export function pageMayWriteStorageKey(
 ): boolean {
   return (
     route !== null &&
+    !isReadOnlyPageStorageKey(key) &&
     isPageStorageKeyForRoute(key, hostId, route.pathname, hostArea) &&
     !held.storageOversize.includes(key)
   )

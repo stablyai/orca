@@ -426,6 +426,7 @@ export function ClaudeSwitcherForOwner({
       onOpenChange={handleOpenChange}
     >
       <AccountSwitchSection
+        provider="claude"
         readings={
           live && [
             live.target ? null : live.limits,

@@ -13,6 +13,7 @@ import {
   isHostWorkspaceStorageKey,
   isPageStorageKey,
   isPageStorageKeyForRoute,
+  isReadOnlyPageStorageKey,
   pageStorageEntriesForInit,
   pageStorageKeysForRoute,
   type PageStorageForInit
@@ -114,7 +115,10 @@ export function usePageHostSnapshot(
   const writeStorage = useCallback(
     (key: string, value: string | null): void => {
       // Recheck the allowlist so the mirror cannot temporarily expose values its next refresh drops.
-      if (!isPageStorageKeyForRoute(key, hostId, routePathname, hostArea)) {
+      if (
+        isReadOnlyPageStorageKey(key) ||
+        !isPageStorageKeyForRoute(key, hostId, routePathname, hostArea)
+      ) {
         return
       }
       writeMirroredStorage(key, value)

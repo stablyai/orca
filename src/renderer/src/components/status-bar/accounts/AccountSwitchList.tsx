@@ -1,3 +1,4 @@
+import { useUsagePercentageDisplay } from '../usage/use-usage-percentage-display'
 import { UserPlus } from 'lucide-react'
 import React from 'react'
 import {
@@ -6,19 +7,19 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AccountUsageList } from './AccountUsageList'
-import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 
 export function AccountSwitchList({
+  provider,
   heading,
   children
 }: {
+  provider: string
   heading: string
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const display = useUsagePercentageDisplay(provider)
   return (
     <div className="pb-1">
       <DropdownMenuLabel>
@@ -52,6 +53,7 @@ export function AccountSwitchSignedOutHeading(): React.JSX.Element {
 
 /** The accounts plus a settings link; the account popover also shows the live reading and every limit. */
 export function AccountSwitchSection({
+  provider,
   readings,
   unlisted,
   rosterKnown,
@@ -59,6 +61,7 @@ export function AccountSwitchSection({
   onOpenSettings,
   children
 }: {
+  provider: string
   /** What the account popover's rows show; chat's picker leaves it out and keeps its short list. */
   readings?: React.ComponentProps<typeof AccountUsageList>['readings']
   /** The live reading when no listed account can hold it. */
@@ -70,7 +73,7 @@ export function AccountSwitchSection({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const display = useUsagePercentageDisplay(provider)
   return (
     <>
       {readings ? (
@@ -80,6 +83,7 @@ export function AccountSwitchSection({
         </AccountUsageList>
       ) : rosterKnown && !onlyActiveAccount ? (
         <AccountSwitchList
+          provider={provider}
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
         >
           {children}

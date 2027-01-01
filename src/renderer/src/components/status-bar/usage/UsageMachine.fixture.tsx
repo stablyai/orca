@@ -93,7 +93,7 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
         >
           <UsageRosterPanel
             providers={PROVIDERS}
-            display="used"
+            resolveDisplay={() => 'used'}
             machine={machine}
             statusBarUsageMode={mode}
             isRefreshing={false}

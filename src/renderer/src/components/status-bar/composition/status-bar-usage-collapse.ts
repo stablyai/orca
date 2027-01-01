@@ -36,7 +36,7 @@ function rowWidth(
   level: UsageRowLevel
 ): number {
   const items = chips.map((chip) => widths.chips[chip.provider]?.[level] ?? 0)
-  if (chips.some((chip) => chip.percentage[level])) {
+  if (widths.unitLabelWidth > 0 && chips.some((chip) => chip.percentage[level])) {
     items.push(widths.unitLabelWidth)
   }
   return (

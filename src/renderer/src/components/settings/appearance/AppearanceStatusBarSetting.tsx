@@ -84,6 +84,7 @@ export function AppearanceStatusBarSetting({
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const statusBarItems = useAppStoreKey('statusBarItems')
   const usagePercentageDisplay = useAppStoreKey('usagePercentageDisplay')
+  const overrides = useAppStoreKey('usagePercentageDisplayByProvider')
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const allToggles = getStatusBarToggles(t)
   const { providers, enabledProviders, isDetecting, noAgentsDetected } =
@@ -178,6 +179,42 @@ export function AppearanceStatusBarSetting({
                 />
               }
             />
+            {providers.map(({ id }) => (
+              <SettingsRow
+                key={id}
+                label={getProviderDisplayName(id)}
+                control={
+                  <SettingsSegmentedControl<'default' | 'used' | 'remaining'>
+                    size="sm"
+                    ariaLabel={getProviderDisplayName(id)}
+                    value={overrides[id] ?? 'default'}
+                    onChange={(value) =>
+                      appStoreActions.setProviderUsagePercentageDisplay(
+                        id,
+                        value === 'default' ? null : value
+                      )
+                    }
+                    options={[
+                      { value: 'default', label: t('agentPicker.effortDefault', 'Default') },
+                      {
+                        value: 'used',
+                        label: t(
+                          'auto.components.settings.AppearanceWindowSidebarSection.usagePercentageDisplayUsed',
+                          'Used'
+                        )
+                      },
+                      {
+                        value: 'remaining',
+                        label: t(
+                          'auto.components.settings.AppearanceWindowSidebarSection.usagePercentageDisplayRemaining',
+                          'Remaining'
+                        )
+                      }
+                    ]}
+                  />
+                }
+              />
+            ))}
           </SearchableSetting>
 
           <SearchableSetting

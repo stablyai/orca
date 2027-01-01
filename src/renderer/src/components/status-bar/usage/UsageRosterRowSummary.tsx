@@ -1,7 +1,7 @@
 import React from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 import {
   formatHeadlineWindowLabel,
@@ -17,7 +17,7 @@ import {
 } from './usage-reset-caption'
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { formatBareUsagePercentage } from './usage-percentage-label'
+import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
@@ -26,14 +26,17 @@ function ScopedUsageFlag({
   p,
   section,
   display,
-  className
+  className,
+  showUnit
 }: {
   p: ProviderRateLimits
   section: UsageSection
   display: UsagePercentageDisplay
   className?: string
+  showUnit: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const format = showUnit ? formatUsagePercentageLabel : formatBareUsagePercentage
   const label = formatSummaryPoolGroupLabel(p, section.window) ?? section.label
   return (
     <span
@@ -44,7 +47,7 @@ function ScopedUsageFlag({
           : 'shrink-0 text-2xs tabular-nums text-muted-foreground'
       }
     >
-      {`${label} ${formatBareUsagePercentage(section.window.usedPercent, display, t)}`}
+      {`${label} ${format(section.window.usedPercent, display, t)}`}
     </span>
   )
 }
@@ -52,13 +55,16 @@ function ScopedUsageFlag({
 export function UsageRosterRowSummary({
   p,
   display,
-  now
+  now,
+  showUnit = false
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
   now: number
+  showUnit?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const format = showUnit ? formatUsagePercentageLabel : formatBareUsagePercentage
   const intlLocale = useIntlLocale()
   const headline = getUsageHeadlineSection(p, t)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
@@ -66,7 +72,9 @@ export function UsageRosterRowSummary({
     const scoped = showSpend ? getTopScopedSection(p, t) : null
     return (
       <span className="ml-auto flex shrink-0 items-center gap-2">
-        {scoped ? <ScopedUsageFlag p={p} section={scoped} display={display} /> : null}
+        {scoped ? (
+          <ScopedUsageFlag p={p} section={scoped} display={display} showUnit={showUnit} />
+        ) : null}
         <span
           data-usage-balance
           className="text-right text-[12px] font-medium tabular-nums text-foreground"
@@ -84,7 +92,7 @@ export function UsageRosterRowSummary({
         {only ? (
           <span data-usage-scoped-only className="text-right text-[12px] font-medium tabular-nums">
             <span className="text-[11px] font-normal text-muted-foreground">{only.label}</span>{' '}
-            {formatBareUsagePercentage(only.window.usedPercent, display, t)}
+            {format(only.window.usedPercent, display, t)}
           </span>
         ) : (
           <span data-usage-not-checked className="text-[11px] text-muted-foreground">
@@ -117,6 +125,7 @@ export function UsageRosterRowSummary({
               p={p}
               section={scoped}
               display={display}
+              showUnit={showUnit}
               className={poolLabel ? '@max-[380px]:hidden' : undefined}
             />
           ) : resetLabel ? (
@@ -165,7 +174,12 @@ export function UsageRosterRowSummary({
       <UsageValue
         usedPercent={headline.window.usedPercent}
         display={display}
-        className="w-9 shrink-0 text-right text-[12px] font-medium"
+        showUnit={showUnit}
+        className={
+          showUnit
+            ? 'min-w-16 whitespace-nowrap text-right text-[12px] font-medium'
+            : 'w-9 text-right text-[12px] font-medium'
+        }
       />
     </span>
   )

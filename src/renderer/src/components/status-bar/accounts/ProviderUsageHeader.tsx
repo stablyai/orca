@@ -83,7 +83,9 @@ export function ProviderUsageHeader({
           />
         ) : null}
         <span className="ml-auto shrink-0">
-          {hideControls && !hasSavedLimits ? null : <UsageDisplayToggle asMenuItem />}
+          {hideControls && !hasSavedLimits ? null : (
+            <UsageDisplayToggle provider={p.provider} asMenuItem />
+          )}
         </span>
       </div>
     </div>

@@ -22,7 +22,10 @@ import type { PairingLocalUiField } from '../../../../../shared/remote-runtime/p
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import {
+  normalizeUsagePercentageDisplay,
+  normalizeUsagePercentageDisplayByProvider
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
 import { pinnedBotUiState } from './paired-bot-ui-state'
@@ -55,6 +58,9 @@ export function mergeWebUIState(
     ),
     usagePercentageDisplay: normalizeUsagePercentageDisplay(
       safeUpdates.usagePercentageDisplay ?? base.usagePercentageDisplay
+    ),
+    usagePercentageDisplayByProvider: normalizeUsagePercentageDisplayByProvider(
+      safeUpdates.usagePercentageDisplayByProvider ?? base.usagePercentageDisplayByProvider
     ),
     statusBarUsageMode: normalizeStatusBarUsageMode(
       safeUpdates.statusBarUsageMode ?? base.statusBarUsageMode

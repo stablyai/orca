@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { useUsagePercentageLabel } from '@/components/status-bar/usage/use-usage-percentage-display'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { validResetAt } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import type {
@@ -61,11 +62,12 @@ export function ZcodeUsageWindowView({
   now: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const usageLabel = useUsagePercentageLabel('zcode')
   const resetLabel = formatWindowReset(row.window, now, t)
   return (
     <div className="flex items-center gap-2 text-xs">
       <Badge variant="secondary">
-        <span className="tabular-nums">{Math.round(row.window.usedPercent)}%</span>
+        <span className="tabular-nums">{usageLabel(row.window.usedPercent)}</span>
       </Badge>
       <span className="text-muted-foreground">
         {windowLabel(row.kind, t)}

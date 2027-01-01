@@ -1,3 +1,10 @@
+import { useState } from 'react'
+import { PickerModal } from '../components/sheets/PickerModal'
+import {
+  USAGE_DISPLAY_PROVIDERS,
+  getProviderDisplayName
+} from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { Platform } from 'react-native'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
@@ -9,6 +16,8 @@ import {
 import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   setUsagePercentageDisplay,
+  useUsageOverrides,
+  setUsageOverrides,
   useUsagePercentageDisplay
 } from '../accounts/usage/usage-percentage-display-preference'
 import {
@@ -89,6 +98,22 @@ export default function AppearanceSettingsScreen() {
         ))}
       </SettingsSection>
 
+      {Platform.OS === 'web' ? (
+        <SettingsSection>
+          <ListRow
+            title={t('home.tabs.agents', 'Agents')}
+            onPress={() =>
+              router.push({
+                pathname: '/appearance-settings',
+                params: { section: 'usage-providers' }
+              })
+            }
+          />
+        </SettingsSection>
+      ) : (
+        <UsageProviderControls />
+      )}
+
       <SettingsSection
         title={t('settings.appearance.files.heading', 'Files')}
         footer={t(
@@ -110,5 +135,75 @@ export default function AppearanceSettingsScreen() {
 
       <UiLanguageSettingsSection />
     </SettingsScreen>
+  )
+}
+
+// The page can open this native editor, but cannot supply a preference or write the map.
+export function UsageProviderSettingsScreen() {
+  const router = useRouteHandoff()
+  const t = useMobileTranslation()
+  return (
+    <SettingsScreen
+      title={t('settings.appearance.usage.heading', 'Usage percentages')}
+      onBack={() => router.back()}
+    >
+      <UsageProviderControls />
+    </SettingsScreen>
+  )
+}
+
+function UsageProviderControls() {
+  const t = useMobileTranslation()
+  const overrides = useUsageOverrides()
+  const [provider, setProvider] = useState<string | null>(null)
+  const [choosing, setChoosing] = useState(false)
+  const defaultLabel = t('settings.nativeChatText.spacingDefault', 'Default')
+  const agents = t('home.tabs.agents', 'Agents')
+  const choices = [{ value: 'default' as const, label: defaultLabel }, ...usageDisplayOptions(t)]
+  const providerOptions = USAGE_DISPLAY_PROVIDERS.map((id) => ({
+    value: id,
+    label: getProviderDisplayName(id),
+    subtitle: choices.find((option) => option.value === overrides?.[id])?.label ?? defaultLabel
+  }))
+  return (
+    <>
+      <SettingsSection>
+        <ListRow
+          title={agents}
+          disabled={!overrides}
+          picker
+          value={provider ? getProviderDisplayName(provider) : undefined}
+          onPress={() => setChoosing(true)}
+        />
+      </SettingsSection>
+      <PickerModal
+        visible={choosing}
+        title={agents}
+        options={providerOptions}
+        selected={provider ?? ''}
+        onSelect={setProvider}
+        onClose={() => setChoosing(false)}
+      />
+      {provider && overrides ? (
+        <SettingsSection radioGroup title={getProviderDisplayName(provider)}>
+          {choices.map(({ value, label }) => (
+            <ListRow
+              key={value}
+              title={label}
+              selected={(overrides[provider] ?? 'default') === value}
+              onPress={() => {
+                const next = { ...overrides }
+                if (value === 'default') {
+                  delete next[provider]
+                } else {
+                  next[provider] = value
+                }
+                setUsageOverrides(next)
+              }}
+            />
+          ))}
+        </SettingsSection>
+      ) : null}
+    </>
   )
 }

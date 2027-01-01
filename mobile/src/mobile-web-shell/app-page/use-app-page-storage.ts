@@ -7,6 +7,7 @@ import {
 } from '../../storage/mirrored-storage-keys'
 import {
   isPageStorageKeyForRoute,
+  isReadOnlyPageStorageKey,
   pageStorageEntriesForInit,
   pageStorageKeysForRoute,
   type PageStorageForInit
@@ -49,7 +50,7 @@ export function useAppPageStorage(pathname: string): AppPageStorage {
         return { storage: entries, storageOversize: oversize }
       },
       write: (key, value) => {
-        if (isPageStorageKeyForRoute(key, '', pathname)) {
+        if (!isReadOnlyPageStorageKey(key) && isPageStorageKeyForRoute(key, '', pathname)) {
           writeMirroredStorage(key, value)
         }
       }

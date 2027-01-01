@@ -1,4 +1,7 @@
 import {
+  decodeStoredUsageOverrides,
+  resolveUsagePercentageDisplay,
+  type UsagePercentageDisplayByProvider,
   DEFAULT_USAGE_PERCENTAGE_DISPLAY,
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
@@ -9,7 +12,7 @@ import { createStoredPreference } from '../../storage/create-stored-preference'
 export const USAGE_PERCENTAGE_DISPLAY_KEY = 'orca:usagePercentageDisplay'
 
 /** Whether this phone's usage bars show the percentage used (default) or remaining. */
-export const { useValue: useUsagePercentageDisplay, setValue: setUsagePercentageDisplay } =
+export const { useValue: useDefaultUsageDisplay, setValue: setUsagePercentageDisplay } =
   createStoredPreference<UsagePercentageDisplay>({
     key: USAGE_PERCENTAGE_DISPLAY_KEY,
     initial: DEFAULT_USAGE_PERCENTAGE_DISPLAY,
@@ -17,3 +20,17 @@ export const { useValue: useUsagePercentageDisplay, setValue: setUsagePercentage
     encode: String,
     saveFailedMessage: 'Usage percentage display could not be saved'
   })
+
+export const { useValue: useUsageOverrides, setValue: setUsageOverrides } = createStoredPreference<
+  UsagePercentageDisplayByProvider | undefined
+>({
+  key: 'orca:usagePercentageDisplayByProvider',
+  initial: undefined,
+  decode: decodeStoredUsageOverrides,
+  encode: JSON.stringify,
+  saveFailedMessage: 'Usage overrides could not be saved'
+})
+
+export function useUsagePercentageDisplay(provider?: string): UsagePercentageDisplay {
+  return resolveUsagePercentageDisplay(useDefaultUsageDisplay(), useUsageOverrides(), provider)
+}

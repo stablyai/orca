@@ -41,6 +41,7 @@ export function ProviderUsageWindows({
         const bar = getUsageBarState(limits, row.window, earlier ? false : isFetching)
         return (
           <UsageBar
+            provider={limits?.provider}
             key={row.key}
             label={row.label}
             usedPercent={bar.usedPercent}

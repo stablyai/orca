@@ -391,6 +391,7 @@ function AntigravitySwitcherForOwner({
       onOpenChange={handleOpenChange}
     >
       <AccountSwitchSection
+        provider="antigravity"
         readings={[antigravity, ...rows.map((row) => (row === liveRow ? null : row.cachedUsage))]}
         unlisted={
           liveRow || (rows.length > 0 && isAgySignedOut(state, antigravity)) ? null : (

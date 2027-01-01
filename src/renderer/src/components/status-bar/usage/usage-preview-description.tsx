@@ -23,7 +23,6 @@ export function UsagePreviewDescription(props: {
   const t = useTranslate()
   const locale = useIntlLocale()
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
-  const display = view.usagePercentageDisplay
   if (items.length === 0) {
     if (!view.isEmptyUsageState || !view.showEmptyUsageCta) {
       return null
@@ -41,6 +40,7 @@ export function UsagePreviewDescription(props: {
   }
   const text = items
     .map((p) => {
+      const display = view.resolveUsageDisplay(p.provider)
       const name = getProviderDisplayName(p.provider)
       const hasData = hasUsageData(p) || Boolean(p.apiSpend)
       if (p.status === 'idle' || (p.status === 'fetching' && !hasData)) {
@@ -60,7 +60,7 @@ export function UsagePreviewDescription(props: {
       const out = template
         ? renderUsageFormatTemplate(
             template,
-            buildUsageFormatValues(p, { display, now, locale, t })
+            buildUsageFormatValues(p, { display, showUnit: true, now, locale, t })
           ).trim()
         : ''
       const sections = template ? [] : getStatusBarUsageSections(p, mode, t, now)

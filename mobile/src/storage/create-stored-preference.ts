@@ -13,7 +13,7 @@ type StoredPreferenceOptions<T> = {
 }
 
 /** A per-device choice shared by every reader. A failed save is logged and the choice stays on screen. */
-export function createStoredPreference<T extends string | boolean>({
+export function createStoredPreference<T>({
   key,
   initial,
   decode,

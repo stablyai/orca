@@ -1,3 +1,4 @@
+import { isReadOnlyPageStorageKey } from '../../page-storage/page-storage-keys'
 import {
   BRIDGE_THREAD_PUT_ASIDE_GRANT,
   BRIDGE_THREAD_PUT_ASIDE_NOTIFY,
@@ -143,6 +144,7 @@ export function createBridgeClientNotifications(
     // Use native app storage: Android disables page localStorage and iOS scopes it to the session, so page-local pins would vanish on remount.
     notifyStorageWrite: (key, value, writeId) =>
       deps.hasGrant('storage') &&
+      !isReadOnlyPageStorageKey(key) &&
       post({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: 'storage', key, value, writeId }),
     // Return haptic refusal without logging per-row warnings.
     notifyHaptics: (kind) =>

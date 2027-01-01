@@ -17,7 +17,7 @@ import {
   type UsagePercentageDisplay,
   clampUsedPercent,
   getDisplayedUsagePercentage
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
   isSpendWithoutLimit,
@@ -33,7 +33,7 @@ import {
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
-import { formatBareUsagePercentage } from './usage-percentage-label'
+import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import { formatUsageChipReading } from './usage-chip-title'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
@@ -61,7 +61,8 @@ function WindowLabel({
   display,
   showLabel = true,
   labelFirst = false,
-  compact = false
+  compact = false,
+  showUnit = false
 }: {
   w: RateLimitWindow
   label: string
@@ -70,9 +71,11 @@ function WindowLabel({
   labelFirst?: boolean
   /** Compact bar: a regular-weight bright number with a smaller unit at 70% of its color. */
   compact?: boolean
+  showUnit?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const text = formatBareUsagePercentage(w.usedPercent, display, t)
+  const format = showUnit ? formatUsagePercentageLabel : formatBareUsagePercentage
+  const text = format(w.usedPercent, display, t)
   if (compact) {
     const value = String(getDisplayedUsagePercentage(w.usedPercent, display))
     const at = text.indexOf(value)
@@ -187,11 +190,13 @@ function CustomUsageText({
   template,
   limits,
   display,
+  showUnit,
   now
 }: {
   template: string
   limits: ProviderRateLimits
   display: UsagePercentageDisplay
+  showUnit: boolean
   now?: number
 }): React.JSX.Element {
   const locale = useIntlLocale()
@@ -200,7 +205,7 @@ function CustomUsageText({
     <span className="whitespace-pre tabular-nums">
       {renderUsageFormatTemplate(
         template,
-        buildUsageFormatValues(limits, { display, now, locale, t })
+        buildUsageFormatValues(limits, { display, showUnit, now, locale, t })
       )}
     </span>
   )
@@ -211,6 +216,8 @@ type ProviderSegmentProps = {
   /** Narrow bar: one percentage per window, no mini bar or status text. */
   compact?: boolean
   display: UsagePercentageDisplay
+  /** Name "used"/"left" on each value, when chips don't all count the same way. */
+  showUnit?: boolean
   mode?: StatusBarUsageMode
   /** The user's usage setting; the compact look follows it, not the width-driven `mode`. */
   barMode?: StatusBarUsageMode
@@ -248,6 +255,7 @@ export function ProviderSegment({
   p,
   compact = false,
   display,
+  showUnit = false,
   mode = 'verbose',
   barMode = mode,
   countdownActive = true,
@@ -392,13 +400,20 @@ export function ProviderSegment({
         />
       ) : null}
       {template ? (
-        <CustomUsageText template={template} limits={p} display={display} now={activeNow} />
+        <CustomUsageText
+          showUnit={showUnit}
+          template={template}
+          limits={p}
+          display={display}
+          now={activeNow}
+        />
       ) : showGroupedPools ? (
         <GroupedPoolUsage
           visibleBuckets={groupedBuckets}
           allBuckets={p.buckets ?? []}
           display={display}
           now={activeNow}
+          showUnit={showUnit}
         />
       ) : balanceLabel ? (
         <span className={compactBar ? 'tabular-nums text-foreground' : 'tabular-nums'}>
@@ -419,6 +434,7 @@ export function ProviderSegment({
               showLabel={showLabels && section.label !== '' && !(compactBar && section.labelFirst)}
               labelFirst={section.labelFirst}
               compact={compactBar}
+              showUnit={showUnit}
             />
           </React.Fragment>
         ))

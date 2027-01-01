@@ -20,7 +20,7 @@ import {
 import {
   DEFAULT_USAGE_PERCENTAGE_DISPLAY,
   normalizeUsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import {
   DEFAULT_STATUS_BAR_USAGE_MODE,
   normalizeStatusBarUsageMode
@@ -285,6 +285,21 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       const normalized = normalizeUsagePercentageDisplay(display)
       window.api.ui.set({ usagePercentageDisplay: normalized }).catch(console.error)
       set({ usagePercentageDisplay: normalized })
+    },
+    usagePercentageDisplayByProvider: {},
+    setProviderUsagePercentageDisplay: (provider, display) => {
+      const next = { ...get().usagePercentageDisplayByProvider }
+      if (display) {
+        next[provider] = normalizeUsagePercentageDisplay(display)
+      } else {
+        delete next[provider]
+      }
+      const updates = {
+        usagePercentageDisplayByProvider: next,
+        usagePercentageDisplayChangeNoticeDismissed: true
+      }
+      window.api.ui.set(updates).catch(console.error)
+      set(updates)
     },
     statusBarUsageFormat: { ...DEFAULT_STATUS_BAR_USAGE_FORMAT },
     setStatusBarUsageFormat: (format) => {

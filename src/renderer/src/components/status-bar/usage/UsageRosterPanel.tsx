@@ -1,3 +1,4 @@
+import type { UsagePercentageDisplayResolver } from './use-usage-percentage-display'
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -6,7 +7,7 @@ import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { ProviderIcon } from './provider-usage-labels'
 import { UsageRefreshButton } from './UsageRefreshButton'
@@ -56,10 +57,12 @@ export function UsageRow({
   noteId,
   onRefresh,
   isRefreshing = false,
-  action
+  action,
+  showUnit = false
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
+  showUnit?: boolean
   noteId?: string
   state: UsageRosterRowState
   showSignInAction: boolean
@@ -192,7 +195,7 @@ export function UsageRow({
             {action}
             <UsageReadingTooltip read={() => formatUsageRowReading(p, display, now, t)}>
               <span className={pulseClass}>
-                <UsageRosterRowSummary p={p} display={display} now={now} />
+                <UsageRosterRowSummary showUnit={showUnit} p={p} display={display} now={now} />
               </span>
             </UsageReadingTooltip>
           </span>
@@ -215,6 +218,7 @@ export function UsageRow({
                 section={section}
                 label={label}
                 display={display}
+                showUnit={showUnit}
                 read={() => formatUsageReading(p, section, display, t, reason)}
                 blocked={blocker !== undefined}
               />
@@ -233,7 +237,7 @@ export function UsageRow({
 /** Render one usage row per provider; hosts can wrap rows with account controls or detail menus. */
 export function UsageRosterPanel({
   providers,
-  display,
+  resolveDisplay,
   statusBarUsageMode,
   isRefreshing,
   onRefresh,
@@ -250,7 +254,7 @@ export function UsageRosterPanel({
   renderRow
 }: {
   providers: ProviderRateLimits[]
-  display: UsagePercentageDisplay
+  resolveDisplay: UsagePercentageDisplayResolver
   machine?: UsageMachineView
   loading?: UsageRosterLoading
   statusBarUsageMode: StatusBarUsageMode
@@ -291,6 +295,12 @@ export function UsageRosterPanel({
   const sorted = sortUsageRosterProviders(
     providers.map((provider) => usageAfterReset(provider, now))
   )
+  const mixedDisplays =
+    new Set(
+      sorted
+        .filter((provider) => getUsageWindowSections(provider).some(({ window }) => window != null))
+        .map((provider) => resolveDisplay(provider.provider))
+    ).size > 1
 
   const refreshContext = React.useMemo(
     () =>
@@ -334,7 +344,7 @@ export function UsageRosterPanel({
             isRefreshing={isRefreshing}
             onRefresh={onRefresh}
           />
-          <UsageOptionsMenu />
+          <UsageOptionsMenu providers={sorted.map((p) => p.provider)} />
         </div>
       </div>
       <div className="border-t border-border/70" />
@@ -368,7 +378,8 @@ export function UsageRosterPanel({
             <UsageRow
               noteId={noteId}
               p={p}
-              display={display}
+              display={resolveDisplay(p.provider)}
+              showUnit={mixedDisplays}
               state={state}
               showSignInAction={showSignInAction}
               now={now}

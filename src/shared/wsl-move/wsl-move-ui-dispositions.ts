@@ -155,6 +155,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'statusBarItems',
   'statusBarVisible',
   'usagePercentageDisplay',
+  'usagePercentageDisplayByProvider',
   'statusBarUsageMode',
   'usageMachine',
   'statusBarUsageFormat',

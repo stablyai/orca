@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useUsagePercentageLabel } from '@/components/status-bar/usage/use-usage-percentage-display'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { translate } from '@/i18n/i18n'
@@ -14,7 +15,6 @@ import {
   COPILOT_CHAT_BUCKET_NAME,
   COPILOT_COMPLETIONS_BUCKET_NAME
 } from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
-import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
@@ -75,6 +75,7 @@ async function runCopilotRefresh(
 
 export function CopilotAccountsSection(): React.JSX.Element {
   const t = useTranslate()
+  const usageLabel = useUsagePercentageLabel('copilot')
   const intlLocale = useIntlLocale()
   const refreshCopilotRateLimits = appStoreActions.refreshCopilotRateLimits
   const copilotUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.copilot)
@@ -271,8 +272,8 @@ export function CopilotAccountsSection(): React.JSX.Element {
         <SearchableSetting
           title={t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')}
           description={t(
-            'auto.components.settings.CopilotAccountsSection.usageDescription',
-            'The status bar shows your remaining AI credits. Chat and Completions appear in usage details.'
+            'auto.components.settings.CopilotAccountsSection.statusBarDescription',
+            'The status bar shows your AI credits. Chat and Completions appear in usage details.'
           )}
           keywords={SEARCH_KEYWORDS}
           className="py-3"
@@ -281,24 +282,17 @@ export function CopilotAccountsSection(): React.JSX.Element {
             {aicBucket ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">
-                    {Math.round(100 - clampUsedPercent(aicBucket.usedPercent))}%
-                  </span>
+                  <span className="tabular-nums">{usageLabel(aicBucket.usedPercent)}</span>
                 </Badge>
                 <span className="text-muted-foreground">
-                  {t(
-                    'auto.components.settings.CopilotAccountsSection.aicRemaining',
-                    'AI credits remaining'
-                  )}
+                  {t('auto.components.settings.CopilotAccountsSection.aicLabel', 'AI credits')}
                 </span>
               </div>
             ) : null}
             {secondaryBuckets.map((bucket) => (
               <div key={bucket.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="outline">
-                  <span className="tabular-nums">
-                    {Math.round(100 - clampUsedPercent(bucket.usedPercent))}%
-                  </span>
+                  <span className="tabular-nums">{usageLabel(bucket.usedPercent)}</span>
                 </Badge>
                 <span className="text-muted-foreground">
                   {secondaryBucketLabel(bucket.name, t)}

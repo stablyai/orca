@@ -1,9 +1,9 @@
+import { useUsagePercentageDisplay } from '@/components/status-bar/usage/use-usage-percentage-display'
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
@@ -121,10 +121,6 @@ export function canOfferAccountReset({
   )
 }
 
-function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
-  return normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
-}
-
 /** Whether Orca is reading a local Claude account it has no numbers for yet. */
 function useAccountReadInFlight(
   unreadAccountId: string | undefined,
@@ -148,7 +144,7 @@ export function AccountUsageDetails({
   unreadAccountId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = useUsageDisplay()
+  const display = useUsagePercentageDisplay(limits?.provider ?? '')
   const readInFlight = useAccountReadInFlight(unreadAccountId, limits)
   if (!limits || readInFlight) {
     return (
@@ -182,7 +178,7 @@ export function AccountUsageSummary({
   refreshing?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = useUsageDisplay()
+  const display = useUsagePercentageDisplay(reading?.provider ?? '')
   const { limits } = useUsageAfterReset(reading)
   const windows = limits ? accountUsageWindows(limits, t) : []
   if (!limits || !windows.some(({ window }) => Number.isFinite(window?.usedPercent))) {
@@ -302,7 +298,7 @@ function AccountLimit({
 }: {
   limits: ProviderRateLimits
   section: UsageSection
-  display: ReturnType<typeof useUsageDisplay>
+  display: ReturnType<typeof useUsagePercentageDisplay>
   blocker: UsageSection['window'] | undefined
 }) {
   const t = useTranslate()

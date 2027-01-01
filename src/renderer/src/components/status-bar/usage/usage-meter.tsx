@@ -4,14 +4,11 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  normalizeUsagePercentageDisplay,
-  type UsagePercentageDisplay
-} from '#shared/agent-usage/display/usage-percentage-display'
-import { formatBareUsagePercentage } from './usage-percentage-label'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { usageFill, type UsageBarTone } from './usage-health-tone'
 import { appStoreActions } from '@/store/actions'
+import { useUsagePercentageDisplay } from './use-usage-percentage-display'
 
 /** Whether a spent limit draws a full red bar in Left too: account popover and Settings, not chat. */
 export const FullSpentBarContext = createContext(false)
@@ -53,18 +50,18 @@ export function UsageBar({
 export function UsageValue({
   usedPercent,
   display,
-  className
+  className,
+  showUnit = false
 }: {
   usedPercent: number
   display: UsagePercentageDisplay
   className?: string
+  /** Set when neighbouring values count differently, so no shared header can name the unit. */
+  showUnit?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  return (
-    <span className={cn('tabular-nums', className)}>
-      {formatBareUsagePercentage(usedPercent, display, t)}
-    </span>
-  )
+  const format = showUnit ? formatUsagePercentageLabel : formatBareUsagePercentage
+  return <span className={cn('tabular-nums', className)}>{format(usedPercent, display, t)}</span>
 }
 
 function useUsageDisplayLabel(display: UsagePercentageDisplay): string {
@@ -75,17 +72,20 @@ function useUsageDisplayLabel(display: UsagePercentageDisplay): string {
 }
 
 /**
- * "Used ⇅" / "Left ⇅" column header that flips the persisted setting Settings also edits.
+ * "Used ⇅" / "Left ⇅" column header that flips this provider's persisted choice.
  * Inside a menu it must be a menu item: Radix menus swallow Tab, so a plain button is unreachable.
  */
 export function UsageDisplayToggle({
+  provider,
   asMenuItem = false
 }: {
+  provider: string
   asMenuItem?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
-  const setDisplay = appStoreActions.setUsagePercentageDisplay
+  const display = useUsagePercentageDisplay(provider)
+  const setDisplay = (value: UsagePercentageDisplay): void =>
+    appStoreActions.setProviderUsagePercentageDisplay(provider, value)
   const label = useUsageDisplayLabel(display)
   const next: UsagePercentageDisplay = display === 'used' ? 'remaining' : 'used'
   const actionLabel =

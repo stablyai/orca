@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { useUsagePercentageLabel } from '@/components/status-bar/usage/use-usage-percentage-display'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -45,6 +46,7 @@ export function MistralVibeAccountsSection({
   } | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const usageLabel = useUsagePercentageLabel('mistral-vibe')
   const usage = useAppStoreKeyWhen(
     !remote,
     'rateLimits',
@@ -178,9 +180,9 @@ export function MistralVibeAccountsSection({
       {monthly ? (
         <div className="flex flex-wrap items-center gap-2 py-3 text-xs">
           <span className="font-medium">
-            {t('accounts.mistralVibe.monthlyTitle', 'Monthly budget used')}
+            {t('accounts.mistralVibe.monthlyBudget', 'Monthly budget')}
           </span>
-          <Badge variant="secondary">{Math.round(monthly.usedPercent)}%</Badge>
+          <Badge variant="secondary">{usageLabel(monthly.usedPercent)}</Badge>
           {monthly.resetDescription ? (
             <span className="text-muted-foreground">
               {t('accounts.mistralVibe.resets', 'Resets {{when}}', {

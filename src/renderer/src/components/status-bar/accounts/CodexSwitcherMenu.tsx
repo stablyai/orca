@@ -310,6 +310,7 @@ function CodexSwitcherForOwner({
         <CodexRestartStatusPrompt />
       ) : null}
       <AccountSwitchSection
+        provider="codex"
         readings={[
           live.target ? null : live.limits,
           ...rows.map((row) => (rosterKnown && !row.showSignInAction ? row.limits : null))
