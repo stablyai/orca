@@ -35,16 +35,13 @@ export function hostProps(facts: SshHostPlatformFacts | null): HostProps {
     : { host_os: 'unknown', host_arch: 'unknown', host_libc: 'unknown' }
 }
 
-export function hostServerRefusal(code: string | null): RefusalCode {
+function hostServerRefusal(code: string | null): RefusalCode {
   return code
     ? pick(SSH_HOST_SERVER_REFUSAL_VALUES, code.replace(/^orcad_migration_/u, ''), 'other')
     : 'none'
 }
 
-export function hostServerFailure(
-  code: string | null,
-  fallback: FailureCode = 'other'
-): FailureCode {
+function hostServerFailure(code: string | null, fallback: FailureCode = 'other'): FailureCode {
   return code
     ? pick(SSH_HOST_SERVER_FAILURE_VALUES, code.replace(/^orcad_/u, ''), fallback)
     : fallback

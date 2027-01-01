@@ -1,24 +1,28 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { customAcpAgentIdFromName } from '#shared/acp/custom-acp-agents'
 import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { Button } from '../../ui/button'
 import { Collapse } from '../../ui/collapse'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
-import { DialogCancel, DialogError } from '../../ui/dialog-parts'
-import { Input } from '../../ui/input'
+import { DialogError } from '../../ui/dialog-parts'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
-import { Textarea } from '../../ui/textarea'
+import { useMcpHostPlatform } from '../mcp-servers/mcp-server-agents'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import {
+  CustomAgentCoreFields,
+  CustomAgentDirtyContext,
+  CustomAgentFormFooter
+} from './CustomAgentFormParts'
 import { CustomCliAdvancedFields } from './CustomCliAdvancedFields'
 import {
   getBuiltInCliProfilePresets,
@@ -28,9 +32,10 @@ import {
   type CustomCliAgentFormState
 } from './custom-cli-agent-form'
 
-export type CustomCliAgentFormProps = {
+type CustomCliAgentFormProps = {
   initial?: CustomCliAgentConfig | null
   existingIds: readonly string[]
+  target: RuntimeClientTarget
   onSave: (agent: CustomCliAgentConfig) => Promise<void> | void
   onClose: () => void
   onCancel?: () => void
@@ -73,169 +78,17 @@ function CustomCliPresetSelect({
   )
 }
 
-function CustomCliFormFooter({
-  saving,
-  isEditing,
-  onCancel
-}: {
-  saving: boolean
-  isEditing: boolean
-  onCancel?: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div className="border-t border-border/70 pt-4">
-      <DialogFooter>
-        {onCancel ? (
-          <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onCancel}>
-            {t('auto.components.ui.dialog-parts.cancel', 'Cancel')}
-          </Button>
-        ) : (
-          <DialogCancel disabled={saving} />
-        )}
-        <Button type="submit" size="sm" disabled={saving}>
-          {isEditing
-            ? t('settings.chat.customAcp.saveChanges', 'Save changes')
-            : t('settings.chat.customAcp.addButton', 'Add agent')}
-        </Button>
-      </DialogFooter>
-    </div>
-  )
-}
-
-function CustomCliCoreFields({
-  baseId,
-  isEditing,
-  derivedId,
-  form,
-  setForm
-}: {
-  baseId: string
-  isEditing: boolean
-  derivedId: string
-  form: CustomCliAgentFormState
-  setForm: React.Dispatch<React.SetStateAction<CustomCliAgentFormState>>
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <>
-      <section className="space-y-3">
-        <h3 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-          {t('settings.chat.customAcp.sectionIdentity', 'Identity')}
-        </h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-name`}>
-              {t('settings.chat.customAcp.nameLabel', 'Name')}
-            </Label>
-            <Input
-              id={`${baseId}-name`}
-              value={form.name}
-              onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
-              placeholder={t('settings.chat.customCli.namePlaceholder', 'OpenHands CLI')}
-              autoFocus
-              autoComplete="off"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-id`}>{t('settings.chat.customAcp.idLabel', 'ID')}</Label>
-            <Input
-              id={`${baseId}-id`}
-              variant="code"
-              value={derivedId}
-              disabled={isEditing}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, id: event.target.value, idTouched: true }))
-              }
-              placeholder={t('settings.chat.customCli.idPlaceholder', 'openhands')}
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h3 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-          {t('settings.chat.customAcp.sectionLaunch', 'Launch')}
-        </h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-command`}>
-              {t('settings.chat.customAcp.commandLabel', 'Command')}
-            </Label>
-            <Input
-              id={`${baseId}-command`}
-              variant="code"
-              value={form.command}
-              onChange={(event) => setForm((prev) => ({ ...prev, command: event.target.value }))}
-              placeholder={t('settings.chat.customCli.commandPlaceholder', 'openhands')}
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-args`}>
-              {t('settings.chat.customAcp.argsLabel', 'Arguments')}
-            </Label>
-            <Input
-              id={`${baseId}-args`}
-              variant="code"
-              value={form.argsText}
-              onChange={(event) => setForm((prev) => ({ ...prev, argsText: event.target.value }))}
-              placeholder={t('settings.chat.customCli.argsPlaceholder', '--profile work')}
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor={`${baseId}-env`}>
-            {t('settings.chat.customAcp.envLabel', 'Environment variables (optional)')}
-          </Label>
-          <Textarea
-            id={`${baseId}-env`}
-            variant="code"
-            value={form.envText}
-            onChange={(event) => setForm((prev) => ({ ...prev, envText: event.target.value }))}
-            placeholder={t(
-              'settings.chat.customCli.envPlaceholder',
-              'CLAUDE_CONFIG_DIR=~/.claude-work'
-            )}
-            rows={2}
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'settings.chat.customAcp.envHelp',
-              'One KEY=value pair per line, passed to the agent process.'
-            )}
-          </p>
-        </div>
-      </section>
-    </>
-  )
-}
-
 export function CustomCliAgentForm({
   initial,
   existingIds,
+  target,
   onSave,
   onClose,
   onCancel,
   embedded = false
 }: CustomCliAgentFormProps): React.JSX.Element {
   const t = useTranslate()
+  const platform = useMcpHostPlatform(target)
   const baseId = useId()
   const isEditing = Boolean(initial)
   const [form, setForm] = useState<CustomCliAgentFormState>(() =>
@@ -245,13 +98,21 @@ export function CustomCliAgentForm({
   const [error, setError] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(() => hasCustomCliAdvancedFields(initial))
   const mountedRef = useRef(true)
+  const [initialForm] = useState(() => initialCustomCliAgentFormState(initial))
+  const onDirtyChange = useContext(CustomAgentDirtyContext)
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      onDirtyChange?.(false)
     }
-  }, [])
+  }, [onDirtyChange])
+  useEffect(() => {
+    const current = { ...form, idTouched: false }
+    const baseline = { ...initialForm, idTouched: false }
+    onDirtyChange?.(JSON.stringify(current) !== JSON.stringify(baseline))
+  }, [form, initialForm, onDirtyChange])
 
   const otherIds = isEditing ? existingIds.filter((id) => id !== initial?.id) : existingIds
   const derivedId =
@@ -290,7 +151,7 @@ export function CustomCliAgentForm({
     if (saving) {
       return
     }
-    const result = parseCustomCliAgentForm(form, derivedId, otherIds, t, initial)
+    const result = parseCustomCliAgentForm(form, derivedId, otherIds, t, platform, initial)
     if (!result.ok) {
       setError(result.error)
       return
@@ -344,12 +205,19 @@ export function CustomCliAgentForm({
           <CustomCliPresetSelect id={`${baseId}-preset`} presets={presets} onSelect={applyPreset} />
         ) : null}
 
-        <CustomCliCoreFields
+        <CustomAgentCoreFields
           baseId={baseId}
           isEditing={isEditing}
           derivedId={derivedId}
           form={form}
           setForm={setForm}
+          placeholders={{
+            name: t('settings.chat.customCli.namePlaceholder', 'OpenHands CLI'),
+            id: t('settings.chat.customCli.idPlaceholder', 'openhands'),
+            command: t('settings.chat.customCli.commandPlaceholder', 'openhands'),
+            args: t('settings.chat.customCli.argsPlaceholder', '--profile work'),
+            env: t('settings.chat.customCli.envPlaceholder', 'CLAUDE_CONFIG_DIR=~/.claude-work')
+          }}
         />
 
         <div className="rounded-lg border border-border/70 bg-muted/15">
@@ -389,7 +257,7 @@ export function CustomCliAgentForm({
 
       {error ? <DialogError>{error}</DialogError> : null}
 
-      <CustomCliFormFooter saving={saving} isEditing={isEditing} onCancel={onCancel} />
+      <CustomAgentFormFooter saving={saving} isEditing={isEditing} onCancel={onCancel} />
     </form>
   )
 }
@@ -399,25 +267,39 @@ export function CustomCliAgentDialog({
   onOpenChange,
   initial,
   existingIds,
+  target,
   onSave
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   initial?: CustomCliAgentConfig | null
   existingIds: readonly string[]
+  target: RuntimeClientTarget
   onSave: (agent: CustomCliAgentConfig) => Promise<void> | void
 }): React.JSX.Element {
+  const [dirty, setDirty] = useState(false)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => dirty)
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open ? (
-        <DialogContent surface="security" scrollable className="sm:max-w-lg">
-          <CustomCliAgentForm
-            key={initial?.id ?? 'new'}
-            initial={initial}
-            existingIds={existingIds}
-            onSave={onSave}
-            onClose={() => onOpenChange(false)}
-          />
+        <DialogContent
+          surface="security"
+          scrollable
+          className="sm:max-w-lg"
+          onPointerDownOutside={guardOutsideDismiss}
+          onInteractOutside={guardOutsideDismiss}
+        >
+          <CustomAgentDirtyContext.Provider value={setDirty}>
+            <CustomCliAgentForm
+              key={initial?.id ?? 'new'}
+              initial={initial}
+              existingIds={existingIds}
+              target={target}
+              onSave={onSave}
+              onClose={() => onOpenChange(false)}
+            />
+          </CustomAgentDirtyContext.Provider>
         </DialogContent>
       ) : null}
     </Dialog>

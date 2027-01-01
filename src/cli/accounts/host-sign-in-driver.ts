@@ -1,6 +1,6 @@
 // Drives a sign-in the host runs (`orca auth login`, `orca google connect`): waits for its prompt, shows
 // it, waits for the end, and on Ctrl+C stops it on the host and says whether it had already finished.
-import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
+import type { HostAccountSignInPhase } from '#shared/agent-accounts/host-account-sign-in-types'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'

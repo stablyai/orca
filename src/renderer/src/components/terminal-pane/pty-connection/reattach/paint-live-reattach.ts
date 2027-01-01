@@ -108,6 +108,8 @@ export async function paintDaemonSnapshot(
     ? { ...earlyOutput, streamGeneration: ctx.attemptGeneration }
     : null
   // The initial attach backlog can contain bytes already painted by this snapshot.
+  // Output that arrived during this attach is still held back.
+  session.restoredSnapshot.noteAsked(ctx.ptyId)
   session.restoredSnapshot.set(ctx.ptyId, { seq: snapshotSeq }, paintsContent)
   session.rendererSequence.record({ seq: snapshotSeq })
   if (typeof snapshotSeq === 'number') {
@@ -171,6 +173,7 @@ export async function paintParkedModelSnapshot(
     writeEscapeTail(modelSnapshot.pendingEscapeTailAnsi)
   }
   // Why: main sampled its delivery backlog with the snapshot; the baseline drops/slices deferred and live chunks the snapshot already covers.
+  session.restoredSnapshot.noteAsked(ctx.ptyId)
   session.restoredSnapshot.set(
     ctx.ptyId,
     modelSnapshot,

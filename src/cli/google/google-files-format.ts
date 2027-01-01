@@ -10,12 +10,12 @@ import type {
   DriveWriteView,
   SheetsReadView,
   SheetsWriteView
-} from '../../shared/google/google-files-types'
-import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
-import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
-import { isSafeDisplayText } from '../../shared/text/display-text-safety'
-import { formatFileSize } from '../../shared/text/format-bytes'
-import { capToolOutput } from '../../shared/tool-output-limits'
+} from '#shared/google/google-files-types'
+import { sheetTable, splitA1 } from '#shared/google/sheets-a1'
+import { inlineUntrusted, untrustedContent } from '#shared/quoted-text-fence'
+import { isSafeDisplayText } from '#shared/text/display-text-safety'
+import { formatFileSize } from '#shared/text/format-bytes'
+import { capToolOutput } from '#shared/tool-output-limits'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import {
@@ -72,7 +72,7 @@ export function formatDriveList(
   return [
     capToolOutput(
       [
-        `${view.files.length} file${view.files.length === 1 ? '' : 's'}${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}; \`${resolveInvokedCliCommand()} drive read <id>\` opens one.`,
+        `${view.files.length} file${view.files.length === 1 ? '' : 's'}${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}; \`${resolveInvokedCliCommand()} drive read <id>${accountFlag(view.account, serverFlag)}\` opens one.`,
         untrustedContent('files as Drive lists them', view.files.map(fileLine).join('\n'))
       ].join('\n'),
       'Pass --limit for fewer.'

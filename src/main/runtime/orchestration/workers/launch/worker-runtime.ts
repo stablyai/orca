@@ -1,10 +1,6 @@
 import { isDispatchAssignee } from '../../db/dispatch-context/dispatch-lookup'
-import {
-  workerSelection,
-  type WorkerRuntime
-} from '../../../../../shared/orchestration/workers/worker-settings'
+import { workerSelection, type WorkerRuntime } from '#shared/orchestration/workers/worker-settings'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { queueWorkerObservation } from '../../db/worker-dispatch/worker-dispatch-outcome'
 import { workerDockSourceOfSession } from '../../dock/worker-dock-source'
 import {
   structuredWorkerIdentities,
@@ -61,7 +57,7 @@ export function bindWorkerRuntime(sessionId: string, existingDb: () => Orchestra
           return
         }
         lastObservation.set(identity, { db, dispatchId, runtime })
-        queueWorkerObservation(db, dispatchId, {
+        db.workerDispatches.queueObservation(dispatchId, {
           failed: () => lastObservation.delete(identity),
           merge: (json) => {
             let options: unknown

@@ -29,7 +29,10 @@ export function createLabHub(socketPath: string, reportError: (message: string) 
 
   const agents = createServer((socket) => {
     const chats = new Set<string>()
-    createInterface({ input: socket }).on('line', (line) => {
+    const lines = createInterface({ input: socket })
+    // It repeats the socket's errors, and an unhandled one would end the lab.
+    lines.on('error', () => {})
+    lines.on('line', (line) => {
       // Only lab agents know this socket, and they write this type.
       const message: AgentToHub = JSON.parse(line)
       if (message.type === 'state') {

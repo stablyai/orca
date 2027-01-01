@@ -24,10 +24,7 @@ export function agreedBotWorkspacePlace(places: readonly BotWorkspacePlace[]): B
 }
 
 /** Runs below a bot's home, or inside the home as a dispatched worker. The bot's own chats are neither. */
-export function isBotSpawnedAgent(
-  place: BotWorkspacePlace,
-  reportsToParent: () => boolean
-): boolean {
+function isBotSpawnedAgent(place: BotWorkspacePlace, reportsToParent: () => boolean): boolean {
   return place === 'below-home' || (place === 'home' && reportsToParent())
 }
 

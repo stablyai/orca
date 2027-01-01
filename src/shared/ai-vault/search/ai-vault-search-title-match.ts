@@ -112,7 +112,12 @@ function startsWordIn(title: string, word: string): boolean {
       return true
     }
     const before = codePointBefore(text, at)
-    if (!WORD_CHARACTER.test(before) || UNSPACED_SCRIPT.test(before)) {
+    if (
+      !WORD_CHARACTER.test(before) ||
+      UNSPACED_SCRIPT.test(before) ||
+      before === 'ー' ||
+      before === 'ｰ'
+    ) {
       return true
     }
   }

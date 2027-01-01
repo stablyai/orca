@@ -77,7 +77,7 @@ export function repairMobileSessionTabGroupsAfterRetirement(
 }
 
 /** A tab group lists a terminal by its parent tab, every other tab by its own id. */
-export function topLevelTabId(tab: RuntimeMobileSessionSnapshotTab): string {
+function topLevelTabId(tab: RuntimeMobileSessionSnapshotTab): string {
   return tab.type === 'terminal' ? tab.parentTabId : tab.id
 }
 

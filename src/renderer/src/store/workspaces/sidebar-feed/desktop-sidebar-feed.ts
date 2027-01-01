@@ -1,12 +1,12 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { SidebarInputsReadResultSchema } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-feed-contract'
-import type { SidebarFeedDomains } from '../../../../../shared/sidebar-list/feed/sidebar-feed-domains'
+import { SidebarInputsReadResultSchema } from '#shared/sidebar-list/feed/sidebar-inputs-feed-contract'
+import type { SidebarFeedDomains } from '#shared/sidebar-list/feed/sidebar-feed-domains'
 import {
   SidebarFeedReader,
   type SidebarFeedReaderRead,
   type SidebarFeedTransport
-} from '../../../../../shared/sidebar-feed-client/sidebar-feed-reader'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/sidebar-feed-client/sidebar-feed-reader'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type DesktopSidebarFeed = {
   domains: SidebarFeedDomains

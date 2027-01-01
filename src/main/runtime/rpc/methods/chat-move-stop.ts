@@ -1,6 +1,6 @@
 import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { randomUUID } from 'node:crypto'
-import type { ChatMoveCut } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import type {
   ChatMoveStep,
   ChatMoveStepReply

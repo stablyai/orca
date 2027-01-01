@@ -1,19 +1,19 @@
 import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { AppState } from '../../types'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   canonicalExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+} from '#shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import { resolveDispatchOwner } from './workspace-cleanup-dispatch-owner'
 import { activeDispatchesByTab } from './workspace-cleanup-dispatches'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   getWorkspaceCleanupCandidateIdentity,
   resolveWorkspaceCleanupRemovalHostId
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   buildActivityTabHostIndex,
   resolveActivityExecutionHostId
@@ -69,7 +69,7 @@ export function assertWorkspaceCleanupAgentStopApproved(
   }
 }
 
-export type WorkspaceCleanupAgentEvidence = {
+type WorkspaceCleanupAgentEvidence = {
   status?: 'live' | 'unknown'
   unresolvedDispatch?: true
   finishedAgentCount: number | null

@@ -5,7 +5,7 @@ import { HostRouteNoticeBanner } from '../../components/host-connection/HostRout
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
+import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './tasks-github-update-notice'
 
 // More would push the list off a small phone; dismissing one brings up the next.
 const SHOWN = 2

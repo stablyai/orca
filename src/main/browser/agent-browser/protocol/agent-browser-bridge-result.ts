@@ -1,5 +1,5 @@
 import { classifyErrorCode } from '../helper-process/agent-browser-command-errors'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   parseAgentBrowserJsonOutput,
   UnreadableAgentBrowserReply,

@@ -1,4 +1,6 @@
 import type { Translate } from '../i18n/mobile-i18n'
+import { isExpiredPairingCode } from './pairing'
+import { expiredCodeMessage } from './expired-code-message'
 
 function isOrcaInstallUrl(data: string): boolean {
   try {
@@ -29,10 +31,13 @@ function isOrcaInstallUrl(data: string): boolean {
 }
 
 export function getPairingScanErrorMessage(data: string, t: Translate): string {
-  return isOrcaInstallUrl(data)
-    ? t(
-        'app.pairScan.downloadCodeScanned',
-        'That’s the download code. Scan the pairing code in Settings → Mobile on your computer.'
-      )
+  if (isOrcaInstallUrl(data)) {
+    return t(
+      'app.pairScan.downloadCodeScanned',
+      'That’s the download code. Scan the pairing code in Settings → Mobile on your computer.'
+    )
+  }
+  return isExpiredPairingCode(data)
+    ? expiredCodeMessage(t)
     : t('app.pairScan.invalidQrCode', 'Not a valid Orca QR code')
 }

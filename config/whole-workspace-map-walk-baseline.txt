@@ -91,7 +91,6 @@
 1 src/renderer/src/store/slices/editor/hydration/hydrate-editor-session.ts
 1 src/renderer/src/store/slices/editor/hydration/restored-session-files.ts
 2 src/renderer/src/store/slices/editor/markdown/markdown-preview-actions.ts
-1 src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
 1 src/renderer/src/store/slices/editor/tabs/editor-tab-close-through-layout-owner.ts
 1 src/renderer/src/store/slices/editor/tabs/editor-tab-layout-owner.ts
 1 src/renderer/src/store/slices/ssh/ssh-target-cleanup.ts
@@ -108,8 +107,8 @@
 2 src/renderer/src/store/slices/workspace-cleanup/workspace-cleanup-local-evidence.ts
 1 src/renderer/src/store/slices/worktrees/listing/hydrated-worktree-purge.ts
 1 src/renderer/src/store/slices/worktrees/listing/worktree-purge-ids.ts
-1 src/renderer/src/store/slices/worktrees/teardown/purge-stale-runtime-host-state.ts
-1 src/renderer/src/store/slices/worktrees/teardown/worktree-purge-doomed-ids.ts
+1 src/renderer/src/store/slices/worktrees/teardown/purge/purge-stale-runtime-host-state.ts
+1 src/renderer/src/store/slices/worktrees/teardown/purge/worktree-purge-doomed-ids.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-active-tabs.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration-patch.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration.ts

@@ -212,6 +212,7 @@ export function TabGroupEditorSlot({
   return (
     <div
       ref={attachSlotNode}
+      tabIndex={-1}
       {...{ [EDITOR_PARK_SCOPE_ATTR]: activeViewStateId }}
       className={isVisible ? 'absolute inset-0 flex min-h-0 min-w-0' : 'hidden'}
     >

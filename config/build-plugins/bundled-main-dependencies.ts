@@ -20,6 +20,8 @@ export const BUNDLED_MAIN_DEPENDENCIES = new Set([
   'zod',
   'semver',
   'chardet',
+  // External i18next CJS contains an em-dash that forces V8 to allocate its entire 92 KB source as 180 KB UTF-16.
+  'i18next',
   // Loaded via dynamic import() in pairing flows; bundling avoids shipping 29 CLI-only yargs/pngjs deps.
   'qrcode',
   // Cold Windows Defender scans each loose file on first read; ~1,250 files froze the window after paint.

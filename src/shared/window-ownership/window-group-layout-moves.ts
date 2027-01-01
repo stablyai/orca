@@ -18,7 +18,7 @@ import type {
 } from '../workspace-layout/workspace-layout-model'
 import type { GroupClaimReturnTo } from './window-claims'
 
-export type PoppedOutGroup =
+type PoppedOutGroup =
   | {
       readonly ok: true
       readonly model: WorkspaceLayoutModel

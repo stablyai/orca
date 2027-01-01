@@ -23,6 +23,7 @@ type SheetsScreen = Pick<
   | 'colors'
   | 'composerInputStyles'
   | 'groupFieldStyles'
+  | 'itemFailures'
   | 'persistSetupHookTrust'
   | 'setError'
   | 'styles'

@@ -1,6 +1,6 @@
 import { runWithClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
 
-export const CLONE_CANCEL_TERMINATION_WAIT_MS = 10_000
+const CLONE_CANCEL_TERMINATION_WAIT_MS = 10_000
 
 export function waitForCloneChildTermination(
   terminated: Promise<void>,

@@ -36,6 +36,9 @@ export function useMobileSessionTabStopConfirm(
     setOpen(true)
   }
   const title = stop?.title ?? ''
+  const unsentToo = stop?.unsent
+    ? t('session.tabsSheet.unsentToo', "Anything you haven't sent is deleted.")
+    : ''
   const count = stop?.tabs.length ?? 0
   const copy =
     stop?.kind === 'finished'
@@ -48,28 +51,40 @@ export function useMobileSessionTabStopConfirm(
               : t('session.tabsSheet.closeFinishedTitle_other', 'Close {{count}} finished tabs?', {
                   count
                 }),
-          message: undefined,
+          message: unsentToo,
           confirm:
             count === 1
               ? t('session.bulkTabClose.confirm_one', 'Close {{count}} tab', { count })
               : t('session.bulkTabClose.confirm_other', 'Close {{count}} tabs', { count })
         }
-      : {
-          title: t('session.tabsSheet.stopTitle', 'Stop and close?'),
-          message:
-            stop?.kind === 'waiting'
-              ? t(
-                  'session.tabsSheet.stopWaiting',
-                  '{{title}} is waiting for you. Closing the tab stops it.',
-                  { title }
-                )
-              : t(
-                  'session.tabsSheet.stopWorking',
-                  '{{title}} is still working. Closing the tab stops it.',
-                  { title }
-                ),
-          confirm: t('session.tabsSheet.stopConfirm', 'Stop and close')
-        }
+      : stop?.kind === 'unsent'
+        ? {
+            title: t('session.tabsSheet.unsentTitle', 'Close this chat?'),
+            message: t(
+              'session.tabsSheet.unsent',
+              "You have a message in {{title}} that you haven't sent. Closing the tab deletes it.",
+              { title }
+            ),
+            confirm: t('session.tabMenu.closeTab', 'Close tab')
+          }
+        : {
+            title: t('session.tabsSheet.stopTitle', 'Stop and close?'),
+            message: [
+              stop?.kind === 'waiting'
+                ? t(
+                    'session.tabsSheet.stopWaiting',
+                    '{{title}} is waiting for you. Closing the tab stops it.',
+                    { title }
+                  )
+                : t(
+                    'session.tabsSheet.stopWorking',
+                    '{{title}} is still working. Closing the tab stops it.',
+                    { title }
+                  ),
+              unsentToo
+            ].filter(Boolean),
+            confirm: t('session.tabsSheet.stopConfirm', 'Stop and close')
+          }
   const confirm = (
     <ConfirmModal
       visible={open}

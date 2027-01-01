@@ -11,6 +11,7 @@ import { stagedTargetSelectionsEqual } from '../../../../shared/agent-session/li
 const PLAIN_FIELDS = [
   'workspaceId',
   'agent',
+  'providerSwitchedAtFence',
   'status',
   'commandOnly',
   'hostExecutionOwned',
@@ -40,6 +41,8 @@ const PLAIN_FIELDS = [
   'conversationName',
   'conversationNameSource',
   'movedFrom',
+  'unused',
+  'noPrompt',
   'sleptAt',
   'turnOutcome',
   'interruptedTurnKey',
@@ -78,7 +81,7 @@ export function structuredStatusSummariesEqual(
     a.pendingPromptIds?.length === b.pendingPromptIds?.length &&
     (a.pendingPromptIds === b.pendingPromptIds ||
       a.pendingPromptIds?.every((id, i) => id === b.pendingPromptIds?.[i]) === true) &&
-    fieldsEqual(a.awaitsApproval, b.awaitsApproval, ['tool', 'input']) &&
+    fieldsEqual(a.awaitsApproval, b.awaitsApproval, ['tool', 'input', 'inputIsPlanTitle']) &&
     fieldsEqual(a.awaitsBlockingQuestion, b.awaitsBlockingQuestion, ['text']) &&
     stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
     botLatestRequestsEqual(a.botLatestRequest, b.botLatestRequest) &&

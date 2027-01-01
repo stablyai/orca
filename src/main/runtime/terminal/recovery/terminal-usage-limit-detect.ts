@@ -34,7 +34,7 @@ export type TerminalLimitSwitchOutcome =
   | { outcome: 'superseded' }
 
 export type TerminalUsageLimitDeps = {
-  isSwitchingEnabled: () => boolean
+  isSwitchingEnabled: (agent: string) => boolean
   adapters: () => ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
   paneMover: () => AutomaticPaneMover
   hostLaunchHome: (provider: AutomaticSwitchProvider) => Promise<AgentSessionAccountHome | null>
@@ -122,30 +122,28 @@ export function detectTerminalUsageLimit(
   row: AgentStatusIpcPayload,
   now: number
 ): { provider: AutomaticSwitchProvider; limit: AutomaticSwitchTerminalLimit } | null {
-  if (!row.mainAgent?.failure) {
+  const provider = row.agentType
+  if (
+    !row.mainAgent?.failure ||
+    (provider !== 'claude' && provider !== 'codex' && provider !== 'antigravity')
+  ) {
     return null
   }
-  if (row.agentType === 'claude') {
-    const limit = claude.detectClaudeTerminalUsageLimit(row, now)
-    return limit ? { provider: 'claude', limit } : null
-  }
-  if (row.agentType === 'codex') {
-    const limit = detectCodexTerminalUsageLimit(row, now)
-    return limit ? { provider: 'codex', limit } : null
-  }
-  if (row.agentType === 'antigravity') {
-    const limit = detectAntigravityTerminalUsageLimit(row, now)
-    return limit ? { provider: 'antigravity', limit } : null
-  }
-  return null
+  const detect =
+    provider === 'claude'
+      ? claude.detectClaudeTerminalUsageLimit
+      : provider === 'codex'
+        ? detectCodexTerminalUsageLimit
+        : detectAntigravityTerminalUsageLimit
+  const limit = detect(row, now)
+  return limit ? { provider, limit } : null
 }
 
 export function terminalLimitKey(row: AgentStatusIpcPayload, end: number): string {
+  const { agentType, paneKey, providerSession } = row
   const session =
-    row.agentType === 'claude'
-      ? (row.providerSession?.id ?? paneIdentityKey(row.paneKey))
-      : row.paneKey
-  return `terminal:${row.agentType}:${session}:${end}`
+    agentType === 'claude' ? (providerSession?.id ?? paneIdentityKey(paneKey)) : paneKey
+  return `terminal:${agentType}:${session}:${end}`
 }
 
 export function noteTerminalLimitReached(args: {
@@ -265,14 +263,14 @@ export function noteDisabledOrRemoteTerminalLimit(
 
 export function terminalSwitchReasonOutcome(
   result: AutomaticAccountSwitchResult | undefined,
-  adapter: Pick<AutomaticSwitchAdapter, 'provider' | 'label'>,
+  label: string,
   suppressReasonText = false
 ): TerminalLimitSwitchOutcome | undefined {
   if (!result || !('reasons' in result)) {
     return undefined
   }
   const reason = suppressReasonText ? undefined : result.reasons[0]?.reason
-  const reasonText = reason && automaticAccountSwitchReasonText(reason, adapter)
+  const reasonText = reason && automaticAccountSwitchReasonText(reason, label)
   return reasonText ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
 }
 
@@ -297,7 +295,7 @@ export function isTerminalPaneCurrent(
   const { paneKey } = pane
   const cur = terminal.paneForKey?.(paneKey)
   return (
-    deps.isSwitchingEnabled() &&
+    deps.isSwitchingEnabled(pane.agent) &&
     isIdle(deps.phaseOf(paneKey)) &&
     deps.readHookRow(paneKey)?.stateStartedAt === startStamp &&
     (!terminal.paneForKey ||

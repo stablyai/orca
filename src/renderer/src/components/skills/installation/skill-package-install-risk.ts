@@ -28,13 +28,13 @@ const RUNNABLE_FILE_EXTENSIONS = new Set([
 
 const RUNNABLE_PATH_PREFIXES = ['bin/', 'hooks/', 'scripts/']
 
-export type SkillInstallRiskFile = {
+type SkillInstallRiskFile = {
   path: string
   executable: boolean
   classification: 'text' | 'binary'
 }
 
-export type SkillInstallRiskItem = {
+type SkillInstallRiskItem = {
   id: string
   name: string
   files: readonly SkillInstallRiskFile[]
@@ -50,7 +50,7 @@ export type SkillInstallRiskSummary = {
   requiresAcknowledgement: boolean
 }
 
-export function isSkillInstructionFile(file: SkillInstallRiskFile): boolean {
+function isSkillInstructionFile(file: SkillInstallRiskFile): boolean {
   return file.path.toLocaleLowerCase('en-US') === 'skill.md'
 }
 

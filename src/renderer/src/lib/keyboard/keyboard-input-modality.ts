@@ -84,7 +84,7 @@ function startTracking(target: Window & typeof globalThis): () => void {
   }
 }
 
-export function stopFocusModalityTracking(): void {
+function stopFocusModalityTracking(): void {
   stopTracking?.()
   stopTracking = null
 }

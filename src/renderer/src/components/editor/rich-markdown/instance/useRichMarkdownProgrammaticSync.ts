@@ -18,6 +18,7 @@ import {
   setRichMarkdownImageResolverContext
 } from '../images/rich-markdown-image-context'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { setRichMarkdownCommittedSource } from '../document/rich-markdown-source-blocks'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { notifyStaleViewEditRejected } from '../../save/flush/editor-stale-view-edit'
 
@@ -142,6 +143,7 @@ export function useRichMarkdownProgrammaticSync({
       lastCommittedMarkdownRef.current = content
       originalSourceRef.current = content
       baseCanonicalRef.current = content
+      setRichMarkdownCommittedSource(editor, content)
       if (pendingTimer !== null) {
         onContentChangeRef.current(content)
       }
@@ -201,6 +203,7 @@ function applyExternalRichMarkdownContent(
     originalSourceRef.current = content
     keepLoadedCodeEmphasis(editor.state.doc)
     baseCanonicalRef.current = editor.getMarkdown()
+    setRichMarkdownCommittedSource(editor, content)
     setClampedRichMarkdownSelection(editor, {
       ...selection,
       anchor: followText(selection.anchor),

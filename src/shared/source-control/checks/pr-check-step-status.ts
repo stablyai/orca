@@ -23,7 +23,7 @@ export function resolveStepOutcome(step: Pick<PRCheckStep, 'status' | 'conclusio
   }
 }
 
-export type JobStepBreakdown = {
+type JobStepBreakdown = {
   failed: PRCheckStep[]
   succeeded: PRCheckStep[]
   skipped: PRCheckStep[]

@@ -1,6 +1,6 @@
 import { parseTomlSingleLineStringValue } from './config-toml-line-scan'
 
-export type ParsedTomlKeyPath = {
+type ParsedTomlKeyPath = {
   segments: string[]
   end: number
 }
