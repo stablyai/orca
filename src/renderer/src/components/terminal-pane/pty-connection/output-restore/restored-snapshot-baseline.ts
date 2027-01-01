@@ -20,6 +20,12 @@ type Baseline = {
  */
 export class RestoredSnapshotBaseline {
   private baseline: Baseline | null = null
+  // The end of an image the host pushed, until the next output comes.
+  private pushedImage: { ptyId: string; seq: number } | null = null
+  // Output from before this has arrived, so output that starts there belongs to a restarted stream.
+  private pushedImageFollowsSeq = 0
+  // The unfinished escape that image ends in; older hosts push it without one.
+  private pushedImageEscape: { seq: number; tail: string; isRestored: boolean } | null = null
   private lastArrival: { ptyId: string; seq: number } | null = null
   private wentBackSinceAsk = false
   private arrivedBeforeAsk = true
@@ -36,6 +42,9 @@ export class RestoredSnapshotBaseline {
     paintsContent: boolean
   ): void {
     this.baseline = null
+    if (!paintsContent || (snapshot.seq ?? 0) < (this.pushedImage?.seq ?? 0)) {
+      this.pushedImage = null
+    }
     if (typeof snapshot.seq !== 'number' || this.wentBackSinceAsk) {
       return
     }
@@ -56,12 +65,20 @@ export class RestoredSnapshotBaseline {
     }
   }
 
-  clear(): void {
+  /** The host answered without an image, so the pane still shows what it did before. */
+  retireBaseline(): void {
     this.baseline = null
   }
 
+  clear(): void {
+    this.baseline = null
+    this.pushedImage = null
+    this.pushedImageEscape = null
+    this.pushedImageFollowsSeq = 0
+  }
+
   belongsTo(ptyId: string): boolean {
-    return this.baseline?.ptyId === ptyId
+    return this.baseline?.ptyId === ptyId || this.pushedImage?.ptyId === ptyId
   }
 
   covers(ptyId: string, seq: number): boolean {
@@ -79,6 +96,65 @@ export class RestoredSnapshotBaseline {
     if (this.baseline) {
       this.baseline.expectedStartSeq = Math.max(this.baseline.expectedStartSeq, seq)
     }
+  }
+
+  /** An image that the host pushed shows everything up to `seq`, or nothing without one; output goes on from there. */
+  continueAtPushedImage(ptyId: string | null, seq: number | undefined, escapeTail: string): void {
+    this.pushedImage = ptyId === null || seq === undefined ? null : { ptyId, seq }
+    this.pushedImageEscape = this.pushedImage && {
+      seq: this.pushedImage.seq,
+      tail: escapeTail,
+      isRestored: escapeTail !== ''
+    }
+    const { lastArrival } = this
+    // Output past the image can only be from before a restart, or still waits for the image.
+    this.pushedImageFollowsSeq =
+      seq !== undefined && lastArrival?.ptyId === ptyId && lastArrival.seq <= seq
+        ? lastArrival.seq
+        : 0
+    if (seq !== undefined && this.baseline?.ptyId === ptyId) {
+      this.advanceTo(seq)
+    }
+  }
+
+  /** Once: whether the pushed image that ends at `seq` came without an escape tail. */
+  takeOmittedEscapeTailAt(seq: number): boolean {
+    const escape = this.pushedImageEscape
+    if (escape?.seq !== seq || escape.isRestored) {
+      return false
+    }
+    escape.isRestored = true
+    return true
+  }
+
+  /** Whether nothing is missing between the last pushed image and output that starts at `startSeq`. */
+  pushedImageReaches(startSeq: number): boolean {
+    return this.pushedImageEscape !== null && startSeq <= this.pushedImageEscape.seq
+  }
+
+  /** The unfinished escape that came with the pushed image that ends at `seq`. */
+  pushedEscapeTailAt(seq: number): string {
+    return this.pushedImageEscape?.seq === seq ? this.pushedImageEscape.tail : ''
+  }
+
+  /** Older hosts can send a block across their own image: where that image ends inside the first output after it. */
+  takePushedImageEndInside(
+    ptyId: string | null,
+    data: string,
+    meta: PtyDataMeta | undefined
+  ): number | undefined {
+    const image = this.pushedImage
+    if (image === null || typeof meta?.seq !== 'number' || meta.coveredThroughSeq !== undefined) {
+      return undefined
+    }
+    this.pushedImage = null
+    const startSeq = meta.seq - (meta.rawLength ?? data.length)
+    return image.ptyId === ptyId &&
+      this.pushedImageFollowsSeq <= startSeq &&
+      startSeq < image.seq &&
+      image.seq < meta.seq
+      ? image.seq
+      : undefined
   }
 
   /** Same slicing as getChunkDataAfterSnapshot, for live chunks that arrive after the restore. */
@@ -106,7 +182,7 @@ export class RestoredSnapshotBaseline {
     const { sentThroughSeq, nothingPending } = baseline
     if (nothingPending && startSeq >= baseline.seq) {
       // The snapshot's numbering may be foreign to the live stream, so its end proves no gap.
-      this.clear()
+      this.retireBaseline()
       return { action: 'write', data, meta }
     }
     if (sentThroughSeq !== null && (nothingPending || meta.seq <= sentThroughSeq)) {
@@ -153,6 +229,13 @@ export class RestoredSnapshotBaseline {
   private noteArrival(ptyId: string | null, meta: PtyDataMeta | undefined): number | null {
     const previous = this.lastArrival?.ptyId === ptyId ? this.lastArrival.seq : null
     if (ptyId !== null && typeof meta?.seq === 'number') {
+      if (meta.seq - (meta.rawLength ?? 0) < this.pushedImageFollowsSeq) {
+        this.pushedImage = null
+        this.pushedImageEscape = null
+        this.pushedImageFollowsSeq = 0
+      } else if (this.pushedImageEscape !== null) {
+        this.pushedImageFollowsSeq = meta.seq
+      }
       if (previous !== null && meta.seq - (meta.rawLength ?? 0) < previous) {
         this.wentBackSinceAsk = true
       }

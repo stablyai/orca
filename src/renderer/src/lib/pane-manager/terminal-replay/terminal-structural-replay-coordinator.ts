@@ -18,6 +18,8 @@ type StructuralReplayTask = () => void | Promise<void>
 
 type StructuralReplayOptions = {
   shouldStart?: () => boolean
+  /** Runs in turn, but while the screen still updates: what waits here freezes nothing. */
+  beforeHold?: () => Promise<void>
   shouldRestore?: () => boolean
   afterRestore?: () => void | Promise<void>
   /** Runs once the screen shows, and still before any later rebuild. */
@@ -45,6 +47,10 @@ export function createTerminalStructuralReplayCoordinator(
       .catch(() => undefined)
       .then(async () => {
         if (disposed || options.shouldStart?.() === false) {
+          return
+        }
+        await options.beforeHold?.()
+        if (disposed) {
           return
         }
         const intent = captureTerminalStructuralScrollIntent(terminal)

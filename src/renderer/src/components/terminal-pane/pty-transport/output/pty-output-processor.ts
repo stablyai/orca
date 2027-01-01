@@ -192,11 +192,17 @@ export function createPtyOutputProcessor({
   ): void {
     const rawLength = meta?.rawLength ?? data.length
     const suppressAttentionEvents = options.suppressAttentionEvents === true
+    const escapeBefore = partialEscapeTail
     partialEscapeTail = advancePartialEscapeTail(partialEscapeTail, data)
     if (options.pendingEscapeTailAnsi) {
       partialEscapeTail = options.pendingEscapeTailAnsi
     }
+    if (options.snapshotSeq !== undefined && data) {
+      // An unfinished status record from before the image would swallow its start, which clears the screen.
+      processAgentStatusChunk = createAgentStatusOscProcessor()
+    }
     const processed = processAgentStatusChunk(data)
+    const arrived = data
     data = processed.cleanData
     const programStatus = scanProgramStatus(data)
     if (options.replayingBufferedData && callbacks.onReplayData) {
@@ -225,7 +231,13 @@ export function createPtyOutputProcessor({
         callbacks.onReplayData(data)
       }
     } else if (meta) {
-      callbacks.onData?.(data, { ...meta, rawLength })
+      callbacks.onData?.(data, {
+        ...meta,
+        rawLength,
+        ...(data !== arrived && rawLength === arrived.length
+          ? { unstrippedData: escapeBefore + arrived }
+          : {})
+      })
     } else {
       callbacks.onData?.(data)
     }

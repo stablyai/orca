@@ -16,8 +16,10 @@ export type HiddenOutputRestoreAbandon = {
       rearm?: boolean
       snapshotPending?: boolean
       preserveReplayState?: boolean
+      ended?: boolean
     }
   ) => void
+  writeHeldOutputOfEndedPty: (ptyId: string) => void
 }
 
 type HiddenOutputRestoreAbandonSession = PaneSessionBase &
@@ -26,6 +28,8 @@ type HiddenOutputRestoreAbandonSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'canUseHiddenOutputSnapshot'
+    | 'reattachDeferral'
+    | 'transportStreamGeneration'
     | 'hiddenStartupRendererQueryPending'
     | 'hiddenRendererStateDirty'
     | 'repaintHiddenOutputOnceQuiet'
@@ -50,10 +54,11 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
       rearm?: boolean
       snapshotPending?: boolean
       preserveReplayState?: boolean
+      ended?: boolean
     } = {}
   ): void {
     if (
-      session.transport.getPtyId() !== expectedPtyId ||
+      (session.transport.getPtyId() !== expectedPtyId && opts.ended !== true) ||
       session.hiddenRestore.ptyId !== expectedPtyId
     ) {
       session.resetHiddenOutputRestoreIfPtyChanged()
@@ -66,9 +71,9 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
       session.rearmHiddenOutputRestoreInsteadOfWarning(expectedPtyId, 'abandon-deadline', {
         snapshotPending: opts.snapshotPending === true
       })
-    const hadPendingOverflow = session.hiddenRestoreQueue.takeOverflow()
-    const pendingChunks = session.hiddenRestoreQueue.takeAll()
     const { replayingSnapshot } = session.hiddenRestore
+    session.hiddenRestoreQueue.forgetLostOutput()
+    const pendingChunks = session.hiddenRestoreQueue.takeAll()
     session.hiddenRestore.abandon()
     session.hiddenRestoreBudget.resetDeferredRetries()
     if (
@@ -103,18 +108,29 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
       session.writeRestoreUnavailableWarning()
     }
     // Intact replay tails must reach queued live bytes without a parser or rendition reset.
-    else if (!rearmedRestore && !opts.preserveReplayState) {
+    else if (!rearmedRestore && !opts.preserveReplayState && !session.reattachDeferral.active) {
       session.writeAbandonedRestoreGap()
     }
-    if (hadPendingOverflow) {
+    if (session.reattachDeferral.active) {
+      // An image the host pushed is still painting and may show some of this, so it waits its turn.
+      session.reattachDeferral.deferFirst(
+        pendingChunks.map(({ data, imagesBefore, ...meta }) => ({
+          data,
+          meta,
+          ptyId: expectedPtyId,
+          imagesBefore: imagesBefore ?? 0,
+          streamGeneration: session.transportStreamGeneration,
+          observed: true
+        }))
+      )
       return
     }
     const replayedSeq = replayingSnapshot?.seq ?? null
     const pendingWrites: { data: string; chunk: (typeof pendingChunks)[number] }[] = []
     for (const chunk of pendingChunks) {
       session.answerSnapshotCoveredQueries(chunk, chunk.coveredThroughSeq ?? replayedSeq)
-      const sliced = session.getChunkDataAfterSnapshot(chunk, replayedSeq ?? undefined)
-      pendingWrites.push({ data: sliced ?? chunk.data, chunk })
+      const { data, delivered } = session.getLastCopyAfterSnapshot(chunk, replayedSeq ?? undefined)
+      pendingWrites.push({ data, chunk: delivered })
     }
     if (replayingSnapshot) {
       session.restoredSnapshot.set(
@@ -144,5 +160,27 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     if (pendingData) {
       session.writePtyOutputToXterm(pendingData, true)
     }
+  }
+
+  // No host will answer for an ended PTY, so its last output shows only if it is written now.
+  session.writeHeldOutputOfEndedPty = function (ptyId: string): void {
+    const { hiddenRestoreQueue, hiddenRestore } = session
+    if (hiddenRestore.ptyId !== ptyId || !hiddenRestoreQueue.blocksOutput) {
+      return
+    }
+    const { replayingSnapshot } = hiddenRestore
+    const next = hiddenRestoreQueue.chunks.find(
+      ({ seq, coveredThroughSeq = 0 }) => seq !== undefined && seq > coveredThroughSeq
+    )
+    session.abandonHiddenOutputRestoreAndDrainPendingForeground(ptyId, {
+      quiet: true,
+      ended: true,
+      preserveReplayState: replayingSnapshot
+        ? !hiddenRestoreQueue.lostOutputAfter(replayingSnapshot.seq)
+        : next?.seq !== undefined &&
+          session.restoredSnapshot.pushedImageReaches(
+            next.seq - (next.rawLength ?? next.data.length)
+          )
+    })
   }
 }

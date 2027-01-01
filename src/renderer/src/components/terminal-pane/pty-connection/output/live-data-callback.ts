@@ -31,6 +31,7 @@ import type {
 } from '../pane-session-field-groups'
 import type { PaneCapabilityReplies } from '../emulation/pane-capability-replies'
 import type { HiddenOutputRestoreChunk } from '../output-restore/hidden-output-restore-chunk'
+import type { RestoredSnapshotReconciliation } from '../output-restore/restored-snapshot-baseline'
 
 export type LiveDataCallback = {
   unregisterE2ePtyDataInjection: () => void
@@ -82,22 +83,29 @@ function newerImageShowsAll(meta: PtyDataMeta): boolean {
 function cutToOutputAfterNewerImage(
   session: LiveDataCallbackSession,
   data: string,
-  meta: PtyDataMeta | undefined
+  meta: PtyDataMeta | undefined,
+  pushedImageEnd: number | undefined
 ): { data: string; meta: PtyDataMeta } | null {
-  if (meta?.coveredThroughSeq === undefined) {
+  const coveredThroughSeq = meta?.coveredThroughSeq ?? pushedImageEnd
+  if (meta === undefined || coveredThroughSeq === undefined) {
     return null
   }
-  const held = { data, ...meta }
-  const newer = session.getChunkDataAfterSnapshot(held, undefined)
-  if (newer === null || newer === data) {
+  const held = { data, ...meta, coveredThroughSeq }
+  const { data: newer, delivered } = session.getLastCopyAfterSnapshot(held, undefined)
+  if (newer === data && delivered === held) {
     return null
   }
-  session.answerSnapshotCoveredQueries(held, meta.coveredThroughSeq)
-  session.restoredSnapshot.advanceTo(meta.coveredThroughSeq)
+  session.answerSnapshotCoveredQueries(held, coveredThroughSeq)
+  session.restoredSnapshot.advanceTo(coveredThroughSeq)
   // The rest continues the image exactly, so it is a whole delivery and not a cut one.
   return {
     data: newer,
-    meta: { seq: meta.seq, rawLength: newer.length, background: meta.background }
+    meta: {
+      seq: meta.seq,
+      rawLength: delivered === held ? newer.length : delivered.rawLength,
+      background: meta.background,
+      unstrippedData: delivered === held ? undefined : delivered.unstrippedData
+    }
   }
 }
 
@@ -212,7 +220,8 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     if (!foreground) {
       session.syncHiddenRendererPtyDelivery()
     }
-    const uncovered = cutToOutputAfterNewerImage(session, data, meta)
+    const pushedImageEnd = session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
+    const uncovered = cutToOutputAfterNewerImage(session, data, meta, pushedImageEnd)
     if (uncovered) {
       if (!uncovered.data) {
         return
@@ -222,7 +231,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       arrivedMeta = meta
     }
     // Post-restore reconciliation: drop chunks the snapshot covers, force a fresh restore for unmappable seq gaps; runs after byte observers, before any xterm write.
-    const reconciliation = session.reconcileChunkAgainstRestoredSnapshot(data, meta)
+    const reconciliation: RestoredSnapshotReconciliation =
+      pushedImageEnd !== undefined && !uncovered
+        ? { action: 'force-fresh-restore' }
+        : session.reconcileChunkAgainstRestoredSnapshot(data, meta)
     if (reconciliation.action === 'drop-duplicate') {
       return
     }
@@ -244,6 +256,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         }
         if (restoreWasInFlight) {
           session.hiddenRestore.requireFreshSnapshot()
+        }
+        if (pushedImageEnd !== undefined) {
+          // Without a repaint, such as when the shell ends now, doubled lines beat lost ones.
+          session.queueLiveChunkDuringRestore(data, meta)
         }
         return
       }

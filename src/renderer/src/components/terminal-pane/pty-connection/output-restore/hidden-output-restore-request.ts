@@ -13,13 +13,54 @@ import { resolveHiddenRestoreScrollbackRows } from '../../snapshots/terminal-hid
 
 import { HIDDEN_OUTPUT_RESTORE_MAX_LOOP_ITERATIONS } from './hidden-output-restore-limits'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
-import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
+import {
+  restoredSnapshotPaintsPrintableContent,
+  snapshotCarriesNoImage
+} from '../../snapshots/restored-snapshot-coverage'
 
 import type { HiddenOutputRestoreRequestSession } from './hidden-output-restore-request-session'
 import {
   classifyHiddenOutputSnapshotReject,
   type HiddenOutputSnapshotResult
 } from './hidden-output-snapshot-serialize'
+
+/** Only an image can show what the full queue dropped. The next live chunk asks again, or the timer if none comes. */
+function askBusyHostAgain(session: HiddenOutputRestoreRequestSession): boolean {
+  if (
+    !session.hiddenRestoreQueue.lostOutputAfter(undefined) ||
+    !session.hiddenRestoreBudget.mayWaitForBusyHost()
+  ) {
+    return false
+  }
+  session.hiddenRestore.oweAfterMissedSnapshot()
+  session.hiddenRestore.deferRetry()
+  session.hiddenRestore.scheduleRetry(() => {
+    if (!session.disposed && session.hiddenRestore.needed) {
+      session.requestHiddenOutputRestoreIfNeeded()
+    }
+  })
+  return true
+}
+
+/** Records where the output that the pane now shows ends. An answer without an image shows none, whatever its seq. */
+function noteShownOutput(
+  session: HiddenOutputRestoreRequestSession,
+  ptyId: string,
+  snapshot: Extract<HiddenOutputSnapshotResult, { kind: 'snapshot' }>['snapshot'],
+  newerImageSeq: number | undefined
+): { shownSeq: number | undefined; showsNothing: boolean } {
+  if (newerImageSeq !== undefined) {
+    session.restoredSnapshot.set(ptyId, { seq: newerImageSeq }, true)
+    return { shownSeq: newerImageSeq, showsNothing: false }
+  }
+  if (snapshotCarriesNoImage(snapshot)) {
+    session.restoredSnapshot.retireBaseline()
+    return { shownSeq: undefined, showsNothing: true }
+  }
+  // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
+  session.restoredSnapshot.set(ptyId, snapshot, restoredSnapshotPaintsPrintableContent(snapshot))
+  return { shownSeq: snapshot.seq, showsNothing: false }
+}
 
 export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreRequestSession): void {
   session.requestHiddenOutputRestoreIfNeeded = function (opts?: {
@@ -60,7 +101,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         session.noteHiddenOutputRestoreFloodBackpressure()
         session.abandonHiddenOutputRestoreAndDrainPendingForeground(ptyId, {
           quiet: true,
-          preserveReplayState: !session.hiddenRestoreQueue.overflowed
+          preserveReplayState: !session.hiddenRestoreQueue.lostOutputAfter(undefined)
         })
       }
       return true
@@ -121,6 +162,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         const restoreGeneration = session.hiddenRestore.generation
         // Captured before the fetch: the snapshot can only cover drops main reported by now.
         const coveredDropEpisode: number | null = session.hiddenDropEpisodes.latest
+        const lossesBefore = session.hiddenRestoreQueue.lossCount
         session.restoredSnapshot.noteAsked(currentPtyId)
         session.hiddenRestore.beginSnapshot()
         let snapshotResult: HiddenOutputSnapshotResult
@@ -148,6 +190,9 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
           return
         }
         if (snapshotResult.kind === 'retry-worthy') {
+          if (snapshotResult.busy && askBusyHostAgain(session)) {
+            return
+          }
           if (session.hiddenRestoreBudget.chargeRefusal(snapshotResult.source)) {
             if (!session.deferHiddenOutputRestoreLossToReveal()) {
               session.abandonHiddenOutputRestoreAndDrainPendingForeground(currentPtyId, {
@@ -182,7 +227,6 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         session.hiddenRestore.noteSnapshotAnswered()
         const snapshot = snapshotResult.snapshot
         session.hiddenRestoreBudget.reset()
-        restoreIterations += 1
         const newerImageSeq = await session.applyMainBufferSnapshot(snapshot)
         const paintedSeq = newerImageSeq ?? snapshot.seq
         if (
@@ -194,16 +238,16 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         ) {
           return
         }
-        // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
-        session.restoredSnapshot.set(
+        const { shownSeq, showsNothing } = noteShownOutput(
+          session,
           currentPtyId,
-          newerImageSeq === undefined ? snapshot : { seq: newerImageSeq },
-          newerImageSeq !== undefined || restoredSnapshotPaintsPrintableContent(snapshot)
+          snapshot,
+          newerImageSeq
         )
         session.ackHiddenOutputRestoreApplied(currentPtyId, coveredDropEpisode)
         const needsFreshSnapshot =
           session.hiddenRestore.finishReplay(paintedSeq) || mustRestoreAgainForInlineImages(session)
-        const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(paintedSeq)
+        const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(shownSeq)
         if (drainOutcome === 'drained' && !needsFreshSnapshot) {
           session.hiddenRestore.complete()
           requestInlineImageRedraw(session)
@@ -214,11 +258,13 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
           session.hiddenRestore.oweAgain()
           return
         }
-        if (drainOutcome === 'overflow') {
-          // Cut 1 (rc.7.perf loop): a FOREGROUND queue overflow means the stream outruns fetch+replay; re-fetching starves ACKs, so abandon and heal with one post-flood repaint.
-          session.noteHiddenOutputRestoreFloodBackpressure()
-          session.abandonHiddenOutputRestoreAndDrainPendingForeground(currentPtyId, { quiet: true })
-          return
+        // A round that lost more output is progress: each one replaces output the pane never had to parse.
+        if (
+          session.hiddenRestoreQueue.lossCount === lossesBefore ||
+          !session.hiddenRestoreQueue.lostOutputAfter(shownSeq) ||
+          showsNothing
+        ) {
+          restoreIterations += 1
         }
         if (restoreIterations >= HIDDEN_OUTPUT_RESTORE_MAX_LOOP_ITERATIONS) {
           // Backstop: re-looping this many times means the stream is winning the race.

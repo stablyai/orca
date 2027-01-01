@@ -14,7 +14,10 @@ import {
   isTerminalPixelSizeQuerySequence,
   isTerminalVersionQuerySequence
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { createPushedImageSignalWriter } from './hidden-output-image-signals'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { escapeTailBeforeCut } from '../../pty-transport/delivery/terminal-stream-position'
+import { createAgentStatusOscProcessor } from '#shared/agent-status/transport/agent-status-osc'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
 import {
   replyTerminalPixelSizeQuery,
@@ -31,6 +34,11 @@ export type HiddenOutputRestoreChunk = {
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | undefined
   ) => string | null
+  /** For a chunk no repaint can replace: also cuts one this app took status reports out of. */
+  getLastCopyAfterSnapshot: (
+    chunk: PendingHiddenOutputRestoreChunk,
+    snapshotSeq: number | undefined
+  ) => { data: string; delivered: PendingHiddenOutputRestoreChunk }
   reconcileChunkAgainstRestoredSnapshot: (
     data: string,
     meta: PtyDataMeta | undefined
@@ -49,9 +57,29 @@ type HiddenOutputRestoreChunkSession = PaneSessionBase &
     | 'clearHiddenOutputRestoreState'
     | 'restoredSnapshot'
     | 'hiddenRestoreQueue'
+    | 'writePtyOutputToXterm'
     | 'salvageRendererQueriesFromDiscardedRestoreData'
     | 'armHiddenOutputRestoreForegroundDeadline'
   >
+
+/** The last `restLength` characters of what a chunk arrived as, and the unfinished escape that the part before them ends in. */
+function cutSentOutput(
+  { midEscape }: Pick<PendingHiddenOutputRestoreChunk, 'midEscape'>,
+  sent: string,
+  restLength: number
+): { rest: string; escapeTail: string; statusTail: string; data: string } {
+  const cut = sent.length - restLength
+  const rest = sent.slice(cut)
+  const tail = escapeTailBeforeCut(rest, { data: sent, midEscape })
+  const stripStatusReports = createAgentStatusOscProcessor()
+  const isStatusReport =
+    tail !== '' && !stripStatusReports(sent.slice(0, cut)).cleanData.endsWith(tail)
+  const { cleanData } = stripStatusReports(rest)
+  // The app reads the rest of a status report, so its end never reaches xterm, which may hold the start.
+  return isStatusReport
+    ? { rest, escapeTail: '', statusTail: tail, data: `\x18${cleanData}` }
+    : { rest, escapeTail: tail, statusTail: '', data: cleanData }
+}
 
 export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSession): void {
   let coveredQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
@@ -59,6 +87,8 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
   let coveredQueryGeneration: number | undefined
   let coveredQueryHighWater = 0
   let coveredQuerySnapshotSeq = 0
+  const writeSignalsBehindPushedImage = createPushedImageSignalWriter(session)
+
   session.answerSnapshotCoveredQueries = function (
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | null | undefined
@@ -69,7 +99,23 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     const rawLength = chunk.rawLength ?? chunk.data.length
     const startSeq = chunk.seq - rawLength
     const coveredLength = Math.min(rawLength, snapshotSeq - startSeq)
-    if (coveredLength <= 0 || (rawLength !== chunk.data.length && coveredLength < rawLength)) {
+    if (coveredLength <= 0) {
+      return
+    }
+    writeSignalsBehindPushedImage(chunk, startSeq)
+    const sent = chunk.unstrippedData ?? (rawLength === chunk.data.length ? chunk.data : null)
+    if (
+      sent !== null &&
+      startSeq + coveredLength === snapshotSeq &&
+      session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq)
+    ) {
+      const cut = cutSentOutput(chunk, sent, rawLength - coveredLength)
+      const escapeTail = cut.escapeTail || (sent === chunk.data ? cut.statusTail : '')
+      if (escapeTail) {
+        session.writePtyOutputToXterm(escapeTail, true)
+      }
+    }
+    if (rawLength !== chunk.data.length && coveredLength < rawLength) {
       return
     }
     const ptyId = session.transport.getPtyId()
@@ -143,12 +189,6 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       session.clearHiddenOutputRestoreState()
     }
     session.hiddenRestore.owe(ptyId)
-    if (session.hiddenRestoreQueue.overflowed) {
-      // Why: the overflow latch discards everything queued at the next drain, so queueing more only grows the discard; salvage queries, drop content.
-      session.salvageRendererQueriesFromDiscardedRestoreData(data)
-      session.armHiddenOutputRestoreForegroundDeadline()
-      return
-    }
     const pending: PendingHiddenOutputRestoreChunk = {
       data,
       imagesBefore: session.replayPayloadGeneration
@@ -162,11 +202,11 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (meta?.midEscape) {
       pending.midEscape = meta.midEscape
     }
-    if (!session.hiddenRestoreQueue.push(pending)) {
-      for (const chunk of session.hiddenRestoreQueue.takeAllAsOverflow()) {
-        session.salvageRendererQueriesFromDiscardedRestoreData(chunk.data)
-      }
-      session.salvageRendererQueriesFromDiscardedRestoreData(data)
+    if (meta?.unstrippedData) {
+      pending.unstrippedData = meta.unstrippedData
+    }
+    for (const chunk of session.hiddenRestoreQueue.push(pending)) {
+      session.salvageRendererQueriesFromDiscardedRestoreData(chunk.data)
     }
     session.armHiddenOutputRestoreForegroundDeadline()
   }
@@ -192,6 +232,29 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       return null
     }
     return chunk.data.slice(offset)
+  }
+
+  session.getLastCopyAfterSnapshot = function (chunk, snapshotSeq) {
+    const uncovered = session.getChunkDataAfterSnapshot(chunk, snapshotSeq)
+    if (uncovered !== null) {
+      return { data: uncovered, delivered: chunk }
+    }
+    const { unstrippedData, seq } = chunk
+    if (unstrippedData === undefined || seq === undefined) {
+      return { data: chunk.data, delivered: chunk }
+    }
+    const rawLength = seq - Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0)
+    const { rest, escapeTail, statusTail, data } = cutSentOutput(chunk, unstrippedData, rawLength)
+    return {
+      data,
+      delivered: {
+        data,
+        seq,
+        rawLength,
+        ...(escapeTail ? { midEscape: true, cutEscapeTail: escapeTail } : {}),
+        ...(data === rest ? {} : { unstrippedData: escapeTail + statusTail + rest })
+      }
+    }
   }
 
   // Why: same slicing as session.getChunkDataAfterSnapshot but for post-restore live chunks, which main's ACK backlog can still deliver at/before the snapshot seq (and can trim seq ranges silently).
