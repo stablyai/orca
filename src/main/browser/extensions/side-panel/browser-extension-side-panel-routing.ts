@@ -11,13 +11,13 @@ import {
 } from '../tabs-and-windows/browser-extension-page-owner'
 import { getBrowserExtensionMainWindow } from '../tabs-and-windows/browser-extension-window-model'
 
-export type SidePanelRoutingTarget = {
+type SidePanelRoutingTarget = {
   workspaceId: string
   tabId: number | null
   besidePageId: string | null
 }
 
-export function resolveSidePanelPageId(panel: SidePanelRoutingTarget): string | null {
+function resolveSidePanelPageId(panel: SidePanelRoutingTarget): string | null {
   if (panel.tabId !== null) {
     const tabPageId = browserManager.getTabIdForWebContentsId(panel.tabId)
     if (tabPageId) {

@@ -10,8 +10,11 @@ import {
   writeFileSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, relative, resolve } from 'node:path'
-import { OUTPUT_DIRECTORIES as XTERM_OUTPUT_DIRECTORIES } from '../../../src/packages/xterm/scripts/xterm-bundles.mjs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import {
+  isXtermBuildInput,
+  OUTPUT_DIRECTORIES as XTERM_OUTPUT_DIRECTORIES
+} from '../../../src/packages/xterm/scripts/xterm-bundles.mjs'
 import { resolvePnpmCliInvocation } from '../tool-invocation/pnpm-cli-invocation.mjs'
 
 const root = resolve(import.meta.dirname, '../../..')
@@ -27,6 +30,7 @@ export const PACKAGES = [
     name: '@xterm/xterm',
     dir: 'src/packages/xterm',
     outputs: XTERM_OUTPUT_DIRECTORIES,
+    include: isXtermBuildInput,
     compilers: [
       'typescript',
       'esbuild',
@@ -40,24 +44,24 @@ export const PACKAGES = [
 // Build scratch space, not inputs.
 const NON_INPUTS = new Set(['node_modules', '.dist-build.lock'])
 
-function listFiles(directory, skipped = new Set(), base = directory) {
+function listFiles(directory, skipped = new Set(), include, base = directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     if (NON_INPUTS.has(entry.name) || entry.name.startsWith('.dist-')) {
       return []
     }
     const path = join(directory, entry.name)
-    const file = relative(base, path).replaceAll('\\', '/')
-    if (skipped.has(file)) {
+    const file = relative(base, path).split(sep).join('/')
+    if (skipped.has(file) || (include && !include(file))) {
       return []
     }
-    return entry.isDirectory() ? listFiles(path, skipped, base) : [file]
+    return entry.isDirectory() ? listFiles(path, skipped, include, base) : [file]
   })
 }
 
 /** Sources, manifest, build script, and the exact installed compiler and Node types. */
-export function hashPackageInputs(packageDir, { outputs, compilers } = PACKAGES[0]) {
+export function hashPackageInputs(packageDir, { outputs, compilers, include } = PACKAGES[0]) {
   const hash = createHash('sha256')
-  for (const file of listFiles(packageDir, new Set(outputs)).sort()) {
+  for (const file of listFiles(packageDir, new Set(outputs), include).sort()) {
     hash
       .update(`${file}\0`)
       .update(readFileSync(join(packageDir, file)))
@@ -104,6 +108,17 @@ export function isPackageBuildCurrent(packageDir, inputs, { outputs: names } = P
       outputs.length > 0 &&
       JSON.stringify(stamp.outputs) === JSON.stringify(outputs)
     )
+  } catch {
+    return false
+  }
+}
+
+export function workspacePackagesCurrent(workspaceRoot) {
+  try {
+    return PACKAGES.every((entry) => {
+      const dir = join(workspaceRoot, entry.dir)
+      return isPackageBuildCurrent(dir, hashPackageInputs(dir, entry), entry)
+    })
   } catch {
     return false
   }

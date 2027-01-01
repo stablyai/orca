@@ -1,4 +1,5 @@
 import type { KeybindingActionId, ModifierToken } from './types'
+import { DIGIT_INDEX_KEY_PATTERN, isDigitIndexActionId } from './definitions-support'
 import { formatMetaKey } from './formatting'
 import {
   keybindingConflictIdentities,
@@ -53,6 +54,21 @@ function modifiersWithNamePrefix(prefix: string, platform: NodeJS.Platform): Mod
   return [...tokens]
 }
 
+function matchesSearchKey(actionId: KeybindingActionId, bindingKey: string, queryKey: string) {
+  return (
+    bindingKey === queryKey ||
+    (isDigitIndexActionId(actionId) &&
+      DIGIT_INDEX_KEY_PATTERN.test(bindingKey) &&
+      DIGIT_INDEX_KEY_PATTERN.test(queryKey))
+  )
+}
+
+/** True for a modifier plus a key (`ctrl+a`), which only conflict identity should match; not `+` or `+a`. */
+export function isWholeChordSearch(rawQuery: string, platform: NodeJS.Platform): boolean {
+  const chord = parseKeybinding(spellQueryForParser(rawQuery, platform))
+  return chord !== null && (chord.mod || chord.meta || chord.control || chord.alt || chord.shift)
+}
+
 /**
  * Finds the actions whose bindings a typed key query names: a whole chord (`shift+cmd+r`)
  * by conflict identity, otherwise its modifier names (`shift`, `cmd+sh`) in any order.
@@ -66,8 +82,11 @@ export function buildKeybindingSearchMatcher(
   if (chord) {
     // A key name alone (ArrowLeft) should find the same modified shortcuts as its glyph (←).
     if (!query.includes('+')) {
-      return (_actionId, bindings) =>
-        bindings.some((binding) => parseKeybinding(binding)?.key === chord.key)
+      return (actionId, bindings) =>
+        bindings.some((binding) => {
+          const parsed = parseKeybinding(binding)
+          return parsed !== null && matchesSearchKey(actionId, parsed.key, chord.key)
+        })
     }
     const identity = keybindingConflictIdentityForParsed(chord, platform)
     return (actionId, bindings) =>
@@ -109,10 +128,10 @@ export function buildKeybindingSearchMatcher(
         .map((token) => resolveModifierToken(token, platform))
         // A guess already typed (`cmd+com` → Command) would match every row; let the key name narrow.
         .filter((modifier) => !required.has(modifier))
-  return (_actionId, bindings) =>
+  return (actionId, bindings) =>
     bindings.some((binding) => {
       const parsed = parseKeybinding(binding)
-      if (!parsed || (key && parsed.key !== key)) {
+      if (!parsed || (key && !matchesSearchKey(actionId, parsed.key, key))) {
         return false
       }
       const held = platformModifiers(parsed, platform)

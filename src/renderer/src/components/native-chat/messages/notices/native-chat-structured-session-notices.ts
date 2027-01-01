@@ -8,7 +8,7 @@ import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-te
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { StructuredAgentSessionLaunchLifecycle } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
-import { agentSessionRefusalCauseParts } from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
+import { agentSessionRefusalCauseParts } from '#shared/agent-session/failures/agent-session-refusal-notice'
 import type { StructuredLaunchFailure } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
 import {
   wslHostChatOfferAction,
@@ -19,9 +19,9 @@ import {
   movedProjectChatText,
   type MovedProjectChat
 } from '@/lib/agent-session/launch/structured-chat-moved-project'
-import type { AgentSessionRefusalReference } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionRefusalNamesTooOldCli } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
-import { joinSentences } from '../../../../../../shared/text/sentence-joining'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionRefusalNamesTooOldCli } from '#shared/agent-session/failures/agent-session-write-failure'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import type { NativeChatHostSetup } from '../../host-access/native-chat-host-setup'
 import { nativeChatCliUpdateAction } from '../../host-access/native-chat-cli-update'
@@ -31,7 +31,7 @@ import type {
 } from '../../composer/controls/native-chat-composer-notice'
 
 /** The project moved to a WSL host, so neither Retry nor another move can start this chat. */
-export type MovedProjectChatNotice = {
+type MovedProjectChatNotice = {
   chat: MovedProjectChat
   action: NativeChatComposerNotice['action']
 }
@@ -118,7 +118,7 @@ function nativeChatLaunchNotice(
         setup
       ),
       signIn,
-      ...(signInDetails ? { signInDetails } : {})
+      ...(signInDetails ? { details: signInDetails } : {})
     }
   }
   const cause = failure

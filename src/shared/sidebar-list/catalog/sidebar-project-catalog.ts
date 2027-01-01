@@ -31,7 +31,7 @@ export type PairedServerCatalog = {
 }
 
 /** This host's own catalog rows, as its store lists them to clients. */
-export type OwnProjectCatalog = {
+type OwnProjectCatalog = {
   repos: readonly Repo[]
   projectGroups: readonly ProjectGroup[]
   projects: readonly Project[]

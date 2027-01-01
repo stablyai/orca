@@ -5,6 +5,7 @@ import {
   getTerminalScrollIntentKind,
   isTerminalScrollIntentKeyBindingCurrent,
   markTerminalPinnedViewport,
+  syncTerminalScrollIntentAfterAlternateScreen,
   syncTerminalScrollIntentFromViewport
 } from './terminal-scroll-intent'
 import { syncTerminalScrollIntentSoon } from './terminal-scroll-intent-settle'
@@ -104,9 +105,15 @@ function subscribeScrollIntentUserInputResync(
   }
 }
 
+type TerminalWithBufferChange = {
+  buffer?: {
+    onBufferChange?: (listener: (buffer: { type: string }) => void) => IDisposable
+  }
+}
+
 /** Track wheel/scrollbar user intent; output-driven scroll deliberately leaves it unchanged (terminal-scroll-intent.ts). */
 export function attachTerminalScrollIntentTracking(
-  terminal: TerminalScrollIntentTarget,
+  terminal: TerminalScrollIntentTarget & TerminalWithBufferChange,
   host: HTMLElement,
   intentKey?: TerminalScrollIntentKey
 ): IDisposable {
@@ -178,6 +185,12 @@ export function attachTerminalScrollIntentTracking(
     (interactionRevision) => syncFromViewportOrAfterRebuild('sample', interactionRevision)
   )
 
+  const bufferChangeSubscription = terminal.buffer?.onBufferChange?.((buffer) => {
+    if (buffer.type === 'normal') {
+      syncTerminalScrollIntentAfterAlternateScreen(terminal)
+    }
+  })
+
   const onWheel = (event: WheelEvent): void => {
     if (!syncFromViewportOrAfterRebuild(event.deltaY < 0 ? 'preservePinnedAtBottom' : 'sample')) {
       return
@@ -227,6 +240,7 @@ export function attachTerminalScrollIntentTracking(
       cancelPostRebuildSync = null
       postRebuildSync = null
       userInputResync?.dispose()
+      bufferChangeSubscription?.dispose()
       host.removeEventListener('wheel', onWheel, true)
       host.removeEventListener('pointerdown', onPointerDown, true)
       host.removeEventListener('scroll', onScroll, true)

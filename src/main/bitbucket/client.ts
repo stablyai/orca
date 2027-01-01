@@ -1,7 +1,7 @@
 import type {
   CheckStatus,
   ProviderCheckSummary
-} from '../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import {
   deriveBitbucketBuildStatus,
   summarizeBitbucketBuildStatuses,
@@ -123,7 +123,8 @@ function allStateFilter(): string {
 
 async function getBuildStatus(
   repo: BitbucketRepoRef,
-  headSha: string | undefined
+  headSha: string | undefined,
+  sourceBranch: string | undefined
 ): Promise<{
   status: CheckStatus
   checksSummary?: ProviderCheckSummary
@@ -133,7 +134,9 @@ async function getBuildStatus(
   }
   const path = `/repositories/${encodedRepoPath(repo)}/commit/${encodeURIComponent(headSha)}/statuses`
   const statuses: RawBitbucketBuildStatus[] = []
-  let searchParams: Record<string, string> = { pagelen: '100' }
+  // Other branches can have unrelated builds on the same commit.
+  const branchFilter: Record<string, string> = sourceBranch ? { refname: sourceBranch } : {}
+  let searchParams: Record<string, string> = { pagelen: '100', ...branchFilter }
   for (let page = 0; page < MAX_BUILD_STATUS_PAGES; page++) {
     const data = await requestJson<{ values?: RawBitbucketBuildStatus[]; next?: string }>(path, {
       searchParams
@@ -153,7 +156,7 @@ async function getBuildStatus(
     if (!next) {
       break
     }
-    searchParams = Object.fromEntries(next.searchParams)
+    searchParams = { ...Object.fromEntries(next.searchParams), ...branchFilter }
   }
   const status = deriveBitbucketBuildStatus(statuses)
   // Unread pages may contain failing checks, so a successful prefix is not a green build.
@@ -165,7 +168,7 @@ async function normalizePullRequest(
   raw: RawBitbucketPullRequest
 ): Promise<BitbucketPullRequestInfo | null> {
   const headSha = raw.source?.commit?.hash?.trim()
-  const { status, checksSummary } = await getBuildStatus(repo, headSha)
+  const { status, checksSummary } = await getBuildStatus(repo, headSha, raw.source?.branch?.name)
   return mapBitbucketPullRequest(raw, status, checksSummary)
 }
 

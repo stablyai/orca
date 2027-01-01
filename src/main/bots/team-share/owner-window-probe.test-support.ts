@@ -52,9 +52,11 @@ export function ownerWindowProbe(
     },
     holdRendererPublication: () => (record('desktop', 'holdRendererPublication'), () => {})
   }
-  runtime.setNotifier(notifier)
+  runtime.parts.window.setNotifier(notifier)
   setRuntimeDesktopSurface(desktop)
-  const stopPhone = runtime.onNotificationDispatched((event) => record('phone', event.type))
+  const stopPhone = runtime.parts.events.mobileNotifications.onDispatched((event) =>
+    record('phone', event.type)
+  )
   const scope = parseWorkspaceKey(home)
   return {
     relays,
@@ -64,11 +66,11 @@ export function ownerWindowProbe(
         saved: store.getWorkspaceSession('local'),
         // Its sidebar sort stamps and unread flag.
         record: scope?.type === 'folder' ? store.getFolderWorkspace(scope.folderWorkspaceId) : null,
-        sizes: ownerPtyIds.map((ptyId) => [ptyId, runtime.getTerminalSize(ptyId)])
+        sizes: ownerPtyIds.map((ptyId) => [ptyId, runtime.parts.ptyHost.getTerminalSize(ptyId)])
       }),
     close: () => {
       stopPhone()
-      runtime.setNotifier(null)
+      runtime.parts.window.setNotifier(null)
       setRuntimeDesktopSurface(previousSurface)
     }
   }

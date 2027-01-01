@@ -1,20 +1,20 @@
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import { setsEqual } from '#shared/collections/sets-equal'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   getStructuredAgentSessionTabs,
   structuredTabPaneKey,
   type StructuredTab
 } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
-import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
-import { sameWorktreeIdSet } from '@/lib/workspace/activity/worktree-activity-state'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import type { StructuredChatSleptAtByPaneKey } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 
-export type TerminalActivityTab = Pick<TerminalTab, 'id'>
+type TerminalActivityTab = Pick<TerminalTab, 'id'>
 export type BrowserActivityTab = Pick<BrowserWorkspace, 'id' | 'isPairedDesktopPage'>
 
-export function createVisibleWorktreeTerminalActivityProjection(
+function createVisibleWorktreeTerminalActivityProjection(
   onInspectBucket?: (worktreeId: string) => void
 ) {
   return createWorktreeTabBucketProjection<TerminalTab, TerminalActivityTab>({
@@ -44,7 +44,7 @@ export function getVisibleWorktreeBrowserActivityTabs(
   return browserProjection.project(browserTabsByWorktree)
 }
 
-export const EMPTY_STRUCTURED_CHAT_WORKTREE_IDS: ReadonlySet<string> = new Set()
+const EMPTY_STRUCTURED_CHAT_WORKTREE_IDS: ReadonlySet<string> = new Set()
 const EMPTY_SLEPT_CHATS: StructuredChatSleptAtByPaneKey = {}
 const structuredChatWorktreeIds = new WeakMap<
   readonly StructuredTab[],
@@ -75,7 +75,7 @@ export function getWorktreeIdsWithStructuredChat(
   const worktreeIds =
     computed.size === 0
       ? EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
-      : sameWorktreeIdSet(lastStructuredChatWorktreeIds, computed)
+      : setsEqual(lastStructuredChatWorktreeIds, computed)
         ? lastStructuredChatWorktreeIds
         : computed
   lastStructuredChatWorktreeIds = worktreeIds
@@ -121,7 +121,7 @@ export function getWorktreeIdsWithLivePty(
   const worktreeIds =
     computed.size === 0
       ? EMPTY_LIVE_PTY_WORKTREE_IDS
-      : sameWorktreeIdSet(lastLivePtyWorktreeIds, computed)
+      : setsEqual(lastLivePtyWorktreeIds, computed)
         ? lastLivePtyWorktreeIds
         : computed
   lastLivePtyWorktreeIds = worktreeIds

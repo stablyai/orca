@@ -1,5 +1,6 @@
 import { gunzipSync, gzipSync, strFromU8, strToU8, type GzipOptions } from 'fflate'
-import { decodeBase64Bytes, encodeBase64Bytes } from '../transport/encryption/base64-byte-codec'
+import { encodeBase64Bytes } from '../transport/encryption/base64-byte-codec'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { pairedE2EENativeCodec } from '../transport/encryption/paired-e2ee-native-codec'
 
 // Encoded length (base64 of gzipped JSON), about 3-5 MB of JSON; writers trim or skip larger values.

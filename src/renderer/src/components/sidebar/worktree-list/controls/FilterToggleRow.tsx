@@ -48,7 +48,7 @@ export function FilterToggleRow({
       }}
       className={cn(
         // Avoid px-* because Tailwind v4 padding-inline outranks physical pl-* indentation.
-        'items-start justify-between',
+        'h-auto items-start justify-between',
         indented ? 'pl-7' : 'pl-2'
       )}
     >

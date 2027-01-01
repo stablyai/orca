@@ -3,7 +3,7 @@ import type { Socket } from 'node:net'
 import { classifyNetworkSource, networkSourceKey } from './network-source-class'
 
 // Generous: desktop clients open one socket per subscription and may reconnect them together.
-export const MAX_UNAUTHENTICATED_CONNECTIONS_PER_SOURCE = 64
+const MAX_UNAUTHENTICATED_CONNECTIONS_PER_SOURCE = 64
 const REFUSAL_LOG_INTERVAL_MS = 60 * 60_000
 
 type TrackedSocket = { key: string; authenticated: boolean }

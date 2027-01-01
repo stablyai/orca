@@ -2,7 +2,7 @@ import {
   TerminalStreamOpcode,
   decodeTerminalStreamJson,
   type TerminalStreamFrame
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   TerminalMultiplexLegacyAckFrame,
   TerminalMultiplexSnapshotRequestFrame
@@ -196,7 +196,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       if (!isLive(stream)) {
         return
       }
-      let size = runtime.getTerminalSize(stream.ptyId)
+      let size = runtime.parts.ptyHost.getTerminalSize(stream.ptyId)
       let displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
       if (stream.pendingOutputOverflowed) {
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
@@ -210,7 +210,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         if (!isLive(stream)) {
           return
         }
-        size = runtime.getTerminalSize(stream.ptyId)
+        size = runtime.parts.ptyHost.getTerminalSize(stream.ptyId)
         displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
         if (stream.pendingOutputOverflowed) {
           sendSnapshotFrames(
@@ -294,6 +294,16 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         }
         stream.pendingOutputBytes = 0
         stream.pendingOutputOverflowed = false
+        if (!shouldFlushPendingOutput) {
+          // The program may never print again, so nothing later would reveal the dropped end.
+          if (stream.outputPaused) {
+            notePausedOutputDropped(state, stream)
+          } else {
+            stream.ackPendingOutputOverflowed = true
+            stream.ackRecoveryImageOutdated = true
+            state.flushAckPendingOutput(stream)
+          }
+        }
         stream.outputBatcher.flush()
         // Apply resize parked during buffering now or it waits until the viewer resizes again.
         if (

@@ -10,6 +10,7 @@ import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-ed
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { ConflictBanner, ConflictPlaceholderView, ConflictReviewPanel } from './ConflictComponents'
 import { ImageViewer, MonacoEditor } from '../editor-lazy-views'
+import { EditorLoadingFallback } from '../loading/EditorLoadingFallback'
 import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
 import {
   HOST_STARTED,
@@ -218,6 +219,7 @@ export function EditorConflictReviewSurface({
         )}
         <div className={autoHeight ? 'shrink-0' : 'min-h-0 flex-1'}>
           <MonacoEditor
+            fallback={<EditorLoadingFallback />}
             key={`${viewStateScopeId}:${contentFile.id}:${viewStateKeySuffix}`}
             fileId={contentFile.id}
             filePath={contentFile.filePath}

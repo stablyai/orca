@@ -1,11 +1,20 @@
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import * as overlay from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
 import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
-import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-cache'
+import { disconnectBackendRuntimeHosts } from '@/store/slices/runtime-status/create-runtime-status-slice'
+import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import {
+  disconnectJiraImageHosts,
+  observeJiraImageHostStatus
+} from '@/runtime/jira/runtime-jira-image-cache'
 import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pending-runtime-repo-removal-replay'
-import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { installRemovedWindowTextNotices } from '@/app-shell/window-ownership/removed-window-text-handover'
+import { installStageSavesForOtherWindows } from '@/components/right-sidebar/source-control/commit/save-editors-in-other-windows'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { registerWorktreeActivationIpcBridge } from '@/app-shell/ipc-events/workspace-catalog/worktree-activation-ipc-bridge'
 import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
 import { applyOwnershipSnapshot } from '@/app-shell/window-ownership/arriving-folds'
@@ -16,12 +25,15 @@ import { installSetWindowSelectionSync } from '@/app-shell/window-ownership/set-
 import { installWindowOwnershipCreatedElsewhereToast } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import {
   installBotOpenRoutingListener,
-  installWindowOwnershipAgentLaunchListener
+  installWindowOwnershipAgentLaunchListener,
+  installWindowOwnershipNotesSendListener
 } from '@/app-shell/window-ownership/window-ownership-routed-listeners'
+import { installEditorOpensFromOtherWindows } from '@/store/slices/editor/opening/open-in-window-showing-file'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
-import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
+import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/provider-accounts/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
+import { emitThreadsChangedWindowEvent } from '@/lib/threads-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { installSharedBotHomeCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog'
@@ -82,6 +94,8 @@ import { createWorktreeEventRuntime } from '@/app-shell/ipc-events/workspace-cat
 import { registerWorkspaceShortcutIpcBridge } from '@/app-shell/app-commands/workspace-shortcut-ipc-bridge'
 import { registerZoomIpcBridge } from '@/app-shell/ipc-events/native-app/zoom-ipc-bridge'
 import { registerWslAccountNoticeIpcBridge } from '@/runtime/hosts/wsl/wsl-account-notice-ipc-bridge'
+import { hasNoOwnProjectInWslDistro } from '@/components/wsl-move/wsl-own-distro-projects'
+import { setNoOwnWslProjectCheck } from '@/runtime/errors/wsl-bridge-offline-refusal-text'
 import { registerWslHostIpcBridge } from '@/runtime/hosts/wsl/wsl-host-ipc-bridge'
 import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
 
@@ -133,6 +147,9 @@ export function installAppLifetimeIpcEvents(): () => void {
     ),
     window.api.runtime.onMcpServersChanged?.(() =>
       emitMcpServersChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)
+    ),
+    window.api.runtime.onThreadsChanged?.(() =>
+      emitThreadsChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)
     )
   ]) {
     if (stop) {
@@ -166,18 +183,54 @@ export function installAppLifetimeIpcEvents(): () => void {
       remoteRuntimeTerminalColorPush.observeStatusSnapshot(snapshot)
       observeJiraImageHostStatus(snapshot)
     }
-    let stopped = false
-    unsubs.push(statusApi.onStatusChanged(apply), () => {
-      stopped = true
-    })
-    void statusApi
-      .getStatusSnapshots()
-      .then((snapshots) => {
-        if (!stopped) {
+    let generation = 0
+    let lost = false
+    const readStatuses = async (recover = false): Promise<void> => {
+      const owner = generation
+      if (recover) {
+        statusApi.restoreTeammateViews?.()
+        await refreshRuntimeEnvironmentCatalog()
+        if (owner !== generation) {
+          return
+        }
+      }
+      try {
+        const snapshots = await statusApi.getStatusSnapshots()
+        if (owner === generation) {
           snapshots.forEach(apply)
         }
-      })
-      .catch((error) => console.error('Failed to read runtime status snapshots:', error))
+      } catch (error) {
+        if (owner === generation) {
+          lost = true
+          console.error('Failed to read runtime status snapshots:', error)
+        }
+      }
+    }
+    unsubs.push(statusApi.onStatusChanged(apply), () => {
+      generation++
+    })
+    void readStatuses()
+    if (window.api.ssh.onBackendConnectionChanged) {
+      unsubs.push(
+        subscribeAppStoreKeys(
+          ['openFiles', 'editorDrafts', 'strandedEditorDrafts'],
+          overlay.scheduleRecoveringTexts
+        ),
+        window.api.ssh.onBackendConnectionChanged((connected) => {
+          overlay.onOverlayBackendConnection(connected, useAppStore.getState)
+          if (!connected) {
+            lost = true
+            generation++
+            availableHosts.clear()
+            disconnectBackendRuntimeHosts(useAppStore.setState)
+            disconnectJiraImageHosts()
+          } else if (lost) {
+            lost = false
+            void readStatuses(true)
+          }
+        })
+      )
+    }
   }
   const unsubscribeRuntimeEnvironmentStore = registerRuntimeClientIpcBridge(unsubs, worktreeRuntime)
   // Marks for agents on a paired host go to that host, so every device sees the same read and cleared rows.
@@ -187,6 +240,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     startBotItemMarkHostSync()
   )
   registerBackgroundWorktreeRemovalBridge(unsubs)
+  setNoOwnWslProjectCheck((distro) => hasNoOwnProjectInWslDistro(useAppStore.getState(), distro))
   if (
     window.api.platform?.get?.().platform === 'win32' ||
     window.api.runtimeEnvironments?.wslHosts !== undefined
@@ -210,6 +264,8 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerOrcaProfileAuthIpcBridge(unsubs)
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
+  installStageSavesForOtherWindows(unsubs)
+  installRemovedWindowTextNotices(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
   startWindowOwnershipClientSync(unsubs, applyOwnershipSnapshot)
   installWindowOwnershipSelectionSync(unsubs)
@@ -219,6 +275,8 @@ export function installAppLifetimeIpcEvents(): () => void {
   installSetWindowSelectionSync(unsubs)
   installWindowOwnershipCreatedElsewhereToast(unsubs)
   installWindowOwnershipAgentLaunchListener(unsubs)
+  installWindowOwnershipNotesSendListener(unsubs)
+  installEditorOpensFromOtherWindows(unsubs, useAppStore.getState)
   registerWorktreeActivationIpcBridge(unsubs, worktreeRuntime)
 
   registerTerminalPresentationIpcBridge(unsubs)
@@ -232,7 +290,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerSessionTabIpcBridge(unsubs)
   registerMobileAndTerminalCloseIpcBridge(unsubs, backgroundWakeDispatcher.request)
   registerUpdaterStatusIpcBridge(unsubs)
-  registerBrowserStateIpcBridge(unsubs, isRuntimeEnvironmentActive)
+  registerBrowserStateIpcBridge(unsubs)
   registerContentCreationIpcBridge(unsubs, isRuntimeEnvironmentActive)
   registerBrowserRequestIpcBridge(unsubs)
   signalBrowserTabRequestsReadyAfterRestore(unsubs)
@@ -244,10 +302,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
   registerZoomIpcBridge(unsubs)
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)
-  const disposeMobileDriverHydration = registerMobileDriverIpcBridge(
-    unsubs,
-    isRuntimeEnvironmentActive
-  )
+  const disposeMobileDriverHydration = registerMobileDriverIpcBridge(unsubs)
 
   return () => {
     agentStatusBridge.disposeAsyncState()

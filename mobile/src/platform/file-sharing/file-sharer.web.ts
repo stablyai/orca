@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   NativeVerbError,
@@ -61,6 +61,17 @@ export function useFileSharer(): FileSharer | null {
                   translate(
                     'files.filePreviewShare.videoSaveUnconfirmed',
                     'Couldn’t confirm the save. Check your gallery before saving again.'
+                  )
+                )
+              }
+              if (
+                error instanceof NativeVerbError &&
+                error.reason === 'native_image_permission_denied'
+              ) {
+                throw new FileShareRefusedError(
+                  translate(
+                    'chat.nativeChatImageViewer.photosAccessDenied',
+                    'Allow Orca to add photos in Settings'
                   )
                 )
               }

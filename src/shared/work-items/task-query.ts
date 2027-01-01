@@ -29,6 +29,13 @@ const TASK_SCOPE_QUALIFIERS = new Map<string, 'issue' | 'pr'>([
 const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
   !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
 
+// GitHub reads these filters verbatim, but only pull requests can match them.
+const PR_ONLY_FILTER =
+  /^(?:draft:(?:true|false)|is:unmerged|linked:issue|status:(?:pending|success|failure)|review:(?:none|required|approved|changes_requested)|(?:base|head|merged|review-involves|user-review-requested|team-review-requested(?:-user)?):\S+)$/
+
+// Pull requests never match these; `reason:completed` is left out because it matches closed pull requests too.
+const ISSUE_ONLY_FILTER = /^(?:linked:pr|reason:(?:duplicate|not planned))$/
+
 const QUOTED_LABEL_LIST = /^-?label:(?:(?:"(?:\\.|[^"\\])*"|(?!')[^\s",]+)(?:,|$)){2,}$/i
 
 /** `label:"help wanted",bug` matches either label; quoting the whole list would name one that doesn't exist.
@@ -61,6 +68,8 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   const freeTextTokens: string[] = []
   let sawIssueScope = false
   let sawPRScope = false
+  let sawPrOnlyFilter = false
+  let sawIssueOnlyFilter = false
   for (const { value: token, raw, grouped } of tokenizeTaskSearchQuery(rawQuery.trim())) {
     if (grouped || raw.startsWith('"') || raw.startsWith("'") || isQuotedLabelList(raw)) {
       freeTextTokens.push(raw)
@@ -138,18 +147,31 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
       continue
     }
 
+    sawPrOnlyFilter ||= PR_ONLY_FILTER.test(normalized)
+    sawIssueOnlyFilter ||= ISSUE_ONLY_FILTER.test(normalized)
     // Preserve unknown qualifiers/exact-phrase quoting for GitHub search semantics.
     freeTextTokens.push(raw)
   }
 
+  const hasAlternative = freeTextTokens.some((token) => token === 'OR' || token === 'NOT')
   if (query.draft) {
     query.scope = 'pr'
   } else if (
     query.state === 'merged' ||
     query.reviewRequested !== null ||
-    query.reviewedBy !== null
+    query.reviewedBy !== null ||
+    // An explicit issue scope, or an alternative or negation that can match issues, still owns the search.
+    (sawPrOnlyFilter && !sawIssueScope && !hasAlternative)
   ) {
     query.scope = 'pr'
+  } else if (
+    sawIssueOnlyFilter &&
+    query.scope === 'all' &&
+    !sawIssueScope &&
+    !sawPRScope &&
+    !hasAlternative
+  ) {
+    query.scope = 'issue'
   }
   query.freeText = freeTextTokens.join(' ').trim()
   return query
@@ -200,7 +222,7 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
   return parts.join(' ')
 }
 
-export type TaskQueryFilterKey =
+type TaskQueryFilterKey =
   | 'authors'
   | 'assignee'
   | 'reviewRequested'

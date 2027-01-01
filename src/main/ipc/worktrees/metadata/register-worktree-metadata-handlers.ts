@@ -1,17 +1,15 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { worktreeLineageRevision } from './worktree-lineage-revision'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
-import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/metadata/display-name-provenance'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { DiffCommentBaseMutation } from '#shared/file-review/diff-comment-mutation'
+import { displayNameUpdatePinsLabel } from '#shared/worktree/metadata/display-name-provenance'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { stripOrcaProvenanceMetaUpdates } from '../../../workspaces/removal/worktree-removal-safety'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import {
-  isWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { broadcastToFullWindowsOrFallback } from '../../../host/full-window-broadcast-port'
-import type { WorktreeUnreadChange } from '../../../../shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeUnreadChange } from '#shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
 import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
 import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import {
@@ -22,7 +20,7 @@ import { readBranchRenameFailureOutputForDisplay } from '../../../agent-hooks/fi
 import { normalizeLinkedWorkItemFields } from '../ipc-context-schemas'
 import { isRemovedFolderWorkspaceInstance } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-worktree-meta'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import {
   isWslMoveSourceHost,
@@ -86,6 +84,10 @@ export function registerWorktreeMetadataHandlers(
       if (!target) {
         return null
       }
+      const previousIsPinned =
+        sanitizedUpdates.isPinned !== undefined
+          ? (store.peekWorktreeMetaForHost(target.id, target.hostId)?.isPinned ?? false)
+          : undefined
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       if (sanitizedUpdates.isUnread !== undefined) {
         const change: WorktreeUnreadChange = {
@@ -95,9 +97,23 @@ export function registerWorktreeMetadataHandlers(
         }
         broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:unreadChanged', change)
       }
+      if (
+        sanitizedUpdates.diffComments !== undefined ||
+        args.updates.deliveredDiffCommentSnapshots !== undefined
+      ) {
+        const change: WorktreeDiffCommentsChange = {
+          worktreeId: args.worktreeId,
+          hostId: target.hostId,
+          diffComments: meta.diffComments ?? []
+        }
+        broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:diffCommentsChanged', change)
+      }
       // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
-      if (args.updates.displayName !== undefined) {
-        // Remote clients need rename pushes; per-click unread changes must remain event-free.
+      if (
+        args.updates.displayName !== undefined ||
+        (previousIsPinned !== undefined && meta.isPinned !== previousIsPinned)
+      ) {
+        // Remote clients need rename/pin pushes; per-click unread changes must remain event-free.
         runtime.parts.events.notifyWorktreesChangedForRemoteClients(
           getRepoIdFromWorktreeId(args.worktreeId)
         )
@@ -115,7 +131,7 @@ export function registerWorktreeMetadataHandlers(
     ) {
       return { unchanged: true, revision: initialRevision }
     }
-    const installationId = await runtime.readStoreInstallationId()
+    const installationId = await runtime.parts.host.readStoreInstallationId()
     // Read revision synchronously beside the lineage maps so mid-await mutations never carry a stale token.
     const revision = worktreeLineageRevision(store)
     return {

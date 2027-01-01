@@ -11,9 +11,11 @@ export async function buildDevCli() {
       fixPackageJson: true,
       sourceCommit: resolveBuildSourceCommit()
     })
+    return true
   } catch (error) {
     console.warn(
       `[orca-dev] CLI build failed (orca-dev may run a stale build): ${error?.message ?? error}`
     )
+    return false
   }
 }

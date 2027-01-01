@@ -65,17 +65,19 @@ export class PtyEndingPart implements PtyEnding {
     return retirement
   }
 
-  private settleLaunchAuthority({ ptyId, isUnconfirmedSshExit }: PtyExit): void {
+  private settleLaunchAuthority(exit: PtyExit): void {
+    const { ptyId, isUnconfirmedSshExit } = exit
     const { orchestration, ptyHost } = this.deps
     if (!isUnconfirmedSshExit) {
       orchestration.retirePtyAgentLaunchAuthority(ptyId)
       return
     }
     const known = ptyHost.getPtyLivenessVerdict(ptyId)
-    ptyHost.ptyLiveness.remember(ptyId, {
-      status: 'unverifiable',
-      reason: known?.status === 'unverifiable' ? known.reason : SSH_EXIT_UNCONFIRMED_REASON
-    })
+    ptyHost.ptyLiveness.markUnverifiable(
+      ptyId,
+      known?.status === 'unverifiable' ? known.reason : SSH_EXIT_UNCONFIRMED_REASON,
+      exit.incarnationId ?? exit.candidateIncarnationId
+    )
     orchestration.forgetRestoredAuthority(ptyId)
   }
 
@@ -100,6 +102,7 @@ export class PtyEndingPart implements PtyEnding {
   private claimIntentionalStops(exit: PtyExit): ClaimedPtyExit {
     const { intentionalPtyStops } = this.deps.records
     const endedIncarnationId = exit.incarnationId ?? exit.pty?.incarnationId
+    intentionalPtyStops.noteExit(exit.ptyId, endedIncarnationId, exit.reportedCause)
     const intentionalStops = intentionalPtyStops.claimExit(exit.ptyId, endedIncarnationId)
     return {
       ...exit,

@@ -5,25 +5,26 @@ import type {
   OrchestrationFleetWorker
 } from '#shared/orchestration/fleet/orchestration-fleet-projection'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../../terminal/records/terminal-records-part'
 import type { SessionTabListsPart } from '../../../../session-tabs/publication/session-tab-lists-part'
 import type { TerminalQueriesPart } from '../../../../terminal/query/terminal-queries-part'
 
 /** The terminal reads that tell a missing terminal from an unconfirmed one; a reader without them never says missing. */
-export type TerminalPresenceReads = Pick<
-  OrcaRuntimeService,
-  | 'getTerminalHandleForPaneKey'
-  | 'resolveTerminalHandleByProcessIncarnation'
-  | 'resolveTerminalIdentity'
-> & {
+type TerminalPresenceReads = {
   parts: {
+    records: Pick<
+      TerminalRecordsPart,
+      | 'getTerminalHandleForPaneKey'
+      | 'resolveTerminalHandleByProcessIncarnation'
+      | 'resolveTerminalIdentity'
+    >
     queries: Pick<TerminalQueriesPart, 'refreshAuthoritativeTerminalInventory'>
     tabs: Pick<SessionTabListsPart, 'knowsNonLocalTerminalHost'>
   }
 }
 
-/** The bots' own runtime offers neither the terminal reads nor these parts. */
-export type PartialTerminalPresenceReads = Partial<Omit<TerminalPresenceReads, 'parts'>> & {
+/** The bots' own runtime offers none of these parts. */
+export type PartialTerminalPresenceReads = {
   parts: Partial<TerminalPresenceReads['parts']>
 }
 
@@ -38,9 +39,7 @@ function readsTerminalPresence(
   return (
     runtime.parts.queries !== undefined &&
     runtime.parts.tabs !== undefined &&
-    typeof runtime.getTerminalHandleForPaneKey === 'function' &&
-    typeof runtime.resolveTerminalHandleByProcessIncarnation === 'function' &&
-    typeof runtime.resolveTerminalIdentity === 'function'
+    runtime.parts.records !== undefined
   )
 }
 
@@ -63,19 +62,19 @@ function missingFromGraph(
   { durable }: TerminalPresenceCandidate
 ): boolean {
   try {
-    if (durable.paneKey && runtime.getTerminalHandleForPaneKey(durable.paneKey)) {
+    if (durable.paneKey && runtime.parts.records.getTerminalHandleForPaneKey(durable.paneKey)) {
       return false
     }
     const incarnation = durable.resource?.processIncarnation
     const reminted = incarnation
-      ? runtime.resolveTerminalHandleByProcessIncarnation(
+      ? runtime.parts.records.resolveTerminalHandleByProcessIncarnation(
           incarnation,
           durable.resource?.hostScope ?? null
         )
       : null
     // resolveTerminalIdentity throws when it can't look and answers not-live only for a stale handle.
     return ![durable.agentTerminalHandle, reminted].some(
-      (entry) => entry && runtime.resolveTerminalIdentity(entry).live
+      (entry) => entry && runtime.parts.records.resolveTerminalIdentity(entry).live
     )
   } catch {
     return false
@@ -88,7 +87,7 @@ function missingFromGraph(
  * is then checked against the graph it settled, and a census that can't vouch for this host, or a controller swap or
  * graph reload before the checks end, keeps all of them unconfirmed.
  */
-export async function terminalsProvenAbsent(
+async function terminalsProvenAbsent(
   runtime: PartialTerminalPresenceReads,
   candidates: readonly TerminalPresenceCandidate[]
 ): Promise<boolean[]> {

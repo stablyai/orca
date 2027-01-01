@@ -39,6 +39,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     selectedRepoProjectId,
     selectedRepoRequiresConnection,
     selectedTargetNeedsVisibleHost,
+    restoringEphemeralVmRecipe,
     selectedRepoSshStatus,
     setSelectedEphemeralVmRecipeId
   } = groups.runtimeTargetSelection
@@ -73,11 +74,11 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     setAdvancedOpen,
     setCreateMultiple
   } = groups.asyncComposerState
-  const { workspaceSeedName, groupSetup } = groups.derivedComposerState
-  const { detectedAgentIds, sparseCheckout } = groups
-  const { onConnectSelectedProjectGroup, onConnectSelectedRepo } = groups.hostRuntimeEffects
+  const { workspaceSeedName } = groups.derivedComposerState
+  const { detectedAgentIds, groupSetup, sparseCheckout } = groups
+  const { onConnectSelectedProjectGroup, onConnectSelectedRepo } = groups.sshConnectActions
   const { handleBranchNameOverrideChange, handleNameValueChange } = groups.sourceIdentityActions
-  const { handleFolderSourceRepoChange, handleProjectHostSetupChange, handleRepoChange } =
+  const { handleFolderSourceRepoChange, handleHostRepoChange, handleProjectHostSetupChange } =
     groups.targetChangeActions
   const { handleProjectChange } = groups.projectTargetActions
   const { handleBaseBranchChange } = groups.branchStartPointActions
@@ -113,7 +114,9 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     selectedTargetNeedsVisibleHost,
     sparseError: sparseCheckout.error
   })
-  const createDisabled = isProjectGroupTarget ? folderCreateDisabled : repoCreateDisabled
+  const createDisabled = isProjectGroupTarget
+    ? folderCreateDisabled
+    : repoCreateDisabled || restoringEphemeralVmRecipe
   const cardProps: ComposerCardSourceProps & ComposerCardActionProps = {
     eligibleRepos: isProjectGroupTarget
       ? folderSourceRepos
@@ -125,7 +128,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     projectOptions,
     selectedProjectId,
     selectedRepoIsGit: isProjectGroupTarget ? true : selectedRepoIsGit,
-    onRepoChange: isProjectGroupTarget ? handleFolderSourceRepoChange : handleRepoChange,
+    onRepoChange: isProjectGroupTarget ? handleFolderSourceRepoChange : handleHostRepoChange,
     onProjectChange: handleProjectChange,
     projectHostSetupOptions: isProjectGroupTarget ? [] : projectHostSetupOptions,
     selectedProjectHostSetupId: isProjectGroupTarget ? null : selectedProjectHostSetupId,
@@ -160,6 +163,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     smartNameMode,
     smartNameSelection,
     onClearSmartNameSelection: handleClearSmartNameSelection,
+    githubNumberChoice: groups.githubSubmitResolution.numberChoice,
     reuseEligibleBranch: isProjectGroupTarget ? null : reuseEligibleBranch,
     canReuseSelectedBranch:
       !isProjectGroupTarget &&
@@ -177,7 +181,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
               }) !== false
             ) {
               closeModal()
-              onCreated?.()
+              onCreated?.('elsewhere')
             }
           }
         : undefined,
@@ -221,6 +225,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
       : selectedRepoIsGit && !selectedRepo?.connectionId,
     sparsePresets: isProjectGroupTarget ? [] : sparseCheckout.presets,
     sparseSelectedPresetId: isProjectGroupTarget ? null : sparseCheckout.selectedPresetId,
+    sparseSelectedPresetName: isProjectGroupTarget ? null : sparseCheckout.selectedPresetName,
     onSparseSelectPreset: isProjectGroupTarget ? () => {} : sparseCheckout.select,
     branchesEnabled: !isProjectGroupTarget,
     setupControlsEnabled: !isProjectGroupTarget || groupSetup.support === 'supported',

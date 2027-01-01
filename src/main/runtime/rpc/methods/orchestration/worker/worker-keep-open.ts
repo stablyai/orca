@@ -13,8 +13,8 @@ import { resolveStructuredWorkerIdentityForSession } from '../../../../orchestra
 import {
   OrchestrationWorkerKeepOpenParams,
   OrchestrationWorkerSubjectParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-params'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/rpc-contract/orchestration/orchestration-worker-release-params'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
   defineOrchestrationMethod({
@@ -30,7 +30,11 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     handler: (params, { runtime }) => {
       const paneKey = resolveWorkerPaneKey(runtime, params)
       const autoClose = paneKey
-        ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime.parts.workers, paneKey)
+        ? paneAutoCloseState(
+            runtime.parts.orchestration.getOrchestrationDb(),
+            runtime.parts.workers,
+            paneKey
+          )
         : undefined
       const worker = autoClose !== undefined && !(autoClose && 'boundTo' in autoClose)
       return { autoClose: autoClose ?? null, worker }
@@ -51,7 +55,7 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
       if (!paneKey) {
         return { autoClose: null }
       }
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       if (params.keep) {
         keepPaneOpen(db, paneKey)
       } else {
@@ -98,10 +102,15 @@ function resolveWorkerPaneKey(
 ): string | null | undefined {
   if (params.sessionId) {
     // Durable identity, not live authority: a closing chat's tab must still be keepable.
-    return resolveStructuredWorkerIdentityForSession(params.sessionId, runtime.getOrchestrationDb())
-      ?.paneKey
+    return resolveStructuredWorkerIdentityForSession(
+      params.sessionId,
+      runtime.parts.orchestration.getOrchestrationDb()
+    )?.paneKey
   }
-  return params.paneKey ?? (params.terminal ? runtime.getTerminalPaneKey(params.terminal) : null)
+  return (
+    params.paneKey ??
+    (params.terminal ? runtime.parts.records.getTerminalPaneKey(params.terminal) : null)
+  )
 }
 
 /** Stop changes this side before the worker's host can refuse a kept worker, so the host is asked first;

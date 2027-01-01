@@ -1,9 +1,8 @@
 import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
-import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
+import type { DaemonEndpointIdentity, DaemonRuntime } from '../protocol/daemon-hello-protocol'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
 import type { PtyProcessCeilingState } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
-import type { SameProtocolHandoverAttemptFn } from './daemon-live-handover'
 import type { DaemonRespawnThrottle } from './daemon-respawn-throttle'
 
 export type DaemonConnectionInfo = {
@@ -42,6 +41,20 @@ export type DaemonProcessHandle = {
   releaseAdoptionLease?: () => void
   shutdown(): Promise<void>
 }
+
+type LiveHandoverAttemptResult =
+  | { status: 'handed-over'; handle: DaemonProcessHandle }
+  | { status: 'incumbent-exited' }
+  /** It keeps its chats at another address; the current one is free for a fresh daemon. */
+  | { status: 'moved-aside' }
+  | { status: 'declined' }
+
+export type SameProtocolHandoverAttemptFn = (options?: {
+  incumbentIdentity?: DaemonEndpointIdentity
+  incumbentPid?: number
+  incumbentClient?: DaemonClient
+  onIncumbentRetiring?: () => void
+}) => Promise<LiveHandoverAttemptResult>
 
 export type OnIncumbentReplacedDetails = {
   /** Target is proven absent (ESRCH, recycled PID) or stayed unverifiable past the dead-endpoint grace; release its guard without retiring crash telemetry. */
@@ -94,6 +107,7 @@ export type DaemonSpawnerOptions = {
 }
 
 export type DaemonLaunchPolicy = {
+  beforeDaemonSpawn?: () => Promise<void>
   isRestartInFlight?: () => boolean
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number
@@ -101,6 +115,8 @@ export type DaemonLaunchPolicy = {
   disableRustDaemon?: boolean
   macLaunchdLabelSuffix?: string
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+  /** Keep a silent daemon that may still run work; only where the user can confirm a Restart. */
+  preserveUnresponsiveWork?: boolean
 }
 
 export type IdleDaemonCleanupOutcome = 'retired' | 'busy' | 'replaced' | 'retiring-timeout'
@@ -120,6 +136,8 @@ export type CleanupDaemonForProtocolOptions = {
   isCanceled?: () => boolean
   /** Only a manual restart of this app's own authenticated launch can recover a hung hello. */
   ownedLaunchNonce?: string
+  /** Throws `SilentDaemonAnsweredError` before ending anything if the daemon answers. */
+  onlyIfSilent?: boolean
   waitForProcessExit?: boolean
   /** True when the caller already recorded exact process-exit proof for expectedOwner (survives exit-log consumption + PID reuse). */
   targetConfirmedExited?: boolean
@@ -159,6 +177,7 @@ export type ReplacementPreflightOptions = {
   restartOwnerStopped?: boolean
   isRestartCanceled?: () => boolean
   isRestartInFlight?: () => boolean
+  preserveUnresponsiveWork?: boolean
   adoptionIdentity: DaemonEndpointIdentity | null
   releaseAdoptionClient: () => void
   takeAdoptionClient: () => DaemonClient | null
@@ -167,6 +186,8 @@ export type ReplacementPreflightOptions = {
     connectedClient?: DaemonClient
   ) => Promise<DaemonProcessHandle>
   tryLiveHandover?: SameProtocolHandoverAttemptFn
+  /** Null when this launch cannot tell; a running daemon on the other runtime is replaced. */
+  wantedRuntime?: () => Promise<DaemonRuntime | null>
   launchNonce: string
   signal?: AbortSignal
   onIncumbentReplaced?: OnIncumbentReplacedCallback

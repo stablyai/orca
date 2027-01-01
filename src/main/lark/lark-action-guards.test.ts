@@ -72,8 +72,15 @@ function makeRig(options?: {
   const context: LocalActionContext = {
     bot: TEST_BOT,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
-    runtime: { larkHost: host } as unknown as LocalActionContext['runtime'],
+    runtime: {
+      parts: {
+        bots: {
+          larkHost: host
+        }
+      }
+    } as unknown as LocalActionContext['runtime'],
     wakingTarget: options?.wakingTarget ?? null,
+    readIsFor: async () => ({ kind: 'owner' }),
     ...(options?.signal ? { signal: options.signal } : {})
   }
   return { client, host, context, stateStore }
@@ -148,7 +155,7 @@ describe('lark action review guards', () => {
     expect(client.replyMessage).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses a second answer into the topic that a paused answer opened, and allows another topic', async () => {
+  it('refuses a second answer into a thread opened on the question, and allows another thread', async () => {
     const SECOND_APP = 'cli_second_app'
     const { client, host, context, stateStore } = makeRig({
       wakingTarget: {
@@ -164,7 +171,11 @@ describe('lark action review guards', () => {
       bot: { ...TEST_BOT, larkApps: [larkApp!, { ...larkApp!, appId: SECOND_APP }] },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
       runtime: {
-        larkHost: { ...host, getRestClient: () => client }
+        parts: {
+          bots: {
+            larkHost: { ...host, getRestClient: () => client }
+          }
+        }
       } as unknown as LocalActionContext['runtime']
     }
     stateStore.upsertThread({
@@ -172,8 +183,7 @@ describe('lark action review guards', () => {
       threadId: 'om_asked',
       rootMessageId: 'om_asked',
       chatId: CHAT_ID,
-      botId: 'bot-guard',
-      unopened: true
+      botId: 'bot-guard'
     })
     const post = (messageId: string, appId = APP_ID) => {
       client.listMessages.mockResolvedValue({
@@ -313,7 +323,13 @@ describe('lark action review guards', () => {
       ...context,
       bot: multiAppBot,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
-      runtime: { larkHost: multiHost } as unknown as LocalActionContext['runtime']
+      runtime: {
+        parts: {
+          bots: {
+            larkHost: multiHost
+          }
+        }
+      } as unknown as LocalActionContext['runtime']
     }
     expect(
       await larkChatActions.act(

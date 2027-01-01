@@ -9,6 +9,7 @@ export type AutomationHostRecoveryDeps = {
   retry: (entry: AutomationHostCatalogEntry) => void
   connectSshTarget: (targetId: string) => void
   connectRuntimeEnvironment: (environmentId: string) => void
+  connectRuntimeSshTarget: (environmentId: string, targetId: string) => void
   openSettings: (target: SettingsNavigationTarget) => void
 }
 
@@ -33,6 +34,11 @@ function reconnect(entry: AutomationHostCatalogEntry, deps: AutomationHostRecove
     return
   }
   if (entry.stableRef.selector.kind === 'ssh') {
+    // A server's SSH target lives in that server's registry; the desktop cannot dial it.
+    if (authority.kind === 'runtime') {
+      deps.connectRuntimeSshTarget(authority.environmentId, entry.stableRef.selector.targetId)
+      return
+    }
     deps.connectSshTarget(entry.stableRef.selector.targetId)
     return
   }

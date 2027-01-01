@@ -1,3 +1,4 @@
+import { askedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import type Database from '../../../sqlite/sync-database'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -9,8 +10,13 @@ import {
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
-import { newestJournalDomainTurnOrClear } from '../history/journal-sql-item-reads'
-import { isJournalSqlNoWorkWakeTurn } from '../status/journal-sql-wake-turn'
+import { isStructuredAgentSessionCommandTurn } from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import {
+  journalVisibleItem,
+  newestJournalDomainTurnOrClear
+} from '../history/journal-sql-item-reads'
+import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
+import { isJournalSqlSkippedWakeTurn, journalSqlReportCheck } from '../status/journal-sql-wake-turn'
 import type {
   JournalExecutionOutputProbe,
   JournalOutgrownChild,
@@ -30,6 +36,22 @@ export type JournalSqlLifecycleReadResult =
   | { kind: 'restart-progress'; progress: JournalRestartProgress }
   | { kind: 'outgrown-child'; child: JournalOutgrownChild }
   | { kind: 'execution-output-matches'; matchedIndices: readonly number[] }
+
+/** Once per reattached child, which then keeps its own marks: this reads every status row. */
+function readSavedRefusals(
+  db: Database.Database,
+  prefix: readonly [string, string],
+  { fence, launchFence = fence, readSavedRefusals: wanted }: JournalOutgrownChildRead
+) {
+  return wanted && launchFence < fence
+    ? db
+        .prepare(`SELECT DISTINCT json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model
+      FROM journal_items INDEXED BY journal_items_kind
+      WHERE session_id=? AND epoch=? AND hidden=0 AND kind='status' AND root=1
+        AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ? AND json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude'`)
+        .all(...prefix, launchFence, fence)
+    : []
+}
 
 /** Runs synchronously in the caller's existing reader snapshot. */
 export function readJournalDomainLifecycle(
@@ -118,26 +140,39 @@ export function readJournalDomainLifecycle(
   )
   const newestTurnItem = newestJournalDomainTurnOrClear(db, prefix)
   const newestTurn = readAgentJournalTurn(newestTurnItem?.body)
-  const isNoWorkWake = (item: AgentJournalRenderItem) =>
-    isJournalSqlNoWorkWakeTurn({ db, prefix }, item)
-  // A no-work wake turn after the limit leaves the child just as spent, as the usage-limit cut reads it.
+  const skipReports = journalSqlReportCheck(new JournalSqlScope(db, ...prefix))
+  const skipForLimit = (item: AgentJournalRenderItem) =>
+    isJournalSqlSkippedWakeTurn({ db, prefix }, item, skipReports) ||
+    isStructuredAgentSessionCommandTurn(
+      readAgentJournalTurn(item.body),
+      (id) => journalVisibleItem(db, prefix, id)?.body
+    )
   const limitedTurnItem =
-    newestTurnItem && isNoWorkWake(newestTurnItem)
-      ? newestJournalDomainTurnOrClear(db, prefix, isNoWorkWake)
+    newestTurnItem && skipForLimit(newestTurnItem)
+      ? newestJournalDomainTurnOrClear(db, prefix, skipForLimit)
       : newestTurnItem
   // A live process that hit a usage limit keeps its in-memory login; replacing it on the next
   // send lets it pick up a fresh external login (e.g. `agy` in a terminal).
-  const usageLimited = Boolean(
+  const failure =
     limitedTurnItem &&
     readAgentJournalTurnOutcome(readAgentJournalTurn(limitedTurnItem.body)) === 'failure' &&
     db
-      .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_stop_turn
+      .prepare(`SELECT json_extract(payload_json,'$.body.failure.usageLimit.resetsAt') AS resets_at,
+          json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model,
+          (SELECT json_extract(payload_json,'$.options.model') FROM journal_submission_attempts WHERE session_id=?
+            AND epoch=? AND dispatch_state='accepted' ORDER BY accepted_sequence DESC LIMIT 1) AS asked
+        FROM journal_items INDEXED BY journal_items_stop_turn
         WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
           AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ?
-          AND json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
+          AND (json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
+            OR json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude')
         LIMIT 1`)
-      .get(...prefix, limitedTurnItem.itemId, launchFence, fence)
-  )
+      .get(...prefix, ...prefix, limitedTurnItem.itemId, launchFence, fence)
+  const refusedModels =
+    failure && typeof failure.model === 'string'
+      ? [failure.model, askedModelLabel('claude', failure.asked?.toString())]
+      : []
+  const saved = readSavedRefusals(db, prefix, operation.input)
   const next =
     nextClientMessageId === undefined
       ? undefined
@@ -153,7 +188,15 @@ export function readJournalDomainLifecycle(
     kind: 'outgrown-child',
     child: {
       signedOut,
-      usageLimited,
+      ...(failure &&
+        failure.model === null &&
+        limitedTurnItem && {
+          limitedTurn: {
+            turnItemId: limitedTurnItem.itemId,
+            ...(typeof failure.resets_at === 'number' && { resetsAt: failure.resets_at })
+          }
+        }),
+      refusedModels: [...refusedModels, ...saved.map((row) => String(row.model))],
       newestTurnCompletedAt: newestTurn?.completedAt,
       nextMessage: body?.kind === 'message' ? body : null
     }

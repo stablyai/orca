@@ -13,17 +13,18 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
+} from '#shared/execution-host/execution-host'
+import type { HostAuthority } from '#shared/execution-host/host-authority'
 import { translate } from '@/i18n/i18n'
+import { hostMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import {
   resolveOwner,
   runtimeEnvironmentIdForWorkspaceOwner
 } from '@/lib/workspace/ownership/resolve-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { FileExplorerOperationOwner } from './file-explorer-types'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownership/worktree-operation-generation'
@@ -82,7 +83,10 @@ export function getFileExplorerOperationOwnerFromState(
 }
 
 /** The file list's owner: host-less for a git id, the selected copy for a folder twin. */
-export function useFileListOperationOwner(worktreeId: string | null): FileExplorerOperationOwner {
+export function useFileListOperationOwner(
+  worktreeId: string | null,
+  folderHostId?: ExecutionHostId
+): FileExplorerOperationOwner {
   const state = useAppStore(
     useShallow((s) => ({
       settings: s.settings,
@@ -94,7 +98,7 @@ export function useFileListOperationOwner(worktreeId: string | null): FileExplor
       restoredRuntimeHostIdByWorkspaceSessionKey: s.restoredRuntimeHostIdByWorkspaceSessionKey
     }))
   )
-  const hostId = useAppStore((s) => getSelectedFolderTwinHostId(s, worktreeId))
+  const hostId = useAppStore((s) => getSelectedFolderTwinHostId(s, worktreeId, folderHostId))
   return useMemo(
     () => getFileExplorerOperationOwnerFromState(state, worktreeId, hostId),
     [hostId, state, worktreeId]
@@ -125,10 +129,12 @@ function thisAppFolderOwner(
 /** Preserve endpoint and nested SSH target so writes reach the owning host. */
 function operationOwnerFromAuthority({ endpoint, at }: HostAuthority): FileExplorerOperationOwner {
   if (endpoint.kind === 'environment') {
+    const hostId = toRuntimeExecutionHostId(endpoint.environmentId)
     return {
       kind: 'runtime',
       environmentId: endpoint.environmentId,
-      executionHostId: at === 'local' ? toRuntimeExecutionHostId(endpoint.environmentId) : at
+      executionHostId: at === 'local' ? hostId : at,
+      ...(hostMemberReason(hostId) ? { readOnly: true } : {})
     }
   }
   const host = parseExecutionHostId(at)

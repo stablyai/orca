@@ -1,3 +1,4 @@
+import type { Bot } from '#shared/bot-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
@@ -10,8 +11,20 @@ import {
   collectWorktreePrItemRefs,
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
+import type { BotItemsBotFolders } from '../../../bots/items/bot-items-cleanup-holds-read'
 import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
+import { botHomeSpellings } from '../../../bots/workspaces/bot-home'
 import type { BotItemsCleanupHolds } from './workspace-cleanup-bot-holds'
+
+export function readBotItemsBotFolders(
+  bots: readonly Pick<Bot, 'id' | 'folder'>[]
+): Promise<BotItemsBotFolders[]> {
+  return Promise.all(
+    bots
+      .filter((bot) => bot.folder)
+      .map(async (bot) => ({ botId: bot.id, folders: await botHomeSpellings(bot) }))
+  )
+}
 
 /** Queries bot-items active holds strictly from `active_item_links`; fails closed on error or missing table. */
 export async function readBotItemsCleanupHolds(args: {
@@ -20,6 +33,8 @@ export async function readBotItemsCleanupHolds(args: {
   prs: readonly string[]
   automations: readonly string[]
   worktreePaths?: readonly string[]
+  /** Read only when file links are asked about. */
+  readBotFolders: () => Promise<readonly BotItemsBotFolders[]>
   includeFiles?: boolean
 }): Promise<BotItemsCleanupHolds> {
   if (!args.existingStore) {
@@ -58,6 +73,7 @@ export async function readBotItemsCleanupHolds(args: {
       prs: args.prs,
       automations: args.automations,
       ...(hasWorktreePaths ? { worktreePaths: args.worktreePaths } : {}),
+      ...(hasWorktreePaths || args.includeFiles ? { botFolders: await args.readBotFolders() } : {}),
       ...(args.includeFiles ? { includeFiles: true } : {})
     })
     if (!result.verified) {
@@ -122,9 +138,10 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
 export function readWorktreeBotItemsCleanupHolds(
   args: Parameters<typeof collectWorktreeBotItemsCleanupQuery>[0] & { runtime: OrcaRuntimeService }
 ): Promise<BotItemsCleanupHolds> {
-  const botItemsHost = args.runtime.botItems
+  const botItemsHost = args.runtime.parts.bots.botItems
   return readBotItemsCleanupHolds({
     ...collectWorktreeBotItemsCleanupQuery(args),
-    existingStore: botItemsHost ? () => botItemsHost.existingStore(false) : undefined
+    existingStore: botItemsHost ? () => botItemsHost.existingStore(false) : undefined,
+    readBotFolders: () => readBotItemsBotFolders(args.store.getBots())
   })
 }

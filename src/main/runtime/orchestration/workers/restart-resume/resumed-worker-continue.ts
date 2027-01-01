@@ -10,7 +10,7 @@ import type { TerminalWorkerRestartResumeDeps } from './restart-resume-holds'
 const RESTART_CONTINUE_BUDGET_MS = 60_000
 const RESTART_CONTINUE_RETRY_MS = 2_000
 
-export type ResumedWorker = {
+type ResumedWorker = {
   dispatchId: string
   handle: string
   paneKey: string

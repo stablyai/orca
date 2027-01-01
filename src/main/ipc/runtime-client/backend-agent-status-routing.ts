@@ -36,7 +36,7 @@ function resolveOwnerKey(
   tabId?: string
 ) {
   const ws =
-    state.core.runtime?.resolveWorkspaceIdentity(worktreeId, { connectionId }) ??
+    state.core.runtime?.parts.catalog.resolveWorkspaceIdentity(worktreeId, { connectionId }) ??
     workspaceIdentityFor(worktreeId, { connectionId })
   return {
     ws,

@@ -4,15 +4,15 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
+import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '#shared/google/google-client-config'
 import {
   googleSetupAwaitsKey,
   googleSetupRunActive,
   isGoogleClientsPage,
   type GoogleSetupRun
-} from '../../shared/google/google-setup-run'
-import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/google/google-setup-run'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { errorMessage } from '#shared/errors/error-message'
 import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-download-claims'
 import type {
@@ -48,9 +48,23 @@ export type GoogleSetupWithheldPageOptions = {
   botWorkspace?: (botId: string) => string | null
   workspaceOfPage?: (browserPageId: string) => string | null
   isLoaded?: () => boolean
+  unsupportedPages?: () => readonly { botId: string; browserPageId: string }[] | null | undefined
   load?: () => Promise<unknown>
   /** True when this desktop is running a browser action for a remote host whose runs live there. */
   isRemoteHostedPage?: (browserPageId?: string) => boolean
+}
+
+function setupPageWorkspace(
+  page: PageTextWithheldTarget,
+  options?: GoogleSetupWithheldPageOptions
+): string | undefined {
+  if (page.workspaceId != null) {
+    return page.workspaceId
+  }
+  if (!page.browserPageId || page.unverifiedPageId) {
+    return undefined
+  }
+  return options?.workspaceOfPage?.(page.browserPageId) ?? undefined
 }
 
 /** Whether a click's effects must leave out this page's text: Google Cloud's client page in a setup's
@@ -67,7 +81,7 @@ export async function googleSetupWithholdsPageText(
   if (page.url && options?.isRemoteHostedPage?.(page.browserPageId)) {
     return true
   }
-  if (options?.load && !options.isLoaded?.()) {
+  if (options?.load && (!options.isLoaded?.() || options.unsupportedPages?.() !== undefined)) {
     await options.load().catch(() => undefined)
     if (options.isLoaded && !options.isLoaded()) {
       return true
@@ -75,26 +89,35 @@ export async function googleSetupWithholdsPageText(
   }
   const activeOnly = !page.url
   const list = runs(activeOnly ? 'active' : 'all')
-  // If the runs file could not be read, fail closed rather than assuming no setup owns this page.
-  if (options?.isLoaded && !options.isLoaded()) {
+  // If setup ownership cannot be read, keep the page private.
+  const unsupported = options?.unsupportedPages?.()
+  if (unsupported === null || (options?.isLoaded && !options.isLoaded())) {
     return true
   }
   // Without a fresh URL from an out-of-process reply, fail closed while a setup run is active
   // (regardless of step status), and stop once the setup ends so later browsing is unaffected.
-  if (list.length === 0) {
+  if (list.length === 0 && !unsupported?.length) {
     return false
   }
-  const workspaceId =
-    page.workspaceId ??
-    (page.browserPageId && !page.unverifiedPageId
-      ? (options?.workspaceOfPage?.(page.browserPageId) ?? undefined)
-      : undefined)
+  const workspaceId = setupPageWorkspace(page, options)
   if (page.url && !workspaceId) {
     // A setup run exists and the Clients page's workspace is unknown (e.g. a bridged --page call
     // without --worktree); fail closed in case it is an unbound or moved setup tab.
     return true
   }
   const pageWorkspace = workspaceId ? physicalWorkspaceOf(workspaceId) : undefined
+  // An unknown state might still be active. Only rule it out for a different, known workspace and tab.
+  if (unsupported) {
+    if (!pageWorkspace || !page.browserPageId || page.unverifiedPageId) {
+      return true
+    }
+    for (const { botId, browserPageId } of unsupported) {
+      const owner = options?.botWorkspace?.(botId)
+      if (!owner || owner === pageWorkspace || browserPageId === page.browserPageId) {
+        return true
+      }
+    }
+  }
   const matchesRun = (run: GoogleSetupRun): boolean => {
     if (activeOnly && !googleSetupRunActive(run)) {
       return false

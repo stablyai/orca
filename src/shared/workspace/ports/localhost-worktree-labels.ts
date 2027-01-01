@@ -45,7 +45,7 @@ export function connectableLoopbackHost(hostname: string): string {
   return bare
 }
 
-export type LocalhostWorktreeLabelInput = {
+type LocalhostWorktreeLabelInput = {
   projectName: string
   worktreeName: string
   worktreePath?: string | null
@@ -67,7 +67,7 @@ export type LocalhostWorktreeLabelResult = {
   label: string
 }
 
-export function slugifyLocalhostWorktreeLabel(value: string): string {
+function slugifyLocalhostWorktreeLabel(value: string): string {
   const normalized = foldLatinAccents(value)
     .trim()
     .toLowerCase()

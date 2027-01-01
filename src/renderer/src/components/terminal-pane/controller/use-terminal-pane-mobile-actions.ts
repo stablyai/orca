@@ -6,7 +6,7 @@ import type { TerminalPaneGroups } from './terminal-pane-groups'
 export function useTerminalPaneMobileActions(
   groups: Pick<
     TerminalPaneGroups,
-    'tabSurface' | 'paneHost' | 'expansion' | 'errors' | 'preferences' | 'expandActions'
+    'tabSurface' | 'paneHost' | 'expansion' | 'errors' | 'config' | 'preferences' | 'expandActions'
   >
 ) {
   const { restorePaneTerminalFit, restoreAllTerminalFits } = useMobileTerminalFitActions(groups)

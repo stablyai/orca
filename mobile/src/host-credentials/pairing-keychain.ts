@@ -33,7 +33,10 @@ type GenerationState = { generation: number; pending: boolean }
 type PresenceChange = { storageKey: string; previousRaw: string | null }
 
 let cachedGeneration: GenerationState | null = null
+let inflightGenerationLoad: Promise<LoadedGeneration> | null = null
 let keychainMutation: Promise<void> = Promise.resolve()
+// Per-key write/delete tails so reading host B never stalls behind host A's background scrub or cleanup.
+const pendingMutationsByKey = new Map<string, Promise<void>>()
 
 function parseGeneration(raw: string | null): LoadedGeneration {
   if (raw === null) {
@@ -112,16 +115,26 @@ async function loadGeneration(): Promise<LoadedGeneration> {
   if (cachedGeneration !== null) {
     return { ...cachedGeneration, reliable: true }
   }
-  try {
-    const loaded = parseGeneration(await AsyncStorage.getItem(GENERATION_STORAGE_KEY))
-    if (loaded.reliable) {
-      cachedGeneration = { generation: loaded.generation, pending: loaded.pending }
-    }
-    return loaded
-  } catch (error) {
-    // Why: don't cache or rotate from a guess; a later read may recover the durable pointer.
-    return { generation: 0, pending: false, reliable: false, error }
-  }
+  const load =
+    inflightGenerationLoad ??
+    (async (): Promise<LoadedGeneration> => {
+      try {
+        const loaded = parseGeneration(await AsyncStorage.getItem(GENERATION_STORAGE_KEY))
+        if (loaded.reliable) {
+          cachedGeneration = { generation: loaded.generation, pending: loaded.pending }
+        }
+        return loaded
+      } catch (error) {
+        // Why: don't cache or rotate from a guess; a later read may recover the durable pointer.
+        return { generation: 0, pending: false, reliable: false, error }
+      }
+    })().finally(() => {
+      if (inflightGenerationLoad === load) {
+        inflightGenerationLoad = null
+      }
+    })
+  inflightGenerationLoad = load
+  return load
 }
 
 // Why: reads only walk back from the recorded generation, so persist before writing under it.
@@ -131,9 +144,16 @@ async function commitGeneration(generation: number, pending: boolean): Promise<v
   cachedGeneration = { generation, pending }
 }
 
-function enqueueKeychainMutation(operation: () => Promise<void>): Promise<void> {
+function enqueueKeychainMutation(key: string, operation: () => Promise<void>): Promise<void> {
   const mutation = keychainMutation.then(operation)
-  keychainMutation = mutation.catch(() => {})
+  const settled = mutation.catch(() => {})
+  keychainMutation = settled
+  pendingMutationsByKey.set(key, settled)
+  void settled.finally(() => {
+    if (pendingMutationsByKey.get(key) === settled) {
+      pendingMutationsByKey.delete(key)
+    }
+  })
   return mutation
 }
 
@@ -179,7 +199,10 @@ export async function readPairingKeychainItem(
   key: string,
   signal?: AbortSignal
 ): Promise<string | null> {
-  await keychainMutation
+  const pendingForKey = pendingMutationsByKey.get(key)
+  if (pendingForKey) {
+    await pendingForKey
+  }
   if (signal?.aborted) {
     return null
   }
@@ -254,7 +277,7 @@ function isAndroidEncryptionFailure(error: unknown): boolean {
 }
 
 export function writePairingKeychainItem(key: string, value: string): Promise<void> {
-  return enqueueKeychainMutation(() => writePairingKeychainItemImpl(key, value))
+  return enqueueKeychainMutation(key, () => writePairingKeychainItemImpl(key, value))
 }
 
 async function deletePairingKeychainItemImpl(key: string): Promise<void> {
@@ -277,5 +300,5 @@ async function deletePairingKeychainItemImpl(key: string): Promise<void> {
 }
 
 export function deletePairingKeychainItem(key: string): Promise<void> {
-  return enqueueKeychainMutation(() => deletePairingKeychainItemImpl(key))
+  return enqueueKeychainMutation(key, () => deletePairingKeychainItemImpl(key))
 }

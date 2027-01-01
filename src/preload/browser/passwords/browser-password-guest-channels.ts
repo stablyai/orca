@@ -1,13 +1,14 @@
 import type {
   BROWSER_PASSWORDS_GUEST_CHANNELS,
   BROWSER_PASSWORDS_TO_GUEST_CHANNELS
-} from '../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 
 // Literals avoid a runtime dependency on the full types module; `satisfies` pins them to the shared contract.
 export const PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS = {
   pageForms: 'browserPasswords:guest:pageForms',
   typed: 'browserPasswords:guest:typed',
   submitted: 'browserPasswords:guest:submitted',
+  retryNavigation: 'browserPasswords:guest:retryNavigation',
   formGone: 'browserPasswords:guest:formGone',
   formReturned: 'browserPasswords:guest:formReturned',
   fieldFocused: 'browserPasswords:guest:fieldFocused',

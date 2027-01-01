@@ -64,7 +64,8 @@ export function withBotWorkerSkills(
         ...launchedLinkedSkills(section, delivered),
         skillProjects: linkedProjectsKey(
           linkedSkills.launchScanned(sessionId),
-          linkedSkills.launchDisabledSkills?.(sessionId)
+          linkedSkills.launchDisabledSkills?.(sessionId),
+          undefined
         ),
         generation: (workers.get(sessionId)?.generation ?? 0) + 1
       })
@@ -73,17 +74,19 @@ export function withBotWorkerSkills(
       update(sessionId, launchedLinkedSkills(section, delivered))
       chat.linkedSkillsLaunched(sessionId, section, delivered)
     },
-    plan: (sessionId, message, held, id) => {
-      const worker = workers.get(sessionId)
-      return worker ? planWorker(sessionId, worker, id) : chat.plan(sessionId, message, held, id)
-    },
-    launchUpdate: async (sessionId, message, held, id) => {
+    plan: (sessionId, message, held, id, context) => {
       const worker = workers.get(sessionId)
       return worker
         ? planWorker(sessionId, worker, id)
-        : (chat.launchUpdate?.(sessionId, message, held, id) ?? null)
+        : chat.plan(sessionId, message, held, id, context)
     },
-    compacted: (sessionId, held) => {
+    launchUpdate: async (sessionId, message, held, id, context) => {
+      const worker = workers.get(sessionId)
+      return worker
+        ? planWorker(sessionId, worker, id)
+        : (chat.launchUpdate?.(sessionId, message, held, id, context) ?? null)
+    },
+    compacted: (sessionId, ...context) => {
       const worker = workers.get(sessionId)
       if (worker) {
         update(sessionId, {
@@ -92,7 +95,7 @@ export function withBotWorkerSkills(
           givenBy: undefined
         })
       }
-      chat.compacted?.(sessionId, held)
+      chat.compacted?.(sessionId, ...context)
     },
     unrun: (sessionId, id) => {
       if (workers.get(sessionId)?.givenBy === id) {

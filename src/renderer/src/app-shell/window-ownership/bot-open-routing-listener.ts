@@ -20,6 +20,7 @@ import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
 } from '@/components/bots/items/opening/bot-item-file-open'
+import { botWishIdOf } from '#shared/bots/wishes/bot-wish-card'
 import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -32,6 +33,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders } from '@/app-shell/ipc-events/bot-link-open'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
+import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
@@ -57,7 +59,7 @@ import { showRoutedGroupRoom } from './routed-group-room-open'
 export async function applyBotOpenRequest(
   request: BotOpenRequest,
   order?: number,
-  lastInputAt?: () => number
+  hasNewerInput?: (forwardedClickAt?: number) => boolean
 ): Promise<void> {
   const { target } = request
   if (request.reviewId) {
@@ -146,19 +148,30 @@ export async function applyBotOpenRequest(
     await waitForWorkspaceSessionReady()
   }
   if (target.kind === 'item') {
-    if (
-      target.forwardedClickAt !== undefined &&
-      (lastInputAt?.() ?? 0) >= target.forwardedClickAt
-    ) {
+    const moved = () =>
+      (target.followChat === true || target.forwardedClickAt !== undefined) &&
+      hasNewerInput?.(target.forwardedClickAt) === true
+    if (moved()) {
       return
     }
+    const openKind = target.followChat ? 'owner-activity-item' : 'owner-item'
     // Session restore skips paired folders. A later selection must win while the owner loads one.
     return runBotItemLinkOpen(
-      ['owner-item', request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
+      [openKind, request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
-        await openRequestedBotTarget(request, signal, openPage)
+        let notified = false
+        const opened = await openRequestedBotTarget(
+          request,
+          signal,
+          (bot) => openPage(bot, () => void (notified = true)),
+          moved
+        )
+        const quiet = opened || notified || signal.aborted || moved()
+        if (!quiet && botWishIdOf(target.uid)) {
+          showOpenRequestFailedToast()
+        }
       },
-      { ignoreAutomaticSelection: true }
+      { ignoreAutomaticSelection: true, supersede: true }
     )
   }
   const bot = await resolveTargetBot(request)

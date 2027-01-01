@@ -1,5 +1,5 @@
 // Push registration selection and dead-token retirement.
-import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
+import type { MobilePushRegistration } from '#shared/notifications/mobile-push-contract'
 
 export type PushDispatcherRegistry = {
   listDevices(): readonly { deviceId: string; pushRegistration?: MobilePushRegistration }[]
@@ -9,8 +9,8 @@ export type PushDispatcherRegistry = {
 export type PushTarget = {
   deviceId: string
   registration: MobilePushRegistration
-  /** The burst slot this push holds, so another host can learn whether it went out. */
-  slot?: string
+  /** The burst slots this push holds, so another host can learn whether it went out. */
+  slots?: string[]
 }
 
 /** One target per phone token: re-pairing a phone leaves a row per pairing, and each would push. */

@@ -8,7 +8,7 @@ import {
   type PiGoalEventDetails,
   type PiGoalEventKind,
   type PiGoalEventUsage
-} from '../../../../../../src/shared/native-chat/transcript/notices/pi-goal-event'
+} from '#shared/native-chat/transcript/notices/pi-goal-event'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'

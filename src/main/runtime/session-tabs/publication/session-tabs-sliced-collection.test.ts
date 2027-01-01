@@ -186,7 +186,7 @@ describe('sliced session-tabs frame collection', () => {
       'Updated mid-census'
     )
     expect(replayed.find((event) => event.worktree === 'repo::/wt-3')?.removed).toBe(true)
-    runtime.cleanupSubscription('session.tabs:conn-1:*:req-sub-all')
+    runtime.parts.events.subscriptions.cleanup('session.tabs:conn-1:*:req-sub-all')
   })
 
   it('coalesces overlapping full inventory requests while keeping independent cancellation and ordering', async () => {
@@ -344,7 +344,7 @@ describe('sliced session-tabs frame collection', () => {
         expect(receivedUpdates.get(`repo::/wt-${count - 2}`)).toBe(`Pass 5 ${count - 2}`)
       })
     } finally {
-      runtime.cleanupSubscription('session.tabs:conn-churn:*:req-sub-churn')
+      runtime.parts.events.subscriptions.cleanup('session.tabs:conn-churn:*:req-sub-churn')
     }
   })
 })
