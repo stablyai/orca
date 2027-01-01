@@ -193,13 +193,7 @@ function claudeProviderFrameActivity(
       stringField(source, 'status') === 'compacting' ? NATIVE_CHAT_COMPACTING_ACTIVITY : null
     )
   }
-  if (
-    kind === 'message:system:task_started' ||
-    kind === 'message:system:task_progress' ||
-    kind === 'message:system:task_updated' ||
-    kind === 'message:system:control_request_progress' ||
-    kind === 'message:tool_progress'
-  ) {
+  if (kind === 'message:system:control_request_progress' || kind === 'message:tool_progress') {
     return null
   }
   return undefined
