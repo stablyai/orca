@@ -2,6 +2,7 @@
 // replies with a draft (see bot-memory-tidy-up-draft.ts), which Orca checks and writes itself.
 import { createHash } from 'node:crypto'
 import { botFailure, botFailureEnglishTable } from '#shared/bots/core/bot-failure-copy'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { BOT_MEMORY_INDEX_LINE_CAP, countBotMemoryLines } from '#shared/bot-memory-lines'
 import {
@@ -35,8 +36,9 @@ import {
 } from '../automations/bot-background-run-history'
 import { usageLimitedUntil } from '../look-around/bot-look-around-failures'
 import { botGroupTurnWords } from '../groups/bot-group-turn-words'
+import type { BotShareRoles } from '../team-share/bot-share-roles'
+import { isUntaggedUserMessage, itemsOfTurnsWith, ownerOnlyTurns } from '../turns/bot-turn-rows'
 import { numberedMemory } from './bot-memory-tidy-up-line-numbers'
-import { isUntaggedUserMessage, ownerOnlyTurns } from '../turns/bot-turn-rows'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
 export const TIDY_UP_RUN_LIMIT_MS = 10 * 60 * 1000
@@ -293,11 +295,12 @@ export function chatsSpokenInSince<T extends Pick<AgentSessionRecord, 'lastTurn'
  */
 export function ownerChatLines(
   journal: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
-  since: number
+  since: number,
+  leftOut?: ReadonlySet<string>
 ): TidyUpChat['lines'] {
   const ownerTurns = ownerOnlyTurns(journal)
   return journal.items.flatMap(({ itemId, body, observedAt, turnScope }) => {
-    if (body.kind !== 'message' || observedAt < since) {
+    if (body.kind !== 'message' || observedAt < since || leftOut?.has(itemId)) {
       return []
     }
     const owner = isUntaggedUserMessage(body)
@@ -312,6 +315,36 @@ export function ownerChatLines(
       return []
     }
     return [owner ? { by: 'owner', text: botGroupTurnWords(text) } : { by: 'bot', text }]
+  })
+}
+
+/** The mark of a message by someone a team shares the bot with, by their agent's CLI too. */
+const teamMark = (body: AgentJournalItemBody) => {
+  const typedBy = body.kind === 'message' ? body.typedBy : undefined
+  return typedBy && typedBy.by !== 'host' && typedBy.share ? typedBy : undefined
+}
+
+/** A chat's name can be the words of anyone who wrote in it: none on a shared bot, or in a chat with a
+ *  teammate's message among what tonight reads. */
+export function tidyUpChatTitle(
+  bot: Pick<Bot, 'shares'>,
+  name: string | undefined,
+  { items }: Pick<NativeChatTurnJournal, 'items'>
+): string | null {
+  return name && !bot.shares?.length && !items.some(({ body }) => teamMark(body)) ? name : null
+}
+
+/** `ownerChatLines`' `leftOut`: every turn with a message by someone a team shares the bot with, unless
+ *  they have full access to it now. */
+export function teamMemberItems(
+  journal: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
+  roles: Pick<BotShareRoles, 'accessOf'>,
+  botId: string
+): ReadonlySet<string> {
+  return itemsOfTurnsWith(journal, (body) => {
+    const mark = teamMark(body)
+    const accountId = mark?.by === 'device' && mark.accountId
+    return !!mark && !(accountId && roles.accessOf({ botId, accountId }) === 'full')
   })
 }
 
