@@ -69,7 +69,8 @@ export const BOT_JOURNAL_ITEM_BODIES = [
           event: z.string().min(1)
         })
       ),
-      owner: salvagedOptional('owner', botItemOwnerSchema)
+      owner: salvagedOptional('owner', botItemOwnerSchema),
+      linkCommand: salvagedOptional('linkCommand', z.literal(true))
     })
   )
 ] as const

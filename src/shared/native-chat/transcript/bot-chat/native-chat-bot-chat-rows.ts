@@ -103,7 +103,7 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     if (nativeChatBotNoteAskedItems(note).length > 0) {
       return 'ask'
     }
-    return isAgentOwnItemStatusNote(note) ? 'update' : 'hidden'
+    return isAgentOwnItemStatusNote(note) || note.linkCommand ? 'update' : 'hidden'
   }
   if (message.queued || message.automationRunNotStarted) {
     return 'kept'

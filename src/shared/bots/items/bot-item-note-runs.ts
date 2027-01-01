@@ -1,6 +1,6 @@
 // How a chat draws item changes: item mail stays hidden, worker-link notes join nearby Started rows
-// or stay on their own, the agent's own item status notes and asks stay, and owner/teammate comments
-// and moves leave the chat.
+// (only `orca bot item link` draws one on its own), the agent's own item status notes and asks stay,
+// and owner/teammate comments and moves leave the chat.
 import type { AgentJournalItemBody } from '../../agent-session/journal/agent-session-journal-types'
 import { orchestrationMailNotice } from '../../agent-session/journal/agent-session-message-source'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
@@ -51,8 +51,7 @@ function keepsNote(note: BotItemNoteView): boolean {
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
 export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   messages: T,
-  turnKeys: readonly (string | undefined)[] = [],
-  workingTurnKey?: string
+  turnKeys: readonly (string | undefined)[] = []
 ): T | NativeChatMessage[] {
   if (!messages.some((message) => message.botItemNote || isBotItemMail(message))) {
     return messages
@@ -63,7 +62,7 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
       ? hidden(message)
       : message
   )
-  joinWorkerLinksToStarts(out, turnKeys, workingTurnKey)
+  joinWorkerLinksToStarts(out, turnKeys)
   return out
 }
 
@@ -90,12 +89,11 @@ function linkedDispatches(message: NativeChatMessage): string[] | null {
   return ids
 }
 
-/** Join only when every Dispatch has a same-turn or nearby Started row.
- *  Only links preceding their own start can cross concurrent starts. */
+/** Orca's own links join their Started rows wherever those are, and never draw alone. A link command's
+ *  joins only when every Dispatch has a same-turn or nearby Started row, and else keeps its line. */
 function joinWorkerLinksToStarts(
   out: NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[],
-  workingTurnKey?: string
+  turnKeys: readonly (string | undefined)[]
 ): void {
   const startsById = new Map<string, number[]>()
   out.forEach((message, index) => {
@@ -104,54 +102,34 @@ function joinWorkerLinksToStarts(
       startsById.set(id, [...(startsById.get(id) ?? []), index])
     }
   })
-  if (startsById.size === 0 && workingTurnKey === undefined) {
-    return
-  }
   const joins = new Map<number, BotItemNoteItem[]>()
-  // Links are visited in order. Reuse the scan across a batch of concurrent launches.
-  let launchCursor = 0
   out.forEach((message, index) => {
     const ids = linkedDispatches(message)
     if (!ids) {
       return
     }
     const turn = turnKeys[index]
-    // worker-start --item can link one worker before its Started card arrives.
-    if (
-      turn !== undefined &&
-      turn === workingTurnKey &&
-      ids.length === 1 &&
-      !startsById.has(ids[0]!)
-    ) {
-      out[index] = hidden(message)
-      return
-    }
     const nearby = (start: number): boolean => {
       if (turn !== undefined && turnKeys[start] === turn) {
         return true
       }
-      const launching = start > index && turnKeys[start] === undefined
-      const end = Math.max(start, index)
-      let between = launching ? Math.max(index + 1, launchCursor) : Math.min(start, index) + 1
-      for (; between < end; between++) {
-        const middle = out[between]!
-        const threadStart =
-          middle.agentStart && middle.agentStartDispatchId && turnKeys[between] === undefined
-        if (
-          !(launching && threadStart) &&
-          !rowDrawsNothing(middle) &&
-          !(middle.botItemNote && nativeChatBotNoteAskedItems(middle.botItemNote).length === 0)
-        ) {
-          break
-        }
-      }
-      if (launching) {
-        launchCursor = between
-      }
-      return between >= end
+      return out
+        .slice(Math.min(start, index) + 1, Math.max(start, index))
+        .every(
+          (between) =>
+            rowDrawsNothing(between) ||
+            (between.botItemNote && nativeChatBotNoteAskedItems(between.botItemNote).length === 0)
+        )
     }
-    const joined = ids.map((id) => ({ id, start: startsById.get(id)?.find(nearby) }))
+    const { linkCommand } = message.botItemNote!
+    const joined = ids.map((id) => ({
+      id,
+      start: startsById.get(id)?.find((start) => !linkCommand || nearby(start))
+    }))
     if (joined.some(({ start }) => start === undefined)) {
+      if (!linkCommand) {
+        out[index] = hidden(message)
+      }
       return
     }
     for (const { id, start } of joined) {

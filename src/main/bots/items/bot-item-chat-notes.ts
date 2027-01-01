@@ -75,17 +75,20 @@ function eventsOfOneWrite(
   )
 }
 
-/** Shows one bot write in the chat that made it, and returns its events; `links` names its new links. */
+/** Shows one bot write in the chat that made it, and returns its events; `links` names its new links,
+ *  which draw a line of their own only with `linkCommand`. */
 export async function noteBotItemWrite(
   store: Pick<BotItemsRemote, 'events'>,
   sessionId: string,
   item: BotItemRecord,
   eventId: number,
-  links: readonly BotItemLinkView[] | undefined
+  links: readonly BotItemLinkView[] | undefined,
+  linkCommand = false
 ): Promise<BotItemEventRecord[]> {
   const recent = await store.events(item.uid, Math.max(0, eventId - 8), 16)
   const write = eventsOfOneWrite(recent, eventId)
   const changes = write.map((event) => ({ event, item, links }))
-  await appendBotItemNote(sessionId, botItemNote(`w${eventId}`, 'bot', changes))
+  const note = botItemNote(`w${eventId}`, 'bot', changes)
+  await appendBotItemNote(sessionId, note && linkCommand ? { ...note, linkCommand } : note)
   return write
 }

@@ -157,6 +157,27 @@ describe('bot chat fold stability across painted cuts', () => {
     eq([foldCounts(s4), s138[4], s138[6], trio(s4)], [[6, 23, 13, 39, 9, 4], true, true, exp3])
   })
 
+  it('keeps a link command in the fold, gives a late start its item, and never draws an automatic link alone', () => {
+    const item = { uid: 'i1', number: 1, title: 'Sign', status: 'working' as const }
+    const link = (id: string, seq: number, d: string, f?: { linkCommand: true }) => {
+      const entries = [{ ...item, event: 'linked' as const, refs: [`dispatch:${d}`] }]
+      const botItemNote = { noteId: id, by: 'bot' as const, entries, ...f }
+      return msg(id, seq, { role: 'system', botItemNote })
+    }
+    const auto = [link('auto', 1, 'd1'), upd('u-1', 2), upd('late', 3, 'd1'), link('more', 4, 'd9')]
+    const rows = [...auto, upd('u-2', 5), link('asked', 6, 'd1', { linkCommand: true })]
+    const slots = msgSlots(build([...rows, upd('u-3', 7)]).slots).filter((s) => s.drawsMessage)
+    eq(slots.length, 1)
+    const fold = slots[0]!.updates!.map((m) => [m.id, m.agentStartItems?.[0]?.title])
+    eq(fold, [
+      ['u-1', undefined],
+      ['late', 'Sign'],
+      ['u-2', undefined],
+      ['asked', undefined],
+      ['u-3', undefined]
+    ])
+  })
+
   it('splits same-dispatch event merging across multiple prepend cuts and the opening tail cut', () => {
     const ids = ['d-old2', 'd-old1', 'd-painted-1', 'd-painted-2', 'd-catchup']
     const rows = ids.map((id, i) => upd(id, 99 + i, 'dispatch-1'))

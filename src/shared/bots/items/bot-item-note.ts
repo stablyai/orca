@@ -44,6 +44,8 @@ export type AgentJournalBotItemNoteItem = {
   entries: BotItemNoteEntry[]
   /** Owning bot of the item(s) when one known owner covers the note. */
   owner?: BotItemOwner
+  /** Saved by `orca bot item link`. Orca's own links, and every link saved before this, have none. */
+  linkCommand?: true
 }
 
 /** A note as a chat draws it: with the quick changes folded into it (`run`, oldest first, itself
