@@ -187,7 +187,12 @@ function linkSystemCodexResource(
     console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
   }
 
-  if (isUsable && !preferCopy && targetPointsTo(targetPath, sourcePath)) {
+  let targetLink: ReturnType<typeof observe<string>> | undefined
+  const targetPointsTo = (expectedSource: string): boolean => {
+    targetLink ??= observe(() => readlinkSync(targetPath))
+    return targetLink.kind === 'present' && linkTargetsMatch(targetLink.value, expectedSource)
+  }
+  if (isUsable && !preferCopy && targetPointsTo(sourcePath)) {
     if (!mirrored.isLink || !isSameSource) {
       clearCopiedResourceMarker(managedHomePath, entryName)
     }
@@ -201,7 +206,7 @@ function linkSystemCodexResource(
   ) {
     return
   }
-  if (targetPointsTo(targetPath, mirrored.sourcePath)) {
+  if (targetPointsTo(mirrored.sourcePath)) {
     if (!removeSymlinkEntry(targetPath)) {
       return
     }
@@ -432,21 +437,19 @@ function discardResourceCopy(
     }
     if (entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY) {
       verifyMovedOverride = (ownPath) => {
-        // Another launch's link is not an edit; restoring it as a file would freeze its contents.
-        if (replacementPath && targetPointsTo(ownPath, replacementPath)) {
-          return true
-        }
-        const moved = observe(() => readBytes(ownPath))
-        return moved.kind === 'present' && !mayHoldUserEdits(ownedCopy, moved.value)
+        const moved = observe(() => {
+          const bytes = readBytes(ownPath)
+          // Another launch's link reads as the source; restoring it as a file would freeze it.
+          return (
+            !mayHoldUserEdits(ownedCopy, bytes) ||
+            (replacementPath !== null && bytes.equals(readBytes(replacementPath)))
+          )
+        })
+        return moved.kind === 'present' && moved.value
       }
     }
   }
   return removeUnderOwnName(targetPath, verifyMovedOverride)
-}
-
-function targetPointsTo(targetPath: string, sourcePath: string): boolean {
-  const link = observe(() => readlinkSync(targetPath))
-  return link.kind === 'present' && linkTargetsMatch(link.value, sourcePath)
 }
 
 function removeSymlinkEntry(targetPath: string): boolean {
