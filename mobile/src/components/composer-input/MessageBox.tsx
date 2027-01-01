@@ -11,6 +11,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useTextInputContentHeight } from '../../platform/text-input/text-input-content-height'
 import { useCaretAfterOpeningText } from '../../platform/text-input/text-input-caret'
 import { fitTextInputHeight } from '../../platform/text-input/text-input-fit-height'
+import { ReadFirst } from '../bottom-drawer/ReadFirst'
 import { ComposerSendButton } from './ComposerSendButton'
 import {
   composerInputStylesSheet as stylesSheet,
@@ -143,7 +144,7 @@ export function MessageBox({
             </View>
           ) : null}
           {trailing || onSend ? (
-            <View style={[styles.trailingActions, !inline && styles.trailingActionsEnd]}>
+            <ReadFirst inBox style={[styles.trailingActions, !inline && styles.trailingActionsEnd]}>
               {trailing}
               {onSend ? (
                 <ComposerSendButton
@@ -153,7 +154,7 @@ export function MessageBox({
                   label={sendAccessibilityLabel}
                 />
               ) : null}
-            </View>
+            </ReadFirst>
           ) : null}
         </View>
       ) : null}

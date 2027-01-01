@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { Plus, ListFilter, X } from 'lucide-react-native'
 import { botMcpAppLine } from '../../../src/shared/bots/connectors/bot-app-lines'
-import { botMcpAppUrl } from '../../../src/shared/bots/connectors/bot-mcp-apps'
+import { botMcpAppUrl, botMcpAppUrlPlace } from '../../../src/shared/bots/connectors/bot-mcp-apps'
 import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import {
   MCP_SERVER_CATALOG,
@@ -89,7 +89,10 @@ export function MobileMcpAddSheet(props: {
     more: t('mcpServers.category.more', 'More')
   }
   const onHost = (entry: McpServerCatalogEntry) =>
-    props.servers.find((server) => mcpCatalogEntryOf(server)?.id === entry.id)
+    props.servers.find((server) => mcpCatalogEntryOf(server)?.id === entry.id) ??
+    props.servers.find(
+      (server) => server.transport === 'http' && botMcpAppUrlPlace(entry, server.detail) !== null
+    )
   const needle = foldSearchText(query.trim())
   const shown = MCP_SERVER_CATALOG_CATEGORIES.flatMap((category) =>
     MCP_SERVER_CATALOG.filter((entry) => entry.category === category)

@@ -13,10 +13,10 @@ import {
   FEEDBACK_API_URL,
   postFeedback,
   responseFailure,
-  type FeedbackDiagnosticBundleAttachment,
   type FeedbackSubmissionType,
   type FeedbackSubmitBody
 } from './feedback-request'
+import type { FeedbackDiagnosticBundleAttachment } from '../../crash-reporting/reports/crash-feedback-diagnostic-bundle'
 
 const FEEDBACK_ATTACHMENT_REQUEST_TIMEOUT_MS = 60_000
 // Content-shaped rejections may still accept small JSON after dropping attachments (corporate filters/body caps).

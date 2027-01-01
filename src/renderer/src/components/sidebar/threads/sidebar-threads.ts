@@ -46,7 +46,6 @@ export function visibleThread(
 ) {
   return (
     !thread.worktree.isArchived &&
-    !thread.worktree.botOwner &&
     !thread.worktree.orchestrationProvenance &&
     !isBotWorkspace(thread.worktree) &&
     !workerThread(thread, store.runtimeAgentOrchestrationByPaneKey)
@@ -131,10 +130,11 @@ export function sidebarThreads(
       ? entry
       : undefined
   }
-  // Reopening or compacting a conversation records no Activity event.
+  // Reopening, compacting or restoring a conversation mid-turn records no Activity event.
   function resumedEntry(paneKey: string, workspace: string) {
     const entry = storeData.agentStatusByPaneKey.get(paneKey)
-    return entry?.hasEarlierTurns && (!entry.worktreeId || entry.worktreeId === workspace)
+    return (entry?.hasEarlierTurns || (entry?.restoredUnconfirmed && entry.state !== 'done')) &&
+      (!entry.worktreeId || entry.worktreeId === workspace)
       ? entry
       : undefined
   }

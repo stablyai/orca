@@ -4,6 +4,7 @@ import type {
   ExecutionHostVmState
 } from '../../execution-host/execution-host-health'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import type { RuntimeHostBlockedReason } from '../host-status/runtime-host-status'
 
 // Why: both are answered by the paired desktop itself; the phone lists servers the desktop shows.
 export const MOBILE_RELAY_HOSTS_LIST_METHOD = 'mobileRelay.hosts.list'
@@ -18,6 +19,8 @@ export type MobileRelayHost = {
   label: string
   health: ExecutionHostHealth
   relay: MobileRelayHostRelay
+  /** Why `health` is `blocked`; without it (older desktops), phones say "Update needed". */
+  blockedReason?: RuntimeHostBlockedReason
   /** This desktop's own WSL host, confirmed stopped: a phone never starts it, only the desktop. */
   stoppedOnDesktop?: true
   /** This desktop's own WSL host, not connected there and not known stopped; older phones show "Connecting". */
