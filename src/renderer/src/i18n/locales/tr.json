@@ -35745,7 +35745,7 @@
       "title": "Kişiler",
       "workspaceFailed": "{{name}} adlı kişinin çalışma alanı yüklenemedi. Geri dönüp yeniden açın.",
       "workspaceLoading": "{{name}} adlı kişinin çalışma alanı yükleniyor…",
-      "workspaceNoHome": "{{name}} adlı kişinin henüz Home Chat’i yok. Bu kişi {{bot}} botunu açtığında başlar.",
+      "workspaceNoHome": "{{name}} adlı kişinin henüz ana sohbeti yok. Bu kişi {{bot}} botunu açtığında başlar.",
       "workspaceNoTabs": "{{name}} adlı kişinin açık sekmesi yok."
     },
     "offline": "Çevrimdışı",
