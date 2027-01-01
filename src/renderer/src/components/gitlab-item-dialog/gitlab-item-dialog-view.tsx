@@ -84,7 +84,7 @@ export function GitLabItemDialogView({
           // Radix sees Escape before the inline details form, so leave it to cancel the edit.
           // A save disables the fields, which drops focus to the page.
           if (
-            detailsEditing.detailsSaving ||
+            state.detailsSaving ||
             (event.target instanceof Element &&
               event.target.closest('[data-gitlab-details-editor]'))
           ) {
