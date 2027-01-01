@@ -1,3 +1,4 @@
+import { bearerValueAfterEscape } from '#shared/observability/redactor'
 import { replaceSecretKeys } from '#shared/observability/secret-key-shapes'
 
 const WORD = String.raw`\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}`
@@ -7,6 +8,7 @@ const BEARER = new RegExp(
   `${BOUNDARY}[Bb][Ee][Aa][Rr][Ee][Rr][ \\t]+[A-Za-z0-9._~+/-]{16,}=*`,
   'gu'
 )
+const BEARER_VALUE_AFTER_ESCAPE = bearerValueAfterEscape(String.raw`[ \t]`, 16)
 const SK_KEY =
   /(?<![A-Za-z0-9-])sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}/g
 // Looser than the shared key list, which runs first.
@@ -22,7 +24,9 @@ const ASSIGNMENT = new RegExp(
 export function redactCodexCommand(text: string): string {
   // Bearer first: a marker inside its value would cut it short.
   return replaceSecretKeys(
-    text.replace(BEARER, 'Bearer [REDACTED_SECRET]'),
+    text
+      .replace(BEARER, 'Bearer [REDACTED_SECRET]')
+      .replace(BEARER_VALUE_AFTER_ESCAPE, '$1[REDACTED_SECRET]'),
     () => '[REDACTED_SECRET]'
   )
     .replace(SK_KEY, '[REDACTED_SECRET]')

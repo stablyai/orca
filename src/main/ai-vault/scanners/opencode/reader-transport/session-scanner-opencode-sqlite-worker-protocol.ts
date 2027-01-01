@@ -77,6 +77,8 @@ export type OpenCodeSqliteCaptureRequest = {
   sessionId: string
   platform: NodeJS.Platform
   agent?: SqliteReaderAgent
+  /** Hermes and Devin: returns messages as stored, for a hand-off, instead of as indexed for search. */
+  keepOrcaContext?: boolean
 }
 
 export type OpenCodeNativeChatReadRequest = {

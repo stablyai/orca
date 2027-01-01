@@ -3,6 +3,7 @@ import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { removeLeftoverHandoverBundles } from './terminal-host/leftover-handover-bundles'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
 import { loadDaemonSocketBindRefusal } from './endpoint/publication/daemon-unix-socket-path'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
@@ -327,6 +328,7 @@ async function main(): Promise<void> {
   warmWindowsConptyOnce()
   bunRun?.addSignIn()
   startIdleMallocTrim()
+  void removeLeftoverHandoverBundles(runtimeDir)
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {
     daemonLog.log('windows-process-table', { native: isWindowsProcessTableAvailable() })

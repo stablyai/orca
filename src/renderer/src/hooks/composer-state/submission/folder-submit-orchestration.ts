@@ -22,6 +22,7 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { canResolveFolderSmartGitHubSubmit } from '../composer-decisions'
+import { GitHubNumberChoiceNeeded } from '@/lib/work-items/github/group-github-number-lookup'
 
 // Setup trust and the folder create pipeline load on submit; a failed load reports like any create error.
 const loadWorkspaceSetupTrust = () =>
@@ -79,7 +80,7 @@ export function useFolderSubmitOrchestration(
   const { disabledTuiAgents, groupSetup } = groups
   const { stopForSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
     groups.asyncComposerState
-  const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
+  const { pickedNumberItem, resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { folderCreateDisabled } = groups.composerNavigationActions
 
   // oxlint-disable-next-line complexity -- the submit steps run in one order and share its cancellation.
@@ -107,7 +108,8 @@ export function useFolderSubmitOrchestration(
         const smartGitHubResolution = smartGitHubSettlement.value
         const smartGitHubMetadata =
           smartGitHubResolution.kind === 'none' ? null : smartGitHubResolution
-        const submitLinkedWorkItem = smartGitHubMetadata?.linkedWorkItem ?? linkedWorkItem
+        const submitLinkedWorkItem =
+          smartGitHubMetadata?.linkedWorkItem ?? pickedNumberItem ?? linkedWorkItem
         const agent =
           requestedAgent &&
           (!isTuiAgent(requestedAgent) || isTuiAgentEnabled(requestedAgent, disabledTuiAgents))
@@ -146,8 +148,10 @@ export function useFolderSubmitOrchestration(
           )
           if (setup.requiresExplicitSetupChoice && !groupSetup.decision) {
             stopForSetupChoice()
+            groupSetup.assertSetupUnchanged(inspected.hookSettings, true)
             return
           }
+          groupSetup.assertSetupUnchanged(inspected.hookSettings)
           const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
           const confirmed = await confirmWorkspaceSetupDecision(
             useAppStore.getState,
@@ -187,7 +191,8 @@ export function useFolderSubmitOrchestration(
           name: smartGitHubMetadata?.workspaceName ?? name,
           lastAutoName: lastAutoNameRef.current,
           linkedWorkItem: submitLinkedWorkItem,
-          linkedTaskSourceContext: taskSourceContext,
+          // The selected repo need not be the one the picked number belongs to.
+          linkedTaskSourceContext: pickedNumberItem ? null : taskSourceContext,
           ...folderPrompt(submitLinkedWorkItem, note, agentPrompt),
           promptImages: options?.promptImages,
           quickAgent: agent,
@@ -224,7 +229,7 @@ export function useFolderSubmitOrchestration(
           })
         }
       } catch (error) {
-        if (isSubmissionCancelled()) {
+        if (isSubmissionCancelled() || error instanceof GitHubNumberChoiceNeeded) {
           return
         }
         const formattedError = formatWorkspaceCreateError(error)
@@ -254,6 +259,7 @@ export function useFolderSubmitOrchestration(
       name,
       note,
       onCreated,
+      pickedNumberItem,
       resolvePendingSmartGitHubSubmit,
       selectedProjectGroup,
       settings,

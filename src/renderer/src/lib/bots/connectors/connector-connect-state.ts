@@ -12,8 +12,8 @@ import {
   waitForConnectorTrip,
   type ConnectorTripCalls
 } from '@/lib/bot-connector-host-calls'
-import { nextTeamsQuestion, noteTeamsRefusal } from '@/lib/bot-teams-state'
-import { botHostHasPageBot, openBotHostPage } from '@/lib/bot-host-page'
+import { nextTeamsQuestion, noteTeamsRefusal } from '@/lib/bots/connectors/bot-teams-state'
+import { botHostHasPageBot, openBotHostPage } from '@/lib/bots/hosts/bot-host-page'
 import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-routing'

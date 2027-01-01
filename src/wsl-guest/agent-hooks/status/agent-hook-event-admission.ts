@@ -1,3 +1,4 @@
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import { previewHookPresence } from '#shared/agent-hook-listener/presence/agent-hook-presence-transition'
 import {
   hasOtherAgentProcessOwner,
@@ -162,7 +163,7 @@ export function applyRelayHookEvent(
       options.isReplay !== true
     ),
     // Only the relay sees every open request, so it states when none waits; the host pairs that with its wait.
-    ...(revised.payload.agentType === 'claude' &&
+    ...(statusHarnessOf(revised.payload) === 'claude' &&
     revised.payload.state === 'working' &&
     !claudeHasRequestAwaitingUser(host.state, revised.paneKey)
       ? { payload: { ...revised.payload, permissionSettled: true as const } }

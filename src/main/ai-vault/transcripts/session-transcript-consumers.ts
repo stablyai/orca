@@ -18,6 +18,8 @@ export type TranscriptMessage = {
 export type TranscriptMessageSink = {
   /** False when nobody is listening: parsers skip the extraction entirely. */
   readonly active: boolean
+  /** True to receive user messages as stored, with what Orca wrote around the person's words. */
+  readonly keepOrcaContext?: boolean
   push(message: TranscriptMessage): void
   /** A user-requested export consumes display blocks before search text budgets apply. */
   pushDisplayMessage?: (message: DecodedSessionMessage) => void

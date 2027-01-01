@@ -30,6 +30,7 @@ export function AutomationRunsTable({
   entries,
   scrollLeftRef,
   hasLoadedRuns,
+  historyUnavailable,
   loading,
   hasMore,
   onLoadMore,
@@ -40,6 +41,8 @@ export function AutomationRunsTable({
   /** Sideways position, kept by the page across the remount a filter change causes. */
   scrollLeftRef: React.RefObject<number>
   hasLoadedRuns: boolean
+  /** Every history read in scope failed; the page's warning already says so. */
+  historyUnavailable: boolean
   loading: boolean
   hasMore: boolean
   onLoadMore: () => void
@@ -156,6 +159,8 @@ export function AutomationRunsTable({
             <Loader2 className="size-4 animate-spin" />
             {t('auto.components.automations.AutomationRunsDashboard.loading', 'Loading runs…')}
           </div>
+        ) : entries.length === 0 && historyUnavailable ? (
+          <div className="min-h-0 flex-1" />
         ) : entries.length === 0 ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center">
             <div className="text-sm font-medium">

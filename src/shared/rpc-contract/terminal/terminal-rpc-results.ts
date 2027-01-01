@@ -85,4 +85,5 @@ export type TerminalRpcResults = {
   'terminal.submitInput': { input: string }
   'terminal.viewClaudeAgent': { view: ClaudeAgentViewResult }
   'terminal.wait': { wait: RuntimeTerminalWait }
+  'terminal.waitForSetup': { settled: true }
 }

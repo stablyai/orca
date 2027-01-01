@@ -57,7 +57,8 @@ export function summarizeManagedSkillRemoval(
   const preserved = values.filter((value) => value.status === 'conflict').length
   return {
     lastResult: values.at(-1) ?? null,
-    notice: installCount > 1 ? managedRemovalNotice(removed, preserved) : null,
+    notice:
+      installCount > 1 && removed + preserved > 0 ? managedRemovalNotice(removed, preserved) : null,
     removed,
     complete: preserved === 0 && values.every((value) => value.status !== 'failed')
   }

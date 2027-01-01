@@ -92,6 +92,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     return this.host.spec?.launchAccount
   }
 
+  get launchLogin() {
+    return this.host.connection.launchLogin
+  }
+
   /** What the chat sees of the daemon running its server; absent when its run ends with this app. */
   get relay(): CodexAppServerConnection['relay'] {
     return codexSharedLeaseRelayView(this)
@@ -260,6 +264,12 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
 
   get authRetired(): boolean {
     return this.host.authRetired === true
+  }
+  get lastTurnSignedOut(): boolean {
+    return this.host.connection.lastTurnSignedOut === true
+  }
+  set lastTurnSignedOut(signedOut: boolean) {
+    this.host.connection.lastTurnSignedOut = signedOut
   }
   markOutdated = (stuckThreadId?: string): void => drainCodexSharedHost(this.host, stuckThreadId)
   markAuthRetired = (): void => {

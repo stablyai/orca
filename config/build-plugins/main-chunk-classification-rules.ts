@@ -1,6 +1,6 @@
 // Tiny pre-whenReady leaf helpers stay isolated from the controller/menu backend-ready chunk.
 export const PRE_READY_LEAF_ROOT_SUFFIXES = [
-  '/src/main/wsl/host-lifecycle/wsl-host-early-wake.ts',
+  '/src/main/wsl/host-lifecycle/connecting/wsl-host-early-wake.ts',
   '/src/main/startup/diagnostics/event-loop-stall-probe.ts'
 ] as const
 

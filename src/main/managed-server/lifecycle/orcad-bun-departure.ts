@@ -28,7 +28,7 @@ import {
 } from '../install/orcad-remote-process-control'
 import { stopNeverReadyOrcadSlot } from '../activation/orcad-interrupted-start'
 import { findHungUnpublishedServer } from './orcad-never-published-server'
-import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
+import { preflightInstalledOrcad } from '../install/launch/orcad-remote-preflight'
 
 const SILENT_FOR_MS = 2 * 60_000
 // The readiness wait of a launch: a slow host may still be starting it.

@@ -234,7 +234,9 @@ export function parseDevinSqliteSession(args: {
 }
 
 export function captureDevinSqliteSession(
-  args: Omit<Parameters<typeof parseDevinSqliteSession>[0], 'messages'>
+  args: Omit<Parameters<typeof parseDevinSqliteSession>[0], 'messages'> & {
+    keepOrcaContext?: boolean
+  }
 ) {
   let incomplete: true | undefined
   const { result, messages } = captureWithTextBudget('Devin', (sink) =>
@@ -242,6 +244,7 @@ export function captureDevinSqliteSession(
       ...args,
       messages: {
         ...sink,
+        keepOrcaContext: args.keepOrcaContext,
         markIncomplete: () => {
           incomplete = true
         }

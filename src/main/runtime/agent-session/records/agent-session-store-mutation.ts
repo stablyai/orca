@@ -187,6 +187,9 @@ export function applyAgentSessionStoreMutation(
     }
     case 'clear':
       commitConversationClearRecord(state, mutation.clear)
+      if (facts.continueCut) {
+        cancelContinue(state, mutation.clear.sessionId, facts.continueCut)
+      }
       settleAgentSessionOperationInto(state, {
         ...mutation.operation,
         outcome: {
