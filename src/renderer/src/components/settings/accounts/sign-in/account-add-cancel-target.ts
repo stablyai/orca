@@ -9,6 +9,7 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import { createListenerSet } from '#shared/collections/listener-set'
 import { errorMessage } from '#shared/errors/error-message'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
+import { useAppStore } from '@/store'
 import type { MissingProgramRun } from './missing-program-sign-in'
 
 type Addition = {
@@ -23,7 +24,7 @@ type Addition = {
 type AdditionProgress = {
   receive: (url: string) => void
   showProgram: (run: MissingProgramRun | null) => void
-  /** Aborted by Cancel or by leaving the page; a sign-in that is already open ignores it. */
+  /** Aborted by Cancel or by leaving Settings; a sign-in that is already open ignores it. */
   signal: AbortSignal
 }
 
@@ -50,6 +51,12 @@ export async function trackAccountAddition<T>(
   }
   additions.set(provider, addition)
   listeners.notify()
+  // A search or another page of Settings only hides the box; leaving Settings ends the fetch.
+  const stopWatching = useAppStore.subscribe(({ activeView }) => {
+    if (activeView !== 'settings') {
+      stopFetchingProgram(provider)
+    }
+  })
   const update = (change: Partial<Addition>) => {
     if (additions.get(provider) !== addition) {
       return
@@ -66,6 +73,7 @@ export async function trackAccountAddition<T>(
       signal: addition.stop.signal
     })
   } finally {
+    stopWatching()
     if (additions.get(provider) === addition) {
       additions.delete(provider)
       listeners.notify()
@@ -86,7 +94,7 @@ export function showHostCancelFailure(error: unknown): void {
 }
 
 /** Ends an Add that still needs its program, so no browser opens later. */
-export function stopFetchingProgram(provider: HostAccountSignInProvider): void {
+function stopFetchingProgram(provider: HostAccountSignInProvider): void {
   additions
     .get(provider)
     ?.stop.abort(

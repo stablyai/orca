@@ -167,6 +167,17 @@ async function downloadProgram(
   const ended = (result: ProgramResult['result'], cause?: ManagedRuntimeInstallFailure): void =>
     countProgram(agent, 'orca_copy', result, cause)
   try {
+    // Until the first answer, a download somebody else started can't be told from our own.
+    await untilAborted<void>(signal, (done) => {
+      const check = () => readManagedRuntimeInstall(subject).kind !== 'unknown' && done()
+      const stop = subscribeManagedRuntimeInstalls(check)
+      check()
+      return stop
+    })
+    if (readManagedRuntimeInstall(subject).kind === 'readFailed') {
+      ended('failed')
+      return {}
+    }
     const before = read()
     const running = before && !SETTLED.has(before.phase) ? before.id : null
     try {

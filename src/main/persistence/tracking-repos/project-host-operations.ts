@@ -332,7 +332,8 @@ export class ProjectHostPersistenceOperations {
     } else {
       delete repo.gitUsername
     }
-    this.scheduleSave(['repos'])
+    // Probed git usernames do not affect workspace-to-partition routing.
+    this.operations.scheduleSave(['repos'], { preservesRoutingCatalog: true })
     return true
   }
 }

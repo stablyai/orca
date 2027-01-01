@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   isClaudeProgramMissing,
@@ -21,7 +20,6 @@ import { canOfferClaudeSignInLink, withCopiedClaudeLink } from './claude/claude-
 import {
   useAccountAddition,
   cancelAccountAddition,
-  stopFetchingProgram,
   trackAccountAddition
 } from './sign-in/account-add-cancel-target'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
@@ -99,8 +97,6 @@ export function useAddAccount(
           show: showProgram,
           signal
         })
-  // Leaving the page ends the fetch, or a browser would open later by surprise.
-  useEffect(() => () => void stopFetchingProgram(provider), [provider])
   const add = () => {
     reveal(`accounts-${provider}`)
     if (addition) {

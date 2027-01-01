@@ -354,6 +354,13 @@ it.each([
       'open [redacted-path] now, [redacted-path] now, [redacted-path] now, [redacted-path] now, [redacted-path] [redacted-secret] x, [redacted-path] x, [redacted-path],password=[redacted] x'
   },
   {
+    name: 'error codes after a profile name, but not other words in capitals',
+    input:
+      'open /Users/bob gives EACCES/EPERM, /Users/mary jane ENOENT ERR_ACCESS_DENIED/EPERM: x, /Users/mary jane Bearer EACCES/EPERM, /Users/mary jane EMMA/EPERM x, /Users/mary jane EPERM/app x, /Users/anna de SMITH/ x',
+    expected:
+      'open [redacted-path] EACCES/EPERM, [redacted-path] ENOENT ERR_ACCESS_DENIED/EPERM: x, [redacted-path] EACCES/EPERM, [redacted-path] x, [redacted-path] x, [redacted-path] x'
+  },
+  {
     name: 'lowercase prose after a bare profile folder',
     input:
       'open /Users/mary and src/main.ts, /Users/mary or read/write, C:\\Users\\bob and D:\\x now, /Users/bob is not a/b, /Users/bob over nfs/smb',

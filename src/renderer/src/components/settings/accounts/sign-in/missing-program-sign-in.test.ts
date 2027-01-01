@@ -5,6 +5,7 @@ import { signInGettingProgram, type MissingProgramRun } from './missing-program-
 const host = vi.hoisted(() => ({
   published: new Map<'operation', ManagedRuntimeOperation>(),
   listeners: new Set<() => void>(),
+  unanswered: new Set<'yes'>(),
   install: vi.fn<() => Promise<void>>(),
   cancel: vi.fn<(subject: unknown, id: string) => Promise<void>>(async () => {})
 }))
@@ -12,10 +13,10 @@ vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
   installManagedRuntime: host.install,
   cancelManagedRuntimeInstall: host.cancel,
   observeManagedRuntimeInstall: () => () => {},
-  readManagedRuntimeInstall: () => ({
-    kind: 'known',
-    state: { operation: host.published.get('operation') ?? null }
-  }),
+  readManagedRuntimeInstall: () =>
+    host.unanswered.size
+      ? { kind: 'unknown' }
+      : { kind: 'known', state: { operation: host.published.get('operation') ?? null } },
   subscribeManagedRuntimeInstalls: (listener: () => void) => {
     host.listeners.add(listener)
     return () => host.listeners.delete(listener)
@@ -66,6 +67,7 @@ function start(opensAsChat: boolean, answers: ('missing' | 'ok')[]) {
 
 beforeEach(() => {
   host.published.clear()
+  host.unanswered.clear()
   host.install.mockReset().mockImplementation(async () => {
     publish('run', 'downloading')
   })
@@ -112,10 +114,17 @@ it.each([
   ['its own', null, 1],
   ['nobody else’s', 'run', 0]
 ])('stops %s download on cancel and never signs in afterwards', async (_, running, cancels) => {
+  // A window that never watched this download hears of it only after subscribing.
+  host.unanswered.add('yes')
+  const flow = start(true, ['missing', 'ok'])
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  host.unanswered.clear()
   if (running) {
     publish(running, 'downloading')
+  } else {
+    host.listeners.forEach((listener) => listener())
   }
-  const flow = start(true, ['missing', 'ok'])
+  await vi.waitFor(() => expect(host.install).toHaveBeenCalledTimes(1))
   await vi.waitFor(() => expect(host.listeners.size).toBe(1))
   flow.controller.abort(new Error('cancelled'))
   await expect(flow.result).rejects.toThrow('cancelled')
