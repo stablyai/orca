@@ -8,7 +8,7 @@ import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-clien
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { getSetupConfig } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import { useAppStore } from '@/store/index'
-import type { QuickSubmitOptions } from './quick-creation-request'
+import { setupChangedError, type QuickSubmitOptions } from './quick-creation-request'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
@@ -138,6 +138,9 @@ export function useFolderSubmitOrchestration(
             return
           }
           groupSetup.commitHooks(inspected)
+          if (groupSetup.isSetupChanged(inspected.hookSettings)) {
+            throw setupChangedError()
+          }
           const inspectedGroup = { ...selectedProjectGroup, hookSettings: inspected.hookSettings }
           const setup = deriveWorkspaceSetupState(
             inspectedGroup,
