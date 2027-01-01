@@ -7,6 +7,7 @@ import {
   FileCode2,
   Globe,
   MoreHorizontal,
+  SquareArrowOutUpRight,
   X
 } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
@@ -48,6 +49,8 @@ function menuActionIcon(id: NativeChatAttachmentPreviewMenuAction['id']): React.
       return <ExternalLink className="size-3.5" />
     case 'editor':
       return <FileCode2 className="size-3.5" />
+    case 'default-app':
+      return <SquareArrowOutUpRight className="size-3.5" />
   }
 }
 

@@ -1,4 +1,4 @@
-import { FileCode2, Monitor, MoveHorizontal, ZoomIn } from 'lucide-react'
+import { ExternalLink, FileCode2, Monitor, MoveHorizontal, ZoomIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -110,6 +110,29 @@ export function BrowserPageStateChips({
         </AddressChip>
       ) : null}
     </>
+  )
+}
+
+export function BrowserOpenExternalButton({ onOpen }: { onOpen: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('auto.components.browser.pane.BrowserPane.0f41bf80c7', 'Open in default browser')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="muted-field-icon"
+          aria-label={label}
+          onClick={onOpen}
+        >
+          <ExternalLink className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

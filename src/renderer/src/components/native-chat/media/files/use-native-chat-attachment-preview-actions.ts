@@ -27,7 +27,7 @@ import {
 } from '../images/native-chat-markdown-image-owner'
 
 export type NativeChatAttachmentPreviewMenuAction = {
-  id: 'orca-browser' | 'system-browser' | 'editor'
+  id: 'orca-browser' | 'system-browser' | 'editor' | 'default-app'
   label: string
   onSelect: () => void
 }
@@ -132,6 +132,18 @@ function buildPreviewMenuActions({
     return actions
   }
 
+  if (linkActions.alternate) {
+    const alternate = linkActions.alternate
+    actions.push({
+      id: 'default-app',
+      label: alternate.label,
+      onSelect: () => {
+        void alternate.run()
+        onOpened()
+      }
+    })
+  }
+
   if (canEditInApp) {
     actions.push({
       id: 'editor',
@@ -195,8 +207,20 @@ export function useNativeChatAttachmentPreviewActions({
     [fileLinkContext, href, isClientFile, isUnsavedPaste, path]
   )
 
+  // Non-HTML files get a default-app action (Office/archives have no in-app preview at all).
+  const canOpenDefaultApp =
+    resolvedTarget !== null &&
+    fileLinkContext !== null &&
+    !isHtmlFilePath(path) &&
+    getTerminalFileContext(
+      fileLinkContext.worktreeId,
+      fileLinkContext.worktreePath,
+      fileLinkContext.runtimeEnvironmentId
+    ).sourceHostResolved
   const hasMenu =
-    Boolean(resolvedTarget) && Boolean(effectiveTarget) && (canEditInApp || isHtmlFilePath(path))
+    Boolean(resolvedTarget) &&
+    Boolean(effectiveTarget) &&
+    (canEditInApp || isHtmlFilePath(path) || canOpenDefaultApp)
 
   const getActions = useCallback(
     () =>
