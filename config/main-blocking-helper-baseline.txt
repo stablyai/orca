@@ -109,6 +109,7 @@
 1 src/main/bots/team-share/bot-share-chats.ts
 1 src/main/bots/team-share/bot-share-phone-credentials.ts # per phone key removal writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/bots/team-share/bot-share-roles.ts # writeSecureFileAsync: only its rename, when a team list is saved (every 5 minutes at most); all else is async
+1 src/main/bots/wishes/bot-wish-store.ts # writeOwnerOnlyFileDurable: async; only its Windows add-on lookup is sync, once a process
 1 src/main/bots/team-share/bot-share-session-start.ts
 2 src/main/bots/team-share/work-person.ts
 5 src/main/bots/tool-oauth/bot-tool-credential-source.ts # +1: endRefusedBotToolSignIn, once per sign-in the app refuses right after a refresh

@@ -24347,7 +24347,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automatisations",
-        "itemsSender": "Éléments",
         "backgroundTasksSender": "Tâches en arrière-plan",
         "sideChatSender": "Chat annexe",
         "unnamedSender": "un agent",
@@ -35263,6 +35262,7 @@
         "view": "Voir l’invitation",
         "sharedWithYou": "{{owner}} l’a partagé avec vous",
         "uses": "Utilise",
+        "ownChats": "Vous avez vos propres discussions sur l’ordinateur de {{owner}}, avec les comptes de {{owner}}.",
         "ownWorkspace": "Vous avez vos propres discussions, terminaux et onglets de navigateur sur l’ordinateur de {{owner}}, avec les comptes de {{owner}}.",
         "everyoneSeesChats": "Toutes les personnes ayant accès voient toutes les discussions de {{name}}.",
         "pausesThere": "Il se met en pause quand cet ordinateur est éteint."
@@ -36432,6 +36432,8 @@
       "noMatch": "Aucun résultat pour {{query}}",
       "owner": "Propriétaire",
       "peopleWithAccess": "Personnes ayant accès",
+      "accessWarningTeam": "Les personnes avec qui vous partagez peuvent avoir le même accès que vous à {{host}} et à vos comptes.",
+      "fullAccess": "Accès complet",
       "remove": "Retirer",
       "removePerson": "Retirer {{name}}",
       "resendInvite": "Renvoyer l’invitation",
@@ -36451,6 +36453,7 @@
       "discardTitleOne": "Abandonner l’invitation ?",
       "discardTitleMany": "Abandonner {{count}} invitations ?",
       "removeAccess": {
+        "stillTeam": "{{firstName}} peut à nouveau obtenir {{agent}} via l’équipe.",
         "title": "Retirer l’accès de {{name}} ?",
         "body": "{{firstName}} perd l’accès à {{agent}} et ses appareils en sont déconnectés. Son espace de travail sur votre ordinateur se ferme, y compris ses terminaux, et les automatisations créées pour lui sont mises en pause. Ses chats sont conservés.",
         "confirm": "Retirer l’accès"
@@ -36470,7 +36473,17 @@
         "confirm": "Donner accès",
         "warning": "Cet accès sera identique au vôtre sur cet ordinateur."
       },
-      "teammate": "Coéquipier"
+      "teammate": "Coéquipier",
+      "everyone": {
+        "title": "Toute l’équipe",
+        "tooMany": "{{team}} compte trop de personnes. Un bot peut être partagé avec {{max}} personnes au maximum.",
+        "paused": "En pause, car Orca ne peut pas vérifier qui fait partie de {{team}} pour le moment.",
+        "unreadable": "Orca ne peut pas lire pour le moment qui a {{agent}} via l’équipe.",
+        "leftOutOne": "1 personne de {{team}} n’a pas encore {{agent}}. Un bot peut être partagé avec {{max}} personnes au maximum.",
+        "leftOutMany": "{{people}} personnes de {{team}} n’ont pas encore {{agent}}. Un bot peut être partagé avec {{max}} personnes au maximum.",
+        "what": "Les membres de {{team}} peuvent utiliser {{agent}}. Ses admins peuvent aussi le modifier et utiliser {{host}}."
+      },
+      "member": "Membre"
     },
     "sharingPage": {
       "teammates": "Coéquipiers",
