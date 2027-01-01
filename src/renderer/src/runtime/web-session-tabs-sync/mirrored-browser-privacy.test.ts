@@ -2,6 +2,51 @@ import { expect, it } from 'vitest'
 import { buildMirroredBrowserTabs } from './tab-projection/mirrored-browser-tabs'
 import { makeSnapshot, makeState, WT } from './testing/web-session-tabs-sync.test-fixture'
 import { buildBrowserSessionData } from '../../lib/workspace/persistence/workspace-session-browser-tabs'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import {
+  buildBrowserPage,
+  buildWorkspaceFromPage
+} from '@/store/slices/browser/pages/browser-page-records'
+
+it('keeps the local document forward entry until remote history advances', () => {
+  const project = (previous: BrowserPage, canGoBack: boolean) => {
+    const snapshot = makeSnapshot([
+      {
+        type: 'browser',
+        id: 'host-tab',
+        browserWorkspaceId: 'workspace',
+        browserPageId: 'page',
+        title: 'Report',
+        url: 'https://example.com/?view=list',
+        loading: false,
+        canGoBack,
+        canGoForward: false,
+        isActive: true
+      }
+    ])
+    const state = makeState({
+      browserTabsByWorktree: {
+        [WT]: [buildWorkspaceFromPage('workspace', WT, previous, ['page'])]
+      },
+      browserPagesByWorkspace: { workspace: [previous] },
+      remoteBrowserPageHandlesByPageId: { page: { environmentId: 'host', remotePageId: 'page' } }
+    })
+    return buildMirroredBrowserTabs(snapshot, 'host', state, new Map(), 'group', 0, 1)[0].page
+  }
+  const back: BrowserPage = {
+    ...buildBrowserPage('workspace', WT, 'https://example.com/', 'Report', 'host', 'page'),
+    convertedTo: {
+      kind: 'workspace-doc',
+      docLocation: { kind: 'workspace-doc', worktreeId: WT, filePath: '/docs/report.html' }
+    }
+  }
+  const replaced = project(back, false)
+  expect(replaced).toMatchObject({
+    url: 'https://example.com/?view=list',
+    convertedTo: back.convertedTo
+  })
+  expect(project(replaced, true).convertedTo).toBeUndefined()
+})
 
 it('redacts old-host browser metadata without adopting its bearer as local navigation authority', () => {
   const raw = 'https://kagi.com/search?q=one&token=test-only'
