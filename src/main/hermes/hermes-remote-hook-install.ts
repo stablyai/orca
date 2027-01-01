@@ -166,7 +166,7 @@ async function installRemoteManagedProfiles(sftp: SFTPWrapper, hermesHome: strin
       if (next.content !== null) {
         await writeRemotePluginFiles(sftp, pluginDir, existingPlugin)
         await updateRemoteConfigAtomic(sftp, configPath, update, { existing, next })
-        if (!active && !managed && eligible) {
+        if (eligible) {
           adoptedCount += 1
         }
       }
