@@ -121,10 +121,14 @@ class BotGitHub {
     return takesAppSignIn(bot.agent) && this.mayWorkAsApp(bot)
   }
 
-  /** Takes the account off the bot, and whatever is still connecting one to it. */
-  disconnect(botId: string): Promise<void> {
+  /** Takes the account off the bot, and whatever is still connecting one to it; with a `login`, only
+   *  while it is that one. */
+  async disconnect(botId: string, login?: string): Promise<void> {
+    if (login !== undefined && (await this.accounts.byBot()).get(botId)?.login !== login) {
+      return
+    }
     this.connects.drop(botId)
-    return this.accounts.disconnect(botId)
+    await this.accounts.disconnect(botId, login)
   }
 
   async signIn(
