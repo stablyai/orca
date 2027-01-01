@@ -1,6 +1,6 @@
 import { createContext } from 'react'
 import type { editor } from 'monaco-editor'
-import type { DiffLayout, Lines, SearchSelection } from './diff-search-types'
+import type { DiffLayout, Lines, Match, SearchPosition, SearchSelection } from './diff-search-types'
 
 type Diff = editor.IStandaloneDiffEditor
 
@@ -87,7 +87,42 @@ export class DiffSearchEditors {
     notify()
   }
 
-  selection(target: HTMLElement): { selection: SearchSelection; text: string } | undefined {
+  focusMatch(key: string, match: Match): boolean {
+    const diff = this.mounted.get(key)
+    if (!diff) {
+      return false
+    }
+    const modified = diff.getModifiedEditor()
+    if (match.modified) {
+      modified.setSelection(match.modified)
+      modified.focus()
+      return true
+    }
+    const range = match.original
+    if (!range) {
+      return false
+    }
+    if (!isInline(diff)) {
+      const original = diff.getOriginalEditor()
+      original.setSelection(range)
+      original.focus()
+      return true
+    }
+    // The deleted text lives in a view zone, with no caret of its own.
+    const change = this.layout(diff)?.changes.find(
+      (c) => c.original.start <= range.startLineNumber && c.original.end > range.startLineNumber
+    )
+    if (!change) {
+      return false
+    }
+    modified.setPosition({ lineNumber: change.modified.start, column: 1 })
+    modified.focus()
+    return true
+  }
+
+  origin(
+    target: HTMLElement
+  ): { position: SearchPosition; selection?: SearchSelection; text?: string } | undefined {
     for (const [key, diff] of this.mounted) {
       for (const side of ['original', 'modified'] as const) {
         const pane = side === 'original' ? diff.getOriginalEditor() : diff.getModifiedEditor()
@@ -96,10 +131,15 @@ export class DiffSearchEditors {
         }
         const range = pane.getSelection()
         const model = pane.getModel()
-        if (!range || range.isEmpty() || !model) {
+        if (!range || !model) {
           return
         }
+        const position = { key, side, lineNumber: range.startLineNumber, column: range.startColumn }
+        if (range.isEmpty()) {
+          return { position }
+        }
         return {
+          position,
           selection: { key, side, range },
           text: model.getValueInRange(range).replace(/\r\n?/g, '\n')
         }

@@ -5,11 +5,81 @@ import {
   COMBINED_DIFF_ROW_SELECTOR
 } from '../scroll-viewport/combined-diff-viewport'
 import { isInline, type DiffSearchEditors } from './diff-search-editors'
-import type { Match, SectionResult } from './diff-search-types'
+import type { DiffLayout, Match, SearchPosition, SectionResult } from './diff-search-types'
 import { highlightDeletions } from './inline-deletions'
 import type { SearchResults } from './use-diff-search'
 
 export type Target = { key: string; match: Match }
+
+export function matchPosition({ key, match }: Target): SearchPosition | undefined {
+  const range = match.modified ?? match.original
+  if (!range) {
+    return
+  }
+  return {
+    key,
+    side: match.modified ? 'modified' : 'original',
+    lineNumber: range.startLineNumber,
+    column: range.startColumn
+  }
+}
+
+// In a replacement the removed lines precede the added lines, even in two panes.
+function atOrAfter(match: Match, position: SearchPosition, layout: DiffLayout): boolean {
+  const { side, lineNumber, column } = position
+  const range = match[side]
+  if (range) {
+    return (
+      range.startLineNumber > lineNumber ||
+      (range.startLineNumber === lineNumber && range.startColumn >= column)
+    )
+  }
+  const other = side === 'original' ? 'modified' : 'original'
+  const otherLine = match[other]?.startLineNumber
+  if (!otherLine) {
+    return false
+  }
+  let delta = 0
+  for (const change of layout.changes) {
+    if (otherLine < change[other].start) {
+      break
+    }
+    if (otherLine < change[other].end) {
+      return lineNumber < (side === 'original' ? change.original.end : change.modified.start)
+    }
+    delta = change[side].end - change[other].end
+  }
+  return otherLine + delta >= lineNumber
+}
+
+function startIndex(
+  results: SearchResults,
+  position: SearchPosition,
+  indices: ReadonlyMap<string, number>
+): number {
+  const at = indices.get(position.key) ?? 0
+  let before = 0
+  for (const [key, section] of results.sections) {
+    if (key === position.key) {
+      let low = 0
+      let high = section.matches.length
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2)
+        if (atOrAfter(section.matches[mid], position, section.layout)) {
+          high = mid
+        } else {
+          low = mid + 1
+        }
+      }
+      return before + low
+    }
+    if ((indices.get(key) ?? 0) > at) {
+      break
+    }
+    before += section.matches.length
+  }
+  return before
+}
 
 function sameRange(a?: IRange, b?: IRange): boolean {
   return (
@@ -25,32 +95,15 @@ function sameRange(a?: IRange, b?: IRange): boolean {
 
 export function findTarget(
   results: SearchResults | undefined,
-  selected: Target | undefined,
+  position: SearchPosition | undefined,
+  indices: ReadonlyMap<string, number>,
   offset = 0
 ) {
   if (!results?.count) {
     return
   }
-  let index = 0
-  if (selected) {
-    let previous = 0
-    for (const [key, { matches }] of results.sections) {
-      if (key === selected.key) {
-        const local = matches.findIndex(
-          (m) =>
-            m === selected.match ||
-            (sameRange(m.original, selected.match.original) &&
-              sameRange(m.modified, selected.match.modified))
-        )
-        if (local !== -1) {
-          index = previous + local
-        }
-        break
-      }
-      previous += matches.length
-    }
-  }
-  index = (index + offset + results.count) % results.count
+  const start = position ? startIndex(results, position, indices) : 0
+  const index = (start + offset + results.count) % results.count
   let local = index
   for (const [key, { matches }] of results.sections) {
     if (local < matches.length) {

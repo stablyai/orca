@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
@@ -6,8 +6,8 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { CombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
 import { DiffSearchEditors, DiffSearchEditorsContext } from './diff-search-editors'
-import { findTarget, useDiffHighlights, type Target } from './diff-search-navigation'
-import type { SearchQuery } from './diff-search-types'
+import { findTarget, matchPosition, useDiffHighlights, type Target } from './diff-search-navigation'
+import type { SearchPosition, SearchQuery } from './diff-search-types'
 import { useDiffSearch } from './use-diff-search'
 import { DiffSearchBar } from './DiffSearchBar'
 import './diff-search.css'
@@ -40,6 +40,31 @@ function invalidRegex(query: SearchQuery): boolean {
   }
 }
 
+function findShortcutTarget(event: React.KeyboardEvent<HTMLDivElement>): HTMLElement | undefined {
+  const target = event.target
+  if (
+    !(target instanceof HTMLElement) ||
+    !event.currentTarget.contains(target) ||
+    target.closest('aside,[role="dialog"],[role="menu"]') ||
+    isImeOwnedKeyboardEvent(event)
+  ) {
+    return
+  }
+  if (
+    !target.closest('[data-combined-diff-search]') &&
+    target.closest('input,textarea,select,[contenteditable="true"]') &&
+    !target.matches('.monaco-editor .inputarea')
+  ) {
+    // A note sits inside Monaco's capture listener for single-file Find.
+    if (target.closest('.monaco-editor') && editorShortcutMatches('editor.find', event)) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    return
+  }
+  return target
+}
+
 export function CombinedDiffSearch(props: Props): React.JSX.Element {
   const {
     sections,
@@ -55,7 +80,7 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
   const [source, setSource] = useState<{
     target: HTMLElement
     generation: number
-    seed: ReturnType<DiffSearchEditors['selection']>
+    seed: ReturnType<DiffSearchEditors['origin']>
     content?: string
   }>()
   const [query, setQuery] = useState<SearchQuery>({
@@ -64,7 +89,8 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
     wholeWord: false,
     regex: false
   })
-  const [selected, setSelected] = useState<Target>()
+  const [position, setPosition] = useState<SearchPosition>()
+  const revealFirst = useRef(false)
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const open = !!source && source.generation === generation && isVisible
@@ -85,7 +111,7 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
     showWhitespace,
     sideBySide
   )
-  const current = findTarget(results, selected)
+  const current = findTarget(results, position, sectionIndexByKey)
   const { cancel, reveal } = useDiffHighlights(editors, results, current, viewport)
 
   useLayoutEffect(() => {
@@ -98,36 +124,34 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
     cancel()
   }, [cancel, activeQuery, generation, sideBySide, showWhitespace])
 
-  function change(next: SearchQuery): void {
+  function stopNavigation(): void {
+    revealFirst.current = false
+    cancel()
+  }
+  function change(next: SearchQuery, start: SearchPosition | undefined): void {
     clearResults()
     setQuery(next)
-    setSelected(undefined)
+    setPosition(start)
+    revealFirst.current = !!next.text
   }
   function close(): void {
     clearResults()
     setSource(undefined)
-    setSelected(undefined)
+    stopNavigation()
+    setPosition(undefined)
+    if (current) {
+      if (!editors.focusMatch(current.key, current.match)) {
+        root.current?.focus({ preventScroll: true })
+      }
+      return
+    }
     const target = source?.target
     const restore = target?.isConnected && target.getClientRects().length ? target : root.current
     restore?.focus({ preventScroll: true })
   }
   function handleKey(event: React.KeyboardEvent<HTMLDivElement>): void {
-    const target = event.target
-    if (
-      !isVisible ||
-      !(target instanceof HTMLElement) ||
-      !event.currentTarget.contains(target) ||
-      target.closest('aside,[role="dialog"],[role="menu"]') ||
-      isImeOwnedKeyboardEvent(event)
-    ) {
-      return
-    }
-    const inBar = target.closest('[data-combined-diff-search]')
-    if (
-      !inBar &&
-      target.closest('input,textarea,select,[contenteditable="true"]') &&
-      !target.matches('.monaco-editor .inputarea')
-    ) {
+    const target = isVisible && findShortcutTarget(event)
+    if (!target) {
       return
     }
     if (open && event.key === 'Escape') {
@@ -152,20 +176,21 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
     if (event.repeat) {
       return
     }
-    if (inBar) {
+    const seed = editors.origin(target)
+    if (target.closest('[data-combined-diff-search]') || (open && !seed?.selection)) {
       input.current?.focus()
       input.current?.select()
       return
     }
-    const seed = editors.selection(target)
-    const start = seed && sections[sectionIndexByKey.get(seed.selection.key) ?? -1]
+    const start = seed?.selection && sections[sectionIndexByKey.get(seed.selection.key) ?? -1]
     setSource({
       target,
       generation,
       seed,
-      content: seed?.selection.side === 'original' ? start?.originalContent : start?.modifiedContent
+      content:
+        seed?.selection?.side === 'original' ? start?.originalContent : start?.modifiedContent
     })
-    change({ ...query, text: seed?.text ?? query.text, selection: undefined })
+    change({ ...query, text: seed?.text ?? query.text, selection: undefined }, seed?.position)
   }
 
   function navigate(key: string, target?: Target): void {
@@ -173,7 +198,7 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
     if (index === undefined) {
       return
     }
-    cancel()
+    stopNavigation()
     props.markDirectScrollInput()
     if (sections[index].collapsed) {
       props.toggleSection(index)
@@ -182,11 +207,23 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
       props.scrollToIndex(index)
     }
     if (target) {
-      setSelected(target)
+      setPosition(matchPosition(target))
       reveal(target)
     }
     input.current?.focus({ preventScroll: true })
   }
+
+  // Partial results can arrive out of order. Reveal once and yield to manual scrolling.
+  const revealInitial = useEffectEvent(() => {
+    if (revealFirst.current && current && document.activeElement === input.current) {
+      navigate(current.key, current)
+    }
+  })
+  useLayoutEffect(() => {
+    if (results?.pending === 0) {
+      revealInitial()
+    }
+  }, [results])
 
   return (
     <DiffSearchEditorsContext.Provider value={editors}>
@@ -195,9 +232,9 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
         tabIndex={-1}
         ref={root}
         onKeyDownCapture={handleKey}
-        onWheelCapture={cancel}
-        onTouchMoveCapture={cancel}
-        onPointerDownCapture={cancel}
+        onWheelCapture={stopNavigation}
+        onTouchMoveCapture={stopNavigation}
+        onPointerDownCapture={stopNavigation}
       >
         {props.toolbar}
         {open && (
@@ -209,11 +246,16 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
             current={current?.index}
             invalid={invalid}
             expired={expired}
-            change={change}
+            change={(next) => change(next, source?.seed?.position)}
             close={close}
             visit={(key) => navigate(key)}
             move={(offset) => {
-              const target = findTarget(results, selected, offset)
+              const target = findTarget(
+                results,
+                position,
+                sectionIndexByKey,
+                revealFirst.current && offset > 0 ? 0 : offset
+              )
               if (target) {
                 navigate(target.key, target)
               }
