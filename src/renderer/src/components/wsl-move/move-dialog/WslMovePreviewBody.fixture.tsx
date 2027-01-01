@@ -1,7 +1,7 @@
 import type React from 'react'
 import type { AppState } from '@/store/types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '#shared/repository/repo-types'
