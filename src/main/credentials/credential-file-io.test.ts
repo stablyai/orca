@@ -27,7 +27,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
-vi.mock('../../shared/secure-storage/windows-credential-file-io', async () => {
+vi.mock('#shared/secure-storage/windows-credential-file-io', async () => {
   const actual = await vi.importActual<typeof FsPromisesModule>('node:fs/promises')
   return {
     createWindowsCredentialStage: vi.fn(async (temp: string, data: string | Buffer) => {

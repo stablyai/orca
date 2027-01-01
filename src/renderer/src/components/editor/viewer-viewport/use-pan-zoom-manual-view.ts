@@ -3,8 +3,8 @@ import {
   type EditorTabViewStateOwner,
   imagePanZoomCache,
   setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
-import type { PanZoomSize, PanZoomView } from '../../../../../shared/document-preview/pan-zoom-view'
+} from '@/lib/editor/view-state/editor-view-state-cache'
+import type { PanZoomSize, PanZoomView } from '#shared/document-preview/pan-zoom-view'
 
 function recallCachedManualView(
   cacheKey: string | null | undefined,

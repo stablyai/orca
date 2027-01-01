@@ -1,10 +1,11 @@
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import { removeAgentArgOption } from '../launch/agent-session-option-agent-args'
 import {
-  quoteStartupArg,
   tokenizeStartupCommand,
+  typedStartupArgQuoter,
   type AgentStartupShell
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
+import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
 import type { AgentSessionOptionCatalog, CatalogOption } from './agent-session-option-catalog-types'
 
 /** agy lists each level of a model family as "<family>-<level>" or "<family>:<level>". */
@@ -20,9 +21,7 @@ export const ANTIGRAVITY_EFFORT_LEVELS = [
 
 export type AntigravityEffortLevel = (typeof ANTIGRAVITY_EFFORT_LEVELS)[number]
 
-export const ANTIGRAVITY_LEVEL_SUFFIX = new RegExp(
-  `^(.+)[-:](${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`
-)
+const ANTIGRAVITY_LEVEL_SUFFIX = new RegExp(`^(.+)[-:](${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`)
 
 /** A leveled Antigravity id names its effort, so no separate effort may override it (#45701). */
 export function isAntigravityLeveledModel(agent: string, modelId: string): boolean {
@@ -60,6 +59,25 @@ export function composeAntigravityLaunchModel(modelId: string, effort: unknown):
     : modelId
 }
 
+/** The efforts a listing offers a model id or its `-<level>` family; undefined where it cannot say
+ *  (an unlisted id, an empty or unread menu, or a gateway's `:<level>` models). */
+export function antigravityListedEfforts(
+  listed: readonly AgentSessionModelOption[],
+  modelId: string
+): readonly string[] | undefined {
+  const parsed = parseAntigravityLevelModelId(modelId)
+  const exact = listed.find((row) => row.id === modelId)
+  const row = exact ?? listed.find((candidate) => candidate.id === parsed?.family)
+  if (!row || row.levelVariants || row.effortsKnown === false || parsed?.separator === ':') {
+    return undefined
+  }
+  if (row.efforts.length) {
+    return row.efforts.map(({ value }) => value)
+  }
+  // A model listed under its leveled id has that level alone.
+  return exact && parsed ? [parsed.level] : undefined
+}
+
 /** agy parses Go flags, where single- and double-dash spellings are the same flag. */
 export const ANTIGRAVITY_MODEL_FLAGS = ['--model', '-model'] as const
 export const ANTIGRAVITY_EFFORT_FLAGS = ['--effort', '-effort'] as const
@@ -69,7 +87,7 @@ export function removeAntigravityEffortArgs(agentArgs: string, shell: AgentStart
   if (tokens.ok) {
     const kept = removeAgentArgOption('antigravity', tokens.tokens, ANTIGRAVITY_EFFORT_FLAGS)
     if (kept.length !== tokens.tokens.length) {
-      return kept.map((token) => quoteStartupArg(token, shell)).join(' ')
+      return kept.map(typedStartupArgQuoter(agentArgs, shell)).join(' ')
     }
   }
   return agentArgs

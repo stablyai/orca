@@ -11,7 +11,10 @@ import {
 import { parseBatchedSourceCacheJson } from './batched-source-cache-json'
 import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from './usage-cache-json'
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
-import { reattributeUsageSourcesForWorktrees } from '../worktree-attribution/usage-attribution-invalidation'
+import {
+  markForReread,
+  reattributeUsageSourcesForWorktrees
+} from '../worktree-attribution/usage-attribution-invalidation'
 
 // Only scans need bulky per-source records; worker-owned sidecars keep them off main.
 
@@ -20,6 +23,8 @@ export type UsageSourceCacheRef = {
   path: string
   schemaVersion: number
   worktreeFingerprint: string | null
+  /** Set by the scan worker, whose local days the records hold. */
+  timeZone?: string
 }
 
 export type UsageCacheSplitRequest = { cacheFile: string; sourceKey: string; providerId?: 'claude' }
@@ -43,6 +48,7 @@ type UsageSourceDocument<T> = {
   schemaVersion: number
   worktreeFingerprint: string | null
   sources: T[]
+  timeZone?: string
 }
 
 type LoadedUsageSourceCache<T> = {
@@ -68,18 +74,19 @@ export async function loadUsageSourceCache<T>(
     }
     // A sidecar can commit before its report. Check its own attribution fingerprint.
     const valid = parsed.sources.filter(isSourceRecord)
-    if (parsed.worktreeFingerprint === ref.worktreeFingerprint) {
-      return {
-        sources: valid,
-        unchangedGzip: valid.length === parsed.sources.length ? gzip : undefined
-      }
-    }
-    const sources = await reattributeUsageSourcesForWorktrees(
-      valid,
-      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
-      ref.worktreeFingerprint
-    )
-    return { sources }
+    const sources =
+      parsed.timeZone === ref.timeZone
+        ? await reattributeUsageSourcesForWorktrees(
+            valid,
+            typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
+            ref.worktreeFingerprint
+          )
+        : valid.map(markForReread)
+    const unchanged =
+      parsed.worktreeFingerprint === ref.worktreeFingerprint &&
+      sources.length === parsed.sources.length &&
+      sources.every((source, index) => source === parsed.sources[index])
+    return { sources, unchangedGzip: unchanged ? gzip : undefined }
   } catch {
     return { sources: [] }
   }
@@ -129,18 +136,13 @@ export async function writeUsageSourceCache(
     encodeUsageCacheJson({
       schemaVersion: ref.schemaVersion,
       worktreeFingerprint: ref.worktreeFingerprint,
-      sources
+      sources,
+      // After `sources`: the batched reader matches the exact text before them.
+      timeZone: ref.timeZone
     })
   if (!(await publishGzipUsageCache(ref.path, encode()))) {
     await writeUsageSourceCacheData(ref, encode())
   }
-}
-
-export async function writeUsageSourceCacheText(
-  ref: UsageSourceCacheRef,
-  text: string
-): Promise<void> {
-  await writeUsageSourceCacheData(ref, text)
 }
 
 export async function writeUsageSourceCacheData(

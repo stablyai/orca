@@ -26,9 +26,12 @@ export type RuntimeDesktopSurface = {
   translateNotification?(key: string, fallback: string, values?: Record<string, unknown>): string
   /** This machine's own idle state; undefined is unknown. Absent on hosts with no desktop. */
   isAwayForMobileNotifications?(): boolean | undefined
-  /** Show a native notification. Returns false when the host cannot, so callers can say so.
+  /** A separate desktop process can answer only asynchronously. */
+  requestDesktopAway?(signal: AbortSignal): Promise<boolean | undefined>
+  /** Show a native notification. False when the host cannot, so callers can say so; a separate desktop process answers later and never rejects.
    *  `sound` is the one chosen in Settings; a host that can play it mutes the banner's OS tone. */
   showNotification(input: {
+    id?: string
     title: string
     body: string
     sound?: DesktopNotificationSound
@@ -36,7 +39,9 @@ export type RuntimeDesktopSurface = {
     worktreeId?: string
     paneKey?: string
     botId?: string
-  }): boolean
+  }): boolean | Promise<boolean>
+  /** Takes down a bot item's banners; on macOS also those from before a restart, only `ids` when given. */
+  removeNotifications?(paneKey: string, ids?: readonly string[]): void
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void
   /** Whether this window is open; its renderer may already be gone during teardown. */

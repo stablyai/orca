@@ -3,14 +3,14 @@ import { createContext, useCallback, useContext, useState, useSyncExternalStore 
 /** Gates continuous spinner loops inside hidden tabs or unfocused screens; true by default. */
 export const AgentSpinnerActiveContext = createContext(true)
 
-export type AgentRowVisibilityStore = {
+type AgentRowVisibilityStore = {
   isVisible: (key: string) => boolean
   subscribe: (key: string, listener: () => void) => () => void
   setVisible: (visible: ReadonlySet<string>) => void
 }
 
 /** Tracks onscreen list row keys and notifies only rows whose visibility actually flipped. */
-export function createAgentRowVisibilityStore(): AgentRowVisibilityStore {
+function createAgentRowVisibilityStore(): AgentRowVisibilityStore {
   let visible: Set<string> | null = null
   const listeners = new Map<string, Set<() => void>>()
   const notify = (key: string) => {

@@ -1,13 +1,13 @@
-import type { GitHubPrStartPoint, GitPushTarget } from '../../../../../shared/worktree/types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
+import type { GitHubPrStartPoint, GitLabMrStartPoint, GitPushTarget } from '#shared/worktree/types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { getWorkspaceSourceProvider } from '#shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { SmartGitHubSubmitResolution } from '@/lib/work-items/github/smart-github-submit'
 import {
   resolveGitHubWorkItemIdentity,
   type GitHubWorkItemIdentity
-} from '../../../../../shared/new-workspace/github-work-item-identity'
+} from '#shared/new-workspace/github-work-item-identity'
 
 export type PendingSmartGitHubSubmitResolution =
   | { kind: 'none' }
@@ -25,11 +25,22 @@ export type SmartGitHubPrStartPointSelection = {
   repoId: string
   item: GitHubWorkItem
   resolved?: GitHubPrStartPoint
+  /** This pick's lookup, which submit awaits instead of fetching twice; dropped on failure so submit retries. */
+  pending?: Promise<GitHubPrStartPoint>
+}
+
+export type SmartGitLabMrStartPointSelection = {
+  kind: 'gitlab-mr'
+  repoId: string
+  item: GitLabWorkItem
+  pending?: Promise<GitLabMrStartPoint>
+  /** Create awaits this lookup and shows its failure, so the picker stays quiet. */
+  failureReportedBySubmit?: boolean
 }
 
 export type SmartSourceSelection =
   | SmartGitHubPrStartPointSelection
-  | { kind: 'gitlab-mr'; repoId: string; item: GitLabWorkItem }
+  | SmartGitLabMrStartPointSelection
   | { kind: 'github-submit-lookup'; query: string }
 
 export function getGitHubLinkedWorkItemIdentity(

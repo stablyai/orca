@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 const NOW = 1_700_000_000_000
 const HOST_A_HOST_ID: ExecutionHostId = 'local'
@@ -39,12 +39,12 @@ import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import { resetAuthoritativelyRemovedWorktreeMemoryForTests } from '../worktrees/listing/authoritative-worktree-removal-memory'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
 import type { AppState } from '../../types'
 import type {
   WorkspaceCleanupCandidate,
   WorkspaceCleanupScanResult
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 
 const WORKTREE_ID = 'repo1::/shared/workspace/path'
 const WORKTREE_PATH = '/shared/workspace/path'
@@ -458,12 +458,3 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
     expect(unregisteredResult.failures[0].reasonCode).toBeUndefined()
   })
 })
-
-import '@/components/native-chat/drafts/native-chat-draft-reset'
-import '@/components/native-chat/drafts/native-chat-launch-draft-source'
-import '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import '@/components/native-chat/drafts/native-chat-composer-draft-load'
-import '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
-import '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
-
-import '@/components/native-chat/drafts/native-chat-composer-draft-storage'

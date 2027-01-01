@@ -45,7 +45,7 @@ export function createMobileRelayLivenessWatchdog(args: {
 
 // Relay has nothing faster to fail over to, so a network change gets two 4 s strikes (as Tailscale
 // does): one late reply on a slow or tethered cellular path would only tear down and redial Relay.
-export const RELAY_NETWORK_CHANGE_PROBE_LIMIT = 2
+const RELAY_NETWORK_CHANGE_PROBE_LIMIT = 2
 
 export function probeRelayOnForeground(
   watchdog: RpcSessionLivenessWatchdog,

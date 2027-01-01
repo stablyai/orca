@@ -8,13 +8,13 @@ import {
   probeWorkspacePortPageForTarget,
   runWorkspacePortScanForTarget as scan
 } from '@/lib/workspace-ports/workspace-port-scan-client'
-import { createCoalescingKeyedRunner } from '../../../../../shared/concurrency/coalescing-keyed-runner'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { createCoalescingKeyedRunner } from '#shared/concurrency/coalescing-keyed-runner'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WorkspacePort,
   WorkspacePortPageProbeResult
-} from '../../../../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import { appStoreActions } from '@/store/actions'
 
 export type BrowserNewTabServer = {
@@ -32,6 +32,22 @@ const probeCache = new Map<
 
 function probeKey(target: RuntimeClientTarget, port: WorkspacePort): string {
   return `${workspacePortScanKeyForTarget(target)}|${port.connectHost}|${port.port}|${port.pid ?? ''}|${port.id}|${port.socketId ?? ''}`
+}
+
+function listenerPid(port: WorkspacePort): number | undefined {
+  if (port.pid !== undefined && Number.isSafeInteger(port.pid) && port.pid > 0) {
+    return port.pid
+  }
+  const prefix = `${port.bindHost}:${port.port}:`
+  if (!port.id.startsWith(prefix)) {
+    return undefined
+  }
+  const suffix = port.id.slice(prefix.length)
+  if (!/^[1-9]\d*$/.test(suffix)) {
+    return undefined
+  }
+  const parsed = Number.parseInt(suffix, 10)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
 // Why: GET / wedges the Android emulator's modem simulator, a qemu listener on [::1], at 100% CPU
@@ -64,10 +80,13 @@ function probePortPage(
     return cached.result
   }
   const advertisedHttps = port.kind === 'workspace' && port.advertisedUrl?.startsWith('https:')
+  const expectedPid = listenerPid(port)
   const result = probeWorkspacePortPageForTarget(target, {
     host: port.connectHost,
     port: port.port,
-    protocol: advertisedHttps || port.protocol === 'https' ? 'https' : 'http'
+    protocol: advertisedHttps || port.protocol === 'https' ? 'https' : 'http',
+    ...(expectedPid !== undefined ? { expectedPid } : {}),
+    ...(port.socketId ? { expectedSocketId: port.socketId } : {})
   }).catch((): WorkspacePortPageProbeResult => ({ kind: 'not-page' }))
   probeCache.set(key, { probedAt: now, result })
   return result

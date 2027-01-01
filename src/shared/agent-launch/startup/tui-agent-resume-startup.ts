@@ -9,6 +9,8 @@ import type {
   ResumableTuiAgent
 } from '../../agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import { withCustomAgentLaunch } from '../../agent-session/lifecycle/resume/custom-agent-resume'
+import type { CustomCliAgentConfig } from '../custom-cli-agents'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { resolveAgentLaunchCommand, withAgentTerminalInputArgs } from './tui-agent-launch-command'
 import { startupUpdatePromptSuppression } from './agent-startup-update-prompt'
@@ -26,6 +28,7 @@ import {
   peelRecordedAgentCommand,
   resolveAntigravityLiveResumeBaseCommand
 } from './antigravity-live-resume-model'
+import { withLiveClaudeModel } from './claude-live-resume-model'
 import { withPowerShellCallOperator } from './powershell-call-operator'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -33,6 +36,7 @@ import { buildAgentResumeLaunchCommand } from './agent-resume-launch-command'
 import { buildAiVaultResumeShellCommand } from '../../ai-vault/resume/ai-vault-resume-command'
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
+import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
 import { claudeResumeFolderPrefix, type ClaudeResumeFolder } from './claude-resume-folder'
 import {
@@ -52,8 +56,11 @@ export function buildAgentResumeStartupPlan(requested: {
   agentArgs?: string | null
   agentEnv?: Record<string, string> | null
   agentCommand?: string | null
+  /** The launch host's custom agents; unset reads this process's own Settings. */
+  customCliAgents?: readonly CustomCliAgentConfig[]
   ompResumeFilePath?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
+  listedEfforts?: readonly string[]
   sessionOptionsOverrideAgentArgs?: boolean
   /** Session options replace the recorded command's and the session's own choices (worker follow-up); cold restores leave it unset so picker changes keep the saved launch. */
   sessionOptionsOverrideRecordedCommand?: boolean
@@ -64,6 +71,8 @@ export function buildAgentResumeStartupPlan(requested: {
   launchCwd?: string | null
   /** Open a copy of the conversation instead of re-entering it; null for agents that cannot. */
   fork?: boolean
+  /** Claude only: a resume the user starts keeps their --fork-session, so an open conversation gets a copy, not a second writer. */
+  keepForkArg?: boolean
   /** Claude only: the session this pane's fork opened from, replayed so a transcript-less fork can reopen it (#72389). */
   forkParentSessionId?: string | null
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
@@ -74,7 +83,11 @@ export function buildAgentResumeStartupPlan(requested: {
   typedLineShell?: string
 }): AgentStartupPlan | null {
   const shell = resolveStartupShell(requested.platform, requested.shell)
-  const args = withoutBlockedFullAccess(requested, {
+  const launch = withCustomAgentLaunch(requested, shell)
+  if (!launch) {
+    return null
+  }
+  const args = withoutBlockedFullAccess(launch, {
     agent: requested.agent,
     platform: requested.platform,
     shell
@@ -105,17 +118,20 @@ export function buildAgentResumeStartupPlan(requested: {
   ) {
     return null
   }
-  // Why: Codex restores a resumed thread's saved permissions unless the launch passes one, so
-  // replaying Orca's launch-time flag would undo a change made inside the session (#10886).
-  // While the team blocks full access that change could be to it, so the recorded choice stays.
-  const recorded =
-    args.agent === 'codex' && !args.fork && !isAgentFullAccessBlocked()
-      ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
-      : args
-  const resolvedAgentCommand = recorded.agentCommand?.trim()
   const overridesSession = Boolean(
     args.sessionOptionsOverrideRecordedCommand && args.sessionOptions
   )
+  // A recorded Auto flag would suppress an explicit Ask on both resume and fork.
+  const explicitlyAsks =
+    overridesSession && readLaunchPermissionChoice(args.sessionOptions) === 'ask'
+  // Only ungoverned resumes can defer to the thread, which may have saved full access.
+  const recorded =
+    args.agent === 'codex' && (explicitlyAsks || (!args.fork && !isAgentFullAccessBlocked()))
+      ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
+      : args.agent === 'claude'
+        ? withLiveClaudeModel(args, args.providerSession.model, shell)
+        : args
+  const resolvedAgentCommand = recorded.agentCommand?.trim()
   const peeled =
     resolvedAgentCommand && overridesSession
       ? peelRecordedAgentCommand(resolvedAgentCommand, recorded.agentArgs, shell)
@@ -169,6 +185,7 @@ export function buildAgentResumeStartupPlan(requested: {
           shell,
           agentArgs: overrideAgentArgs,
           sessionOptions: args.sessionOptions,
+          listedEfforts: args.listedEfforts,
           sessionOptionsOverrideAgentArgs: peeled ? true : args.sessionOptionsOverrideAgentArgs,
           isRemote: args.isRemote,
           agentHostPlatform: args.agentHostPlatform
@@ -201,7 +218,15 @@ export function buildAgentResumeStartupPlan(requested: {
   // Last step on the agent line, so the head-parsing steps above see the program, not `&`.
   const agentLaunch = withPowerShellCallOperator(
     withoutBlockedFullAccessSpawn(
-      { command: buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell) },
+      {
+        command: buildAgentResumeLaunchCommand(
+          args.agent,
+          suppressedCommand,
+          argv,
+          shell,
+          args.keepForkArg
+        )
+      },
       { agent: args.agent, platform: args.platform, shell }
     ).command,
     args.shell

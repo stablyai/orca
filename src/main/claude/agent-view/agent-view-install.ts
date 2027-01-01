@@ -7,10 +7,11 @@ import {
   planOwnedBindingRemoval
 } from './agent-view-binding-plan'
 import { dirname, join, posix } from 'node:path'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import type { SFTPWrapper } from 'ssh2'
+import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-transient-lock-removal'
 import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
 import type { HooksConfig } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import {
@@ -31,7 +32,7 @@ import {
 } from '../../agent-hooks/installation/configuration/hooks-json-remote'
 import { readTextFileRemote } from '../../agent-hooks/installation/remote/hook-text-files-remote'
 import { renamePlain } from '../../agent-hooks/installation/remote/hook-sftp-operations'
-import { CLAUDE_AGENT_VIEW_PLUGIN } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { CLAUDE_AGENT_VIEW_PLUGIN } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 // Called only after the user opts in; a surviving marker remembers deletions and edited chords.
 export function installClaudeAgentView(configPath: string): boolean {
@@ -47,7 +48,7 @@ export function installClaudeAgentView(configPath: string): boolean {
   const legacy = readHooksJson(join(legacyRoot, '.claude-plugin', 'orca-managed.json'))
   if (legacy?.owner === ownership.owner) {
     writeHooksJson(marker, { ...legacy, setup: 'attempted' })
-    rmSync(legacyRoot, { recursive: true, force: true })
+    removeTreeKeepingLinkTargetsSync(legacyRoot)
     return claudeAgentViewChord(raw ?? '') !== undefined
   }
   const previous = existsSync(marker) ? readHooksJson(marker) : undefined
@@ -81,7 +82,7 @@ export function removeClaudeAgentView(configPath: string): void {
     })
   }
   if (legacy?.owner === ownership.owner) {
-    rmSync(root, { recursive: true, force: true })
+    removeTreeKeepingLinkTargetsSync(root)
   }
 }
 

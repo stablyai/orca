@@ -1,3 +1,5 @@
+import { isHighSurrogate, isLowSurrogate } from './surrogate-safe-text-slice'
+
 // Text from outside (paste, drop, quotes) can hide instructions a person reviewing the prompt never sees:
 // Unicode tags read as ASCII by models, zero-width runs, bidi overrides. Joiners, marks and variation
 // selectors that real text needs stay only where they join something visible, so they cannot form runs.
@@ -119,9 +121,6 @@ function hiddenKind(
   }
   return ALWAYS_HIDDEN.find(([pattern]) => pattern.test(character))?.[1] ?? null
 }
-
-const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff
-const isLowSurrogate = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff
 
 function characterBefore(text: string, index: number): string | undefined {
   if (index === 0) {

@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import {
   areRemoteViewportSizesNear,
   type RemoteBrowserStreamToken,
   type RemoteBrowserViewportSize
-} from './remote-browser-stream-tokens'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { getBrowserViewportPreset } from '../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
-import { useRemoteBrowserStreamActivation } from './use-remote-browser-stream-activation'
+} from './stream/remote-browser-stream-tokens'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import { getBrowserViewportPreset } from '#shared/browser/guest-lifecycle/browser-viewport-presets'
+import { useRemoteBrowserStreamActivation } from './stream/use-remote-browser-stream-activation'
 import {
   createRemoteBrowserFrameDecodePacer,
   type RemoteBrowserFrameDecodePacer
-} from './remote-browser-frame-decode-pacer'
-import type { RemoteBrowserFrameState } from './use-remote-browser-frame-state'
+} from './stream/remote-browser-frame-decode-pacer'
+import type { RemoteBrowserFrameState } from './stream/use-remote-browser-frame-state'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget,

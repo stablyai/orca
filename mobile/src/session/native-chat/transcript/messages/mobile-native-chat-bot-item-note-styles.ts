@@ -1,6 +1,6 @@
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { TRANSCRIPT_TEXT_INDENT } from './mobile-native-chat-message-styles'
+import { TRANSCRIPT_TEXT_INDENT, turnLineHit } from './mobile-native-chat-message-styles'
 
 export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
   row: { paddingHorizontal: spacing.lg },
@@ -14,5 +14,17 @@ export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
     gap: spacing.xs,
     borderLeftWidth: 2,
     borderLeftColor: colors.separator
-  }
+  },
+  originChatRow: {
+    marginLeft: TRANSCRIPT_TEXT_INDENT,
+    alignItems: 'flex-start'
+  },
+  originChatLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    maxWidth: '100%',
+    ...turnLineHit
+  },
+  originChatText: { flexShrink: 1, color: colors.textMuted }
 }))

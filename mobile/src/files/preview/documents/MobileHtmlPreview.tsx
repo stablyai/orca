@@ -6,7 +6,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { htmlPreviewWithInertLinks } from './html-preview-inert-links'
 import { useHtmlPreviewLinkGrant } from './use-html-preview-link-grant'
 
-export type MobileHtmlPreviewProps = {
+type MobileHtmlPreviewProps = {
   html: string
   // Rendered when the user flips to "Source" (the existing syntax view).
   renderSource: () => React.ReactNode
@@ -17,12 +17,12 @@ export type MobileHtmlPreviewProps = {
 }
 
 // Deny scripts/same-origin: artifact gets opaque origin without storage/cookies or shell bridge; native also rejects non-main-frame messages.
-// Grant user-activated top navigation only after externalNavigation negotiation (C8.1/ruling 37.2): shell cancels tapped links and opens them externally.
+// Grant user-activated top navigation only after externalNavigation negotiation: shell cancels tapped links and opens them externally.
 // Chromium/WebKit probes allow human tap only; meta refresh/forms/_blank produce no top request and script navigation throws. Older shells render inert links as text.
-export const MOBILE_HTML_PREVIEW_SANDBOX = 'allow-top-navigation-by-user-activation'
+const MOBILE_HTML_PREVIEW_SANDBOX = 'allow-top-navigation-by-user-activation'
 
 // Without externalNavigation, omit navigation sandbox token too: older shell cancels/drops taps. Keep this fence and html-preview-inert-links rewrite; neither replaces other.
-export const MOBILE_HTML_PREVIEW_SEALED_SANDBOX = ''
+const MOBILE_HTML_PREVIEW_SEALED_SANDBOX = ''
 
 // Use srcdoc: inherits shipped CSP without matching frame-src; blob is blocked by frame-src none and WebKit frame-ancestors none.
 // Inherited img/font/connect/script policies still constrain artifact; https images can report view through fixed author URL, but scripts cannot add dynamic data.

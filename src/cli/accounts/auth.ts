@@ -5,12 +5,11 @@ import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-re
 import {
   ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY,
   ORCA_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY
-} from '../../shared/orca-account-runtime-capabilities'
+} from '#shared/orca-account-runtime-capabilities'
 import {
   isOrcaAccountApprovalPrompt,
-  type OrcaAccountServerStatus,
-  type OrcaAccountSignInStatus
-} from '../../shared/orca-account-server-sign-in'
+  type OrcaAccountServerStatus
+} from '#shared/orca-account-server-sign-in'
 import { type AuthInterruptSource, processInterrupts } from './auth-interrupts'
 import { assertHostCapability, driveHostSignIn } from './host-sign-in-driver'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
@@ -82,7 +81,7 @@ function findOrg(status: OrcaAccountServerStatus, wanted: string): string {
   return match.orgId
 }
 
-export async function runAuthLogin(
+async function runAuthLogin(
   ctx: HandlerContext,
   interrupts: AuthInterruptSource = processInterrupts
 ): Promise<void> {
@@ -93,7 +92,7 @@ export async function runAuthLogin(
   }
   // Hosts from before approve-in-browser would show a paste prompt this command no longer reads.
   await assertHostSupportsSignIn(ctx, ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY)
-  const started = await ctx.client.call<OrcaAccountSignInStatus>('orcaAccount.signIn.start', {
+  const started = await ctx.client.call('orcaAccount.signIn.start', {
     switchAccount: ctx.flags.get('switch') === true,
     approveInBrowser: true
   })
@@ -107,7 +106,7 @@ export async function runAuthLogin(
       if (!isOrcaAccountApprovalPrompt(prompt)) {
         return
       }
-      const before = (await ctx.client.call<OrcaAccountServerStatus>('orcaAccount.status')).result
+      const before = (await ctx.client.call('orcaAccount.status')).result
       const warning = describeStorageWarning(before)
       process.stderr.write(
         [
@@ -140,7 +139,7 @@ export async function runAuthLogin(
   let account = done.account
   if (typeof orgFlag === 'string') {
     account = (
-      await ctx.client.call<OrcaAccountServerStatus>('orcaAccount.selectOrg', {
+      await ctx.client.call('orcaAccount.selectOrg', {
         orgId: findOrg(account, orgFlag)
       })
     ).result
@@ -161,7 +160,7 @@ export const AUTH_HANDLERS: Record<string, CommandHandler> = {
   'auth status': async (ctx) => {
     rejectRemoteFlags(ctx, 'orca auth status')
     await assertHostSupportsSignIn(ctx)
-    const status = await ctx.client.call<OrcaAccountServerStatus>('orcaAccount.status')
+    const status = await ctx.client.call('orcaAccount.status')
     printResult(status, ctx.json, formatStatus)
     if (status.result.state !== 'signed-in') {
       process.exitCode = 1
@@ -170,7 +169,7 @@ export const AUTH_HANDLERS: Record<string, CommandHandler> = {
   'auth logout': async (ctx) => {
     rejectRemoteFlags(ctx, 'orca auth logout')
     await assertHostSupportsSignIn(ctx)
-    const status = await ctx.client.call<OrcaAccountServerStatus>('orcaAccount.signOut')
+    const status = await ctx.client.call('orcaAccount.signOut')
     printResult(status, ctx.json, formatStatus)
   }
 }

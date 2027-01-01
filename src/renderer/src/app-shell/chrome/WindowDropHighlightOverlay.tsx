@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   WindowDropHighlight,
   WindowDropLabel
-} from '../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { cn } from '@/lib/class-names'
 import { isMac } from './app-window-chrome'
 
@@ -49,13 +49,17 @@ export function WindowDropPill({
   )
 }
 
-export function WindowDropHighlightOverlay(): React.JSX.Element | null {
+export function WindowDropHighlightOverlay({
+  hidden
+}: {
+  hidden: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const [highlight, setHighlight] = useState<WindowDropHighlight | null>(null)
 
   useEffect(() => window.api?.ownership?.onDropHighlightChanged?.(setHighlight), [])
 
-  if (!highlight) {
+  if (!highlight || hidden) {
     return null
   }
 

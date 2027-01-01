@@ -4,7 +4,7 @@ import type {
   AgentSenderRevision
 } from './agent-sender-associations'
 
-export type AgentSenderAssociationRun =
+type AgentSenderAssociationRun =
   | { readonly kind: 'copy'; readonly start: number; readonly count: number }
   | { readonly kind: 'rows'; readonly rows: readonly AgentSenderAssociation[] }
 

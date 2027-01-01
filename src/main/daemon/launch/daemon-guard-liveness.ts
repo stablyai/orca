@@ -4,22 +4,20 @@ import {
   type DaemonPidOwner
 } from '../endpoint/identity/daemon-endpoint-incarnation'
 import * as incarnationEvidence from '../endpoint/identity/daemon-incarnation-evidence'
-import {
-  hasErrorCode,
-  readProcessCommandLine
-} from '../endpoint/identity/daemon-process-inspection'
+import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
 import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { assertNoLiveGuardBeforeSpawn } from './daemon-preflight-guard'
 import { isTargetDaemonProcessExited } from './daemon-process-exit-probe'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 /** `unverifiable` delays a launch; only `live` (this exact incarnation, proven by argv and start time) vetoes it. */
-export type DaemonGuardLiveness = 'exited' | 'live' | 'unverifiable'
+type DaemonGuardLiveness = 'exited' | 'live' | 'unverifiable'
 
 // Matches the daemon's own shutdown drain, the only reason a live owner lacks an endpoint.
-export const UNVERIFIABLE_GUARD_GRACE_MS = 5_000
+const UNVERIFIABLE_GUARD_GRACE_MS = 5_000
 const GUARD_POLL_MS = 100
 const DAEMON_ARGV_MARKERS = ['daemon-entry', 'daemon-relay-entry', 'orca-terminal-host']
 
@@ -30,7 +28,7 @@ function argvLaunchNonce(commandLine: string): string | null {
 }
 
 /** A signal-live PID proves nothing: the OS hands a dead daemon's PID to unrelated processes. */
-export async function inspectGuardOwnerLiveness(
+async function inspectGuardOwnerLiveness(
   owner: DaemonPidOwner,
   socketPath: string,
   tokenPath: string
@@ -140,7 +138,7 @@ async function isPidFileMissing(pidPath: string): Promise<boolean> {
     await readFile(pidPath, 'utf8')
     return false
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
   }
 }
 
@@ -210,7 +208,7 @@ export async function deferUnexitedOwnerToPreflight(
  * Resolve every known owner before a cold spawn. An exited or recycled PID releases at once; an
  * owner that cannot be verified is released once the endpoint has stayed proven dead for the grace.
  */
-export async function settleLaunchGuardsBeforeSpawn(params: {
+async function settleLaunchGuardsBeforeSpawn(params: {
   getKnownOwner: (() => DaemonPidOwner | null) | undefined
   onIncumbentReplaced?: OnIncumbentReplacedCallback
   socketPath: string

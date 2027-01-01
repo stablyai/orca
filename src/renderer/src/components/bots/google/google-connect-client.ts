@@ -1,5 +1,6 @@
 // Settings › Google, read and changed on the host whose Google it is: this computer, or the paired
 // server Settings points at. That host keeps the sign-ins; this window sees emails and states only.
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -10,7 +11,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { openGoogleLoopback } from './google-loopback-relay'
-import type { GoogleClientView } from '../../../../../shared/google/google-client-config'
+import type { GoogleClientView } from '#shared/google/google-client-config'
 import {
   GOOGLE_CONNECT_RUNTIME_CAPABILITY,
   type GoogleAccountView,
@@ -18,12 +19,13 @@ import {
   type GoogleSignInPrompt,
   type GoogleSignInStatus,
   type GoogleStatusView
-} from '../../../../../shared/google/google-connect-types'
-import { googleAppExportFileName } from '../../../../../shared/google/google-console-setup'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { Bot } from '../../../../../shared/bot-types'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { googleReachAreas, type GoogleReachArea } from '../../../../../shared/bots/bot-access-reach'
+} from '#shared/google/google-connect-types'
+import { googleAppExportFileName } from '#shared/google/google-console-setup'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Bot } from '#shared/bot-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { googleReachAreas, type GoogleReachArea } from '#shared/bots/access/bot-access-reach'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type GoogleHostView =
   | { status: 'loading' }
@@ -43,7 +45,7 @@ let readsStarted = 0
 const latestReadOf = new Map<string, number>()
 const inFlightReadOf = new Map<string, number>()
 const views = new Map<string, GoogleHostEntry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 function publish(target: RuntimeClientTarget, view: GoogleHostView, read: number): void {
   const key = keyOf(target)
   // A read that started later owns the status, even if this one answers after it.
@@ -52,12 +54,7 @@ function publish(target: RuntimeClientTarget, view: GoogleHostView, read: number
   }
   inFlightReadOf.delete(key)
   views.set(key, { view, read, pending: false })
-  notify()
-}
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 /** A read starts: the host's last status stays shown, marked as being read again. */
 function startRead(target: RuntimeClientTarget): number {
@@ -68,13 +65,9 @@ function startRead(target: RuntimeClientTarget): number {
   const entry = views.get(key)
   if (entry && !entry.pending) {
     views.set(key, { ...entry, pending: true })
-    notify()
+    listeners.notify()
   }
   return read
-}
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 async function supportsGoogle(target: RuntimeClientTarget): Promise<boolean> {
@@ -95,7 +88,7 @@ export async function refreshGoogle(
     view = (await supportsGoogle(target))
       ? {
           status: 'ready',
-          google: await callRuntimeRpc<GoogleStatusView>(
+          google: await callRuntimeRpc(
             target,
             'google.status',
             options.check ? { check: true } : {}
@@ -120,7 +113,7 @@ function useGoogleHostEntry(
   afterRead = 0
 ): GoogleHostEntry | undefined {
   const key = keyOf(target)
-  const entry = useSyncExternalStore(subscribe, () => views.get(key))
+  const entry = useSyncExternalStore(listeners.subscribe, () => views.get(key))
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   useEffect(() => {
     if (shown && (inFlightReadOf.get(key) ?? 0) <= afterRead) {
@@ -161,17 +154,16 @@ export async function importGoogleApp(
   run?: { id: string; botId: string }
 ): Promise<GoogleClientView> {
   const params = { file, setup: run && { botId: run.botId, runId: run.id } }
-  type Imported = { client: GoogleClientView }
-  const reply = await callRuntimeRpc<Imported>(target, 'google.client.import', params)
+  const reply = await callRuntimeRpc(target, 'google.client.import', params)
   await refreshGoogle(target)
   return reply.client
 }
 
-export const exportGoogleApp = async (target: RuntimeClientTarget): Promise<string> =>
-  (await callRuntimeRpc<{ file: string }>(target, 'google.client.export', {})).file
+const exportGoogleApp = async (target: RuntimeClientTarget): Promise<string> =>
+  (await callRuntimeRpc(target, 'google.client.export', {})).file
 
 /** Share with teammates: the team's app as a file, saved where the person picks. */
-export async function saveGoogleAppForTeammates(
+async function saveGoogleAppForTeammates(
   target: RuntimeClientTarget,
   projectId: string | undefined
 ): Promise<boolean> {
@@ -225,7 +217,7 @@ type SignInRun = {
 let running: SignInRun | null = null
 
 function nextStatus(run: SignInRun, status: GoogleSignInStatus): Promise<GoogleSignInStatus> {
-  return callRuntimeRpc<GoogleSignInStatus>(
+  return callRuntimeRpc(
     run.target,
     'google.signIn.wait',
     { flowId: status.flowId, afterRevision: status.revision },
@@ -292,18 +284,25 @@ export async function connectGoogle(
   }
   const run: SignInRun = { target, flowId: null, cancelled: false, reopen: openInMyBrowser }
   running = run
-  const loopback = await openGoogleLoopback(target)
-  run.loopback = loopback
   try {
+    const loopback = await openGoogleLoopback(target)
+    run.loopback = loopback
     if (run.cancelled) {
       throw new Error(googleSignInRunError('cancelled'))
     }
     const params = loopback ? { ...request, callerLoopbackPort: loopback.port } : request
-    const started = await callRuntimeRpc<GoogleSignInStatus>(target, 'google.signIn.start', params)
+    const started = await callRuntimeRpc<RpcResultByMethod['google.signIn.start']>(
+      target,
+      'google.signIn.start',
+      params
+    )
+    if (run.cancelled && started.phase !== 'signedIn') {
+      return await untilSettled(run, (await cancelHostSignIn(target, started.flowId)) ?? started)
+    }
     run.flowId = started.flowId
     const waiting = await settle(run, started)
     const prompt = waiting.phase === 'waiting' ? waiting.prompt : undefined
-    if (!prompt) {
+    if (!prompt || run.cancelled) {
       return await untilSettled(run, waiting)
     }
     const relayed = await loopback?.arm(prompt, finishGoogleSignInWithAddress, () =>
@@ -320,7 +319,7 @@ export async function connectGoogle(
     }
     return await (loopback?.settleWith(untilSettled(run, waiting)) ?? untilSettled(run, waiting))
   } finally {
-    loopback?.cancel()
+    run.loopback?.cancel()
     if (running === run) {
       running = null
     }
@@ -338,10 +337,17 @@ export async function finishGoogleSignInWithAddress(address: string): Promise<vo
   if (!run?.flowId) {
     throw new Error(googleSignInRunError('notWaiting'))
   }
-  await callRuntimeRpc<GoogleSignInStatus>(run.target, 'google.finishSignIn', {
+  await callRuntimeRpc(run.target, 'google.finishSignIn', {
     flowId: run.flowId,
     address: address.trim()
   })
+}
+
+async function cancelHostSignIn(
+  target: RuntimeClientTarget,
+  flowId: string
+): Promise<GoogleSignInStatus | undefined> {
+  return await callRuntimeRpc(target, 'google.signIn.cancel', { flowId }).catch(() => undefined)
 }
 
 /** Stops the sign-in this window runs on its host. */
@@ -353,7 +359,7 @@ export async function cancelGoogleSignIn(): Promise<void> {
   run.cancelled = true
   run.loopback?.cancel()
   if (run.flowId) {
-    await callRuntimeRpc(run.target, 'google.signIn.cancel', { flowId: run.flowId }).catch(() => {})
+    await cancelHostSignIn(run.target, run.flowId)
   }
 }
 

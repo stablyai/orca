@@ -7,12 +7,12 @@ import {
 } from './tree-sitter-document-queries'
 import { nodeToSite, withParsedTree, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
-export type DocumentHighlightSite = SymbolDefinitionSite & {
+type DocumentHighlightSite = SymbolDefinitionSite & {
   /** True when the occurrence is a declaration site (`Write` highlight), false for reads/usages. */
   isDeclaration: boolean
 }
 
-export type LinkedTagRanges = {
+type LinkedTagRanges = {
   open: SymbolDefinitionSite
   close: SymbolDefinitionSite
 }
@@ -102,7 +102,10 @@ export async function collectDocumentHighlightsForSymbol(
       const declKeys = new Set<string>()
       const bareName =
         grammarId === 'php' && symbolName.startsWith('$') ? symbolName.slice(1) : symbolName
-      for (const capture of grammar.query.captures(tree.rootNode)) {
+      // Not `captures()`: it is quadratic when many matches share a node, as in a large `module.exports = {...}`.
+      for (const capture of grammar.query
+        .matches(tree.rootNode)
+        .flatMap((match) => match.captures)) {
         if (
           capture.name === 'name' &&
           (capture.node.text === symbolName || capture.node.text === bareName)

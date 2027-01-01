@@ -1,6 +1,6 @@
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
-import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
-import { agentInlineImageMimeType } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { isCommittedAgentSessionAttachmentPath } from '#shared/agent-session/agent-session-attachments'
+import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { blobUrlCache, cacheLocalImageBlob, localImageBlobFits } from './local-image-src-cache'
 import { getLocalImageSrcCacheKey, localImagePathToSrc } from './local-image-src-path'
 
@@ -9,7 +9,7 @@ export function seedCommittedAttachmentImageBlob(args: {
   storedPath: string
   blob: Blob
   environmentId: string
-  pairingRevision: number
+  pairingRevision: number | undefined
 }): boolean {
   const { storedPath, blob, environmentId, pairingRevision } = args
   if (!isCommittedAgentSessionAttachmentPath(storedPath) || blob.size === 0) {

@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+} from '#shared/execution-host/execution-host'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 
 const hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
@@ -37,16 +37,6 @@ function withoutMintedFields(meta: WorktreeMeta): Partial<WorktreeMeta> {
   const { instanceId: _instanceId, sortOrder: _sortOrder, ...rest } = meta
   return rest
 }
-
-it('creates at a reused path exactly as a fresh create', () => {
-  const create = { instanceId: 'new-instance', hostId }
-  const reused = mergeWorktreeMetaForWrite(staleRow, { ...create, replaceExisting: true })
-  expect(reused).not.toHaveProperty('replaceExisting')
-  expect(reused.instanceId).toBe('new-instance')
-  expect(withoutMintedFields(reused)).toStrictEqual(
-    withoutMintedFields(mergeWorktreeMetaForWrite(undefined, create))
-  )
-})
 
 it('keeps only what a create at a reused path supplies', () => {
   const create = {

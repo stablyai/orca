@@ -1,5 +1,5 @@
 import { withSpan } from '../../../observability/tracer'
-import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RpcContext } from '../core'
 
 type TerminalCloseMethod = 'terminal.close' | 'terminal.closeTab'
@@ -37,7 +37,7 @@ export function withTerminalCloseAttribution(
       kind: 'client',
       attributes: {
         attribution: 'terminal-close',
-        runtimeId: context.runtime.getRuntimeId(),
+        runtimeId: context.runtime.parts.host.getRuntimeId(),
         origin: context.clientKind ?? 'in-process',
         deviceId: context.pairedDeviceId ?? 'in-process',
         connectionGeneration: context.connectionId ?? 'in-process',

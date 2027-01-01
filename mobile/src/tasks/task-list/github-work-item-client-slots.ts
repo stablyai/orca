@@ -8,6 +8,18 @@ type GitHubSlotLimiter = { running: number; queue: (() => void)[] }
 const githubClientLimiters = new WeakMap<RpcClient, GitHubSlotLimiter>()
 const batchUnsupportedHostsByClient = new WeakMap<RpcClient, Set<string>>()
 const resetSubscribedClients = new WeakSet<RpcClient>()
+const freshListsUntil = new WeakMap<RpcClient, number>()
+// How long a host answers a repeated GitHub search from its own cache.
+const HOST_SEARCH_CACHE_MS = 120_000
+
+/** Reads GitHub lists past the host's cache until every answer older than now has expired. */
+export function readGitHubListsFresh(client: RpcClient): void {
+  freshListsUntil.set(client, Date.now() + HOST_SEARCH_CACHE_MS)
+}
+
+export function gitHubListCacheParams(client: RpcClient): { noCache?: true } {
+  return Date.now() < (freshListsUntil.get(client) ?? 0) ? { noCache: true } : {}
+}
 
 function ensureDisconnectReset(client: RpcClient): void {
   if (resetSubscribedClients.has(client)) {

@@ -1,4 +1,4 @@
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 export const WORKSPACE_FILE_PATH_MIME = 'text/x-orca-file-path'
 export const WORKSPACE_FILE_PATHS_MIME = 'text/x-orca-file-paths'
@@ -35,7 +35,7 @@ function ensureDragLifecycleCleanupRegistered(): void {
   )
 }
 
-export function issueWorkspaceFileDragToken(): string {
+function issueWorkspaceFileDragToken(): string {
   ensureDragLifecycleCleanupRegistered()
   const token = createNonSecureContextUuid()
   activeWorkspaceFileDragToken = token
@@ -64,7 +64,7 @@ export function hasValidWorkspaceFileDragToken(
   return matchesActiveWorkspaceFileDragToken(dataTransfer.getData(WORKSPACE_FILE_DRAG_TOKEN_MIME))
 }
 
-export function encodeWorkspaceFilePaths(paths: readonly string[]): string {
+function encodeWorkspaceFilePaths(paths: readonly string[]): string {
   return paths.length === 1 ? paths[0] : JSON.stringify(paths)
 }
 

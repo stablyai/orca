@@ -1,4 +1,5 @@
 import { createRoot, type Root } from 'react-dom/client'
+import { ignoreAnimationIterationEvents } from './ignore-animation-iteration-events'
 
 type RendererRootHotData = {
   orcaRendererRoot?: Root
@@ -12,6 +13,7 @@ export function getOrCreateRendererRoot(
   if (existingRoot) {
     return existingRoot
   }
+  ignoreAnimationIterationEvents()
   const root = createRoot(container)
   if (hotData) {
     hotData.orcaRendererRoot = root

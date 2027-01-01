@@ -7,7 +7,7 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatScrollEventTarget } from './mobile-native-chat-scroll-gesture'
 import type { MobileNativeChatScrollNode } from './mobile-native-chat-reading-place'
 import {
@@ -19,7 +19,7 @@ import type { MobileNativeChatDrawn } from './use-mobile-native-chat-place-keepe
 import { AT_TAIL_SLOP } from './use-mobile-native-chat-tail-follow'
 
 type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
-type Committed = {
+export type MobileNativeChatCommittedWindow = {
   rows: readonly NativeChatMessage[]
   keys: readonly string[]
   first: number
@@ -35,7 +35,7 @@ export function useMobileNativeChatSendPin(
   list: {
     rowBox: () => unknown
     scroller: () => Scroller | null
-    latest: RefObject<Committed>
+    latest: RefObject<MobileNativeChatCommittedWindow>
     write: (s: MobileNativeChatScrollNode, to: number) => void
     resting: () => boolean
     notePlace: (s: Scroller) => void
@@ -45,6 +45,7 @@ export function useMobileNativeChatSendPin(
   tail: {
     pinnedTurn?: () => boolean
     onSendPinned?: () => void
+    onSentRowGone?: (fromEnd: number) => void
     onEndDistance: (fromEnd: number, byReader: boolean) => void
   }
 ): MobileNativeChatSendPin<Scroller> {
@@ -70,6 +71,7 @@ export function useMobileNativeChatSendPin(
         deps.current.onSendPinned?.()
       },
       onSettled: (s) => deps.current.notePlace(s),
+      onGone: (fromEnd) => deps.current.onSentRowGone?.(fromEnd),
       anchorWindow: () => {
         const { rowKeys, keys, first, n } = deps.current.latest.current
         deps.current.setDrawn(drawnStateFor(rowKeys.scope, keys, first, n))
@@ -101,9 +103,7 @@ export function useMobileNativeChatSendPin(
       deps.current.notePlace(s)
     }
     INPUT.forEach((type) => s.addEventListener(type, stop, { passive: true }))
-    return () => {
-      INPUT.forEach((type) => s.removeEventListener(type, stop))
-    }
+    return () => INPUT.forEach((type) => s.removeEventListener(type, stop))
   }, [pin, scroller])
   useEffect(() => () => pin.dispose(), [pin])
   return pin

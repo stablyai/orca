@@ -1,25 +1,17 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { View } from 'react-native'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { hostRpcErrorText } from '../transport/rpc/rpc-refusal-message'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { ProviderUsageWindows } from './ProviderUsageWindows'
 import { UsageStatusNote } from './usage/UsageStatusNote'
 import { getOtherUsageProviders } from './usage/usage-selectors'
-import {
-  ManagedDataAccountSection,
-  managedDataBusyId,
-  type ManagedDataProvider
-} from './managed-data-account-section'
-import {
-  AntigravityAccountSection,
-  antigravityBusyId,
-  useProviderAccountSwitch
-} from './antigravity-account-section'
+import { ManagedDataAccountSection, type ManagedDataProvider } from './managed-data-account-section'
+import { AntigravityAccountSection, useProviderAccountSwitch } from './antigravity-account-section'
+import type { AccountPicks, PickAccount } from './use-account-picks'
 import { resolveAntigravityAccountView } from './antigravity-account-usage-view'
 import { selectDataAccount } from './provider-account-operations'
 import {
@@ -27,7 +19,7 @@ import {
   antigravitySwitchFailedTitle,
   requestAntigravitySelect
 } from './antigravity-account-switch'
-import { triggerError } from '../platform/haptics/haptics'
+import { sendAccountPick } from './provider-account-select'
 
 /** The sections after Claude and Codex: OpenCode and Devin profiles, saved Antigravity accounts, and every other provider's usage. */
 export function ProviderAccountSections({
@@ -36,11 +28,9 @@ export function ProviderAccountSections({
   snapshot,
   now,
   reloadKey,
-  busyAccountId,
+  picks,
   switchBlocked,
-  onBusyAccountId,
-  onSwitched,
-  onNotice,
+  onPick,
   onToast
 }: {
   client: RpcClient | null
@@ -48,11 +38,9 @@ export function ProviderAccountSections({
   snapshot: AccountsSnapshot | null
   now: number
   reloadKey: number
-  busyAccountId: string | null
+  picks: AccountPicks
   switchBlocked: boolean
-  onBusyAccountId: (id: string | null) => void
-  onSwitched: () => Promise<void>
-  onNotice: (notice: { title: string; message: string }) => void
+  onPick: PickAccount
   onToast: (message: string) => void
 }) {
   const t = useMobileTranslation()
@@ -68,6 +56,11 @@ export function ProviderAccountSections({
   const streamActiveId = antigravityView?.streamActiveId ?? null
   const missingActiveAccountId = antigravityView?.missingActiveAccountId ?? null
   const lastMissingReloadId = useRef<string | null>(null)
+  // A pick that waited its turn is sent after the stream has moved on.
+  const latestStreamActiveId = useRef(streamActiveId)
+  useLayoutEffect(() => {
+    latestStreamActiveId.current = streamActiveId
+  }, [streamActiveId])
 
   useEffect(() => {
     if (
@@ -84,7 +77,7 @@ export function ProviderAccountSections({
       lastMissingReloadId.current = null
       return
     }
-    if (lastMissingReloadId.current !== missingActiveAccountId) {
+    if (reloadAntigravity && lastMissingReloadId.current !== missingActiveAccountId) {
       lastMissingReloadId.current = missingActiveAccountId
       reloadAntigravity()
     }
@@ -94,35 +87,20 @@ export function ProviderAccountSections({
     return null
   }
 
-  const runSwitch = async (
-    busyId: string,
-    run: (client: RpcClient) => Promise<void>,
-    failedTitle = t('accounts.screen.switchFailed', 'Could not switch account')
-  ) => {
-    if (!client) {
-      return
-    }
-    onBusyAccountId(busyId)
-    try {
-      await run(client)
-      await onSwitched()
-    } catch (e) {
-      triggerError()
-      onNotice({ title: failedTitle, message: hostRpcErrorText(e, t) })
-    } finally {
-      onBusyAccountId(null)
-    }
-  }
   const selectManagedData = (provider: ManagedDataProvider, accountId: string | null) =>
-    void runSwitch(managedDataBusyId(provider, accountId), async (rpc) => {
-      selectDataAccount.interpret(await selectDataAccount.request(rpc, { provider, accountId }))
+    onPick(provider, accountId, async (rpc) => {
+      const pick = () => selectDataAccount.request(rpc, { provider, accountId })
+      selectDataAccount.interpret(await sendAccountPick(rpc, provider, pick))
     })
   const selectAntigravity = (accountId: string) =>
-    void runSwitch(
-      antigravityBusyId(accountId),
+    onPick(
+      'antigravity',
+      accountId,
       async (rpc) => {
-        const next = await requestAntigravitySelect(rpc, accountId)
-        accountSwitch.replaceAntigravity(next, streamActiveId)
+        const next = await sendAccountPick(rpc, 'antigravity', () =>
+          requestAntigravitySelect(rpc, accountId)
+        )
+        accountSwitch.replaceAntigravity(next, latestStreamActiveId.current)
         onToast(antigravitySwitchedMessage(t, next, accountId))
       },
       antigravitySwitchFailedTitle(t)
@@ -135,12 +113,12 @@ export function ProviderAccountSections({
   return (
     <>
       {accountSwitch.supported
-        ? (['opencode', 'devin'] as const).map((provider) => (
+        ? (['opencode', 'devin', 'muse'] as const).map((provider) => (
             <ManagedDataAccountSection
               key={provider}
               provider={provider}
               snapshot={snapshot}
-              busyAccountId={busyAccountId}
+              picked={picks.get(provider)}
               switchBlocked={switchBlocked}
               onSelect={selectManagedData}
             />
@@ -149,7 +127,7 @@ export function ProviderAccountSections({
       <AntigravityAccountSection
         view={antigravityView}
         now={now}
-        busyAccountId={busyAccountId}
+        picked={picks.get('antigravity')}
         switchBlocked={switchBlocked}
         onSelect={selectAntigravity}
       />

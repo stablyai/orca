@@ -5,9 +5,10 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   classifySchemeLessLocalDevAddress,
   LOCAL_DOMAIN_PATTERN
-} from '../../../../../shared/browser/navigation/browser-url'
-import { IPV4_PATTERN } from '../../../../../shared/browser/navigation/http-default-local-host'
-import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
+} from '#shared/browser/navigation/browser-url'
+import { IPV4_PATTERN } from '#shared/browser/navigation/http-default-local-host'
+import { parseLocalFileUrl } from '#shared/file-links/html-file-url'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const HOST_FILE_EXTENSIONS = new Set([
   'css',
@@ -31,16 +32,16 @@ const BRACKETED_IPV6_ATTEMPT_PATTERN = /^\[[0-9a-f:]+\](?::[^/?#]*)?(?:[/?#].*)?
 const SCHEME_PREFIX_PATTERN = /^[a-z][a-z0-9+.-]*:/i
 const SCHEME_WITH_SLASHES_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i
 
-export type ExplicitUrlClassification =
+type ExplicitUrlClassification =
   | { kind: 'blocked'; message: string }
   | { kind: 'explicit-url'; url: string }
   | { kind: 'file-url'; filePath: string; hash?: string }
 
-export type HostUrlClassification =
+type HostUrlClassification =
   | { kind: 'blocked'; message: string }
   | { kind: 'host-url'; url: string }
 
-export type HostUrlClassificationOptions = {
+type HostUrlClassificationOptions = {
   /** Require a listed suffix even without a path, so `App.vue` is not a host. */
   requireListedDomain?: boolean
 }
@@ -66,7 +67,7 @@ function parseHttpUrl(query: string, t?: Translate): ExplicitUrlClassification {
   }
 }
 
-export type ListedDomainParserStatus = 'idle' | 'loading' | 'loaded' | 'failed'
+type ListedDomainParserStatus = 'idle' | 'loading' | 'loaded' | 'failed'
 
 const PARSER_RETRY_COOLDOWN_MS = 5_000
 
@@ -74,32 +75,16 @@ let parseDomainFn: typeof ParseDomain | null = null
 let parseDomainLoadPromise: Promise<boolean> | null = null
 let parserStatus: ListedDomainParserStatus = 'idle'
 let parserFailedAt = 0
-const parserReadyListeners = new Set<() => void>()
-
-function notifyParserListeners(): void {
-  for (const listener of parserReadyListeners) {
-    listener()
-  }
-}
-
-function subscribeListedDomainParser(listener: () => void): () => void {
-  parserReadyListeners.add(listener)
-  return () => parserReadyListeners.delete(listener)
-}
+const parserReadyListeners = createListenerSet()
 
 function getListedDomainParserStatus(): ListedDomainParserStatus {
   return parserStatus
 }
 
-/** Synchronous check for whether the ICANN public-suffix parser has loaded. */
-export function isListedDomainParserLoaded(): boolean {
-  return parseDomainFn !== null
-}
-
 /** Triggers a re-render once the lazily loaded ICANN public-suffix parser resolves or fails. */
 export function useListedDomainParserReady(): ListedDomainParserStatus {
   return useSyncExternalStore(
-    subscribeListedDomainParser,
+    parserReadyListeners.subscribe,
     getListedDomainParserStatus,
     getListedDomainParserStatus
   )
@@ -119,14 +104,14 @@ export function ensureListedDomainParserLoaded(): Promise<boolean> {
       .then((mod) => {
         parseDomainFn = mod.parse
         parserStatus = 'loaded'
-        notifyParserListeners()
+        parserReadyListeners.notify()
         return true
       })
       .catch(() => {
         parseDomainLoadPromise = null
         parserFailedAt = Date.now()
         parserStatus = 'failed'
-        notifyParserListeners()
+        parserReadyListeners.notify()
         return false
       })
   }

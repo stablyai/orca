@@ -1,9 +1,9 @@
 // Per-connection paired-desktop view storage with (connectionId, viewId) scoping, crashed-window pruning,
 // closed-view tombstones against late in-flight reports, and a per-connection cap.
 
-import type { ReportedWorkspaceView } from '../../../shared/workspace-layout/workspace-layout-reported-view'
+import type { ReportedWorkspaceView } from '#shared/workspace-layout/workspace-layout-reported-view'
 
-export type ClientReport = {
+type ClientReport = {
   view: ReportedWorkspaceView
   tier: 'live' | 'refresh'
   order: number
@@ -15,7 +15,7 @@ type ClientViewBucket = {
 }
 
 export const DEFAULT_CLIENT_VIEW_ID = 'default'
-export const MAX_CLIENT_VIEWS_PER_CONNECTION = 64
+const MAX_CLIENT_VIEWS_PER_CONNECTION = 64
 const MAX_CLOSED_TOMBSTONES_PER_CONNECTION = 128
 
 function outranks(a: ClientReport, b: ClientReport): boolean {

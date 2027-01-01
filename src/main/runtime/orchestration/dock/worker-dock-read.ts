@@ -9,7 +9,7 @@ import {
   workerStartOptionsAgentValue
 } from '../workers/launch/worker-launch-observation'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   type WorkerDockRead,
@@ -19,7 +19,7 @@ import {
   WORKER_DOCK_UNKNOWN_MS,
   WORKER_DOCK_UNVERIFIED_READY_MS,
   type WorkerDockSnapshot
-} from '../../../../shared/orchestration/dock/worker-dock'
+} from '#shared/orchestration/dock/worker-dock'
 import {
   readProviderFailureIdentities,
   readProviderFailureRows
@@ -173,7 +173,7 @@ function readWorkerDockOnce(
                 ? WORKER_DOCK_FAILURE_MS
                 : undefined
           if (window !== undefined) {
-            const expires = (identity.changedAt ?? 0) + window
+            const expires = (live?.exitedAt ?? identity.changedAt ?? 0) + window
             if (expires <= now) {
               hasUnverifiedWorkers ||= unverified
               omitted.push(identity.dispatchId)
@@ -220,6 +220,8 @@ function readWorkerDockOnce(
       const launch = launchOptions(row.start_options)
       const agent = workerStartOptionsAgentValue(launch)
       const active = row.state === 'starting' || row.state === 'ready'
+      const live = row.state === 'ready' ? activity?.get(identity.dispatchId) : undefined
+      const paneKey = live?.paneKey
       return WorkerDockEntry.parse({
         ...identity,
         source,
@@ -228,7 +230,7 @@ function readWorkerDockOnce(
         ...(agent ? { agent } : {}),
         model: workerLaunchModel(launch.launch),
         changedAt: identity.changedAt,
-        startedAt: epoch(row.created_at),
+        startedAt: live?.startedAt ?? epoch(row.created_at),
         reason: row.reason ?? null,
         ...(active && typeof row.progress_note === 'string' && row.progress_note
           ? {
@@ -238,7 +240,8 @@ function readWorkerDockOnce(
           : {}),
         resultId: row.report_id ?? null,
         stoppable: row.state === 'ready' || row.state === 'start_unknown',
-        ownerActionsAvailable: row.remote !== 1
+        ownerActionsAvailable: row.remote !== 1,
+        ...(paneKey ? { paneKey } : {})
       })
     })
     if (workers.length < selected.length) {

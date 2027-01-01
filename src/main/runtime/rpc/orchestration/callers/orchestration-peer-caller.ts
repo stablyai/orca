@@ -3,7 +3,7 @@ import type { RpcMethod, RpcRequest, RpcStreamingMethod } from '../../core'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { isGeneratedId } from '../../../orchestration/db/generated-id'
-import { RemoteOwnedPeerRun } from '../../../../../shared/orchestration/remote-owned-wire'
+import { RemoteOwnedPeerRun } from '#shared/orchestration/remote-owned-wire'
 import {
   peerCoordinatorCaller,
   type OrchestrationPeerCaller
@@ -51,9 +51,9 @@ export function admitOrchestrationPeerCall(
     )
   }
   const caller = peerCoordinatorCaller(
-    runtime
+    runtime.parts.orchestration
       .getOrchestrationDb()
-      .admitPeerRun({ peerFingerprint: fingerprint, peerRun: peerRun.data }),
+      .peerRuns.admitPeerRun({ peerFingerprint: fingerprint, peerRun: peerRun.data }),
     peerRun.data.coordinatorApprovalsEnabled === true
   )
   // Terminal attestation and pane keys name callers on the host that has them, never this one.

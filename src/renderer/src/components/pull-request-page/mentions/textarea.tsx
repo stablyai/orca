@@ -1,13 +1,14 @@
 import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { replaceTextareaText } from '@/lib/text-input/replace-textarea-text'
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useCallback, useId, useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { filterGitHubMentionOptions } from '@/components/github/github-mention-option-filter'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import type { MentionOption, MentionQuery } from '../page-types'
-import { findMentionQuery } from './query'
+import { findMentionQuery, insertMentionLogin } from './query'
 
 export function MentionTextarea({
   fieldProps,
@@ -61,23 +62,27 @@ export function MentionTextarea({
   const insertMention = useCallback(
     (option: MentionOption): void => {
       const textarea = textareaRef.current
-      const caret = textarea?.selectionStart ?? value.length
-      const query = textarea ? findMentionQuery(value, caret) : mentionQuery
+      // The box writes every line break as \n, while a text from GitHub can hold \r\n.
+      const text = textarea?.value ?? value
+      const caret = textarea?.selectionStart ?? text.length
+      const query = textarea ? findMentionQuery(text, caret) : mentionQuery
       if (!query) {
         return
       }
-      const suffix = value[caret] && !/\s/.test(value[caret]) ? ' ' : ''
-      const inserted = `@${option.login}${suffix}`
-      const nextValue = `${value.slice(0, query.atIndex)}${inserted}${value.slice(caret)}`
-      const nextCaret = query.atIndex + inserted.length
-      onValueChange(nextValue)
+      const next = insertMentionLogin(text, caret, query, option.login, mentionOptions)
+      // Letters the login starts with stay as typed, so Undo leaves the caret after them.
+      const start = option.login.startsWith(query.query) ? caret : query.atIndex
+      const end = next.caret + text.length - next.value.length
+      if (!textarea || !replaceTextareaText(textarea, next.value, start, end)) {
+        onValueChange(next.value)
+      }
       setMentionQuery(null)
       requestAnimationFrame(() => {
         textarea?.focus()
-        textarea?.setSelectionRange(nextCaret, nextCaret)
+        textarea?.setSelectionRange(next.caret, next.caret)
       })
     },
-    [mentionQuery, onValueChange, textareaRef, value]
+    [mentionOptions, mentionQuery, onValueChange, textareaRef, value]
   )
 
   return (
@@ -103,6 +108,8 @@ export function MentionTextarea({
               type="button"
               onMouseDown={(event) => {
                 event.preventDefault()
+                // Ends an open IME word; else the next typed letters replace part of the login.
+                textareaRef.current?.blur()
                 insertMention(option)
               }}
               className={cn(

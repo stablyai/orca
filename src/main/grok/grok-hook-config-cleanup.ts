@@ -1,7 +1,6 @@
 import {
   createManagedCommandMatcher,
-  hookDefinitionHasManagedCommand,
-  removeManagedCommands
+  stripManagedHookEntries
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 
@@ -17,28 +16,8 @@ export function removeManagedGrokHookEntries(
   const nextConfig = { ...config }
   const nextHooks = { ...config.hooks }
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
-  let removedAny = false
 
-  for (const [eventName, definitions] of Object.entries(nextHooks)) {
-    if (!Array.isArray(definitions)) {
-      continue
-    }
-    if (
-      definitions.some((definition) =>
-        hookDefinitionHasManagedCommand(definition, isManagedCommand)
-      )
-    ) {
-      removedAny = true
-    }
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
-    if (cleaned.length === 0) {
-      delete nextHooks[eventName]
-    } else {
-      nextHooks[eventName] = cleaned
-    }
-  }
-
-  if (!removedAny) {
+  if (!stripManagedHookEntries(nextHooks, isManagedCommand)) {
     return { config, removedAny: false }
   }
   if (Object.keys(nextHooks).length === 0) {

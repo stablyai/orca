@@ -9,3 +9,5 @@ export type CloneTargetCheck =
     }
 
 export type CloneTargetArgs = { url: string; destination: string; folderName?: string }
+
+export type RepoCloneArgs = CloneTargetArgs & { displayName?: string }

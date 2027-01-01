@@ -18,12 +18,12 @@ type WslShellPreflightEnvironment = {
 
 const WSL_MANAGED_HOME_REALPATH_TIMEOUT_MS = 5_000
 
-export type ManagedWslCodexShellPreflightTarget = {
+type ManagedWslCodexShellPreflightTarget = {
   runtimeHomePath: string
   wslDistro: string
 }
 
-export function resolveManagedWslCodexShellPreflightTarget(
+function resolveManagedWslCodexShellPreflightTarget(
   env: WslShellPreflightEnvironment
 ): ManagedWslCodexShellPreflightTarget | null {
   const codexHome = env.CODEX_HOME?.trim()

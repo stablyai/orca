@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatus } from '#shared/worktree/types'
 import { appStoreActions } from '@/store/actions'
 
 export function useWorkspaceKanbanCreateWorktree(): {

@@ -1,22 +1,23 @@
 import type {
   AgentSessionMovePauseRefusal,
   AgentSessionWorkspaceSleepResult
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/execution-host/execution-host'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   WorkspaceChatStopReceipt,
   WorkspaceSleepHost,
   WorkspaceSleepNotice,
   WorkspaceSleepOutcome,
   WorkspaceSleepTarget
-} from '../../../../shared/workspace/lifecycle/workspace-sleep'
+} from '#shared/workspace/lifecycle/workspace-sleep'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   requestRemoteWorktreeSleep,
   type RemoteWorkspaceCall
@@ -68,10 +69,6 @@ const ANSWERED_ENVIRONMENT_FAILURES = new Set([
   'terminal_worktree_sleep_invalid_response'
 ])
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function hasCode(error: unknown): boolean {
   return error instanceof Error && 'code' in error
 }
@@ -85,9 +82,9 @@ function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
 /** Only lost contact is unconfirmed; an answer, even a refusal, is a plain failure. */
 function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean {
   if (host.kind === 'self') {
-    return messageOf(error) === 'terminal_liveness_unavailable'
+    return errorMessage(error) === 'terminal_liveness_unavailable'
   }
-  return !hasCode(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(messageOf(error))
+  return !hasCode(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
 }
 
 /** The terminal PTY ids the window binds, proven stopped; throws when the host cannot prove it. */
@@ -228,7 +225,7 @@ export async function sleepWorkspace(
     try {
       stoppedPtyIds = await sleepTerminals(deps, target)
     } catch (error) {
-      failure = messageOf(error)
+      failure = errorMessage(error)
       unverifiable = terminalLostContact(target.terminalHost, error)
       stoppedPtyIds =
         error instanceof Error && 'stoppedPtyIds' in error && Array.isArray(error.stoppedPtyIds)
@@ -250,7 +247,7 @@ export async function sleepWorkspace(
       await deps.suspendVm(worktreeId, () => !reopened())
     } catch (error) {
       console.error('[workspace-sleep] host suspension failed', { worktreeId, error })
-      vmSuspendFailure = messageOf(error)
+      vmSuspendFailure = errorMessage(error)
     }
   }
   const records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null

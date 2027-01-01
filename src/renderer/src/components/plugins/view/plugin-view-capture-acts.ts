@@ -1,7 +1,4 @@
-import type {
-  PluginShotAct,
-  PluginShotActResult
-} from '../../../../../shared/plugins/view/plugin-shot-acts'
+import type { PluginShotAct, PluginShotActResult } from '#shared/plugins/view/plugin-shot-acts'
 import {
   pluginDeclarativeActExpansion,
   pluginDeclarativeActTarget

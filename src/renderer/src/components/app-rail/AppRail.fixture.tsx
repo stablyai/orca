@@ -1,7 +1,7 @@
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { AppRail } from './AppRail'
 
 // Tall enough for every page plus "…"; the short one folds into More.

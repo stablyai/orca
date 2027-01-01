@@ -18,7 +18,7 @@ export function extractAntigravityUserRequest(content: string): string | undefin
   return trimmed.length > 0 ? trimmed : undefined
 }
 
-export function extractUserPromptTextFromLine(line: string): string | undefined {
+function extractUserPromptTextFromLine(line: string): string | undefined {
   let entry: unknown
   try {
     entry = parseAgentHookJson(line)

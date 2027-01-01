@@ -5,7 +5,7 @@ import {
   editorTabFile,
   editorTabShowsFile
 } from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { groupShowsTabFile } from '../workspace-layout/editor-tabs/workspace-layout-workspace-move'
+import { groupShowsTabFile } from '../workspace-layout/editor-tabs/workspace-layout-group-files'
 import { applyLayoutCommand } from '../workspace-layout/workspace-layout-commands'
 import type {
   CommandOf,
@@ -18,7 +18,7 @@ import type {
 } from '../workspace-layout/workspace-layout-model'
 import type { GroupClaimReturnTo } from './window-claims'
 
-export type PoppedOutGroup =
+type PoppedOutGroup =
   | {
       readonly ok: true
       readonly model: WorkspaceLayoutModel
@@ -33,7 +33,7 @@ function groupOfTab(workspace: WorkspaceLayout, tabId: string) {
   return workspace.groups.find((group) => group.tabOrder.includes(tabId))
 }
 
-/** S10: the first editor tab showing a file, which is open in one window per workspace. */
+/** The first editor tab showing a file, which is open in one window per workspace. */
 export function editorTabOfFile(
   workspace: WorkspaceLayout,
   file: { filePath: string; runtimeEnvironmentId?: string | null }
@@ -52,10 +52,10 @@ export function editorTabOfFile(
 type OpenedFile = { filePath: string; runtimeEnvironmentId?: string | null }
 
 /**
- * S10: the tab of another window that already shows the file an open names, when the sender draws none
+ * The tab of another window that already shows the file an open names, when the sender draws none
  * on it; the open then focuses that tab instead of making a second one.
  */
-export function fileTabElsewhere(
+function fileTabElsewhere(
   workspace: WorkspaceLayout,
   open: {
     fileId?: string
@@ -79,7 +79,30 @@ export function fileTabElsewhere(
   return onFile.some(shows) ? undefined : onFile[0]?.id
 }
 
-/** S10: a tab and every other tab of the workspace on the same editor file, in group then strip order. */
+/** The tab of another window that already shows the group room an open names, as `fileTabElsewhere`. */
+function roomTabElsewhere(
+  workspace: WorkspaceLayout,
+  roomId: string,
+  shows: (tab: WorkspaceLayout['tabs'][number]) => boolean
+): string | undefined {
+  const onRoom = workspace.tabs.filter((tab) => tab.kind === 'room' && tab.entityId === roomId)
+  return onRoom.some(shows) ? undefined : onRoom[0]?.id
+}
+
+/** The tab another window shows for what this command opens, when the sender draws none on it. */
+export function openedTabElsewhere(
+  workspace: WorkspaceLayout,
+  command:
+    | ({ type: 'openEditorTab' } & Parameters<typeof fileTabElsewhere>[1])
+    | { type: 'openRoomTab'; botGroupId: string },
+  shows: (tab: WorkspaceLayout['tabs'][number]) => boolean
+): string | undefined {
+  return command.type === 'openRoomTab'
+    ? roomTabElsewhere(workspace, command.botGroupId, shows)
+    : fileTabElsewhere(workspace, command, shows)
+}
+
+/** A tab and every other tab of the workspace on the same editor file, in group then strip order. */
 export function tabsPoppedOutWith(workspace: WorkspaceLayout, tabId: string): string[] {
   const tab = workspace.tabs.find((entry) => entry.id === tabId)
   const file =

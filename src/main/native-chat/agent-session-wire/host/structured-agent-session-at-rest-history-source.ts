@@ -2,14 +2,14 @@
 // Stores only metadata (paths, stat proofs, verified boundaries, ENOENT cooldowns) — never payloads.
 
 import { stat } from 'node:fs/promises'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { isMissingTranscriptPathError } from '../../../ai-vault/discovery/session-path-absence'
 
-export const AT_REST_HISTORY_SOURCE_CACHE_MAX_ENTRIES = 256
-export const AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS = 30_000
+const AT_REST_HISTORY_SOURCE_CACHE_MAX_ENTRIES = 256
+const AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS = 30_000
 
-export type AtRestHistoryProofStatus = 'clean' | 'declined' | 'advanced'
+type AtRestHistoryProofStatus = 'clean' | 'declined' | 'advanced'
 
 export type AtRestHistoryFileProof = {
   transcriptPath: string
@@ -19,7 +19,7 @@ export type AtRestHistoryFileProof = {
   stamp: string
 }
 
-export type AtRestHistorySourceIdentity = {
+type AtRestHistorySourceIdentity = {
   sessionId: string
   runtime: string
   provider: string
@@ -29,7 +29,7 @@ export type AtRestHistorySourceIdentity = {
   epoch: string
 }
 
-export type AtRestHistorySourceToken = {
+type AtRestHistorySourceToken = {
   readonly sessionId: string
   readonly identityKey: string
   readonly isAlive: () => boolean
@@ -53,7 +53,7 @@ type CachedEntry =
       lastCleanProof?: AtRestHistoryFileProof
     }
 
-export type AtRestHistoryProbeResult =
+type AtRestHistoryProbeResult =
   | { kind: 'unchanged'; status: AtRestHistoryProofStatus; proof: AtRestHistoryFileProof }
   | {
       kind: 'changed'
@@ -65,7 +65,7 @@ export type AtRestHistoryProbeResult =
   | { kind: 'miss'; previousCleanProof?: AtRestHistoryFileProof }
   | { kind: 'unavailable'; error: unknown }
 
-export type AtRestHistoryStatResult =
+type AtRestHistoryStatResult =
   | { kind: 'found'; proof: AtRestHistoryFileProof }
   | { kind: 'missing' }
   | { kind: 'unavailable'; error: unknown }
@@ -75,7 +75,7 @@ export type AtRestHistoryResolveResult =
   | { kind: 'missing' }
   | { kind: 'unavailable'; error?: unknown }
 
-export type AtRestHistoryWriteInput = {
+type AtRestHistoryWriteInput = {
   proof: AtRestHistoryFileProof
   boundary?: string
   offset?: number

@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react'
 import {
   AlertTriangle,
+  Archive,
   Link2,
   Pencil,
   Plug,
@@ -25,18 +26,23 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { sshConnectVerb } from '@/ssh/ssh-connect-verb'
 import { formatSshUserFacingError } from '@/components/settings/ssh/targets/ssh-user-facing-error'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isDirectUserPairedRuntimeEnvironment,
   runtimePairingRepairRoute
-} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
+import {
+  openWslHostSetAsideDialog,
+  useWslHostToSetAside
+} from '@/runtime/hosts/wsl/wsl-host-set-aside'
+import { getSetAsideButtonLabel } from '@/runtime/hosts/wsl/wsl-host-set-aside-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { HostHeaderRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import { buildHostHeaderMenuModel } from '../../host-lifecycle/host-header-menu-items'
 import { selectStartableStoppedWslDistro } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { HostRenameDialog } from '../../host-lifecycle/HostRenameDialog'
@@ -50,7 +56,7 @@ import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/
 import { resolveHostRemoval } from '../../host-lifecycle/host-rename-remove'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
 
 function blockedTitle(
@@ -110,6 +116,7 @@ export function HostSectionHeaderMenuBody({
   const stoppedWslDistro = useAppStore((s) =>
     selectStartableStoppedWslDistro(s, runtimeEnvironmentId)
   )
+  const distroToSetAside = useWslHostToSetAside(runtimeEnvironmentId)
   const model = buildHostHeaderMenuModel({
     kind: row.kind,
     health: row.health,
@@ -117,7 +124,8 @@ export function HostSectionHeaderMenuBody({
     compatibility: row.compatibility,
     blockedReason: row.blockedReason,
     repairableWithAccessLink,
-    wslDistroStopped: stoppedWslDistro !== null
+    wslDistroStopped: stoppedWslDistro !== null,
+    wslLeftoverServerFiles: distroToSetAside !== null
   })
   const removalTarget = resolveHostRemoval(row.hostId)
   // Asleep on its paired machine: nothing automatic wakes it, so the person's Wake is here.
@@ -266,6 +274,22 @@ export function HostSectionHeaderMenuBody({
             <DropdownMenuSeparator />
           </>
         )}
+        {model.actions.includes('wsl-set-aside') && runtimeEnvironmentId && distroToSetAside && (
+          <>
+            <DropdownMenuItem
+              onSelect={() =>
+                openWslHostSetAsideDialog({
+                  environmentId: runtimeEnvironmentId,
+                  distro: distroToSetAside
+                })
+              }
+            >
+              <Archive className="size-3.5" />
+              {getSetAsideButtonLabel(t)}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {asleep?.idle && (
           <>
             <DropdownMenuItem onSelect={() => void wakeRelayedWslHost(asleep)}>
@@ -288,7 +312,8 @@ export function HostSectionHeaderMenuBody({
                 </DropdownMenuItem>
               </TooltipTrigger>
               <TooltipContent side="right" sideOffset={6} className="max-w-72">
-                {row.compatibility ? describeRuntimeCompatBlock(row.compatibility, t) : null}
+                {row.compatibility &&
+                  describeRuntimeCompatBlock(row.compatibility, t, translateHostDisplayLabel(row))}
               </TooltipContent>
             </Tooltip>
             <DropdownMenuSeparator />

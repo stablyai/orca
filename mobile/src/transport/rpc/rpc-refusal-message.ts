@@ -1,6 +1,9 @@
-import { hostCopyDataCode } from '../../../../src/shared/host-copy/host-copy-error'
+import { unreachableText } from '../../components/feedback/load-error-description'
+import { hostCopyDataCode, hostCopyDataParams } from '#shared/host-copy/host-copy-error'
+import { offlineWslRefusalText } from '../../automations/automation-offline-wsl-project-text'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
+import { missingMethodText } from './mobile-method-unavailable'
 import { RpcRefusedError } from './rpc-refused-error'
 
 // Apply fallback only to host refusals; transport messages, including empty ones, must pass through verbatim.
@@ -27,14 +30,18 @@ export function hostReplyErrorTextOrFallback(value: unknown, fallback: string): 
 }
 
 /** A failed host call's words in the phone's language: the host's `data.hostCopy` code when this
- *  reader knows it, else the message as the host sent it. Takes a thrown error or a refused reply's
- *  `error`. */
+ *  reader knows it, else the message as the host sent it, or plain words where the call never got an
+ *  answer. Takes a thrown error or a refused reply's `error`. */
 export function hostRpcErrorText(error: unknown, t: Translate): string
 export function hostRpcErrorText(reply: { message: string; data?: unknown }, t: Translate): string
 export function hostRpcErrorText(error: unknown, t: Translate): string {
   if (error instanceof Error) {
-    const data = error instanceof RpcRefusedError ? error.data : undefined
-    return hostCopyCodeText(hostCopyDataCode(data), t) ?? error.message
+    const refusal = error instanceof RpcRefusedError ? error : null
+    return (
+      missingMethodText(error, t) ??
+      (refusal ? null : unreachableText(error.message, t)) ??
+      hostErrorWords(error.message, refusal?.data, t)
+    )
   }
   if (
     typeof error === 'object' &&
@@ -43,7 +50,15 @@ export function hostRpcErrorText(error: unknown, t: Translate): string {
     typeof error.message === 'string'
   ) {
     const data = 'data' in error ? error.data : undefined
-    return hostCopyCodeText(hostCopyDataCode(data), t) ?? error.message
+    return hostErrorWords(error.message, data, t)
   }
   return String(error)
+}
+
+function hostErrorWords(message: string, data: unknown, t: Translate): string {
+  return (
+    hostCopyCodeText(hostCopyDataCode(data), t, hostCopyDataParams(data)) ??
+    offlineWslRefusalText(message, t) ??
+    message
+  )
 }

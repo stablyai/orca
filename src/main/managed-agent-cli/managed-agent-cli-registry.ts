@@ -22,12 +22,12 @@ import {
   OPENCODE2_MINIMUM_VERSIONS,
   OPENCODE_MINIMUM_VERSIONS
 } from '../acp/launch/acp-minimum-versions'
-import { readInheritedPath } from '../ipc/pty/host-env/path'
+import { readInheritedPath } from '../pty/host-env/path'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import {
   normalizePathDir,
   peekCachedCodexAppBinDirectory
-} from '../../shared/shell/command-resolution/codex-app-launcher'
+} from '#shared/shell/command-resolution/codex-app-launcher'
 
 // Hermes ships only as a git checkout its installer builds with uv, and Google's installer keeps
 // agy current itself, so both stay the user's own install.

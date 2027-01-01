@@ -6,7 +6,7 @@ import type {
   KeybindingInput,
   KeybindingOverrides,
   KeybindingActionId
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import {
   type fileSearchClaimsTextKey,
   textFieldClaimsActionKey
@@ -14,15 +14,15 @@ import {
 import {
   isFloatingWorkspacePanelFocused,
   isFloatingWorkspaceTerminalInputTarget
-} from '../../../components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import { matchFloatingWorkspacePanelChord } from '@/components/floating-terminal/shortcuts/floating-workspace-shortcut-policy'
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
+import { matchFloatingWorkspacePanelChord } from '@/lib/keyboard/floating-workspace-shortcut-policy'
 import { translate } from '@/i18n/i18n'
 import {
   createPluginCommandKeybindingDefinition,
   pluginCommandMatchesChord
-} from '../../../../../shared/plugins/contributions/plugin-command-chord-match'
-import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
-import { digitFromInput } from '../../../../../shared/keybindings/matching'
+} from '#shared/plugins/contributions/plugin-command-chord-match'
+import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
+import { digitFromInput } from '#shared/keybindings/matching'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from './plugin-command-floating-workspace'
 
 export function pluginCommandKeybindingDefinition(

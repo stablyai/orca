@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 
 /** A second tap must not send a note again, but a note written meanwhile still goes out. */
 export function useReviewNotesInFlight() {

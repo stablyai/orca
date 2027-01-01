@@ -1,4 +1,4 @@
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 
 export function clearRecordingActionForShortcutMutation(
   recordingActionId: KeybindingActionId | null,

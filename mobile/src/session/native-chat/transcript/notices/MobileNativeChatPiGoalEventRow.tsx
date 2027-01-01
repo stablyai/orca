@@ -8,14 +8,14 @@ import {
   type PiGoalEventDetails,
   type PiGoalEventKind,
   type PiGoalEventUsage
-} from '../../../../../../src/shared/native-chat/transcript/notices/pi-goal-event'
+} from '#shared/native-chat/transcript/notices/pi-goal-event'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { chatMetaType, scaledType } from '../messages/mobile-native-chat-message-styles'
 import {
   EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
@@ -96,7 +96,7 @@ export function MobileNativeChatPiGoalEventRow({
     usage: usageLabel
   })
   const hasDetails = Boolean(event.objective || usageLabel)
-  const labelStyle = [styles.label, scaledType(typography.metaSize, fontScale)]
+  const labelStyle = [styles.label, chatMetaType(fontScale)]
   const valueStyle = [styles.value, scaledType(typography.bodySize, fontScale)]
 
   return (
