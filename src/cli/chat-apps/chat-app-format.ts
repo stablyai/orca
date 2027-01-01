@@ -12,6 +12,8 @@ export type ActionResult = {
   queued?: true
   url?: string
   note?: string
+  /** A staged file waits on this machine, by this name, until the person accepts it. */
+  offered?: string
   messages?: (RefView & {
     author: string
     app?: true

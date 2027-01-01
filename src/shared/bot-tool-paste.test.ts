@@ -29,6 +29,24 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
+  it('keeps a server for every JSON key when cleaned-up keys collide', () => {
+    expect(
+      paste(`{ "mcpServers": {
+        "db.prod": { "command": "a" },
+        "db prod": { "command": "b" },
+        "db-prod": { "command": "c" },
+        "my.tool": { "command": "same" },
+        "my tool": { "command": "same" }
+      } }`)
+    ).toEqual([
+      { name: 'db-prod-2', command: 'a', args: [] },
+      { name: 'db-prod-3', command: 'b', args: [] },
+      { name: 'db-prod', command: 'c', args: [] },
+      { name: 'my-tool', command: 'same', args: [] },
+      { name: 'my-tool-2', command: 'same', args: [] }
+    ])
+  })
+
   it('reads claude mcp add lines as Claude saves them', () => {
     expect(
       paste(

@@ -12,6 +12,16 @@ export type PtyPreconnectInputEntry = {
   data: string
   kind: PtyPreconnectInputKind
   inputKind: TerminalInputKind
+  /** Set on a paste that still waits for its shell, see `withEarlyPasteQueue`. */
+  paste?: { forceMarkers: boolean; needsShell: boolean }
+}
+
+/** A waiting paste and all after it stay with the early paste queue; the transport holds the rest. */
+export function splitAtWaitingPaste(
+  entries: readonly PtyPreconnectInputEntry[]
+): [typed: PtyPreconnectInputEntry[], fromPaste: PtyPreconnectInputEntry[]] {
+  const pasteAt = entries.findIndex(({ paste }) => paste)
+  return pasteAt === -1 ? [[...entries], []] : [entries.slice(0, pasteAt), entries.slice(pasteAt)]
 }
 
 /** Lets the caller of an acknowledged write give it up; a held or journaled copy is then never sent. */

@@ -35,6 +35,7 @@ import { MONACO_CARD_INSET_CLASS } from '../../monaco/monaco-surface-insets'
 import { VimStatusBar } from '../../monaco/VimStatusBar'
 import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language'
 import { applyModelLanguage } from '@/lib/monaco-languages/plugin-syntax-editor-options'
+import { markdownModelLanguage } from '@/lib/monaco-languages/register-markdown'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
 import {
@@ -413,7 +414,7 @@ export default function DiffViewer({
           <DiffEditor
             height="100%"
             className={wholeFileDiffTintClass(originalContent, modifiedContent)}
-            language={language}
+            language={markdownModelLanguage(language, filePath)}
             original={originalContent}
             modified={contents.modelText}
             theme={monacoTheme}

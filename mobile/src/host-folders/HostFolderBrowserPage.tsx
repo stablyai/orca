@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { ArrowUp, Folder, FolderGit2, FolderOpen } from 'lucide-react-native'
+import { SheetTopFade } from '../components/bottom-drawer/sheet-top-fade'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -57,6 +58,7 @@ export function HostFolderBrowserPage(props: {
   /** Why picking the folder at `path` failed, shown above the button while that folder shows. */
   pickError?: { path: string; message: string } | null
 }) {
+  const list = useRef<FlatList<HostDirectory['entries'][number]>>(null)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -239,10 +241,12 @@ export function HostFolderBrowserPage(props: {
           />
           {/* Fills the sheet so the button stays at its foot however few folders there are. */}
           <View style={styles.list}>
+            {folders.length === 0 ? null : <SheetTopFade list={list} />}
             {folders.length === 0 ? (
               <MobileStateView icon={FolderOpen} title={t('hostFolders.noFolders', 'No folders')} />
             ) : (
               <FlatList
+                ref={list}
                 data={folders}
                 keyExtractor={(entry) => entry.name}
                 style={styles.group}

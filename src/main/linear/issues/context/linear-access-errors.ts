@@ -1,6 +1,6 @@
 import type { LinearErrorCode, LinearIncludeErrorCode } from '#shared/linear/agent-access'
 import { errorMessage } from '#shared/errors/error-message'
-import { RateLimitedLinearError } from '../../requests/linear-graphql-errors'
+import { LinearError, RateLimitedLinearError } from '../../requests/linear-graphql-errors'
 import { linearTransportErrorCodes } from '../../requests/linear-request-recovery'
 
 const TIMEOUT_TRANSPORT_CODE_PATTERN = /^ETIMEDOUT$|_(?:TIMED_OUT|TIMEOUT)$/
@@ -32,6 +32,13 @@ export function toLinearAccessError(error: unknown): LinearAgentAccessError {
   const message = sanitizeLinearErrorMessage(errorMessage(error))
   if (error instanceof RateLimitedLinearError) {
     return linearError('linear_rate_limited', message, error.rateLimit)
+  }
+  if (
+    error instanceof LinearError &&
+    (error.status === 403 ||
+      error.errors?.some(({ extensions }) => extensions?.type === 'forbidden'))
+  ) {
+    return linearError('linear_permission_denied', message)
   }
   const codes = linearTransportErrorCodes(error)
   return new LinearAgentAccessError(

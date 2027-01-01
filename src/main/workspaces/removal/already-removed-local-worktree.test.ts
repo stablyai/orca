@@ -100,6 +100,7 @@ function deleteThroughRuntime(
     allowUnverifiedPtyStop: false,
     deleteBranch: true,
     isArchive: false,
+    assertShown: async () => {},
     acquireWatcherRemoval: gate,
     stopPtys: async () => void calls.push('stopPtys'),
     closeWatchers: async () => {},
@@ -137,7 +138,8 @@ async function deleteThroughDesktop(
     removedMeta: undefined,
     localWorktreeGitOptions: {},
     hasLocalWorktreeGitOptions: false,
-    deleteBranch: true
+    deleteBranch: true,
+    assertShown: async () => {}
   })
 }
 

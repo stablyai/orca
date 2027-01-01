@@ -27,6 +27,7 @@ import {
   type ClearedTextSnapshot,
   type PersistedDraftTracker
 } from './mobile-native-chat-persisted-draft-tracker'
+import { adoptSavedTabs, type MobileNativeChatDraftSource } from './mobile-native-chat-draft-port'
 import {
   fitSavedDrafts,
   remainingUnmigratedLegacyDrafts,
@@ -48,6 +49,7 @@ import {
 import {
   deviceStoreDraftBackend,
   fitsDeviceStore,
+  draftStoreKey,
   durableDraftRow,
   durableDraftRowKey,
   type DurableDraftRow,
@@ -58,23 +60,12 @@ import {
 // It is the store for shells without the device store, and older documents may still write it.
 const LEGACY_PREFIX = 'orca:terminalDrafts:'
 
-export type MobileNativeChatDraftSource = {
-  // Every scope's saveable draft, or those of `only`; only tab scopes are kept.
-  saved: (only?: readonly string[]) => Map<string, MobileNativeChatSavedDraft>
-  // Puts back a saved draft unless the tab already holds user input.
-  restore: (scope: string, draft: MobileNativeChatSavedDraft) => void
-  // Takes everything unsent from one tab scope to another.
-  move: (from: string, to: string) => void
-  // What is queued in a tab that was closed waits for a tap.
-  pause: (scope: string) => void
-  // Every scope `move` could take something from.
-  held: () => string[]
-}
-
 type Workspace = DraftConversations & {
   hostId: string
   worktreeId: string
   row: DurableDraftRow
+  // What the store held for this page before the latest read of it.
+  heldBefore: ReadonlyMap<string, MobileNativeChatSavedDraft>
   // Retirements seen before the load lands; the load must not bring those tabs back.
   retainedTabs: ReadonlySet<string> | null
   closedTabs: Set<string>
@@ -219,14 +210,16 @@ function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBacken
 
 // Each load imports the legacy slot (a document on an older build can write it again), store tabs winning, then deletes it.
 function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
-  const store = readPageDeviceStore()
+  const store = readPageDeviceStore(workspace.hostId)
   if (!store?.available()) {
     return legacyBackend(legacyKey, workspace)
   }
-  const row = deviceStoreDraftBackend(store, durableDraftRowKey('chat', workspace.worktreeId, ''))
+  const row = deviceStoreDraftBackend(store, draftStoreKey('chat', workspace.worktreeId, ''))
   return {
     startEarlyWrite: store.startEarlyWrite,
+    followOtherPages: store.followOtherPages,
     read: async () => {
+      workspace.heldBefore = workspace.tracker.current()
       const [stored, legacy] = await Promise.all([
         row.read(),
         readLegacySlot(legacyKey).catch(() => new Map<string, MobileNativeChatSavedDraft>())
@@ -307,6 +300,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
     const created: Workspace = {
       hostId,
       worktreeId,
+      heldBefore: new Map(),
       retainedTabs: null,
       closedTabs: new Set(),
       ...newDraftConversations(),
@@ -318,7 +312,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       unmigratedLegacy: null,
       legacyPruneChain: Promise.resolve(),
       // The native launcher can seed chats for multiple paired hosts in one process.
-      row: durableDraftRow(legacyKey, {
+      row: durableDraftRow(durableDraftRowKey(hostId, 'chat', worktreeId, ''), {
         backend: () => deviceStoreBackend(created, legacyKey),
         snapshot: () => snapshot(created),
         needsWrite: () =>
@@ -348,7 +342,8 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
           }
         },
         readFailed: () => syncUnsavedFromLive(created, snapshot(created), true),
-        restore: (value) => restore(created, value)
+        restore: (value) => restore(created, value),
+        adopt: (value) => moveReopened(adoptSavedTabs(source, created, value))
       })
     }
     workspace = created
