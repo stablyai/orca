@@ -250,7 +250,7 @@ export function sanitizeCrashReportString(
   }
   sanitized = redactStackFramePaths(sanitized, '[redacted-path]')
   sanitized = sanitized.replace(LOWERCASE_PROFILE_NAME, (name, _separator, words, at, text) =>
-    SPACED_PROFILE_BEFORE.test(text.slice(Math.max(0, at - 200), at + 1))
+    SPACED_PROFILE_BEFORE.test(text.slice(Math.max(0, at - 600), at + 1))
       ? name
       : `${PROFILE_MARKER}${words}`
   )

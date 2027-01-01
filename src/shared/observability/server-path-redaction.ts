@@ -60,7 +60,7 @@ function unquotedPathPattern(source: string): RegExp {
 
 const LOWERCASE_PROFILE_PATH = unquotedPathPattern(LOWERCASE_PROFILE_NAME_SOURCE)
 
-const SECRET_WORD = '(?:key|token|secret|pass\\w*|pwd|bearer|authorization)'
+const SECRET_WORD = '(?:key|token|secret|pass\\w{0,40}|pwd|bearer|authorization)'
 const LAST_WORD = /(?<![\w-])[\w-]+\\?[:=]?$/
 const LABEL_WITHOUT_VALUE = new RegExp(
   String.raw`^(?:--[a-z][\w-]*[ \t]|[\w-]*${SECRET_WORD}(?:\\?["'])?\s*[:=](?!\s*\[redacted[\w-]*\](?:[\s&,;]|$)))`,
@@ -90,7 +90,7 @@ const SPACED_FOLDER_BEFORE = new RegExp(`[\\\\/]${SPACED_PATH_SEGMENT_SOURCE}$`,
 function leavesTextToLaterRules(path: string, at: number, text: string): boolean {
   return (
     endsInPendingLabel(path, text.slice(at + path.length)) ||
-    SPACED_FOLDER_BEFORE.test(text.slice(Math.max(0, at - 200), at))
+    SPACED_FOLDER_BEFORE.test(text.slice(Math.max(0, at - 600), at))
   )
 }
 
