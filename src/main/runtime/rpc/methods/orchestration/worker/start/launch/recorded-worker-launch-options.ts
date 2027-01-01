@@ -24,7 +24,8 @@ const RecordedStartOptions = lazyZodSchema(() =>
             model: z.string().nullish(),
             effort: z.string().nullish()
           })
-          .nullish()
+          .nullish(),
+        effectiveSource: z.string().optional().catch(undefined)
       })
       .nullish()
   })
@@ -37,6 +38,8 @@ export type RecordedWorkerLaunchOptions = {
   effort?: string
   ownerEffort?: true
   effective?: { agent?: string; model?: string; effort?: string }
+  /** It went into an open chat, whose agent, model and effort `effective` then holds. */
+  intoOpenChat?: true
   resolvedWorktreeId?: string
 }
 
@@ -68,6 +71,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
       model: nonEmptyOption(effective?.model),
       effort: nonEmptyOption(effective?.effort)
     },
+    ...(parsed.data.launch?.effectiveSource === 'session' ? { intoOpenChat: true } : {}),
     resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
   }
 }
@@ -100,7 +104,8 @@ export function parseRetriedWorkerLaunchOptions(
   // Only a start under a bot's effort range takes an effort without its model.
   const { effective } = prior
   const keeps = effective?.model || (underEffortRange && effective?.effort)
-  return dispatch.follow_up_of_dispatch_id && requestedNothing && keeps
-    ? { ...prior, ...effective, agent: prior.agent ?? effective.agent }
-    : prior
+  if (!dispatch.follow_up_of_dispatch_id || !requestedNothing || !(keeps || prior.intoOpenChat)) {
+    return prior
+  }
+  return { ...prior, ...(keeps ? effective : {}), agent: prior.agent ?? effective?.agent }
 }
