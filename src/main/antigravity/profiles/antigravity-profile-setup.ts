@@ -1,71 +1,11 @@
-import { open } from 'node:fs/promises'
+import { open, rm } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
-import { openDirectory } from '../../../shared/open-directory'
-import { parseJsonWithoutByteOrderMark as parseJson } from '../../../shared/text/byte-order-mark'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
-import { AGY_HOME_SKILL_FOLDERS } from '../chat/antigravity-chat-user-skills'
 import {
   openPinnedSubdirectory,
   readBoundedUserFile
 } from '../orca-home/antigravity-orca-home-config-sync'
-import {
-  getAntigravityManagedCommand,
-  getAntigravityManagedScriptPath
-} from '../hooks/hook-command'
-import { refreshAntigravityHookEntries } from '../hooks/hook-entry-refresh'
-import { getAntigravityDefaultTimeoutSeconds } from '../hooks/hook-timeout-policy'
 import { ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME as CLI } from './antigravity-profile-paths'
-
-const configFiles = ['skills.json', 'mcp_config.json', 'config.json', 'hooks.json'].map((name) =>
-  join('config', name)
-)
-const privateFile =
-  /^\.|secret|credential|password|token|service[-_]?account|id_rsa|id_ed25519|\.(pem|key|p12|pfx)$/i
-const selectors =
-  /^(auth|authentication|modelProvider|gateway|selectedAuthType|authType|authMethod|apiKey|credentials|authorization|cookie|env)$|(?:headers|token|secret|password|privatekey)$/i
-const secret =
-  /bearer\s|:\/\/[^/\s]+@|[?&](?:access_token|api_key|token|secret|auth|key)=|(?:cookie|authorization)\s*:/i
-const sensitive =
-  /bearer|cookie|token|secret|auth(?:orization)?\b|password|credential|(?:private|api)[-_]?key/i
-
-function scrub(value: unknown, strict = false, mcp = false): boolean {
-  if (typeof value === 'string' && /[?@]/.test(value)) {
-    try {
-      const { username, password, searchParams } = new URL(value)
-      const privateKey = /token|secret|key|auth|pass|sig|session|cookie|cred/i
-      if (username || password || [...searchParams.keys()].some((key) => privateKey.test(key))) {
-        return true
-      }
-    } catch {
-      // Non-URL strings still need the header and argument checks below.
-    }
-  }
-  if (!value || typeof value !== 'object') {
-    return typeof value === 'string' && (secret.test(value) || (strict && sensitive.test(value)))
-  }
-  for (const [key, child] of Object.entries(value)) {
-    if (
-      selectors.test(key.replace(/[-_]/g, '')) ||
-      (strict && sensitive.test(key)) ||
-      scrub(child, strict || (mcp && /^args$/i.test(key)), mcp)
-    ) {
-      if (strict) {
-        return true
-      }
-      Reflect.deleteProperty(value, key)
-    }
-  }
-  return false
-}
-
-function settings(bytes: Buffer, mcp: boolean) {
-  const parsed = parseJson(bytes.toString())
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Invalid Antigravity configuration')
-  }
-  scrub(parsed, false, mcp)
-  return Buffer.from(JSON.stringify(parsed))
-}
 
 async function sourceEntry(root: string, path: string) {
   let entry
@@ -95,49 +35,17 @@ export async function seedAntigravityProfile(
   prior?: string
 ) {
   const external = join(userHome, '.gemini')
-  let remaining = 4 * 1024 * 1024
-  const copy = async (path: string, root = external) => {
+  const copy = async (path: string, root: string) => {
     signal.throwIfAborted()
     const entry = await sourceEntry(root, path)
-    let bytes = entry?.isFile() && (await readBoundedUserFile(join(root, path), entry))
-    if (!bytes) {
+    const bytes = entry?.isFile() && (await readBoundedUserFile(join(root, path), entry))
+    if (!bytes || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(bytes.toString().trim())) {
       return
-    }
-    remaining -= bytes.length
-    if (remaining < 0) {
-      throw new Error('Antigravity profile inputs exceed 4 MiB')
-    }
-    if (
-      path === join(CLI, 'installation_id') &&
-      !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(bytes.toString().trim())
-    ) {
-      return
-    }
-    if (path === join(CLI, 'settings.json') || configFiles.includes(path)) {
-      bytes = settings(bytes, basename(path) === 'mcp_config.json')
-    } else if (/\.json$/i.test(path)) {
-      try {
-        const text = bytes.toString()
-        if (sensitive.test(text) || scrub(parseJson(text), true)) {
-          return
-        }
-      } catch {
-        return
-      }
-    }
-    if (path === join('config', 'hooks.json')) {
-      bytes = Buffer.from(
-        refreshAntigravityHookEntries(
-          bytes.toString(),
-          (event) => getAntigravityManagedCommand(getAntigravityManagedScriptPath(), event),
-          getAntigravityDefaultTimeoutSeconds()
-        )
-      )
     }
     const segments = [basename(profileDir), ...path.split(sep)]
     const file = segments.pop()!
     await assertReserved()
-    const options = { create: true, rejectLinks: true }
+    const options = { create: false, rejectLinks: true }
     const pinned = await openPinnedSubdirectory(dirname(profileDir), segments, options)
     if (!pinned) {
       throw new Error('Unsafe profile directory')
@@ -158,35 +66,21 @@ export async function seedAntigravityProfile(
     }
   }
   await copy(join(CLI, 'installation_id'), prior ?? external)
-  for (const path of ['AGENTS.md', 'GEMINI.md', join(CLI, 'settings.json'), ...configFiles]) {
-    await copy(path)
-  }
+}
 
-  const folders = [
-    join('config', 'rules'),
-    ...AGY_HOME_SKILL_FOLDERS.map(([, target]) => join(...target))
-  ]
-  let entries = 0
-  for (const folder of folders) {
-    signal.throwIfAborted()
-    if (!(await sourceEntry(external, folder))?.isDirectory()) {
-      continue
-    }
-    signal.throwIfAborted()
-    for await (const entry of await openDirectory(join(external, folder))) {
-      signal.throwIfAborted()
-      if (++entries > 512) {
-        throw new Error('Too many Antigravity profile inputs')
-      }
-      if (privateFile.test(entry.name)) {
-        continue
-      }
-      const path = join(folder, entry.name)
-      if (entry.isDirectory() && path.split(sep).length <= 6) {
-        folders.push(path)
-      } else if (!entry.isDirectory()) {
-        await copy(path)
-      }
+// agy can create these during login. The first terminal links them to the shared files.
+export async function clearStagedSettings(app: string) {
+  const files = ['settings.json', 'mcp_oauth_tokens.json', 'keybindings.json', 'history.jsonl']
+  for (const name of files) {
+    await rm(join(app, name), { force: true })
+  }
+  const cache = await openPinnedSubdirectory(app, ['cache'], { create: false, rejectLinks: true })
+  if (cache) {
+    try {
+      await cache.assertStillContained()
+      await rm(join(cache.dirPath, 'onboarding.json'), { force: true })
+    } finally {
+      await cache.close()
     }
   }
 }

@@ -106,7 +106,7 @@ export function startAntigravityChatSignIn(
   if (automaticWrite) {
     throw new Error('Antigravity is switching accounts. Try signing in again in a moment.')
   }
-  const target = JSON.stringify([intent, host.profile?.userDataDir, host.profile?.account?.id])
+  const target = JSON.stringify([intent, host.profile?.userDataDir, host.profile?.accountId])
   if (active) {
     if (active.owner !== owner) {
       throw new Error('Antigravity sign-in is already in progress in another client.')
@@ -119,7 +119,7 @@ export function startAntigravityChatSignIn(
     }
     return { flowId: active.id, status: readAntigravityChatSignInStatus(owner) }
   }
-  const kind = host.profile?.account || signInAgain ? 'sign_in_again' : 'add'
+  const kind = host.profile?.accountId || signInAgain ? 'sign_in_again' : 'add'
   const current: Flow = {
     id: randomUUID(),
     target,
