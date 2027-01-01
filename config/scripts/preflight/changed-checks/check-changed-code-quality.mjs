@@ -9,7 +9,10 @@ import {
   readCachedLines
 } from './changed-code-quality-scan-files.mjs'
 import { VENDORED_SOURCE_PREFIXES } from '../../static-analysis/repository-layout/vendored-source.mjs'
-import { scanAddedLineRules } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
+import {
+  AST_GREP_SCAN_PATHS,
+  scanAddedLineRules
+} from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
 import {
   isRegularFile,
   listChangedFiles,
@@ -459,6 +462,9 @@ export function runAstGrepScan(root, files) {
   return scanAddedLineRules(root, files).map((match) => ({
     filename: match.file,
     code: `ast-grep(${match.ruleId})`,
+    // CI allows no match of the other rules in these folders.
+    wholeFile:
+      match.severity !== 'hint' && AST_GREP_SCAN_PATHS.includes(match.file.split(/[\\/]/, 1)[0]),
     message: match.message,
     labels: [
       {
@@ -592,16 +598,18 @@ export function main(
   // Lazy, so one scan that throws cannot hide what an earlier one found.
   const otherScans = {
     'ast-grep': () =>
-      runAstGrepScan(root, files).filter((diagnostic) =>
-        diagnosticTouchesAddedLines(
-          diagnostic,
-          rangesByFile,
-          root,
-          baseBlocks,
-          movedCodeMatcher,
-          undefined,
-          fileCache
-        )
+      runAstGrepScan(root, files).filter(
+        (diagnostic) =>
+          diagnostic.wholeFile ||
+          diagnosticTouchesAddedLines(
+            diagnostic,
+            rangesByFile,
+            root,
+            baseBlocks,
+            movedCodeMatcher,
+            undefined,
+            fileCache
+          )
       ),
     'casting SAFETY: rationale': () =>
       findCastingDirectivesMissingSafety(root, rangesByFile, fileCache)
@@ -613,7 +621,7 @@ export function main(
     }
     failures += diagnostics.length
     console.log(
-      `${label}: ${diagnostics.length} new finding(s) across ${files.length} changed file(s).`
+      `${label}: ${diagnostics.length} finding(s) across ${files.length} changed file(s).`
     )
   }
 
