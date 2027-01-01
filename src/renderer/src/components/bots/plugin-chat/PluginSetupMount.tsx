@@ -2,7 +2,8 @@ import React, { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { ConnectorSetupLoadingDialog } from '../connectors/ConnectorSetupLoadingDialog'
-import { pluginSetup } from './plugin-setup-request'
+import { OwnerConnectsGate } from '../connectors/OwnerConnectsGate'
+import { PLUGIN_BRAND, pluginSetup } from './plugin-setup-request'
 
 const BotPluginSetupDialog = lazyWithRetry(() =>
   import('./BotPluginSetupDialog').then((m) => ({ default: m.BotPluginSetupDialog }))
@@ -21,8 +22,15 @@ export function PluginSetupMount(): React.JSX.Element | null {
     service: request.app.name
   })
   return (
-    <Suspense fallback={<ConnectorSetupLoadingDialog title={title} onCancel={close} />}>
-      <BotPluginSetupDialog key={key} {...request} title={title} onClose={close} />
-    </Suspense>
+    <OwnerConnectsGate
+      bot={request.bot}
+      connector={PLUGIN_BRAND}
+      service={request.app.name}
+      onClose={close}
+    >
+      <Suspense fallback={<ConnectorSetupLoadingDialog title={title} onCancel={close} />}>
+        <BotPluginSetupDialog key={key} {...request} title={title} onClose={close} />
+      </Suspense>
+    </OwnerConnectsGate>
   )
 }

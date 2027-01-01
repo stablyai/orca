@@ -128,7 +128,9 @@ export function normalizeHermesEvent(
     interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
-    // Only session start asserts a new owner awaiting input; turn-end done is not that boundary.
-    ...(eventName === 'on_session_start' ? { sessionBoundary: true } : {})
+    // Session start and reset assert a fresh idle session; turn-end done is not that boundary.
+    ...(eventName === 'on_session_start' || eventName === 'on_session_reset'
+      ? { sessionBoundary: true }
+      : {})
   })
 }

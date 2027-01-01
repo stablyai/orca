@@ -36,6 +36,7 @@ export function PrFilesScreen({
       title={summary?.title ?? t('sourceControl.hubTab.changes', 'Changes')}
       subtitle={summary?.meta}
       onBack={onBack}
+      provider={tab.provider}
     >
       {details && !files ? (
         <MobileLoadErrorState

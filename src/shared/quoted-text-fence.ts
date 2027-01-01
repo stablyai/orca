@@ -1,6 +1,10 @@
 import type { BotAgent } from './bot-types'
 import { terminalSafe } from './terminal/output/terminal-safe-text'
-import { stripUnsafeDisplayCharacters } from './text/display-text-safety'
+import {
+  escapeUnsafeDisplayCharacters,
+  isSafeDisplayText,
+  stripUnsafeDisplayCharacters
+} from './text/display-text-safety'
 import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 /** Text between markers it cannot close: the closing marker is one longer than the text's longest
@@ -33,6 +37,14 @@ export function inlineUntrusted(text: string, max = 200): string {
       .trim(),
     max
   )
+}
+
+/** A path in quotes that an agent can open as written. One that could end its quotes or hide text is a
+ *  JSON string; any other stays raw, so a Windows path keeps its single backslashes. */
+export function quotedPath(path: string): string {
+  return isSafeDisplayText(path) && !/"|\\$/.test(path)
+    ? `"${path}"`
+    : escapeUnsafeDisplayCharacters(JSON.stringify(path))
 }
 
 /** Someone else's words as a JSON string for `agent`'s turn. Codex selects a skill from any `$name`
