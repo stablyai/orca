@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import * as z from 'zod'
 import { flushDurableDraftFields, useDurableDraftField } from '../../drafts/durable-draft-fields'
-import { UnconfirmedCommitError } from './unconfirmed-commit'
 
 const sentCommitSchema = z.object({ id: z.string(), message: z.string() })
 export type SentCommit = z.infer<typeof sentCommitSchema>
@@ -12,7 +11,7 @@ type Requests = {
     message: string,
     beforeSend: (clientWriteId: string) => Promise<void>
   ) => CommitReply
-  recoverCommitRequest: (clientWriteId: string) => CommitReply
+  recoverCommitRequest: (clientWriteId: string) => Promise<boolean>
 }
 
 function readSentCommit(saved: string): SentCommit | null {
@@ -23,7 +22,7 @@ function readSentCommit(saved: string): SentCommit | null {
   }
 }
 
-/** A commit is saved beside its message until its answer comes, so the app can still ask for it once reopened. */
+/** A commit is saved beside its message while it runs, so an app closed meanwhile can ask for its answer once reopened. */
 export function useSentCommit(draftKey: string, requests: Requests) {
   const { sendCommitRequest: send, recoverCommitRequest: recover } = requests
   const [saved, setSaved] = useDurableDraftField(draftKey, 'sent')
@@ -31,24 +30,18 @@ export function useSentCommit(draftKey: string, requests: Requests) {
   const sendCommitRequest = useCallback(
     async (message: string): CommitReply => {
       try {
-        const reply = await send(message, async (id) => {
+        return await send(message, async (id) => {
           setSaved(JSON.stringify({ id, message } satisfies SentCommit))
           await flushDurableDraftFields(draftKey)
         })
+      } finally {
         setSaved('')
-        return reply
-      } catch (error) {
-        // Without an answer it stays, to be asked for once the computer is back.
-        if (!(error instanceof UnconfirmedCommitError)) {
-          setSaved('')
-        }
-        throw error
       }
     },
     [draftKey, send, setSaved]
   )
   const recoverCommitRequest = useCallback(
-    async (id: string): CommitReply => {
+    async (id: string): Promise<boolean> => {
       try {
         return await recover(id)
       } finally {

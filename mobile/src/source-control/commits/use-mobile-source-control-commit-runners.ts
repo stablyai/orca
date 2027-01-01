@@ -33,7 +33,7 @@ type Params = {
   stagedEntries: MobileCommitFailureRecovery['stagedEntries']
   sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
-  recoverCommitRequest: (clientWriteId: string) => Promise<{ recovered: boolean }>
+  recoverCommitRequest: (clientWriteId: string) => Promise<boolean>
   /** Sent before the app or this screen was closed; null while an action runs or the computer is away. */
   unansweredCommit: SentCommit | null
   cancelGenerateCommitMessage: () => void
@@ -79,41 +79,43 @@ export function useMobileSourceControlCommitRunners(params: Params) {
     [cancelGenerateCommitMessage, sendCommitRequestOnly]
   )
 
-  const runCommit = useCallback(
-    async (message: string, request: () => Promise<unknown>) =>
-      await runGitWorkflow(
-        'commit',
-        async () => {
-          try {
-            await request()
-          } catch (err) {
-            // A refusal never reached Git, so there is no failed commit to fix.
-            if (!(err instanceof UnconfirmedCommitError) && !isOfflineRefusal(err)) {
-              recordCommitFailure({
-                error:
-                  err instanceof Error
-                    ? err.message
-                    : translate('sourceControl.commitRunners.commitFailed', 'Commit failed'),
-                commitMessage: message,
-                stagedEntries
-              })
-            }
-            throw err
-          }
-        },
-        { clearCommitMessage: message }
-      ),
-    [recordCommitFailure, runGitWorkflow, stagedEntries]
-  )
-
   const commit = useCallback(async () => {
     const message = commitMessage.trim()
-    return message ? await runCommit(message, () => sendCommitRequest(message)) : false
-  }, [commitMessage, runCommit, sendCommitRequest])
+    if (!message) {
+      return false
+    }
+    return await runGitWorkflow(
+      'commit',
+      async () => {
+        try {
+          await sendCommitRequest(message)
+        } catch (err) {
+          // A refusal never reached Git, so there is no failed commit to fix.
+          if (!(err instanceof UnconfirmedCommitError) && !isOfflineRefusal(err)) {
+            recordCommitFailure({
+              error:
+                err instanceof Error
+                  ? err.message
+                  : translate('sourceControl.commitRunners.commitFailed', 'Commit failed'),
+              commitMessage: message,
+              stagedEntries
+            })
+          }
+          throw err
+        }
+      },
+      { clearCommitMessage: message }
+    )
+  }, [commitMessage, recordCommitFailure, runGitWorkflow, sendCommitRequest, stagedEntries])
 
-  // Its hooks may still run: until the answer comes it shows as running, like a commit sent from here.
+  // Its hooks may still run, so it shows as running; only a commit that was made changes anything.
   const recoverCommit = useEffectEvent(
-    ({ id, message }: SentCommit) => void runCommit(message, () => recoverCommitRequest(id))
+    ({ id, message }: SentCommit) =>
+      void runGitWorkflow('commit', async () => {
+        if (await recoverCommitRequest(id)) {
+          setCommitMessage((current) => (current.trim() === message ? '' : current))
+        }
+      })
   )
   useEffect(() => {
     if (unansweredCommit) {

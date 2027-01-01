@@ -46,14 +46,15 @@ export async function sendMobileGitCommit(
   }
 }
 
-/** The answer to a commit that was sent before the app was closed; it never commits again. */
+/** Whether a commit sent before the app was closed was made; it never commits again. */
 export async function recoverMobileGitCommit(
   client: RpcClient,
   clientWriteId: string
-): Promise<RememberedReply> {
-  const answer = await recoverRememberedWrite(client, COMMIT_WRITE, clientWriteId)
-  if (!answer) {
-    throw new UnconfirmedCommitError()
+): Promise<boolean> {
+  try {
+    const answer = await recoverRememberedWrite(client, COMMIT_WRITE, clientWriteId)
+    return answer !== null && gitCommitRun.interpret(answer.reply).success === true
+  } catch {
+    return false
   }
-  return answer
 }

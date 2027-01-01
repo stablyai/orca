@@ -42,7 +42,7 @@ type Params = {
   router: RouteHandoff
   sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
-  recoverCommitRequest: (clientWriteId: string) => Promise<{ recovered: boolean }>
+  recoverCommitRequest: (clientWriteId: string) => Promise<boolean>
   unansweredCommit: SentCommit | null
   runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
