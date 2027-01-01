@@ -603,3 +603,17 @@ The update every user takes next, with the history fix (#100348). `v329+main`, o
 - PASS, per system: all 12 sessions finished with 0 dead shells, 0 terminals under 4,900 unbroken lines up to their last one, and 0 missing, repeated, misplaced or foreign lines.
 - FAIL: anything else in a finished session. Then v1.4.329 to v1.4.329 runs in the same lab before main is blamed.
 - A session that stops for a reason outside Orca is repeated once; until then that system is UNDECIDED.
+
+## Kept output, the full comparison with more pairs (2027-01-01)
+
+main 87963dc8e9d1 against the PR at 10e541b052d2, packages of run 53084754037. The lead asked for the full comparison once more with the same limits and enough pairs for the three undecided times.
+
+Cells: main and fix with 72 pairs per system, the order within a pair alternating, and the six mixed cells with v1.4.329 with 3 sessions each. 3.2 MB per terminal, 20 terminals.
+
+Why 72: drawn again from the 24 pairs of the two earlier runs, 72 pairs settle "all 20 filled" in about 99% of the draws on Linux and 95% on Windows, where it then is usually a FAIL, and the window block on Linux in
+82%. 48 pairs settle 93%, 78% and 56%.
+
+Rules and limits are those of "Old and new services on either side", unchanged, with 72 in place of 12: PASS if the whole 95% interval is within the limit, FAIL if all of it is above, otherwise UNDECIDED, which is not a
+pass. Only these sessions count. `node pairs-judge.mjs --rounds=72 <dirs>`.
+
+Nobody looks at times before the run has ended, and it isn't extended after that. A session that stops for a reason outside Orca is repeated once, its pair with it.

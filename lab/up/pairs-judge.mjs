@@ -2,8 +2,9 @@
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import { interval, judged } from './takeover-judge.mjs'
-const rounds = 12,
-  dirs = process.argv.slice(2)
+// --rounds=72 for the long run; RULE.md names the count.
+const rounds = +(/^--rounds=(\d+)$/.exec(process.argv[2])?.[1] ?? 12),
+  dirs = process.argv.slice(2).filter((a) => !a.startsWith('--'))
 const read = dirs.flatMap((d) =>
   fs
     .readdirSync(d, { recursive: true })
