@@ -97,8 +97,10 @@ const TURNS: Record<string, Step[]> = {
   'a queued message below': [think, p('queue'), tool, think, tool, ok],
   'a finished reply held until the fold': [tool, ok, end],
   'a call under code, held until the fold': [say(CODE), tool, ok, end],
-  'a call under code, read from further up': [say(), say(CODE), tool, ok, p('scroll-away'), end],
-  // Drawn whole at once; Thinking came straight back with it, over the reply.
+  'a call under code, read from further up': [say(), say(CODE), tool, ok, p('scroll-away'), end]
+}
+// Drawn whole at once; Thinking came straight back with it, over the reply.
+const ONE_WORD_REPLIES: Record<string, Step[]> = {
   'a one-word first reply, ends in 30 ms': [r('Yes.', 30), end],
   'a one-word first reply, ends in 150 ms': [r('Yes.', 150), end],
   'a one-word reply after a call, ends in 150 ms': [tool, r('OK.', 150), end],
@@ -169,13 +171,10 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   let before: Map<string, number> | null = null
   let tops: Map<string, number> | null = null
   let [foldsBefore, folds, covered] = [0, 0, 0]
-  let ticks = 0
-  let comparedFrames = 0
-  let emptySamples = 0
-  let unsharedTransitions = 0
-  let upwardPx = 0
+  let [ticks, comparedFrames, emptySamples, unsharedTransitions, upwardPx] = [0, 0, 0, 0, 0]
   let step = ''
-  let [repliedAt, hastyThinking] = [0, 0]
+  const seen = { replySeen: false, thinkingSeen: false, hastyThinking: 0 }
+  let repliedAt = 0
   const m = { workingSpace: 0, restingSpace: 0, lostThoughtFrames: 0, liveLineFrames: 0 }
   let [readsThought, hasLiveLine] = [false, false]
   let waiting = ''
@@ -218,8 +217,11 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       }
     }
     hasLiveLine = column.querySelector('[data-native-chat-activity-line]') !== null
-    if (hasLiveLine && performance.now() < repliedAt + 250) {
-      hastyThinking += column.querySelector(`[data-native-chat-row-key="${lastReply}"]`) ? 1 : 0
+    const reply = lastReply && column.querySelector(`[data-native-chat-row-key="${lastReply}"]`)
+    seen.replySeen ||= !!reply
+    seen.thinkingSeen ||= seen.replySeen && hasLiveLine
+    if (reply && hasLiveLine && performance.now() < repliedAt + 250) {
+      seen.hastyThinking += 1
     }
   }
   // Reads in the render step, after the page's own size observers and right before the paint. Read
@@ -438,7 +440,7 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
     scrollDelta: scroller.scrollTop - startScrollTop,
     drops,
     ...m,
-    hastyThinking,
+    ...seen,
     overlaps: [...overlaps].map(([at, px]) => `${px.toFixed(1)} px at ${at}`),
     commandGaps,
     settledGaps,
@@ -452,7 +454,7 @@ test.setTimeout(90_000)
 type Setting = { width: number; reducedMotion?: 'reduce'; fontSize?: number }
 const SETTINGS: Setting[] = [{ width: 320 }, { width: 560 }]
 
-for (const [name, steps] of Object.entries(TURNS)) {
+for (const [name, steps] of Object.entries({ ...TURNS, ...ONE_WORD_REPLIES })) {
   const settings: Setting[] =
     steps === LIVE_LINES
       ? SETTINGS.flatMap((each) => [13, 28].map((fontSize) => ({ ...each, fontSize })))
@@ -488,6 +490,10 @@ for (const [name, steps] of Object.entries(TURNS)) {
       const played = await page.evaluate(playTurn, { steps, opensFold: endings !== undefined })
       expect(played).toMatchObject({ emptySamples: 0, unsharedTransitions: 0, drops: [] })
       expect(played).toMatchObject({ lostThoughtFrames: 0, overlaps: [], hastyThinking: 0 })
+      if (name in ONE_WORD_REPLIES) {
+        const ongoing = steps.at(-1)?.play !== 'end'
+        expect(played).toMatchObject({ replySeen: true, ...(ongoing && { thinkingSeen: true }) })
+      }
       expect(played.comparedFrames).toBeGreaterThan(40)
       if (steps === TURN) {
         expect(played.upwardPx).toBeGreaterThan(100)

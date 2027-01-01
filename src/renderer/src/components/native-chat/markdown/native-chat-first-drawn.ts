@@ -2,14 +2,16 @@ import { isTextBlock, type NativeChatMessage } from '#shared/native-chat/native-
 import { endsNativeChatWord } from '#shared/native-chat/transcript/row-content/native-chat-text-reveal'
 import { nativeChatReplyMayGrow } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
 
+const INDENTED_CODE = /^(?:[ \t]*\r?\n)*(?: {4}| {0,3}\t)[ \t]*(?=\S)/
 const OPENING_FENCE = /^[\s>]*(?:`{3,}[^`\n]*|~{3,}[^\n]*)(?:\n\s*|$)/
 // A backslash draws itself or the mark it escapes, unless the line ends there.
-const LEADING_MARKS = /^(?:[\s>#*_~`|!+=[\]-]|\\(?=\n|$))*/
+const LEADING_MARKS = /^(?:[\s>#*_~`|+=[\]-]|!(?=\[)|\\(?=\n|$))*/
 
 /** Where a growing reply's first drawn character is, or -1 while its text is only Markdown syntax or
  *  a code block with no code. Reads no further than that character. */
 function firstDrawnAt(text: string): number {
-  const at = (OPENING_FENCE.exec(text) ?? LEADING_MARKS.exec(text))?.[0].length ?? 0
+  const prefix = INDENTED_CODE.exec(text) ?? OPENING_FENCE.exec(text) ?? LEADING_MARKS.exec(text)
+  const at = prefix?.[0].length ?? 0
   return at < text.length ? at : -1
 }
 

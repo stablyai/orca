@@ -1,6 +1,6 @@
 // Catches a reply shown as an empty row (read too early) or held back after it has words (too late).
 import { expect, it } from 'vitest'
-import { nativeChatFirstDrawnEnd } from './native-chat-first-drawn'
+import { nativeChatFirstDrawnEnd, nativeChatReplyUndrawn } from './native-chat-first-drawn'
 
 it.each([
   '',
@@ -8,6 +8,7 @@ it.each([
   '**',
   '> - ',
   '# ',
+  '![',
   '`',
   '``',
   '```',
@@ -39,3 +40,19 @@ it.each([
 ])('shows the first word of %j', (text, shown) => {
   expect(text.slice(0, nativeChatFirstDrawnEnd(text))).toBe(shown)
 })
+
+it.each(['!!!', '    ***', '\t***', '\n    ```'])(
+  'draws literal punctuation in %j immediately',
+  (text) => {
+    const undrawn = nativeChatReplyUndrawn({
+      id: 'reply',
+      role: 'assistant',
+      source: 'transcript',
+      timestamp: null,
+      journalRevision: 1,
+      state: 'running',
+      blocks: [{ type: 'text', text }]
+    })
+    expect([undrawn, nativeChatFirstDrawnEnd(text)]).toEqual([false, text.length])
+  }
+)
