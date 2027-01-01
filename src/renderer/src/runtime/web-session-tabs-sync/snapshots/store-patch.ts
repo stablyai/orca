@@ -245,11 +245,8 @@ export function applyWebSessionTabsStorePatch(
     return patch
   }
 
-  applyTabListsWatched(
-    hostMirrorVerdict.frames.flatMap(({ source, decision }) =>
-      decision.apply && source ? [source] : []
-    ),
-    () => useAppStore.getState().updateAgentStatusState(runStorePatch)
+  applyTabListsWatched(hostMirrorVerdict.frames, () =>
+    useAppStore.getState().updateAgentStatusState(runStorePatch)
   )
 
   for (const { environmentId, source, decision } of hostMirrorVerdict.frames) {

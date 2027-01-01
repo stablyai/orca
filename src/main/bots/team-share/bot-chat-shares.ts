@@ -129,16 +129,6 @@ export function isChatSharedWith(
   return chatsSharedWith(sources, [root], { accountId }).has(root)
 }
 
-/** Whether a session's chat was shared with this account, and its sharing with them stopped. */
-export function wasChatTakenBack(
-  sources: BotConversationActsForSources,
-  sessionId: string,
-  accountId: string
-): boolean {
-  const shares = sources.parts.orchestration.getExistingOrchestrationDb()?.botChatShares
-  return shares?.wasTakenBackFrom(accountId, createChatOrcaSessionIdResolver()(sessionId)) === true
-}
-
 /** The same, a worker's chat going by the chat its work came from. */
 export function isInChatSharedWith(
   sources: BotConversationActsForSources,

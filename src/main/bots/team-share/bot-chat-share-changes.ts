@@ -1,6 +1,9 @@
 // Sharing a chat and taking it back: who may be in it now, and the one cut when that gets smaller.
 import { isDeepStrictEqual } from 'node:util'
 import type { Bot } from '#shared/bot-types'
+import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   lineageLiveSession,
   readAgentSessionRecordStore
@@ -18,9 +21,10 @@ import {
   type BotConversationActsForSources
 } from '../access/bot-conversation-acts-for'
 import { chatWorkPerson } from './chat-work-person'
+import type { TabTeammate } from './teammate-rules'
 import { authorLostChat } from './waiting-message-author'
 
-type SharedBot = Pick<Bot, 'id' | 'shares'>
+type SharedBot = Pick<Bot, 'id' | 'shares' | 'folderWorkspaceId'>
 
 /** Everyone who has the bot now; whoever waits for their team's next read still has it. */
 function peopleOf(runtime: OrcaRuntimeService, { id: botId, shares = [] }: SharedBot): string[] {
@@ -84,6 +88,29 @@ export function narrowsChatShare(
   return (now.everyone || !next.everyone) && next.accountIds.every((id) => chatSharedWith(now, id))
 }
 
+/** Before the lists go out again: a Member who has the chat open is told why its tab goes. */
+function noteWhoLost(
+  runtime: OrcaRuntimeService,
+  { id: botId, folderWorkspaceId }: SharedBot,
+  chatId: string,
+  { gained, lost }: Record<'gained' | 'lost', readonly string[]>
+): void {
+  if (!isBotChatSharingReleased()) {
+    return
+  }
+  const rootOf = createChatOrcaSessionIdResolver()
+  for (const accountId of [...gained, ...lost]) {
+    runtime.parts.chats.personChatTabs.noteTakenBack(
+      personWorkspaceKey({ folderWorkspaceId, botId, accountId }),
+      (sessionId) => rootOf(sessionId) === chatId,
+      lost.includes(accountId) && isMember(runtime, { botId, accountId })
+    )
+  }
+}
+
+const isMember = (runtime: OrcaRuntimeService, person: TabTeammate): boolean =>
+  runtime.parts.bots.records.shareRoles.accessOf(person) === 'member'
+
 /** Saves whom a chat is shared with, as far as it still counts. Whoever is in it no more, whatever the
  *  reason, loses it at once: what they have open of it closes, and their messages waiting in it go.
  *  Somebody new gets it only after what still waits of an earlier time is gone; else it is refused. */
@@ -125,7 +152,7 @@ async function saveBotChatShare(
     }
     if (!isDeepStrictEqual(row, before)) {
       botChatShares.setBotChatShare(bot.id, chatId, row)
-      botChatShares.noteWhoLost(chatId, { gained, lost })
+      noteWhoLost(runtime, bot, chatId, { gained, lost })
       runtime.parts.bots.chatSharesChanged({ botId: bot.id, gained, lost })
     }
   }
@@ -175,6 +202,7 @@ async function withdrawWhatTheLostWrote(
  *  the bot loses the chats too, and none comes back with a new invite. A bot missing from the list may
  *  only be switched off; a deleted one's shares go in `cleanupDeletedBotOrchestration`. */
 export async function endChatSharesOfFormerTeammates(runtime: OrcaRuntimeService): Promise<void> {
+  runtime.parts.chats.personChatTabs.keepTakenBack((person) => isMember(runtime, person))
   const shares = runtime.parts.orchestration.getExistingOrchestrationDb()?.botChatShares
   const bots = runtime.parts.bots.records.list()
   // Each is saved before its first wait, so no chat stays open behind another's.

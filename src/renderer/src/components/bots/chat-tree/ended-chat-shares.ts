@@ -4,16 +4,18 @@
 import { openBotHomeTab } from '@/lib/bot-home-open'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
-import { findBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import {
   watchAppliedTabLists,
-  type AppliedTabList
+  type TabListFrames
 } from '@/runtime/web-session-tabs-sync/snapshots/applied-tab-lists'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { createListenerSet } from '#shared/collections/listener-set'
 
-type EndedChatShare = { bot: BotRef; sessionId: string; title: string }
+type EndedChatShare = { bot: BotRef; worktree: string; sessionId: string; title: string }
 
 const listeners = createListenerSet()
 let ended: readonly EndedChatShare[] = []
@@ -22,62 +24,72 @@ export const readEndedChatShares = (): readonly EndedChatShare[] => ended
 export const subscribeToEndedChatShares = listeners.subscribe
 
 function setEnded(next: readonly EndedChatShare[]): void {
-  if (next !== ended) {
+  if (next.length !== ended.length || next.some((share, index) => share !== ended[index])) {
     ended = next
     listeners.notify()
   }
 }
 
-const keepEnded = (keep: (share: EndedChatShare) => boolean): void =>
-  setEnded(ended.every(keep) ? ended : ended.filter(keep))
-
 /** Runs before the lists are applied, while the tabs they close are still open here; its result after. */
-function endTakenBackChats(lists: readonly AppliedTabList[]): () => void {
-  const isListed = ({ sessionId }: EndedChatShare) =>
-    lists.some(({ tabs }) =>
-      tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sessionId)
-    )
-  if (ended.length > 0) {
-    // Shared with them again.
-    keepEnded((share) => !isListed(share))
-  }
-  if (!lists.some(({ chatsTakenBack }) => chatsTakenBack)) {
+function endTakenBackChats(frames: TabListFrames): () => void {
+  const lists = frames.flatMap(({ source, decision, environmentId }) =>
+    decision.apply && source && (ended.length > 0 || source.chatsTakenBack)
+      ? [{ ...source, hostId: toRuntimeExecutionHostId(environmentId) }]
+      : []
+  )
+  if (lists.length === 0) {
     return () => {}
   }
   const state = useAppStore.getState()
   const front = selectFrontTab(state)
-  const closing = lists.flatMap(({ worktree, chatsTakenBack = [] }) =>
-    (state.unifiedTabsByWorktree[worktree] ?? []).flatMap((tab) => {
-      const bot =
-        tab.contentType === 'agent-session' && chatsTakenBack.includes(tab.entityId)
-          ? findBotForChatTab(readBots(), worktree, tab.executionHostId, () => false)
-          : null
-      return bot ? [{ bot, tab }] : []
-    })
-  )
+  const closing = lists.flatMap(({ hostId, worktree, chatsTakenBack }) => {
+    const bot = chatsTakenBack ? findBotByWorkspace(readBots(), worktree, hostId) : null
+    const lost = new Set(chatsTakenBack)
+    return (bot ? (state.unifiedTabsByWorktree[worktree] ?? []) : []).flatMap((tab) =>
+      bot && lost.has(tab.entityId) && (tab.executionHostId ?? hostId) === hostId
+        ? [
+            {
+              tab,
+              worktree,
+              bot,
+              sessionId: tab.entityId,
+              title: tab.customLabel?.trim() || tab.label
+            }
+          ]
+        : []
+    )
+  })
   return () => {
-    if (closing.length === 0) {
-      return
-    }
-    setEnded([
-      ...ended,
-      ...closing.map(({ bot, tab }) => ({
-        bot: { id: bot.id, hostId: bot.hostId },
-        sessionId: tab.entityId,
-        title: tab.customLabel ?? tab.label
-      }))
-    ])
-    const inFront = closing.find(({ tab }) => tab.id === front?.id)
+    const tabs = useAppStore.getState().unifiedTabsByWorktree
+    const gone = closing.filter(
+      ({ tab, worktree }) => !tabs[worktree]?.some(({ id }) => id === tab.id)
+    )
+    // Shared with them again, as the same list has it back, or lost once more.
+    const isOver = ({ bot, worktree, sessionId }: EndedChatShare) =>
+      gone.some((chat) => chat.sessionId === sessionId && isSameBot(chat.bot, bot)) ||
+      lists.some(
+        (list) =>
+          list.hostId === bot.hostId &&
+          list.worktree === worktree &&
+          list.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sessionId)
+      )
+    // One line for a chat open in two tabs.
+    const said = [...new Map(gone.map((chat) => [chat.sessionId, chat])).values()]
+    setEnded([...ended.filter((share) => !isOver(share)), ...said])
+    const inFront = gone.find(({ tab }) => tab.id === front?.id)
     if (inFront) {
       void openBotHomeTab(inFront.bot)
     }
   }
 }
 
-export const installEndedChatShares = (): (() => void) => watchAppliedTabLists(endTakenBackChats)
+export function installEndedChatShares(): () => void {
+  watchAppliedTabLists(isBotChatSharingReleased() ? endTakenBackChats : null)
+  return () => watchAppliedTabLists(null)
+}
 
 export function dismissEndedChatShare(share: EndedChatShare): void {
-  keepEnded((entry) => entry !== share)
+  setEnded(ended.filter((entry) => entry !== share))
 }
 
 /** A message that went out in a bot's Home Chat has moved on from them. */
@@ -92,7 +104,7 @@ export function clearEndedChatSharesOnceSent(
     (ok) => {
       const home = ok && readBots().find((bot) => bot.chatSessionId === homeSessionId)
       if (home) {
-        keepEnded(({ bot }) => !isSameBot(bot, home))
+        setEnded(ended.filter(({ bot }) => !isSameBot(bot, home)))
       }
     },
     () => {}

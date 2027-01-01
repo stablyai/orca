@@ -151,6 +151,10 @@ it('names a chat as taken back only to a Member who had it, until it is shared w
   await saveTeam(r, team('admin'))
   expect(await list('mate-member')).toContain(O)
   expect(await list('mate-member')).not.toContain('chatsTakenBack')
+  // And no reason is left over from before they saw it all.
+  await endChatSharesOfFormerTeammates(r.runtime)
+  await saveTeam(r, team('member'))
+  expect(await list('mate-member')).not.toContain(O)
 })
 
 it('counts for everyone who has the bot, and not again for somebody who lost it', async () => {
