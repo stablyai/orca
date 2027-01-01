@@ -26,6 +26,10 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     flexShrink: 1,
     color: colors.textSecondary
   },
+  startFailure: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xs
+  },
   floatingControls: {
     position: 'absolute',
     right: spacing.md,
