@@ -19,14 +19,15 @@ export class SftpUploadWindow {
     return Math.min(this.totalBytes, Math.max(MIN_UPLOAD_WINDOW_BYTES, size))
   }
 
-  /** For one caller at a time; an abort ends the wait. */
-  async waitForRoom(share: number): Promise<void> {
-    while (this.active.size >= MAX_ACTIVE_UPLOADS || this.reservedBytes + share > this.totalBytes) {
-      this.signal.throwIfAborted()
-      await new Promise<void>((resolve) => {
-        this.wakeWaiter = resolve
-      })
-    }
+  hasRoomFor(share: number): boolean {
+    return this.active.size < MAX_ACTIVE_UPLOADS && this.reservedBytes + share <= this.totalBytes
+  }
+
+  /** Resolves when a transfer ends or the upload is aborted; for one caller at a time. */
+  nextChange(): Promise<void> {
+    return new Promise((resolve) => {
+      this.wakeWaiter = resolve
+    })
   }
 
   /** Holds `share` until `transfer`, which must not reject, settles. */
@@ -40,8 +41,8 @@ export class SftpUploadWindow {
     this.active.add(held)
   }
 
-  async allSettled(): Promise<void> {
-    await Promise.all(this.active)
+  allSettled(): Promise<unknown> {
+    return Promise.all(this.active)
   }
 
   dispose(): void {

@@ -243,9 +243,10 @@ function listingFailure(exitCode: number | null, stdout: string, stderr: string)
 /** The first line is the folder's resolved path, then one name per line; a folder's name ends in a slash. */
 function parseListing(stdout: string, pathFlavor: FilesystemPathFlavor): RemoteBrowseResult {
   // Split Windows CRLF so carriage returns cannot corrupt names or directory suffix checks.
-  const [resolvedPath, ...names] = stdout.trim().split(/\r?\n/)
+  const lines = stdout.trim().split(/\r?\n/)
   const entries: RemoteDirEntry[] = []
-  for (const name of names) {
+  for (let index = 1; index < lines.length; index += 1) {
+    const name = lines[index]
     if (!name || name === './' || name === '../') {
       continue
     }
@@ -253,7 +254,7 @@ function parseListing(stdout: string, pathFlavor: FilesystemPathFlavor): RemoteB
     entries.push({ name: isDirectory ? name.slice(0, -1) : name, isDirectory })
   }
   sortDirEntries(entries)
-  return { entries, resolvedPath, pathFlavor }
+  return { entries, resolvedPath: lines[0], pathFlavor }
 }
 
 // PowerShell-not-found means the Windows fallback never ran.

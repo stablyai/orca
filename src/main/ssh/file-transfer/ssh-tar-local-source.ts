@@ -1,6 +1,6 @@
 /** Stream a validated local directory tree as a POSIX ustar/PAX tar (optionally gzipped) with O_NOFOLLOW + containment checks. */
 import { constants as fsConstants, type Stats } from 'node:fs'
-import { lstat, open, readdir, realpath, type FileHandle } from 'node:fs/promises'
+import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import { extname, join as pathJoin } from 'node:path'
 import { PassThrough, type Readable } from 'node:stream'
 import { createGzip } from 'node:zlib'
@@ -192,7 +192,19 @@ async function writeValidatedFile(
 ): Promise<void> {
   const handle = await open(fullPath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0))
   try {
-    const opened = await statUnchangedFile(handle, rootRealPath, fullPath, expectedStat)
+    const opened = await handle.stat()
+    // Revalidate containment and inode identity after open() so a swapped parent symlink cannot escape root.
+    await assertInsideLocalUploadRoot(rootRealPath, fullPath)
+    const verified = await lstat(fullPath)
+    if (
+      !opened.isFile() ||
+      verified.isSymbolicLink() ||
+      !verified.isFile() ||
+      !isSameLocalFile(opened, expectedStat) ||
+      !isSameLocalFile(opened, verified)
+    ) {
+      throw new Error(`File changed during upload: ${fullPath}`)
+    }
     // Keep private owner-writable permissions (stripping group/world bits for root SSH safety) even on read-only bundles.
     const fileMode = (opened.mode & 0o700) | 0o600
     for (const block of encodeTarEntryHeaders(
@@ -204,59 +216,27 @@ async function writeValidatedFile(
     )) {
       await writeChunk(target, block, signal)
     }
-    await writeFileBytes(target, handle, fullPath, opened.size, signal)
+
+    const buf = Buffer.allocUnsafe(Math.min(FILE_READ_CHUNK_BYTES, Math.max(1, opened.size)))
+    let remaining = opened.size
+    let offset = 0
+    while (remaining > 0) {
+      signal.throwIfAborted()
+      const toRead = Math.min(buf.length, remaining)
+      const { bytesRead } = await handle.read(buf, 0, toRead, offset)
+      if (bytesRead <= 0) {
+        throw new Error(`File changed during upload: ${fullPath}`)
+      }
+      await writeChunk(target, Buffer.from(buf.subarray(0, bytesRead)), signal)
+      offset += bytesRead
+      remaining -= bytesRead
+    }
     const remainder = opened.size % TAR_BLOCK_BYTES
     if (remainder !== 0) {
       await writeChunk(target, Buffer.alloc(TAR_BLOCK_BYTES - remainder), signal)
     }
   } finally {
     await handle.close()
-  }
-}
-
-/** Revalidate containment and inode identity after open() so a swapped parent symlink cannot escape root. */
-async function statUnchangedFile(
-  handle: FileHandle,
-  rootRealPath: string,
-  fullPath: string,
-  expectedStat: Stats
-): Promise<Stats> {
-  const opened = await handle.stat()
-  await assertInsideLocalUploadRoot(rootRealPath, fullPath)
-  const verified = await lstat(fullPath)
-  if (
-    !opened.isFile() ||
-    verified.isSymbolicLink() ||
-    !verified.isFile() ||
-    !isSameLocalFile(opened, expectedStat) ||
-    !isSameLocalFile(opened, verified)
-  ) {
-    throw new Error(`File changed during upload: ${fullPath}`)
-  }
-  return opened
-}
-
-/** Sends exactly `size` bytes, as the entry's header already promised; a file that got shorter fails. */
-async function writeFileBytes(
-  target: PassThrough,
-  handle: FileHandle,
-  fullPath: string,
-  size: number,
-  signal: AbortSignal
-): Promise<void> {
-  const buf = Buffer.allocUnsafe(Math.min(FILE_READ_CHUNK_BYTES, Math.max(1, size)))
-  let remaining = size
-  let offset = 0
-  while (remaining > 0) {
-    signal.throwIfAborted()
-    const toRead = Math.min(buf.length, remaining)
-    const { bytesRead } = await handle.read(buf, 0, toRead, offset)
-    if (bytesRead <= 0) {
-      throw new Error(`File changed during upload: ${fullPath}`)
-    }
-    await writeChunk(target, Buffer.from(buf.subarray(0, bytesRead)), signal)
-    offset += bytesRead
-    remaining -= bytesRead
   }
 }
 

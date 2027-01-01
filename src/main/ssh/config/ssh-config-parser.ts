@@ -38,7 +38,13 @@ export function parseSshConfig(content: string): SshConfigHost[] {
     const { key, rawValue } = directive
 
     if (key === 'host') {
-      current = concreteHostAliases(rawValue).map((alias) => {
+      const aliases = concreteHostAliases(rawValue)
+      if (aliases.length === 0) {
+        current = []
+        continue
+      }
+
+      current = aliases.map((alias) => {
         let entry = hostsByAlias.get(alias)
         if (!entry) {
           entry = { host: alias }

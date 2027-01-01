@@ -157,7 +157,10 @@ export async function uploadDirectory(
     rootRealPath: string
   ): Promise<void> => {
     const share = window.shareFor(size)
-    await window.waitForRoom(share)
+    while (!window.hasRoomFor(share)) {
+      linked.signal.throwIfAborted()
+      await window.nextChange()
+    }
     await assertInsideLocalUploadRoot(rootRealPath, localPath)
     linked.signal.throwIfAborted()
     window.start(share, () =>
