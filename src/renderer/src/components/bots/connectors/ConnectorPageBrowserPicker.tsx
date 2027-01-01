@@ -137,6 +137,33 @@ export function ConnectorPageBrowserMenuEntry({
   )
 }
 
+function CopyLinkMenuItem({
+  detail,
+  onSelect
+}: {
+  detail?: string
+  onSelect: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DropdownMenuItem onSelect={onSelect}>
+      <Copy />
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span className="block font-medium">
+          {t('bots.connectorBrowser.copyLink', 'Copy link')}
+        </span>
+        <span className="block text-xs text-muted-foreground">
+          {detail ??
+            t(
+              'bots.connectorBrowser.copyLinkDetail',
+              'Open it in another browser or on another device.'
+            )}
+        </span>
+      </span>
+    </DropdownMenuItem>
+  )
+}
+
 export function ConnectorPageBrowserPicker({
   bot,
   url,
@@ -358,26 +385,13 @@ export function ConnectorPageBrowserPicker({
         {onCopyLink ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
+            <CopyLinkMenuItem
+              detail={copyLinkDetail}
               onSelect={() => {
                 chose.current = true
                 onCopyLink()
               }}
-            >
-              <Copy />
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <span className="block font-medium">
-                  {t('bots.connectorBrowser.copyLink', 'Copy link')}
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  {copyLinkDetail ??
-                    t(
-                      'bots.connectorBrowser.copyLinkDetail',
-                      'Open it in another browser or on another device.'
-                    )}
-                </span>
-              </span>
-            </DropdownMenuItem>
+            />
           </>
         ) : null}
       </DropdownMenuContent>

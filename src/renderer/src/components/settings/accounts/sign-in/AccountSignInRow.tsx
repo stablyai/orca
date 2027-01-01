@@ -85,7 +85,7 @@ export function AccountSignInRow({
             </p>
           )}
         </div>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-43 items-center gap-2">
           <ConnectorPageBrowserPicker
             bot={null}
             service={service}
