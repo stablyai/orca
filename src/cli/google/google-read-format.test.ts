@@ -113,6 +113,7 @@ it('prints a subject with terminal controls as plain text', () => {
     at: NOW,
     from: 'sam@acme.dev',
     subject: 'Hi \u001b]52;c;aGVsbG8=\u0007 there\n\nline\ttwo \u001b[2Kreport\u202egnp.exe',
+    snippet: 'Hi',
     messages: 1,
     unread: false
   }
