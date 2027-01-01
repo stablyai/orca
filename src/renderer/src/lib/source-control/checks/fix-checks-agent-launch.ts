@@ -4,6 +4,7 @@ import { startAgentLaunchInBackground } from '@/lib/agent-session/launch/new-tab
 import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import {
@@ -146,21 +147,25 @@ async function pickExistingWorktreeAgent(
   return agent
 }
 
-function findRepoForLaunchHost(
-  repos: Parameters<typeof findRepoOfTwinSafeWorktree>[0],
-  repoId: string,
-  hostId: ExecutionHostId | undefined
-): ReturnType<typeof findRepoOfTwinSafeWorktree> {
-  if (hostId) {
-    return repos.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId))
-  }
-  const matches = repos.filter((entry) => entry.id === repoId)
-  return matches.length === 1 ? matches[0] : undefined
-}
-
 type FixChecksLaunch = StartFixChecksAgentArgs & {
   ownerHostId?: ExecutionHostId
   requestId?: string
+}
+
+function findLaunchRepo(
+  repos: readonly Repo[],
+  args: FixChecksLaunch,
+  targetWorktree: Parameters<typeof findRepoOfTwinSafeWorktree>[1] | undefined
+): Repo | null {
+  if (targetWorktree) {
+    return findRepoOfTwinSafeWorktree(repos, targetWorktree) ?? null
+  }
+  const hostId = args.ownerHostId ?? args.workspaceHostId
+  if (hostId) {
+    return repos.find((entry) => repoMatchesHostIdentity(entry, args.repoId, hostId)) ?? null
+  }
+  const matches = repos.filter((entry) => entry.id === args.repoId)
+  return matches.length === 1 ? matches[0] : null
 }
 
 export function startFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
@@ -197,10 +202,7 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
   const targetWorktree = targetWorktreeId
     ? (attachedWorkspace ?? (hostId && store.getKnownWorktreeById(targetWorktreeId, hostId)))
     : undefined
-  const repo = targetWorktree
-    ? (findRepoOfTwinSafeWorktree(store.repos, targetWorktree) ?? null)
-    : (findRepoForLaunchHost(store.repos, args.repoId, args.ownerHostId ?? args.workspaceHostId) ??
-      null)
+  const repo = findLaunchRepo(store.repos, args, targetWorktree)
   const recipe = structuredClone(
     resolveSourceControlActionRecipe({
       settings: store.settings,
