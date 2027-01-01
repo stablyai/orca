@@ -59,6 +59,7 @@ export type BotItemsHostDeps = {
   threadChats: () => readonly { sessionId: string; title: string | null }[]
   /** Whether an automation's run started the chat (by its /clear root). */
   automationRunChat: (chatId: string) => boolean
+  isBotHidden?: (botId: string) => boolean
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
@@ -123,6 +124,7 @@ export class BotItemsHost {
     let store = this.stores.get(path)
     if (!store) {
       store = trackDispatchLinks((around) => this.deps.db.items(path, around), this.itemWrites)
+      store.remote.isBotHidden = this.deps.isBotHidden
       this.stores.set(path, store)
     }
     if (startUsageLimitWaits) {

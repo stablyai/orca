@@ -15,7 +15,12 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
-import type { BotArrivalState, BotDeparture, BotMark } from '#shared/bots/move/bot-move'
+import {
+  isHiddenDeparture,
+  type BotArrivalState,
+  type BotDeparture,
+  type BotMark
+} from '#shared/bots/move/bot-move'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
@@ -74,7 +79,6 @@ function sameSnapshot<T>(
 
 export class BotPersistence {
   private cached: CachedBots | null = null
-  private leaving: { state: object; bots: ReadonlySet<string> } | null = null
 
   constructor(
     private readonly runtime: BotRuntime,
@@ -102,14 +106,27 @@ export class BotPersistence {
     return this.botOfferRows('botDeparture')
   }
 
-  /** The bots that are being moved and are still here. Kept, as every command asks. */
+  /** The bots that are being moved and are not decided. */
   getLeavingBots(): ReadonlySet<string> {
-    const { state } = this.runtime
-    if (this.leaving?.state !== state) {
-      const rows = this.getBotDepartures().filter(([, row]) => row.state !== 'gone')
-      this.leaving = { state, bots: new Set(rows.map(([botId]) => botId)) }
-    }
-    return this.leaving.bots
+    return new Set(
+      this.getBotDepartures().flatMap(([id, { state }]) => (state === 'gone' ? [] : [id]))
+    )
+  }
+
+  /** Those of them that are out of the list. */
+  getHiddenBots(): Bot[] {
+    return this.getBotDepartures().flatMap(([, row]) =>
+      row.bot && isHiddenDeparture(row) ? [row.bot] : []
+    )
+  }
+
+  /** Every bot whose folder and workspace no clean-up may take: also those another computer has now. */
+  getBotsWithHome(): Bot[] {
+    return this.getBotsIncludingPending().concat(
+      this.getBotDepartures().flatMap(([, { bot, state }]) =>
+        bot && state === 'gone' ? [bot] : []
+      )
+    )
   }
 
   private botOfferRows<K extends keyof BotOfferRows>(kind: K): [string, BotOfferRows[K]][] {
@@ -123,9 +140,6 @@ export class BotPersistence {
   saveBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string, row?: BotOfferRows[K]): void {
     const { runtime, scheduling } = this
     const domain = `${kind}:${key}`
-    if (kind === 'botDeparture') {
-      this.leaving = null
-    }
     const state: Record<string, unknown> = runtime.state
     if (row) {
       state[domain] = row
@@ -148,7 +162,7 @@ export class BotPersistence {
   }
 
   getBotsIncludingPending(): Bot[] {
-    const bots = this.getBots()
+    const bots = this.getBots().concat(this.getHiddenBots())
     const drafts = this.runtime.state.botOfferDrafts
     return drafts ? bots.concat(Object.values(drafts)) : bots
   }

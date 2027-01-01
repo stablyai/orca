@@ -40,7 +40,7 @@ export class WebhookHostLedger {
     private readonly userDataPath: string,
     private readonly account: () => string | null,
     newerAgentBotIds: () => ReadonlySet<string>,
-    /** Bots on their way here, or gone from here: what is kept of them, nothing acts on. */
+    /** Bots on their way here, or out of the list here: what is kept of them, nothing acts on. */
     private readonly comingBotIds: () => ReadonlySet<string> = () => new Set()
   ) {
     this.newerAgentHooks = new NewerAgentHooks(userDataPath, newerAgentBotIds, LedgerHook)
@@ -140,8 +140,9 @@ export class WebhookHostLedger {
     return new Set(this.ledger()?.calls.flatMap((call) => (call.file ? [call.file] : [])) ?? [])
   }
 
-  hooks(): readonly LedgerHook[] {
-    const coming = this.comingBotIds()
+  /** `all`: also those nothing acts on. */
+  hooks(all = false): readonly LedgerHook[] {
+    const coming = all ? new Set() : this.comingBotIds()
     return (this.ledger()?.hooks ?? []).filter(({ botId }) => !coming.has(botId))
   }
 
@@ -210,9 +211,9 @@ export class WebhookHostLedger {
     })
   }
 
-  calls(): readonly LedgerCall[] {
+  calls(all = false): readonly LedgerCall[] {
     const { calls, hooks } = this.ledger() ?? { calls: [], hooks: [] }
-    const coming = this.comingBotIds()
+    const coming = all ? new Set() : this.comingBotIds()
     const waiting = new Set(hooks.flatMap((hook) => (coming.has(hook.botId) ? hook.hookId : [])))
     return waiting.size ? calls.filter(({ hookId }) => !waiting.has(hookId)) : calls
   }

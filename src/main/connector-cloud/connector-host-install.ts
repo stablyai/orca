@@ -7,6 +7,7 @@ import { createConnectorCloud } from './connector-cloud-install'
 import { ConnectorGitHubInstallations } from './connector-github-installations'
 import { ConnectorBotGoogle } from './connector-bot-google'
 import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-connect-slot'
+import { botsForCloud } from '../bots/move/bot-move-server'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccountCloudCall } from './connector-token-mint'
 import { BotTeamEveryone } from '../bots/team-share/bot-team-everyone'
@@ -93,7 +94,7 @@ export function installConnectorHost({
   })
   const google = new ConnectorBotGoogle({
     bots: () =>
-      withTeamOffers(store.getBots(), (id) =>
+      withTeamOffers(botsForCloud(store), (id) =>
         runtime.parts.bots.records.shareRoles.offeringTeam(id)
       ),
     accounts: () => getGoogleConnect()?.accounts() ?? null
@@ -138,7 +139,7 @@ export function installConnectorHost({
           .flatMap(({ state, home, move }) => (state === 'arrived' && home ? [move.botId] : [])),
         ...store.parts.bots
           .getBotDepartures()
-          .flatMap(([botId, { state }]) => (state === 'gone' ? [botId] : []))
+          .flatMap(([botId, { state }]) => (state === 'locked' ? [] : [botId]))
       ]),
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>

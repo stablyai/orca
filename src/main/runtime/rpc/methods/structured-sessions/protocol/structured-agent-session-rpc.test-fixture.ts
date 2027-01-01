@@ -188,7 +188,7 @@ export function dispatcher(
           cleanupByPrefix: vi.fn()
         }
       },
-      bots: { records: { list: () => [], departures: { leaving: () => new Set() } } },
+      bots: { records: { list: () => [] } },
       host: {
         openAgentSessionRecordStore: vi.fn(async () => ({})),
         getRuntimeId: () => 'runtime-1',

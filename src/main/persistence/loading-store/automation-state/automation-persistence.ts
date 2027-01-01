@@ -98,6 +98,11 @@ export class AutomationPersistence {
     return listAutomationsOperation(this.runtime.state)
   }
 
+  /** Also those of bots that are out of the list while their move is decided. */
+  listAutomationsWithHidden(): Automation[] {
+    return listAutomationsOperation(this.runtime.state, true)
+  }
+
   listAutomationsForScope(params?: AutomationListParams | null): AutomationListResult {
     const { runtime } = this
     return runtime.automationList.read((cache) =>

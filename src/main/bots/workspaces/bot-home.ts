@@ -148,19 +148,6 @@ export async function botHomeSpellings(bot: Pick<Bot, 'folder'>): Promise<string
   return [...new Set([home, await realpath(home).catch(() => home)])]
 }
 
-/** The bot whose home holds `path`. */
-export async function botOfPath<T extends Pick<Bot, 'folder'>>(
-  bots: readonly T[],
-  path: string
-): Promise<T | undefined> {
-  for (const bot of bots) {
-    if ((await botHomeSpellings(bot)).some((home) => isPathInsideOrEqual(home, path))) {
-      return bot
-    }
-  }
-  return undefined
-}
-
 export type BotSpecialty = {
   path: string
   requested: number

@@ -182,12 +182,30 @@ describe('files of a move on this computer', () => {
       taken.push(input, copy)
       return unpack(join(root, 'arrived'), join(root, 'records'))
     }
+    // Out of the list, as at the last comparison.
     const list = () => [{ id: botId, folder: 'scout', folderWorkspaceId: 'home' }]
+    const automations = [
+      {
+        id: 'each-morning',
+        bot: { botId },
+        nextRunAt: 1_800_000_000_000,
+        name: 'Each morning',
+        prompt: 'Look',
+        rrule: 'FREQ=DAILY',
+        dtstart: 1,
+        createdAt: 1
+      }
+    ]
     const none = () => []
     const store = {
       getFolderWorkspaces: none,
       listAutomations: none,
-      getAutomationRunsSnapshot: none
+      getAutomationRunsSnapshot: none,
+      getBots: none,
+      parts: {
+        bots: { getHiddenBots: list },
+        automations: { listAutomationsWithHidden: () => automations }
+      }
     }
     const host = { getRuntimeId: () => '', requireStore: () => store }
     const botConversationActsFor = { listBotConversationActsFor: () => new Map() }
@@ -198,7 +216,7 @@ describe('files of a move on this computer', () => {
     }
     const changes = { history: async () => [] }
     const shareRoles = { teamOf: () => undefined, readable: () => true }
-    const records = { list, arrivals: { keepHome }, memory: changes, shareRoles }
+    const records = { arrivals: { keepHome }, memory: changes, shareRoles }
     const lookAround = {
       get: () => ({ runs: [], suggestions: [], dismissals: [] }),
       assertRead: () => {}
@@ -231,6 +249,7 @@ describe('files of a move on this computer', () => {
     expect(await readFile(join(root, 'arrived', 'MEMORY.md'), 'utf8')).toBe(memory)
     const sent = JSON.parse(await readFile(join(root, 'records'), 'utf8'))
     expect(sent).toMatchObject({ items: null, chats: { chat: 'root of chat' } })
+    expect(sent.work).toMatchObject({ automations })
     expect(await send(3)).toEqual({ reason: 'changed' })
     await rm(join(bots, 'scout', 'SOUL.md'))
     expect(await send(4)).toEqual({ reason: 'changed', path: 'SOUL.md' })

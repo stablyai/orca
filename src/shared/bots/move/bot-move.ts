@@ -20,11 +20,12 @@ export type BotMoveIdentity = z.infer<typeof BotMoveIdentity>
  *  deleted the bot here. */
 export type BotMark = { account: string; mark: string; deleted?: true }
 
-/** What the computer a bot leaves has saved about it, by bot. `locked`: whoever uses it calls the move off.
- *  `open`: the other computer may have it. `gone`: it has, and `bot` is the record that stayed. */
+/** What the computer a bot leaves has saved about it, by bot. `locked`: nothing starts in it by itself.
+ *  `hidden`: it is out of the list, so nobody can change it, and `bot` is its record. `open`: the other
+ *  computer may have it. `gone`: it has. */
 export type BotDeparture = {
   move: BotMoveIdentity
-  state: 'locked' | 'open' | 'gone'
+  state: 'locked' | 'hidden' | 'open' | 'gone'
   /** Whose cloud was asked to open it: another account's knows nothing of it. */
   account?: string
   bot?: Bot
@@ -35,6 +36,10 @@ export type BotDeparture = {
 export function departureOf(state: object, botId: string): BotDeparture | undefined {
   return Reflect.get(state, `botDeparture:${botId}`)
 }
+
+/** Out of the list while its move is decided: it comes back, or it is the other computer's. */
+export const isHiddenDeparture = (row: BotDeparture | undefined): boolean =>
+  row?.state === 'hidden' || row?.state === 'open'
 
 /** What the computer a bot moves to has saved about one move. Once decided it never changes. */
 export type BotArrivalState = {

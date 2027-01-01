@@ -158,9 +158,9 @@ export class WebhookHostService {
     if (!this.ledger.isWhole()) {
       return null
     }
-    const hooks = this.ledger.hooks().filter((hook) => hook.botId === botId)
+    const hooks = this.ledger.hooks(true).filter((hook) => hook.botId === botId)
     const ids = new Set(hooks.map(({ hookId }) => hookId))
-    const calls = this.ledger.calls()
+    const calls = this.ledger.calls(true)
     return calls.some(
       (call) => isUnoffered(call) && listening.has(call.automationId) && !ids.has(call.hookId)
     )
@@ -230,7 +230,7 @@ export class WebhookHostService {
 
   /** A paused automation's hook stays in the hello until the cloud confirms the pause. */
   pausing(hookId: string): boolean {
-    const hook = this.ledger.hook(hookId)
+    const hook = this.ledger.hooks(true).find((each) => each.hookId === hookId)
     return hook !== undefined && hook.state !== 'paused'
   }
 

@@ -5,7 +5,7 @@ import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSleepNotice } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { botMemoryEditorSave } from '../../bots/soul-memory/bot-memory-editor-save'
-import { botOfPath, botsRootFolder, localBotHomeFilesystem } from '../../bots/workspaces/bot-home'
+import { botsRootFolder, localBotHomeFilesystem } from '../../bots/workspaces/bot-home'
 import { RuntimeRemoteFetchController } from '../repositories/runtime-remote-fetch-controller'
 import type { RuntimeWorkspaceArchive } from './archive/runtime-workspace-archive'
 import type {
@@ -71,15 +71,8 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
     this.workspaceArchive = controls.workspaceArchive
   }
 
-  async beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
+  beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
     const { records } = this.deps.bots
-    const leaving = records.departures.leaving()
-    if (leaving.size) {
-      // Writing in its home is a use of a bot that is being moved.
-      const moving = records.list().filter(({ id }) => leaving.has(id))
-      const used = await botOfPath(moving, path)
-      await (used && records.departures.free(used.id, 'editor save'))
-    }
     return botMemoryEditorSave(path, {
       bots: () => records.list(),
       botsRoot: botsRootFolder,

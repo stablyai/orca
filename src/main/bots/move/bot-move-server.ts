@@ -4,6 +4,7 @@
 // hello that is sent anyway, and what an answer leaves open goes with the next one.
 import { z } from 'zod'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
+import type { Bot } from '#shared/bot-types'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
@@ -11,7 +12,9 @@ import type { StorePartsPick } from '../../persistence/loading-store/store-parts
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
 export type BotMarkStore = Pick<RuntimeStore, 'getBots'> &
-  StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotMarks' | 'hasBotId' }>
+  StorePartsPick<{
+    bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotMarks' | 'hasBotId' | 'getHiddenBots'
+  }>
 
 /** Marks by bot. `deleted`: of those a person deleted here, each with the mark it had then. The cloud's answer
  *  has the newer `marks` of the bots listed, and the `deleted` it has read. */
@@ -20,8 +23,14 @@ export type BotMarkNotes = {
   deleted?: Record<string, string>
 }
 
+/** Also those out of the list while their move is decided: the cloud deletes a bot that a list leaves out,
+ *  with its apps, unless it has a mark, which it gets only with its first opening. */
+export const botsForCloud = (
+  store: Pick<BotMarkStore, 'getBots'> & StorePartsPick<{ bots: 'getHiddenBots' }>
+): Bot[] => [...store.getBots(), ...store.parts.bots.getHiddenBots()]
+
 const isHere = (store: BotMarkStore, botId: string) =>
-  store.getBots().some(({ id }) => id === botId)
+  botsForCloud(store).some(({ id }) => id === botId)
 
 /** What a whole list says beside its bots. Another account's cloud gave none of these marks. */
 export function botMarksSaid(store: BotMarkStore, account: string): BotMarkNotes {

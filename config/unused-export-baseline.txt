@@ -37,6 +37,7 @@ bot-picture-ops.ts subscribeBotPictureEvents
 bot-pr-watch-triggers.ts buildBotPrWatchTriggers
 bot-pr-watch-triggers.ts parseBotPrWatchTriggerId
 bot-pr-watch-triggers.ts watchedExplicitPrSubject
+bot-share-chats.ts callerBotHome
 branch-conflict-ref-probes.ts listRemoteNamesViaExec
 bridge-page-route-grants.ts BridgePageRouteGrants
 browser-page-prompt-held-state.ts hasHeldBrowserPagePrompt

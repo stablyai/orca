@@ -12,6 +12,7 @@ import { runtimeConversationHost } from '../external-conversations/external-conv
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { createIMessageSession } from './imessage-session'
+import { botsForCloud } from '../bots/move/bot-move-server'
 import { imessageConnectorOn } from './imessage-switch'
 import type { Probe, Setup, Transport } from './imessage-transport'
 import { createIMessageWorkerQueue as worker } from './imessage-worker-queue'
@@ -220,7 +221,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
   })
   const unwatch = runtime.parts.bots.onBotsWritten(() => {
     const id = connectedId ?? opening?.botId
-    if (id && !store.getBots().some((bot) => bot.id === id)) {
+    if (id && !botsForCloud(store).some((bot) => bot.id === id)) {
       void disconnect().catch(() => {})
     }
   })

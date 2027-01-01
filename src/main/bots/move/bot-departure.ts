@@ -1,18 +1,19 @@
-// A bot on its way to another computer, on the one it leaves. It is locked from the last copy on: whoever
-// uses it calls the move off. Once the move is open at the cloud, only the cloud knows who has the bot, so a
-// use starts here only when the cloud has said that the move is called off. Every state is on disk before
-// anything follows from it.
-import type { BotDeparture, BotMoveIdentity } from '#shared/bots/move/bot-move'
+// A bot on its way to another computer, on the one it leaves. Its last copy is made while nothing starts in
+// it. Then it leaves the list, so nobody can change it, and what changed until then is sent. Once the move is
+// open at the cloud, only the cloud knows who has the bot, so it comes back into the list only when the cloud
+// has said that the move is called off. Every state is on disk before anything follows from it.
+import type { Bot } from '#shared/bot-types'
+import {
+  isHiddenDeparture,
+  type BotDeparture,
+  type BotMoveIdentity
+} from '#shared/bots/move/bot-move'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
 import { stepBotMove } from './bot-move-server'
 
-/** How long a use waits for the cloud before it is refused, as one on a computer that isn't there. */
-const USE_WAIT_MS = 10_000
 const ASK_AGAIN_MS = 3_000
-/** A command that only looks would call a move off for ever. */
-const LOGGED_FROM = 3
 
 type Ended = 'here' | 'gone'
 
@@ -24,8 +25,6 @@ export function botDepartures(
 ) {
   const lanes = new Map<string, Promise<void>>()
   const calledOff = new Map<string, Promise<Ended>>()
-  /** The commands that called a bot's moves off, one after the other. */
-  const usedBy = new Map<string, string[]>()
   const store = () => requireBotStore(deps().getStore())
   const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botDeparture', botId)
   /** The steps of one bot's move, one at a time. */
@@ -42,21 +41,27 @@ export function botDepartures(
       ) {
         return
       }
-      const bot = before && saved.getBots().find(({ id }) => id === botId)
-      try {
-        saved.parts.bots.saveBotOfferRow('botDeparture', botId, row)
-        if (row?.state === 'gone' && bot) {
-          saved.removeBot(bot)
+      const shown = saved.getBots().find(({ id }) => id === botId)
+      const isGone = row?.state === 'gone'
+      const leaves = isGone || isHiddenDeparture(row) ? shown : undefined
+      const returns = !row && !shown && isHiddenDeparture(before) ? before?.bot : undefined
+      const put = (departure: BotDeparture | undefined, out?: Bot, back?: Bot) => {
+        saved.parts.bots.saveBotOfferRow('botDeparture', botId, departure)
+        if (out) {
+          saved.removeBot(out)
         }
+        if (back) {
+          saved.saveBot(back)
+        }
+      }
+      try {
+        put(row, leaves, returns)
         await persistBotStore(saved)
       } catch (error) {
-        saved.parts.bots.saveBotOfferRow('botDeparture', botId, before)
-        if (bot) {
-          saved.saveBot(bot)
-        }
+        put(before, returns, leaves)
         throw error
       }
-      if (row?.state === 'gone' && bot) {
+      if (leaves || returns || (isGone && before?.state !== 'gone')) {
         deps().notifyBotsWritten(true)
       }
     })
@@ -80,13 +85,9 @@ export function botDepartures(
     endChats(botId).catch((error: unknown) =>
       console.warn('[bots] could not end the chats of a bot that moved away', error)
     )
-  const leave = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
+  const leave = async (botId: string, { move, bot }: BotDeparture): Promise<Ended> => {
     // Its record stays beside the bots, where no list and no older Orca finds it.
-    const bot = store()
-      .getBots()
-      .find(({ id }) => id === botId)
     await save(botId, { move, state: 'gone', bot })
-    usedBy.delete(botId)
     await endedChats(botId)
     return 'gone'
   }
@@ -100,8 +101,9 @@ export function botDepartures(
       }
       const cloud = deps().connectorCloud?.()
       const account = cloud?.signedInAccount() ?? undefined
-      if (row.state === 'locked') {
-        if (step !== 'open' || !account) {
+      if (row.state !== 'open') {
+        // The cloud never heard of it. What can still be changed here is never opened.
+        if (step !== 'open' || row.state === 'locked' || !account) {
           return step === 'cancel' ? await stay(botId, row) : null
         }
         // Before the cloud hears of it, whose answer can get lost.
@@ -125,16 +127,11 @@ export function botDepartures(
       return answer.state === 'open' ? 'open' : await stay(botId, row)
     })
 
-  /** `command`: the use that does it, none where a person cancels. */
-  const callOff = (botId: string, command?: string): Promise<Ended> => {
+  /** Ends with the bot back in the list, or with the other computer: whoever was first at the cloud. */
+  const callOff = (botId: string): Promise<Ended> => {
     const running = calledOff.get(botId)
     if (running) {
       return running
-    }
-    const uses = command ? [...(usedBy.get(botId) ?? []), command] : []
-    usedBy.set(botId, uses)
-    if (uses.length >= LOGGED_FROM) {
-      console.warn(`[bots] a move was called off ${uses.length} times in a row, by`, uses.slice(-9))
     }
     const run = (async () => {
       for (;;) {
@@ -153,7 +150,7 @@ export function botDepartures(
   }
 
   return {
-    /** The bots that are being moved and are still here. */
+    /** The bots that are being moved and are not decided. */
     leaving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
     lock: (move: BotMoveIdentity) =>
       inLane(move.botId, async () => {
@@ -168,20 +165,22 @@ export function botDepartures(
         }
         await save(move.botId, { move, state: 'locked' })
       }),
+    /** Takes the bot out of the list. What a person changed since the last copy is sent after that. */
+    hide: (botId: string) =>
+      inLane(botId, async () => {
+        const row = rowOf(botId)
+        const bot = store()
+          .getBots()
+          .find(({ id }) => id === botId)
+        if (row?.state !== 'locked' || !bot) {
+          throw new Error('bot_move_changed')
+        }
+        await save(botId, { ...row, state: 'hidden', bot })
+      }),
     /** Says that the other computer may take it, and later how that stands. */
     open: (botId: string) => ask(botId, 'open'),
     hear: (botId: string) => ask(botId),
     callOff,
-    /** Before every use of the bot. A use it refuses has not run, and the move is called off all the same. */
-    free: async (botId: string, command: string): Promise<void> => {
-      const ended = await Promise.race([
-        callOff(botId, command),
-        wait(USE_WAIT_MS).then(() => null)
-      ])
-      if (ended !== 'here') {
-        throw new Error(ended === 'gone' ? 'bot_not_found' : 'runtime_unavailable')
-      }
-    },
     /** At start, when nothing copies any more: the move is called off unless the bot went. */
     resume: (): void => {
       for (const [botId, { state }] of store().parts.bots.getBotDepartures()) {

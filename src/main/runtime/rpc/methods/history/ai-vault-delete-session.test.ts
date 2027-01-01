@@ -26,7 +26,6 @@ function dispatcher(): InstanceType<typeof RpcDispatcher> {
       host: {
         getRuntimeId: () => 'test-runtime'
       },
-      bots: { records: { departures: { leaving: () => new Set() } } },
       browser: noClientBrowserPages
     },
     deleteAiVaultSession: vault.delete.bind(vault)

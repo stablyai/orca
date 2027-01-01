@@ -162,7 +162,6 @@ function installBotRuntime(
           })
         }),
         records: {
-          departures: { leaving: () => new Set() },
           enabled: () => true,
           list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
         }
