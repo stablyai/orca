@@ -37,11 +37,11 @@ const CJK_TOKEN_COUNT = new RegExp(
 )
 // Russian for password, passphrase, token, secret, PIN and API, access or private key, only as a label:
 // "ошибка пароля" and "токены: 1200" are other forms. No \b, which knows only ASCII letters.
-const RU_SECRET_WORD = String.raw`(?:\u043f\u0430\u0440\u043e\u043b(?:[\u044c\u0438]|\u044c\u043d\u0430\u044f\s\u0444\u0440\u0430\u0437\u0430)|\u0442\u043e\u043a\u0435\u043d|\u0441\u0435\u043a\u0440\u0435\u0442(?:\u043d\u044b\u0439\s\u043a\u043b\u044e\u0447)?|(?:api|\u0430\u043f\u0438)\P{L}?\u043a\u043b\u044e\u0447|\u043a\u043b\u044e\u0447\s(?:api|\u0430\u043f\u0438|\u0434\u043e\u0441\u0442\u0443\u043f\u0430)|\u043a\u043e\u0434\s\u0434\u043e\u0441\u0442\u0443\u043f\u0430|(?:\u043f\u0440\u0438\u0432\u0430\u0442\u043d|\u0437\u0430\u043a\u0440\u044b\u0442)\u044b\u0439\s\u043a\u043b\u044e\u0447|(?<!\p{L})(?:pin|\u043f\u0438\u043d)(?:\P{L}?\u043a\u043e\u0434)?)(?!\p{L})`
+const RU_SECRET_WORD = String.raw`(?:\u043f\u0430\u0440\u043e\u043b[\u044c\u0438]|(?:\u043f\u0430\u0440\u043e\u043b\u044c\u043d\u0430\u044f|\u043a\u043e\u0434\u043e\u0432\u0430\u044f|\u0441\u0435\u043a\u0440\u0435\u0442\u043d\u0430\u044f)\s\u0444\u0440\u0430\u0437\u0430|\u0442\u043e\u043a\u0435\u043d|\u0441\u0435\u043a\u0440\u0435\u0442(?:\u043d\u044b\u0439\s\u043a\u043b\u044e\u0447)?|(?:api|\u0430\u043f\u0438)\P{L}?\u043a\u043b\u044e\u0447|\u043a\u043b\u044e\u0447\s(?:api|\u0430\u043f\u0438|\u0434\u043e\u0441\u0442\u0443\u043f\u0430)|\u043a\u043e\u0434\s\u0434\u043e\u0441\u0442\u0443\u043f\u0430|(?:\u043f\u0440\u0438\u0432\u0430\u0442\u043d|\u0437\u0430\u043a\u0440\u044b\u0442)\u044b\u0439\s\u043a\u043b\u044e\u0447|(?<!\p{L})(?:pin|\u043f\u0438\u043d)(?:\P{L}?\u043a\u043e\u0434)?)(?!\p{L})`
 // What it opens comes after the word ("password for 10.0.0.1:5432: x"), so the clause may go on to its own
-// colon, past one in a URL, a time or auth.ts:42. As above, the value must start in ASCII.
+// colon, past one in a URL, a time or auth.ts:42 (no Cyrillic before it). The value must start in ASCII.
 const RU_SECRET_LINE = new RegExp(
-  String.raw`${RU_SECRET_WORD}(?:${LABEL_END}[:=]|(?:(?![.!?]\s)(?:[^:=,;]|[:=](?=[\p{L}\p{N}/]))){1,60}[:=](?![\p{L}\p{N}/]))[^\p{L}]*[a-z0-9]`,
+  String.raw`${RU_SECRET_WORD}(?:${LABEL_END}[:=]|(?:(?![.!?]\s)(?:[^:=,;]|[:=](?=[\p{L}\p{N}/]))){1,60}(?:[:=](?![\p{L}\p{N}/])|(?<=[\u0400-\u04ff])[:=]))[^\p{L}]*[a-z0-9]`,
   'iu'
 )
 // Shapes keys have even where no word names them, shorter than the shared list's: a share is only held back.

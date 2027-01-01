@@ -124,6 +124,7 @@ describe('secret lines left out of bot text', () => {
   it('leaves out a password after a Russian label, and keeps titles that only name one', () => {
     const secrets = [
       '- Пароль от админки: canary',
+      'Пароль от админки:canary',
       '**Пароль:** `canary`',
       'Логин ivan, пароль = canary',
       '**Токен бота @demo_bot:** canary',
@@ -131,6 +132,7 @@ describe('secret lines left out of bot text', () => {
       'Ключ API для сервера 1С: canary',
       'Секрет подписи: canary',
       'Парольная фраза: «canary»',
+      'Секретная фраза: canary',
       'Пароль для 10.0.0.1:5432: canary',
       'Пароли от https://example.com: canary',
       'Секретный ключ: canary',
