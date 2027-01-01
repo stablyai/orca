@@ -23,6 +23,35 @@ import { notifyUnchangedGitStatus } from './unchanged-git-status-listeners'
 import { LEGACY_GIT_STATUS_LIMIT } from '#shared/git/status/git-status-limit'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
+// Why: the conflict view unmounts a plugin's text frame, so a frame hands over its edits first; one that cannot is asked again at the next status.
+function markFramedConflicts(
+  set: AppStoreSet,
+  get: AppStoreGet,
+  worktreeId: string,
+  fileIds: ReadonlySet<string>
+): void {
+  for (const fileId of fileIds) {
+    void flushEditorFrames(get(), fileId).then((flushed) => {
+      if (!flushed) {
+        return
+      }
+      set((s) => {
+        const entries = s.gitStatusByWorktree[worktreeId] ?? []
+        return {
+          openFiles: s.openFiles.map((file) => {
+            if (file.id !== fileId || file.conflict) {
+              return file
+            }
+            const entry = entries.findLast(({ path }) => path === file.relativePath)
+            const conflict = conflictOfOpenedFile(file, entry)
+            return conflict ? { ...file, conflict } : file
+          })
+        }
+      })
+    })
+  }
+}
+
 export function createGitStatusActions(
   set: AppStoreSet,
   get: AppStoreGet
@@ -247,26 +276,7 @@ export function createGitStatusActions(
       if (filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
       }
-      // Why: the conflict view unmounts a plugin's text frame, so a frame hands over its edits first; one that cannot is asked again at the next status.
-      for (const fileId of framedFileIds) {
-        void flushEditorFrames(get(), fileId).then((flushed) => {
-          if (flushed) {
-            set((s) => {
-              const entries = s.gitStatusByWorktree[worktreeId] ?? []
-              return {
-                openFiles: s.openFiles.map((file) => {
-                  if (file.id !== fileId || file.conflict) {
-                    return file
-                  }
-                  const entry = entries.findLast(({ path }) => path === file.relativePath)
-                  const conflict = conflictOfOpenedFile(file, entry)
-                  return conflict ? { ...file, conflict } : file
-                })
-              }
-            })
-          }
-        })
-      }
+      markFramedConflicts(set, get, worktreeId, framedFileIds)
       if (get().gitStatusByWorktree[worktreeId] === entriesBefore) {
         notifyUnchangedGitStatus(worktreeId)
       }
