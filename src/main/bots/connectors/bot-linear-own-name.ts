@@ -19,18 +19,21 @@ import { chatPaneKey } from '../../external-conversations/external-conversation-
 import { readLinearSignIn } from '../../linear/accounts/linear-sign-in'
 import { getStatus } from '../../linear/accounts/linear-account-client'
 import { linearError } from '../../linear/issues/context/linear-access-errors'
-import { getActiveRpcAgentSessionId } from '../../runtime/rpc/callers/active-call'
+import {
+  getActiveRpcAgentSessionId,
+  getActiveRpcCaller
+} from '../../runtime/rpc/callers/active-call'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { readActingSessionRecord } from '../../runtime/rpc/orchestration/callers/orchestration-session-caller'
 import { signedOutError } from '../../runtime/rpc/methods/connectors/connector-act-error'
 import { botOfCaller } from '../access/bot-of-caller'
 import { workspaceOfConversation } from '../access/bot-stamped-askers'
-import { botOfWorkerChat } from '../github/bot-of-worker-chat'
+import { botOfWorker } from '../github/bot-of-worker-chat'
 import { orcaSignInServer } from '../hosts/orca-sign-in-server'
 import { turnPersonOf, whomByAccess, whomReadIsFor } from '../turns/bot-read-for'
 import { linearWorksAs } from './bot-linear-works-as'
 
-type Context = Pick<RpcContext, 'runtime' | 'signal'>
+type Context = Pick<RpcContext, 'runtime' | 'signal' | 'orchestrationCompatibilityEvidence'>
 
 /** The run that asks, from which the cloud decides what it may see. */
 type Run = {
@@ -41,7 +44,7 @@ type Run = {
 }
 type Caller = {
   bot: Bot
-  sessionId: string
+  sessionId?: string
   onTeam: boolean
   wokenIn?: string | null
   run: () => Promise<Run>
@@ -95,7 +98,7 @@ export async function underLinearOwnName<T>(
 export async function botOwnNameIsOnFor(context: Context): Promise<Caller | null> {
   const cloud = context.runtime.parts.bots.getConnectorCloud()
   const isOn = () => cloud?.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE)
-  const caller = isOn() === false ? null : callingBot(context)
+  const caller = !cloud || isOn() === false ? null : callingBot(context, isOn() === true)
   if (!caller) {
     return null
   }
@@ -119,25 +122,35 @@ export async function botOwnNameIsOnFor(context: Context): Promise<Caller | null
     return null
   }
   // Only a chat that Orca verifies speaks for a bot; anything else is refused, not taken for the owner.
-  await readActingSessionRecord(context.runtime, caller.sessionId, 'linear')
+  if (caller.sessionId) {
+    await readActingSessionRecord(context.runtime, caller.sessionId, 'linear')
+  }
   return caller
 }
 
-/** The bot a command works for: in its own chat, or in a worker's while its task is open. */
-function callingBot({ runtime }: Context): Caller | null {
+/** The bot a command works for: in its own chat, or for a worker while its task is open. */
+function callingBot(
+  { runtime, orchestrationCompatibilityEvidence }: Context,
+  isOn: boolean
+): Caller | null {
   const sessionId = getActiveRpcAgentSessionId()
-  if (!sessionId) {
+  // A paired client's terminals are not this computer's. None is looked up before the cloud has it on.
+  const terminal =
+    isOn && getActiveRpcCaller()?.kind === 'local-cli'
+      ? orchestrationCompatibilityEvidence
+      : undefined
+  if (!sessionId && !terminal) {
     return null
   }
-  const { bots, orchestration } = runtime.parts
+  const { bots } = runtime.parts
   const own = botOfCaller(runtime, sessionId, undefined)
-  const worker = own ? null : botOfWorkerChat(bots, orchestration, sessionId)
+  const worker = own ? null : botOfWorker(runtime, sessionId, terminal)
   const bot = own ?? (worker?.working ? worker.bot : null)
   if (!bot) {
     return null
   }
   const caller = { bot, sessionId, onTeam: bots.records.shareRoles.onTeam(bot.id) }
-  if (own) {
+  if (own && sessionId) {
     const target = runtime.parts.bots
       .getExternalConversationSeam()
       ?.replyTarget(chatPaneKey(sessionId))
@@ -166,8 +179,15 @@ function callingBot({ runtime }: Context): Caller | null {
   return {
     ...caller,
     run: async () => {
+      const now = botOfWorker(runtime, sessionId, terminal)
+      if (!now?.working || now.taskId !== worker?.taskId) {
+        throw linearError(
+          'linear_permission_denied',
+          'The task this command ran for has ended or changed. Nothing was sent to Linear.'
+        )
+      }
       // Not by who asked alone: the turn that started it may have been held to somebody else too.
-      const { actsFor = [] } = botOfWorkerChat(bots, orchestration, sessionId) ?? {}
+      const { actsFor } = now
       // Each by themselves, as somebody Orca can't name beside the owner would pass for them.
       const isOwners = actsFor.every((one) => whomByAccess(runtime, bot.id, [one]).kind === 'owner')
       return { turnFor: isOwners && actsFor.length > 0 ? 'owner' : 'someone_else' }
