@@ -1,3 +1,4 @@
+import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
 import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -206,9 +207,10 @@ export function resolveWorkerLaunchPreferences(
 export function agentCommandOverrideRefusal(
   host: Pick<RuntimeHostPart, 'requireStore'>,
   agent: TuiAgent,
-  { model, effort }: { model?: string; effort?: string }
+  { model, effort, agentCopy }: Pick<AgentLaunchPreferences, 'model' | 'effort' | 'agentCopy'>
 ): string | undefined {
-  const override = host.requireStore().getSettings().agentCmdOverrides?.[agent]
+  const override = applyAgentCopyById(host.requireStore().getSettings(), agentCopy)
+    .agentCmdOverrides?.[agent]
   if (!override) {
     return undefined
   }

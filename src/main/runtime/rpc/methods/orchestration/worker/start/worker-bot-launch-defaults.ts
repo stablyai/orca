@@ -108,6 +108,10 @@ export function withBotWorkerLaunchDefaults(
         openCodeModelLaunchSupported: true
       })
     ) &&
-    !agentCommandOverrideRefusal(parts.host, chat.agent, { model, effort })
+    !agentCommandOverrideRefusal(parts.host, chat.agent, {
+      model,
+      effort,
+      agentCopy: agent === copy ? copy : undefined
+    })
   return { ...params, agent, ...(keepsEffort ? { effort, effortFromBotChat: true } : {}) }
 }

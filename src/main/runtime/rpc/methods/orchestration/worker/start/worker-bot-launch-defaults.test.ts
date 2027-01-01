@@ -47,6 +47,7 @@ type Start = {
   onNativeHost?: boolean | Error
   /** The user's own command for Claude in Settings. */
   claudeCommand?: string
+  copyCommand?: string
 }
 
 afterEach(() => {
@@ -84,7 +85,9 @@ async function startFromChat(start: Start) {
   vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => ({
       nativeChatPermissionMode: 'ask',
-      agentCopies: [{ id: 'claude.work', agent: 'claude', name: 'Work', chat: true }],
+      agentCopies: [
+        { id: 'claude.work', agent: 'claude', name: 'Work', chat: true, command: start.copyCommand }
+      ],
       agentCmdOverrides: start.claudeCommand ? { claude: start.claudeCommand } : {}
     })
   } as never)
@@ -415,5 +418,23 @@ it('keeps the copy when a terminal on another host cannot take the inherited cho
   const inherited = await startFromChat(start)
   expect(inherited.terminal?.launchPreferences).toEqual({ agentCopy })
   const named = await startFromChat({ ...start, flags: { model: 'opus' } })
+  expect(named.terminal?.launchPreferences).toEqual({ agentCopy, model: 'opus' })
+})
+
+it('checks the copy command for conflicts before inheriting a bot chat model or effort', async () => {
+  const agentCopy = 'claude.work'
+  const start = { chat: OPUS_HIGH, agentCopy, chatSupported: false }
+  const own = await startFromChat({ ...start, copyCommand: 'claude --model sonnet' })
+  expect(own.terminal?.launchPreferences).toEqual({ agentCopy })
+  expect(own.receipt).toMatchObject({
+    warning: expect.stringContaining('not carrying over model opus')
+  })
+  const base = await startFromChat({ ...start, claudeCommand: 'claude --model sonnet' })
+  expect(base.terminal?.launchPreferences).toEqual({ agentCopy, model: 'opus', effort: 'high' })
+  const named = await startFromChat({
+    ...start,
+    flags: { model: 'opus' },
+    copyCommand: 'claude --effort low'
+  })
   expect(named.terminal?.launchPreferences).toEqual({ agentCopy, model: 'opus' })
 })
