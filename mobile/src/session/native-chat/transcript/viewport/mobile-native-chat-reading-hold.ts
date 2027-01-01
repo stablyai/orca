@@ -14,9 +14,7 @@ export function createMobileNativeChatReadingHold(viewport: HTMLElement, content
     return offset
   }
   const edge = (element: HTMLElement) =>
-    element.getBoundingClientRect().top -
-    viewport.getBoundingClientRect().top +
-    innerOffset(element)
+    element.getBoundingClientRect().top - openBounds(viewport).top + innerOffset(element)
   const witness = () =>
     hold && content.contains(hold.element) && visible(hold.element) ? hold : null
   const displacement = () => {
@@ -51,7 +49,7 @@ export function createMobileNativeChatReadingHold(viewport: HTMLElement, content
       const offset = preserve ? old.offset : edge(old.element)
       const intended = offset - innerOffset(old.element)
       const rect = old.element.getBoundingClientRect()
-      if (intended < bounds.height && intended + rect.height > 0) {
+      if (intended < open.height && intended + rect.height > 0) {
         hold = { element: old.element, offset }
         return
       }
