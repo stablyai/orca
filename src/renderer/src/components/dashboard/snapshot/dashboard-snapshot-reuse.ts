@@ -64,6 +64,20 @@ export function createDashboardSnapshotReuse(): DashboardSnapshotReuse {
   }
 }
 
+/** Drop retained inputs, workspace builds, row caches, and snapshots when a bridge closes or unmounts. */
+export function resetDashboardSnapshotReuse(reuse: DashboardSnapshotReuse): void {
+  reuse.inputs = []
+  reuse.projection = undefined
+  reuse.cursor = 0
+  reuse.activeWorktrees = []
+  reuse.workspaces.clear()
+  reuse.workspacesById.clear()
+  reuse.owners.clear()
+  reuse.shownTabTitles.clear()
+  reuse.filterOptions = undefined
+  reuse.snapshot = undefined
+}
+
 /** Whether a card shows a live tab title that has since changed; `tabIds` narrows the check. */
 export function shownTabTitlesChanged(
   { shownTabTitles }: DashboardSnapshotReuse,

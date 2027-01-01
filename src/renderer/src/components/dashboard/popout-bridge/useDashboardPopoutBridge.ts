@@ -19,7 +19,10 @@ import {
   buildDashboardSnapshot,
   type DashboardSnapshotState
 } from '../snapshot/build-dashboard-snapshot'
-import { createDashboardSnapshotReuse } from '../snapshot/dashboard-snapshot-reuse'
+import {
+  createDashboardSnapshotReuse,
+  resetDashboardSnapshotReuse
+} from '../snapshot/dashboard-snapshot-reuse'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 // Throttle cross-worktree snapshot rebuilds to 4Hz during agent-status bursts.
@@ -106,6 +109,134 @@ export function watchSnapshotInputs(onChanged: () => void): () => void {
   }
 }
 
+/** Publish snapshots only while the pop-out window is open; evict cached rows on close and unmount. */
+export function startDashboardPopoutBridge(): () => void {
+  let open = false
+  let disposed = false
+  let receivedOpenEvent = false
+  let unsubscribeStore: (() => void) | null = null
+  let trailingTimer: ReturnType<typeof setTimeout> | null = null
+  const reuse = createDashboardSnapshotReuse()
+  let lastPublishAt = 0
+  let lastPublishedRepoIcons: Record<string, RepoIcon | null> | null = null
+
+  const stopPublishing = (): void => {
+    unsubscribeStore?.()
+    unsubscribeStore = null
+    if (trailingTimer) {
+      clearTimeout(trailingTimer)
+      trailingTimer = null
+    }
+    resetDashboardSnapshotReuse(reuse)
+    lastPublishedRepoIcons = null
+    lastPublishAt = 0
+  }
+
+  // Force icons for new/requesting windows; throttle-time omissions retain their map. Evict cached rows on close or unmount.
+  const publishNow = (withIcons: boolean): void => {
+    lastPublishAt = Date.now()
+    const state = useAppStore.getState()
+    const snapshot = buildDashboardSnapshot(
+      {
+        ...state,
+        runtimePaneTitlesByTabId: readLiveRuntimePaneTitlesRecord(state.runtimePaneTitlesByTabId),
+        runtimeStatusByEnvironmentId: readRuntimeStatuses(),
+        chatNames: getStructuredChatTabNames()
+      },
+      lastPublishAt,
+      { reuse }
+    )
+    const icons = snapshot.repoIconsByRepoId ?? {}
+    if (!withIcons && repoIconsUnchanged(icons, lastPublishedRepoIcons)) {
+      const { repoIconsByRepoId: _omitted, ...withoutIcons } = snapshot
+      void window.api.dashboard.publishSnapshot(withoutIcons)
+      return
+    }
+    lastPublishedRepoIcons = icons
+    void window.api.dashboard.publishSnapshot(snapshot)
+  }
+
+  // Leading + trailing throttle so the first change paints immediately and
+  // bursts collapse into one trailing publish.
+  const publishThrottled = (): void => {
+    if (!open || disposed) {
+      return
+    }
+    const elapsed = Date.now() - lastPublishAt
+    if (elapsed >= PUBLISH_THROTTLE_MS) {
+      if (trailingTimer) {
+        clearTimeout(trailingTimer)
+        trailingTimer = null
+      }
+      publishNow(false)
+      return
+    }
+    if (!trailingTimer) {
+      trailingTimer = setTimeout(() => {
+        trailingTimer = null
+        if (open && !disposed) {
+          publishNow(false)
+        }
+      }, PUBLISH_THROTTLE_MS - elapsed)
+    }
+  }
+
+  const setOpen = (next: boolean): void => {
+    if (next === open || disposed) {
+      return
+    }
+    open = next
+    if (open) {
+      if (!unsubscribeStore) {
+        const stopInputs = watchSnapshotInputs(publishThrottled)
+        const stopStatuses = useAppStore.getState().subscribeAgentStatusChanges((changes) => {
+          if (
+            changes.some(
+              ({ previous, current }) =>
+                previous?.terminalResumeEligible === false ||
+                current?.terminalResumeEligible === false
+            )
+          ) {
+            publishThrottled()
+          }
+        })
+        unsubscribeStore = () => {
+          stopInputs()
+          stopStatuses()
+        }
+      }
+      publishNow(true)
+    } else {
+      stopPublishing()
+    }
+  }
+
+  const offOpenChanged = window.api.dashboard.onPopoutOpenChanged((next) => {
+    receivedOpenEvent = true
+    setOpen(next)
+  })
+  // Popout mount asks for a fresh snapshot (its cached one may be stale).
+  const offRequested = window.api.dashboard.onSnapshotRequested(() => {
+    if (open) {
+      publishNow(true)
+    }
+  })
+  // Recover an already-open pop-out after the main renderer reloads.
+  void window.api.dashboard.getPopoutOpen().then((isOpen) => {
+    if (!disposed && !receivedOpenEvent && isOpen) {
+      setOpen(true)
+    }
+  })
+
+  return () => {
+    disposed = true
+    open = false
+    offOpenChanged?.()
+    offRequested?.()
+    stopPublishing()
+  }
+}
+
 /** Mount once in main to publish snapshots only while pop-out is open and handle relayed pane-reveal requests. */
 export function useDashboardPopoutBridge(enabled: boolean): void {
   useEffect(() => {
@@ -131,120 +262,6 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     if (!enabled) {
       return
     }
-    let open = false
-    let disposed = false
-    let unsubscribeStore: (() => void) | null = null
-    let trailingTimer: ReturnType<typeof setTimeout> | null = null
-    const reuse = createDashboardSnapshotReuse()
-    let lastPublishAt = 0
-    let lastPublishedRepoIcons: Record<string, RepoIcon | null> | null = null
-
-    // Force icons for new/requesting windows; throttle-time omissions retain their map. Cache worktree rows per bridge lifecycle.
-    const publishNow = (withIcons: boolean): void => {
-      lastPublishAt = Date.now()
-      const state = useAppStore.getState()
-      const snapshot = buildDashboardSnapshot(
-        {
-          ...state,
-          runtimePaneTitlesByTabId: readLiveRuntimePaneTitlesRecord(state.runtimePaneTitlesByTabId),
-          runtimeStatusByEnvironmentId: readRuntimeStatuses(),
-          chatNames: getStructuredChatTabNames()
-        },
-        lastPublishAt,
-        { reuse }
-      )
-      const icons = snapshot.repoIconsByRepoId ?? {}
-      if (!withIcons && repoIconsUnchanged(icons, lastPublishedRepoIcons)) {
-        const { repoIconsByRepoId: _omitted, ...withoutIcons } = snapshot
-        void window.api.dashboard.publishSnapshot(withoutIcons)
-        return
-      }
-      lastPublishedRepoIcons = icons
-      void window.api.dashboard.publishSnapshot(snapshot)
-    }
-
-    // Leading + trailing throttle so the first change paints immediately and
-    // bursts collapse into one trailing publish.
-    const publishThrottled = (): void => {
-      if (!open || disposed) {
-        return
-      }
-      const elapsed = Date.now() - lastPublishAt
-      if (elapsed >= PUBLISH_THROTTLE_MS) {
-        if (trailingTimer) {
-          clearTimeout(trailingTimer)
-          trailingTimer = null
-        }
-        publishNow(false)
-        return
-      }
-      if (!trailingTimer) {
-        trailingTimer = setTimeout(() => {
-          trailingTimer = null
-          if (open && !disposed) {
-            publishNow(false)
-          }
-        }, PUBLISH_THROTTLE_MS - elapsed)
-      }
-    }
-
-    const setOpen = (next: boolean): void => {
-      if (next === open || disposed) {
-        return
-      }
-      open = next
-      if (open) {
-        if (!unsubscribeStore) {
-          const stopInputs = watchSnapshotInputs(publishThrottled)
-          const stopStatuses = useAppStore.getState().subscribeAgentStatusChanges((changes) => {
-            if (
-              changes.some(
-                ({ previous, current }) =>
-                  previous?.terminalResumeEligible === false ||
-                  current?.terminalResumeEligible === false
-              )
-            ) {
-              publishThrottled()
-            }
-          })
-          unsubscribeStore = () => {
-            stopInputs()
-            stopStatuses()
-          }
-        }
-        publishNow(true)
-      } else {
-        unsubscribeStore?.()
-        unsubscribeStore = null
-        if (trailingTimer) {
-          clearTimeout(trailingTimer)
-          trailingTimer = null
-        }
-      }
-    }
-
-    const offOpenChanged = window.api.dashboard.onPopoutOpenChanged((next) => setOpen(next))
-    // Popout mount asks for a fresh snapshot (its cached one may be stale).
-    const offRequested = window.api.dashboard.onSnapshotRequested(() => {
-      if (open) {
-        publishNow(true)
-      }
-    })
-    // Recover an already-open pop-out after the main renderer reloads.
-    void window.api.dashboard.getPopoutOpen().then((isOpen) => {
-      if (!disposed && isOpen) {
-        setOpen(true)
-      }
-    })
-
-    return () => {
-      disposed = true
-      offOpenChanged?.()
-      offRequested?.()
-      unsubscribeStore?.()
-      if (trailingTimer) {
-        clearTimeout(trailingTimer)
-      }
-    }
+    return startDashboardPopoutBridge()
   }, [enabled])
 }
