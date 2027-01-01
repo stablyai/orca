@@ -10,12 +10,15 @@ import type { Project } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
 import { updateBot } from '@/lib/bot-catalog'
 import { setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { updateBotReporting } from './bot-update-reporting'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import {
   installSharedBotHostCatalog,
   sharedBotHostsAnswered
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn(), warning: vi.fn() } }))
 
 const initialState = useAppStore.getState()
 const windowsHost = 'runtime:binding-test-windows'
@@ -543,4 +546,24 @@ it('surfaces a refused bot-host save without falling back to the local host', as
   expect(rpcCalls.some((call) => call.selector === 'local' && call.method === 'bots.update')).toBe(
     false
   )
+})
+
+it('treats an unroutable bot host as unavailable instead of throwing', async () => {
+  stubApi(() => ({ ok: true, result: {} }))
+  renderGroup(
+    stampBotHost('ssh:unroutable', makeTestBot({ id: 'bot-ssh', projectId: localProject.id }))
+  )
+  const trigger = await screen.findByRole('combobox')
+  await waitFor(() => expect(trigger.textContent).toContain('Projects unavailable'))
+  expect(triggerDisabled(trigger)).toBe(true)
+  expect(rpcCalls).toEqual([])
+})
+
+it('keeps an unroutable-host save rejected without falling back to the local host', async () => {
+  stubApi(() => ({ ok: true, result: {} }))
+  const bot = stampBotHost('ssh:unroutable', makeTestBot({ id: 'bot-ssh' }))
+  await expect(
+    updateBotReporting(bot, { projectId: localProject.id, projectSecretGrants: [] })
+  ).resolves.toBeNull()
+  expect(rpcCalls).toEqual([])
 })

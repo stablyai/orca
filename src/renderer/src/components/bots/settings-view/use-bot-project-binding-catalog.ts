@@ -23,21 +23,22 @@ export function useBotProjectBindingCatalog(
       return
     }
     let active = true
-    // The renderer's merged catalog can have a different copy of this project's metadata.
-    void callBotRpc({ hostId }, 'project.list', undefined, { timeoutMs: 15_000 })
-      .then(({ projects }) => normalizeProjectRows(projects))
-      .then(
-        (projects) => {
-          if (active) {
-            setResult({ hostId, projects })
-          }
-        },
-        () => {
-          if (active) {
-            setResult({ hostId, projects: null })
-          }
-        }
-      )
+    const loadProjects = async (): Promise<void> => {
+      let projects: readonly Project[] | null
+      try {
+        // The renderer's merged catalog can have a different copy of this project's metadata.
+        const response = await callBotRpc({ hostId }, 'project.list', undefined, {
+          timeoutMs: 15_000
+        })
+        projects = normalizeProjectRows(response.projects)
+      } catch {
+        projects = null
+      }
+      if (active) {
+        setResult({ hostId, projects })
+      }
+    }
+    void loadProjects()
     return () => {
       active = false
     }
