@@ -86,8 +86,11 @@ describe('redactPostText', () => {
       expect(redactPostText(`a${escape}${key}${escape}b`)).toBe(
         `a${escape}[GitHub token removed]${escape}b`
       )
+      expect(redactPostText(`a${escape}Bearer ${OPAQUE}${escape}b`)).toBe(
+        `a${escape}Bearer ${GONE}${escape}b`
+      )
     }
-    const word = `my${key} C:\\new\\nghp_your_token_here`
+    const word = `my${key} C:\\new\\nghp_your_token_here myBearer ${OPAQUE} \\nBearer tokens are fine`
     expect(redactPostText(word)).toBe(word)
   })
 
