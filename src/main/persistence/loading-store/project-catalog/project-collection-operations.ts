@@ -263,7 +263,8 @@ export class ProjectCollectionOperations {
   private groups(): ProjectGroupPersistenceOperations {
     this.projectGroups ??= new ProjectGroupPersistenceOperations({
       runtime: this.runtime,
-      scheduleSave: (domains) => this.scheduling.scheduleSave(domains),
+      scheduleSave: (domains, options) =>
+        this.scheduling.scheduleSave(domains, undefined, undefined, options),
       removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>
         this.metadata.removeWorkspaceLineageForRemovedFolder(folderWorkspaceId),
       pruneMobileClientTabSelections: (matchesWorktreeId) =>

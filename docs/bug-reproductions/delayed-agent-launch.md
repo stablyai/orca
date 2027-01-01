@@ -9,7 +9,7 @@ arrived, and a prompt requesting `DELAYED_LAUNCH_OK` completed. A blanket Claude
 hook failure was **not** reproduced on this machine.
 
 The same delayed command was captured through
-`config/scripts/capture-agent-pty-transcript.mjs`. Its startup emits
+`config/scripts/diagnostics/terminal-transcripts/capture-agent-pty-transcript.mjs`. Its startup emits
 `OSC 0;✳ Claude Code`, terminal capability queries, and the normal composer.
 The capture was scanned for identifiers and credentials; raw output is kept
 outside the repository.

@@ -23,6 +23,7 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 import { isAcpSessionBusyError, type AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
+import { OMP_CONTEXT_REPORT } from './omp-context-report'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
 import type { AcpUpdateNormalization } from './acp-update-normalization-dialect'
@@ -494,5 +495,13 @@ export const GENERIC_ACP_DIALECT: AcpDialect = {
   promptBusy: isAcpSessionBusyError,
   modeChangeBusy: isAcpSessionBusyError,
   notification: (method, params) => genericAcpSubagentNotification(method, params),
+  advertisedContextReport: {
+    command: OMP_CONTEXT_REPORT,
+    enabled(commands) {
+      // A command with the same name might stream its answer or send the prompt to a model.
+      const matches = commands.filter(({ name }) => name === OMP_CONTEXT_REPORT.name)
+      return matches.length === 1 && matches[0]?._meta?.['orca/context-report'] === 'omp-v1'
+    }
+  },
   toolSubagents: genericToolSubagents
 }
