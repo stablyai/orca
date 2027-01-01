@@ -4,7 +4,7 @@ import { formatBotItemNumber } from '#shared/bots/items/bot-items'
 import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse
-} from '#shared/connector-item-ask-contract'
+} from '#shared/connectors/connector-item-ask-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'

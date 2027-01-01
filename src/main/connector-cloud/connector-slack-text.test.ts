@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateSlackCard } from '#shared/connector-slack-card'
+import { validateSlackCard } from '#shared/connectors/connector-slack-card'
 import { slackActionArgs } from './connector-slack-text'
 
 describe('slackActionArgs', () => {
