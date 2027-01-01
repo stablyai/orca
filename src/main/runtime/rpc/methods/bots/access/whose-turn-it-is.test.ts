@@ -1,5 +1,6 @@
 // The table of every way a turn of a bot with a team can start, and whose it is for everything that asks:
-// the bot's own commands, what it is told about who writes, and an automation it saves.
+// the bot's own commands, what it is told about who writes, an automation it saves, and whether a change
+// to its soul needs a yes.
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,6 +21,7 @@ import { createBotWriterLines } from '../../../../../bots/turns/bot-writer-line'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { withCallerHome } from '../../automations/runs-in-caller-chat'
 import {
+  caller,
   dispatchWorker,
   DOCS_CHAT,
   journals,
@@ -30,6 +32,7 @@ import {
   WORKER
 } from '../../orchestration/messaging/bot-recipient.test-fixture'
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
+import { askForBotChange } from '../wishes/ask-for-bot-change'
 import { readBotTurn } from '../../orchestration/messaging/bot-recipient'
 import { memberTurnRefuses } from './member-turn'
 import { readBotWriteTurn } from './write-turn'
@@ -308,20 +311,32 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
   const rule = await told(opening)
   journals[RANGER_THREAD].push(...turnOf(opening, 1))
   const { turn } = (await readBotWriteTurn(runtime, RANGER_THREAD, undefined))!
-  const names = (turn.wrote ?? []).map((one) => {
+  const nameOf = (one: BotRequestAsker): Owns | undefined => {
     const id = one.kind === 'person' && one.role !== 'owner' && (one.viaAccount ?? one.userId)
     const known: Record<string, Owns> = { lea: 'Lea', ben: 'Ben', ana: 'Ana', U_DANA: 'Dana' }
     return id ? known[id] : one.kind === 'unknown' ? 'nobody known' : 'owner'
-  })
-  expect(new Set(names)).toEqual(new Set([whose]))
+  }
+  expect(new Set((turn.wrote ?? []).map(nameOf))).toEqual(new Set([whose]))
   expect(await refused()).toBe(whose === 'Lea')
   expect(await savedFor()).toBe(whose === 'Lea' ? 'lea' : undefined)
+  // Their own words may change the soul at once; what Orca passes on for them waits for a yes.
+  const make = vi.spyOn(runtime.parts.bots.botWishes, 'make')
+  make.mockResolvedValue({ id: 'w1', again: false })
+  const change = { file: 'soul', old: '', next: 'Be brief.', title: 'brief', why: 'asked' } as const
+  const orchestrationCaller = caller(RANGER_THREAD)
+  const { kind } = await askForBotChange(change, { runtime, orchestrationCaller })
+  const passedOn = 'from' in opening || 'automationRun' in opening
+  const mayChange = whose === 'owner' || whose === 'Ben' || whose === 'Ana'
+  expect(kind).toBe(mayChange && !passedOn ? 'allowed' : 'asked')
+  if (kind === 'asked') {
+    expect((make.mock.calls[0]?.[0].people ?? []).map(nameOf)).toContain(whose)
+  }
   const rules: Record<Owns, string> = {
     owner: 'this message is from your owner',
     Lea: 'a Member writes here',
     Ben: 'an Admin writes here',
     Ana: 'They have full access',
-    Dana: 'this message is from somebody else',
+    Dana: 'know from your team writes here',
     'nobody known': 'this message is from somebody else'
   }
   // Told once: who Orca goes on for heard it before.

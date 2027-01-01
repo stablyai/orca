@@ -1,4 +1,4 @@
-import type { BotWish, BotWishPage } from '../bots/wishes/bot-wish'
+import type { BotWish, BotWishAsked, BotWishPage } from '../bots/wishes/bot-wish'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionCancelResult,
@@ -118,6 +118,8 @@ type BotItemWriteAnswer = {
   otherBotOwner?: BotItem['owner']
   advice?: { codes: string[]; tip: string }
   slackQuestion?: string
+  /** Absent from older hosts. */
+  waits?: string
   intro?: string
 }
 
@@ -142,6 +144,8 @@ export type BotRpcResults = {
   'bots.wishes.show': BotWishPage
   'bots.wishes.soulHistory': { rows: BotMemoryHistoryView[] }
   'bots.wishes.decide': Record<string, never>
+  'bots.wishes.say': Record<string, never>
+  'bots.wishes.ask': BotWishAsked
   'bots.activity': { activity: BotActivityRead }
   'bots.agentChoices': BotAgentChoicesAnswer
   'bots.asks': { bot: string; asks: BotAskRow[] }
