@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { claudeTurnLifecycleIdentity } from '../../claude/structured/turns/claude-turn-lifecycle-item'
 import { CLAUDE_SESSION, openRunJournal } from './bot-run-background-work.test-fixture'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 // #101328: Later turns made each read of the unproven turn return the growing chat history.
@@ -10,7 +11,7 @@ it.each([
   [10, 30],
   [100, 300]
 ])('bounds rows read from an unproven turn across %i later turns', async (laterTurns, maxRows) => {
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ now: 0, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   const sessionId = 'chat-x'
   const journal = openRunJournal(sessionId, 'claude', Date.now)
   type Host = Parameters<typeof watchBotTurnEnds>[0]
@@ -68,6 +69,30 @@ it.each([
     watch.dispose()
     journal.db.close()
     rmSync(journal.dir, { recursive: true, force: true })
+    vi.useRealTimers()
+  }
+})
+
+// #98893 and #101328: A run waiting for its usage limit to reset keeps its watch for days, beside every other chat.
+it('keeps nothing for chats that finish elsewhere while a watch stays open', () => {
+  vi.useFakeTimers({ now: 0 })
+  let emit: Parameters<StructuredAgentSessionHost['subscribeTurnCompletions']>[0]['emit'] = () => {}
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an unsent watch only subscribes to completions
+  const watch = watchBotTurnEnds({
+    subscribeTurnCompletions: (s: { emit: typeof emit }) => ((emit = s.emit), () => {})
+  } as unknown as StructuredAgentSessionHost)
+  const stored = vi.spyOn(Map.prototype, 'set')
+  try {
+    for (let i = 0; i < 1_000; i++) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only the session id
+      emit({ type: 'completion', completion: { sessionId: `other-${i}` } } as Parameters<
+        typeof emit
+      >[0])
+    }
+    expect(stored.mock.calls.filter(([k]) => String(k).startsWith('other-'))).toHaveLength(0)
+  } finally {
+    stored.mockRestore()
+    watch.dispose()
     vi.useRealTimers()
   }
 })
