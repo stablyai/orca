@@ -3,6 +3,7 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
   callAntigravityAccounts,
@@ -22,6 +23,7 @@ import type {
   AntigravityAccountSummary,
   AntigravityAccountTarget
 } from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import { getOptionalEmailAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
 import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
 import { AntigravityAccountSignIn, useSignInRefresh } from './AntigravityAccountSignIn'
 import { AntigravityAddAccountMenu } from './AntigravityAddAccountMenu'
@@ -83,6 +85,7 @@ export function AntigravityAccountsSection({
   ownerPlatform?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const confirm = useConfirmationDialog()
   const locale = useIntlLocale()
   const name = t('accounts.antigravity.title', 'Antigravity')
   const { query, match } = useAccountFilter(name)
@@ -270,6 +273,27 @@ export function AntigravityAccountsSection({
       ? (ids: string[]) => void run('Reorder', ids)
       : undefined
 
+  const removeAccount = async (accountId?: string) => {
+    const account = state?.accounts.find((entry) => entry.id === accountId)
+    if (
+      account &&
+      (await confirm({
+        title: t('settings.mcpServers.remove.title', 'Remove {{name}}?', {
+          name: getOptionalEmailAccountPrimaryLabel(account, fallback)
+        }),
+        description: t(
+          'accounts.antigravity.removeDescription',
+          "Orca deletes the Google login it saved for this account on {{host}}. agy's current login does not change. To add the account again, you may have to sign in with Google.",
+          { host: label }
+        ),
+        confirmLabel: t('accounts.antigravity.remove', 'Remove'),
+        confirmVariant: 'destructive'
+      }))
+    ) {
+      void run('Remove', accountId)
+    }
+  }
+
   return (
     <AccountProvider
       id={ACCOUNTS_SECTION_IDS.antigravity}
@@ -359,7 +383,9 @@ export function AntigravityAccountsSection({
         error={error}
         busy={busy}
         windowsHost={windowsHost}
-        run={(action, accountId) => void run(action, accountId)}
+        run={(action, accountId) =>
+          void (action === 'Remove' ? removeAccount(accountId) : run(action, accountId))
+        }
         reorder={reorder}
         rename={{
           editingId: renameTarget?.id ?? null,

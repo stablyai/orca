@@ -29114,6 +29114,7 @@
       "refresh": "Refresh accounts",
       "saved": "Saved Google account",
       "remove": "Remove",
+      "removeDescription": "Orca deletes the Google login it saved for this account on {{host}}. agy's current login does not change. To add the account again, you may have to sign in with Google.",
       "searchDescription": "Save and select native agy Google accounts on the execution host.",
       "title": "Antigravity",
       "keyword": {
