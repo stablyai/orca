@@ -29,11 +29,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('falls back to unplaced when an anchor element is missing', () => {
+it('falls back to unplaced when anchor.element is missing', () => {
   const anchor: DictationPillAnchor = {
+    element: document.createElement('div'),
     placement: 'above',
     resolve: () => null
   }
+  Reflect.deleteProperty(anchor, 'element')
 
   const { result, unmount } = renderHook(() => useDictationPillPlace(anchor))
 
@@ -41,21 +43,24 @@ it('falls back to unplaced when an anchor element is missing', () => {
   unmount()
 })
 
-it('marks the start page from the resolved element when anchor.element is missing', () => {
-  const startPage = document.createElement('div')
-  startPage.setAttribute('data-start-page', '')
+it('keeps placement from resolve() when anchor.element is missing', () => {
   const composer = document.createElement('div')
-  startPage.append(composer)
-  document.body.append(startPage)
+  composer.getBoundingClientRect = () => new DOMRect(100, 200, 300, 40)
+  composer.checkVisibility = () => true
+  document.body.append(composer)
 
   const anchor: DictationPillAnchor = {
+    element: document.createElement('div'),
     placement: 'above',
     resolve: () => composer
   }
+  Reflect.deleteProperty(anchor, 'element')
 
-  const { unmount } = renderHook(() => useDictationPillPlace(anchor))
+  const { result, unmount } = renderHook(() => useDictationPillPlace(anchor))
 
-  expect(startPage.hasAttribute('data-dictation-open')).toBe(true)
+  expect(result.current).toEqual({
+    box: { left: 250, bottom: window.innerHeight - 192, width: 268 },
+    overPopover: false
+  })
   unmount()
-  expect(startPage.hasAttribute('data-dictation-open')).toBe(false)
 })
