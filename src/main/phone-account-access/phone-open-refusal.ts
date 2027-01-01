@@ -1,4 +1,4 @@
-import type { ComputerRefusal } from '#shared/connector-computer-contract'
+import type { ComputerRefusal } from '#shared/connectors/connector-computer-contract'
 import type { ConnectorRuntimeKind } from '../connector-cloud/connector-machine'
 
 /** Whether this phone may open this computer: null, or why not. Every rule on that belongs here. */

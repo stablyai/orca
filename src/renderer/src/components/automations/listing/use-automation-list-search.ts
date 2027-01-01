@@ -105,7 +105,8 @@ export function useAutomationListSearch({
   rows: catalogRows,
   externalAutomationEntries: hostExternalEntries,
   repoMap,
-  worktreeMap
+  worktreeMap,
+  needsMigration
 }: {
   listSearchQuery: string
   /** Applied before the query; the host counts stay what the host has, so an emptied view names the filter. */
@@ -116,6 +117,7 @@ export function useAutomationListSearch({
   externalAutomationEntries: readonly ExternalAutomationListEntry[]
   repoMap: ReadonlyMap<string, Repo>
   worktreeMap?: AutomationWorkspaceNameLookup
+  needsMigration?: (row: AutomationListRow) => boolean
 }): {
   isListSearchQueryTooLarge: boolean
   filteredRows: readonly AutomationListRow[]
@@ -151,8 +153,8 @@ export function useAutomationListSearch({
   )
 
   const automationSearchSources = useMemo(
-    () => buildAutomationSearchRowSources(rows, { repoMap, worktreeMap }),
-    [rows, repoMap, worktreeMap]
+    () => buildAutomationSearchRowSources(rows, { repoMap, worktreeMap, needsMigration }),
+    [rows, repoMap, worktreeMap, needsMigration]
   )
   const automationSearchRows = useAutomationSearchRows(automationSearchSources)
 

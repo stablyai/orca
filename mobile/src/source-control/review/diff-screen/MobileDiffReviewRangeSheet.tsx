@@ -47,7 +47,7 @@ export function MobileDiffReviewRangeSheet({
   const [destination, setDestination] = useState<'agent' | 'github'>('agent')
   const [busy, setBusy] = useState(false)
   const [postError, setPostError] = useActionError(controller.connState === 'connected')
-  const body = controller.composerBody.trim()
+  const body = controller.composerBody
   const gitHubBody = commentBodyKeepingBlockIndent(controller.composerBody)
   // An agent moves the lines while the note is written, or takes them or their file away: then it has nowhere to go.
   const { diffState } = controller
@@ -109,7 +109,7 @@ export function MobileDiffReviewRangeSheet({
       })
       .finally(() => setBusy(false))
   }
-  const canSend = body !== '' && !gitHubGone && item !== null && !linesGone
+  const canSend = body.trim() !== '' && !gitHubGone && item !== null && !linesGone
   // The notes read since the connection came back hold it, so Send goes on from there.
   const landed =
     canSend &&
