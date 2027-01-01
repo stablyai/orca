@@ -25101,7 +25101,10 @@
       "modeLatestStatus": "最新の状況（推奨）",
       "modeFullTranscript": "完全なトランスクリプト",
       "modeFullCost": "時間がかかり、プランや API クレジットを多く消費します。",
-      "startSessionSentence": "セッションを開始"
+      "startSessionSentence": "セッションを開始",
+      "sentShort": "{{agent}} にコンテキストを送信しました",
+      "openWorkspaceNamed": "{{workspace}} を開く",
+      "openWorkspace": "開く"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -27747,7 +27750,8 @@
         "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。",
         "laterTitle": "いつでもスレッドビューへ"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}} 内"
   },
   "editor": {
     "recoveredText": {
@@ -36669,6 +36673,42 @@
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
       "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+    },
+    "wish": {
+      "you": "あなた",
+      "working": "{{name}} が作業中",
+      "saving": "保存されたかどうか、Orca ではまだ確認できません",
+      "approvedBy": "{{name}} が承認しました",
+      "declinedBy": "{{name}} が拒否しました",
+      "both": "両方（{{bot}} が 1 つにまとめます）",
+      "unchangedLines": "変更のない {{count}} 行を表示",
+      "soul": "ソウル",
+      "memory": "メモリー",
+      "listConflict": "{{file}} の競合: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "この変更を行いますか？",
+      "askChange": "この行を変更しますか？",
+      "askRemember": "これを記憶しますか？",
+      "askForget": "これを忘れますか？",
+      "askAdd": "この行を追加しますか？",
+      "askRemove": "この行を削除しますか？",
+      "somebody": "誰か",
+      "approve": "承認",
+      "decline": "拒否",
+      "wantedBy": "{{name}} の希望",
+      "there": "これはすでに保存済みです。",
+      "close": "閉じる",
+      "unread": "現在 {{file}} を読み取れません。",
+      "lineGone": "この行はその後変更されたか、削除されました。",
+      "askGone": "どうしますか？",
+      "todayFor": "現在の {{file}}（{{name}} の希望を承認済み）",
+      "conflict": "{{name}} の提案は、{{other}} がその後行った変更と競合しています。",
+      "original": "元の行",
+      "askConflict": "どちらを残しますか？",
+      "theirs": "{{name}} のバージョン",
+      "wordsGo": "{{name}} の「{{words}}」はなくなります。",
+      "today": "現在の行",
+      "declines": "{{name}} の要望は拒否されます。"
     }
   },
   "speechModelUpdate": {

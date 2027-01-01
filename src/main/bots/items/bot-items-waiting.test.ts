@@ -56,6 +56,7 @@ describe('Waiting items', () => {
     }
     const [first, second, related] = [addWorking(store), addWorking(store), addWorking(store)]
     waitFor(second, first)
+    expect(() => waitFor(second, second)).toThrow('itself')
     store.link(related, [{ kind: 'item', ref: '1' }], BOT)
     expect(stands(second)).toBe(true)
 
