@@ -333,8 +333,11 @@ it.each([BUILTIN_CLAUDE_PATH, CUSTOM_CLAUDE_PATH])(
 
     await postHook(relay, { hook_event_name: 'UserPromptSubmit', prompt: 'next' }, path)
     expect(currentRow()?.state).toBe('working')
+    const tool = { tool_name: 'Bash', tool_input: COMMAND, tool_use_id: 'toolu_wsl' }
+    await postHook(relay, { hook_event_name: 'PreToolUse', ...tool }, path)
     server.observeClaudeTerminalEvidence(PANE, { kind: 'activity', status: 'working' })
     escape()
+    await postHook(relay, { hook_event_name: 'PostToolUse', ...tool }, path)
     server.observeClaudeTerminalEvidence(PANE, { kind: 'activity', status: 'idle' })
     expect(currentRow()).toMatchObject({
       state: 'done',
