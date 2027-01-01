@@ -168,7 +168,8 @@ export function PickerModalContent<T extends string = string>({
       : options
   // Put option rows in shown child; closed BottomDrawer returns null, avoiding hidden-content rebuilds on parent renders.
   const hasIcons = visibleOptions.some((opt) => opt.renderIcon !== undefined)
-  const sections: PickerSection<T>[] = live ? live.sections : []
+  // Without the copy, the page's React Compiler reuses the same array across searches.
+  const sections: PickerSection<T>[] = live ? [...live.sections] : []
   for (const opt of live ? [] : visibleOptions) {
     const last = sections.at(-1)
     if (last && last.title === opt.section) {
