@@ -288,6 +288,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerError,
     install,
     sessionActive,
+    agentUp: hostExecution.phase !== null,
     hostSendGate,
     hostNotice,
     kickoffSignIn: bot.signInOwed
