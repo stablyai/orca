@@ -119,12 +119,7 @@ function McpTrayContent({ panel }: { panel: MobileStructuredMcpPanel }) {
   const readAgain = state.retry
   const signInWithOrca = useCallback((server: AgentSessionMcpServer) => {
     if (server.orca?.url) {
-      setSigningIn({
-        id: server.orca.id,
-        name: server.name,
-        detail: server.orca.url,
-        transport: 'http'
-      })
+      setSigningIn({ id: server.orca.id, name: server.name, detail: server.orca.url })
     }
   }, [])
   const window = useWindowDimensions()

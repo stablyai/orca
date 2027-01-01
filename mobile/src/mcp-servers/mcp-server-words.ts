@@ -2,7 +2,6 @@
 // and workspaces it's on for, in the mocks' words.
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { botToolSubtitle, botToolTitle } from '../../../src/shared/bots/tools/bot-tool-labels'
-import { botMcpAppUrlPlace } from '#shared/bots/connectors/bot-mcp-apps'
 import { botToolLauncher } from '#shared/bots/tools/bot-tool-launch-target'
 import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
 import {
@@ -54,26 +53,21 @@ export function mcpServerAddress(
   }
 }
 
-type CatalogServer = Pick<PhoneMcpServer, 'name' | 'detail' | 'transport'>
-
-/** The catalog's entry for a server added from it, matched by name, address, or URL template. */
-export function mcpCatalogEntryOf(server: CatalogServer): McpServerCatalogEntry | undefined {
-  if (server.transport !== 'http') {
-    return undefined
-  }
+/** The catalog's entry for a server added from it, matched by name or by address. */
+export function mcpCatalogEntryOf(
+  server: Pick<PhoneMcpServer, 'name' | 'detail'>
+): McpServerCatalogEntry | undefined {
   const host = botToolSubtitle({ detail: server.detail, remote: true })
   return (
     MCP_SERVER_CATALOG.find((entry) => entry.id === server.name) ??
-    MCP_SERVER_CATALOG.find((entry) =>
-      entry.variable
-        ? botMcpAppUrlPlace(entry, server.detail) !== null
-        : botToolSubtitle({ detail: entry.url, remote: true }) === host
+    MCP_SERVER_CATALOG.find(
+      (entry) => !entry.variable && botToolSubtitle({ detail: entry.url, remote: true }) === host
     )
   )
 }
 
 /** "Linear" for a catalog app, else the server's own name with its first letter raised. */
-export const mcpServerTitle = (server: CatalogServer): string =>
+export const mcpServerTitle = (server: Pick<PhoneMcpServer, 'name' | 'detail'>): string =>
   mcpCatalogEntryOf(server)?.name ?? botToolTitle(server.name)
 
 /** "All agents" or "6 of 9", over the host's installed agents; null until they're read. */
