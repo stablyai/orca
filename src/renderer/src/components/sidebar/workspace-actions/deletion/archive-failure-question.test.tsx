@@ -84,24 +84,13 @@ async function failScript(whileRunning?: () => void, force = false): Promise<voi
   render(<>{sonner.shown.description}</>)
 }
 
-it('asks about the checkout the failed script left behind', async () => {
-  await failScript(() => list({ ...row, checkoutId: 'after-script' }))
-  press('Delete Anyway')
-  await waitFor(() => expect(openModal).toHaveBeenCalledTimes(1))
-  expect(openModal.mock.calls[0]).toMatchObject([
-    'delete-worktree',
-    {
-      skipArchive: true,
-      forceOnConfirm: false,
-      worktreeDeleteIdentities: [{ id: ID, checkoutId: 'after-script' }]
-    }
-  ])
-  expect(removeWorktree).toHaveBeenCalledTimes(1)
-})
-
-it('never asks to delete when another checkout took the path with the message open', async () => {
-  await failScript()
-  act(() => list({ ...row, checkoutId: 'replacement' }))
+it.each([
+  ['while the script ran', true],
+  ['with the message open', false]
+])('never asks to delete another checkout that took the path %s', async (_name, early) => {
+  const replace = () => list({ ...row, checkoutId: 'replacement' })
+  await failScript(early ? replace : undefined)
+  act(replace)
   press('Delete Anyway')
   await waitFor(() => expect(sonner.shown.title).toBe('Workspace list changed'))
   expect(openModal).not.toHaveBeenCalled()

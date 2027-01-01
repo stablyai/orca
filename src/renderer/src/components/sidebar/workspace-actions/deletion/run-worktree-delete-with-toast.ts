@@ -52,8 +52,6 @@ function askDeleteAgainUnlessReplaced({
   deleteWithoutRow: () => void
   onDeleted: WorktreeDeleteWithToastOptions['onForceDeleted']
 }): (skip: boolean) => void {
-  // The script itself may have re-added the worktree; one that appears after its failure is refused.
-  const failedRow = currentRow() ?? refusedRow
   return (skip) => {
     const row = currentRow()
     if (!row && skip) {
@@ -61,12 +59,13 @@ function askDeleteAgainUnlessReplaced({
       deleteWithoutRow()
       return
     }
-    if (!row || !isSameWorktreeCopy(row, failedRow)) {
+    if (!row || !isSameWorktreeCopy(row, refusedRow)) {
       showWorkspaceListChangedToast()
       return
     }
+    // The checkout the user first confirmed: one made at the same path since then is refused.
     const confirmed = toWorktreeDeleteIdentities([
-      { ...row, checkoutId: failedRow?.checkoutId ?? checkoutId ?? undefined }
+      { ...row, checkoutId: checkoutId ?? refusedRow?.checkoutId }
     ])
     void import('./delete-worktree-flow').then(({ runWorktreeBatchDelete }) =>
       runWorktreeBatchDelete(confirmed, {
