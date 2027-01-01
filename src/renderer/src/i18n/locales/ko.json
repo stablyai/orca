@@ -28060,7 +28060,7 @@
     "moreMatchesAvailable": "더 많은 일치 항목을 사용할 수 있습니다. 검색 결과를 좁히려면 검색을 구체화하세요.",
     "recentValidationFailed": "최근 파일을 확인할 수 없습니다: {{error}}",
     "installRipgrepOnRemote": "gitignore 규칙을 반영한 파일 목록을 빠르게 표시하려면 원격 호스트에 <code>ripgrep</code>을 설치하세요:",
-    "scanTooLarge": "Quick Open 스캔 범위가 너무 큽니다({{reason}}).",
+    "scanTooLarge": "빠른 열기 스캔 범위가 너무 큽니다({{reason}}).",
     "goToFileOrSymbolPlaceholder": "파일로 이동 (또는 #기호)...",
     "workspaceSymbolsPrompt": "워크스페이스에서 기호를 검색하려면 # 뒤에 2자 이상 입력하세요.",
     "workspaceSymbolsLoading": "기호 검색 중...",
