@@ -2995,6 +2995,7 @@
         "editTooltip": "Editar",
         "removeAria": "Remover {{name}}",
         "removeTooltip": "Remover",
+        "removeDescription": "O Orca exclui o comando, as variáveis de ambiente e outras configurações deste agente em {{host}}. Esta ação não pode ser desfeita.",
         "probeFailed": "Não foi possível alcançar o agente ACP.",
         "probeTitle": "Verificação de conexão",
         "probing": "Testando…",
