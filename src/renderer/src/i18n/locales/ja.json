@@ -5062,7 +5062,7 @@
         "b73717af92": "次へ",
         "0c8df28045": "次のページ",
         "ae859c816b": "ページ{{value0}}",
-        "cd171f3391": "...",
+        "cd171f3391": "…",
         "297a805b64": "前へ",
         "6cd6b3ae6a": "前のページへ",
         "e65757a338": "ページネーション",
@@ -28048,7 +28048,7 @@
     "recentValidationFailed": "最近のファイルを確認できませんでした: {{error}}",
     "installRipgrepOnRemote": ".gitignore の設定に従ってファイルを高速に一覧表示するには、リモートホストに <code>ripgrep</code> をインストールしてください：",
     "scanTooLarge": "クイックオープンのスキャン対象が大きすぎます（{{reason}}）。",
-    "goToFileOrSymbolPlaceholder": "ファイルへ移動 (または #シンボル)...",
+    "goToFileOrSymbolPlaceholder": "ファイルへ移動 (または #シンボル)…",
     "workspaceSymbolsPrompt": "# の後に2文字以上入力してワークスペース内のシンボルを検索します。",
     "workspaceSymbolsLoading": "シンボルを検索中…",
     "workspaceSymbolsEmpty": "一致するシンボルがありません。"
