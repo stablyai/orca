@@ -169,6 +169,29 @@ export function gitHubWorksAsOf(
   return state?.worksAs?.find((entry) => entry.botId === botId)?.as
 }
 
+/** Whether the bot has an account of its own there, working or not. */
+export function hasConnectedGitHubAccount(worksAs: ConnectorWorksAs | undefined): boolean {
+  return worksAs?.kind === 'stopped' || (worksAs?.kind === 'account' && worksAs.connected === true)
+}
+
+/** The account given to the bot, and what the person looking can do with it: a teammate nothing. */
+export function gitHubOwnAccount(
+  state: ConnectorGitHubState | null,
+  botId: string,
+  teammate: boolean
+): { isConnected: boolean; isStopped: boolean; login: string | null; mayConnect: boolean } {
+  const entry = state?.worksAs?.find((one) => one.botId === botId)
+  const as = entry?.as
+  const isConnected = hasConnectedGitHubAccount(as)
+  return {
+    isConnected,
+    isStopped: as?.kind === 'stopped',
+    /** The one to disconnect. */
+    login: isConnected && !teammate && as && as.kind !== 'bot' ? as.name : null,
+    mayConnect: !teammate && entry?.mayConnect === true
+  }
+}
+
 /** The account the bot works as on GitHub, as it is written there; undefined where its host doesn't say. */
 export function gitHubAccountWorkedAs(
   state: ConnectorGitHubState | null,
