@@ -20,6 +20,19 @@ describe('nativeChatLiveTail after a tool', () => {
     expect(tail).toMatchObject({ kind: 'quiet', afterTool: true, startedAt: 4_500 })
   })
 
+  it('anchors on the latest end when a tool above a thought ended after the newest one', () => {
+    const thought = callRow({
+      id: 'thought',
+      role: 'reasoning',
+      blocks: [{ type: 'text', text: 'Hm' }]
+    })
+    const tail = nativeChatLiveTail(
+      [callRow({ id: 'a', completedAt: 9_000 }), thought, callRow({ id: 'b', completedAt: 4_500 })],
+      () => true
+    )
+    expect(tail).toMatchObject({ kind: 'quiet', afterTool: true, startedAt: 9_000 })
+  })
+
   it('leaves the pause unanchored when the row has no host end time', () => {
     const tail = nativeChatLiveTail([callRow()], () => true)
     expect(tail).toMatchObject({ kind: 'quiet', afterTool: true })

@@ -180,6 +180,10 @@ export function nativeChatLiveTail(
       note.startedAt = Math.max(note.startedAt, row.completedAt ?? 0)
     }
     if (hasTools && !(newest && textLast)) {
+      // Overlapping tools can end out of row order; the pause starts at the latest end.
+      if (lastStep?.afterTool && lastStep.startedAt !== undefined) {
+        lastStep.startedAt = Math.max(lastStep.startedAt, row.completedAt ?? 0)
+      }
       lastStep ??= {
         id: lastToolStepId(row, content),
         afterTool: true,

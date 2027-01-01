@@ -11,6 +11,7 @@ import {
   namesAgentJournalProducer
 } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { withSavedToolCallEnd } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { JournalReducerState } from './journal-reducer'
 import { getJournalInputOrder } from '../input-order/journal-input-order-registry'
 
@@ -61,24 +62,19 @@ export function upsertJournalItem(
 }
 
 /** A revision that ends a running call carries the host's time for that end; observedAt stays its start. */
-function toolCallRevisionBody(
+function revisedBody(
   existing: AgentJournalItemBody,
   next: AgentJournalItemBody,
   endedAt: number | null
-): AgentJournalItemBody | null {
-  if (existing.kind !== 'tool-call' || next.kind !== 'tool-call' || next.state === 'running') {
-    return null
-  }
-  if (existing.state === 'running') {
-    return next.completedAt === undefined && endedAt !== null
-      ? { ...next, completedAt: endedAt }
-      : null
-  }
-  // A later revision of an ended call keeps the end it was first seen with.
-  if (existing.completedAt !== undefined && next.completedAt === undefined) {
-    return { ...next, completedAt: existing.completedAt }
-  }
-  return null
+): AgentJournalItemBody {
+  const ends =
+    existing.kind === 'tool-call' &&
+    existing.state === 'running' &&
+    next.kind === 'tool-call' &&
+    next.state !== 'running'
+  return ends && next.completedAt === undefined && endedAt !== null
+    ? { ...next, completedAt: endedAt }
+    : withSavedToolCallEnd(existing, next)
 }
 
 /** Revisions preserve the current placement, including a handover or rejection's later move. */
@@ -92,12 +88,11 @@ export function journalItemRevisionValue(
     existing.body.kind === 'message' &&
     existing.body.role === 'user' &&
     parseAgentJournalItemKey(existing.itemId)?.provider === 'orca'
-  const completed = toolCallRevisionBody(existing.body, next.body, endedAt)
   const { sequenceIndex: _revisedAt, ...revised } = next
   return {
     ...revised,
     ...(namesAgentJournalProducer(next) ? {} : agentJournalLinkageFields(existing)),
-    body: submitted ? existing.body : (completed ?? next.body),
+    body: submitted ? existing.body : revisedBody(existing.body, next.body, endedAt),
     sequence: existing.sequence,
     ...(existing.sequenceIndex !== undefined ? { sequenceIndex: existing.sequenceIndex } : {}),
     observedAt: existing.observedAt,
