@@ -10,7 +10,7 @@ import { watchCommandSchema } from './watch-contract'
 import { createWatchCommandDedupe } from './watch-command-dedupe'
 import { findLiveWatchThread, type WatchThreadTarget } from './watch-thread-target'
 import type { WatchAgentAction } from './watch-agent-control'
-import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { buildWatchSnapshot, parseWatchSessionKey, type WatchSnapshotInput } from './watch-snapshot'
 
 export const WATCH_PUSH_INTERVAL_MS = 2_000

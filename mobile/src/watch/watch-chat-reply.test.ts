@@ -1,10 +1,12 @@
 import * as z from 'zod'
 import { watchChatKey } from './watch-chat-address'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { sendWatchChatReply } from './watch-chat-reply'
 import { buildWatchSnapshot, type WatchSnapshotChat } from './watch-snapshot'
 import { findLiveWatchThread } from './watch-thread-target'
+
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
 const botChat = { botId: 'bot-1', chatId: null }
 const host = { hostId: 'host-1', name: 'Fixture', connection: 'connected' as const }

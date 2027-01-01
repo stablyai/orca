@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { boundWatchThreadPage } from './watch-thread-history'
+
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
 describe('watch thread pages', () => {
   it('keeps every cursor row while fitting escaped, multibyte text in a WatchConnectivity reply', () => {

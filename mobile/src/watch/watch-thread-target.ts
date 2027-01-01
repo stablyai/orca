@@ -8,7 +8,7 @@ import {
   type WatchBotChatAddress
 } from './watch-chat-address'
 import type { WatchSnapshotChat, WatchSnapshotTerminal } from './watch-snapshot'
-import { isNativeChatSupportedAgent } from '../../../src/shared/native-chat/native-chat-agent-support'
+import { isNativeChatSupportedAgent } from '#shared/native-chat/native-chat-agent-support'
 
 export type WatchThreadTarget = NonNullable<ReturnType<typeof parseWatchSessionKey>> & {
   botChat?: WatchBotChatAddress

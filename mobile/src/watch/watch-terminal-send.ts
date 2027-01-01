@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { sidebarSessionTabForPane, sidebarSessionTabs } from './watch-session-tab'
 import { sessionTabsListRead } from '../session/tabs/mobile-session-tab-read-operations'
 import {

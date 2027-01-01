@@ -1,6 +1,6 @@
 import * as z from 'zod'
-import { chatPaneKeySessionId } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
-import { readNotificationReplyTarget } from '../../../src/shared/notifications/notification-reply'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { readNotificationReplyTarget } from '#shared/notifications/notification-reply'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { worktreeCatalogRead } from '../worktree/catalog/worktree-catalog-operations'
 import { WORKTREE_PS_FULL_LIMIT } from '../worktree/catalog/worktree-catalog-snapshot-client'

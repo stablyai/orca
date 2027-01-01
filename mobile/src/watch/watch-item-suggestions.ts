@@ -2,9 +2,9 @@ import {
   botItemQuestionLine,
   botItemQuickReplyText,
   type BotItemQuestionShape
-} from '../../../src/shared/bots/items/bot-item-ask'
-import { botItemWaitingAsk } from '../../../src/shared/bots/items/bot-item-question-answers'
-import type { BotItem, BotItemEvent } from '../../../src/shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-item-ask'
+import { botItemWaitingAsk } from '#shared/bots/items/bot-item-question-answers'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
 import { translate } from '../i18n/mobile-i18n'
 import type { WatchSuggestedAsk, WatchSuggestedItemReply } from './watch-contract'
 

@@ -1,4 +1,4 @@
-import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { WatchSnapshotChat } from './watch-snapshot'
 
 export type WatchSessionKind = 'chat' | 'term' | 'item'

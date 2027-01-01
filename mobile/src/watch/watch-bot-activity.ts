@@ -2,11 +2,7 @@ import { watchBotChatId } from './watch-chat-address'
 import { botHasConnector } from '#shared/bot-types'
 import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
-import {
-  botItemGroupOf,
-  botItemStaleDays,
-  botItemsByDispatch
-} from '#shared/bots/bot-item-groups'
+import { botItemGroupOf, botItemStaleDays, botItemsByDispatch } from '#shared/bots/bot-item-groups'
 import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import type { PairedServerAskCard } from '#shared/rpc-contract/paired-server-asks-params'
 import { readHostAccessRequests } from '../bots/access/bot-access-request-operations'
