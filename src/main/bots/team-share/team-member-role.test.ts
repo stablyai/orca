@@ -615,15 +615,19 @@ it('reads one page and nothing else when the agent is shared with them as View o
   }
 })
 
-it('does no work in the name of somebody who is View only now, a check command neither', async () => {
+it.each<[string, 'view' | 'none', { declinedAt?: number }]>([
+  ['is View only now', 'view', {}],
+  ['declined their View only invite', 'none', { declinedAt: NOW }]
+])('does no work for somebody who %s, a check command neither', async (_, access, was) => {
   const r = await rig()
   const { records } = r.runtime.parts.bots
   await records.update(TEAMMATE.botId, ({ shares = [] }) => ({
     shares: shares.filter((share) => share.shareId !== 'team-key-1-mate'),
     viewOnlyShares: shares.flatMap((share) =>
-      share.shareId === 'team-key-1-mate' ? [{ ...share, shareId: 'view-mate' }] : []
+      share.shareId === 'team-key-1-mate' ? [{ ...share, shareId: 'view-mate', ...was }] : []
     )
   }))
+  expect(rolesOf(r).accessOf(TEAMMATE)).toBe(access)
   const bot = records.list().find((entry) => entry.id === TEAMMATE.botId)!
   const sessions = runtimeBotAutomationSessions(r.runtime)
   const { botPrecheckRefusal } = botAutomationServiceOptions(r.runtime)
