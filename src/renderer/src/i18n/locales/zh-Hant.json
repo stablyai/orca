@@ -27795,7 +27795,7 @@
     "dashboard": {
       "agentRow": {
         "close": "關閉",
-        "closeAgent": "關閉 Agent"
+        "closeAgent": "關閉代理程式"
       }
     },
     "paneHeader": {
