@@ -12,7 +12,13 @@ import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { structuredSendEvidenceChanged } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
+import {
+  observeStructuredSend,
+  structuredSendEvidenceChanged,
+  type StructuredSendObservationHost
+} from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
+import { structuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readAutomationRunReceipt } from '../launch/automation-run-receipt'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
@@ -210,6 +216,24 @@ function chatRunDeadlineSince(
   return followed ? (submission?.handedOverAt ?? submission?.submittedAt ?? Date.now()) : undefined
 }
 
+/** Another message in the turn shares its usage, which the run's own snapshot can't show. */
+async function isSoleInput(
+  host: StructuredSendObservationHost,
+  sessionId: string,
+  submission: AgentJournalSubmission,
+  turnItemId: string | undefined
+): Promise<boolean> {
+  const { clientMessageId, payloadFingerprint: fingerprint } = submission
+  const observed = await observeStructuredSend(
+    host,
+    { sessionId, clientMessageId },
+    { caller: 'automation-watch', withoutToolOutput: true }
+  ).catch(() => null)
+  const placed =
+    observed && structuredAgentSessionSendTurn(observed.journal, { clientMessageId, fingerprint })
+  return placed?.kind === 'turn' && placed.itemId === turnItemId
+}
+
 function createChatRunReader({
   host,
   sessionId,
@@ -329,11 +353,21 @@ function createChatRunReader({
           armDeadline(chatRunDeadlineSince(limit.followed, submission))
           continue
         }
-        const result = await withProviderDetail(observation, turnItem, host, sessionId)
+        const { claudeChatTurn, ...ended } = await withProviderDetail(
+          observation,
+          turnItem,
+          host,
+          sessionId
+        )
+        const ownsUsage =
+          claudeChatTurn &&
+          !limit.followed &&
+          submission &&
+          (await isSoleInput(host, sessionId, submission, turnItem?.itemId))
         if (!current()) {
           continue
         }
-        finish(result)
+        finish(ownsUsage ? { ...ended, claudeChatTurn } : ended)
         return
       } while (dirty && !state.settled)
     } catch (error) {
