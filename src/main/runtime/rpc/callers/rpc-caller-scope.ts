@@ -75,6 +75,9 @@ const CONNECTION_METHODS: ReadonlySet<string> = new Set([
   'agentSessionAttachment.uploadAbort'
 ])
 
+/** Answered during a pause too, so an answer to it says nothing about one. */
+export const isAnsweredWhilePaused = (method: string): boolean => CONNECTION_METHODS.has(method)
+
 /** Everything a view-only person's Orca may call: what keeps its connection, the bot's page and its
  *  picture. Named here and nowhere else, so a new method is refused. */
 export const VIEW_ONLY_METHODS: ReadonlySet<string> = new Set([

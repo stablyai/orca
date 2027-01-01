@@ -51,6 +51,7 @@ const LIGHTWEIGHT_WORKER_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-environment-store',
   'orca-imessage',
   'orca-journal-checkpoint',
+  'orca-missing-path-look',
   'orca-orchestration-checkpoint',
   'orca-page-metadata',
   'orca-row-cache-checkpoint',

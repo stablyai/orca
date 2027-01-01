@@ -99,7 +99,7 @@ export function PersonRow({
   selected = false,
   muted = false,
   fresh = false,
-  changedAt = 0,
+  lastActiveAt = 0,
   onOpen,
   actions
 }: {
@@ -111,7 +111,7 @@ export function PersonRow({
   selected?: boolean
   muted?: boolean
   fresh?: boolean
-  changedAt?: number
+  lastActiveAt?: number
   onOpen: (() => void) | null
   actions: readonly PersonAction[]
 }): React.JSX.Element {
@@ -149,9 +149,9 @@ export function PersonRow({
               className="size-1.5 shrink-0 rounded-full bg-foreground"
             />
           ) : null}
-          {changedAt > 0 ? (
+          {lastActiveAt > 0 ? (
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {formatUiShortTimeAgo(changedAt, intlLocale)}
+              {formatUiShortTimeAgo(lastActiveAt, intlLocale)}
             </span>
           ) : null}
           {actions.length > 0 ? (

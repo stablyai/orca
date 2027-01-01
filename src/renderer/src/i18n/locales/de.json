@@ -4144,7 +4144,6 @@
       "cba0fafda5": "Die aktive Seite bleibt geöffnet. Die Liste erneut laden oder die Ansicht wechseln.",
       "1468601e7b": "In der Arbeitsbereichsliste ist ein Fehler aufgetreten.",
       "bdc71dddc9": "Der aktive Arbeitsbereich bleibt geöffnet. Die Liste erneut laden oder die Ansicht wechseln.",
-      "c1cf0b0e4a": "Bereich verkleinern",
       "8504ddf267": "Die App läuft weiterhin. Die Shell erneut laden oder die Absturzdetails über das Menü melden.",
       "df1d56bf87": "In der Arbeitsbereichs-Shell ist ein Fehler aufgetreten.",
       "9e0b441a91": "Rechte Seitenleiste ein-/ausblenden",
@@ -7412,7 +7411,6 @@
             "inputClosedRestart": "Neu starten"
           },
           "TerminalPane": {
-            "ac112e9036": "Titel entfernen",
             "f984ab2a30": "Bereichstitel entfernen: {{value0}}",
             "cc5a2dc706": "Bereichstitel bearbeiten: {{value0}}",
             "7dbbfcbecc": "Bereichstitel"
@@ -15436,6 +15434,7 @@
           "pathGroup": "Verbindungsweg vom Smartphone zu diesem Computer",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Das Smartphone kann Mobilfunk oder ein beliebiges WLAN nutzen. Eine Anmeldung ist nur für Relay erforderlich.",
+          "signedInDescription": "Das Smartphone kann Mobilfunk oder ein beliebiges WLAN nutzen.",
           "relayUnavailable": "Orca Relay ist in diesem Build nicht verfügbar. LAN verwenden.",
           "signIn": "Für Relay anmelden",
           "signInAgain": "Erneut anmelden",
@@ -15477,9 +15476,6 @@
           "howToUseDescription": "Klicken, um einen Prompt für einen verknüpften Worktree mit installiertem Linear-Skill zu kopieren.",
           "manageConnectionHint": "Verbundene Linear-Arbeitsbereiche und API-Schlüssel prüfen unter",
           "manageConnectionLink": "Integrationen"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay befindet sich in der Betaphase."
         },
         "EditorFontFamilySetting": {
           "description": "Gilt für Editoren, Diffs und Markdown-Code. Leer lassen, um die Terminalschrift zu verwenden.",
@@ -19385,7 +19381,7 @@
           "65b3f2e8bc": "Wird generiert…",
           "27735e5f4e": "QR-Code zum Koppeln",
           "010dddcf27": "Kopplungscode kopieren",
-          "4c1df4eba7": "Scannen nicht möglich?",
+          "pasteOnPhone": "In Orca Mobile auf „Code einfügen“ tippen.",
           "85067b9e06": "Netzwerkschnittstellen aktualisieren",
           "dfd2aa9d5d": "Netzwerk",
           "3960f5c339": "Schritt 2 von 2",
@@ -19415,13 +19411,12 @@
           "noRelayCode": "Kein Kopplungscode verfügbar",
           "noPairingCode": "Kein Kopplungscode verfügbar",
           "qrSignInRequired": "Anmelden, um einen Relay-Kopplungscode zu erstellen",
-          "qrRenderFailed": "QR-Code konnte nicht dargestellt werden – den Code unten kopieren",
+          "qrRenderFailed": "QR-Code konnte nicht dargestellt werden. Stattdessen den Kopplungscode kopieren.",
           "qrGeneratePrompt": "Kopplungscode generieren, um fortzufahren",
           "pairingCodeReady": "Kopplungscode bereit",
           "pairThisMac": "Diesen Mac koppeln.",
           "pairThisPc": "Diesen PC koppeln.",
           "pairThisComputer": "Diesen Computer koppeln.",
-          "directAddressDisclosure": "Lokale Verbindung",
           "directAddressHint": "Eine schnellere Verbindung in der Nähe über WLAN oder Tailscale wählen. Relay funktioniert weiterhin unterwegs.",
           "androidHelp": {
             "guide": "Installationsanleitung"
@@ -25202,6 +25197,8 @@
       "explicitChatWindows": "Der Chat dieses Agenten ist unter Windows noch nicht verfügbar. Öffne ihn stattdessen in einem Terminal.",
       "fork": {
         "action": "Ab dieser Antwort abzweigen",
+        "lockedAction": "Chat abzweigen",
+        "lockedHint": "Oder zweige den Chat ab der letzten Antwort ab und sende deine Nachricht im neuen Chat.",
         "pending": "Chat wird abgezweigt…",
         "checking": "Es wird geprüft, ob dieser Chat abgezweigt werden kann…",
         "tooltip": "Ab dieser Antwort abzweigen. Der neue Chat enthält diese vollständige Antwort bis zum Ende des Durchgangs.",
@@ -30851,7 +30848,11 @@
         "hostRestarted": "Der Host wurde während des Hochladens des Anhangs neu gestartet.",
         "overLimit": "„{{fileName}}“ ist {{fileSize}} groß und überschreitet das Limit von {{limit}} für Chat-Anhänge"
       }
-    }
+    },
+    "moveLeft": "Chat nach links verschieben",
+    "moveRight": "Chat nach rechts verschieben",
+    "moveUp": "Chat nach oben verschieben",
+    "moveDown": "Chat nach unten verschieben"
   },
   "quitAndStopAllSessions": {
     "confirm": "Stoppen und beenden",
@@ -30887,6 +30888,8 @@
       "tabReopenClosed": "Geschlossenen Tab erneut öffnen",
       "tabMoveLeft": "Aktiven Tab nach links verschieben",
       "tabMoveRight": "Aktiven Tab nach rechts verschieben",
+      "tabFocusNextPane": "Nächsten Bereich fokussieren (alle Typen)",
+      "tabFocusPreviousPane": "Vorherigen Bereich fokussieren (alle Typen)",
       "tabNextSameType": "Zum nächsten Tab wechseln (gleicher Typ)",
       "tabPreviousSameType": "Zum vorherigen Tab wechseln (gleicher Typ)",
       "tabNextAllTypes": "Zum nächsten Tab wechseln (alle Typen)",
@@ -30977,7 +30980,9 @@
       "pageSearch": "Diese Seite durchsuchen",
       "editorNavigateBack": "Zurück navigieren",
       "editorNavigateForward": "Vorwärts navigieren",
-      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln"
+      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln",
+      "chatMoveEarlier": "Chat vor den vorherigen Bereich verschieben",
+      "chatMoveLater": "Chat hinter den nächsten Bereich verschieben"
     },
     "group": {
       "global": "Global",
@@ -33358,6 +33363,7 @@
       "markUnread": "Als ungelesen markieren",
       "delete": "Bot löschen",
       "runsOn": "Läuft auf {{host}}",
+      "noLongerShared": "Nicht mehr geteilt",
       "disconnected": "Getrennt",
       "hostFull": "Verbindungslimit erreicht",
       "idle": "Inaktiv",
@@ -36141,7 +36147,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
-      "unshared": "Dieser Agent wird nicht mehr geteilt."
+      "unshared": "Dieser Agent wird nicht mehr geteilt.",
+      "ownerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum ist {{bot}} nicht mehr geteilt.",
+      "removeEnded": "{{bot}} entfernen"
     },
     "windowMenu": {
       "busy": "Bot wird bereits zwischen Fenstern verschoben.",
@@ -36500,6 +36508,7 @@
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin.",
       "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen.",
+      "teamOwnerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum kannst du {{bot}} gerade nicht nutzen.",
       "viewOnly": "Dieser Agent ist mit dir nur zum Ansehen geteilt."
     },
     "delete": {

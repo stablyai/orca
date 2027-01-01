@@ -23,6 +23,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { sharedBotOwnerLeftText } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotHoverNeedsYou } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
@@ -81,15 +82,18 @@ export function BotHoverDetails({
   const homeLabel = windowKey
     ? t('sidebar.windowMenu.showWindow', 'Show Window')
     : t('bots.hover.openHome', 'Open {{name}}’s Home', { name: bot.name })
-  const state = down
-    ? botHostDownText(t, down)
-    : bot.paused
-      ? t('bots.row.paused', 'Paused')
-      : viewOnly
-        ? t('bots.viewOnly.label', 'View only')
-        : liveStatus === 'active'
-          ? t('bots.row.idle', 'Idle')
-          : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus)
+  const ownerLeft = useSharedBotHostOf(bot.hostId)?.ownerLeft
+  const state = ownerLeft
+    ? sharedBotOwnerLeftText(t, ownerLeft)
+    : down
+      ? botHostDownText(t, down)
+      : bot.paused
+        ? t('bots.row.paused', 'Paused')
+        : viewOnly
+          ? t('bots.viewOnly.label', 'View only')
+          : liveStatus === 'active'
+            ? t('bots.row.idle', 'Idle')
+            : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus)
   const StatusIcon =
     down === 'connecting'
       ? Loader2
@@ -143,7 +147,9 @@ export function BotHoverDetails({
                 ) : (
                   <StatusIndicator status={liveStatus} showTooltip={false} aria-hidden />
                 )}
-                <span className="min-w-0 truncate">{state}</span>
+                <span className={ownerLeft ? 'min-w-0 break-words' : 'min-w-0 truncate'}>
+                  {state}
+                </span>
               </div>
             </TooltipTrigger>
             <TooltipContent side="top" className="max-w-80 break-words">

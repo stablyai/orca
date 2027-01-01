@@ -171,6 +171,15 @@ export function useBotTeamShareList(
     setGiveAsk(null)
     return saved
   }
+  // The host adds nobody who has the other access: such a pick goes back to the field, which says why. It
+  // holds one, so a refused one already there stays, and the others wait as picks.
+  const backToField = (refused: readonly TeamShareSuggestion[], given: TeamShareAccess): void => {
+    const [first] = refused
+    if (first && teamShareOtherAccess(query, bot, given) === null) {
+      setQuery(first.email)
+      setStaged((current) => current.filter((entry) => entry !== first))
+    }
+  }
   const share = async (): Promise<boolean> => {
     // Only these leave the field once saved; a pick added meanwhile stays.
     const sent = staged
@@ -191,22 +200,17 @@ export function useBotTeamShareList(
     if (!saved) {
       return false
     }
-    // Who got the other access meanwhile wasn't added: the field says why for the first, the rest wait.
-    const [first, ...rest] = skipped
-    setStaged((current) => current.filter((entry) => !sent.includes(entry) || rest.includes(entry)))
-    if (first) {
-      setQuery(first.email)
-    }
-    return !first
+    // Who got the other access meanwhile wasn't added.
+    setStaged((current) =>
+      current.filter((entry) => !sent.includes(entry) || skipped.includes(entry))
+    )
+    backToField(skipped, access)
+    return skipped.length === 0
   }
   const pickAccess = (next: TeamShareAccess): void => {
     setAccess(next)
-    // The host adds nobody who has the other access: such a pick goes back to the field, which says why.
     const refused = staged.filter(({ email }) => teamShareOtherAccess(email, bot, next) !== null)
-    if (refused[0]) {
-      setStaged(staged.filter((entry) => !refused.includes(entry)))
-      setQuery(refused[0].email)
-    }
+    backToField(refused, next)
   }
   const showPart = async (part: BotSharePagePart, shown: boolean): Promise<void> => {
     setSavingPart(part)

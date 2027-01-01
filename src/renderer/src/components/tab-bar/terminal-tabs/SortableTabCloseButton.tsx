@@ -19,7 +19,7 @@ export function SortableTabCloseButton({
   return (
     <button
       className={cn(
-        'relative z-10 flex items-center justify-center w-4 h-4 rounded-sm shrink-0',
+        'pane-tab-close relative z-10 flex items-center justify-center w-4 h-4 rounded-sm shrink-0',
         // A pinned tab's pin stays visible at rest, active or not.
         isActive || isPinned
           ? 'text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:text-foreground focus-visible:bg-muted'

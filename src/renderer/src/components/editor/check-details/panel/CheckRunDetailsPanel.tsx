@@ -300,6 +300,8 @@ export function CheckRunDetailsPanel({
       </div>
       <div
         ref={readingRef}
+        data-editor-viewer-focus=""
+        tabIndex={-1}
         aria-busy={loading}
         className="min-h-0 flex-1 overflow-y-auto px-5 py-4 scrollbar-sleek"
       >

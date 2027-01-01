@@ -158,7 +158,7 @@ export function renderTabBarItems({
         hasTabsToLeft={index > 0}
         hasTabsToRight={index < items.length - 1}
         isActive={isActiveItem(item)}
-        isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
+        isExpanded={expandedPaneByTabId[item.id] === true}
         displayTitleOverride={terminalDisambiguation?.label}
         displayTitleBase={terminalDisambiguation?.baseTitle}
         dropIndicator={dropIndicatorByVisibleId.get(item.id) ?? null}
