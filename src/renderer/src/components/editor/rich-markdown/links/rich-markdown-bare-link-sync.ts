@@ -232,12 +232,13 @@ export function createCodeUrlPlugin(options: BareLinkOptions): Plugin {
       const transform = combineTransactionSteps(oldDoc, [...transactions])
       for (const { newRange } of getChangedRangesOrBounds(transform)) {
         // One more character on each side tells a URL inside a longer label from a bare one.
-        for (const run of linkRuns(doc, newRange.from - 1, newRange.to + 1, type)) {
-          const { from, to } = run
-          const splitsCode = isInsideCode(doc, from) || isInsideCode(doc, to)
-          const isCode = doc.rangeHasMark(from, to, doc.type.schema.marks.code)
+        const from = Math.max(0, newRange.from - 1)
+        const to = Math.min(doc.content.size, newRange.to + 1)
+        for (const run of linkRuns(doc, from, to, type)) {
+          const splitsCode = isInsideCode(doc, run.from) || isInsideCode(doc, run.to)
+          const isCode = doc.rangeHasMark(run.from, run.to, doc.type.schema.marks.code)
           if (isCode && (fromBackticks || splitsCode) && isBareLink(doc, run, options)) {
-            tr.removeMark(from, to, type)
+            tr.removeMark(run.from, run.to, type)
           }
         }
       }

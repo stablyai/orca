@@ -207,6 +207,8 @@ describe('rich markdown typed urls left unlinked', () => {
     expect(saved((editor) => editor.view.pasteText(`${line} https://a.b/d`))).toBe(
       `${line} [https://a.b/d](https://a.b/d)`
     )
+    // The new code can reach the edge of the document.
+    expect(saved((editor) => editor.view.pasteHTML('<ul><li>run `b`</li></ul>'))).toBe('- run `b`')
   })
 
   it('keeps a url in inline code closed by hand, and links the ones beside it', () => {
