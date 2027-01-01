@@ -40,11 +40,15 @@ export function useGroupToggleWithScrollAnchor(args: {
       ) {
         const scrollTop = anchor.scrollTop ?? 0
         const start = virtualizer.measurementsCache[groupIndex]?.start ?? 0
-        // Once collapsed it is no longer pinned, so scroll its own row to where it was pinned.
+        // Once collapsed it is no longer pinned, so scroll its own row to where it was pinned. Under a host
+        // that is 1px past the handoff, so a fractional display scale cannot round it back to the previous heading.
         // A heading still on its way to the slot stays where it is.
         scrollAnchorRef.current = {
           key: getRenderRowKey(group),
-          offset: Math.min(hostIndex === null ? 0 : -HOST_STICKY_PINNED_HEIGHT, scrollTop - start),
+          offset: Math.min(
+            hostIndex === null ? 0 : 1 - HOST_STICKY_PINNED_HEIGHT,
+            scrollTop - start
+          ),
           scrollTop
         }
         return
