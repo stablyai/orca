@@ -19,7 +19,8 @@ import { normalizeTerminalTextInput } from '../../live-input/terminal-text-input
 import { encodeTerminalKeyForModes } from '../../key-input/terminal-key-mode-encoding'
 import { useTerminalTextFieldSubmitBinding } from '../../live-input/use-terminal-text-field-submit-binding'
 import { useAgentSendKeyboardDismissal } from './use-agent-send-keyboard-dismissal'
-import { useTerminalAskWasRead } from '../accessory-keys/send-agent-smart-key'
+import { useNotedTerminalQuestion } from '../accessory-keys/send-agent-smart-key'
+import { touchLandedAt } from '../../../platform/repeat-tap'
 import type { TerminalLiveInputSender } from '../../live-input/terminal-live-input-sender'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { classifyPredictiveInput } from '#shared/terminal/predictive-echo/policy'
@@ -41,7 +42,7 @@ export function useMobileSessionTerminalSendActions(
 ) {
   const { client } = scope.connection
   const { sendTerminalOrderedInput } = scope.terminalWebview
-  const { terminalRefs, ptyModesRef } = scope.streams
+  const { terminalRefs, ptyModesRef, terminalResume } = scope.streams
   const { activeHandle } = scope.tabState
   const { activeSessionTab, activeHandleRef, activeSessionTabTypeRef } = scope.selection
   const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
@@ -56,12 +57,12 @@ export function useMobileSessionTerminalSendActions(
     handleLiveInputSubmit,
     canSend
   } = scope.liveInput
-  const { getSendCompletionGeneration } = scope.nativeChat
-  const { showToast, refusesInputWhileReconnecting } = scope.feedback
+  const { getSendCompletionGeneration, showNativeChat } = scope.nativeChat
+  const { showToast, refusesTerminalInput } = scope.feedback
   const { terminalScrollOnUserInput } = scope.hostSettings
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   const predictiveSeqRef = useRef(0)
-  const askWasRead = useTerminalAskWasRead(activeSessionTab)
+  useNotedTerminalQuestion(activeSessionTab, showNativeChat, terminalResume)
 
   const dismissSoftwareKeyboard = useCallback(() => {
     dismissTerminalKeyboard({
@@ -76,9 +77,6 @@ export function useMobileSessionTerminalSendActions(
   )
 
   const submitLiveInput = useCallback(() => {
-    if (!askWasRead()) {
-      return
-    }
     const submit = handleLiveInputSubmit()
     const sendOrigin = {
       tab: activeSessionTab,
@@ -91,7 +89,7 @@ export function useMobileSessionTerminalSendActions(
         accepted && sendOrigin.interaction === getLiveInteractionGeneration()
       )
     )
-  }, [activeSessionTab, askWasRead, dismissKeyboardAfterAgentSend, handleLiveInputSubmit])
+  }, [activeSessionTab, dismissKeyboardAfterAgentSend, handleLiveInputSubmit])
   const bindLiveInputField = useTerminalTextFieldSubmitBinding(
     liveInputRef,
     submitLiveInput,
@@ -116,9 +114,8 @@ export function useMobileSessionTerminalSendActions(
       !targetHandle ||
       targetHandle !== activeHandle ||
       !canSend ||
-      !askWasRead() ||
       !isDeliveryTargetCurrent() ||
-      refusesInputWhileReconnecting()
+      refusesTerminalInput()
     ) {
       return false
     }
@@ -232,7 +229,7 @@ export function useMobileSessionTerminalSendActions(
           requireInteractivePrompt: enqueue?.requireInteractivePrompt
         }),
         TERMINAL_INPUT_SEND_OPTIONS,
-        enqueue
+        origin === 'pointer' ? { ...enqueue, pressedAt: touchLandedAt() } : enqueue
       ).then(
         (response) => {
           const accepted = terminalInputSend.interpret(response) === true

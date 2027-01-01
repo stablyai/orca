@@ -240,6 +240,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           !__ORCA_DESKTOP_AOT_USAGE_ONLY__
         ) {
           if (process.versions.electron) {
+            const { installMainProcessLaunchers } =
+              await import('../startup/main-process-launchers')
+            installMainProcessLaunchers()
             // Main loads startup and login-shell code before changing the V8 flags baked into cached bytecode.
             const { enableLinearRegexpFallback } =
               await import('../startup/chromium-policy/linear-regexp-fallback')

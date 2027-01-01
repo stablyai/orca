@@ -14,61 +14,6 @@ import { resumeTaskBlockedByUnknownStart } from '../dispatch-context/task-dispat
 type Observation = { merge: (json: string) => string; failed: () => void }
 const pending = new WeakMap<OrchestrationDb, Map<string, Observation>>()
 
-export function queueWorkerObservation(
-  db: OrchestrationDb,
-  dispatchId: string,
-  observation: Observation
-): void {
-  const scheduled = pending.get(db)
-  if (scheduled) {
-    scheduled.set(dispatchId, observation)
-    return
-  }
-  const queue = new Map([[dispatchId, observation]])
-  pending.set(db, queue)
-  const deadline = Date.now() + 5000
-  const flush = (closing = false) => {
-    try {
-      const changed = Array.from(queue).some(([id, latest]) => {
-        const stored = storedWorkerDispatch(db.db, id)?.start_options
-        return stored !== undefined && latest.merge(stored) !== stored
-      })
-      if (!changed) {
-        pending.delete(db)
-        unsubscribe()
-        return
-      }
-      const timeout = Number(db.db.pragma('busy_timeout', { simple: true }))
-      db.db.exec('PRAGMA busy_timeout = 0')
-      try {
-        runInImmediateTransaction(db, () => {
-          for (const [id, latest] of queue) {
-            updateWorkerObservation(db, id, latest.merge)
-          }
-        })
-      } finally {
-        db.db.exec(`PRAGMA busy_timeout = ${timeout}`)
-      }
-    } catch (error) {
-      if (!closing && isTransientSqliteContention(error) && Date.now() < deadline) {
-        timer = setTimeout(flush, 50)
-        return
-      }
-      for (const latest of queue.values()) {
-        latest.failed()
-      }
-      logWorkerLaunchObservationFailure(error)
-    }
-    pending.delete(db)
-    unsubscribe()
-  }
-  let timer = setTimeout(flush, 0)
-  const unsubscribe = db.onClose(() => {
-    clearTimeout(timer)
-    flush(true)
-  })
-}
-
 export function updateWorkerObservation(
   db: OrchestrationDb,
   dispatchId: string,
@@ -112,6 +57,58 @@ function storedWorkerDispatch(
 }
 
 export class WorkerDispatchStore extends OrchestrationStore {
+  queueObservation(dispatchId: string, observation: Observation): void {
+    const db = this.orchestration
+    const scheduled = pending.get(db)
+    if (scheduled) {
+      scheduled.set(dispatchId, observation)
+      return
+    }
+    const queue = new Map([[dispatchId, observation]])
+    pending.set(db, queue)
+    const deadline = Date.now() + 5000
+    const flush = (closing = false) => {
+      try {
+        const changed = Array.from(queue).some(([id, latest]) => {
+          const stored = storedWorkerDispatch(db.db, id)?.start_options
+          return stored !== undefined && latest.merge(stored) !== stored
+        })
+        if (!changed) {
+          pending.delete(db)
+          unsubscribe()
+          return
+        }
+        const timeout = Number(db.db.pragma('busy_timeout', { simple: true }))
+        db.db.exec('PRAGMA busy_timeout = 0')
+        try {
+          runInImmediateTransaction(db, () => {
+            for (const [id, latest] of queue) {
+              updateWorkerObservation(db, id, latest.merge)
+            }
+          })
+        } finally {
+          db.db.exec(`PRAGMA busy_timeout = ${timeout}`)
+        }
+      } catch (error) {
+        if (!closing && isTransientSqliteContention(error) && Date.now() < deadline) {
+          timer = setTimeout(flush, 50)
+          return
+        }
+        for (const latest of queue.values()) {
+          latest.failed()
+        }
+        logWorkerLaunchObservationFailure(error)
+      }
+      pending.delete(db)
+      unsubscribe()
+    }
+    let timer = setTimeout(flush, 0)
+    const unsubscribe = db.onClose(() => {
+      clearTimeout(timer)
+      flush(true)
+    })
+  }
+
   mergeWorkerStartOptions(dispatchId: string, merge: (json: string) => string): void {
     return this.notifyCrewAfter('mergeWorkerStartOptions', dispatchId, () => {
       updateWorkerObservation(this.orchestration, dispatchId, merge)

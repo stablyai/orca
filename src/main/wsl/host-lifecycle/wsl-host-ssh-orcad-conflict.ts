@@ -14,7 +14,7 @@ import type { OrcadHostTransport } from '../../managed-server/install/orcad-host
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
-import { wslHostFailureReason, wslHostHangOf } from './wsl-host-failure-reason'
+import { wslHostFailureReason, wslHostFailureDetails } from './wsl-host-failure-reason'
 import {
   wslHostAddNotStartedRefusal,
   type wslHostAddCommandRefusal
@@ -112,7 +112,7 @@ export async function wslHostSshManagedRefusal(
       message: errorMessage(error),
       failureReason: wslHostFailureReason(error),
       failedStep: 'key_read',
-      ...wslHostHangOf(error)
+      ...wslHostFailureDetails(error)
     }
   }
 }
