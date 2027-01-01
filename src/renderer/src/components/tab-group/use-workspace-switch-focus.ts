@@ -5,7 +5,8 @@ import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-co
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { focusFrontPane } from './front-pane-focus'
 
-/** Terminals, chats and pages take the keyboard when their workspace shows; an open editor does not. */
+/** Terminals, chats and pages take the keyboard when their workspace shows, also after Settings or
+ *  another page that covered it; an open editor does not. */
 export function useWorkspaceSwitchFocus(): void {
   useEffect(() => {
     let frame = 0
@@ -17,10 +18,10 @@ export function useWorkspaceSwitchFocus(): void {
       }
       const tab = state.getActiveTab(activeWorktreeId)
       if (tab && isEditorTabContentType(tab.contentType)) {
-        focusFrontPane(activeWorktreeId)
+        focusFrontPane(activeWorktreeId, null, { waitForContent: true })
       }
     }
-    const unsubscribe = subscribeAppStoreKeys(['activeWorktreeId'], () => {
+    const unsubscribe = subscribeAppStoreKeys(['activeWorktreeId', 'activeView'], () => {
       cancelAnimationFrame(frame)
       // The editor that is being hidden loses focus only when the next frame is drawn.
       frame = requestAnimationFrame(() => {
