@@ -4,9 +4,9 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   writeFileSync
 } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
@@ -47,7 +47,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await closeTestStores()
-  rmSync(root, { recursive: true, force: true })
+  await rm(root, { recursive: true, force: true })
 })
 
 export const homes = () => (existsSync(join(root, 'bots')) ? readdirSync(join(root, 'bots')) : [])
