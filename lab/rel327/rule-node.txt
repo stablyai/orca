@@ -44,3 +44,11 @@ RUNS 53055948773 (G, case 11, x64 and arm64) and 53056575798 (K, cases 5 and 11)
 Parts G and K now get the same small disk. Only these cases run again, limits as before. Every other case of both runs is judged as it was.
 
 CASE 6, start time of 2122211cf572 (run 53055948773, 40 starts a side): main 4736 ms, #93699 4838.5 ms, difference 102.5 ms, 95 % interval 15.5 to 163. NOT DECIDED by the rule. More starts, number fixed before they run: three more jobs of the same kind, 120 more a side. All 160 a side are judged together, once, same bootstrap, same limits (upper end below 150 ms holds; above 300 blocks; between: not decided and reported as that). No further jobs after these.
+
+VERDICTS, #93699 2122211cf572 and #93883 f0361bc5799c (runs 53055948773, 53056575798, 53060083354, 53060149265).
+ #93699, cases 1 to 5 and 7 to 10, x64 and arm64: HELD. Healthy host: unchanged, HELD. Retries without write access in 6 minutes: 69 and 69, main 70: HELD.
+ Case 11 (one file gone, full disk): FAILED on x64 and arm64. 0 reinstalls, 1 start. One connect by hand did not bring the server back; it came back about 12 minutes after that, when the lock was 20 minutes old. Main x64 never got it back.
+  Cause, in code that is the same on main: on a full disk the activation lock's folder is made but its owner file stays empty, so the run takes its own lock for somebody else's and leaves it behind.
+ Start time, all 160 a side: main 4468.5 ms, #93699 4534.5 ms, difference 66 ms, 95 % interval -362.5 to 411. Upper end above 300: NOT MET by the letter of the rule.
+  The rule's interval mixes four runners whose medians run from 3.9 to 4.9 s, so it is far wider than the first one. Seen afterwards, not counted: difference inside each job 102.5, -143, 6, -49.5 ms; mean -21 ms, 95 % -48 to 7.
+ #93883: no write permission (3, 10) HELD; full disk, whole folder gone (4) HELD; card cases of part 5 HELD. Full disk, one file gone (11): FAILED, the card says "Connected" and no reason, for the same lock.
