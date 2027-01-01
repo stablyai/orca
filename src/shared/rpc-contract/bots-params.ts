@@ -250,6 +250,7 @@ function membersStillIn(
 export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
+    dismissExternalReachAutoDowngradeNotice,
     launch,
     projectId,
     removeMember,
@@ -270,6 +271,9 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest,
     ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
     ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+  }
+  if (dismissExternalReachAutoDowngradeNotice) {
+    delete next.externalReachAutoDowngradeNotice
   }
   if (projectId === null) {
     delete next.projectId

@@ -1,4 +1,5 @@
 // What a new chat in a bot's Home starts with.
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { InProcessCreateOptions } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import type { BotRunFields } from '../runs/bot-run-message-body'
@@ -8,6 +9,10 @@ export type BotSessionStart = {
   message?: { text: string; clientMessageId: string; run?: BotRunFields }
   /** Background work that cancels instead of installing the host once it is shutting down. */
   refuseDuringShutdown?: true
+  /** True when the run consumes untrusted external input (webhooks, mail, calendar, app events). */
+  externalInput?: boolean
+  /** Explicit per-automation permission mode override when configured. */
+  explicitPermissionMode?: AgentChatPermissionChoice
 } & (
   | {
       background: true

@@ -9,6 +9,7 @@ import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
 import { NativeChatPaneSplitButton } from './NativeChatPaneSplitButton'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
+import { BotExternalFullAccessPill } from '../../../bots/permissions/BotExternalPermissionWarning'
 import { useViewedTeammateName, useViewerHome } from '../../../bots/people/use-viewed-teammate-name'
 import { botHomeOfSession, botSharePersonName } from '#shared/bots/chats/bot-home-of'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -116,6 +117,7 @@ export function NativeChatPaneHeader({
       data-pane-title-surface={light ? 'light' : 'dark'}
       style={HEADER_STYLE}
     >
+      {bot && sharedHost === null ? <BotExternalFullAccessPill bot={bot} /> : null}
       {homeOf !== null && bot ? (
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}

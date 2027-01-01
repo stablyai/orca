@@ -31,6 +31,7 @@ import type {
 import type { ConnectorRefResolver } from '../../../connector-cloud/connector-ref-resolution'
 import type { ResultPlaceLookup } from '../../../bots/runs/bot-result-place'
 import type { Bot } from '#shared/bot-types'
+import { botHasExternalAutomations } from '#shared/bots/permissions/bot-external-reach-policy'
 import type { LocalTriggerRefLookup } from '../../../local-connectors/message-trigger-refs'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
 import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
@@ -59,6 +60,8 @@ export class RuntimeAutomationController {
   botChat: BotChatLookup = async () => null
   /** Told which prompts a delete withdrew from a chat; set with the runtime, which owns the rooms. */
   promptsWithdrawn: AutomationDelete.PromptsWithdrawn = async () => {}
+  /** Notifies bot permission policy when a bot gains or loses all enabled external-input automations. */
+  onBotExternalAutomationChanged: (botId: string, transition: 'gained' | 'lost') => void = () => {}
 
   constructor(
     private readonly store: RuntimeStore | null,
@@ -154,6 +157,9 @@ export class RuntimeAutomationController {
     beforeWrite?.()
     const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
     const chosen = destination ?? input.destination
+    const hadExternalBefore = bot
+      ? botHasExternalAutomations(bot.id, store.listAutomations())
+      : false
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
       assertAutomationBotAtWrite(store, botTarget, pendingOfferBotId)
       const automation = store.createAutomation(
@@ -188,6 +194,9 @@ export class RuntimeAutomationController {
         { destination: chosen, id, resolvedRepo: target.repo ?? undefined }
       )
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      if (bot && !hadExternalBefore && botHasExternalAutomations(bot.id, store.listAutomations())) {
+        this.onBotExternalAutomationChanged(bot.id, 'gained')
+      }
       return automation
     })
   }
@@ -267,6 +276,16 @@ export class RuntimeAutomationController {
       throw new Error('Session reuse requires an existing workspace target.')
     }
     const owner = current.bot ? { botId: current.bot.botId, current } : null
+    const affectedBotIds = new Set<string>([
+      ...(current.bot ? [current.bot.botId] : []),
+      ...(patch.bot ? [patch.bot.botId] : [])
+    ])
+    const hadExternalByBot = new Map(
+      [...affectedBotIds].map((botId) => [
+        botId,
+        botHasExternalAutomations(botId, store.listAutomations())
+      ])
+    )
     return await this.webhooks.save(owner, patch.on, async (on) => {
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
       assertBotPlacesUnchanged(this.show(id), options?.unchangedSince)
@@ -276,6 +295,7 @@ export class RuntimeAutomationController {
         resolvedRepo
       })
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      this.notifyExternalAutomationChanges(store, hadExternalByBot)
       return automation
     })
   }
@@ -290,16 +310,60 @@ export class RuntimeAutomationController {
   }
 
   async delete(id: string, expectedOwner?: AutomationOwnerPrecondition) {
-    return await AutomationDelete.deleteRuntimeAutomation(
+    const existing = this.show(id)
+    const botId = existing.bot?.botId
+    const hadExternal =
+      botId && this.store ? botHasExternalAutomations(botId, this.store.listAutomations()) : false
+    const result = await AutomationDelete.deleteRuntimeAutomation(
       this.store,
-      this.show(id),
+      existing,
       this.promptsWithdrawn,
       expectedOwner
     )
+    if (
+      botId &&
+      hadExternal &&
+      this.store &&
+      !botHasExternalAutomations(botId, this.store.listAutomations())
+    ) {
+      this.onBotExternalAutomationChanged(botId, 'lost')
+    }
+    return result
   }
 
   async removeEndedWait(id: string) {
-    return await AutomationDelete.removeRuntimeAutomation(this.store, this.show(id))
+    const existing = this.show(id)
+    const botId = existing.bot?.botId
+    const hadExternal =
+      botId && this.store ? botHasExternalAutomations(botId, this.store.listAutomations()) : false
+    const result = await AutomationDelete.removeRuntimeAutomation(this.store, existing)
+    if (
+      botId &&
+      hadExternal &&
+      this.store &&
+      !botHasExternalAutomations(botId, this.store.listAutomations())
+    ) {
+      this.onBotExternalAutomationChanged(botId, 'lost')
+    }
+    return result
+  }
+
+  private notifyExternalAutomationChanges(
+    store: RuntimeStore,
+    hadExternalByBot: ReadonlyMap<string, boolean>
+  ): void {
+    if (hadExternalByBot.size === 0) {
+      return
+    }
+    const automations = store.listAutomations()
+    for (const [botId, hadBefore] of hadExternalByBot) {
+      const hasAfter = botHasExternalAutomations(botId, automations)
+      if (!hadBefore && hasAfter) {
+        this.onBotExternalAutomationChanged(botId, 'gained')
+      } else if (hadBefore && !hasAfter) {
+        this.onBotExternalAutomationChanged(botId, 'lost')
+      }
+    }
   }
 
   async runNow(

@@ -234,6 +234,28 @@ export const BotSchema = lazyZodSchema(() =>
       .catch(undefined),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    /** Owner explicitly chose Full access while this bot has external reach; reset when switched
+     *  away from Full access or once all external reach is removed. Older hosts drop it. */
+    allowExternalFullAccess: z.literal(true).optional().catch(undefined),
+    /** One-time notice recorded when Orca auto-downgraded this bot to Ask for approval after it
+     *  gained external reach. Cleared on dismiss or permission change. Older hosts drop it. */
+    externalReachAutoDowngradeNotice: z
+      .object({
+        at: z.number().int().nonnegative(),
+        previousMode: z.enum(AGENT_CHAT_PERMISSION_MODES),
+        reason: z.enum(['connector', 'who-can-ask', 'automation'])
+      })
+      .optional()
+      .catch(undefined),
+    /** Only in a host's answers, never saved: out-of-record external reach (enabled external-input
+     *  automations, host-local iMessage). An older host sends none. */
+    hostExternalReach: z
+      .object({
+        externalAutomations: z.boolean().optional(),
+        imessage: z.boolean().optional()
+      })
+      .optional()
+      .catch(undefined),
     /** On Default, by Home chat or group seat: the mode Orca last gave it, at creation or from the
      *  Settings default, or `picked` once it was found on another mode, picked in that chat, which it
      *  keeps until a reset to Default. A Home with no entry takes the default once; a seat with no

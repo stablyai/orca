@@ -204,6 +204,8 @@ export const BotUpdate = lazyZodSchema(() =>
         sidebarOrder: z.number().int().nonnegative().optional(),
         /** null clears the override. */
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
+        /** Owner dismissed the one-time notice shown after auto-downgrading on external reach. */
+        dismissExternalReachAutoDowngradeNotice: z.literal(true).optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
         launch: BotLaunchSchema.nullable().optional(),
         notifications: BotNotificationsSchema.optional(),

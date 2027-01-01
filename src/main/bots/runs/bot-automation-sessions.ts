@@ -1,5 +1,6 @@
 // Where an agent's automation run's prompt goes: a new conversation in the agent's home, a Home Chat, or a chat it names.
 import { randomUUID } from 'node:crypto'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { Bot } from '#shared/bot-types'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
@@ -60,7 +61,8 @@ type BotAutomationSessionDependencies = {
     message: { text: string; clientMessageId: string; run?: BotRunFields },
     actsFor: BotConversationActsFor,
     sessionId: string,
-    gates: Pick<InProcessCreateOptions, 'beforeFirstMessage' | 'beforeDelivery'>
+    gates: Pick<InProcessCreateOptions, 'beforeFirstMessage' | 'beforeDelivery'>,
+    permission?: { externalInput?: boolean; explicitPermissionMode?: AgentChatPermissionChoice }
   ) => Promise<unknown>
   homeOf: BotAutomationSessions['homeOf']
   /** A run in a group room the bot is a member of, by its member session there. */
@@ -147,7 +149,17 @@ export function botAutomationSessions(
   return {
     startConversation: async (
       bot,
-      { text, title, sessionId = randomUUID(), run, actsFor, beforeFirstMessage, beforeDelivery }
+      {
+        text,
+        title,
+        sessionId = randomUUID(),
+        run,
+        actsFor,
+        beforeFirstMessage,
+        beforeDelivery,
+        externalInput,
+        explicitPermissionMode
+      }
     ) => {
       const clientMessageId = run?.messageId ?? randomUUID()
       const send: BotRunSend = {
@@ -169,7 +181,8 @@ export function botAutomationSessions(
         { text, clientMessageId, ...(run ? { run } : {}) },
         actsFor,
         sessionId,
-        { beforeFirstMessage, beforeDelivery: delivering }
+        { beforeFirstMessage, beforeDelivery: delivering },
+        { externalInput, explicitPermissionMode }
       )
       return send
     },
@@ -205,13 +218,19 @@ export function runtimeBotAutomationSessions(
   const sessions = botAutomationSessions({
     chats: runtimeBotChats(runtime),
     chatTakingMail: (bot, chatId) => botChatTakingMail(runtime, bot, chatId),
-    startSession: (bot, title, message, actsFor, sessionId, gates) =>
+    startSession: (bot, title, message, actsFor, sessionId, gates, permission) =>
       startBotSession(runtime, bot, {
         message,
         background: true,
         userConversationName: title,
         actsFor,
         ...gates,
+        ...(permission?.externalInput !== undefined
+          ? { externalInput: permission.externalInput }
+          : {}),
+        ...(permission?.explicitPermissionMode !== undefined
+          ? { explicitPermissionMode: permission.explicitPermissionMode }
+          : {}),
         sessionId,
         ...options
       }),

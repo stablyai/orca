@@ -32870,6 +32870,18 @@
       "waitsOnBackground": "Esperando su tarea en segundo plano",
       "chat": "Chat"
     },
+    "permissions": {
+      "autoDowngradedAutomation": "Se cambió a Pedir aprobación porque {{name}} ahora se ejecuta con entradas externas. Puedes cambiarlo en cualquier momento en Permisos.",
+      "autoDowngradedConnector": "Se cambió a Pedir aprobación porque {{name}} ahora tiene un conector externo. Puedes cambiarlo en cualquier momento en Permisos.",
+      "autoDowngradedWhoCanAsk": "Se cambió a Pedir aprobación porque ahora otras personas pueden consultar a {{name}}. Puedes cambiarlo en cualquier momento en Permisos.",
+      "dismissNotice": "Descartar",
+      "externalFullAccessBody": "{{name}} procesa entradas externas mientras se ejecuta en Acceso total. El contenido no confiable podría ejecutar comandos o editar archivos sin preguntar.",
+      "externalFullAccessNoApprovalsBody": "{{name}} procesa entradas externas y su agente no tiene modos de aprobación, por lo que siempre se ejecuta en Acceso total.",
+      "externalFullAccessPill": "Externo · Acceso total",
+      "externalFullAccessTitle": "Entradas externas con Acceso total",
+      "openSettings": "Permisos",
+      "switchToAsk": "Cambiar a Pedir aprobación"
+    },
     "workspaces": {
       "showMore": "Mostrar {{count}} más",
       "showFewer": "Mostrar menos",

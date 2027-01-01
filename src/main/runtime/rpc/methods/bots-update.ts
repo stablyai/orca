@@ -57,6 +57,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMember !== undefined ||
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
+    u.dismissExternalReachAutoDowngradeNotice !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined ||
     u.skillProjects !== undefined
@@ -107,9 +108,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     (key) => key !== 'agent' && key !== 'launch'
   )
   let projectChanged = false
-  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+  const prior: {
+    setup: Pick<Bot, 'agent' | 'launch'> | null
+    permissionMode: Bot['permissionMode']
+  } = { setup: null, permissionMode: undefined }
   const updatePromise = context.runtime.parts.bots.records.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+    prior.permissionMode = current.permissionMode
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (
       (preparedSetup && setupFields === null && !hasNonSetupFields) ||
@@ -144,7 +149,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       sw.onSynced(status)
     }
   }
-  if (params.updates.permissionMode !== undefined) {
+  if (params.updates.permissionMode !== undefined || prior.permissionMode !== bot.permissionMode) {
     await syncBotHomePermission(context.runtime, bot.id)
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {

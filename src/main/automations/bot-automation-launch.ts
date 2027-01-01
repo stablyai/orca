@@ -1,3 +1,8 @@
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  automationConsumesExternalInput,
+  automationExplicitPermissionMode
+} from '#shared/bots/permissions/bot-external-reach-policy'
 import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type {
@@ -50,6 +55,10 @@ export type BotAutomationSessions = {
       beforeDelivery?: () => boolean
       /** Recorded before the conversation starts. */
       actsFor: BotConversationActsFor
+      /** True when the automation or run consumes external input. */
+      externalInput?: boolean
+      /** Explicit per-automation permission mode override, if configured. */
+      explicitPermissionMode?: AgentChatPermissionChoice
     }
   ): Promise<BotRunSend>
   /** One of the agent's chats by its id from `orca bot chats`; when it is gone, the `homeIfGone` Home
@@ -301,6 +310,8 @@ export function createBotAutomationDispatcher(
                   title: run.title,
                   run: fields,
                   beforeDelivery: gate.open,
+                  externalInput: automationConsumesExternalInput(automation, run),
+                  explicitPermissionMode: automationExplicitPermissionMode(automation),
                   actsFor: {
                     actsFor,
                     ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),

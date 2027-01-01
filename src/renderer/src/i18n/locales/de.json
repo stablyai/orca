@@ -32092,6 +32092,18 @@
       "waitsOnBackground": "Wartet auf seine Hintergrundaufgabe",
       "chat": "Chat"
     },
+    "permissions": {
+      "autoDowngradedAutomation": "Auf „Genehmigung anfordern“ umgestellt, da {{name}} jetzt auf externe Eingaben reagiert. Du kannst dies jederzeit unter Berechtigungen ändern.",
+      "autoDowngradedConnector": "Auf „Genehmigung anfordern“ umgestellt, da {{name}} jetzt über einen externen Konnektor verfügt. Du kannst dies jederzeit unter Berechtigungen ändern.",
+      "autoDowngradedWhoCanAsk": "Auf „Genehmigung anfordern“ umgestellt, da andere Personen jetzt {{name}} fragen können. Du kannst dies jederzeit unter Berechtigungen ändern.",
+      "dismissNotice": "Ausblenden",
+      "externalFullAccessBody": "{{name}} verarbeitet externe Eingaben mit Vollzugriff. Nicht vertrauenswürdige Inhalte könnten ohne Rückfrage Befehle ausführen oder Dateien bearbeiten.",
+      "externalFullAccessNoApprovalsBody": "{{name}} verarbeitet externe Eingaben und sein Agent hat keine Genehmigungsmodi, sodass er immer mit Vollzugriff läuft.",
+      "externalFullAccessPill": "Extern · Vollzugriff",
+      "externalFullAccessTitle": "Externe Eingaben mit Vollzugriff",
+      "openSettings": "Berechtigungen",
+      "switchToAsk": "Auf „Genehmigung anfordern“ umstellen"
+    },
     "workspaces": {
       "showMore": "{{count}} weitere anzeigen",
       "showFewer": "Weniger anzeigen",

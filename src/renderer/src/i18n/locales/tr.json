@@ -32018,6 +32018,18 @@
     "files": {
       "tab": "Dosyalar"
     },
+    "permissions": {
+      "autoDowngradedAutomation": "{{name}} artık harici girdilerle çalıştığı için Onay iste moduna geçirildi. Bunu İzinler bölümünden istediğiniz zaman değiştirebilirsiniz.",
+      "autoDowngradedConnector": "{{name}} artık harici bir bağlayıcıya sahip olduğu için Onay iste moduna geçirildi. Bunu İzinler bölümünden istediğiniz zaman değiştirebilirsiniz.",
+      "autoDowngradedWhoCanAsk": "Başkaları artık {{name}} botuna soru sorabildiği için Onay iste moduna geçirildi. Bunu İzinler bölümünden istediğiniz zaman değiştirebilirsiniz.",
+      "dismissNotice": "Kapat",
+      "externalFullAccessBody": "{{name}}, Tam erişim modunda çalışırken harici girdileri işliyor. Güvenilmeyen içerik sormadan komut çalıştırabilir veya dosyaları düzenleyebilir.",
+      "externalFullAccessNoApprovalsBody": "{{name}} harici girdileri işliyor ve ajanında onay modu bulunmadığı için her zaman Tam erişim ile çalışıyor.",
+      "externalFullAccessPill": "Harici · Tam erişim",
+      "externalFullAccessTitle": "Tam erişimle harici girdi",
+      "openSettings": "İzinler",
+      "switchToAsk": "Onay iste moduna geç"
+    },
     "upcoming": {
       "dueNow": "Zamanı geldi",
       "lastNeededSignIn": "Son çalıştırması oturum açılması gerektiği için durdu",

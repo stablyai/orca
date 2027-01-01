@@ -118,6 +118,13 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
       leaveGroups: (botId) => leaveBotGroups(deps, botId),
       forget: (botId) => this.forgetBot(botId),
       forgetLogins: async (botId) => this.chatAppHostLifecycle?.forgetBot(botId),
+      imessageBotId: () => this.imessageHost?.connectedBotId() ?? null,
+      permissionChanged: (botId) =>
+        void import('../../bots/workspaces/bot-home-permission-sync')
+          .then(({ syncBotHomePermission }) => syncBotHomePermission(host.service, botId))
+          .catch((error: unknown) =>
+            console.warn('[bots] could not sync auto-downgraded permission to Home chats', error)
+          ),
       servedProfileId: () => this.servedOrcaProfileId
     })
     this.announcements = new BotAnnouncements(deps, this.records, () =>

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { deleteAutomationsOfBot } from '../../../bots/automations/bot-automations-removal'
 import { syncBotAutomationAgents } from '../../../bots/automations/bot-automation-agent-sync'
+import { botHasExternalAutomations } from '#shared/bots/permissions/bot-external-reach-policy'
 import { BotController, type BotControllerDependencies } from '../../../bots/core/bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -15,6 +16,8 @@ export function createBotRecords(
     leaveGroups: (botId: string) => Promise<void>
     forget: (botId: string) => Promise<void>
     forgetLogins: (botId: string) => Promise<void>
+    imessageBotId: () => string | null
+    permissionChanged: (botId: string) => void
     servedProfileId: () => string | null
   }
 ): BotController {
@@ -37,6 +40,11 @@ export function createBotRecords(
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
       }),
+    botPermissionChanged: (bot) => parts.permissionChanged(bot.id),
+    externalReachContext: (botId) => ({
+      hasExternalAutomations: botHasExternalAutomations(botId, listAutomations()),
+      imessageConnected: parts.imessageBotId() === botId
+    }),
     forgetLogins: parts.forgetLogins,
     leaveBotGroups: parts.leaveGroups,
     botsRoot: () => botsRootFolder(),

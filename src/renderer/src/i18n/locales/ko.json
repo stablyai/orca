@@ -32247,6 +32247,18 @@
       "waitsOnBackground": "백그라운드 작업을 기다리는 중",
       "chat": "채팅"
     },
+    "permissions": {
+      "autoDowngradedAutomation": "{{name}}이(가) 이제 외부 입력으로 실행되므로 승인 요청으로 전환했습니다. 권한에서 언제든지 변경할 수 있습니다.",
+      "autoDowngradedConnector": "{{name}}에 외부 커넥터가 연결되었으므로 승인 요청으로 전환했습니다. 권한에서 언제든지 변경할 수 있습니다.",
+      "autoDowngradedWhoCanAsk": "이제 다른 사람이 {{name}}에게 요청할 수 있으므로 승인 요청으로 전환했습니다. 권한에서 언제든지 변경할 수 있습니다.",
+      "dismissNotice": "닫기",
+      "externalFullAccessBody": "{{name}}이(가) 전체 액세스로 실행되면서 외부 입력을 처리하고 있습니다. 신뢰할 수 없는 콘텐츠가 확인 없이 명령을 실행하거나 파일을 편집할 수 있습니다.",
+      "externalFullAccessNoApprovalsBody": "{{name}}이(가) 외부 입력을 처리하며 해당 에이전트에 승인 모드가 없어 항상 전체 액세스로 실행됩니다.",
+      "externalFullAccessPill": "외부 · 전체 액세스",
+      "externalFullAccessTitle": "외부 입력과 전체 액세스",
+      "openSettings": "권한",
+      "switchToAsk": "승인 요청으로 전환"
+    },
     "workspaces": {
       "showMore": "{{count}}개 더 보기",
       "showFewer": "간략히 표시",

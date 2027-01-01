@@ -1,4 +1,10 @@
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import {
+  applyExternalReachPolicy,
+  evaluateExternalReachAutoDowngrade,
+  type BotExternalReachContext,
+  type BotExternalReachReason
+} from '#shared/bots/permissions/bot-external-reach-policy'
 import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
@@ -74,6 +80,10 @@ export type BotControllerDependencies = {
   deleteBotAutomations: (botId: string) => Promise<void>
   /** Saved on another agent: its automations that follow it record that agent. */
   botAgentChanged?: (bot: Bot) => void
+  /** Auto-downgraded to Ask for approval on external reach: existing Home chats follow. */
+  botPermissionChanged?: (bot: Bot) => void
+  /** Out-of-record external reach for a bot (enabled external-input automations, local iMessage). */
+  externalReachContext?: (botId: string) => BotExternalReachContext
   /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
   forgetLogins?: (botId: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
@@ -173,6 +183,69 @@ export class BotController {
     })
   }
 
+  /** Out-of-record external reach for host answers (never saved to disk). */
+  hostExternalReachFor(botId: string): Bot['hostExternalReach'] {
+    const reach = this.deps.externalReachContext?.(botId)
+    const externalAutomations = reach?.hasExternalAutomations === true
+    const imessage = reach?.imessageConnected === true
+    return externalAutomations || imessage
+      ? {
+          ...(externalAutomations ? { externalAutomations: true } : {}),
+          ...(imessage ? { imessage: true } : {})
+        }
+      : undefined
+  }
+
+  /** Re-evaluates external-reach permission policy when an out-of-record reach source changes. */
+  syncExternalReach(
+    botId: string,
+    change: { gained?: BotExternalReachReason }
+  ): Promise<Bot | null> {
+    return this.serialize(async () => {
+      const store = this.deps.getStore()
+      const stored = store?.getBots().find((entry) => entry.id === botId)
+      if (!store || !stored || stored.deleting) {
+        return null
+      }
+      const current = this.deps.externalReachContext?.(botId)
+      const previousContext =
+        change.gained === 'automation'
+          ? { ...current, hasExternalAutomations: false }
+          : change.gained === 'connector'
+            ? { ...current, imessageConnected: false }
+            : current
+      const nextContext =
+        change.gained === 'automation'
+          ? { ...current, hasExternalAutomations: true }
+          : change.gained === 'connector'
+            ? { ...current, imessageConnected: true }
+            : current
+      const policy = evaluateExternalReachAutoDowngrade({
+        previous: stored,
+        next: stored,
+        settings: store.getSettings?.() ?? null,
+        previousContext,
+        nextContext
+      })
+      const next = applyExternalReachPolicy(stored, policy)
+      const changed =
+        next.permissionMode !== stored.permissionMode ||
+        next.allowExternalFullAccess !== stored.allowExternalFullAccess ||
+        JSON.stringify(next.externalReachAutoDowngradeNotice) !==
+          JSON.stringify(stored.externalReachAutoDowngradeNotice)
+      if (!changed) {
+        return stored
+      }
+      const saved: Bot = { ...next, updatedAt: Date.now() }
+      store.saveBot(saved)
+      this.deps.notifyBotsWritten(false)
+      if (policy.downgraded) {
+        this.deps.botPermissionChanged?.(saved)
+      }
+      return saved
+    })
+  }
+
   /** The list with what a client needs to draw it as this host's own sidebar does. */
   listing(): { bots: Bot[]; botsEnabled: boolean; hideBotCreatedWorkspaces: boolean } {
     return {
@@ -218,7 +291,17 @@ export class BotController {
   ): Promise<Bot> {
     const name = freeBotName(store.getBotsIncludingPending(), input.name)
     const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
-    const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
+    const allocated = {
+      ...draft,
+      ...(await allocateBotHome(this.deps, store, draft, input, checkpoint))
+    }
+    const policy = evaluateExternalReachAutoDowngrade({
+      previous: null,
+      next: allocated,
+      explicitPermissionMode: input.permissionMode,
+      settings: this.deps.getStore()?.getSettings?.() ?? null
+    })
+    const bot = applyExternalReachPolicy(allocated, policy)
     const reply = input.importFrom?.reply?.trim()
     if (reply) {
       // The old bot's own words: read as data by the import, never sent as a turn.
@@ -268,7 +351,21 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      const applied = applyBotUpdates(bot, updates)
+      const reachContext = this.deps.externalReachContext?.(bot.id)
+      const policy = evaluateExternalReachAutoDowngrade({
+        previous: bot,
+        next: applied,
+        explicitPermissionMode: updates.permissionMode,
+        dismissNotice: updates.dismissExternalReachAutoDowngradeNotice === true,
+        settings: this.deps.getStore()?.getSettings?.() ?? null,
+        previousContext: reachContext,
+        nextContext: reachContext
+      })
+      const updated: Bot = {
+        ...applyExternalReachPolicy(applied, policy),
+        updatedAt: Date.now()
+      }
       // A change and restore still supersede the previous Home choice if chat sync was offline.
       if (
         (updates.agent !== undefined || updates.launch !== undefined) &&
@@ -298,6 +395,9 @@ export class BotController {
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
+      }
+      if (policy.downgraded) {
+        this.deps.botPermissionChanged?.(next)
       }
       return next
     })

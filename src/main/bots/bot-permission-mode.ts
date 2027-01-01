@@ -1,21 +1,27 @@
 import { customAcpAgentPermissionModes } from '#shared/acp/custom-acp-agents'
-import { newChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type {
+  AgentChatPermissionChoice,
+  NewChatPermissionSettings
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot } from '#shared/bot-types'
-import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { resolveBotAutomationPermissionMode } from '#shared/bots/permissions/bot-external-reach-policy'
+
+type ResolveBotPermissionOptions = {
+  externalInput?: boolean
+  explicitPermissionMode?: AgentChatPermissionChoice
+}
 
 export function resolveBotPermissionMode(
-  settings: Pick<GlobalSettings, 'customAcpAgents'>,
-  bot: Pick<Bot, 'agent' | 'permissionMode'>
+  settings: NewChatPermissionSettings,
+  bot: Pick<Bot, 'agent' | 'permissionMode' | 'allowExternalFullAccess'>,
+  options?: ResolveBotPermissionOptions
 ): string | undefined {
-  if (!bot.permissionMode) {
-    return undefined
-  }
   const customConfig = settings.customAcpAgents?.find((entry) => entry.id === bot.agent)
-  return (
-    newChatPermissionMode(
-      bot.agent,
-      bot.permissionMode,
-      customConfig ? customAcpAgentPermissionModes(customConfig) : undefined
-    ) ?? undefined
-  )
+  return resolveBotAutomationPermissionMode({
+    bot,
+    settings,
+    declaredModes: customConfig ? customAcpAgentPermissionModes(customConfig) : undefined,
+    externalInput: options?.externalInput,
+    explicitPermissionMode: options?.explicitPermissionMode
+  })
 }

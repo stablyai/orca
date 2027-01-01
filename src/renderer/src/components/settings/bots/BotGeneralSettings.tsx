@@ -1,7 +1,9 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
 import { useContext } from 'react'
-import { Check, Settings } from 'lucide-react'
+import { Check, Settings, ShieldAlert } from 'lucide-react'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
+import { BotSettingsExternalPermissionNotices } from '@/components/bots/permissions/BotExternalPermissionWarning'
+import { useBotExternalReachRisk } from '@/components/bots/permissions/use-bot-external-reach-risk'
 import { useConfirmBotHomeAgentSwitch } from '@/components/bots/home-chat/bot-home-agent-switch-confirm'
 import { useBotAgentMenu } from '@/components/bots/settings-view/use-bot-agent-choices'
 import {
@@ -122,8 +124,18 @@ export function useBotPermissionRowValue(bot: Bot, computer: string): React.Reac
   const offline = useBotHostOffline(bot.hostId)
   const hostName = useBotComputerLabel(bot.hostId) ?? computer
   const defaultPermission = useBotDefaultPermission(bot)
+  const { isRisky } = useBotExternalReachRisk(bot)
+  const warn = (node: React.ReactNode): React.ReactNode =>
+    isRisky ? (
+      <span className="inline-flex items-center gap-1 text-status-warning-text">
+        <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
+        {node}
+      </span>
+    ) : (
+      node
+    )
   if (chatAsksNoApprovals(bot.agent)) {
-    return nativeChatPermissionModeLabel('full-access', t)
+    return warn(nativeChatPermissionModeLabel('full-access', t))
   }
   const support = agentChatPermissionModes(bot.agent)
   const pinned =
@@ -131,7 +143,7 @@ export function useBotPermissionRowValue(bot: Bot, computer: string): React.Reac
       ? savedChatPermissionMode(support, bot.permissionMode)
       : bot.permissionMode
   if (pinned) {
-    return nativeChatPermissionModeLabel(pinned, t)
+    return warn(nativeChatPermissionModeLabel(pinned, t))
   }
   if (offline) {
     return botDefaultPermissionOfflineLabel(hostName, t)
@@ -144,7 +156,7 @@ export function useBotPermissionRowValue(bot: Bot, computer: string): React.Reac
     <span className="inline-flex items-center gap-1.5 align-top">
       <PermissionDefaultBadge label={botDefaultPermissionBadgeLabel(t)} size="sm" />
       <span className="sr-only"> </span>
-      <span>{label}</span>
+      {warn(<span>{label}</span>)}
     </span>
   )
 }
@@ -291,6 +303,7 @@ export function BotPermissionSettings({
       )
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
+      <BotSettingsExternalPermissionNotices bot={bot} update={update} />
       {!asksNoApprovals && !defaultKnown ? (
         <p className="px-3 text-xs leading-[17px] text-muted-foreground">
           {renderWithLink(unreadableText, agentsLink)}

@@ -32185,6 +32185,18 @@
     }
   },
   "bots": {
+    "permissions": {
+      "autoDowngradedAutomation": "Switched to Ask for approval because {{name}} now runs on external input. You can change this anytime in Permissions.",
+      "autoDowngradedConnector": "Switched to Ask for approval because {{name}} now has an external connector. You can change this anytime in Permissions.",
+      "autoDowngradedWhoCanAsk": "Switched to Ask for approval because other people can now ask {{name}}. You can change this anytime in Permissions.",
+      "dismissNotice": "Dismiss",
+      "externalFullAccessBody": "{{name}} handles external input while running in Full access. Untrusted content could run commands or edit files without asking.",
+      "externalFullAccessNoApprovalsBody": "{{name}} handles external input and its agent has no approval modes, so it always runs in Full access.",
+      "externalFullAccessPill": "External · Full access",
+      "externalFullAccessTitle": "External input with Full access",
+      "openSettings": "Permissions",
+      "switchToAsk": "Switch to Ask for approval"
+    },
     "workIntro": {
       "eyebrow": "New in Bots",
       "title": "Bots’ worker agents are now optional",

@@ -32113,6 +32113,18 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "permissions": {
+      "autoDowngradedAutomation": "由于 {{name}} 现在接收外部输入触发，已自动切换为“请求批准”。你可以随时在“权限”中修改。",
+      "autoDowngradedConnector": "由于 {{name}} 现在连接了外部连接器，已自动切换为“请求批准”。你可以随时在“权限”中修改。",
+      "autoDowngradedWhoCanAsk": "由于其他人现在可以向 {{name}} 提问，已自动切换为“请求批准”。你可以随时在“权限”中修改。",
+      "dismissNotice": "关闭",
+      "externalFullAccessBody": "{{name}} 在“完全访问”模式下处理外部输入。不受信任的内容可能会在不询问的情况下运行命令或编辑文件。",
+      "externalFullAccessNoApprovalsBody": "{{name}} 处理外部输入，且其代理不支持批准模式，因此始终以“完全访问”模式运行。",
+      "externalFullAccessPill": "外部 · 完全访问",
+      "externalFullAccessTitle": "完全访问下的外部输入",
+      "openSettings": "权限",
+      "switchToAsk": "切换为请求批准"
+    },
     "workIntro": {
       "eyebrow": "Bots 新功能",
       "title": "Bots 现在可以不使用工作者智能体",

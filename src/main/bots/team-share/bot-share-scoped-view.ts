@@ -221,8 +221,16 @@ export function changedBotAnswer(
   context: Parameters<typeof botShareScopedView>[0],
   bot: Bot
 ): { bot: Bot } {
-  const shown = botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot
+  const scoped = botShareScopedView(context)?.['bots.list']([bot])[0]
+  const shown = scoped ?? bot
+  const hostExternalReach = scoped
+    ? undefined
+    : context.runtime.parts.bots.records.hostExternalReachFor?.(bot.id)
   return {
-    bot: { ...shown, workChoiceDefaults: context.runtime.parts.bots.records.workChoices(null) }
+    bot: {
+      ...shown,
+      workChoiceDefaults: context.runtime.parts.bots.records.workChoices(null),
+      ...(hostExternalReach ? { hostExternalReach } : {})
+    }
   }
 }
