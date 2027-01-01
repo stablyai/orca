@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
-import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type {
   StructuredAgentSessionWriteMethod,
   StructuredAgentSessionWriteValue
-} from '../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-write-method'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-write-method'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   requestStructuredAgentSessionMutation,
@@ -13,7 +13,7 @@ import {
 } from './mobile-structured-agent-session-rpc'
 
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { QueuedMessageCard } from '../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   QUEUE_BATCH_METHOD,
   createQueueBatchOffer,
@@ -22,7 +22,7 @@ import {
   queueBatchLive,
   type QueueBatchAttempt,
   type QueueBatchControl
-} from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+} from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { structuredSessionOperationId } from './structured-session-operation-id'
 import type { useMobileStructuredQueuedMessageControls } from '../input/queued-messages/use-mobile-structured-queued-message-controls'
 

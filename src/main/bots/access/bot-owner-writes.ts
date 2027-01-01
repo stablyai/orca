@@ -1,7 +1,7 @@
 // What Orca adds to a write a bot makes as its owner (orca linear): the redirect away from the place that
 // woke the run, and who asked when that wasn't the owner. Read from Orca's own record of the turn.
 import type { Bot } from '#shared/bot-types'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { turnActsForOwner, type BotActingTurn, type BotWakingPlace } from './bot-request-asker'
 
 export const WAKING_PLACE_REFUSAL =
@@ -36,7 +36,7 @@ export function askedByLine(write: BotWriteTurn | null): string | null {
 }
 
 /** The longest "asked by" line, so it always fits beside the text it ends (Docs comments cap at 2,048). */
-export const ASKED_BY_MAX_CHARS = 140
+const ASKED_BY_MAX_CHARS = 140
 
 /** Names drop into "and N others" until the line fits; a long first name is cut, keeping the bot. */
 function clippedAskedBy(names: string[], botName: string): string {
@@ -49,8 +49,8 @@ function clippedAskedBy(names: string[], botName: string): string {
     }
   }
   const room = ASKED_BY_MAX_CHARS - line([''], names.length - 1).length - 1
-  return sliceAtCodeUnitLimit(
-    line([`${sliceAtCodeUnitLimit(names[0] ?? '', room)}…`], names.length - 1),
+  return sliceAtGraphemeCodeUnitLimit(
+    line([`${sliceAtGraphemeCodeUnitLimit(names[0] ?? '', room)}…`], names.length - 1),
     ASKED_BY_MAX_CHARS
   )
 }

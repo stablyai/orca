@@ -23,7 +23,7 @@ const indentAnswer = (words: string): string => words.replace(/\n(?!\n)/g, '\n  
 type NamedAnswerLine = { lineIndex: number; head: string; words: string }
 
 /** The comment line assigned to each question. A bare head reserves a question with no answer. */
-export function botItemNamedAnswerLines(
+function botItemNamedAnswerLines(
   shape: BotItemQuestionShape,
   text: string
 ): (NamedAnswerLine | null)[] {

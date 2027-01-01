@@ -1,7 +1,7 @@
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { addRepoBusyLabels } from '../dialog/add-repo-busy-labels'
 import { Button } from '@/components/ui/button'
-import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import type { WslHostWindowsDriveRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import {
   addOnThisComputerLabel,
   wslHostWindowsDriveRefusalCopy

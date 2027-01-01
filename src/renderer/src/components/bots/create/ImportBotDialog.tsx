@@ -19,14 +19,14 @@ import {
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTab, readHostBots } from '@/lib/bot-catalog'
-import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { BOT_NAME_MAX_LENGTH, type Bot } from '#shared/bot-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   BOT_IMPORT_APP_LABELS,
   botNameFromExportFolder,
   type BotImportCandidate,
   type BotImportSource
-} from '../../../../../shared/bots/create/bot-import'
+} from '#shared/bots/create/bot-import'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useBotNameError } from './use-bot-name-error'

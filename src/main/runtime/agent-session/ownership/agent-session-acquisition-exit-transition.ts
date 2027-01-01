@@ -2,9 +2,9 @@ import { isDeepStrictEqual } from 'node:util'
 import {
   agentSessionExecutionLocationsEqual,
   type AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionLeaseReleasedFrom } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseReleasedFrom } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { nextAgentSessionFence } from '#shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import type { StructuredAgentSessionAcquisitionReceipt } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
 import { assertFence, withLease } from './agent-session-lease-transitions'
 

@@ -3,8 +3,8 @@ import { act, create } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import type { Translate } from '../../i18n/mobile-i18n'
 import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { botConnectorEntries } from '../../../../src/shared/bots/connectors/bot-connector-entries'
-import { BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { botConnectorEntries } from '#shared/bots/connectors/bot-connector-entries'
+import { BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { HostStatusGatesContext } from '../../components/host-connection/host-protocol-gates-context'
 import type { HostStatusGates } from '../../transport/connection/host-status-gates'
 import { triage } from '../send-to-bot/task-bot.test-fixture'
@@ -114,9 +114,9 @@ it('tells two companies of one domain apart, in Connectors and where access is g
   const { bot, lists } = listsOf(true, { domain: 'harbor.example' })
   expect(lists.map(({ workspace }) => workspace)).toEqual([COMPANY, OTHER])
   const rows = botConnectorEntries(bot, {
-    slack: () => ({ workspace: null, needsOwner: false, updateNeeded: false }),
-    linearNeedsOwner: () => false,
-    github: { installations: [], needsOwner: false },
+    slack: () => ({ workspace: null, need: undefined }),
+    linearNeed: () => undefined,
+    github: { installations: [], need: undefined },
     google: null,
     composio: { key: undefined, added: false, unread: false, connections: [] },
     tools: null,

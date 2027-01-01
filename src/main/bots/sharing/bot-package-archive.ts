@@ -26,13 +26,13 @@ import {
 import {
   BOT_TRANSPORT_MANIFEST_PATH,
   botPackageDigest,
-  compareCodeUnits,
   parseBotTransportManifest,
   skillFrontmatterName,
   type BotTransportFile,
   type BotTransportManifest
 } from './bot-package-transport'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 /** The extracted files are exactly the inventory, each with the identity the digest was taken over;
  *  the avatar is a real avatar image, and each skill's SKILL.md names its folder. */
@@ -186,7 +186,7 @@ export async function readBotPackageArchive(input: {
   }
 }
 
-export type WrittenBotPackage = {
+type WrittenBotPackage = {
   transport: BotTransportManifest
   archivePath: string
   archiveSha256: string

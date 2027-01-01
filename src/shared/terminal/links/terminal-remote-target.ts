@@ -6,9 +6,10 @@ const HOST_PREFIX = String.raw`@(?!(?:workspace|file|link|portal|patch):)(?:\[[^
 // Why: a lone `:40` (also `:40:`) is a line number, not a remote path.
 const HOST = String.raw`${HOST_PREFIX}(?!\d+(?::|(?!${TARGET_CHAR}))|\s)`
 // Why: outside quotes, closing wrappers or sentence punctuation after `:40` still end a line number (`(docs/my icon@2x.svg:12)`, `docs/my icon@2x.svg:12.`).
-const UNQUOTED_HOST = String.raw`${HOST_PREFIX}(?!\d+(?::|[)\]}.:]*[)\]}][。！？，、；：]${CJK_PROSE_CHAR}*(?!${TARGET_CHAR})|(?:[)\]}.:]+[!?]*)?(?!${TARGET_CHAR}))|\s)`
+// Escape non-ASCII code points so the bundled chunk stays 1-byte Latin-1 in V8.
+const UNQUOTED_HOST = `${HOST_PREFIX}(?!\\d+(?::|[)\\]}.:]*[)\\]}][\\u3002\\uff01\\uff1f\\uff0c\\u3001\\uff1b\\uff1a]${CJK_PROSE_CHAR}*(?!${TARGET_CHAR})|(?:[)\\]}.:]+[!?]*)?(?!${TARGET_CHAR}))|\\s)`
 // Why: `user@host:~/proj$ ` and `user@host:~/proj (main)$ ` are prompts whose folder is on the terminal's own host.
-const SHELL_PROMPT_END = String.raw`(?:(?<=[$#%])|(?: \([^()]*\))?(?: ?[$%❯➜]|[#>]))(?!\S)`
+const SHELL_PROMPT_END = '(?:(?<=[$#%])|(?: \\([^()]*\\))?(?: ?[$%\\u276f\\u279c]|[#>]))(?!\\S)'
 const URL_TOKEN = String.raw`:\/\/[^\s"'\x60<>()[\]{}|]*`
 const QUOTED_TARGET = String.raw`(?:"[^\s"'\x60/\\@]+${HOST}[^"\r\n]*"|'[^\s"'\x60/\\@]+${HOST}[^'\r\n]*')`
 // Why: only a quote right before a path character opens (`host:"/tmp/a b"`); after a bare `host:` it closes the text around it.

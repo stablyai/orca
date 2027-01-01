@@ -5,7 +5,7 @@
 import type {
   WslMovePendingRendererRewrite,
   WslMoveRecordStoreRewrittenResult
-} from '../../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+} from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
 
 export function listPendingWslMoveRendererRewrites(): Promise<WslMovePendingRendererRewrite[]> {
   return window.api.wslMove.listPendingRendererRewrites()

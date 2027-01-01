@@ -4,6 +4,7 @@ import {
   BOT_PLUGIN_OFF,
   type ConnectorPluginClaim,
   type ConnectorPluginRefusal,
+  type ConnectorPluginSignIn,
   type ConnectorPluginState
 } from '#shared/connector-bot-plugin-contract'
 import type { ConnectorTelegramPeopleResult } from '#shared/connector-bot-telegram-contract'
@@ -14,15 +15,23 @@ import {
 import {
   BotPluginAccountRef,
   BotPluginConnect,
-  BotPluginPeople
+  BotPluginPeople,
+  BotPluginSignIn,
+  BotPluginSignInRef
 } from '#shared/rpc-contract/bots-connector-setup-params'
-import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  endSignInWithAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import {
   botShareLocalConnectorAnswer,
   viewedAnswer
 } from '../../../../../bots/team-share/bot-share-connector-views'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
+import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
+import type { ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatAppConnectInput } from '../../../../../plugins/chat-apps/chat-app-host-install'
 import type { ChatAppConnectionKeeper } from '../../../../../plugins/chat-apps/chat-app-connection-keeper'
 import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 import { defineMethod, type RpcContext } from '../../../core'
@@ -44,6 +53,68 @@ const pluginRpc = createLocalConnectorRpc<RpcContext, ChatAppConnectionKeeper, n
     await dropUnreadableChatAppAccounts(path)
   }
 })
+
+type SetupHost = Parameters<Parameters<typeof pluginRpc.withSetupHost>[1]>
+
+async function connectAccount(
+  ctx: RpcContext,
+  running: SetupHost[0],
+  recovery: SetupHost[1],
+  { accountId, replaceUnreadable, ...input }: ChatAppConnectInput,
+  { owner: by, signal }: { owner?: ChatSignedIn['owner']; signal?: AbortSignal } = {}
+): Promise<ConnectorPluginClaim | ConnectorPluginRefusal> {
+  if (running) {
+    return running.connectListed(input, accountId, { by, signal })
+  }
+  // Also when they became unreadable while somebody signed in: only the owner gives them up.
+  if (!replaceUnreadable) {
+    return { status: 'refused', reason: 'not-saved' }
+  }
+  // Another copy of Orca may still read the old logins, so a wrong one must not cost them.
+  const refused = await ctx.runtime.parts.bots.chatAppHostLifecycle!.checkLogin(input, accountId)
+  if (refused) {
+    return refused
+  }
+  if (signal?.aborted) {
+    return { status: 'refused', reason: 'gone' }
+  }
+  const host = await recovery!.overwriteAndStart(null)
+  return host.connectListed(input, accountId, { by, signal })
+}
+
+/** Whose window it is: a teammate's own is nobody else's. */
+const byOf = (ctx: RpcContext): string => botShareScopeOf(ctx)?.accountId ?? ''
+
+/** Signing in by itself connects the account, so no login waits for a window. Null when the plugin
+ *  takes the fields as the login. */
+function beginSignIn(
+  ctx: RpcContext,
+  input: ChatAppConnectInput,
+  before?: ChatLogin
+): ConnectorPluginSignIn | null {
+  const { botId } = input
+  const name = ctx.runtime.parts.bots.records.list().find(({ id }) => id === botId)?.name ?? ''
+  return ctx.runtime.parts.bots.chatAppHostLifecycle!.signIns.begin(
+    input,
+    { by: byOf(ctx), name, before },
+    async ({ login, owner }, signal) => {
+      const answer = await pluginRpc.withSetupHost(ctx, async (running, recovery) => ({
+        ok: true,
+        value: await connectAccount(ctx, running, recovery, { ...input, login }, { owner, signal })
+      }))
+      return answer.ok ? answer.value : { status: 'refused', reason: 'not-saved' }
+    },
+    (signal) =>
+      void pluginRpc
+        .withHost(ctx, async (host) => ({
+          ok: true,
+          value: await host.takeBack(signal)
+        }))
+        .catch((error: unknown) =>
+          console.warn('[chat-apps] could not take back an account that nobody waits for', error)
+        )
+  )
+}
 
 export const BOT_PLUGIN_METHODS = [
   defineMethod({
@@ -76,23 +147,69 @@ export const BOT_PLUGIN_METHODS = [
     share: 'not-shared',
     callers: TEAMMATE,
     params: BotPluginConnect,
-    handler: ({ accountId, replaceUnreadable, ...input }, ctx) =>
-      pluginRpc.withSetupHost<ConnectorPluginClaim | ConnectorPluginRefusal>(
-        ctx,
-        async (running, recovery) => {
-          if (!running && !replaceUnreadable) {
-            return { ok: false, error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE }
-          }
-          const lifecycle = ctx.runtime.parts.bots.chatAppHostLifecycle
-          // Another copy of Orca may still read the old logins, so a wrong one must not cost them.
-          const refused = running ? null : await lifecycle!.checkLogin(input, accountId)
-          if (refused) {
-            return { ok: true, value: refused }
-          }
-          const host = running ?? (await recovery!.overwriteAndStart(null))
-          return { ok: true, value: await host.connectListed(input, accountId) }
+    handler: (input, ctx) =>
+      pluginRpc.withSetupHost<
+        ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn
+      >(ctx, async (running, recovery) => {
+        const { botId, accountId, replaceUnreadable } = input
+        if (!running && !replaceUnreadable) {
+          return { ok: false, error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE }
         }
-      )
+        if (running && accountId !== undefined && !running.isListed(input, accountId)) {
+          return { ok: true, value: { status: 'refused', reason: 'gone' } }
+        }
+        const before = accountId === undefined ? undefined : running?.loginOf(botId, accountId)
+        const started = beginSignIn(ctx, input, before)
+        if (started) {
+          const ref = { botId, signIn: started.signIn, by: byOf(ctx) }
+          const { signIns } = ctx.runtime.parts.bots.chatAppHostLifecycle!
+          endSignInWithAccess(ctx, {
+            ownerConnects: true,
+            isOpen: () => signIns.isOpen(ref),
+            end: () => signIns.stop(ref)
+          })
+          return { ok: true, value: started }
+        }
+        const ended = new AbortController()
+        let isOpen = true
+        endSignInWithAccess(ctx, {
+          ownerConnects: true,
+          isOpen: () => isOpen,
+          end: () => ended.abort()
+        })
+        const { signal } = ended
+        try {
+          const value = await connectAccount(ctx, running, recovery, input, { signal })
+          return { ok: true, value }
+        } finally {
+          isOpen = false
+        }
+      })
+  }),
+  defineMethod({
+    name: 'bots.plugin.signIn',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: TEAMMATE,
+    params: BotPluginSignIn,
+    handler: ({ answer, ...signIn }, ctx) =>
+      pluginRpc.withSetupHost<
+        ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn
+      >(ctx, async () => {
+        const { signIns } = ctx.runtime.parts.bots.chatAppHostLifecycle!
+        return { ok: true, value: signIns.read({ ...signIn, by: byOf(ctx) }, answer) }
+      })
+  }),
+  defineMethod({
+    name: 'bots.plugin.stopSignIn',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: TEAMMATE,
+    params: BotPluginSignInRef,
+    handler: async (signIn, ctx) => {
+      ctx.runtime.parts.bots.chatAppHostLifecycle?.signIns.stop({ ...signIn, by: byOf(ctx) })
+      return { ok: true as const, value: undefined }
+    }
   }),
   defineMethod({
     name: 'bots.plugin.claimState',
@@ -147,16 +264,13 @@ export const BOT_PLUGIN_METHODS = [
     params: BotPluginPeople,
     handler: ({ botId, accountId, query }, ctx) =>
       pluginRpc.withHost<ConnectorTelegramPeopleResult>(ctx, async (host) => {
-        const wanted = query.trim().toLowerCase()
-        const people = (await host.people(botId, accountId))
-          .map(({ id, name, bot }) => ({
+        const people = (await host.people(botId, accountId, query)).map(
+          ({ id, name, handle, bot }) => ({
             userId: id,
-            name: name || id,
+            name: handle && name ? `${name} (${handle})` : name || handle || id,
             ...(bot ? { app: true as const } : {})
-          }))
-          .filter((person) =>
-            [person.name, person.userId].some((text) => text.toLowerCase().includes(wanted))
-          )
+          })
+        )
         return { ok: true, value: { people } }
       })
   })

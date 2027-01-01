@@ -24,7 +24,7 @@ export type AutomationHostStatusDescriptor = {
 /** What a persistent failure offers the user; never a toast. */
 export type AutomationHostRecoveryAction = 'retry' | 'reconnect' | 'update-server'
 
-export type AutomationHostRecoveryActions = {
+type AutomationHostRecoveryActions = {
   authority: AutomationHostRecoveryAction | null
   execution: AutomationHostRecoveryAction | null
 }

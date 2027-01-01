@@ -16,14 +16,14 @@ import {
 import type { PluginPanelRequest } from '../panels/plugin-panel-bridge'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
-export type PluginDevRequestService = PluginDevFolderLookup & {
+type PluginDevRequestService = PluginDevFolderLookup & {
   options: { isPluginSystemEnabled: () => boolean }
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   panelBridge: { request(request: PluginPanelRequest): Promise<PluginJsonValue> }
 }
 
 /** Panel id the handler sees when `--panel` is not passed. */
-export const PLUGIN_DEV_REQUEST_PANEL_ID = 'orca-cli'
+const PLUGIN_DEV_REQUEST_PANEL_ID = 'orca-cli'
 
 const LOGS_HINT =
   'Worker errors appear in `orca plugin logs <plugin-key>` and `orca plugin dev watch`.'

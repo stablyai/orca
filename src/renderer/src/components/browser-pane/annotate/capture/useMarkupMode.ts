@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import {
   CLIPBOARD_IMAGE_MAX_PIXELS,
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
-} from '../../../../../../shared/clipboard/clipboard-image'
+} from '#shared/clipboard/clipboard-image'
 import {
   captureMarkupBaseImage,
   type MarkupBaseImage,
@@ -13,7 +13,7 @@ import {
 import { composeMarkupDataUrl, type MarkupComposeResult } from './markup-screenshot-compose'
 import type { MarkupShape } from '../drawing/markup-drawing-model'
 
-export type MarkupModeState = 'idle' | 'capturing' | 'drawing' | 'composing'
+type MarkupModeState = 'idle' | 'capturing' | 'drawing' | 'composing'
 
 // Resolve the environment-specific capture source and display geometry lazily when starting.
 export type MarkupCaptureContext = {
@@ -26,7 +26,7 @@ export type MarkupCaptureContext = {
 export type MarkupDrawingSize = Pick<MarkupCaptureContext, 'cssWidth' | 'cssHeight'>
 export type MarkupBackdrop = MarkupBaseImage & MarkupDrawingSize
 
-export type MarkupCompleteInput = {
+type MarkupCompleteInput = {
   imageElement: CanvasImageSource
   shapes: readonly MarkupShape[]
 }

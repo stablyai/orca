@@ -12,7 +12,7 @@ const JCODE_SESSION_SCAN_BYTES = 4 * 1024 * 1024
 const JCODE_JOURNAL_CHUNK_BYTES = 64 * 1024
 const JCODE_JSON_DOC_MAX_PARSE_BYTES = 8 * 1024 * 1024
 
-export function resolveJcodeSessionsDir(
+function resolveJcodeSessionsDir(
   env: NodeJS.ProcessEnv = process.env,
   homeDir: string = homedir()
 ): string {

@@ -59,6 +59,17 @@ export function agentPickerEffectiveChoices(
   return resolved
 }
 
+/** The model a chat opened from this pick runs, also when only its effort was picked; undefined while the host has not said. */
+export function agentPickerChatModel(
+  draft: AgentPickerDraft | undefined,
+  entry: AgentPickerEntry | undefined
+): string | undefined {
+  if (!draft || !entry || entry.structuredDefaultsPending || entry.structuredDefaultsUnread) {
+    return draft?.choices.model
+  }
+  return agentPickerEffectiveChoices(entry, { ...draft, surface: 'chat' }).model
+}
+
 /** Whether Arguments may set this choice: a launch runs what the draft names over a flag copied into it. */
 export function agentPickerArgumentsMaySet(draft: AgentPickerDraft, key: string): boolean {
   const named =
@@ -70,7 +81,7 @@ export function agentPickerArgumentsMaySet(draft: AgentPickerDraft, key: string)
   return named === undefined || draft.literalKeys?.includes(key) === true
 }
 
-export function agentPickerLaunchChoices(draft: AgentPickerDraft) {
+function agentPickerLaunchChoices(draft: AgentPickerDraft) {
   if (draft.surface !== 'terminal' || draft.arguments === undefined) {
     return { choices: draft.choices, userArgs: draft.arguments }
   }

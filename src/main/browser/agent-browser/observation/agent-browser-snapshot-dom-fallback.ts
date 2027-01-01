@@ -19,13 +19,13 @@ const MAX_SELECTOR_SEGMENTS = 16
 const SAFE_SELECTOR_SEGMENT =
   /^(?:#[a-zA-Z][a-zA-Z0-9_-]{0,40}|[a-zA-Z][a-zA-Z0-9_-]{0,40}(?:\.[a-zA-Z][a-zA-Z0-9_-]{0,40}|:nth-of-type\(\d{1,6}\))?)$/
 
-export type SnapshotDomFallbackItem = {
+type SnapshotDomFallbackItem = {
   label: string
   selector: string
   kind?: 'anchor' | 'container'
 }
 
-export type SnapshotDomFallbackProbeResult = {
+type SnapshotDomFallbackProbeResult = {
   items: SnapshotDomFallbackItem[]
   overflowCount: number
 }
@@ -166,7 +166,7 @@ export async function enrichSnapshotWithDomInteractiveFallback(
 }
 
 // Keep `--delta` revision baselines identical to agent-browser's internal tree so subsequent diffs never drift.
-export function supportsDomFallback(
+function supportsDomFallback(
   snapshot: BrowserSnapshotResult['snapshot'],
   options: BrowserSnapshotOptions = {}
 ): boolean {
@@ -215,7 +215,7 @@ function sanitizeLabel(label: string): string {
   return ellipsizeCodeUnits(collapsed, MAX_LABEL_CHARS)
 }
 
-export function isSafeSuggestedSelector(selector: string): boolean {
+function isSafeSuggestedSelector(selector: string): boolean {
   if (!selector || selector.startsWith('--') || selector.length > MAX_SELECTOR_CHARS) {
     return false
   }

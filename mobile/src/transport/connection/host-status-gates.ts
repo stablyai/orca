@@ -26,6 +26,7 @@ export type HostStatusGates = {
   statusPending: boolean
   // Distinguish readable old-host status from no usable answer; only the former may justify a terminal compatibility wall.
   statusReadable: boolean
+  statusRetrying?: boolean
   /** The host's store identity, which cross-store parent records name; absent when unknown. */
   hostInstallationId?: string
   /** Source of this route's runtime proof. Pending until its own read settles, null on failure. */
@@ -50,10 +51,7 @@ type LoadedHostStatusGates = Omit<HostStatusGates, 'statusPending'> & {
   client: RpcClient
 }
 
-export type HostProtocolWindow = Pick<
-  HostStatusReply,
-  'protocolVersion' | 'minCompatibleMobileVersion'
->
+type HostProtocolWindow = Pick<HostStatusReply, 'protocolVersion' | 'minCompatibleMobileVersion'>
 
 const EMPTY_HOST_CAPABILITIES: string[] = []
 // Keep sentinel identity stable for consumers; explicit undefined keys match salvaged reply fields and mean oldest host/no floor.
@@ -72,7 +70,7 @@ const UNREADABLE_STATUS_GATES: Omit<HostStatusGates, 'statusPending'> = {
 }
 
 /** What a readable status means to this client: the verdict is this build's own window check. */
-export function hostStatusGatesFromStatus(
+function hostStatusGatesFromStatus(
   status: HostStatusReply
 ): Omit<HostStatusGates, 'statusPending'> {
   return {
@@ -259,6 +257,7 @@ export function useHostStatusGates(args: {
       compatVerdict: proven.compatVerdict,
       hostProtocolWindow: proven.hostProtocolWindow,
       statusReadable: proven.statusReadable,
+      statusRetrying: proven.statusRetrying,
       statusPending: connState === 'connected' && unverified,
       ...(statusRefreshed ? { statusRefreshed: true as const } : {}),
       ...(proven.hostInstallationId ? { hostInstallationId: proven.hostInstallationId } : {}),
@@ -291,12 +290,12 @@ function startHostStatusRead(
   hostId: string | undefined,
   settle: (gates: Omit<HostStatusGates, 'statusPending'>) => void
 ): () => void {
-  let settledClosed = false
+  let reportedRetry = false
   // Settle conservative gates once so transient failures cannot trap navigation or repeatedly rerender identical state.
-  const settleClosed = () => {
-    if (!settledClosed) {
-      settledClosed = true
-      settle(UNREADABLE_STATUS_GATES)
+  const reportRetry = () => {
+    if (!reportedRetry) {
+      reportedRetry = true
+      settle({ ...UNREADABLE_STATUS_GATES, statusRetrying: true })
     }
   }
   return startRuntimeStatusProbe(
@@ -304,7 +303,7 @@ function startHostStatusRead(
     (status) => {
       // A status this app cannot decode reads the same on every retry, so the probe stops on it.
       if (!status) {
-        settleClosed()
+        settle(UNREADABLE_STATUS_GATES)
         return
       }
       const gates = hostStatusGatesFromStatus(status)
@@ -327,6 +326,6 @@ function startHostStatusRead(
         })
       }
     },
-    settleClosed
+    reportRetry
   )
 }

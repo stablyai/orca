@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BrowserDownloadDestinationReservations } from './browser-download-destination'
-import { promoteDownloadedFileWithoutOverwrite } from '../../ipc/filesystem/downloads/filesystem-download-promotion'
+import { promoteDownloadedFileWithoutOverwrite } from '../../filesystem/downloads/filesystem-download-promotion'
 
 const dirs: string[] = []
 

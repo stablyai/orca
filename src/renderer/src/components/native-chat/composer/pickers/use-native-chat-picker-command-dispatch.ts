@@ -1,10 +1,11 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   emitNativeChatMessageSent,
   emitNativeChatPickerItemAccepted
 } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
+  backendChatDelivery,
   sendNativeChatMessage,
   sendNativeChatTypedCommand,
   type NativeChatSendHandle
@@ -14,9 +15,9 @@ import {
   type NativeChatResolvedTarget
 } from '../submit/native-chat-composer-target'
 import { recoverUnsentSlashDraft } from '../submit/recover-unsent-slash-draft'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatSendLifecycle } from '../../session/terminal/send/use-native-chat-send-lifecycle'
-import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
+import type { NativeChatPtySessionOptionsSurface } from '#shared/native-chat/input/session-options/native-chat-pty-session-options'
 import {
   answerNativeChatCommandInComposer,
   type NativeChatLocalCommandAnswer
@@ -89,6 +90,7 @@ export function useNativeChatPickerCommandDispatch(args: {
         agent === 'codex'
           ? sendNativeChatTypedCommand(target.ptyId, text)
           : sendNativeChatMessage(target.ptyId, text, {
+              ...backendChatDelivery(target.ptyId),
               onWriteRejected: () => {
                 writeRefused = true
               }

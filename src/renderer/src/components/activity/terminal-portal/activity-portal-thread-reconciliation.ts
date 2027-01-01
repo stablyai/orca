@@ -1,10 +1,10 @@
-export type ActivityPortalThreadRef = {
+type ActivityPortalThreadRef = {
   paneKey: string
   worktree: { id: string }
   tab: { id: string }
 }
 
-export type ActivityPortalReconciliation<TThread extends ActivityPortalThreadRef> = {
+type ActivityPortalReconciliation<TThread extends ActivityPortalThreadRef> = {
   displayedIsSelectedTerminal: boolean
   visibleThread: TThread | null
   stagedThread: TThread | null
@@ -44,7 +44,7 @@ export function reconcileActivityPortalThreads<TThread extends ActivityPortalThr
   return { displayedIsSelectedTerminal, visibleThread, stagedThread }
 }
 
-export type ActivityPortalSwap =
+type ActivityPortalSwap =
   | { kind: 'clear' }
   | { kind: 'swap-staged'; paneKey: string }
   | { kind: 'settle-visible'; paneKey: string }

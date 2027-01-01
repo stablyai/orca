@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
+import { glassSurface } from '../glass/glass-surface'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -65,7 +66,7 @@ export function FilterChip({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   touch: {
     flexGrow: 1,
     minHeight: 44,
@@ -82,9 +83,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
+    ...glassSurface('track', scheme, { backgroundColor: colors.bgRaised }),
     borderWidth: 1,
-    borderColor: 'transparent',
-    backgroundColor: colors.bgRaised
+    borderColor: 'transparent'
   },
   withIcon: {
     paddingLeft: spacing.sm

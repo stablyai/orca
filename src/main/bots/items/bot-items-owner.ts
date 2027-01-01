@@ -9,8 +9,8 @@ import {
   isOpenBotItemStatus,
   type BotItemCommentImage,
   type BotItemCommentSkill
-} from '../../../shared/bots/items/bot-items'
-import { BOT_ITEM_SNOOZE_MAX_MS } from '../../../shared/bots/items/bot-item-snooze'
+} from '#shared/bots/items/bot-items'
+import { BOT_ITEM_SNOOZE_MAX_MS } from '#shared/bots/items/bot-item-snooze'
 import { BotItemError } from './bot-item-error'
 import {
   BOT_ITEM_EVENT_NOT_BY_VIEWER,
@@ -35,9 +35,9 @@ import { askedTextOf, skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
-export type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
+type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
 
-export type BotItemOwnerSnoozeInput = {
+type BotItemOwnerSnoozeInput = {
   /** Each item with the newest event by anyone but the owner that the owner's view showed. */
   items: readonly { uid: string; othersLastEventId: number }[]
   /** Null brings the items back. */
@@ -220,7 +220,7 @@ export class BotItemsOwner {
     actor: BotItemOwnerActor,
     now = Date.now()
   ): { items: BotItemOwnerOutcome[] } {
-    assertBotItemText('note', input.reason)
+    assertBotItemText('reason', input.reason)
     assertBotItemText('text', input.comment)
     const wait =
       input.to === 'waiting'

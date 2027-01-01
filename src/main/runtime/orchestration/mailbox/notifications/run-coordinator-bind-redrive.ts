@@ -9,7 +9,7 @@ import type { WorkerTurnStopReportDeps } from '../../workers/turn-stops/worker-t
 
 const GONE_REDRIVE_CHUNK_LIMIT = 25
 
-export type RunCoordinatorBindRedriveDeps = {
+type RunCoordinatorBindRedriveDeps = {
   isCurrentDb: (db: OrchestrationDb) => boolean
   isShuttingDown: () => boolean
   getReportDeps: () => WorkerTurnStopReportDeps

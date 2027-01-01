@@ -3,6 +3,8 @@ import { PLUGIN_WORKER_SHUTDOWN_GRACE_MS } from '#shared/plugins/workers/plugin-
 
 export const PLUGIN_WORKER_PARENT_WATCHDOG_ENV = 'ORCA_PLUGIN_WORKER_PARENT_WATCHDOG'
 export const PLUGIN_WORKER_PARENT_WATCHDOG_FD = 4
+/** Added to the value when the worker leads a process group of its own. */
+export const PLUGIN_WORKER_ENDS_GROUP = '-group'
 
 // Cushion past the runtime's deactivate grace so a responsive worker exits cleanly before SIGKILL.
 const WATCHDOG_KILL_CUSHION_MS = 500
@@ -13,16 +15,22 @@ const WATCH_PARENT = `
 const { parentPort, workerData } = require('node:worker_threads')
 const { Socket } = require('node:net')
 const shutdownStarted = new Int32Array(workerData.shutdownStarted)
+const end = () => {
+  try {
+    if (workerData.endsGroup) process.kill(-process.pid, 'SIGKILL')
+  } catch {}
+  process.kill(process.pid, 'SIGKILL')
+}
 const socket = new Socket({ fd: workerData.fd, readable: true, writable: false })
 socket.on('error', () => {})
 socket.once('close', () => {
   setTimeout(() => {
     const shutdownGraceMs = Atomics.load(shutdownStarted, 0)
     if (workerData.extendShutdown && shutdownGraceMs > 0) {
-      setTimeout(() => process.kill(process.pid, 'SIGKILL'), shutdownGraceMs)
+      setTimeout(end, shutdownGraceMs)
       return
     }
-    process.kill(process.pid, 'SIGKILL')
+    end()
   }, workerData.graceMs + workerData.cushionMs)
 })
 socket.resume()
@@ -36,7 +44,7 @@ type PluginWorkerParentWatchdog = {
 
 export function startPluginWorkerParentWatchdog(
   onError: (error: unknown) => void,
-  backend: boolean
+  { backend, endsGroup }: { backend: boolean; endsGroup: boolean }
 ): PluginWorkerParentWatchdog {
   const shutdownStarted = new SharedArrayBuffer(4)
   const shutdownFlag = new Int32Array(shutdownStarted)
@@ -55,6 +63,8 @@ export function startPluginWorkerParentWatchdog(
       graceMs: PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
       cushionMs: backend ? BACKEND_KILL_CUSHION_MS : WATCHDOG_KILL_CUSHION_MS,
       extendShutdown: !backend,
+      // Not on Windows, where a job does it.
+      endsGroup: endsGroup && process.platform !== 'win32',
       shutdownStarted
     }
   })

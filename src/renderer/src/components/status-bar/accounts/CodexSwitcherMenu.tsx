@@ -5,7 +5,7 @@ import {
   CodexResetConfirmation
 } from './CodexResetCredits'
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   AccountRuntimeToggle,
@@ -13,11 +13,11 @@ import {
 } from '../composition/StatusBarAccountControls'
 import { AccountUsageReading, AccountUsageUnavailable } from './AccountUsageGauge'
 import { InlineUsageSignInAction, isUnavailableInactiveUsage } from '../usage/InlineProviderUsage'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { canOfferReset } from '../usage/usage-row-actions'
 import { useResetExpiryClock } from '../usage/useResetCountdownClock'
-import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { formatDetailWithPlan } from '@/lib/provider-accounts/usage-roster-formatting'
 import { hasAccountLimits, LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
 import { AccountSignedOutNote } from './claude-account-card-sign-in'
@@ -25,8 +25,8 @@ import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
-import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
+import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
+import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
 import { findLiveUsage, getCodexStatusRuntimeKey } from './status-bar-runtime-targets'
 import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
@@ -99,7 +99,7 @@ function CodexSwitcherForOwner({
     setSkipFutureResetConfirm,
     skipFutureResetConfirm,
     switchGroups
-  } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
+  } = useCodexSwitcherController(codex, ownerUsage, owner)
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
   const signInRequired = codex.status === 'error' && isCodexUsageSignInRequired(codex)

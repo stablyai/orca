@@ -1,15 +1,15 @@
-import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { projectHostSetupProjectionFromRepos } from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import { getRepoHostIdentityForParts } from '../../../../../shared/repository/repo-host-identity'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import type { ProjectGroupingModel } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
+} from '#shared/execution-host/execution-host'
+import { projectHostSetupProjectionFromRepos } from '#shared/project/host-setup/project-host-setup-projection'
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
 
 export type SettingsProject = {
   project: Project

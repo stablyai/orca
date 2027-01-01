@@ -1,7 +1,7 @@
 import type { RootContent } from 'mdast'
 import type { ReactNode } from 'react'
 import type { MarkdownBlockContext, ParagraphText } from './mobile-markdown-blocks'
-import { isPlainRecord } from '../../../../../src/shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type DrawnBlock = {
   ctx: MarkdownBlockContext
@@ -46,6 +46,7 @@ function sameContext(a: MarkdownBlockContext, b: MarkdownBlockContext): boolean 
     a.onOpenLink === b.onOpenLink &&
     a.onOpenAnchor === b.onOpenAnchor &&
     a.headingRef === b.headingRef &&
+    a.blockRef === b.blockRef &&
     a.filePathsLinkedInTree === b.filePathsLinkedInTree &&
     a.detectedFileExists === b.detectedFileExists &&
     a.rowLongPress === b.rowLongPress &&

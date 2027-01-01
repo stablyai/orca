@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../../../shared/window-ownership/window-group-claims'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { windowViewSaveForMain } from '../../../../../main/persistence/window-save-view'
 import { projectWindowSessionForRead } from '../../../../../main/runtime/window-ownership/window-view/window-view-session-read-projection'
 import {

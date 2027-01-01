@@ -6,9 +6,9 @@ import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draf
 import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
-import type { LayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { installServerLayoutFrames } from './server-layout-frames'
 import { createFakeServerMain } from './testing/server-layout-editor-handover.test-fixture'
 import {

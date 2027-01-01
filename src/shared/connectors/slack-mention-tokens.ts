@@ -15,6 +15,11 @@ const MENTION_TOKEN = new RegExp(`<(${SLACK_BODY})>`, 'g')
 // In a Teams chat only: anywhere else such an id in a tag is ordinary text.
 const TEAMS_TOKEN = new RegExp(`<(${TEAMS_TAG})>`, 'g')
 const EITHER_TOKEN = new RegExp(`<(${SLACK_BODY}|${TEAMS_TAG})>`, 'g')
+/** Any app's tags, for a line whose chat isn't known. Code (closed or a fence still open) and link addresses match too, to be skipped. */
+export const TAG_OUTSIDE_CODE = new RegExp(
+  String.raw`<(${SLACK_BODY}|${TEAMS_TAG})>|${PLUGIN_TAG.source}|(?<fence>(?<!\x60)\x60+(?!\x60)|(?<!~)~{3,}(?!~))[\s\S]*?(?<!\x60)\k<fence>(?!\x60)|(?:\x60{3}|~{3})[\s\S]*|\]\([^()\s]*\)`,
+  'g'
+)
 // The apps whose bots write `<@id>`.
 const TAGGED_SOURCES = new Set<string>(['slack', 'lark', 'discord', 'plugin'])
 // A plugin's people are kept as `person:…`, and such a chat has no signs but the plugin's own.
@@ -28,20 +33,18 @@ const CODE_SPAN = /(`+)([\s\S]*?[^`])\1(?!`)/g
 const OPEN_MENTION = /<@(?:[UW][A-Z0-9]+|ou_\w+)\|[^<>|`\\]*$/
 const BLOCK_PARENTS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition'])
 
-// A Teams chat where no name is known still draws its tags, as @user.
-const NOBODY: SlackPeople = new Map()
-
 type AskedMessage = { asker?: Pick<ConnectorMessageAsker, 'source' | 'userId' | 'name'> }
 
-const taggedId = ({ source, userId }: Pick<ConnectorMessageAsker, 'source' | 'userId'>): string =>
+export const connectorTaggedId = (source: string, userId: string): string =>
   source === 'plugin' ? `person:${pluginTagId(userId)}` : userId
 
-/** The people a chat knows, name by user id, by how their tags are written: Teams' ids apart from
+/** The people a chat knows, name by user id ('' if not known), by how their tags are written: Teams' ids apart from
  *  Slack's and the like. Null for a kind nobody in the chat asked through, whose tags stay as written. */
 export type ChatPeople = { slack: SlackPeople | null; teams: SlackPeople | null }
 
 /** The people a chat knows, as read from its messages so far. */
-export type SlackPeopleScan = {
+type SlackPeopleScan = {
+  seed: ChatPeople | null
   first: AskedMessage | undefined
   scanned: number
   people: ChatPeople | null
@@ -51,8 +54,9 @@ export type SlackPeopleScan = {
 function namesAfter(known: SlackPeople | null) {
   let updated: Map<string, string> | null = null
   return {
-    add: (id: string, name: string): void => {
-      if ((updated ?? known)?.get(id) !== name) {
+    add: (id: string, name = ''): void => {
+      const had = (updated ?? known)?.get(id)
+      if (name ? had !== name : had === undefined) {
         updated ??= new Map(known ?? [])
         updated.set(id, name)
       }
@@ -61,32 +65,41 @@ function namesAfter(known: SlackPeople | null) {
   }
 }
 
-/** The people a chat knows: the askers on its messages; null when none. Given the scan of an
+/** The host's list of a chat's askers, as the people its scan starts from. */
+export function chatPeopleSeed(askers: readonly { id: string; name?: string }[] = []) {
+  const names = (inTeams: boolean): SlackPeople | null => {
+    const people = askers.filter(({ id }) => TEAMS_ID_PATTERN.test(id) === inTeams)
+    return people.length > 0 ? new Map(people.map(({ id, name = '' }) => [id, name])) : null
+  }
+  return askers.length > 0 ? { slack: names(false), teams: names(true) } : null
+}
+
+/** The people a chat knows: the askers on its messages, after `seed`'s; null when none. Given the scan of an
  *  earlier array of the same chat, reads only messages added since (and the last, which may still be
  *  growing), and keeps the same people while no one new appears. */
-export function scanSlackPeople(
+function scanSlackPeople(
   messages: readonly AskedMessage[],
-  previous: SlackPeopleScan | null = null
+  previous: SlackPeopleScan | null,
+  seed: ChatPeople | null
 ): SlackPeopleScan {
   const grows =
-    previous !== null && messages[0] === previous.first && messages.length >= previous.scanned
-  const known = grows ? previous.people : null
+    previous?.seed === seed && messages[0] === previous.first && messages.length >= previous.scanned
+  const known = grows ? previous.people : seed
   const inSlack = namesAfter(known?.slack ?? null)
   const inTeams = namesAfter(known?.teams ?? null)
-  let fromTeams = false
   for (let i = grows ? Math.max(previous.scanned - 1, 0) : 0; i < messages.length; i++) {
     const asker = messages[i]!.asker
-    fromTeams ||= asker?.source === 'teams'
-    if (asker?.name && TAGGED_SOURCES.has(asker.source)) {
-      inSlack.add(taggedId(asker), asker.name)
-    } else if (asker?.name && asker.source === 'teams') {
+    if (asker && TAGGED_SOURCES.has(asker.source)) {
+      inSlack.add(connectorTaggedId(asker.source, asker.userId), asker.name)
+    } else if (asker?.source === 'teams') {
       inTeams.add(asker.userId, asker.name)
     }
   }
   const slack = inSlack.names()
-  const teams = inTeams.names() ?? (fromTeams ? NOBODY : null)
+  const teams = inTeams.names()
   const same = slack === (known?.slack ?? null) && teams === (known?.teams ?? null)
   return {
+    seed,
     first: messages[0],
     scanned: messages.length,
     people: same ? known : { slack, teams }
@@ -97,12 +110,12 @@ export function scanSlackPeople(
 const lastScans = new WeakMap<AskedMessage, SlackPeopleScan>()
 
 /** `scanSlackPeople` against this chat's last scan: the same map back while no one new appears. */
-export function slackPeopleOf(messages: readonly AskedMessage[]): ChatPeople | null {
+export function slackPeopleOf(messages: readonly AskedMessage[], seed: ChatPeople | null = null) {
   const first = messages[0]
   if (!first) {
-    return null
+    return seed
   }
-  const scan = scanSlackPeople(messages, lastScans.get(first) ?? null)
+  const scan = scanSlackPeople(messages, lastScans.get(first) ?? null, seed)
   lastScans.set(first, scan)
   return scan.people
 }

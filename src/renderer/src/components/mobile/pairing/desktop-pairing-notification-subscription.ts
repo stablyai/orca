@@ -1,4 +1,4 @@
-import type { DesktopPairingNotification } from '../../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
+import type { DesktopPairingNotification } from '#shared/remote-runtime/pairing/desktop-pairing-notification'
 
 type DesktopPairingNotificationApi = {
   consumePendingPairingNotifications?: () => Promise<DesktopPairingNotification[]>

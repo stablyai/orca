@@ -74,7 +74,7 @@ export function BotPluginChatCard({
     void runCardAction(setBusy, async () => {
       const claim = await calls.claimState(ref)
       if (app && claim.ok && claim.value?.status === 'pending') {
-        pluginSetup.open(bot, { app, claim: claim.value })
+        pluginSetup.open(bot, { app, accountId: id, claim: claim.value })
       } else {
         void refreshBotPlugins(bot.hostId)
       }
@@ -122,10 +122,9 @@ export function BotPluginChatCard({
     waiting: { text: pluginUnreachable(appName, t), action: tryAgain, said: true },
     unclaimed: {
       text: t('bots.telegram.card.waitingForPairCode', 'Waiting for the pair code'),
-      action: {
-        label: t('bots.telegram.card.finishSetup', 'Finish setup'),
-        onAction: finishSetup
-      }
+      action: bot.shareViewer?.ownerConnects
+        ? undefined
+        : { label: t('bots.telegram.card.finishSetup', 'Finish setup'), onAction: finishSetup }
     },
     'host-start-failed': {
       text: t(

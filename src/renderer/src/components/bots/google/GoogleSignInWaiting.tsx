@@ -7,7 +7,7 @@ import { ConnectWaiting } from '../connectors/connector-connect-parts'
 import { SignInAddressPaste } from '../tools/SignInAddressPaste'
 import { GoogleAccessBlockedLine } from './GoogleSignInTrouble'
 import type { GoogleSignInState } from './use-google-sign-in'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Connect Google waits on Google's page: what to do there, Open again, the paste-back, Cancel, and
  *  (given `onNewApp`) the way out of Google's Access blocked page. */

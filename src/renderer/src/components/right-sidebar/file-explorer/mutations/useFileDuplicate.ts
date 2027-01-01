@@ -6,7 +6,7 @@ import { copyRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
-import { copyNameCandidate } from '../../../../../../shared/file-import/import-copy-name'
+import { copyNameCandidate } from '#shared/file-import/import-copy-name'
 import {
   dropFileExplorerHistoryThrough,
   getFileExplorerHistoryMark

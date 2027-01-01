@@ -1,6 +1,6 @@
 // Mirror runtime PTY driver presence from IPC: mobile ownership locks xterm input/resize and shows Take back.
 
-import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 const driverByPtyId = new Map<string, RuntimeTerminalDriverState>()

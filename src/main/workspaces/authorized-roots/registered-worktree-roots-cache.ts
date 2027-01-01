@@ -1,3 +1,4 @@
+import { UNKNOWN_WORKSPACE_PATH_MESSAGE } from '#shared/file-listing/markdown-document-listing-limits'
 import { resolve } from 'node:path'
 import {
   findRegisteredWorktreeRoot,
@@ -6,7 +7,7 @@ import {
   isRecordedLocalRoot,
   resolveRegisteredRootPath
 } from './registered-worktree-root-match'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RegisteredWorktreeRootStore as Store } from './registered-worktree-root-store'
 import {
   listWorktreeRootsWithConcurrency,
@@ -272,7 +273,7 @@ export async function resolveRegisteredWorktreePath(
   if (registeredWorktreeRoots.has(normalizedTarget)) {
     return normalizedTarget
   }
-  throw new Error('Access denied: unknown repository or worktree path')
+  throw new Error(UNKNOWN_WORKSPACE_PATH_MESSAGE)
 }
 
 function refreshRegisteredWorktreeRoots(): void {

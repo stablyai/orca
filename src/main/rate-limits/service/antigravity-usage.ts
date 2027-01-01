@@ -1,4 +1,4 @@
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ActiveReadings } from './active-readings'
 import { AntigravityChatBilling } from './antigravity-chat-billing'

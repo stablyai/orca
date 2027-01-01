@@ -36,7 +36,7 @@ const { released, remoteCapability, callSession, hostStatusSelector, clientVersi
 )
 
 vi.mock(
-  '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({
     isAgentSessionProviderSwitchReleased: released
   })

@@ -8,15 +8,15 @@ const MAX_GROUP_TASKS = 1_024
 const MAX_ROSTER_JSON_BYTES = 256 * 1024
 
 /** One parsed marker line: a task opened or closed, or a group restated. */
-export type ProviderRelayWorkChange =
+type ProviderRelayWorkChange =
   | { group: string; effect: 'start' | 'end'; key: string }
   | { group: string; effect: 'roster'; keys: string[] }
 
-export const KEY_SEPARATOR = '\u0000'
+const KEY_SEPARATOR = '\u0000'
 /** No marker names it, so nothing ends it: a chat that carries it never idle-stops. */
 const UNACCOUNTED_GROUP = 'unaccounted-work'
 
-export function providerRelayWorkKey(parts: readonly string[]): string {
+function providerRelayWorkKey(parts: readonly string[]): string {
   return parts.join(KEY_SEPARATOR)
 }
 

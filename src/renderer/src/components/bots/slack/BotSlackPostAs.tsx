@@ -11,15 +11,15 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { refreshBotSlack } from '@/lib/bot-slack-state'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type {
   ConnectorBotSlackState,
   SlackErrorSource,
   SlackPostAs
-} from '../../../../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'

@@ -3,17 +3,17 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type {
   BundledSkillInstallResult,
   BundledSkillPlan
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale } from '@/i18n/use-translate'
-import type { BuiltInUiLanguage } from '../../../../../shared/i18n/ui-language'
+import type { BuiltInUiLanguage } from '#shared/i18n/ui-language'
 import { pinFixtureLanguage, waitForFixtureLanguage } from '../skill-fixture-language'
 import { BrowserAction } from '../../feature-wall/setup/browser/FeatureWallBrowserAction'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
 import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { bundledSkillSetupAttentionMessage } from '@/lib/skills/presentation/bundled-skill-setup-result-copy'
-import { summarizeBundledSkillOutcomes } from '../../../../../shared/skills/bundled/bundled-skill-summary'
+import { summarizeBundledSkillOutcomes } from '#shared/skills/bundled/bundled-skill-summary'
 import {
   skillBackupLocation,
   type SkillBackupHost

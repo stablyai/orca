@@ -15,7 +15,7 @@ import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-tar
 import {
   botWorkerLineRowKey,
   sidebarRevealTargetKey
-} from '../../../../../shared/sidebar-list/sidebar-reveal-target'
+} from '#shared/sidebar-list/sidebar-reveal-target'
 import {
   findBotsRevealElement,
   planBotsRevealTarget,
@@ -30,7 +30,7 @@ import { seekDistantBotSidebarRow } from './rows/bot-sidebar-virtual-scroll'
 import type { BotHomeWorkersEntry } from './ordering/use-bot-sidebar-arrangement'
 
 /** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
-export const BOTS_REVEAL_MAX_WAIT_MS = 10_000
+const BOTS_REVEAL_MAX_WAIT_MS = 10_000
 
 type LiveRequest = {
   request: BotsRevealRequest
@@ -220,8 +220,17 @@ export function useBotsSidebarReveal(
       }
       beforeRevealRef.current()
       const store = useAppStore.getState()
-      const folds = keyboardBot ? store.collapsedGroups : undefined
-      const plan = planBotsRevealTarget(target, entriesRef.current, folds, detail?.keepFolds)
+      // Opening a worker workspace unfolds its bot, so its line is the target.
+      const preserveFolds =
+        detail?.highlight === false && (keyboardBot || !target.worker)
+          ? store.collapsedGroups
+          : undefined
+      const plan = planBotsRevealTarget(
+        target,
+        entriesRef.current,
+        preserveFolds,
+        detail?.keepFolds
+      )
       for (const key of plan.toUnfold) {
         if (key === BOTS_GROUP_KEY ? botsFolded(store) : store.collapsedGroups.has(key)) {
           store.toggleCollapsedGroup(key)
@@ -240,8 +249,10 @@ export function useBotsSidebarReveal(
       }
       const entry: LiveRequest = {
         request: next,
-        // A keyboard reveal that kept the bot folded still tracks the chat or line in front.
-        sourceKey: sidebarRevealTargetKey(keyboardBot ? target : plan.target),
+        // A passive reveal that kept a folded bot folded still tracks the chat or line in front.
+        sourceKey: sidebarRevealTargetKey(
+          preserveFolds || detail?.keepFolds ? target : plan.target
+        ),
         revealedDepth: 0,
         revealedElement: null,
         glow: detail?.highlight !== false,

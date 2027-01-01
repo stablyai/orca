@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   collectCodexBulkRestartGroup,
   evaluateCodexBulkRestartPlan,
@@ -13,9 +13,9 @@ import {
   selectCodexBulkRestartPeerCount
 } from './codex-bulk-restart-scope'
 import { revalidateFrozenCodexBulkRestart } from './codex-bulk-restart-execution'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { personWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 
 const LEAF_1 = '11111111-1111-4111-8111-111111111111'
 const LEAF_2 = '22222222-2222-4222-8222-222222222222'

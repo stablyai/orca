@@ -34,7 +34,7 @@ export type WorkerLaneOptions = {
   helloTimeoutMs?: number
 }
 
-export type ProcessQueryRequestOptions = {
+type ProcessQueryRequestOptions = {
   beforeDispatch?: () => void
   onStall?: () => void
 }
@@ -86,7 +86,7 @@ export function setHelperChildRef(child: ChildProcess, ref: boolean): void {
   setStreamRef(child.stdout, ref)
 }
 
-export function verifyHandshakeResponse(response: DecodedResponseFrame): void {
+function verifyHandshakeResponse(response: DecodedResponseFrame): void {
   if (response.status !== STATUS_OK) {
     throw new ProcessQueryError('unavailable', 'process-query handshake failed')
   }
@@ -97,7 +97,7 @@ export function verifyHandshakeResponse(response: DecodedResponseFrame): void {
   }
 }
 
-export function buildHandshakeFrame(reqId: number): Buffer {
+function buildHandshakeFrame(reqId: number): Buffer {
   return encodePingRequest(reqId)
 }
 

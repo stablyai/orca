@@ -208,7 +208,7 @@ function hasDrawableContent(root: Element): boolean {
   })
 }
 
-export type SanitizedPluginIcon = {
+type SanitizedPluginIcon = {
   svg: string
   /** Drawn with only currentColor, so it can take the surrounding text color as a mask. */
   monochrome: boolean

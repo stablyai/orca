@@ -8,7 +8,7 @@ import {
   formatContextTokenCount,
   keyContextUsageRows,
   type NativeChatContextUsageSummary
-} from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+} from '#shared/native-chat/native-chat-context-usage-summary'
 
 const RING_SIZE = 16
 const RING_STROKE = 2
@@ -162,14 +162,27 @@ function ContextUsageRowList({
   )
 }
 
+function contextUsageSource(usage: NativeChatContextUsageSummary, t: Translate): string {
+  if (usage.estimated) {
+    return t('components.native-chat.contextUsage.estimated', 'Estimated from the last response.')
+  }
+  return usage.reportedModel
+    ? t('components.native-chat.contextUsage.reportedFor', 'Last reported for {{model}}', {
+        model: usage.reportedModel
+      })
+    : t('components.native-chat.contextUsage.unknownModel', 'Last reported usage (model unknown)')
+}
+
 function ContextUsageCard({
   usage,
   label,
+  source,
   percent,
   scrollerRef
 }: {
   usage: NativeChatContextUsageSummary
   label: string
+  source: string
   percent: string
   scrollerRef: RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
@@ -240,50 +253,41 @@ function ContextUsageCard({
           ) : null}
         </div>
       </div>
-      {rows.length > 0 || usage.estimated ? (
-        <div
-          ref={scrollerRef}
-          className="scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
-        >
-          {/* As wide as the card, so a scrollbar covers padding instead of shifting the values. */}
-          <div className="w-[100cqi]">
-            {used.length > 0 ? (
-              <div className="px-4 pt-3 last:pb-4">
-                <ContextUsageRowList rows={used} swatch={rowColor} />
-              </div>
-            ) : null}
-            {open.length > 0 ? (
-              <div className="px-4 pt-3 last:pb-4">
-                <ContextUsageRowList
-                  rows={open}
-                  muted
-                  swatch={(row) =>
-                    contextUsageRowGroup(row) === 'free'
-                      ? 'bg-popover-foreground/15'
-                      : RESERVED_FILL
-                  }
-                />
-              </div>
-            ) : null}
-            {deferred.length > 0 ? (
-              <div className="mt-3 bg-popover-foreground/6 px-4 py-3 last:pb-4">
-                <p className="mb-1 text-2xs text-muted-foreground">
-                  {t('components.native-chat.contextUsage.onDemand', 'On demand, not counted')}
-                </p>
-                <ContextUsageRowList rows={deferred} />
-              </div>
-            ) : null}
-            {usage.estimated ? (
-              <p className="px-4 pt-3 pb-4 text-2xs text-muted-foreground">
-                {t(
-                  'components.native-chat.contextUsage.estimated',
-                  'Estimated from the last response.'
-                )}
+      <div
+        ref={scrollerRef}
+        className="scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
+      >
+        {/* As wide as the card, so a scrollbar covers padding instead of shifting the values. */}
+        <div className="w-[100cqi]">
+          <p className="px-4 pt-3 text-2xs wrap-anywhere text-muted-foreground last:pb-4">
+            {source}
+          </p>
+          {used.length > 0 ? (
+            <div className="px-4 pt-3 last:pb-4">
+              <ContextUsageRowList rows={used} swatch={rowColor} />
+            </div>
+          ) : null}
+          {open.length > 0 ? (
+            <div className="px-4 pt-3 last:pb-4">
+              <ContextUsageRowList
+                rows={open}
+                muted
+                swatch={(row) =>
+                  contextUsageRowGroup(row) === 'free' ? 'bg-popover-foreground/15' : RESERVED_FILL
+                }
+              />
+            </div>
+          ) : null}
+          {deferred.length > 0 ? (
+            <div className="mt-3 bg-popover-foreground/6 px-4 py-3 last:pb-4">
+              <p className="mb-1 text-2xs text-muted-foreground">
+                {t('components.native-chat.contextUsage.onDemand', 'On demand, not counted')}
               </p>
-            ) : null}
-          </div>
+              <ContextUsageRowList rows={deferred} />
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </>
   )
 }
@@ -320,6 +324,7 @@ export function NativeChatContextUsageRing({
   const t = useTranslate()
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
   const percent = String(Math.round(usage.percentage * 10) / 10)
+  const source = contextUsageSource(usage, t)
   const label = tokens
     ? t(
         'components.native-chat.contextUsage.label',
@@ -352,6 +357,7 @@ export function NativeChatContextUsageRing({
           <button
             type="button"
             aria-label={label}
+            aria-description={source}
             aria-expanded={open}
             data-native-chat-context-usage={usage.percentage}
             data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
@@ -413,6 +419,7 @@ export function NativeChatContextUsageRing({
           <ContextUsageCard
             usage={usage}
             label={label}
+            source={source}
             percent={percent}
             scrollerRef={cardScroller}
           />

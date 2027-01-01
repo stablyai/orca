@@ -7,7 +7,7 @@ import {
 
 const SPARSE_PRESET_NAME_MAX_LENGTH = 80
 
-export type SparsePresetDirectoryProblem = 'repo-relative-required' | 'directory-required'
+type SparsePresetDirectoryProblem = 'repo-relative-required' | 'directory-required'
 
 export function readSparsePresetDirectories(value: string): {
   directories: string[]
@@ -39,7 +39,7 @@ export function readSparsePresetDirectories(value: string): {
   return { directories, problem: null }
 }
 
-export type SparsePresetNameProblem =
+type SparsePresetNameProblem =
   | { kind: 'required' }
   | { kind: 'too-long' }
   | { kind: 'exists'; name: string }

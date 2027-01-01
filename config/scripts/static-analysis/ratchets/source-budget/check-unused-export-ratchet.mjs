@@ -1,7 +1,8 @@
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { findUnusedExports, readModuleGraph } from '../../module-exports/unused-exports.mjs'
+import { checkNewOwnFileExports } from '../../module-exports/new-own-file-exports.mjs'
+import { findUnreadExports, readModuleGraph } from '../../module-exports/unused-exports.mjs'
 import { findUnusedFiles } from '../../module-exports/unused-files.mjs'
 import { runCountRatchet, runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
@@ -53,9 +54,8 @@ function importedBy(importers) {
 
 export async function main(root = process.cwd(), arg = undefined) {
   const graph = await readModuleGraph(root)
-  const entries = findUnusedExports(graph).map(
-    ({ file, name }) => `${path.posix.basename(file)} ${name}`
-  )
+  const { unused, ownFile } = findUnreadExports(graph)
+  const entries = unused.map(({ file, name }) => `${path.posix.basename(file)} ${name}`)
   const collect = () => [...new Set(entries)].sort()
   const exportsResult = runEntryRatchet({ ...RATCHET, collect }, root, arg)
   const files = findUnusedFiles(graph)
@@ -68,7 +68,8 @@ export async function main(root = process.cwd(), arg = undefined) {
     root,
     arg
   )
-  return exportsResult || filesResult
+  const ownFileResult = checkNewOwnFileExports(root, ownFile)
+  return exportsResult || filesResult || ownFileResult
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

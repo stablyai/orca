@@ -21,7 +21,7 @@ function hasWaitBlockedKeyword(text: string): boolean {
 }
 
 /** Retain chunks and join once per throttled scan; per-frame concatenation/slicing flattened the full 256KiB window after saturation. */
-export type WaitBlockedAppendedCarry = {
+type WaitBlockedAppendedCarry = {
   chunks: string[]
   chars: number
 }
@@ -34,7 +34,7 @@ export type WaitBlockedCheckState = {
   timer: ReturnType<typeof setTimeout> | null
 }
 
-export function createWaitBlockedAppendedCarry(): WaitBlockedAppendedCarry {
+function createWaitBlockedAppendedCarry(): WaitBlockedAppendedCarry {
   return { chunks: [], chars: 0 }
 }
 

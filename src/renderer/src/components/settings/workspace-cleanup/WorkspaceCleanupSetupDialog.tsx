@@ -17,19 +17,19 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { formatBytes } from '#shared/text/format-bytes'
 import {
   GENERAL_WORKSPACE_CLEANUP_RULE_KEYS,
   hasEnabledGeneralWorkspaceCleanupRule,
   normalizeWorkspaceCleanupRules,
   type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupPreviewRow
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
 import { applyWorkspaceCleanupRules } from './workspace-cleanup-apply-result'

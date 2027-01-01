@@ -8,8 +8,8 @@ import {
 } from '@/lib/terminal/output/terminal-command-finished-event'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
-import type { GitStatusMetadataChangedEvent } from '../../../../../../shared/worktree/types'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import type { GitStatusMetadataChangedEvent } from '#shared/worktree/types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { gitStatusSignalRecipientTest } from './git-status-signal-attribution'
 
 type UseGitStatusPushSignalRefreshParams = {

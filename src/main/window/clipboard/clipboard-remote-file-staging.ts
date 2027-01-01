@@ -19,14 +19,14 @@ const LEGACY_DIRECTORY_PATTERN = new RegExp(
   `^${REMOTE_CLIPBOARD_LEGACY_PREFIX}\\d{1,16}-${UUID_PATTERN}$`,
   'i'
 )
-export class RemoteClipboardStagingRootUnsafeError extends Error {
+class RemoteClipboardStagingRootUnsafeError extends Error {
   constructor() {
     super('Remote clipboard staging root is unsafe')
     this.name = 'RemoteClipboardStagingRootUnsafeError'
   }
 }
 
-export function getRemoteClipboardStagingRoot(tempRoot: string): string {
+function getRemoteClipboardStagingRoot(tempRoot: string): string {
   return getOwnedTempStagingRoot(tempRoot, REMOTE_CLIPBOARD_STAGING_ROOT_NAME)
 }
 

@@ -4,11 +4,11 @@ import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-f
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import type { WindowsPathAccess } from '#shared/file-access/windows-path-access'
 import { readRuntimeFileBytes } from '@/runtime/files/reads/runtime-paged-file-read'
-import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   isAgentConvertibleImagePath,
   type ConvertedImageDestination
-} from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
 import type { NativeChatReservedAttachment } from './native-chat-session-attachment-drop'
 import type { AgentImageConvertResponse } from './conversion/agent-image-convert.worker'
 

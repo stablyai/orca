@@ -10,6 +10,9 @@ type Records = {
   list: () => readonly AgentSessionRecord[]
   /** Records that the chat's pooled run under `workload` was proven over. */
   endPooledRunPart?: (sessionId: string, workload: string) => Promise<unknown>
+  noteRunIdleStopped?: (sessionId: string, instance: string, relayId: string) => Promise<unknown>
+  /** Some unreadable chats may have run on a relay this Orca can't name. */
+  holdsUnreadablePlacement?: () => boolean
 }
 
 /** The session host's records, read by agents shared between chats (which chats a kept one serves). */
@@ -23,7 +26,7 @@ export function providerRelayRecordsInstalled(): boolean {
   return records !== null
 }
 
-export type ProviderRelayPlacedRun = {
+type ProviderRelayPlacedRun = {
   record: AgentSessionRecord
   placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
 }
@@ -44,6 +47,13 @@ export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRu
     return null
   }
   return placement
+}
+
+/** Names the current placement's run; its runtime is recovery state that settling the run clears. */
+export function currentPlacementKey(record: ProviderRelayRunRecord): string {
+  return JSON.stringify(currentPlacement(record), (key, value: unknown) =>
+    key === 'runtime' || key === 'idleStopped' ? undefined : value
+  )
 }
 
 export type ProviderRelayPlacementLogFields = {
@@ -78,6 +88,36 @@ export function providerRelayPlacedRun(record: AgentSessionRecord): ProviderRela
 export function providerRelayPlacedRunOf(sessionId: string): ProviderRelayPlacedRun | null {
   const record = records?.get(sessionId) ?? null
   return record ? providerRelayPlacedRun(record) : null
+}
+
+/** True once every chat that ran on this relay has saved that it finished; only then may it go. */
+export async function saveProviderRelayIdleStopped(
+  instance: string,
+  relayId: string
+): Promise<boolean> {
+  const unsaved = (): string[] | undefined =>
+    records?.list().flatMap((record) => {
+      const run = agentSessionRunPlacement(record)
+      return run?.kind === 'relayed' &&
+        run.relayId === relayId &&
+        run.daemon.instance === instance &&
+        !run.idleStopped
+        ? [record.sessionId]
+        : []
+    })
+  const note = records?.noteRunIdleStopped
+  try {
+    for (const sessionId of (note && unsaved()) ?? []) {
+      await note!(sessionId, instance, relayId)
+    }
+    return (
+      note !== undefined &&
+      unsaved()?.length === 0 &&
+      records?.holdsUnreadablePlacement?.() === false
+    )
+  } catch {
+    return false
+  }
 }
 
 /** A chat's close proved its part of a shared agent ended: its next open, even in a later app,

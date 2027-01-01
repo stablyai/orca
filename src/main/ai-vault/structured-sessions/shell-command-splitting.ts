@@ -14,7 +14,7 @@ const COMMAND_PREFIXES = new Set(['{', '}', '!'])
 /** `index` counts the commands of a line in the order their first words appear. `nesting` marks an inner
  *  command whose words are plain text to sh and cmd, or whose output is only substituted.
  *  `substitution-end` marks a later command of a substituted group, closed by a `)` joined to its last word. */
-export type ShellCommand = {
+type ShellCommand = {
   words: string[]
   index: number
   nesting?: 'text' | 'substitution' | 'substitution-end'

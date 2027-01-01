@@ -52,7 +52,7 @@ function resolveBrowserTargetWindowId(
 export const MIN_BROWSER_TAB_REPLY_TIMEOUT_MS = 3_000
 export const MAX_BROWSER_TAB_READINESS_WAIT_MS = 7_000
 
-export type ReadyBrowserTargetWindow = {
+type ReadyBrowserTargetWindow = {
   windowId: number
   remainingMs: number
 }
@@ -120,7 +120,7 @@ export async function resolveReadyBrowserTargetWindow(
 }
 
 /** Resolve the owning window and wait for its renderer to accept tab requests, following mid-wait ownership moves. */
-export async function resolveReadyBrowserTargetWindowId(
+async function resolveReadyBrowserTargetWindowId(
   host: BrowserTargetWindowHost,
   target: BrowserOwnerWindowTarget,
   timeoutMs: number,

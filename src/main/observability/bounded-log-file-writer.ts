@@ -6,7 +6,7 @@ import { open, rename, stat } from 'node:fs/promises'
 const PRIVATE_FILE_MODE = 0o600
 export const DEFAULT_MAX_QUEUED_CHARS = 1024 * 1024
 
-export type BoundedLogFileWriterOptions = {
+type BoundedLogFileWriterOptions = {
   readonly filePath: string
   readonly maxBytes: number
   /** Includes the active file; one disables rotation. */
@@ -18,7 +18,7 @@ export type BoundedLogFileWriterOptions = {
   readonly formatDroppedLine: (droppedEntries: number) => string
 }
 
-export type BoundedLogFileWriter = {
+type BoundedLogFileWriter = {
   /** Never blocks; when the queue is full, drops and counts its oldest lines. */
   write(line: string): void
   /** Resolves once every line accepted before the call has been written or dropped. */

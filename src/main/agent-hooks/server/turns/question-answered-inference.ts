@@ -6,6 +6,7 @@ import type { HookListenerState } from '#shared/agent-hook-listener/listener-sta
 import { clearClaudeAnsweredQuestionWait } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import { codexRowAfterQuestionSkip } from '#shared/agent-hook-listener/providers/codex/codex-question-skip'
 import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import {
   type AgentQuestionAnsweredInferenceRequest,
   isAskUserQuestionTool
@@ -82,7 +83,7 @@ export class QuestionAnsweredInference {
       request.claudePermissionApproval === true
         ? approvedCall !== null
         : isAskUserQuestionTool(payload.toolName)
-    if (payload.agentType !== 'claude' || payload.state !== 'waiting' || !answersWait) {
+    if (statusHarnessOf(payload) !== 'claude' || payload.state !== 'waiting' || !answersWait) {
       return false
     }
     if (
@@ -160,6 +161,7 @@ export class QuestionAnsweredInference {
           ...(restored.workingMode ? { workingMode: restored.workingMode } : {}),
           prompt: payload.prompt,
           agentType: payload.agentType,
+          ...(payload.harness ? { harness: payload.harness } : {}),
           ...(restored.state === 'done' && restored.interrupted ? { interrupted: true } : {}),
           ...(restored.turnCompletedAt !== undefined
             ? { turnCompletedAt: restored.turnCompletedAt }

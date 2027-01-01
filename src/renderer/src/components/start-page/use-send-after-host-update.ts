@@ -185,7 +185,8 @@ export function useSendAfterHostUpdate({
       onKeyDownCapture: (event: KeyboardEvent): void => {
         if (
           waiting &&
-          (pressedEffortStep(event.nativeEvent) !== null ||
+          ((pressedEffortStep(event.nativeEvent) !== null &&
+            readNativeChatComposerDraft(draftScopeKey).text === '') ||
             (!KEYS_THAT_CHANGE_NOTHING.has(event.key) && mayChangeChoices(event)))
         ) {
           cancel()

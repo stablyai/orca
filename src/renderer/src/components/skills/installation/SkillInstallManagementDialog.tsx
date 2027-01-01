@@ -5,9 +5,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   ManagedSkillInstall,
   SkillInstallResult
-} from '../../../../../shared/skills/installation/skill-install-contract'
-import type { SkillBundleInstallResult } from '../../../../../shared/skills/installation/skill-bundle-install-contract'
-import type { SkillCloudPackageDetails } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+} from '#shared/skills/installation/skill-install-contract'
+import type { SkillBundleInstallResult } from '#shared/skills/installation/skill-bundle-install-contract'
+import type { SkillCloudPackageDetails } from '#shared/skills/sharing/skill-cloud-contract'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import { skillInstallManagementCopy } from './skill-install-management-copy'
 import { useSkillInstallProgress } from './skill-install-progress-state'
@@ -22,7 +22,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { SkillInstallManagementDialogContent } from './SkillInstallManagementDialogContent'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 export function SkillInstallManagementDialog({
   open,
@@ -86,6 +86,7 @@ export function SkillInstallManagementDialog({
       setInstalls(operation.value)
       setSelectedKey('')
       setDetails(null)
+      setBundleResult(null)
       setNotice(null)
     } catch (cause) {
       if (generation !== loadGeneration.current) {
@@ -172,6 +173,9 @@ export function SkillInstallManagementDialog({
     setMutating(true)
     setError(null)
     setNotice(null)
+    setResult(null)
+    setBundleResult(null)
+    const generation = detailGeneration.current
     const operationId = createBrowserUuid()
     setInstallingSkills(selectedSkills)
     installProgress.begin(operationId)
@@ -210,8 +214,13 @@ export function SkillInstallManagementDialog({
               }
             : {})
         })
-        if (operation.status === 'cancelled') {
-          setBundleResult(null)
+        if (
+          operation.status === 'ok' &&
+          !['failed', 'cancelled'].includes(operation.value.status)
+        ) {
+          notifyInstalledAgentSkillsChanged()
+        }
+        if (generation !== detailGeneration.current || operation.status === 'cancelled') {
           return
         }
         if (operation.status !== 'ok') {
@@ -226,11 +235,8 @@ export function SkillInstallManagementDialog({
           return
         }
         setBundleResult(operation.value)
-        if (!['failed', 'cancelled'].includes(operation.value.status)) {
-          notifyInstalledAgentSkillsChanged()
-          if (operation.value.status === 'complete') {
-            await load()
-          }
+        if (operation.value.status === 'complete') {
+          await load()
         }
         return
       }
@@ -267,6 +273,9 @@ export function SkillInstallManagementDialog({
         }
       }
     } catch (cause) {
+      if (generation !== detailGeneration.current) {
+        return
+      }
       console.warn('[skills] version installation failed:', cause)
       setError(
         t(
@@ -309,18 +318,20 @@ export function SkillInstallManagementDialog({
     setMutating(true)
     setError(null)
     setNotice(null)
+    setBundleResult(null)
     try {
       const targets = selected.installs
-      const operations = await Promise.all(
-        targets.map((install) =>
-          window.api.skills.removeInstall({
-            ...(environmentId === 'local' ? {} : { environmentId }),
-            name: install.name,
-            destination: install.destination,
-            ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' as const } : {})
-          })
-        )
+      const removals = targets.map((install) =>
+        window.api.skills.removeInstall({
+          ...(environmentId === 'local' ? {} : { environmentId }),
+          name: install.name,
+          destination: install.destination,
+          ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' as const } : {})
+        })
       )
+      // One rejection must not unlock the dialog while other removals still run.
+      await Promise.allSettled(removals)
+      const operations = await Promise.all(removals)
       const unsupported = operations.find((operation) => operation.status !== 'ok')
       if (unsupported?.status === 'unsupported') {
         setError(unsupported.message)
@@ -329,12 +340,22 @@ export function SkillInstallManagementDialog({
       const summary = summarizeManagedSkillRemoval(operations, selected.installs.length)
       setResult(summary.lastResult)
       setNotice(summary.notice)
-      if (summary.removed > 0) {
+      // A partial removal also deletes the receipt, but the summary only counts `removed`.
+      const receiptsChanged = operations.some(
+        (operation) =>
+          operation.status === 'ok' &&
+          (operation.value.status === 'removed' || operation.value.status === 'partial')
+      )
+      if (receiptsChanged) {
         notifyInstalledAgentSkillsChanged()
       }
       const kept = operations.find((operation) => operation.status === 'kept-for-host')
-      if (summary.complete || kept) {
+      if (summary.complete || kept || receiptsChanged) {
         await load()
+      }
+      // load() clears the notice; only a mixed removal still needs it.
+      if (!summary.complete && !kept) {
+        setNotice(summary.notice)
       }
       if (kept?.status === 'kept-for-host') {
         setError(managedRemovalKeptForHost(kept, t))
@@ -363,7 +384,7 @@ export function SkillInstallManagementDialog({
   }
 
   const changeEnvironment = (nextEnvironmentId: string): void => {
-    if (nextEnvironmentId === environmentId) {
+    if (mutating || nextEnvironmentId === environmentId) {
       return
     }
     resetSelection()
@@ -396,6 +417,7 @@ export function SkillInstallManagementDialog({
           selectedSkills.some((skill) => installingSkills.includes(skill))
         }
         loading={loadingInstalls}
+        machineSelectDisabled={mutating}
         notice={notice}
         progressLabel={installProgress.phaseLabel}
         result={result}
@@ -412,7 +434,11 @@ export function SkillInstallManagementDialog({
           close()
           useAppStore.getState().openSkillShare(shareId)
         }}
-        onVersionChange={setVersionId}
+        onVersionChange={(next) => {
+          detailGeneration.current += 1
+          setBundleResult(null)
+          setVersionId(next)
+        }}
       />
     </Dialog>
   )

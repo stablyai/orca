@@ -1,7 +1,7 @@
 import type { RuntimeKey } from '../../construction/runtime-key'
 import { RuntimeBrowserPageLists } from './runtime-browser-page-lists'
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import { redactExtensionClientPageMetadata } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { redactExtensionClientPageMetadata } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
   tabListOfPty,
   toWireWorkspaceId,
@@ -10,7 +10,7 @@ import {
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
   RuntimeBrowserClientPage,
@@ -21,7 +21,8 @@ import type {
 import {
   AgentPageUse,
   personPickWaits,
-  type BrowserPagePicker
+  type BrowserPagePicker,
+  type PersonPick
 } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 
 const DEFAULT_MAX_RUNTIME_BROWSER_PAGES = 256
@@ -35,6 +36,7 @@ export class RuntimeBrowserPageRegistry {
   private globalActivePageId: string | null = null
   // A person's pick per workspace, waiting for the agent's page to go idle.
   private readonly heldPersonPicks = new Map<string, string>()
+  private readonly personPicks = new Map<string, PersonPick>()
   /** Agent commands on client pages; a person's pick waits while the routed page is in use. */
   readonly agentUse = new AgentPageUse()
   private readonly maxPages: number
@@ -103,6 +105,9 @@ export class RuntimeBrowserPageRegistry {
     })
     this.pages.set(page.browserPageId, page)
     this.lists.add(page)
+    if (input.active && picker === 'person') {
+      this.notePersonPick(page)
+    }
     if (held) {
       this.heldPersonPicks.set(page.workspaceId, page.browserPageId)
     } else if (active && picker !== undefined) {
@@ -156,6 +161,9 @@ export class RuntimeBrowserPageRegistry {
     picker: BrowserPagePicker
   ): RuntimeBrowserClientPage {
     const current = this.requireExactPage(browserPageId, placement)
+    if (picker === 'person') {
+      this.notePersonPick(current)
+    }
     if (picker === 'person' && this.personPickWaitsIn(current.workspaceId, browserPageId)) {
       this.heldPersonPicks.set(current.workspaceId, browserPageId)
       return current
@@ -163,6 +171,14 @@ export class RuntimeBrowserPageRegistry {
     const next = this.select(current, windowOwns(current.workspaceId))
     this.picked(next, picker)
     return next
+  }
+
+  personPick(workspaceId: string): PersonPick | undefined {
+    return this.personPicks.get(workspaceId)
+  }
+
+  private notePersonPick(page: RuntimeBrowserClientPage): void {
+    this.personPicks.set(page.workspaceId, { pageId: page.browserPageId, at: Date.now() })
   }
 
   private picked(page: RuntimeBrowserClientPage, picker: BrowserPagePicker): void {

@@ -14,7 +14,7 @@ import {
 } from '../../slices/agent-status/retirement/agent-status-drop-reducer'
 import { buildPaneForegroundAgentTabPrefixClearPatch } from '../../slices/agent-status/pane-authority/pane-foreground-agent'
 
-export type RetiredTerminalTabSweepActions = Pick<
+type RetiredTerminalTabSweepActions = Pick<
   AppState,
   'dropAgentStatusByTabPrefix' | 'clearPaneForegroundAgentByTabPrefix'
 >

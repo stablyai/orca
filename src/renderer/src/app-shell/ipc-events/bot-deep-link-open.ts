@@ -6,7 +6,7 @@ import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activ
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
-import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
+import type { BotDeepLinkOutcome } from '#shared/bot-deep-link'
 import {
   openAccessRequestLink,
   openBotLinkHome,
@@ -21,10 +21,10 @@ import {
 } from '@/components/bots/connectors/connector-trip-copy'
 import { isAccountLinkOpen, openAccountLink } from '@/components/bots/connectors/account-link-open'
 import { openTeamsSetup } from '@/components/bots/teams/teams-setup-request'
-import { redeemConnectorLink, redeemTeamsLink } from '@/lib/connector-connect-state'
+import { redeemConnectorLink, redeemTeamsLink } from '@/lib/bots/connectors/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { readTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 export function openBotLink(outcome: BotDeepLinkOutcome): void {

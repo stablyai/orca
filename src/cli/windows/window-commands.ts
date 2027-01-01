@@ -15,7 +15,7 @@ function formatWindowLine(entry: WindowListEntry, keyWidth: number): string {
   return `${focusMark} ${entry.windowKey.padEnd(keyWidth)}  ${entry.kind.padEnd(9)}  ${entry.title}${liveLabel}`
 }
 
-export function formatWindowList(result: WindowOwnershipListResult): string {
+function formatWindowList(result: WindowOwnershipListResult): string {
   if (result.windows.length === 0) {
     return 'No open windows.'
   }

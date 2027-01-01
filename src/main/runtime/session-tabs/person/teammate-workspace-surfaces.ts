@@ -70,7 +70,7 @@ export class HeldPageStarts {
 }
 
 /** The teammate a saved page belongs to: the one whose own workspace saved it before a restart. */
-export function savedPageHolder(
+function savedPageHolder(
   saved: WorkspaceSessionState | undefined,
   browserPageId: string
 ): TeammateTabListKey | undefined {

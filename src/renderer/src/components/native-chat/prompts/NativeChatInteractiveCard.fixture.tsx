@@ -8,7 +8,7 @@ import type { NativeChatInteractiveSend } from '../session/terminal/send/use-nat
 const send: NativeChatInteractiveSend = {
   sendAnswer: () => ({ settleAfterMs: 0 }),
   sendRaw: () => {},
-  sendRawVerified: async () => true,
+  sendChoice: async () => true,
   cancelPending: () => {},
   cancelAsk: async () => true,
   cancel: () => {}

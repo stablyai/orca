@@ -48,7 +48,7 @@ async function readCpuTimes(): Promise<CpuTimes> {
   return { cpuBusyMs, cpuTotalMs }
 }
 
-export function parseLinuxCpuTimes(stat: string): CpuTimes | null {
+function parseLinuxCpuTimes(stat: string): CpuTimes | null {
   // guest and guest_nice are already counted in user and nice.
   const match = /^cpu +(\d+) (\d+) (\d+) (\d+)(?: (\d+) (\d+) (\d+)(?: (\d+))?)?/m.exec(stat)
   if (!match) {

@@ -16,7 +16,7 @@ import { summarizeWorktreePtyStopVerdict } from '../../workspaces/removal/worktr
 import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
 import { clearClosedWorktreeResumeRecords } from './worktree-sleep-resume-records'
 
-export type WorktreeTerminalCloseHost = {
+type WorktreeTerminalCloseHost = {
   getStore(): RuntimeStore | null
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   boundLeaves(): Iterable<{ worktreeId: string; ptyId: string | null }>

@@ -3,7 +3,7 @@ import {
   type ClipboardDataLike,
   type ClipboardEventDataLike,
   type ClipboardFileLike
-} from '../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+} from '#shared/native-chat/input/composer/native-chat-clipboard-event'
 
 // Copy Image HTML is an <img> plus a few wrapper tags (meta, html, body, fragment comments) with few attributes.
 const MAX_COPIED_IMAGE_HTML_TAGS = 16

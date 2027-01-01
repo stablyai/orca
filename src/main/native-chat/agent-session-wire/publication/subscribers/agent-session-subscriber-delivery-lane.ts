@@ -21,7 +21,7 @@ export type SubscriberCatchUp = {
   activity?: AgentSessionTurnActivity | null
 }
 
-export type SubscriberLiveText = {
+type SubscriberLiveText = {
   journal: AgentSessionJournal
   fence: number
   items: readonly AgentJournalRenderItem[]

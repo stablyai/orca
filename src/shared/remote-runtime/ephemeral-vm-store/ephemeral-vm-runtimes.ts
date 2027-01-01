@@ -7,7 +7,7 @@ import {
 } from '../ephemeral-vm-recipes/ephemeral-vm-recipes'
 import type { EphemeralVmFailure } from '../ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
-export const EphemeralVmRuntimeStatusSchema = lazyZodSchema(() =>
+const EphemeralVmRuntimeStatusSchema = lazyZodSchema(() =>
   z.enum([
     'provisioning',
     'running',
@@ -23,15 +23,13 @@ export const EphemeralVmRuntimeStatusSchema = lazyZodSchema(() =>
 
 export type EphemeralVmRuntimeStatus = z.infer<typeof EphemeralVmRuntimeStatusSchema>
 
-export const EphemeralVmCleanupStatusSchema = lazyZodSchema(() =>
+const EphemeralVmCleanupStatusSchema = lazyZodSchema(() =>
   z.enum(['not_started', 'disabled', 'running', 'succeeded', 'failed'])
 )
 
-export type EphemeralVmCleanupStatus = z.infer<typeof EphemeralVmCleanupStatusSchema>
+type EphemeralVmCleanupStatus = z.infer<typeof EphemeralVmCleanupStatusSchema>
 
-export const EphemeralVmRuntimeConnectionModeSchema = lazyZodSchema(() =>
-  z.enum(['orca-server', 'ssh'])
-)
+const EphemeralVmRuntimeConnectionModeSchema = lazyZodSchema(() => z.enum(['orca-server', 'ssh']))
 
 const EphemeralVmRuntimeRecipeSchema = lazyZodSchema(() =>
   z
