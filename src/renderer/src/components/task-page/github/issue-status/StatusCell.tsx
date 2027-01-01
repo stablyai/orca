@@ -21,13 +21,11 @@ import {
 } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
-import { githubProjectHost } from '#shared/github/projects/project-identity'
 import { TaskPageGitHubWorkItemStateBadge } from '@/components/task-page/github/listing/task-page-github-work-item-status-badge'
 import { cn } from '@/lib/class-names'
 import { CircleDot, ChevronDown, CheckCircle2 } from 'lucide-react'
 import type { TaskPageGitHubWorkItemMutationRunner } from '../mutations/task-page-github-work-item-mutation-types'
+import { sendTaskPageGitHubIssueUpdate } from '../mutations/send-issue-update'
 import { GitHubIssueStateMenu } from './IssueStateMenu'
 
 function changesCloseReason(item: GitHubWorkItem, action?: TaskPageGitHubCloseAction): boolean {
@@ -93,8 +91,7 @@ export function GHStatusCell({
       ) {
         return
       }
-      const parsedOwnerRepo = parsedIssueLink?.slug
-      if (!repo && !parsedOwnerRepo) {
+      if (!repo && !parsedIssueLink?.slug) {
         return
       }
       const updates: GitHubIssueUpdate =
@@ -116,50 +113,15 @@ export function GHStatusCell({
           },
           sourceContext,
           errorToast: translate('auto.components.TaskPage.1c893195ac', 'Failed to update state'),
-          mutate: async () => {
-            const target = ownerTarget
-            // URL-sourced rows need slug-aware writes to preserve close reasons and duplicates.
-            if (parsedOwnerRepo) {
-              return gitHubSlugApiForTarget(target).updateIssueBySlug({
-                owner: parsedOwnerRepo.owner,
-                repo: parsedOwnerRepo.repo,
-                host: githubProjectHost(parsedOwnerRepo.host),
-                number: item.number,
-                updates,
-                wakeWslDistro: true
-              })
-            }
-            if (!repo) {
-              throw new Error(
-                translate(
-                  'auto.components.TaskPage.noGitHubRepositoryContext',
-                  'No GitHub repository context available for this issue.'
-                )
-              )
-            }
-            const runtimeRepoId =
-              sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
-            return target.kind === 'environment'
-              ? callRuntimeRpc(
-                  target,
-                  'github.updateIssue',
-                  {
-                    repo: runtimeRepoId,
-                    number: item.number,
-                    updates
-                  },
-                  {
-                    timeoutMs: 30_000
-                  }
-                )
-              : window.api.gh.updateIssue({
-                  repoPath: repo.path,
-                  repoId: repo.id,
-                  sourceContext,
-                  number: item.number,
-                  updates
-                })
-          }
+          mutate: () =>
+            sendTaskPageGitHubIssueUpdate({
+              item,
+              link: parsedIssueLink,
+              repo,
+              target: ownerTarget,
+              sourceContext,
+              updates
+            })
         })
       } finally {
         setStatusUpdating(false)
