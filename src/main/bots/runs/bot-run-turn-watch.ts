@@ -395,6 +395,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               shared ||= 'shared' in end && end.shared === true
               const { clientMessageId, payloadFingerprint: fingerprint } = next
               send = { ...send, clientMessageId, fingerprint }
+              bgWait.restart()
               continue
             }
             if (next !== 'waiting') {
