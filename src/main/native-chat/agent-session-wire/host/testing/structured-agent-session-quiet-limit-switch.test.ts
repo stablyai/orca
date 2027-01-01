@@ -338,34 +338,3 @@ it('leaves an opted-out schedule alone while another provider switches', async (
     await other.rig.dispose()
   }
 })
-
-it.each(['before', 'during'])('ends the wait for a switch in a chat paused %s it', async (when) => {
-  const ctx = await setupQuietSwitchRig()
-  const { host } = ctx.rig
-  let paused = when === 'before'
-  host.deps.chatPaused = () => paused
-  const adapter = host.deps.usageLimitAutoContinue!.automaticSwitchAdapters!.get('claude')!
-  const move = adapter.switch
-  vi.spyOn(adapter, 'switch').mockImplementation((args) => {
-    paused = true
-    return move(args)
-  })
-  try {
-    const turn = await ctx.failWithUsageLimit()
-    const settled = vi.fn()
-    void host.usageLimitContinue.awaitLimitSwitch(SESSION, turn).then(settled)
-    await eventually(async () => {
-      await host.usageLimitContinue.tick()
-      expect(settled).toHaveBeenCalledTimes(1)
-    })
-    expect(ctx.rig.dispatch).not.toHaveBeenCalled()
-
-    // The switch itself stands: Resume sends the turn on.
-    paused = false
-    await host.usageLimitContinue.tick()
-    await ctx.settleContinuations()
-    expect(ctx.rig.dispatch).toHaveBeenCalledTimes(1)
-  } finally {
-    await ctx.rig.dispose()
-  }
-})

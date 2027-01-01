@@ -489,13 +489,15 @@ describe('question whose taker asked another bot to answer it', () => {
   })
 })
 
-it.each(['timed', 'no time', 'switches account'])(
+it.each(['timed', 'no time', 'switch ends'])(
   'tells the asker once that the bot hit its limit, also with mail queued, then passes the answer: %s',
   async (story) => {
     const harness = new Harness()
     const resetsAt = Date.UTC(2100, 0, 1)
+    let switching = story.includes('switch')
     const host = {
       deps: {
+        adapter: {},
         store: {
           listRecords: () => [],
           getRecord: () => undefined,
@@ -510,15 +512,10 @@ it.each(['timed', 'no time', 'switches account'])(
         }
       }),
       usageLimitContinue: {
-        noticeAt: async () => {
-          if (story === 'switches account') {
-            // The other account took the turn on while the asker's words were prepared.
-            harness.setRunning(HOME_SESSION, true)
-            return 'moved'
-          }
-          return story === 'timed' ? resetsAt : undefined
-        }
-      }
+        switchHoldsEnd: () => switching && 'pending'
+      },
+      readUsageLimitContinue: async () =>
+        story === 'timed' ? { state: 'scheduled', resetsAt } : undefined
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a limited chat is read from only these.
     setStructuredAgentSessionHost(host as never)
@@ -530,14 +527,16 @@ it.each(['timed', 'no time', 'switches account'])(
       harness.failed.add(HOME_SESSION)
       harness.setRunning(HOME_SESSION, false)
       await harness.quiesce()
+      if (switching) {
+        expect(harness.askerMessages()).toEqual([])
+        switching = false
+      }
       harness.reconciler.decideAll()
       await harness.quiesce()
       const fact = 'Bravo hit its usage limit before answering.'
-      const told = {
-        timed: [`${fact} Orca continues it at ${formatUsageLimitResetClock(resetsAt)}.`],
-        'no time': [fact]
-      }[story]
-      expect(harness.askerMessages().map(({ body }) => body)).toEqual(told ?? [])
+      const time = ` Orca continues it at ${formatUsageLimitResetClock(resetsAt)}.`
+      const told = story === 'timed' ? fact + time : fact
+      expect(harness.askerMessages().map(({ body }) => body)).toEqual([told])
 
       harness.answerQuestion(questionId, 'Blue.', HOME_MAILBOX)
       expect(harness.askerMessages().find(({ body }) => body === 'Blue.')?.reply_to).toBe(

@@ -12,7 +12,10 @@ import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
 } from '../../../../../bots/requests/bot-request-view'
-import { chatHoldsAgentMail } from '../../../../../bots/chats/bot-chat-mail-hold'
+import {
+  chatHoldsAgentMail,
+  heldChatContinuesAt
+} from '../../../../../bots/chats/bot-chat-mail-hold'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
@@ -49,19 +52,23 @@ type NoticeWords = {
   awaitsPerson?: boolean
 }
 
-/** Waits for an account switch under way; a number is when Orca continues the chat. */
-async function limitNoticeAt(sessionId: string) {
+/** Orca may go on at once with another account. Never in a paused chat, whose switch waits for Resume. */
+async function switchesAccount(sessionId: string): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
   const { journal } = (await host?.conversation(sessionId)) ?? {}
   const cut = await journal?.reads.usageLimitCut()
-  return cut && host?.usageLimitContinue.noticeAt(sessionId, cut.turnItemId)
+  // Some providers name the reset time only after the turn failed.
+  await (cut && host?.deps.adapter.usageLimitResetRead?.(sessionId, cut.turnItemId))
+  const hold = host?.usageLimitContinue.switchHoldsEnd(sessionId, cut)
+  return hold === 'pending' || hold === 'quiet'
 }
 
+/** Null says nothing yet: the chat is observed again once its account switch is settled. */
 async function noticeWords(
   runtime: OrcaRuntimeService,
   taker: string,
   readChat?: ChatStateReader
-): Promise<NoticeWords> {
+): Promise<NoticeWords | null> {
   if (taker.startsWith('dropped:')) {
     const why = taker.slice('dropped:'.length)
     return { why: isDropReason(why) ? why : 'withdrawn' }
@@ -80,8 +87,11 @@ async function noticeWords(
     return { why: 'ended', awaitsPerson }
   }
   if (await chatHoldsAgentMail(runtime, live)) {
-    const at = await limitNoticeAt(live).catch(() => undefined)
-    const ahead = typeof at === 'number' && at > Date.now()
+    if (await switchesAccount(live).catch(() => false)) {
+      return null
+    }
+    const at = await heldChatContinuesAt(runtime, live)
+    const ahead = at !== undefined && at > Date.now()
     const reason = ahead ? `Orca continues it at ${formatUsageLimitResetClock(at)}.` : undefined
     return { why: 'usage-limit', reason, awaitsPerson }
   }
@@ -109,6 +119,9 @@ export async function botQuestionNotices(
     const message = db.inbox.getMessageById(messageId)
     if (!message) {
       return 'told'
+    }
+    if (!words) {
+      return 'held'
     }
     // A sender that can be told the request is still open waits for its end; any other ends now.
     const held = words.awaitsPerson ? tellSenderHeld(runtime, db, message) : null

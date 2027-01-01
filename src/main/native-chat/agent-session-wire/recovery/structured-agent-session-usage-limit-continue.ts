@@ -300,10 +300,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     turnItemId: string
   ): Promise<AccountSwitchVerdict | null> => {
     await this.deps.host.adapter?.usageLimitResetRead?.(id, turnItemId)
-    // A paused chat goes on with no account until Resume, so there is no switch to wait for.
-    return this.deps.host.chatPaused?.(id)
-      ? null
-      : (this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? null)
+    return this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? null
   }
 
   /** Only the outward notice waits. The next account needs to claim the cut immediately. */

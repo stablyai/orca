@@ -215,15 +215,6 @@ export function createAccountSwitchVerdicts(
     return entry ? wait(entry) : null
   }
 
-  /** Frees what waits for this chat's switch; the switch itself stays undecided. */
-  const stopWaiting = (id: string) =>
-    bySession.get(id)?.forEach((key) => {
-      const entry = entries.get(key)
-      if (entry) {
-        resolveWaiters(entry, 'stays')
-      }
-    })
-
   const recordCandidates = (
     candidates: readonly AutomaticAccountSwitchCut[],
     moved: Extract<AutomaticAccountSwitchResult, AutomaticAccountSwitchCut> | undefined,
@@ -346,7 +337,6 @@ export function createAccountSwitchVerdicts(
     failSwitched,
     releaseSwitchedExcept,
     awaitSwitch,
-    stopWaiting,
     recordCandidates,
     reconcilePass,
     releasePending,

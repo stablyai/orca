@@ -247,7 +247,6 @@ export async function runUsageLimitContinueSweep(args: {
     }
     // Its account may still switch; the continue, and what waits for it, stay for Resume.
     if (paused) {
-      deps.accountSwitch?.stopWaiting(id)
       continue
     }
     const cont = Boolean(cut && continuable(id, cut))
