@@ -108,6 +108,15 @@ export const ownerSetsUp = (viewer: Bot['shareViewer'], id: BotConnector['id']):
   (['linear', 'github', 'discord'].includes(id) ||
     (viewer.ownerConnects === true && ['telegram', 'lark'].includes(id)))
 
+/** What an Admin of a team's bot reads in place of connecting its apps; null for everybody else. */
+export function useOwnerConnectsNote(viewer: Bot['shareViewer']): string | null {
+  const t = useTranslate()
+  const isAdmin = viewer?.role === 'admin' || viewer?.role === 'owner'
+  return viewer?.ownerConnects && isAdmin
+    ? t('bots.connector.ownerConnects', 'Only the owner of this bot can connect this app.')
+    : null
+}
+
 /** Whether an account connector can be added now on the host: Linear, GitHub and Discord also wait for its cloud. */
 export function useBotConnectorAvailable(
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,

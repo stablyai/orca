@@ -109,9 +109,11 @@ it('stops asking the host once only the owner may connect the app', async () => 
     expect(screen.getByText(claim.code)).toBeTruthy()
     await act(() => vi.advanceTimersByTimeAsync(5_000))
     expect(reads()).toBe(2)
-    act(() =>
-      publishBots([{ ...bot, shareViewer: { ...bot.shareViewer, ownerConnects: true as const } }])
-    )
+    // By hand, without a role: nothing new for them.
+    const byHand = { ...bot.shareViewer, ownerConnects: true as const }
+    act(() => publishBots([{ ...bot, shareViewer: byHand }]))
+    expect(screen.getByText(claim.code)).toBeTruthy()
+    act(() => publishBots([{ ...bot, shareViewer: { ...byHand, role: 'admin' as const } }]))
     await act(() => vi.advanceTimersByTimeAsync(10_000))
     expect(reads()).toBe(2)
     expect(screen.queryByText(claim.code)).toBeNull()

@@ -6,9 +6,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
+import { useOwnerConnectsNote } from './bot-connectors'
 import { ConnectorSetupHeader } from './connector-connect-parts'
 
-/** An open setup ends, with all it still asks the host, once only the bot's owner may connect the app. */
+/** An open setup ends, with all it still asks the host, once an Admin leaves connecting the app to the owner. */
 export function OwnerConnectsGate(p: {
   bot: Bot
   connector: React.ComponentProps<typeof ConnectorSetupHeader>['connector']
@@ -18,7 +19,8 @@ export function OwnerConnectsGate(p: {
 }): React.ReactNode {
   const t = useTranslate()
   const { name, shareViewer } = useBots().find((entry) => isSameBot(entry, p.bot)) ?? p.bot
-  if (!shareViewer?.ownerConnects) {
+  const note = useOwnerConnectsNote(shareViewer)
+  if (!note) {
     return p.children
   }
   const title = t('bots.lark.setup.connectBotTitle', 'Connect {{name}} to {{service}}', {
@@ -29,9 +31,7 @@ export function OwnerConnectsGate(p: {
     <Dialog open onOpenChange={(open) => !open && p.onClose()}>
       <DialogContent surface="security" className="sm:max-w-[456px]">
         <ConnectorSetupHeader connector={p.connector} title={title} intro="" />
-        <p className="text-sm text-muted-foreground">
-          {t('bots.connector.ownerConnects', 'Only the owner of this bot can connect this app.')}
-        </p>
+        <p className="text-sm text-muted-foreground">{note}</p>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={p.onClose}>
             {t('bots.telegram.setup.close', 'Close')}
