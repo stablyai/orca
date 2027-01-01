@@ -119,8 +119,22 @@ export function BrowserGuestAnnotateOverlays({
   } = annotationSend
 
   const activeTool = toolSwitch?.activeTool ?? null
+  const notesPageId = toolSwitch?.toolTargetId ?? grab.browserPageId ?? ''
+  const documentOwner = toolSwitch?.drawOwner ?? notesPageId
+  const draftOwner = `${worktreeId}\n${documentOwner}\n${currentUrl?.split('#')[0] ?? ''}`
+  // Picking more closes the card and moves its visual anchor, but continues the same draft.
+  const [draftAnchor, setDraftAnchor] = useState<{ owner: string; key: string } | null>(null)
+  const [prevPendingDraftKey, setPrevPendingDraftKey] = useState<string | null>(null)
+  const [cardSession, setCardSession] = useState(0)
+  const retainedDraftKey =
+    draftAnchor &&
+    activeTool === 'annotate' &&
+    draftAnchor.owner === draftOwner &&
+    selectedPayloads.some((payload) => browserAnnotationDraftKey(payload) === draftAnchor.key)
+      ? draftAnchor.key
+      : null
   const pendingDraftKey = pendingAnnotationPayload
-    ? browserAnnotationDraftKey(pendingAnnotationPayload)
+    ? (retainedDraftKey ?? browserAnnotationDraftKey(pendingAnnotationPayload))
     : null
   const drafts = useBrowserAnnotationDrafts(
     toolSwitch,
@@ -129,12 +143,28 @@ export function BrowserGuestAnnotateOverlays({
     selectedPayloads,
     grab.cancelledByNavigation || !canPickElements
   )
+  const initialDraft = drafts.get(pendingDraftKey)
+  const ownerChanged = draftAnchor !== null && draftAnchor.owner !== draftOwner
+  const keySwitchedToExistingDraft =
+    prevPendingDraftKey !== null &&
+    pendingDraftKey !== null &&
+    prevPendingDraftKey !== pendingDraftKey &&
+    initialDraft !== undefined
+  if (prevPendingDraftKey !== pendingDraftKey) {
+    setPrevPendingDraftKey(pendingDraftKey)
+  }
+  if (draftAnchor && retainedDraftKey === null) {
+    setDraftAnchor(null)
+  }
+  if (ownerChanged || keySwitchedToExistingDraft) {
+    // A mounted card would write its local text into the next page or over an existing draft.
+    setCardSession((session) => session + 1)
+  }
   if (activeTool !== 'annotate' && notesOpen) {
     setNotesOpen(false)
   }
   // Esc closes an open list first (from the palette, the list or the page) and hands focus back to the chip;
   // the next Esc leaves the mode. The picker asks this interceptor before exiting.
-  const notesPageId = toolSwitch?.toolTargetId ?? grab.browserPageId ?? ''
   useAnnotateKeyPage({
     pageId: notesPageId,
     containerRef,
@@ -166,7 +196,7 @@ export function BrowserGuestAnnotateOverlays({
     grab,
     grabIntent,
     activeTool,
-    owner: toolSwitch?.drawOwner ?? notesPageId,
+    owner: documentOwner,
     pageId: notesPageId,
     currentUrl
   })
@@ -323,6 +353,7 @@ export function BrowserGuestAnnotateOverlays({
           )
         : null}
       <BrowserAnnotateSelectionOverlays
+        key={cardSession}
         activeTool={activeTool}
         notesPageId={notesPageId}
         worktreeId={worktreeId}
@@ -332,9 +363,15 @@ export function BrowserGuestAnnotateOverlays({
         guestSurfaceRef={guestSurfaceRef}
         browserOverlayViewport={browserOverlayViewport}
         pendingDraftKey={pendingDraftKey}
-        initialDraft={drafts.get(pendingDraftKey)}
+        initialDraft={initialDraft}
         onDraftChange={onPendingDraftChange}
         onClearDraft={drafts.remove}
+        onPickMore={() => {
+          if (pendingDraftKey !== null) {
+            setDraftAnchor({ owner: draftOwner, key: pendingDraftKey })
+          }
+          grabAnnotations.handlePickMoreElements()
+        }}
       />
       {browserAnnotations.length > 0 && (activeTool === null || notesOpen) ? (
         <BrowserPageAnnotationTray
