@@ -327,6 +327,16 @@ describe('Muse history import for skill turns', () => {
       ]
     ],
     [
+      'accepted intent without refill text suppresses its matching start',
+      [
+        accepted('i1', 'r1', '', '/do it'),
+        started('s1', 'r1', '/do it'),
+        display('d1', 'r1', '/do    it'),
+        reply('a1', 'r1', 'hello')
+      ],
+      [['assistant', 'hello', 'a1']]
+    ],
+    [
       'two skill turns in a row',
       [
         started('s1', 'r1', '/review one'),

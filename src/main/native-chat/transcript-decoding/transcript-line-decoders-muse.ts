@@ -50,11 +50,11 @@ export function createMuseTranscriptImportDecoder<Identity>(
           ? decodeFrameChildren(outer.children, fallbackId)
           : decodeRecord(outer, fallbackId)
       )
+      if (payload && outer?.payload_type === 'runtime.user_intent.accepted') {
+        lastIntentId = extractString(payload.intent_id)
+      }
       if (messages.length > 0) {
         release()
-        if (payload && outer?.payload_type === 'runtime.user_intent.accepted') {
-          lastIntentId = extractString(payload.intent_id)
-        }
         messages.forEach((message, position) => emit(message, identify(message, position)))
       } else if (payload?.kind === 'run') {
         const event = asRecord(payload.event)
