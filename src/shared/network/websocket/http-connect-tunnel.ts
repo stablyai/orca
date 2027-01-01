@@ -4,6 +4,12 @@ import { isIP, type LookupFunction } from 'node:net'
 import { PassThrough, type Duplex } from 'node:stream'
 import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions } from 'node:tls'
 import { unrefTimer } from '../../timers/unref-timer'
+import {
+  dialWithSystemTrust,
+  SystemTrustHttpsAgent,
+  systemTrustHost,
+  whenSecure
+} from '../system-trust-fallback'
 import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 const DEFAULT_PROXY_CONNECT_TIMEOUT_MS = 15_000
@@ -83,6 +89,29 @@ export function openHttpConnectTunnel(
   params: HttpConnectTunnelParams,
   callback: (err: Error | null, stream: Duplex) => void
 ): () => void {
+  const { proxyUrl, isSecure, targetHost, targetPort, options } = params
+  const trustHost = isSecure
+    ? systemTrustHost(options, `${targetHost}:${targetPort} via ${proxyUrl.host}`)
+    : null
+  if (trustHost === null) {
+    return openTunnelOnce(params, callback)
+  }
+  let cancel: () => void = () => undefined
+  dialWithSystemTrust<Duplex>(
+    trustHost,
+    (secureContext, done) => {
+      cancel = openTunnelOnce(params, done, { secureContext })
+    },
+    callback
+  )
+  return () => cancel()
+}
+
+function openTunnelOnce(
+  params: HttpConnectTunnelParams,
+  callback: (err: Error | null, stream: Duplex) => void,
+  repeatable?: Pick<TlsConnectionOptions, 'secureContext'>
+): () => void {
   const { proxyUrl, isSecure, targetHost, targetPort, options, signal } = params
   if (!targetHost || /[\s\r\n]/.test(targetHost) || !isValidPort(targetPort)) {
     invokeConnectError(callback, new Error('Invalid proxy target'))
@@ -116,6 +145,7 @@ export function openHttpConnectTunnel(
     proxyUrl.protocol === 'https:'
       ? httpsRequest({
           ...requestOptions,
+          agent: new SystemTrustHttpsAgent(),
           servername: isIP(proxyHost) ? '' : proxyHost,
           ...(params.proxyCa !== undefined ? { ca: params.proxyCa } : {})
         })
@@ -185,21 +215,26 @@ export function openHttpConnectTunnel(
       typeof options.servername === 'string' && options.servername.length > 0
         ? options.servername
         : targetHost
-    let tlsSocket: Duplex
+    let tlsSocket: ReturnType<typeof tlsConnect>
     try {
       tlsSocket = tlsConnect({
         socket,
         // Pass host so IP-literal targets verify against their IP SAN instead of falling back to localhost.
         host: targetHost,
         servername: isIP(rawServername) ? '' : rawServername,
-        ...targetTlsOptions(options)
+        ...targetTlsOptions(options),
+        ...repeatable
       })
     } catch (error) {
       socket.destroy()
       invokeConnectError(callback, error instanceof Error ? error : new Error(String(error)))
       return
     }
-    callback(null, tlsSocket)
+    if (repeatable) {
+      whenSecure(tlsSocket, callback)
+    } else {
+      callback(null, tlsSocket)
+    }
   })
 
   proxyRequest.on('error', (error) => {

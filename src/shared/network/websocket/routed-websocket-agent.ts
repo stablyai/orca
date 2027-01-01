@@ -1,7 +1,7 @@
 import { Agent } from 'node:http'
 import { connect as netConnect, isIP, type LookupFunction } from 'node:net'
 import type { Duplex } from 'node:stream'
-import { connect as tlsConnect } from 'node:tls'
+import { connect as tlsConnect, type SecureContext, type TLSSocket } from 'node:tls'
 import {
   formatHostForAuthority,
   HttpConnectProxyAgent,
@@ -11,6 +11,7 @@ import {
   WEBSOCKET_DIAL_OPTIONS,
   type ConnectRequestOptions
 } from './env-proxy-websocket-agent'
+import { dialWithSystemTrust, systemTrustHost, whenSecure } from '../system-trust-fallback'
 import { toError } from '../../errors/to-error'
 
 const MAX_CACHED_TLS_SESSIONS = 16
@@ -107,6 +108,15 @@ export class RoutedWebSocketAgent extends Agent {
     const direct = (): void => {
       let socket: Duplex
       try {
+        const trustHost = secure ? systemTrustHost(options, `${host}:${port}`) : null
+        if (trustHost !== null) {
+          dialWithSystemTrust(
+            trustHost,
+            (trust, done) => whenSecure(this.connectTls(options, host, port, trust), done),
+            callback
+          )
+          return
+        }
         socket = openDirect()
       } catch (error) {
         invokeConnectError(callback, toError(error))
@@ -305,12 +315,18 @@ export class RoutedWebSocketAgent extends Agent {
     }
   }
 
-  private connectTls(options: ConnectRequestOptions, host: string, port: number): Duplex {
+  private connectTls(
+    options: ConnectRequestOptions,
+    host: string,
+    port: number,
+    secureContext?: SecureContext
+  ): TLSSocket {
     const servername =
       typeof options.servername === 'string' && options.servername.length > 0
         ? options.servername
         : host
-    const sessionKey = tlsSessionKey(options, host, port, servername)
+    // A session accepted with the system's list must not stand in for Node's own.
+    const sessionKey = secureContext ? null : tlsSessionKey(options, host, port, servername)
     const session = sessionKey === null ? undefined : this.tlsSessions.get(sessionKey)
     const socket = tlsConnect({
       host,
@@ -319,6 +335,7 @@ export class RoutedWebSocketAgent extends Agent {
       ...WEBSOCKET_DIAL_OPTIONS,
       servername: isIP(servername) ? '' : servername,
       ...targetTlsOptions(options),
+      ...(secureContext ? { secureContext } : {}),
       ...(session ? { session } : {})
     })
     if (sessionKey === null) {
