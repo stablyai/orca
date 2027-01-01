@@ -38,6 +38,10 @@ type TerminalAgentTurnNewsDeps<Prepared> = {
 type PendingFinish = {
   /** Waiting out a finish's quiet window. */
   quiet: { cancel: () => void } | null
+  /** Flush the already-prepared finish now when late child work holds the same lead turn open. */
+  flush?: () => void
+  /** The settled lead turn waiting out this quiet window, for every-lead-turn deduplication. */
+  leadTurn?: AnnouncedLeadTurn
 }
 
 type AnnouncedLeadTurn = {
@@ -70,8 +74,10 @@ export class TerminalAgentTurnNews<Prepared> {
     if (change.kind === 'seeded') {
       this.quietAttentionByPane.get(paneKey)?.leave()
       if (change.phase === 'rest') {
-        this.announcedLeadTurnByPane.delete(paneKey)
-        this.workingSeen.delete(paneKey)
+        if (this.deps.everyLeadTurn) {
+          this.announcedLeadTurnByPane.delete(paneKey)
+          this.workingSeen.delete(paneKey)
+        }
       } else {
         this.seed(paneKey)
       }
@@ -207,6 +213,21 @@ export class TerminalAgentTurnNews<Prepared> {
       }
       return
     }
+    const pending = this.pendingByPane.get(paneKey)
+    if (
+      this.deps.everyLeadTurn &&
+      heldEnd.kind === 'finished' &&
+      pending?.flush &&
+      (!pending.leadTurn || this.matchesLeadTurn(paneKey, pending.leadTurn, row, 'finished'))
+    ) {
+      this.announcedLeadTurnByPane.set(paneKey, {
+        kind: 'finished',
+        turnCompletedAt: heldEnd.turnCompletedAt ?? pending.leadTurn?.turnCompletedAt,
+        leadEndedAt: heldEnd.leadEndedAt ?? pending.leadTurn?.leadEndedAt
+      })
+      pending.flush()
+      return
+    }
     this.announcedLeadTurnByPane.set(paneKey, {
       kind: heldEnd.kind,
       turnCompletedAt: heldEnd.turnCompletedAt,
@@ -284,7 +305,16 @@ export class TerminalAgentTurnNews<Prepared> {
     kind: AnnouncedLeadTurn['kind']
   ): boolean {
     const recorded = this.announcedLeadTurnByPane.get(paneKey)
-    if (!recorded || recorded.kind !== kind) {
+    return recorded ? this.matchesLeadTurn(paneKey, recorded, row, kind) : false
+  }
+
+  private matchesLeadTurn(
+    paneKey: string,
+    recorded: AnnouncedLeadTurn,
+    row: AgentStatusIpcPayload,
+    kind: AnnouncedLeadTurn['kind']
+  ): boolean {
+    if (recorded.kind !== kind) {
       return false
     }
     if (recorded.turnCompletedAt !== undefined && row.turnCompletedAt !== undefined) {
@@ -319,14 +349,33 @@ export class TerminalAgentTurnNews<Prepared> {
       this.deps.deliver(prepared, row)
       return
     }
-    const pending: PendingFinish = { quiet: null }
-    this.pendingByPane.set(paneKey, pending)
-    pending.quiet = this.deps.setTimer(() => {
+    const heldLead = this.deps.everyLeadTurn ? this.readHeldLeadEnd(row) : null
+    const pending: PendingFinish = {
+      quiet: null,
+      ...(heldLead
+        ? {
+            leadTurn: {
+              kind: heldLead.kind,
+              turnCompletedAt: heldLead.turnCompletedAt,
+              leadEndedAt: heldLead.leadEndedAt
+            }
+          }
+        : {})
+    }
+    const deliverPending = (): void => {
+      if (this.pendingByPane.get(paneKey) !== pending) {
+        return
+      }
+      pending.quiet?.cancel()
+      pending.quiet = null
       this.pendingByPane.delete(paneKey)
       const latest = this.deps.readHookRow(paneKey)
       const sameTurn = latest?.state === row.state && latest.stateStartedAt === row.stateStartedAt
       this.deps.deliver(prepared, sameTurn ? latest : row)
-    }, AGENT_DONE_QUIET_MS)
+    }
+    pending.flush = deliverPending
+    this.pendingByPane.set(paneKey, pending)
+    pending.quiet = this.deps.setTimer(deliverPending, AGENT_DONE_QUIET_MS)
   }
 
   private deferAttention(paneKey: string, worktreeId: string, row: AgentStatusIpcPayload): void {
