@@ -78,11 +78,11 @@ export function usePhoneHtmlPage({
       busy = true
       while (again && current) {
         again = false
-        // Asked before the file, so a write in between is read again rather than missed.
-        const asked = readWorkspaceHtmlStamp(source).catch(() => null)
+        // Answered before the file is asked for, so a write in between is read again rather than missed.
+        const asked = await readWorkspaceHtmlStamp(source).catch(() => null)
         try {
           const html = await readWorkspaceHtml(source, () => current)
-          stamp = await asked
+          stamp = asked
           if (current) {
             show(html)
           }

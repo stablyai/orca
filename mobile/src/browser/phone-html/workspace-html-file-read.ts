@@ -33,8 +33,8 @@ async function hostRelativePath({ client, worktreeId, file, taskFolders }: Works
     : file.relativePath
 }
 
-/** Changes whenever the file is written; null when the computer could not say. */
-export async function readWorkspaceHtmlStamp(source: WorkspaceHtmlSource): Promise<string | null> {
+/** Changes whenever the file is written, deleted or put back; rejects when the computer did not answer. */
+export async function readWorkspaceHtmlStamp(source: WorkspaceHtmlSource): Promise<string> {
   const relativePath = await hostRelativePath(source)
   const stat = fileStampRead.interpret(
     await fileStampRead.request(source.client, {
@@ -42,7 +42,7 @@ export async function readWorkspaceHtmlStamp(source: WorkspaceHtmlSource): Promi
       relativePath
     })
   )
-  return stat.accepted ? `${stat.value.mtime}:${stat.value.size}` : null
+  return stat.accepted ? `${stat.value.mtime}:${stat.value.size}` : 'unavailable'
 }
 
 /** Null when the phone cannot draw the whole file as the computer's browser would read it. */
