@@ -1,3 +1,4 @@
+import type { ClassifiedError } from '#shared/errors/classified-error'
 import type { GitLabWorkItem, MRListState } from '#shared/gitlab/gitlab-types'
 import type { Repo } from '#shared/repository/repo-types'
 import {
@@ -10,7 +11,7 @@ import { gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
 
 type GitLabPage = TaskPageGroups['gitlabPage']
 
-export type GitLabTaskListQuery = { search: string } & (
+type GitLabTaskListQuery = { search: string } & (
   | { view: 'issues'; assignedToMe: boolean }
   | { view: 'mrs'; state: MRListState; involvement: GitLabPage['gitlabMRInvolvement'] }
 )
@@ -35,7 +36,7 @@ export async function readGitLabTaskList(
   query: GitLabTaskListQuery,
   capabilityChecks: GitLabCapabilityChecks,
   wakeWslDistro: boolean
-): Promise<{ items: GitLabWorkItem[]; error?: { message: string } }> {
+): Promise<{ items: GitLabWorkItem[]; error?: ClassifiedError }> {
   const selector = gitLabTaskRepoSelector(repo)
   const api = gitLabApiFor(selector, { capabilityChecks })
   const common = {

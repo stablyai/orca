@@ -12,21 +12,21 @@ import type {
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult,
   ProjectUpdateArgs
-} from '../../../shared/project/project-types'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
+} from '#shared/project/project-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   createRepoRowExecutionHostLookup,
   type RepoRowExecutionHostLookup
-} from '../../../shared/execution-host/worktree-execution-host-resolution'
-import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
+} from '#shared/execution-host/worktree-execution-host-resolution'
+import { findProjectHostSetup } from '#shared/project/host-setup/project-host-setup-target'
 import { makeProjectHostSetupId } from './project-host-compatibility'
 import {
   applyProjectRecordUpdates,
@@ -36,7 +36,7 @@ import {
 import { repoGitUsernameCacheKey } from './repo-hydration'
 
 export type ProjectHostMutationOperations = {
-  state: PersistedState
+  runtime: { readonly state: PersistedState }
   gitUsernameCache: Map<string, string>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   hydrateRepo: (repo: Repo) => Repo
@@ -130,7 +130,7 @@ export class ProjectHostPersistenceOperations {
   }
 
   private get state(): PersistedState {
-    return this.operations.state
+    return this.operations.runtime.state
   }
 
   private get gitUsernameCache(): Map<string, string> {

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 // Match repository-hook script drafts’ debounce.
 const SETTINGS_TEXT_COMMIT_DEBOUNCE_MS = 700
 
-export type DebouncedSettingsTextDraft = {
+type DebouncedSettingsTextDraft = {
   value: string
   onChange: (next: string) => void
   onBlur: () => void

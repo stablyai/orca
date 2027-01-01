@@ -151,7 +151,7 @@ async function sendAndSettle(
 
 /** Sends terminal retirement using original cycle and bound externalId, with its number when available. No title:
  *  the card keeps its own, as a later one may come from a private chat. */
-export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
+async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
   // A cloud without cards has no address for this, and nothing of it is in Slack.
   if (i.ackedRevision === 0 && !ctx.rt.deps.cloudFeatures()?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE)) {
     return false
@@ -180,7 +180,7 @@ export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promi
   })
 }
 
-export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
+async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
   const { rt, store, epoch, signal } = ctx
   const rKey = revKey(i.itemUid, i.cycle, i.revision)
   const card = await dr.slackCardOf(rt, store, i)

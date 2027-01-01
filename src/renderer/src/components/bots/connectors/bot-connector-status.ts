@@ -4,7 +4,7 @@ import {
   isLocalConnectorHostFailureReason,
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   type LocalConnectorHostFailureReason
-} from '../../../../../shared/connectors/local-connector-host-contract'
+} from '#shared/connectors/local-connector-host-contract'
 import type { BotConnectorStatus } from './bot-connector-row-parts'
 
 export function connectorReconnectingStatus(): BotConnectorStatus {

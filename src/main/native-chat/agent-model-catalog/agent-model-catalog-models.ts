@@ -1,6 +1,6 @@
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { qoderCnModelKey } from '#shared/agent-session/options/model-catalog/qoder-cn-model-key'
-import { structuredModelEfforts } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type {
   AgentModelCatalogListing,
   AgentModelCatalogRelisting,

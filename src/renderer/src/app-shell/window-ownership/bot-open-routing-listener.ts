@@ -64,7 +64,12 @@ export async function openOrderedItem(
   return (
     !signal.aborted &&
     !superseded() &&
-    openRequestedBotTarget(request, signal, (bot) => navigate(() => openBotHome(bot)), superseded)
+    openRequestedBotTarget(
+      request,
+      signal,
+      (bot, onNotified) => navigate(() => openBotHome(bot, onNotified)),
+      superseded
+    )
   )
 }
 

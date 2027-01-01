@@ -8,7 +8,7 @@ export type MovedGroups = [id: string, first: string][]
 
 const MOST_MOVES = 5_000
 
-const firstGroupId = (moved: MovedGroups, id: string): string =>
+export const firstGroupId = (moved: MovedGroups, id: string): string =>
   moved.find(([later]) => later === id)?.[1] ?? id
 
 /** What the app calls a group today, from any id it had. */

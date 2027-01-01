@@ -1,7 +1,7 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import { nextProviderRequestId } from '../requests/request-coordination'
 import {
   applyTaskChange,
@@ -134,6 +134,10 @@ export abstract class TaskRecordReads extends TaskRecordOwners {
         record.visible = record.base && contribute(record.base, record)
         const replacement = this.records.get(this.key(item, binding.observation.hostId))
         if (replacement && this.current(replacement.binding)) {
+          if (success) {
+            // The replacement's read refreshes task rows only, not the issue copies on cards.
+            this.store.getState().applyConfirmedIssueChange(item, change)
+          }
           replacement.needsRead = true
           void this.verify(replacement)
         } else if (success) {

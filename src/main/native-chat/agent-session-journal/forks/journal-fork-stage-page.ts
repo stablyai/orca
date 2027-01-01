@@ -1,3 +1,7 @@
+import {
+  type JournalDomainImportAttempt,
+  insertJournalDomainImportedSubmission
+} from '../history-import/journal-domain-import-submissions'
 import type { JournalForkStageOperation } from './journal-fork-stages'
 import type Database from '../../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -24,13 +28,58 @@ import {
 import { journalDomainStopNote } from '../stops/journal-domain-stop-notes'
 
 import type { Stage } from './journal-fork-stage-state'
+import { ChatMoveReader, type JournalForkStageRows, type MovedChatRow } from './chat-move-rows'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 
-export function applyJournalForkStagePage(
+function copiedRows(items: readonly MovedChatRow[]): JournalForkStageRows {
+  let at = 0
+  return {
+    moved: false,
+    next: () => items[at],
+    rowBytes: (row) => Buffer.byteLength(JSON.stringify(row)),
+    acceptRow: () => void at++
+  }
+}
+
+/** A moved chat's rows come from its file, read on from where the last committed page stopped. */
+export function stageJournalForkPage(
   db: Database.Database,
   stateDirectory: string,
   stage: Stage,
   operation: Extract<JournalForkStageOperation, { kind: 'fork-stage-page' }>,
+  now: number
+) {
+  if (!('movedFrom' in stage.source)) {
+    return applyJournalForkStagePage(db, stateDirectory, stage, copiedRows(operation.items), now)
+  }
+  const reader = new ChatMoveReader(
+    stage.source,
+    agentSessionAttachmentStoreRoot(stateDirectory),
+    stage.place
+  )
+  try {
+    const page = applyJournalForkStagePage(db, stateDirectory, stage, reader, now)
+    const { lastItemId } = page.next
+    return {
+      ...page,
+      next: { ...page.next, place: reader.place },
+      ...(reader.place.ended && !page.auxiliary ? { ended: { lastItemId } } : {})
+    }
+  } finally {
+    reader.close()
+  }
+}
+
+/** The goal bar shows only a goal the current context's fence owns; every other copied row has none. */
+function rowFence({ body }: AgentJournalRenderItem, { moved }: JournalForkStageRows, stage: Stage) {
+  return moved && body.kind === 'status' && body.threadGoal ? stage.fence : 0
+}
+
+function applyJournalForkStagePage(
+  db: Database.Database,
+  stateDirectory: string,
+  stage: Stage,
+  rows: JournalForkStageRows,
   now: number
 ) {
   const next: Stage = {
@@ -98,7 +147,7 @@ export function applyJournalForkStagePage(
       }
       delete next.auxiliary
     }
-    const input = operation.items[accepted]
+    const input = rows.next(units ? 1024 * 1024 - bytes : Infinity)
     if (!input) {
       break
     }
@@ -108,6 +157,9 @@ export function applyJournalForkStagePage(
         'SELECT ordinal,payload_json,item_owner_json,queue_failure_report_turn_item_id FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
       )
       .get(stage.target.sessionId, stage.epoch, itemId)
+    if (stored && rows.moved) {
+      throw new Error('chat_move_duplicate')
+    }
     const previous: AgentJournalRenderItem | undefined =
       stored &&
       readJournalStoredItem(
@@ -130,12 +182,19 @@ export function applyJournalForkStagePage(
     scope.observe(itemId, isRootAgentJournalItem(input), previous?.body, input.body)
     const item = previous ? journalItemRevisionValue(previous, rendered) : rendered
     const prepared = prepareJournalDomainItemRow(item)
-    const size = prepared.bytes + Buffer.byteLength(JSON.stringify(input)) + 256
+    const size = prepared.bytes + rows.rowBytes(input) + 256
     if (units && bytes + size > 1024 * 1024) {
       break
     }
     const ordinal = stored ? Number(stored.ordinal) : next.count + 1
     const stageTarget = { sessionId: stage.target.sessionId, epoch: stage.epoch }
+    if (input.submission) {
+      insertJournalDomainImportedSubmission(
+        db,
+        stageTarget,
+        movedAttempt(input.submission, item.sequence, ordinal)
+      )
+    }
     const failure = journalDomainQueueFailure(db, stageTarget, item, previous, rendered.sequence)
     const note = journalDomainStopNote(item, (id) => {
       const saved = db
@@ -153,7 +212,7 @@ export function applyJournalForkStagePage(
       [
         {
           ordinal,
-          ownerFence: 0,
+          ownerFence: rowFence(item, rows, stage),
           executionOwner: null,
           hidden: false,
           item,
@@ -210,6 +269,7 @@ export function applyJournalForkStagePage(
     next.count++
     next.lastItemId = itemId
     next.lastActivity = Math.max(next.lastActivity, item.observedAt)
+    rows.acceptRow()
     accepted++
     units++
     bytes += size
@@ -223,4 +283,37 @@ export function applyJournalForkStagePage(
     delete next.auxiliary
   }
   return { next, accepted, auxiliary: next.auxiliary !== undefined }
+}
+
+function movedAttempt(
+  submission: JournalDomainImportAttempt['submission'],
+  sequence: number,
+  ordinal: number
+): JournalDomainImportAttempt {
+  return {
+    submission,
+    sequence,
+    index: 0,
+    ordinal,
+    candidate: false,
+    admittedPersonal: false,
+    echoObserved: false,
+    admission: {
+      body: null,
+      providerHandle: null,
+      fence: 0,
+      scope: null,
+      familyId: null,
+      origin: null,
+      sourceKind: null,
+      options: null
+    },
+    handover: null,
+    handoverPlace: null,
+    carries: [],
+    rejection: null,
+    presentationMember: false,
+    normalizedHandOff: false,
+    ended: true
+  }
 }

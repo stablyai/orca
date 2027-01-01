@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { BrowserDataImportDialog } from './BrowserDataImportDialog'
 import type { DetectedImportBrowser } from '@/lib/browser/cookies/browser-data-import-model'
-import { SEEDED_BROWSERS, setupImportExample } from './browser-import-fixtures'
+import { SEEDED_BROWSERS, chrome, setupImportExample } from './browser-import-fixtures'
 
 function Example({ browsers = SEEDED_BROWSERS }: { browsers?: DetectedImportBrowser[] }) {
   const [open, setOpen] = useState(true)
@@ -13,7 +13,7 @@ function Example({ browsers = SEEDED_BROWSERS }: { browsers?: DetectedImportBrow
       profileId="default"
       detectedBrowsers={browsers}
       detectedBrowsersLoaded
-      onFetchDetectedBrowsers={() => {}}
+      onFetchDetectedBrowsers={async () => true}
     />
   )
 }
@@ -64,64 +64,27 @@ export const searchFailed = defineFixture({
   store: { fetchDetectedBrowsers: async () => {} },
   render: () => <BrowserDataImportDialog open onOpenChange={() => {}} profileId="default" />
 })
+export const noBrowsers = defineFixture({ ...configure, render: () => <Example browsers={[]} /> })
+export const chromeProfiles = defineFixture({ ...configure, interact: steps('Google Chrome') })
+export const manyProfiles = defineFixture({
+  ...chromeProfiles,
+  render: () => <Example browsers={[chrome(8), ...SEEDED_BROWSERS.slice(1)]} />
+})
+export const chromeReview = defineFixture({
+  ...configure,
+  interact: steps('Google Chrome', 'Work')
+})
+export const chooseFolder = defineFixture({ ...configure, interact: steps('Another browser') })
+export const chooseProfile = defineFixture({
+  ...configure,
+  interact: steps('Another browser', 'Browse')
+})
+export const folderPreview = defineFixture({
+  ...configure,
+  interact: steps('Another browser', 'Browse', 'Work')
+})
+export const fromFile = defineFixture({ ...configure, interact: steps('Exported file') })
 export const completeWithErrors = defineFixture({
-  width: 560,
-  setup: () => {
-    window.api.browser.sessionImportDataFromBrowser = async () => ({
-      ok: true,
-      browserFamily: 'chrome',
-      browserLabel: 'Google Chrome',
-      profileLabel: 'Person 1',
-      categories: {
-        passwords: {
-          status: 'error',
-          imported: 0,
-          duplicates: 0,
-          conflicts: 0,
-          invalid: 0,
-          undecryptable: 0,
-          error: "Passwords couldn't be imported"
-        },
-        cookies: {
-          status: 'success',
-          importedCookies: 184,
-          skippedCookies: 6
-        },
-        history: {
-          status: 'error',
-          importedCount: 0,
-          skippedCount: 0,
-          error: 'Make sure Google Chrome is fully closed'
-        },
-        extensions: {
-          status: 'warning',
-          installedCount: 2,
-          alreadyInstalledCount: 1,
-          installedNames: ['1Password', 'Dark Reader'],
-          skippedItems: [
-            {
-              id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-              name: 'Local Devtools Helper',
-              reason: 'Only Chrome Web Store extensions can be imported'
-            },
-            {
-              id: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-              name: 'Legacy JSON Viewer',
-              reason: 'Manifest V2 extensions are no longer supported'
-            }
-          ]
-        }
-      }
-    })
-  },
-  render: () => (
-    <BrowserDataImportDialog
-      open
-      onOpenChange={() => {}}
-      profileId="default"
-      detectedBrowsers={SEEDED_BROWSERS}
-      initialCategories={{ passwords: true, cookies: true, history: true, extensions: true }}
-    />
-  ),
-  interact: steps('Import')
+  ...configure,
+  interact: steps('Brave', 'Import')
 })

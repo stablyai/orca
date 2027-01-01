@@ -24,9 +24,9 @@ export function useBrowserImportFiles(
   const [files, setFiles] = useState<BrowserImportRun['files']>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [vaultAvailable, setVaultAvailable] = useState(true)
+  const [canOfferPasswords, setCanOfferPasswords] = useState(true)
   const kinds: BrowserImportFileKind[] = []
-  if (api && policy.passwords && vaultAvailable && !files.passwords) {
+  if (api && policy.passwords && canOfferPasswords && !files.passwords) {
     kinds.push('passwords')
   }
   if (policy.cookies && !files.cookies) {
@@ -38,16 +38,16 @@ export function useBrowserImportFiles(
       return
     }
     let current = true
-    void window.api.browserPasswords
-      .getStatus({ browserProfileId: profileId })
-      .then((status) => {
+    void api
+      .canOfferPasswordFile(profileId)
+      .then((available) => {
         if (current) {
-          setVaultAvailable(status?.availability.available === true)
+          setCanOfferPasswords(available)
         }
       })
       .catch(() => {
         if (current) {
-          setVaultAvailable(false)
+          setCanOfferPasswords(false)
         }
       })
     return () => {
@@ -115,6 +115,9 @@ export function useBrowserImportFiles(
         }
         return
       }
+      if (result.passwordsUnavailable) {
+        setCanOfferPasswords(false)
+      }
       if (result.status === 'selected') {
         const { file } = result
         grants.current.add(file.id)
@@ -151,7 +154,7 @@ export function useBrowserImportFiles(
   return { files, kinds, choose, busy, error, reset }
 }
 
-type ImportFiles = ReturnType<typeof useBrowserImportFiles>
+export type ImportFiles = ReturnType<typeof useBrowserImportFiles>
 
 export function ExportedFileRow({
   files,
@@ -177,7 +180,7 @@ export function ExportedFileRow({
       name={t('browser.import.files.label', 'Exported file')}
       detail={files.error ?? detail}
       error={Boolean(files.error)}
-      disabled={disabled}
+      disabled={disabled || !files.kinds.length}
       initial={initial}
       onChoose={onChoose}
     />

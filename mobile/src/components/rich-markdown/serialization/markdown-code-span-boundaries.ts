@@ -1,7 +1,7 @@
 import {
   createRawMarkdownCodeSpanScanner,
   type MarkdownCodeSpanScanner
-} from '../../../../../src/shared/markdown/markdown-code-span-runs'
+} from '#shared/markdown/markdown-code-span-runs'
 import { edgeRun, nonEmpty } from './html-emphasis-delimiter'
 import * as scan from './markdown-inline-scanners'
 import { computeUrlEnds } from './markdown-inline-url-ends'

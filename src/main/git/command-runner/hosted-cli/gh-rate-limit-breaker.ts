@@ -18,7 +18,7 @@ export function ghRateLimitScopeKey(runtime: string, host: string, accountUser?:
     : `${runtime}:${normalizedHost}`
 }
 
-export type GhRateLimitScopeParts =
+type GhRateLimitScopeParts =
   | { runtime: 'native'; host: string; accountUser?: string }
   | { runtime: 'wsl'; wslDistro: string; host: string; accountUser?: string }
 

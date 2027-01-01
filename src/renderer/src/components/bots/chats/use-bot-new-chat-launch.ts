@@ -9,7 +9,7 @@ import {
   type ResolvedWorkspaceAction
 } from '../work/workspace-agent-target'
 
-export type BotNewChatLaunch = {
+type BotNewChatLaunch = {
   /** A side chat with the agent on `agent`. */
   startSideChat: (agent: BotAgent) => void
 }

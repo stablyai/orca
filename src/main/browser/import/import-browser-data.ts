@@ -1,4 +1,5 @@
 import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
+import { checkImportProfile, type InstalledImportRun } from './browser-import-run'
 import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserDataImportCategoryResults,
@@ -113,11 +114,31 @@ async function importFolderData(
   return { ok: true, browserFamily: 'folder', browserLabel: source.name, categories }
 }
 
+async function resolveImportBrowser(
+  request: BrowserDataImportRequest,
+  run: InstalledImportRun | undefined,
+  runCookies: boolean
+) {
+  const pinned = run?.browser
+  if (!pinned) {
+    return detectInstalledBrowserByFamily(request.browserFamily, {
+      requireCookies: false,
+      profileDirectory: request.browserProfile
+    })
+  }
+  // Chromium can move Cookies into Network while the approval is open.
+  if (runCookies && pinned.rootPath) {
+    return (await selectBrowserProfile(pinned, pinned.selectedProfile)) ?? pinned
+  }
+  return pinned
+}
+
 export async function importBrowserDataFromBrowser(
   request: BrowserDataImportRequest,
   deps: {
     renderer: Electron.WebContents
     isRegisteredSshTarget: (targetId: string) => Promise<boolean>
+    run?: InstalledImportRun
     signal?: AbortSignal
   }
 ): Promise<BrowserDataImportResult> {
@@ -187,9 +208,7 @@ export async function importBrowserDataFromBrowser(
       return await importFolderData(request, extensionOptions)
     }
 
-    let browser = await detectInstalledBrowserByFamily(request.browserFamily, {
-      requireCookies: false
-    })
+    let browser = await resolveImportBrowser(request, deps.run, runCookies)
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
     }
@@ -204,6 +223,13 @@ export async function importBrowserDataFromBrowser(
         return { ok: false, reason: `Profile "${request.browserProfile}" was not found.` }
       }
       browser = reselected
+    }
+
+    if (deps.run) {
+      const failure = await checkImportProfile(deps.run, browser)
+      if (failure) {
+        return failure
+      }
     }
 
     if (deps.signal?.aborted) {
@@ -261,7 +287,7 @@ export async function importBrowserDataFromBrowser(
 
     const historyTask = history
       ? runIsolated(
-          () => importHistoryCategory(browser, deps.signal),
+          () => importHistoryCategory(browser, deps.renderer.id, deps.signal),
           (error) => ({ status: 'error' as const, importedCount: 0, skippedCount: 0, error })
         ).then((result) => {
           categories.history = result

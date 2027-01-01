@@ -210,13 +210,13 @@ export function terminalRewriteOutputPrefersRenderRefresh(data: string): boolean
   return containsRewriteEraseSequence(data)
 }
 
-export type TerminalRewriteOutputRenderRefreshDecision = {
+type TerminalRewriteOutputRenderRefreshDecision = {
   nextChunkEndsWithCarriageReturn: boolean
   nextRewriteCsiScanTail: string
   prefersRenderRefresh: boolean
 }
 
-export type TerminalRewriteOutputRenderRefreshState = {
+type TerminalRewriteOutputRenderRefreshState = {
   previousChunkEndsWithCarriageReturn: boolean
   previousRewriteCsiScanTail: string
 }
@@ -288,7 +288,7 @@ export function terminalOutputPrefersRenderRefresh(data: string): boolean {
   return false
 }
 
-export function terminalOutputContainsEastAsianRendererRisk(data: string): boolean {
+function terminalOutputContainsEastAsianRendererRisk(data: string): boolean {
   for (let i = 0; i < data.length; i += 1) {
     const codePoint = data.codePointAt(i)
     if (codePoint === undefined) {
@@ -304,7 +304,7 @@ export function terminalOutputContainsEastAsianRendererRisk(data: string): boole
   return false
 }
 
-export type WindowsEastAsianRefreshState = {
+type WindowsEastAsianRefreshState = {
   // IME commits affect Windows clients; forced agent repaint remains native-ConPTY-only to avoid remote costs.
   isWindowsClient: boolean
   isNativeWindowsConpty: boolean

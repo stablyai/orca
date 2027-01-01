@@ -8,7 +8,7 @@ export function isValidPaneKey(value: unknown): value is string {
   )
 }
 
-export function paneCacheKeyTabId(key: string): string | null {
+function paneCacheKeyTabId(key: string): string | null {
   const paneKey = key.split('\0', 1)[0] ?? key
   return parsePaneKey(paneKey)?.tabId ?? parseLegacyNumericPaneKey(paneKey)?.tabId ?? null
 }

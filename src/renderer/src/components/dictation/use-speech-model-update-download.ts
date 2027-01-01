@@ -5,9 +5,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { SpeechModelUpdateTarget } from './speech-model-update-target'
 import { appStoreActions } from '@/store/actions'
 
-export type SpeechModelUpdatePhase = 'notice' | 'downloading' | 'done' | 'failed'
+type SpeechModelUpdatePhase = 'notice' | 'downloading' | 'done' | 'failed'
 
-export type SpeechModelUpdateDownload = {
+type SpeechModelUpdateDownload = {
   phase: SpeechModelUpdatePhase
   percent: number
   doneMb: number

@@ -14,7 +14,6 @@ import {
 } from './config-toml-key-path'
 import { findProjectTrustLevelEntries } from '../../trust/toml/config-toml-project-trust-level'
 import { CODEX_HOOK_TRUST_KEY, isTomlContentLine } from './config-toml-syntax'
-import '../../trust/toml/config-toml-trust'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
   getResolvedHomeCodexHookSourcePath,
@@ -33,7 +32,7 @@ export type TomlSection = {
   table: ParsedTomlTableHeaderPath | null
 }
 
-export type SharedHookTrustCarry = {
+type SharedHookTrustCarry = {
   systemHome: ResolvedCodexHome
   /** Decoded hook-trust keys the runtime config already holds. */
   runtimeHookTrustKeys: ReadonlySet<string>
@@ -165,7 +164,7 @@ export function definesCodexTuiBookkeepingOnlyAsTable(config: string): boolean {
   return true
 }
 
-export function isRuntimeHookTrustTomlSection(section: TomlSection): boolean {
+function isRuntimeHookTrustTomlSection(section: TomlSection): boolean {
   const table = section.table
   // Preserve the hooks.state parent Codex materializes on Windows, including quoted spellings.
   return !!table && !table.isArray && table.segments[0] === 'hooks' && table.segments[1] === 'state'

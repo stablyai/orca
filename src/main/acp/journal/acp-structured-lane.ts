@@ -3,7 +3,7 @@
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   createProviderTimelineAssembler,
   type ProviderTimelineAssembler
@@ -21,7 +21,7 @@ import type { AcpLocalPidProbe } from '../timeline/acp-background-task-timeline'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpBackgroundTaskChildWorkEvent } from '../timeline/acp-background-task-child-work'
 import { AcpLiveChildWork, acpChildWorkEntries } from './acp-live-child-work'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
@@ -66,6 +66,7 @@ export type AcpStructuredLaneDeps = {
 
 export class AcpStructuredLane {
   readonly translator: AcpTimelineTranslator
+  onBackgroundCommandsChanged?: (live: boolean) => void
   private readonly assembler: ProviderTimelineAssembler
   private readonly backlog: AcpLaneEntry[] = []
   private readonly turnWatchers = new AcpLaneTurnWatchers(() => this.openTurnId)
@@ -327,6 +328,16 @@ export class AcpStructuredLane {
   private publishEvidence(evidence: AgentChildWorkEvidence[]): void {
     try {
       this.deps.onChildWorkEvidence?.(evidence)
+      if (
+        this.onBackgroundCommandsChanged &&
+        evidence.some(
+          (e) =>
+            (e.type === 'removed' && e.handle.idKind === 'task_id') ||
+            (e.type === 'live' && e.child.kind === 'command')
+        )
+      ) {
+        this.onBackgroundCommandsChanged(this.translator.backgroundTasks.hasLiveCommand)
+      }
     } catch (error) {
       try {
         this.deps.onChildWorkFailure?.(error)
@@ -337,6 +348,7 @@ export class AcpStructuredLane {
   }
 
   private publishSessionEnd(): void {
+    this.onBackgroundCommandsChanged?.(false)
     this.publishEvidence([{ type: 'session-ended', observedAt: this.deps.now?.() ?? Date.now() }])
   }
 

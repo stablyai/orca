@@ -1,4 +1,4 @@
-import type { AgentPickerKeptDefaultPermission } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerKeptDefaultPermission } from '#shared/agent-launch/picker/agent-launch-picker'
 import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import {
   AgentPermissionChoiceItems,

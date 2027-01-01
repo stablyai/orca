@@ -3,7 +3,7 @@ import { areSelectionsEqual, pruneSelection } from '@/lib/list-interaction/list-
 
 const NO_SLUGS: ReadonlySet<string> = new Set()
 
-export type ArtifactListSelection = {
+type ArtifactListSelection = {
   checkedSlugs: ReadonlySet<string>
   /** Toggles one row; with `range`, sets every row from the anchor to it to that row's new state. */
   toggle: (slug: string, range: boolean) => void
@@ -16,7 +16,7 @@ export type ArtifactListSelection = {
   announcement: SelectionAnnouncement
 }
 
-export type SelectionAnnouncement = { count: number; seq: number }
+type SelectionAnnouncement = { count: number; seq: number }
 
 const SILENT: SelectionAnnouncement = { count: 0, seq: 0 }
 

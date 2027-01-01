@@ -1,14 +1,14 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { sanitizeWebRuntimeWorkspaceSession } from './web-workspace-session'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { SESSION_STORAGE_KEY, readJson, writeJson } from '../web-storage'
@@ -21,7 +21,7 @@ export function sessionStorageKeyForHost(hostId?: string | null): string {
 }
 
 /** Boot from written host partitions, not the repo catalog: folder-only targets have no repo row. */
-export function listStoredWorkspaceSessionHostIds(): ExecutionHostId[] {
+function listStoredWorkspaceSessionHostIds(): ExecutionHostId[] {
   const hostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
   const prefix = `${SESSION_STORAGE_KEY}.`
   for (let index = 0; index < localStorage.length; index += 1) {
@@ -64,7 +64,7 @@ export function storeWorkspaceSession(
   }
 }
 
-export function getStoredWorkspaceSession(hostId?: string | null): WorkspaceSessionState {
+function getStoredWorkspaceSession(hostId?: string | null): WorkspaceSessionState {
   const resolvedHostId = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   const localSession = readStoredSession(resolvedHostId)
   if (resolvedHostId !== LOCAL_EXECUTION_HOST_ID || !requireActiveEnvironmentOrNull()) {

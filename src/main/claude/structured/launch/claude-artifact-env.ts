@@ -1,7 +1,7 @@
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
-} from '../../../../shared/shell/launch/environment-overlay'
+} from '#shared/shell/launch/environment-overlay'
 
 const CLAUDE_ARTIFACT_ENV = 'CLAUDE_CODE_ARTIFACT'
 

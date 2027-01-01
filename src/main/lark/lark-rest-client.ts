@@ -161,6 +161,20 @@ export class LarkRestClient {
     )
   }
 
+  /** Shows a card in a group to one person only. Lark takes none in a direct chat or a topic group. */
+  async sendPrivateCard(input: {
+    chatId: string
+    openId: string
+    card: LarkRawRecord
+  }): Promise<void> {
+    await this.transport.authedJson('POST', '/open-apis/ephemeral/v1/send', {
+      chat_id: input.chatId,
+      open_id: input.openId,
+      msg_type: 'interactive',
+      card: input.card
+    })
+  }
+
   async patchCardMessage(
     messageId: string,
     card: string | LarkRawRecord,
@@ -216,6 +230,14 @@ export class LarkRestClient {
     const path = `/open-apis/im/v1/messages?${q}`
     const res = await this.transport.authedJson('GET', path, undefined, input)
     return mapPageItems(asLarkRecord(res.data), decodeListedLarkMessage)
+  }
+
+  async pinMessage(messageId: string): Promise<void> {
+    await this.transport.authedJson('POST', '/open-apis/im/v1/pins', { message_id: messageId })
+  }
+
+  async unpinMessage(messageId: string): Promise<void> {
+    await this.transport.authedJson('DELETE', `/open-apis/im/v1/pins/${enc(messageId)}`)
   }
 
   async addReaction(messageId: string, emojiType: string): Promise<{ reactionId: string }> {

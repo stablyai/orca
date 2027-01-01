@@ -1,3 +1,4 @@
+import type { AgentCliOwner } from '../../../agent-cli-update/agent-cli-own-install'
 import type { ClaudeAccountOverrideNotice } from '../startup/claude-account-override-notice'
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeBackgroundTaskRow } from '../../background-tasks/claude-background-task-row-lifecycle'
@@ -37,9 +38,13 @@ export type ClaudeJournalTranslatorDeps = {
   fallbackIdPrefix?: string
   onBackgroundTaskJournalFailure?: (error: Error) => void
   account?: () => AgentSessionAccountKind | undefined
+  /** Where the launched Claude keeps its commands' output, when this host can read it. */
+  commandOutputPlace?: () => { root: string; cwd: string } | null
   model?: () => string | undefined
   /** True when Claude routes via a custom endpoint, 3P provider, or external credential. */
   externalAuth?: () => boolean
+  /** Whose Claude Code the running process is; absent for an imported transcript. */
+  cliOwner?: () => AgentCliOwner
   goalBackgroundWork?: () => ClaudeGoalBackgroundWork
   /** The agent was handed to the terminal host at quit: its open tasks aren't settled. */
   handedOff?: () => boolean
@@ -116,6 +121,8 @@ export type ClaudeJournalTranslator = {
     turn: ClaudeCurrentTurn | null
     tools: readonly ClaudeToolUse[]
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]
+    /** Every task still open or just ended, when the last app said so: another saved command is over. */
+    openTaskIds?: ReadonlySet<string>
     /** Each saved subagent's launching call, by its task id. */
     subagentLaunches: ReadonlyMap<string, string>
   }) => void
