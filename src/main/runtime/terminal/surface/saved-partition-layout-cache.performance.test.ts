@@ -5,7 +5,7 @@
 // sessionTabsOf, and unwatched readPartition must load the whole partition once, run zero
 // diffStoredSession reports, and slice/partially reload only touched workspaces on writes.
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -18,10 +18,14 @@ import type { Repo } from '#shared/repository/repo-types'
 import { createLayoutFallbackWindowTracker } from '#shared/workspace-layout/layout-fallback-counters'
 import type * as LoadModule from '#shared/workspace-layout/persistence/workspace-layout-load'
 import type * as ReportModule from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import { invalidateCachedSessionRefs } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { StateWriteListener } from '../../../persistence/loading-store/profile-writing/write-scheduling'
-import type { WorkspaceSessionWriteListener } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
+import type {
+  WorkspaceSessionOperationListener,
+  WorkspaceSessionWriteListener
+} from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { FolderWorkspacePersistenceOperations } from '../../../persistence/restoring-sessions/folder-workspace-operations'
 import { ProjectGroupPersistenceOperations } from '../../../persistence/tracking-repos/project-group-operations'
 import { ProjectHostPersistenceOperations } from '../../../persistence/tracking-repos/project-host-operations'
@@ -154,6 +158,14 @@ function fleetWithChats(): WorkspaceSessionState {
 }
 
 describe('saved-partition-layout-cache startup scaling', () => {
+  beforeEach(() => {
+    invalidateCachedSessionRefs(LOCAL_EXECUTION_HOST_ID)
+  })
+
+  afterEach(() => {
+    invalidateCachedSessionRefs(LOCAL_EXECUTION_HOST_ID)
+  })
+
   it('loads the whole partition once across chat restoration, sessionTabsOf, and unwatched readPartition, with zero diffStoredSession calls', async () => {
     let session = fleetWithChats()
     counts.fullLoads = 0
@@ -265,8 +277,8 @@ describe('saved-partition-layout-cache startup scaling', () => {
     )
   })
 
-  // Perf contract: non-routing folder, repo, and group metadata writes preserve routes so
-  // TerminalSurfaceIndex and WorkspaceLayoutStream avoid full route rebuilds and shown-layout scans.
+  // Perf contract (PR #100664): non-routing folder, repo, and group metadata writes preserve routes
+  // so TerminalSurfaceIndex and WorkspaceLayoutStream avoid route rebuilds and shown-layout scans.
   it('preserves routes on non-routing catalog updates and invalidates on removal', async () => {
     let session = fleetWithChats()
     const state = getDefaultPersistedState('/fleet')
@@ -280,7 +292,7 @@ describe('saved-partition-layout-cache startup scaling', () => {
     state.repos = [repo]
 
     const sessionListeners = new Set<WorkspaceSessionWriteListener>()
-    const operationListeners = new Set<() => void>()
+    const operationListeners = new Set<WorkspaceSessionOperationListener>()
     const stateListeners = new Set<StateWriteListener>()
     let stateWrites = 0
     const emitStateWritten: StateWriteListener = (domains, options) => {
@@ -343,7 +355,7 @@ describe('saved-partition-layout-cache startup scaling', () => {
           sessionListeners.delete(listener)
         }
       },
-      onWorkspaceSessionOperationEnded: (listener: () => void) => {
+      onWorkspaceSessionOperationEnded: (listener: WorkspaceSessionOperationListener) => {
         operationListeners.add(listener)
         return () => {
           operationListeners.delete(listener)
@@ -390,7 +402,7 @@ describe('saved-partition-layout-cache startup scaling', () => {
         listener(LOCAL_EXECUTION_HOST_ID, written)
       }
       for (const listener of operationListeners) {
-        listener()
+        listener([LOCAL_EXECUTION_HOST_ID])
       }
     }
 
@@ -446,7 +458,7 @@ describe('saved-partition-layout-cache startup scaling', () => {
     }
   })
 
-  // Perf contract: twin-repo host resolution indexes cachedWorktrees once per snapshot.
+  // Perf contract (PR #100664): twin-repo host resolution indexes cachedWorktrees once per snapshot.
   it('indexes cachedWorktrees once per snapshot when resolving twin-repo session hosts', () => {
     const TWIN_WORKTREES = 200
     const REMOTE_HOST: ExecutionHostId = 'runtime:env-1'
@@ -455,7 +467,7 @@ describe('saved-partition-layout-cache startup scaling', () => {
       getWorkspaceSession: () => emptySession,
       getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID, REMOTE_HOST]
     }
-    const twinRepos = [
+    const twinRepos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[] = [
       { id: 'repo-twin', executionHostId: LOCAL_EXECUTION_HOST_ID },
       { id: 'repo-twin', executionHostId: REMOTE_HOST }
     ]
