@@ -11,6 +11,8 @@ import { stepBotMove } from './bot-move-server'
 /** How long a use waits for the cloud before it is refused, as one on a computer that isn't there. */
 const USE_WAIT_MS = 10_000
 const ASK_AGAIN_MS = 3_000
+/** A command that only looks would call a move off for ever. */
+const LOGGED_FROM = 3
 
 type Ended = 'here' | 'gone'
 
@@ -22,6 +24,8 @@ export function botDepartures(
 ) {
   const lanes = new Map<string, Promise<void>>()
   const calledOff = new Map<string, Promise<Ended>>()
+  /** The commands that called a bot's moves off, one after the other. */
+  const usedBy = new Map<string, string[]>()
   const store = () => requireBotStore(deps().getStore())
   const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botDeparture', botId)
   /** The steps of one bot's move, one at a time. */
@@ -61,6 +65,7 @@ export function botDepartures(
       .getBots()
       .find(({ id }) => id === botId)
     await save(botId, { move, state: 'gone', bot })
+    usedBy.delete(botId)
     await deps().endDepartedChats?.(move, 'arrived')
     return 'gone'
   }
@@ -92,10 +97,16 @@ export function botDepartures(
       return isOpen ? 'open' : await stay(botId, row)
     })
 
-  const callOff = (botId: string): Promise<Ended> => {
+  /** `command`: the use that does it, none where a person cancels. */
+  const callOff = (botId: string, command?: string): Promise<Ended> => {
     const running = calledOff.get(botId)
     if (running) {
       return running
+    }
+    const uses = command ? [...(usedBy.get(botId) ?? []), command] : []
+    usedBy.set(botId, uses)
+    if (uses.length >= LOGGED_FROM) {
+      console.warn(`[bots] a move was called off ${uses.length} times in a row, by`, uses.slice(-9))
     }
     const run = (async () => {
       for (;;) {
@@ -131,11 +142,14 @@ export function botDepartures(
     hear: (botId: string) => ask(botId),
     callOff,
     /** Before every use of the bot. A use it refuses has not run, and the move is called off all the same. */
-    free: async (botId: string): Promise<void> => {
+    free: async (botId: string, command: string): Promise<void> => {
       if (!rowOf(botId)) {
         return
       }
-      const ended = await Promise.race([callOff(botId), wait(USE_WAIT_MS).then(() => null)])
+      const ended = await Promise.race([
+        callOff(botId, command),
+        wait(USE_WAIT_MS).then(() => null)
+      ])
       if (ended !== 'here') {
         throw new Error(ended === 'gone' ? 'bot_not_found' : 'bot_moving')
       }

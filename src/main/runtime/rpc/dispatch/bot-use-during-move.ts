@@ -64,19 +64,32 @@ async function names(runtime: OrcaRuntimeService, bot: Bot, params: unknown): Pr
   return (await findItem(bots.botItems.store(false), item))?.ownerBotId === bot.id
 }
 
-export async function callOffMoveOfUsedBot(
+async function callOffMoves(
+  { records }: OrcaRuntimeService['parts']['bots'],
+  leaving: readonly string[],
+  method: string,
+  isOf: (bot: Bot) => Promise<boolean>
+): Promise<void> {
+  for (const botId of leaving) {
+    const bot = records.list().find(({ id }) => id === botId)
+    if (bot && (await isOf(bot))) {
+      await records.departures.free(bot.id, method)
+    }
+  }
+}
+
+/** Nothing to wait for where no bot is being moved, so commands keep their order. */
+export function callOffMoveOfUsedBot(
   runtime: OrcaRuntimeService,
   method: string,
   params: unknown
-): Promise<void> {
+): Promise<void> | undefined {
   if (!isUse(method, params)) {
-    return
+    return undefined
   }
-  const { records } = runtime.parts.bots
-  for (const botId of records.departures.leaving()) {
-    const bot = records.list().find(({ id }) => id === botId)
-    if (bot && (await names(runtime, bot, params))) {
-      await records.departures.free(bot.id)
-    }
-  }
+  const { bots } = runtime.parts
+  const leaving = bots.records.departures.leaving()
+  return leaving.length
+    ? callOffMoves(bots, leaving, method, (bot) => names(runtime, bot, params))
+    : undefined
 }

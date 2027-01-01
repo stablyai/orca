@@ -222,7 +222,10 @@ export class RpcDispatcher {
     const { runtime, pinnedCallerScope: scope } = this
     const { request, params, caller } = call
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
-    await callOffMoveOfUsedBot(runtime, request.method, params)
+    const calledOff = callOffMoveOfUsedBot(runtime, request.method, params)
+    if (calledOff) {
+      await calledOff
+    }
     await keepReadRunActedOn(context, request.method, params)
     return dispatchInAgentTab(runtime, request, params, context, (routedParams) =>
       this.invokeRouted({ ...call, params: routedParams }, context)

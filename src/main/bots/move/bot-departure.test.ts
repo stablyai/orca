@@ -108,9 +108,9 @@ describe('a bot that moves away', () => {
   it('stays when somebody uses it before the move is open, and a due automation waits', async () => {
     const { departures, id, held, ended, here, cloud } = await locked()
     expect([held(), departures.leaving()]).toEqual([true, [id]])
-    await departures.free(id)
+    await departures.free(id, 'agentSession.send')
     expect([held(), ended, here(), cloud.state]).toEqual([false, ['cancelled'], [id], 'none'])
-    await departures.free(id)
+    await departures.free(id, 'agentSession.send')
     expect(ended).toHaveLength(1)
   })
 
@@ -118,8 +118,8 @@ describe('a bot that moves away', () => {
     const { departures, id, cloud, again, ended, here } = await locked()
     expect(await departures.open(id)).toBe('open')
     cloud.away = true
-    await expect(departures.free(id)).rejects.toThrow('bot_moving')
-    await expect(departures.free(id)).rejects.toThrow('bot_moving')
+    await expect(departures.free(id, 'agentSession.send')).rejects.toThrow('bot_moving')
+    await expect(departures.free(id, 'agentSession.send')).rejects.toThrow('bot_moving')
     expect([ended, departures.leaving(), here(), again]).toEqual([
       [],
       [id],
@@ -128,7 +128,7 @@ describe('a bot that moves away', () => {
     ])
     cloud.away = false
     again.shift()!()
-    await departures.free(id)
+    await departures.free(id, 'agentSession.send')
     expect([cloud.state, ended, departures.leaving()]).toEqual(['cancelled', ['cancelled'], []])
   })
 
@@ -137,12 +137,15 @@ describe('a bot that moves away', () => {
     const { departures, id, cloud, here, ended, store } = first
     await departures.open(id)
     cloud.state = 'taken'
-    const uses = await Promise.allSettled([departures.free(id), departures.free(id)])
+    const uses = await Promise.allSettled([
+      departures.free(id, 'agentSession.send'),
+      departures.free(id, 'agentSession.send')
+    ])
     expect(uses.map(({ status }) => status)).toEqual(['rejected', 'rejected'])
     expect([here(), ended, store.listAutomations()]).toEqual([[], ['arrived'], []])
     await closeTestStores()
     const second = start(cloud)
-    await expect(second.departures.free(id)).rejects.toThrow('bot_not_found')
+    await expect(second.departures.free(id, 'agentSession.send')).rejects.toThrow('bot_not_found')
     expect([second.here(), second.store.listAutomations()]).toEqual([[], []])
     expect(second.store.parts.bots.getBotOfferRow('botDeparture', id)).toMatchObject({
       state: 'gone',
@@ -194,5 +197,8 @@ describe('a bot that moves away', () => {
     expect(await call('agentSession.create', { envelope: {}, worktree: `id:folder:${home}` })).toBe(
       1
     )
+    // Without a move there is nothing to wait for, so every command of everybody keeps its order.
+    await departures.callOff(id)
+    expect(callOffMoveOfUsedBot(runtime, 'bots.update', { botId: id })).toBeUndefined()
   })
 })
