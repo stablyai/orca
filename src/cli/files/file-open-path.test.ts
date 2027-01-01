@@ -164,6 +164,21 @@ it('maps a Linux path into a UNC worktree when the WSL caller stands on a drive 
   }
 })
 
+it('maps a Linux path with a backslash filename into a UNC worktree', async () => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  vi.stubEnv('ORCA_CLI_WSL_DISTRO', 'Ubuntu')
+  try {
+    const ctx = createContext(false, 'C:\\Users\\u', '\\\\wsl.localhost\\Ubuntu\\home\\u\\proj')
+    expect(await resolveFilePath(ctx, 'id:wt-1', '/home/u/proj/src/a\\b.txt')).toBe(
+      'src/a\uF05Cb.txt'
+    )
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    vi.unstubAllEnvs()
+  }
+})
+
 it('maps a Linux path into a UNC worktree from WSL_DISTRO_NAME off Windows', async () => {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
   Object.defineProperty(process, 'platform', { value: 'linux' })

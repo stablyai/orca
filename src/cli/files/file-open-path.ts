@@ -13,17 +13,11 @@ import { getCallerExecutionHostId } from '../workspace-selection/caller-host-wor
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 
-// Only UNC roots need Linux-path translation; backslash filenames have no equivalent Windows spelling.
+// WSL 9p encodes backslashes and other Windows-invalid characters as U+F000+ in its Windows form, so only UNC roots need Linux-path translation.
 function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): string {
   // The bridge keeps the caller's distro when /mnt/c makes cwd a drive path; interop may set WSL_DISTRO_NAME.
   const distro = getWslCallerDistro(cwd) || process.env.WSL_DISTRO_NAME
-  if (
-    !distro ||
-    !path.startsWith('/') ||
-    path.startsWith('//') ||
-    path.includes('\\') ||
-    !isWslUncPath(rootPath)
-  ) {
+  if (!distro || !path.startsWith('/') || path.startsWith('//') || !isWslUncPath(rootPath)) {
     return path
   }
   return toWindowsWslPath(path, distro)
