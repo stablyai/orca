@@ -48,7 +48,9 @@ export async function watchAndDeliverBotRun({
       turns.dispose()
       signal.throwIfAborted()
     }
-    const ended = await turns.next(send)
+    const now = Date.now()
+    const expiresAt = (run.dispatchedAt ?? run.createdAt) + 6 * 60 * 60 * 1000
+    const ended = await turns.next(send, expiresAt <= now ? now + 60_000 : expiresAt)
     signal?.throwIfAborted()
     // A run that timed out before its prompt landed has already failed; nothing posts for it.
     if (isOpen && !isOpen()) {
@@ -70,6 +72,9 @@ export async function watchAndDeliverBotRun({
       sessionId: send.sessionId,
       ended
     })
+    if (delivered.status !== 'completed' && 'outcome' in ended && ended.outcome === 'success') {
+      signal?.throwIfAborted()
+    }
     if (ended.followedLimit) {
       const answered = 'outcome' in ended && ended.outcome === 'success'
       reportLimitRun(

@@ -58,7 +58,7 @@ type DispatchContext = Pick<
 > & {
   store: Store
   runs: CancellableRunWriter
-  isActive(): boolean
+  observationSignal: AbortSignal
   /** Read at each check: a window graph can close while the claim is acknowledged. */
   launcher(): AutomationLauncher | null
   botDispatcher: AutomationBotLauncher | null
@@ -130,7 +130,7 @@ export async function requestAutomationDispatch(
   const expectedDefinition = structuredClone(definition(automation))
   const expectedDestination = expectedTarget.ok ? destination(expectedTarget) : undefined
   const readRun = (): AutomationRun => {
-    if (!ctx.isActive()) {
+    if (ctx.observationSignal.aborted) {
       throw new AutomationDispatchCancelledError(
         'Orca stopped before this automation could launch.'
       )
@@ -297,6 +297,7 @@ export async function requestAutomationDispatch(
         const prompt = withAutomationRerunContext(automation.prompt, run)
         return dispatcher({
           ...request,
+          observationSignal: ctx.observationSignal,
           // A bot's launcher adds this itself, after the run's event.
           ...('bot' in launchTarget ? {} : { automation: { ...automation, prompt } }),
           target: latestTarget

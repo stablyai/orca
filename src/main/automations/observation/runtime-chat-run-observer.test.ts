@@ -216,9 +216,29 @@ function commitOf(items: unknown[], inputChanged = false) {
   }
 }
 
-function stillRunning(ended: AgentJournalSnapshot): AgentJournalSnapshot {
+it('keeps a reattached plain chat run open while the turn end is unproven', async () => {
+  const ended = chatWith(derivedId, 'success')
+  const chat: Chat = { snapshot: stillRunning(ended, 'unverifiable'), working: false }
+  const completion = observeAfterRestart(chat, true)
+  const settled: string[] = []
+  void completion.then(({ status }) => settled.push(status))
+  await observerIdle()
+  try {
+    expect(settled).toEqual([])
+    chat.snapshot = ended
+    chat.turnEnded?.()
+    expect(await completion).toMatchObject({ status: 'completed' })
+  } finally {
+    chat.cancel?.()
+  }
+})
+
+function stillRunning(
+  ended: AgentJournalSnapshot,
+  state: 'running' | 'unverifiable' = 'running'
+): AgentJournalSnapshot {
   const [turn] = ended.items
-  const body = { ...turn.body, state: 'running', outcome: undefined }
+  const body = { ...turn.body, state, outcome: undefined }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same turn row before its end
   return { ...ended, items: [{ ...turn, body }] } as unknown as AgentJournalSnapshot
 }

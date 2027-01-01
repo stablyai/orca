@@ -43,6 +43,7 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
   runPrecheck: (signal: AbortSignal) => Promise<AutomationPrecheckResult | null>
   finishPrecheck: () => Promise<void>
   markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>
+  observationSignal?: AbortSignal
   watchRun: (run: AutomationRun) => void
   /** The run still waits on this launch; read synchronously. */
   isDispatching: () => boolean
@@ -118,7 +119,10 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   const dispatchedAt = Date.now()
   const handOff = dispatchStep(automation, 'bot' in target)
   try {
-    launch = await withinStep(ctx.dispatcher({ automation, run, target, gate }), handOff)
+    launch = await withinStep(
+      ctx.dispatcher({ automation, run: { ...run, dispatchedAt }, target, gate }),
+      handOff
+    )
   } catch (error) {
     // Its own limit, or a wait inside it on one (the chat host install), ran out.
     const expired = error instanceof AwakeDeadlineError
@@ -237,12 +241,14 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             ...(completion.retryableStartFailure ? { retryableStartFailure: true as const } : {})
           }),
         (error) =>
-          ctx.markDispatchResult({
-            runId: run.id,
-            status: 'dispatch_failed',
-            ...completionTarget,
-            error: errorMessage(error)
-          })
+          ctx.observationSignal?.aborted
+            ? undefined
+            : ctx.markDispatchResult({
+                runId: run.id,
+                status: 'dispatch_failed',
+                ...completionTarget,
+                error: errorMessage(error)
+              })
       )
       .finally(untrack)
       .catch((error) => console.error('[automations] Failed to persist run completion:', error))

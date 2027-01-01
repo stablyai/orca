@@ -58,6 +58,7 @@ export type AutomationMainLauncher<Target> = ((request: {
   /** Ask it right before starting an agent, sending its prompt or delivering results: a run that
    *  already failed (a launch step timed out) must not act late. */
   gate: AutomationLaunchGate
+  observationSignal?: AbortSignal
 }) => Promise<AutomationLaunch>) & {
   /** Preload lazy launch modules before the final synchronous admission check. */
   prepare?: () => Promise<void>

@@ -22,7 +22,7 @@ import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
-import type { BackgroundRunPower } from '../automations/bot-background-run'
+import { withLimit, type BackgroundRunPower } from '../automations/bot-background-run'
 import {
   createBackgroundWait,
   pagesBeside,
@@ -85,7 +85,7 @@ export type BotRunSend = {
 
 export type BotTurnWatch = {
   /** Follows the prompt to its turn's end, updating send in place if the queue moves to a new Home. */
-  next(send: BotRunSend): Promise<BotTurnEnd>
+  next(send: BotRunSend, unprovenUntil?: number): Promise<BotTurnEnd>
   dispose(): void
 }
 
@@ -128,7 +128,7 @@ async function readRunTurn(
   waitForBackground: boolean,
   capExpired: boolean,
   undecidedIn: string | undefined
-): Promise<BotTurnEnd | (BackgroundWaitScope & { undecidedIn?: string }) | null> {
+): Promise<BotTurnEnd | (BackgroundWaitScope & { undecidedIn?: string }) | 'unverifiable' | null> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = waitForBackground ? liveWork() : undefined
@@ -174,6 +174,9 @@ async function readRunTurn(
       break
   }
   const shared = placed.kind === 'shared'
+  if (sent.turn.state === 'unverifiable') {
+    return 'unverifiable'
+  }
   if (sent.turn.state === 'running') {
     return null
   }
@@ -311,7 +314,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   }
   return {
     dispose,
-    next: async (send) => {
+    next: async (send, unprovenUntil) => {
       if (ended) {
         throw stopped()
       }
@@ -330,6 +333,11 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         onClear: (waiting) => !ended && ((changes += 1), waiting && wake()),
         onExpire: () => !ended && ((changes += 1), wake())
       })
+      let unprovenWait: PromiseWithResolvers<void> | undefined
+      const clearUnprovenWait = () => {
+        unprovenWait?.resolve()
+        unprovenWait = undefined
+      }
       disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
       // Without it the run still wakes at turn ends.
       const unsubscribe = await host
@@ -362,6 +370,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         disposeJournal = () => {}
         journalChanged.dispose()
         bgWait.stop()
+        clearUnprovenWait()
         stopLimit?.()
         unsubscribe()
       }
@@ -379,7 +388,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         while (!ended) {
           const before = seen()
           // A journal that can't be read can't tell which turn was the run's.
-          const end = await readRunTurn(
+          let end = await readRunTurn(
             host,
             send,
             abort.signal,
@@ -387,6 +396,26 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             bgWait.expired(),
             undecidedIn
           ).catch(() => unavailable('unread'))
+          if (end === 'unverifiable') {
+            end = null
+            if (!ended && unprovenUntil !== undefined) {
+              const left = unprovenUntil - Date.now()
+              if (left <= 0 && before === seen()) {
+                return { outcome: 'failure', message: '', interrupted: true }
+              }
+              if (left > 0 && !unprovenWait) {
+                unprovenWait = Promise.withResolvers<void>()
+                void withLimit(unprovenWait.promise, left).then((result) => {
+                  if (result === 'timed_out') {
+                    changes += 1
+                    wake()
+                  }
+                })
+              }
+            }
+          } else {
+            clearUnprovenWait()
+          }
           if (end && 'waitingSince' in end) {
             bgWait.arm(end)
             undecidedIn = end.undecidedIn
