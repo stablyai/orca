@@ -1,4 +1,4 @@
-// Incident: folders on a dead network mount never answer. Four of them held all four Node file
+// Incident (#91260): folders on a dead network mount never answer. Four of them held all four Node file
 // threads and stopped every file read; bounded, three held the permits that Git scans wait for.
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
@@ -34,7 +34,7 @@ vi.mock('../worker-threads/worker-thread-spawn', async (original) => {
       // An async stat there would use the same four file threads as the app.
       expect(source).toContain('statSync(path)')
       threads += 1
-      const look = `(path.includes('dead') && ${HANG}, statSync(path))`
+      const look = `(/dead-\\d$/.test(path) && ${HANG}, statSync(path))`
       return actual.spawnWorkerThread(source.replace('statSync(path)', look), options)
     }
   }
