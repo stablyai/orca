@@ -178,6 +178,7 @@ export class PtyWindowHolderRegistry {
   }
 
   clearHolder(ptyId: string): void {
+    this.resolveSlot(ptyId)?.recordedInputByPty?.delete(ptyId)
     this.holderByPtyId.delete(ptyId)
   }
 
@@ -214,6 +215,7 @@ export class PtyWindowHolderRegistry {
       this.holderByPtyId.set(ptyId, nextSlot)
     }
     // 3. Detach previous holder state after the new holder is live and bound.
+    previousSlot?.recordedInputByPty?.delete(ptyId)
     onDetachedFromPrevious(ptyId, previousSlot, nextSlot)
     notifyPtyDeliveryChanged({ ptyIds: [ptyId] })
     return true

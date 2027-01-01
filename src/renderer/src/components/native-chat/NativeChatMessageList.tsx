@@ -440,11 +440,6 @@ export function NativeChatMessageList({
                   pendingId={navigation.pendingRailId}
                   listEnabled={isVisible}
                 />
-                <NativeChatLatestLoadingLine
-                  key={transcriptKey}
-                  mounted={isVisible && catchUp === 'waiting' && slots.length > 0}
-                  shown={latestWait}
-                />
                 <NativeChatNewRowsAnnouncement marked={newRows.marker !== undefined} />
               </>
             }
@@ -494,6 +489,12 @@ export function NativeChatMessageList({
                 )}
                 <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
               </NativeChatTranscriptColumn>
+              <NativeChatLatestLoadingLine
+                key={transcriptKey}
+                mounted={isVisible && catchUp === 'waiting' && slots.length > 0}
+                shown={latestWait}
+                inSheet={scope.inSheet}
+              />
             </div>
           </NativeChatTranscriptViewport>
           {workerChip}

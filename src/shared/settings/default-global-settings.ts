@@ -265,7 +265,6 @@ export function buildDefaultSettings(args: {
     claudeSubagentNavigationEnabled: true,
     agentWorkspaceTrustEnabled: true,
     agentWorkspaceTrustExistingReposMigrated: true,
-    codexTerminalServerIsolation: true,
     codexSharedServerWarning: true,
     tabAutoGenerateTitle: false,
     confirmClosePinnedTab: true,
@@ -302,6 +301,7 @@ export function buildDefaultSettings(args: {
     commitMessageAi: sourceControlAiSettings.getDefaultCommitMessageAiSettings(),
     sourceControlAi: sourceControlAiSettings.getDefaultSourceControlAiSettings(),
     voice: args.voice,
-    voiceDictationModeDefaultedToAuto: true
+    voiceDictationModeDefaultedToAuto: true,
+    voiceModelUnloadDefaultedToFive: true
   }
 }

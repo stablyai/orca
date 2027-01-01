@@ -4,16 +4,21 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
-import { Minimize2 } from 'lucide-react'
+import { PaneRestoreButton } from '@/components/pane-header/PaneRestoreButton'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
+import { cn } from '@/lib/class-names'
 import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
+import {
+  getDropIndicatorClasses,
+  getTabRootStateClasses,
+  INACTIVE_TAB_CLOSE_BUTTON_CLASSES
+} from '../strip/drop-indicator'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { useSortableTabRename } from './use-sortable-tab-rename'
 import { useTabRenameReturnFocus } from './use-tab-rename-return-focus'
@@ -45,6 +50,7 @@ import {
 
 export default function SortableTab({
   tab,
+  executionHostId,
   titleIsUserNamed = false,
   signalTitle,
   agent: tabAgent,
@@ -162,7 +168,8 @@ export default function SortableTab({
     shell: shellForIcon,
     showUnreadActivity,
     progress: programProgress,
-    identity: identityIcon
+    identity: identityIcon,
+    executionHostId
   }
   // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.
   const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
@@ -293,22 +300,13 @@ export default function SortableTab({
         />
       )}
       {isExpanded && !isEditing && (
-        <button
-          className={`mr-1 flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
-            isActive
-              ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted'
-          }`}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggleExpand(tab.id)
-          }}
-          title={t('auto.components.tab.bar.SortableTab.fdb2691425', 'Collapse pane')}
-          aria-label={t('auto.components.tab.bar.SortableTab.fdb2691425', 'Collapse pane')}
-        >
-          <Minimize2 className="w-3 h-3" />
-        </button>
+        <PaneRestoreButton
+          className={cn(
+            'mr-1 flex size-4 shrink-0 items-center justify-center rounded-sm',
+            !isActive && INACTIVE_TAB_CLOSE_BUTTON_CLASSES
+          )}
+          onRestore={() => onToggleExpand(tab.id)}
+        />
       )}
       {!isEditing && closable && (
         <SortableTabCloseButton
@@ -376,9 +374,15 @@ export default function SortableTab({
             sessionSwitchOpening={openingId}
             onSessionSwitchComplete={onComplete}
             tab={tab}
+            executionHostId={executionHostId}
             unifiedTabId={unifiedTabId}
             groupId={groupId}
             isActive={isActive}
+            expansion={
+              isActive && (nativeChat || canSplitTerminal)
+                ? { expanded: isExpanded, toggle: () => onToggleExpand(tab.id) }
+                : undefined
+            }
             tabCount={tabCount}
             hasTabsToRight={hasTabsToRight}
             hasTabsToLeft={hasTabsToLeft}

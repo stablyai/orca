@@ -1,4 +1,4 @@
-import { Platform, Pressable, Text, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useEffect, useState, type ReactNode } from 'react'
 import Animated, {
   ReduceMotion,
@@ -14,9 +14,11 @@ import { LensBar } from '../../components/glass/LensBar'
 import type { LensLook } from '../../components/glass/lens-bar-shared'
 import { SecondTabTapsContext, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { NavRailTab } from '../../layout/nav-rail-scope'
+import { useSideRailButton } from '../../layout/side-rail-button-size'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { hostOs } from '../../platform/host-os'
-import { spacing, type } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useCappedType } from '../../theme/use-capped-type'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -24,7 +26,6 @@ import { HOME_TAB_ICONS, MoreIcon, type HomeTabIconProps } from './home-tab-icon
 import { HOME_BAR_SLOTS, type HomeDestinationId } from './home-tab-order'
 import { HOME_EASE_OUT, type HomeBarItemId, type HomeTabId } from './home-tabs'
 
-const HOME_RAIL_TAB_HEIGHT = 56
 const BAR_HEIGHT = 62
 const BAR_PADDING = spacing.xs
 const BAR_SIDE_INSET = 20
@@ -44,9 +45,6 @@ function barBottomGap(bottomInset: number): number {
 /** The floating bar and the gap under it, before it has been laid out. */
 export const homeTabBarHeight = (bottomInset: number): number =>
   BAR_HEIGHT + barBottomGap(bottomInset)
-
-/** Five tabs with the gaps between them; a shorter strip keeps the bar at the bottom. */
-export const HOME_RAIL_MIN_HEIGHT = 5 * HOME_RAIL_TAB_HEIGHT + 4 * spacing.sm
 
 export type HomeTabBadges = Partial<Record<HomeBarItemId, number>>
 
@@ -137,11 +135,7 @@ export function MobileHomeTabBar(props: {
   // Android has no 'tabbar' role and crashes on mount; iOS keeps its tab-bar trait.
   const role = Platform.OS === 'ios' ? 'tabbar' : 'tablist'
   if (rail) {
-    return (
-      <View style={styles.rail} accessibilityRole={role}>
-        {buttons({ inLens: false, lifted: false })}
-      </View>
-    )
+    return <RailCapsule role={role}>{buttons({ inLens: false, lifted: false })}</RailCapsule>
   }
   return (
     <View
@@ -162,6 +156,16 @@ export function MobileHomeTabBar(props: {
           {buttons}
         </LensBar>
       </View>
+    </View>
+  )
+}
+
+function RailCapsule({ role, children }: { role: 'tabbar' | 'tablist'; children: ReactNode }) {
+  const styles = useThemedStyles(stylesSheet)
+  const { gap } = useSideRailButton()
+  return (
+    <View style={[styles.rail, { gap }]} accessibilityRole={role}>
+      {children}
     </View>
   )
 }
@@ -188,6 +192,7 @@ function TabButton(props: {
   // As iOS's own bar: larger text grows the screen, never these.
   const labelType = useCappedType(type.tabLabel, 1)
   const reduceMotion = useReduceMotion()
+  const railButton = useSideRailButton()
   const Icon = props.icon
   const { zoom = 1, fullLabel = props.label } = props
   const tint = props.tinted ? colors.accentBlue : colors.textPrimary
@@ -197,20 +202,22 @@ function TabButton(props: {
         <Icon size={26 * zoom} color={tint} active />
         <TabBadge count={props.badge} />
       </View>
-      <Text
-        style={[
-          labelType,
-          props.rail && styles.railLabel,
-          zoom !== 1 && {
-            fontSize: labelType.fontSize * zoom,
-            lineHeight: labelType.lineHeight * zoom
-          },
-          { color: tint }
-        ]}
-        numberOfLines={1}
-      >
-        {props.label}
-      </Text>
+      {/* The strip is as narrow as one icon, so there the names are for screen readers only. */}
+      {props.rail ? null : (
+        <Text
+          style={[
+            labelType,
+            zoom !== 1 && {
+              fontSize: labelType.fontSize * zoom,
+              lineHeight: labelType.lineHeight * zoom
+            },
+            { color: tint }
+          ]}
+          numberOfLines={1}
+        >
+          {props.label}
+        </Text>
+      )}
     </>
   )
   if (props.copy) {
@@ -233,7 +240,10 @@ function TabButton(props: {
       onPress={props.onPress}
       // A tab is a button, so it dims while held; it never scales.
       style={({ pressed }) => [
-        props.rail ? styles.railTab : styles.tab,
+        props.rail
+          ? [styles.railTab, { width: railButton.size, height: railButton.size }]
+          : styles.tab,
+        props.rail && props.selected && styles.railTabPicked,
         // The lens answers a touch on the bar; without one the tab dims.
         (props.rail || reduceMotion || (Platform.OS === 'web' && !GLASS_ON)) &&
           pressFeedbackStyle('button', pressed, {
@@ -258,7 +268,7 @@ export function HomeTabPane(props: {
     <View style={props.visible ? styles.fill : styles.hidden}>
       <SecondTabTapsContext value={props.secondTaps}>
         <AgentSpinnerActiveContext value={props.spinnerActive}>
-          {props.children}
+          <NavRailTab shown={props.visible}>{props.children}</NavRailTab>
         </AgentSpinnerActiveContext>
       </SecondTabTapsContext>
     </View>
@@ -335,10 +345,21 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     justifyContent: 'center',
     gap: 1
   },
-  rail: { flex: 1, justifyContent: 'center', gap: spacing.sm },
-  railTab: { height: HOME_RAIL_TAB_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  rail: {
+    borderRadius: radii.button,
+    ...glassSurface('bar', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder
+    })
+  },
+  railTab: {
+    borderRadius: radii.button,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  railTabPicked: { backgroundColor: colors.translucentFill },
   icon: { width: 30, height: 27, alignItems: 'center', justifyContent: 'center' },
-  railLabel: { fontSize: 11, lineHeight: 13 },
   // Over the glyph's shoulder and inside the bar's edge, also once the lens enlarges it.
   badgeAnchor: { position: 'absolute', top: -4, left: 21, right: -41, alignItems: 'flex-start' },
   fill: { flex: 1 },
