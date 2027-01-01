@@ -93,7 +93,7 @@ export function useNativeChatPacedText(
     )
   )
   // A first word that is all the text so far leaves nothing to pace, yet still takes a reveal's time.
-  const [opening, setOpening] = useState(
+  const [opens, setOpens] = useState(
     () =>
       streaming &&
       reveals?.begun.has(rowKey) === true &&
@@ -101,12 +101,14 @@ export function useNativeChatPacedText(
       initial.shown > 0 &&
       initial.arrivals.length === 0
   )
+  // Text that grows is paced from then on, and a reply that ended has nothing to hold back.
+  const opening = opens && streaming && text.length <= initial.shown
   useEffect(() => {
     if (!opening) {
       return
     }
     const revealMs = reducedMotion ? PLAIN_REVEAL_MS : NATIVE_CHAT_TEXT_REVEAL_DELAY_MS
-    const timer = setTimeout(() => setOpening(false), revealMs + WORD_FADE_MS)
+    const timer = setTimeout(() => setOpens(false), revealMs + WORD_FADE_MS)
     return () => clearTimeout(timer)
   }, [opening, reducedMotion])
   // A reply redrawn whole is shown as main shows it until it ends, so it doesn't switch back and

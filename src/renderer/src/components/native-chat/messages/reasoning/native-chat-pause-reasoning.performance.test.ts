@@ -1,17 +1,20 @@
 // @vitest-environment happy-dom
 // Perf contract (#71605): a closed Thinking line holds the words of its pause's thoughts without joining
 // them. It once joined every earlier thought again on each streamed update of the newest one.
-import { cleanup, fireEvent, render, renderHook } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { nativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { useNativeChatTranscriptTail } from '../../conversation/slots/native-chat-transcript-tail-row'
+import { NativeChatReplyRevealsContext } from '../../markdown/native-chat-reply-reveals'
+import { useNativeChatPacedText } from '../../markdown/use-native-chat-paced-text'
 import { NativeChatTurnActivityLine } from './NativeChatTurnActivityLine'
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.useRealTimers()
   cleanup()
 })
 
@@ -175,4 +178,42 @@ it.each([
     heldReply: held ? rows.length - 1 : -1,
     waitingFor: held && !under ? 'Claude' : null
   })
+})
+
+// A one-word reply's wait once outlived it, and drew the settled or longer reply again for nothing.
+it.each([
+  { name: 'settled', next: { text: 'OK.', streaming: false } },
+  { name: 'grown', next: { text: 'OK. Next', streaming: true } }
+])('leaves no opening timer once a one-word reply has $name', ({ next }) => {
+  vi.useFakeTimers()
+  const set = vi.spyOn(globalThis, 'setTimeout')
+  const clear = vi.spyOn(globalThis, 'clearTimeout')
+  const openingTimers = () =>
+    set.mock.results.filter(
+      ({ value }, index) =>
+        set.mock.calls[index]![1] === 650 && !clear.mock.calls.some(([timer]) => timer === value)
+    ).length
+  const reveals = { begun: new Set(['reply']), drawn: new Map() }
+  let renders = 0
+  const view = renderHook(
+    ({ text, streaming }: { text: string; streaming: boolean }) => {
+      renders += 1
+      return useNativeChatPacedText('reply', text, streaming, { current: null })
+    },
+    {
+      initialProps: { text: 'OK.', streaming: true },
+      wrapper: ({ children }) =>
+        createElement(NativeChatReplyRevealsContext, { value: reveals }, children)
+    }
+  )
+  // Past the reply's own fade, so only the opening wait is left.
+  act(() => vi.advanceTimersByTime(400))
+  expect(openingTimers()).toBe(1)
+  view.rerender(next)
+  expect(openingTimers()).toBe(0)
+  if (!next.streaming) {
+    const settled = renders
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(renders).toBe(settled)
+  }
 })
