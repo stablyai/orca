@@ -43,8 +43,9 @@ export type WorkerFollowUp = {
   retainedChat?: RetainedWorkerTerminal
   /** The effort a closed chat's next turn runs at, read before it is reopened. */
   chatEffort?: string
-  /** Asked once more when the chat is claimed: its person may have gone on in it meanwhile. */
-  assertReusable?: () => void
+  /** Asked once more when the chat is claimed: its person may have gone on in it meanwhile. `isAway`: this
+   *  work may not use the computer's GitHub sign-in, whatever the earlier one could. */
+  assertReusable?: (isAway: boolean) => void
   /** The send this follow-up answers, whose pending receipt names the Dispatch it accepted. */
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
