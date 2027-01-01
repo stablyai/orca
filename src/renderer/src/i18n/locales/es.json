@@ -902,7 +902,7 @@
       "defaultSurfaceServerDescription": "Los agentes iniciados por {{host}} usan este valor predeterminado, incluidos la CLI y los trabajadores de orquestación. Los agentes que abres desde este equipo usan la configuración de este equipo.",
       "cliUpdateCheck": {
         "title": "Actualizaciones de CLI de agentes",
-        "description": "Actualiza entre sesiones las CLI locales compatibles",
+        "description": "Muestra recordatorios de actualización o actualiza automáticamente las CLI compatibles (macOS, Linux); actualiza las demás manualmente.",
         "keywordCli": "cli",
         "keywordUpdate": "actualizar",
         "keywordUpdates": "actualizaciones",
@@ -36965,7 +36965,6 @@
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
       "unshared": "Este agente ya no está compartido.",
-      "ownerLeft": "{{owner}} ya no está en {{team}}, así que {{bot}} ya no está compartido.",
       "removeEnded": "Quitar {{bot}}"
     },
     "windowMenu": {
@@ -37619,7 +37618,7 @@
     "unconfirmed": "Sin confirmar",
     "loading": "Cargando…",
     "choose": "Elegir…",
-    "automaticHelp": "Actualiza entre sesiones las CLI compatibles",
+    "automaticHelp": "Actualiza las CLI compatibles. Actualiza las demás manualmente.",
     "automaticDefaultHelp": "Actualiza Claude Code. Selecciona de nuevo para añadir más.",
     "autoHelpLabel": "Acerca de las actualizaciones automáticas de las CLI de agentes",
     "autoHelpTitle": "Qué abarca «Actualización automática»",
@@ -38838,9 +38837,7 @@
     "alreadyOpen": "Este archivo ya está abierto en ese espacio de trabajo.",
     "failed": "No se pudo mover la pestaña a ese espacio de trabajo.",
     "otherHost": "Las pestañas solo se pueden mover entre espacios de trabajo del mismo host.",
-    "menuItem": "Mover a espacio de trabajo…",
-    "title": "Mover pestaña a espacio de trabajo",
-    "description": "Elige un espacio de trabajo del mismo host."
+    "menuItem": "Mover a espacio de trabajo"
   },
   "pullRequestSidebar": {
     "changes": "Cambios",
