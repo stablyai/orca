@@ -6,7 +6,7 @@ import type {
   GitHubProjectTable
 } from './project-types'
 
-import { compareDisplayName } from '#shared/worktree/display-name-order'
+import { compareDisplayName } from '../../worktree/display-name-order'
 import {
   projectContentField,
   projectContentFieldLabel,
