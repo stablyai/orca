@@ -61,12 +61,13 @@ export function readMovingItems(db: SyncDatabase, botId: string, homes: string[]
       item_slack_intents: read('item_slack_intents')
     },
     oldNumbers: [
-      // Also of those it gave away, which stay here.
+      // Also of those it made and gave away, which stay here.
       ...db
         .prepare(
-          "SELECT number, uid FROM items WHERE ? IN (owner_bot_id, json_extract(made_by, '$.botId'))"
+          `SELECT number, uid FROM items WHERE owner_bot_id = ? OR uid IN
+             (SELECT item_uid FROM item_events WHERE kind = 'made' AND json_extract(actor, '$.botId') = ?)`
         )
-        .all(botId),
+        .all(botId, botId),
       ...(hasTable(db, 'item_old_numbers')
         ? db.prepare('SELECT number, uid FROM item_old_numbers WHERE bot_id = ?').all(botId)
         : [])

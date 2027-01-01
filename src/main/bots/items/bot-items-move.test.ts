@@ -270,6 +270,29 @@ describe('the items of a bot that moves', () => {
     ])
   })
 
+  it('keep clear of the items it gave away before, and have their old numbers again once back', () => {
+    const { store } = computer()
+    const items = ['First', 'Given', 'Third', 'Given too'].map((title) =>
+      add(store, scout('old-chat'), title)
+    )
+    for (const given of [items[1]!, items[3]!]) {
+      store.reassign(given, { kind: 'bot', botId: 'robin', name: 'Robin' }, OWNER)
+    }
+    const there = computer()
+    add(there.store, robin, 'Here')
+    add(there.store, robin, 'Here too')
+    there.store.writeMovedItems(MOVE, sent(store), IDS)
+    // 4 is the first one's number here, which comes before what 4 was there.
+    expect([1, 2, 3, 4].map((n) => there.store.byNumber(n, 'scout')?.uid)).toEqual([
+      items[0],
+      undefined,
+      items[2],
+      items[0]
+    ])
+    store.writeMovedItems({ moveId: 'move-2', botId: 'scout' }, sent(there.store), {})
+    expect(items.map((uid) => store.get(uid)!.number)).toEqual([1, 2, 3, 4])
+  })
+
   it('leave the file of a newer Orca as it is', () => {
     const { store, path, rows } = computer()
     add(store, robin, 'Here')
