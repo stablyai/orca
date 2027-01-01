@@ -13,9 +13,11 @@ export type RetainedTerminalRow = {
   /** Upper bound on the backing string `text` may slice; 0 when `text` owns its storage. */
   backing: number
   completed: boolean
+  /** The size cap dropped the start of this line. */
+  cut: boolean
 }
 
-export function retainedRow(text: string, completed: boolean): RetainedTerminalRow {
+export function retainedRow(text: string, completed: boolean, cut = false): RetainedTerminalRow {
   // A carried row may be a snapshot that slices up to twice its length.
   return {
     text,
@@ -23,7 +25,8 @@ export function retainedRow(text: string, completed: boolean): RetainedTerminalR
     contentEnd: -1,
     blankPrefix: 0,
     backing: 2 * text.length,
-    completed
+    completed,
+    cut
   }
 }
 
@@ -135,6 +138,7 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
       return
     }
     row.text = keep === 0 ? '' : text.slice(0, keep)
+    row.cut = row.cut && keep > 0
     row.backing = keep === 0 ? 0 : Math.max(row.backing, text.length)
     ownShrunkText(row)
     row.snapshot = null

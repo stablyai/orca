@@ -19,10 +19,10 @@ import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './termin
 import { maxUpwardCursorReach } from './terminal-tail-redraw-reach'
 import {
   appendNormalizedToMultilineTailBufferUnwindowed,
-  completedCutLineOffsets,
-  EMPTY_CUT_LINE_OFFSETS,
   type RetainedTailRedrawCursor
 } from './terminal-tail-redraw-buffer'
+
+const EMPTY_CUT_LINE_OFFSETS: readonly number[] = []
 
 /**
  * Append a normalized chunk into `previousLines`, mutating the ring in place unless it is the
@@ -128,8 +128,8 @@ export function appendNormalizedToTailBuffer(
   const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
   const omittedNewCompleteLines = newCompleteLines - newlyCompletedLines.length
-  const firstCompletedLineCut = previousPartialWasCut && newCompleteLines > 0
-  const newlyCompletedCutLineOffsets = completedCutLineOffsets(firstCompletedLineCut, 1)
+  const newlyCompletedCutLineOffsets =
+    previousPartialWasCut && newCompleteLines > 0 ? [0] : EMPTY_CUT_LINE_OFFSETS
   const partialLineCut =
     nextPartialLine.length > MAX_TAIL_PARTIAL_CHARS ||
     (newCompleteLines === 0 && previousPartialWasCut && nextPartialLine.length > 0)
