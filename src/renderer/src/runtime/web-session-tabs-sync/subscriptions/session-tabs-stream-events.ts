@@ -5,7 +5,7 @@ import { errorMessage } from '#shared/errors/error-message'
 export type SessionTabsStreamWorkspace = { environmentId: string; worktreeId: string }
 
 /** A frame the active subscription received for its selected workspace: the host's tab ids in it. */
-export type SessionTabsStreamFrame = SessionTabsStreamWorkspace & { tabIds: string[] }
+type SessionTabsStreamFrame = SessionTabsStreamWorkspace & { tabIds: string[] }
 
 const refusalListeners = new Set<(refused: SessionTabsStreamWorkspace) => void>()
 /** A workspace whose last read failed, and whether a new read has started since; a frame clears it. */

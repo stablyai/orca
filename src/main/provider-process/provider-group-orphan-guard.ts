@@ -13,8 +13,8 @@ export type ProviderGroupIdentity = {
   watcher: ProviderProcessRow
 }
 
-export type ProviderGroupSweepVerdict = 'absent' | 'killed' | 'refused'
-export type ProviderGroupGuardDeps = {
+type ProviderGroupSweepVerdict = 'absent' | 'killed' | 'refused'
+type ProviderGroupGuardDeps = {
   signal?: AbortSignal
   readProcessRow?: ProviderProcessRowReader
   signalGroup?: (pgid: number, signal: NodeJS.Signals | 0) => void

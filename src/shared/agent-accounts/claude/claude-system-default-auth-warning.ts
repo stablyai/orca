@@ -6,7 +6,7 @@ import { readingNeedsSignIn } from '../../agent-usage/rate-limits/usage-sign-out
 export const CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE = 'No subscription plan — API key billing'
 
 /** Resolve whether the shown Claude System default slot has a proven unusable login. */
-export function getClaudeSystemDefaultAuthWarning(args: {
+function getClaudeSystemDefaultAuthWarning(args: {
   runtime: 'host' | 'wsl'
   systemDefaultNeedsSignIn?: ClaudeSystemDefaultSignInIssue
   reading: ProviderRateLimits | null

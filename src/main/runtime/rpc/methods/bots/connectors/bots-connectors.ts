@@ -278,7 +278,6 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
         bot,
         {
           agent: botSessionAgent(bot.agent, conversation?.provider),
-          onServer: runtime.parts.host.servesWithoutWindow(),
           sessionId: callerSessionId
         },
         ghSignIn
