@@ -34,7 +34,7 @@ import { findFolderWorkspace } from './folder-workspace-index'
 import { applyDiffCommentWrite } from '../../../shared/file-review/diff-comment-mutation'
 
 export type FolderWorkspaceMutationOperations = {
-  state: PersistedState
+  runtime: { readonly state: PersistedState }
   scheduleSave: (domains: ProfileSaveDomains, options?: StateWriteOptions) => void
   removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId: string) => void
   pruneMobileClientTabSelections: (matchesWorktreeId: (worktreeId: string) => boolean) => void
@@ -45,7 +45,7 @@ export class FolderWorkspacePersistenceOperations {
   constructor(private readonly operations: FolderWorkspaceMutationOperations) {}
 
   private get state(): PersistedState {
-    return this.operations.state
+    return this.operations.runtime.state
   }
 
   getFolderWorkspaces(): FolderWorkspace[] {
