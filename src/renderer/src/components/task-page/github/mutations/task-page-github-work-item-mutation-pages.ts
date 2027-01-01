@@ -8,6 +8,8 @@ import {
   getStickyHideEntry,
   hasConfirmedAuthorityForItem,
   hasPendingTaskPageGitHubOpsForItem,
+  deleteTaskPageGitHubPendingCreatedIssue,
+  listFreshTaskPageGitHubPendingCreatedIssues,
   resolveItemSourceScope
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
@@ -94,9 +96,25 @@ export function materializeTaskPageItemList(args: {
   networkItems: readonly GitHubWorkItem[]
   previousItems: readonly GitHubWorkItem[]
   queryKey: string
+  /** Page slot this list will render as; created rows only ever join page zero. */
+  pageIndex?: number
+  /** Row budget of the page; an injected created row trims the oldest slot instead of growing it. */
+  pageSize?: number
 }): GitHubWorkItem[] {
   const overlaid = applyPendingTaskPageGitHubMutationsToItems(args.networkItems)
   const byKey = new Map(overlaid.map((item) => [taskPageGitHubItemKey(item.repoId, item.id), item]))
+  // Why page zero only: the created row stands in for page one of the current query until search catches up.
+  const createdEntries =
+    args.pageIndex === 0 ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey) : []
+  const pendingCreatedKeys = new Set<string>()
+  for (const entry of createdEntries) {
+    if (byKey.has(entry.itemKey)) {
+      // Search already returns the issue: the network row takes over and retention ends.
+      deleteTaskPageGitHubPendingCreatedIssue(entry.repoId, entry.itemId)
+      continue
+    }
+    pendingCreatedKeys.add(entry.itemKey)
+  }
   for (const item of args.previousItems) {
     const k = taskPageGitHubItemKey(item.repoId, item.id)
     if (byKey.has(k)) {
@@ -107,14 +125,27 @@ export function materializeTaskPageItemList(args: {
     const sticky = getStickyHideEntry(k)
     const hasConfirmedStickyHide =
       hasConfirmedAuthorityForItem(item.repoId, item.id) && sticky?.queryKey === args.queryKey
-    if (!hasPending && !hasConfirmedStickyHide) {
+    if (!hasPending && !hasConfirmedStickyHide && !pendingCreatedKeys.has(k)) {
       continue
     }
     const scope = resolveItemSourceScope(item.repoId, item.id)
     byKey.set(k, getRegistryMergedTaskPageGitHubWorkItem(item, scope))
   }
+  let createdOnPage = false
+  for (const entry of createdEntries) {
+    if (byKey.has(entry.itemKey) || !pendingCreatedKeys.has(entry.itemKey)) {
+      continue
+    }
+    byKey.set(entry.itemKey, entry.item)
+    createdOnPage = true
+  }
   // Why: match the cross-repo aggregate and mobile order so retained rows keep their slot.
-  return sortWorkItemsByRecency([...byKey.values()], (item) => item)
+  const sorted = sortWorkItemsByRecency([...byKey.values()], (item) => item)
+  if (createdOnPage && args.pageSize !== undefined && sorted.length > args.pageSize) {
+    // Keep the paging window constant while the created row holds one slot.
+    sorted.length = args.pageSize
+  }
+  return sorted
 }
 
 export function reconcileTaskPagePagesAfterQuietRefresh(args: {
@@ -125,6 +156,7 @@ export function reconcileTaskPagePagesAfterQuietRefresh(args: {
   membershipChanged: boolean
   visiblePage?: number
   visibleItems?: readonly GitHubWorkItem[]
+  pageSize?: number
 }): (GitHubWorkItem[] | null)[] {
   const next = [...args.pages]
   const lastPage = args.visiblePage ?? args.authorityPage
@@ -134,7 +166,9 @@ export function reconcileTaskPagePagesAfterQuietRefresh(args: {
   next[args.authorityPage] = materializeTaskPageItemList({
     networkItems: args.authorityItems,
     previousItems: args.pages[args.authorityPage] ?? [],
-    queryKey: args.queryKey
+    queryKey: args.queryKey,
+    pageIndex: args.authorityPage,
+    pageSize: args.pageSize
   })
   if (args.visiblePage !== undefined && args.visibleItems !== undefined) {
     if (args.membershipChanged) {
@@ -145,7 +179,9 @@ export function reconcileTaskPagePagesAfterQuietRefresh(args: {
     next[args.visiblePage] = materializeTaskPageItemList({
       networkItems: args.visibleItems,
       previousItems: args.pages[args.visiblePage] ?? [],
-      queryKey: args.queryKey
+      queryKey: args.queryKey,
+      pageIndex: args.visiblePage,
+      pageSize: args.pageSize
     })
   }
   if (args.membershipChanged) {

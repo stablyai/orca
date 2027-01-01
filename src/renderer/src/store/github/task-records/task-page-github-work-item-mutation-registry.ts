@@ -7,6 +7,7 @@ import {
 import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
+  PendingCreatedIssueEntry,
   PendingOp,
   StickyHideEntry,
   TaskPageGitHubListFamily,
@@ -26,6 +27,9 @@ const confirmedSnapshots = new Map<string, GitHubAssignableUser[]>()
 /** Remember source scope after pending clears so overlays can still resolve confirmed authority. */
 const itemSourceScopeByItemKey = new Map<string, string | null>()
 const stickyHideByItemKey = new Map<string, StickyHideEntry>()
+const pendingCreatedIssueByKey = new Map<string, PendingCreatedIssueEntry>()
+/** A created row may not outlive the search-index lag by more than this; past it the list shows the truth. */
+export const TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS = 10 * 60_000
 const softHiddenItemKeys = new Set<string>()
 let mutationQueryKey: string | null = null
 export const subscribeTaskPageGitHubMutationRegistry = listeners.subscribe
@@ -61,6 +65,7 @@ export function setTaskPageGitHubMutationQueryKey(queryKey: string): void {
   }
   mutationQueryKey = queryKey
   stickyHideByItemKey.clear()
+  pendingCreatedIssueByKey.clear()
   softHiddenItemKeys.clear()
   clearTaskPageGitHubConfirmedAuthority()
   // Bound per-query state growth; retain generation counters for live ops so staleness checks remain valid.
@@ -249,4 +254,37 @@ export function gcStickyHidesAbsentFromPages(
       softHiddenItemKeys.delete(itemKey)
     }
   }
+}
+export function setTaskPageGitHubPendingCreatedIssue(entry: PendingCreatedIssueEntry): void {
+  pendingCreatedIssueByKey.set(entry.itemKey, entry)
+  notifyTaskPageGitHubMutationRegistry()
+}
+export function getTaskPageGitHubPendingCreatedIssue(
+  repoId: string,
+  itemId: string
+): PendingCreatedIssueEntry | undefined {
+  return pendingCreatedIssueByKey.get(taskPageGitHubItemKey(repoId, itemId))
+}
+export function deleteTaskPageGitHubPendingCreatedIssue(repoId: string, itemId: string): void {
+  if (pendingCreatedIssueByKey.delete(taskPageGitHubItemKey(repoId, itemId))) {
+    notifyTaskPageGitHubMutationRegistry()
+  }
+}
+/** Fresh entries for the current query; expired ones are dropped here so reads self-clean. */
+export function listFreshTaskPageGitHubPendingCreatedIssues(
+  queryKey: string,
+  now = Date.now()
+): PendingCreatedIssueEntry[] {
+  const fresh: PendingCreatedIssueEntry[] = []
+  for (const [itemKey, entry] of pendingCreatedIssueByKey) {
+    if (entry.queryKey !== queryKey) {
+      continue
+    }
+    if (now - entry.createdAt > TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS) {
+      pendingCreatedIssueByKey.delete(itemKey)
+      continue
+    }
+    fresh.push(entry)
+  }
+  return fresh
 }

@@ -259,6 +259,7 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
         authorityPage: quietPage,
         authorityItems,
         membershipChanged,
+        pageSize: githubPageSize,
         ...(liveVisiblePage === undefined || liveVisibleItems === undefined
           ? {}
           : {

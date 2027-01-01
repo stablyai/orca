@@ -240,7 +240,10 @@ function useTaskPageGroups(): TaskPageGroups {
   const githubIssueActions = useTaskPageGitHubIssueCreation({
     githubLoad,
     codeHostDetail,
-    newGitHubIssue
+    newGitHubIssue,
+    githubSearch,
+    repoScope,
+    githubMutations
   })
   const linearProjectActions = useTaskPageLinearProjectCreation({
     ...source,

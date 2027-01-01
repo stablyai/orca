@@ -7,13 +7,65 @@ import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { taskCreatedIssueMatchesFilter } from '#shared/work-items/task-created-issue-filter-match'
+import { setTaskPageGitHubPendingCreatedIssue } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+
+/**
+ * GitHub search indexes lag writes, so the post-create force refresh can miss the new issue
+ * (#98799). Retain the created row on page one until search returns it, but only when the
+ * current filter provably includes it — an unknown qualifier means no insert.
+ */
+function retainCreatedIssueInList(args: {
+  stub: GitHubWorkItem
+  selectedRepos: readonly { id: string }[]
+  targetRepoId: string
+  appliedTaskSearch: string
+  githubViewerLogin: string | null
+  body: string
+  queryKey: string
+}): void {
+  if (
+    !args.selectedRepos.some((repo) => repo.id === args.targetRepoId) ||
+    !taskCreatedIssueMatchesFilter({
+      query: args.appliedTaskSearch,
+      viewerLogin: args.githubViewerLogin,
+      title: args.stub.title,
+      body: args.body,
+      labels: args.stub.labels,
+      assigneeLogins: (args.stub.assignees ?? []).map((assignee) => assignee.login)
+    }).match
+  ) {
+    return
+  }
+  setTaskPageGitHubPendingCreatedIssue({
+    itemKey: taskPageGitHubItemKey(args.stub.repoId, args.stub.id),
+    repoId: args.stub.repoId,
+    itemId: args.stub.id,
+    queryKey: args.queryKey,
+    item: args.stub,
+    createdAt: Date.now()
+  })
+}
+
 export function useTaskPageGitHubIssueCreation(
-  groups: Pick<TaskPageGroups, 'githubLoad' | 'codeHostDetail' | 'newGitHubIssue'>
+  groups: Pick<
+    TaskPageGroups,
+    | 'githubLoad'
+    | 'codeHostDetail'
+    | 'newGitHubIssue'
+    | 'githubSearch'
+    | 'repoScope'
+    | 'githubMutations'
+  >
 ) {
   const { setTaskRefreshNonce } = groups.githubLoad
+  const { appliedTaskSearch, githubViewerLogin } = groups.githubSearch
+  const { selectedRepos } = groups.repoScope
+  const { githubWorkItemMutationQueryKey } = groups.githubMutations
   const { setDialogWorkItem, openGitHubDetailPage } = groups.codeHostDetail
   const {
     setNewIssueOpen,
@@ -148,6 +200,15 @@ export function useTaskPageGitHubIssueCreation(
       }
       openGitHubDetailPage(stub)
       setDialogWorkItem(stub)
+      retainCreatedIssueInList({
+        stub,
+        selectedRepos,
+        targetRepoId: newIssueTargetRepo.id,
+        appliedTaskSearch,
+        githubViewerLogin,
+        body: newIssueBody,
+        queryKey: githubWorkItemMutationQueryKey
+      })
       const stubRepoId = newIssueTargetRepo.id
       const fullIssuePromise = newIssueRuntimeTarget
         ? callRuntimeRpc(
@@ -194,6 +255,10 @@ export function useTaskPageGitHubIssueCreation(
       setNewIssueSubmitting(false)
     }
   }, [
+    appliedTaskSearch,
+    clearNewIssueDraft,
+    githubViewerLogin,
+    githubWorkItemMutationQueryKey,
     newIssueBody,
     newIssueAssignees,
     newIssueLabels,
@@ -203,8 +268,8 @@ export function useTaskPageGitHubIssueCreation(
     newIssueTargetRepo,
     newIssueTitle,
     openGitHubDetailPage,
+    selectedRepos,
     setDialogWorkItem,
-    clearNewIssueDraft,
     setNewIssueDraft,
     setNewIssueTitle,
     setTaskRefreshNonce,

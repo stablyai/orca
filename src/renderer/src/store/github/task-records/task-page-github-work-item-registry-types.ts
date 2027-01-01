@@ -30,3 +30,12 @@ export type StickyHideEntry = {
   queryKey: string
   reason: 'filter_membership'
 }
+export type PendingCreatedIssueEntry = {
+  itemKey: string
+  repoId: string
+  itemId: string
+  queryKey: string
+  /** Stub row rendered until GitHub search returns the real item. */
+  item: GitHubWorkItem
+  createdAt: number
+}
