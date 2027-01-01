@@ -13,7 +13,7 @@ import {
   readWindowsOrcadSlotEntry,
   readWindowsOrcadSlotRuntime,
   windowsOrcadLaunchCommand
-} from './orcad-remote-launch-windows'
+} from './launch/orcad-remote-launch-windows'
 import {
   OrcadWindowsCommandLineError,
   orcadWindowsNodeCommandLine,
