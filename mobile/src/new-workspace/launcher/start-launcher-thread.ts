@@ -48,8 +48,8 @@ type ThreadStartArgs = {
   sessionOptions?: Readonly<Record<string, string>>
   /** The project computer's settings, as it sent them. */
   hostSettings: unknown
-  /** Repeats an earlier start rather than making another one. */
-  operationId?: string
+  /** Called as the launch goes out; an earlier start's id repeats it rather than making another one. */
+  mintOperationId?: () => string
 }
 
 async function startPlainTerminal(args: ThreadStartArgs): Promise<LauncherThreadStart> {
@@ -83,7 +83,7 @@ async function startPlainTerminal(args: ThreadStartArgs): Promise<LauncherThread
 
 /** Starts an agent, with its first message if there is one, in a workspace that is already there. */
 export async function startLauncherThread(args: ThreadStartArgs): Promise<LauncherThreadStart> {
-  const { client, agent, worktreeId, operationId } = args
+  const { client, agent, worktreeId, mintOperationId } = args
   try {
     if (agent === null) {
       return await startPlainTerminal(args)
@@ -105,7 +105,7 @@ export async function startLauncherThread(args: ThreadStartArgs): Promise<Launch
       launchSource: 'new_workspace_composer',
       ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {}),
       ...(text ? { prompt: { text, delivery: 'submit' as const } } : {}),
-      ...(operationId ? { mintOperationId: () => operationId } : {})
+      ...(mintOperationId ? { mintOperationId } : {})
     })
     if (launched.kind === 'unsupported') {
       return { kind: 'failed', message: THREAD_NEEDS_NEWER_HOST, uncertain: false }

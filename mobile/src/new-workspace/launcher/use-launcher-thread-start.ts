@@ -11,15 +11,29 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LauncherPlace } from './launcher-places'
 import {
   releaseLauncherStartId,
+  releaseLeftLauncherStartId,
   reserveLauncherStartId,
-  stopAwaitingLauncherStart
+  stopAwaitingLauncherStart,
+  type LauncherStartId
 } from './launcher-start-id'
-import { startLauncherThread, type StartedThread } from './start-launcher-thread'
+import {
+  startLauncherThread,
+  type LauncherThreadStart,
+  type StartedThread
+} from './start-launcher-thread'
 import type { LauncherPhotos } from './launcher-bot-photos'
 import { startLauncherBotChat, type LauncherBot } from './use-launcher-bots'
 import type { SentPlace, WorkspaceSend } from '../sent/sent-workspaces'
 
 const serverOf = (host: ExecutionHostId) => (host === LOCAL_EXECUTION_HOST_ID ? undefined : host)
+
+/** Still uncertain the second time, the computer can't tell: the next start is a new one.
+ *  A repeat that never went out says nothing about the first. */
+const isStartIdSpent = (
+  { again }: LauncherStartId,
+  launchSent: boolean,
+  result: LauncherThreadStart
+): boolean => (again ? launchSent : result.kind === 'started' || !result.uncertain)
 
 /** Starts what doesn't make a workspace: a thread in one that is there, or a chat with a bot. */
 export function useLauncherThreadStart(args: {
@@ -94,6 +108,7 @@ export function useLauncherThreadStart(args: {
               prompt
             )
           : null
+      let launchSent = false
       const result = bot
         ? desktopClient && hostId
           ? await startLauncherBotChat({
@@ -121,16 +136,24 @@ export function useLauncherThreadStart(args: {
               prompt,
               sessionOptions: args.sessionOptions,
               hostSettings: args.hostSettings,
-              operationId: startId?.id
+              mintOperationId: startId
+                ? () => {
+                    launchSent = true
+                    return startId.id
+                  }
+                : undefined
             }).finally(() => startId && stopAwaitingLauncherStart(startId.id))
           : null
       unanswered.current = null
       if (!result) {
         return
       }
-      // Still uncertain the second time, the computer can't tell: the next start is a new one.
-      if (startId && (startId.again || result.kind === 'started' || !result.uncertain)) {
-        releaseLauncherStartId(args.draftKey, startId.id)
+      if (startId && isStartIdSpent(startId, launchSent, result)) {
+        if (left.current) {
+          await releaseLeftLauncherStartId(args.draftKey, hostId, startId.id)
+        } else {
+          releaseLauncherStartId(args.draftKey, startId.id)
+        }
       }
       if (left.current) {
         await left.current.finish(

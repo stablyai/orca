@@ -5,6 +5,7 @@ import {
 } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   flushDurableDraftFields,
+  loadDurableDraftFields,
   readDurableDraftFields,
   updateDurableDraftField
 } from '../../drafts/durable-draft-fields'
@@ -61,6 +62,17 @@ export async function reserveLauncherStartId(
 /** A start that outlived its launcher must not drop the id of the next one. */
 export const releaseLauncherStartId = (key: string, id: string) =>
   updateDurableDraftField(key, 'start', (saved) => (readSavedStart(saved)?.id === id ? '' : saved))
+
+/** Another screen may have used the launcher since it closed here: its text is read before the row is written. */
+export async function releaseLeftLauncherStartId(
+  key: string,
+  hostId: string | undefined,
+  id: string
+): Promise<void> {
+  if (await loadDurableDraftFields(key, hostId, 'retry')) {
+    releaseLauncherStartId(key, id)
+  }
+}
 
 /** The start ended, with an answer or without one. */
 export const stopAwaitingLauncherStart = (id: string) => void waiting.delete(id)
