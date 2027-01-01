@@ -231,15 +231,15 @@ describe('usage-limit Waiting', () => {
     )
     await waits.settled()
     expect(waitUidCalls).toBe(0)
-    expect((waits as unknown as { running: Promise<void> | null }).running).toBeNull()
-    expect((waits as unknown as { again: boolean }).again).toBe(false)
+    expect(Reflect.get(waits, 'running')).toBeNull()
+    expect(Reflect.get(waits, 'again')).toBe(false)
     available = true
     waits.recheck()
     await waits.settled()
     expect(waitUidCalls).toBe(1)
     expect(workUidCalls).toBe(1)
-    expect((waits as unknown as { again: boolean }).again).toBe(false)
-    expect((waits as unknown as { running: Promise<void> | null }).running).toBeNull()
+    expect(Reflect.get(waits, 'again')).toBe(false)
+    expect(Reflect.get(waits, 'running')).toBeNull()
   })
 
   it('keeps usage-limit waits across rename and empty snapshots until the stop clears or is removed', async () => {
