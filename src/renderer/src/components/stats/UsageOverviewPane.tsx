@@ -38,7 +38,11 @@ function formatUpdatedAt(
   })
 }
 
-export function UsageOverviewPane(): React.JSX.Element {
+export function UsageOverviewPane({
+  geminiAvailable
+}: {
+  geminiAvailable: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const claudeFailure = useAppStoreKey('claudeUsageFailure')
@@ -81,12 +85,12 @@ export function UsageOverviewPane(): React.JSX.Element {
     busy: geminiBusy,
     error: geminiError,
     refresh: refreshGeminiUsage
-  } = useGeminiUsage()
+  } = useGeminiUsage(geminiAvailable)
 
   const overview = useMemo(
     () =>
       buildUsageOverview({
-        gemini: { snapshot: geminiSnapshot, busy: geminiBusy },
+        ...(geminiAvailable && { gemini: { snapshot: geminiSnapshot, busy: geminiBusy } }),
         claude: {
           scanState: claudeScanState,
           summary: claudeSummary,
@@ -115,6 +119,7 @@ export function UsageOverviewPane(): React.JSX.Element {
       codexDaily,
       codexScanState,
       codexSummary,
+      geminiAvailable,
       geminiSnapshot,
       geminiBusy,
       museDaily,
@@ -157,7 +162,7 @@ export function UsageOverviewPane(): React.JSX.Element {
     codex: codexScanState,
     opencode: openCodeScanState,
     muse: museScanState,
-    gemini: geminiSnapshot || geminiError
+    ...(geminiAvailable && { gemini: geminiSnapshot || geminiError })
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
   const geminiIncomplete = Boolean(geminiSnapshot?.incompleteDatabases)

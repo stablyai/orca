@@ -9,6 +9,7 @@ import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   StatsHostCaption,
   StatsHostScope,
@@ -133,6 +134,7 @@ export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): Re
         <StatsPaneContent
           key={usageHostKey(host.target)}
           hostName={host.name}
+          isLocalHost={host.target.kind === 'local'}
           usageSupport={usageSupport}
           view={view}
         />
@@ -143,10 +145,12 @@ export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): Re
 
 function StatsPaneContent({
   hostName,
+  isLocalHost,
   usageSupport,
   view
 }: {
   hostName: string | null
+  isLocalHost: boolean
   usageSupport: StatsHostUsageSupport
   /** The store's view of this host; a new one (contact returned) reads it again. */
   view: number
@@ -157,10 +161,12 @@ function StatsPaneContent({
   const fetchStatsSummary = appStoreActions.fetchStatsSummary
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
+  const geminiAvailable =
+    isLocalHost && !isWebClientLocation() && typeof window.api.stats?.getGeminiUsage === 'function'
   // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
   const usageOptions = USAGE_ANALYTICS_OPTIONS.filter(({ id }) => {
     if (id === 'gemini') {
-      return !hostName && Boolean(window.api.stats?.getGeminiUsage)
+      return geminiAvailable
     }
     return id !== 'grok' || !hostName
   })
@@ -271,7 +277,7 @@ function StatsPaneContent({
           ) : activeUsageOption.id === 'gemini' ? (
             <GeminiUsagePane />
           ) : activeUsageOption.id === 'overview' ? (
-            <UsageOverviewPane />
+            <UsageOverviewPane geminiAvailable={geminiAvailable} />
           ) : activeUsageTab === 'claude' ? (
             <ClaudeUsagePane />
           ) : activeUsageTab === 'codex' ? (

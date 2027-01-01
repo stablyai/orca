@@ -20,9 +20,9 @@ function field(id: number, value: number | number[]): number[] {
     : [...varint(id * 8 + 2), ...varint(value.length), ...value]
 }
 
-function metadata(responseId: number, provider = 24): Uint8Array {
+function metadata(responseId: number, provider = 24, timestamp = 1797328200): Uint8Array {
   return Uint8Array.from([
-    ...field(1, field(1, 1797328200)),
+    ...field(1, field(1, timestamp)),
     ...field(9, [
       ...field(1, 1532),
       ...field(2, 1_000),
@@ -64,10 +64,12 @@ it('counts each Gemini response once, including new committed WAL records', asyn
     })
     expect(initial.sources[0].source).toBe('orca')
     cliDb.prepare('INSERT INTO steps VALUES (2, ?)').run(metadata(3))
+    cliDb.prepare('INSERT INTO steps VALUES (3, ?)').run(metadata(4, 24, 8_640_000_000_001))
     const updated = await readUsage()
     expect(updated.totals.total).toBe(20_240)
     expect(updated.totals.requests).toBe(2)
-    expect(updated.incompleteDatabases).toBe(0)
+    expect(updated.incompleteDatabases).toBe(1)
+    expect(await readUsage()).toEqual({ ...updated, scannedAt: expect.any(Number) })
     expect(updated.models).toHaveLength(1)
   } finally {
     cliDb.close()

@@ -7,7 +7,7 @@ import {
 
 const REFRESH_MS = 60_000
 
-export function useGeminiUsage() {
+export function useGeminiUsage(enabled = true) {
   const [snapshot, setSnapshot] = useState<GeminiUsageSnapshot | null>(null)
   const [error, setError] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -16,7 +16,7 @@ export function useGeminiUsage() {
 
   async function refresh(): Promise<void> {
     const getUsage = window.api.stats?.getGeminiUsage
-    if (!getUsage || pending.current) {
+    if (!enabled || !getUsage || pending.current) {
       return
     }
     pending.current = true
@@ -24,8 +24,10 @@ export function useGeminiUsage() {
     try {
       const next = await getUsage()
       if (active.current) {
-        setSnapshot(next)
-        setError(false)
+        if (next) {
+          setSnapshot(next)
+        }
+        setError(!next)
       }
     } catch {
       if (active.current) {
@@ -40,6 +42,9 @@ export function useGeminiUsage() {
 
   const poll = useEffectEvent(() => void refresh())
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     active.current = true
     if (!isWindowVisible()) {
       poll()
@@ -49,7 +54,12 @@ export function useGeminiUsage() {
       active.current = false
       stop()
     }
-  }, [])
+  }, [enabled])
 
-  return { snapshot, error, busy, refresh }
+  return {
+    snapshot: enabled ? snapshot : null,
+    error: enabled && error,
+    busy: enabled && busy,
+    refresh
+  }
 }

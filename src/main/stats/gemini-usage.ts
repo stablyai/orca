@@ -85,6 +85,9 @@ function decodeStep(metadata: Uint8Array, session: string, index: number): Usage
     if (protoNumber(stats, 6) !== 24) {
       return []
     }
+    if (!Number.isFinite(new Date(timestamp).getTime())) {
+      throw new RangeError('Invalid Gemini usage timestamp')
+    }
     const responseId = protoBytes(stats, 11)
     const input = protoNumber(stats, 2) + protoNumber(stats, 4)
     const output = protoNumber(stats, 3)
