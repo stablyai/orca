@@ -4,6 +4,7 @@ import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-
 import type { RuntimeWorktreeAgentSource } from '../../../../../workspaces/process-listing/runtime-worktree-agent-source'
 import { attachRuntimeWorktreeAgentRows } from '../../../../../workspaces/process-listing/runtime-worktree-agent-rows'
 import { runtimeWorktreePsRowKey } from '../../../../../workspaces/process-listing/runtime-worktree-summary-paths'
+import { getFollowUpDispatch } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { RuntimeAgentOrchestrationProjection } from '../../../../../orchestration/crew/runtime-agent-orchestration-projection'
 import {
   coordinatorPaneKey,
@@ -209,4 +210,61 @@ it('keeps an unmarked worker start as a worker through projection and row fallba
     dispatchId,
     taskTitle: 'Ship the schema fields'
   })
+})
+
+it('keeps a reviewer role on the Task and row for a send follow-up of a settled reviewer', async () => {
+  const { fixture, projection } = fixtureWithProjection()
+  const { taskId, dispatchId } = await startTask(fixture, 'Review the redirect fix', 'reviewer')
+  await fixture.call('orchestration.send', {
+    from: 'term_worker',
+    subject: 'Completed',
+    type: 'worker_done',
+    payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
+  })
+  await fixture.call('orchestration.send', {
+    from: 'term_coord',
+    to: `dispatch:${dispatchId}`,
+    subject: 'Follow up',
+    body: 'Please confirm the redirect fix.'
+  })
+
+  const followUp = getFollowUpDispatch(fixture.db, dispatchId)
+  expect(followUp).toBeDefined()
+  expect(fixture.db.tasks.getTask(followUp!.task_id)?.kind).toBe('reviewer')
+  const summary = attachProjectedRow(fixture, projection)
+  expect(summary.agents[0]).toMatchObject({
+    kind: 'reviewer',
+    dispatchId: followUp!.id,
+    taskTitle: 'Follow up'
+  })
+})
+
+it('keeps a reviewer role on the Task and row through settled follow-through', async () => {
+  const { fixture, projection } = fixtureWithProjection()
+  const { taskId, dispatchId } = await startTask(fixture, 'Review the redirect fix', 'reviewer')
+  fixture.db.messages.insertMessage({
+    from: 'term_coord',
+    to: `dispatch:${dispatchId}`,
+    subject: 'Also',
+    body: 'Check the redirect status.',
+    runId: fixture.activeRunId
+  })
+  await fixture.call('orchestration.send', {
+    from: 'term_worker',
+    subject: 'Completed',
+    type: 'worker_done',
+    payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
+  })
+
+  await vi.waitFor(() => expect(getFollowUpDispatch(fixture.db, dispatchId)).toBeDefined())
+  const followUp = getFollowUpDispatch(fixture.db, dispatchId)!
+  await vi.waitFor(() => {
+    expect(fixture.db.workerDispatches.getWorkerDispatch(followUp.id)?.state).toBe('ready')
+    expect(fixture.db.dispatches.getDispatchContextById(followUp.id)?.assignee_handle).toBe(
+      'term_worker'
+    )
+  })
+  expect(fixture.db.tasks.getTask(followUp.task_id)?.kind).toBe('reviewer')
+  const summary = attachProjectedRow(fixture, projection)
+  expect(summary.agents[0]).toMatchObject({ kind: 'reviewer', dispatchId: followUp.id })
 })

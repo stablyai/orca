@@ -116,6 +116,19 @@ export class WorkerStartStore extends OrchestrationStore {
         if (adopted && !params.retryOf) {
           reopenSettledAdoptedTask(this.orchestration, adopted, params.taskRunId)
         }
+        const retryEarlier = params.retryOf
+          ? this.orchestration.dispatches.getDispatchContextById(params.retryOf)
+          : undefined
+        const followUpEarlier = params.followUpOf
+          ? this.orchestration.dispatches.getDispatchContextById(params.followUpOf)
+          : undefined
+        // A follow-up continues the worker's role, so a reviewer's next Task stays a reviewer.
+        const inheritedKind = followUpEarlier
+          ? this.orchestration.tasks.getTask(followUpEarlier.task_id)?.kind
+          : undefined
+        const taskKind =
+          params.taskKind ??
+          (inheritedKind === 'reviewer' || inheritedKind === 'worker' ? inheritedKind : undefined)
         const existingTaskId = params.taskId || adopted?.id
         const task = existingTaskId
           ? this.orchestration.tasks.getTask(existingTaskId)
@@ -125,7 +138,7 @@ export class WorkerStartStore extends OrchestrationStore {
                 spec: params.taskSpec,
                 taskTitle: params.taskTitle,
                 displayName: params.taskDisplayName,
-                kind: params.taskKind,
+                kind: taskKind,
                 deps: params.taskDeps,
                 parentId: params.taskParentId,
                 createdByTerminalHandle: params.taskCreatedByTerminalHandle,
@@ -194,12 +207,6 @@ export class WorkerStartStore extends OrchestrationStore {
               accepting.requestId
             )
         }
-        const retryEarlier = params.retryOf
-          ? this.orchestration.dispatches.getDispatchContextById(params.retryOf)
-          : undefined
-        const followUpEarlier = params.followUpOf
-          ? this.orchestration.dispatches.getDispatchContextById(params.followUpOf)
-          : undefined
         const earlierDispatches = [retryEarlier, followUpEarlier].filter(
           (row): row is DispatchContextRow => Boolean(row)
         )
