@@ -5,6 +5,7 @@ import type {
 
 // Proton's rule: a form still on screen this long after submit means the login failed.
 export const BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS = 6000
+export const BROWSER_PASSWORD_RETRACTION_MS = 10_000
 
 export function samePasswordInput(
   a: BrowserPasswordGuestCapture,
