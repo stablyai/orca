@@ -855,6 +855,9 @@
       "permissionOverrideMore_other": "ほか {{count}} 件",
       "permissionOverridesUse": "{{mode}} を使用",
       "approveForMe": "代わりに承認",
+      "agentStatusHooks": {
+        "wslDescription": "Agent の作業中、待機中、完了を表示します。オフにすると、この WSL ホストでの Orca の状態フックが停止します。Windows ブリッジと共有しているフックエントリはそのまま残ります。"
+      },
       "codexHistorySharing": {
         "title": "アカウント間で Codex の履歴を共有する",
         "description": "~/.codex を含め、Codex アカウント間でチャットを再開できます。オフにしても共有履歴は残ります。",
@@ -1593,6 +1596,7 @@
       },
       "noLinearBots": "Linear 上のボットはまだありません",
       "githubStatus": {
+        "ipAllowList": "IP 許可リストによりブロック",
         "checking": "確認中",
         "unknown": "確認できません",
         "unlinked": "未リンク",
@@ -2986,7 +2990,7 @@
           "5366d13eec": "ワークスペースを削除しました、ブランチは保持されました",
           "2e17f825d4": "ワークツリーを削除しました、ブランチは保持されました",
           "runtimeScopeForbiddenTitle": "この接続は制限付き（モバイル）アクセスです",
-          "runtimeScopeForbiddenDescription": "モバイル向けペアリングではワークスペースを使用できません。[設定] → [リモート Orca サーバー] → [この Orca サーバーを共有する] から、ブラウザ用リンクで再接続してください。",
+          "runtimeScopeForbiddenDescription": "モバイルアクセスではワークスペースを使用できません。Orca が動作しているコンピュータで [設定] → [リモートホスト] → [このコンピュータ] に移動し、リンクを作成してください。そのリンクを使ってここで再接続してください。",
           "createdWithoutParentNesting": "「{{value0}}」の配下にネストせずに作成しました",
           "createdWithoutParentNestingUnnamed": "選択した親ワークスペースの配下にネストせずに作成しました",
           "createdWithoutParentNestingDetail": "親ワークスペースは利用できなくなりました。ワークスペースメニューから設定できます。",
@@ -25087,7 +25091,6 @@
       "noContext": "新規セッションで続けるためのコンテキストがありません。",
       "agentDisabled": "Agent 設定で {{agent}} が無効になっています。",
       "agentUnavailable": "このワークスペースホストで {{agent}} が検出されませんでした。",
-      "sent": "セッションコンテキストを新規 {{agent}} セッションに送信しました。",
       "deliveryFailed": "新規 {{agent}} セッションは開始しましたが、コンテキストを送信できませんでした。",
       "launchFailed": "新規 {{agent}} セッションを開始できませんでした。",
       "deliveryUnconfirmed": "Orca は {{agent}} がセッションコンテキストを受け取ったことを確認できませんでした。新規セッションを確認し、入力が空の場合は自分で貼り付けてください。",
@@ -25098,7 +25101,10 @@
       "modeLatestStatus": "最新の状況（推奨）",
       "modeFullTranscript": "完全なトランスクリプト",
       "modeFullCost": "時間がかかり、プランや API クレジットを多く消費します。",
-      "startSessionSentence": "セッションを開始"
+      "startSessionSentence": "セッションを開始",
+      "sentShort": "{{agent}} にコンテキストを送信しました",
+      "openWorkspaceNamed": "{{workspace}} を開く",
+      "openWorkspace": "開く"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -28383,6 +28389,11 @@
       "empty": "サブモジュールに変更はありません",
       "loadFailed": "サブモジュールの変更を読み込めませんでした"
     },
+    "detachedHead": {
+      "sidebarLabel": "分離 HEAD @ {{head}}",
+      "label": "分離 HEAD · {{head}}",
+      "tooltip": "{{head}} にある分離 HEAD"
+    },
     "branchPicker": {
       "switch": "ブランチを切り替え: {{branch}}",
       "search": "ブランチを検索",
@@ -29799,6 +29810,12 @@
     "attachments": {
       "updateRuntime": "ワークスペースのリンクを変更するには、リモートランタイムを更新してください",
       "updateRuntimeSafely": "ワークスペースのリンクを安全に変更するには、リモートランタイムを更新してください"
+    },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} で #{{number}} を確認できませんでした。",
+      "more": "ほか {{count}} 件",
+      "pickOne": "#{{number}} は {{repos}} にあります。1 つ選んでください。",
+      "pickFound": "見つかった項目を使うには、それを選んでください。"
     },
     "activity": {
       "active": "アクティブ",
@@ -33977,7 +33994,6 @@
     "hover": {
       "asksQuestion": "回答を待っています",
       "wantsApproval": "承認を求めています",
-      "signIn": "サインインが必要です",
       "access": "アクセスをリクエストしました",
       "review": "確認",
       "openHome": "{{name}} のホームを開く",
@@ -34058,15 +34074,12 @@
     "needs": {
       "access": "{{person}} がアクセスをリクエストしました",
       "chat": "{{name}} とのチャット",
-      "connector": "{{name}} への再サインインまたは修正が必要です。",
       "fixConnector": "{{name}} を開く",
       "open": "開く",
       "openRun": "実行を開く",
       "permission": "承認が必要",
       "runSignIn": "サインインが必要なため、実行できませんでした。",
       "waiting": "あなたの操作待ち",
-      "signIn": "{{name}} にサインインしてください。",
-      "signInAgain": "{{name}} に再度サインインしてください。",
       "actionFor": "{{action}}：{{title}}",
       "worker": "ワーカー：{{name}}",
       "permissionTool": "承認 · {{tool}}",
@@ -35509,7 +35522,7 @@
       "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
       "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
       "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
-      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルのいずれかを別のプログラムがまだ開いている可能性があるため、何も削除されていません。そのプログラムを閉じてから、もう一度お試しください。",
       "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "templateSkills": {
@@ -36829,6 +36842,15 @@
     "loading": "読み込み中…",
     "choose": "選択…",
     "automaticHelp": "セッションの合間に対応する CLI を更新",
+    "automaticDefaultHelp": "Claude Code を更新します。さらに追加するには、もう一度選択してください。",
+    "autoHelpLabel": "Agent CLI の自動更新について",
+    "autoHelpTitle": "「自動更新」の対象",
+    "autoHelpScope": "ペアリング済みのサーバーを含め、macOS と Linux でセッションの合間に実行されます。",
+    "autoHelpDefaultLabel": "デフォルト",
+    "autoHelpDefaultBody": "ネイティブインストールの Claude Code。",
+    "autoHelpExplicitLabel": "「自動更新」を選択した後",
+    "autoHelpExplicitBody": "検証済みの OpenCode 2 のインストール、macOS の Claude Code アプリバンドル、Apple シリコン搭載 Mac で npm を使って ~/.local にインストールした Codex も対象です。",
+    "autoHelpManualNote": "その他の CLI、パッケージマネージャーによるその他のインストール、Windows 上のインストールは手動で更新してください。",
     "automaticOnceChosen": "自動的に更新するには、設定で「{{mode}}」をもう一度選択してください: {{clis}}",
     "veto": "{{host}} では自動更新を利用できません",
     "saved": "保存済み",

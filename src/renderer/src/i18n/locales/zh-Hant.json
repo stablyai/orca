@@ -2178,6 +2178,9 @@
       "permissionOverrideMore_other": "另外 {{count}} 個",
       "permissionOverridesUse": "使用 {{mode}}",
       "approveForMe": "代為核准",
+      "agentStatusHooks": {
+        "wslDescription": "顯示代理程式工作中、等待中與完成的狀態。關閉後會停止此 WSL 主機上的 Orca 狀態掛鉤；與 Windows 橋接共用的掛鉤項目仍會保留。"
+      },
       "codexHistorySharing": {
         "title": "在帳戶之間共用 Codex 歷史記錄",
         "description": "跨 Codex 帳戶繼續聊天，包括 ~/.codex。關閉後仍會保留已共用的記錄。",
@@ -2213,7 +2216,7 @@
       "defaultSurfaceServerDescription": "由 {{host}} 啟動的代理程式使用此預設值，包括 CLI 與編排工作者。你從這台電腦開啟的代理程式則使用這台電腦的設定。",
       "cliUpdateCheck": {
         "title": "代理程式 CLI 更新",
-        "description": "在工作階段之間更新支援的本機 CLI",
+        "description": "提醒你更新或自動更新支援的 CLI（macOS、Linux）；其他請手動更新。",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -2544,6 +2547,7 @@
       },
       "noLinearBots": "Linear 上還沒有 bots",
       "githubStatus": {
+        "ipAllowList": "被 IP 允許清單封鎖",
         "checking": "檢查中",
         "unknown": "無法檢查",
         "unlinked": "未連結",
@@ -4322,7 +4326,7 @@
           "5366d13eec": "工作區已刪除，分支已保留",
           "2e17f825d4": "工作樹已刪除，分支已保留",
           "runtimeScopeForbiddenTitle": "此連線具有受限（行動版）存取權限",
-          "runtimeScopeForbiddenDescription": "行動版範圍的配對無法使用工作區。請透過設定 → 執行環境 → 分享此 Orca 伺服器中的瀏覽器存取連結重新連線。",
+          "runtimeScopeForbiddenDescription": "使用行動版存取權限時無法使用工作區。請在執行 Orca 的電腦上前往「設定 → 遠端主機 → 此電腦」並建立連結，再用該連結在這裡重新連線。",
           "a17f4d2e93": "無法更新此工作區。",
           "preservedBranchCleanupHostAmbiguous": "「{{value0}}」的多個保留分支清理正在等待；指定主機。",
           "metadata": {
@@ -26428,7 +26432,6 @@
       "noContext": "沒有可用於在新工作階段中繼續的上下文。",
       "agentDisabled": "{{agent}} 已在代理程式設定中停用。",
       "agentUnavailable": "未在此工作區主機上偵測到 {{agent}}。",
-      "sent": "已將工作階段上下文傳送到新的 {{agent}} 工作階段。",
       "deliveryFailed": "新的 {{agent}} 工作階段已啟動，但無法傳送上下文。",
       "deliveryUnconfirmed": "Orca 無法確認 {{agent}} 已收到工作階段上下文。請檢查新工作階段，如果其輸入為空，請自行貼上。",
       "copyPrompt": "複製提示詞",
@@ -26439,7 +26442,10 @@
       "modeLatestStatus": "最新狀態（建議）",
       "modeFullTranscript": "完整記錄",
       "modeFullCost": "速度較慢，且會使用較多的方案額度或 API 額度。",
-      "startSessionSentence": "開始工作階段"
+      "startSessionSentence": "開始工作階段",
+      "sentShort": "已將上下文傳送給 {{agent}}",
+      "openWorkspaceNamed": "開啟 {{workspace}}",
+      "openWorkspace": "開啟"
     },
     "status": {
       "bar": {
@@ -28426,6 +28432,11 @@
       "empty": "子模組中沒有變更",
       "loadFailed": "無法載入子模組變更"
     },
+    "detachedHead": {
+      "sidebarLabel": "分離 HEAD @ {{head}}",
+      "label": "分離 HEAD · {{head}}",
+      "tooltip": "分離 HEAD 位於 {{head}}"
+    },
     "branchPicker": {
       "switch": "切換分支：{{branch}}",
       "search": "搜尋分支",
@@ -29820,6 +29831,12 @@
     "attachments": {
       "updateRuntime": "更新遠端執行環境以更改工作區連結",
       "updateRuntimeSafely": "更新遠端執行環境以安全地更改工作區連結"
+    },
+    "githubNumberChoice": {
+      "unchecked": "無法在 {{repos}} 中檢查 #{{number}}。",
+      "more": "另外 {{count}} 個",
+      "pickOne": "#{{number}} 存在於 {{repos}} 中。請選擇一個。",
+      "pickFound": "請選擇找到的結果以使用它。"
     },
     "activity": {
       "active": "使用中",
@@ -33721,7 +33738,6 @@
     "hover": {
       "asksQuestion": "正在等待你的回答",
       "wantsApproval": "需要你的核准",
-      "signIn": "需要你登入",
       "access": "已要求存取權限",
       "review": "檢視",
       "openHome": "開啟 {{name}} 的 Home",
@@ -33802,15 +33818,12 @@
     "needs": {
       "access": "{{person}} 申請了存取權限",
       "chat": "你與 {{name}} 的對話",
-      "connector": "{{name}} 需要你重新登入或修復。",
       "fixConnector": "開啟 {{name}}",
       "open": "開啟",
       "openRun": "開啟執行紀錄",
       "permission": "需要權限",
       "runSignIn": "需登入後才能執行。",
       "waiting": "等待你處理",
-      "signIn": "{{name}} 需要你登入。",
-      "signInAgain": "{{name}} 需要你重新登入。",
       "actionFor": "{{action}}：{{title}}",
       "worker": "工作者：{{name}}",
       "permissionTool": "權限 · {{tool}}",
@@ -35331,7 +35344,7 @@
       "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的工作者在執行。請先停止它，再刪除 bot。",
       "deleteSharedWorkspace": "另一個 bot 正在使用這個 bot 的工作區，因此無法刪除。",
       "deleteTrashFailed": "無法將它的檔案移至垃圾桶，因此沒有刪除任何內容。",
-      "deleteRecycleBinFailed": "無法將它的檔案移至資源回收筒，因此沒有刪除任何內容。",
+      "deleteRecycleBinFailed": "可能仍有程式開啟著它的某個檔案，因此沒有刪除任何內容。請關閉該程式，然後再試一次。",
       "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "google": {
@@ -36856,7 +36869,16 @@
     "unconfirmed": "未確認",
     "loading": "載入中…",
     "choose": "選擇…",
-    "automaticHelp": "在工作階段之間更新支援的 CLI",
+    "automaticHelp": "更新支援的 CLI。其他請手動更新。",
+    "automaticDefaultHelp": "會更新 Claude Code。再次選取即可加入更多。",
+    "autoHelpLabel": "關於代理程式 CLI 自動更新",
+    "autoHelpTitle": "「自動更新」的適用範圍",
+    "autoHelpScope": "在 macOS 和 Linux 上於工作階段之間執行，包括已配對的伺服器。",
+    "autoHelpDefaultLabel": "預設",
+    "autoHelpDefaultBody": "原生安裝的 Claude Code。",
+    "autoHelpExplicitLabel": "選取「自動更新」後",
+    "autoHelpExplicitBody": "也包含已驗證的 OpenCode 2 安裝、macOS 上的 Claude Code 應用程式套件，以及在配備 Apple 晶片的 Mac 上透過 npm 安裝於 ~/.local 下的 Codex。",
+    "autoHelpManualNote": "其他 CLI、透過套件管理工具進行的其他安裝，以及 Windows 上的安裝需要手動更新。",
     "automaticOnceChosen": "在設定中重新選擇「{{mode}}」即可自動更新：{{clis}}",
     "veto": "{{host}} 無法使用自動更新",
     "saved": "已儲存",
