@@ -22,22 +22,11 @@ import {
   structuredAgentSessionTurnFailureEvidence
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 
-function chatRunAuthFailure(agent: string, raw: unknown): AutomationRunFailure | null {
-  const fact = readAgentSessionFailureFact(raw)
-  if (fact?.kind !== 'notSignedIn') {
-    return null
-  }
-  const errorParams = { agent, ...(fact.account ? { account: fact.account } : {}) }
-  const error = automationRunAgentAuthErrorText(errorParams)
-  return error ? { error, errorCode: 'agentAuthFailed', errorParams } : null
-}
-
 export function resolveChatAutomationRun(
   snapshot: AgentJournalSnapshot,
   messageId: string,
   agent: string,
-  queued: AgentSessionSendResult | null = null,
-  returnedRejection?: unknown
+  queued: AgentSessionSendResult | null = null
 ) {
   const submission =
     queued && 'submission' in queued
@@ -47,14 +36,7 @@ export function resolveChatAutomationRun(
   return {
     submission,
     turnItem,
-    observation: observationForResolvedRun(
-      snapshot,
-      submission,
-      turnItem,
-      agent,
-      queued,
-      returnedRejection
-    )
+    observation: observationForResolvedRun(snapshot, submission, turnItem, agent, queued)
   }
 }
 
@@ -63,15 +45,13 @@ function observationForResolvedRun(
   submission: AgentJournalSnapshot['submissions'][number] | undefined,
   turnItem: AgentJournalSnapshot['items'][number] | undefined,
   agent: string,
-  queued: AgentSessionSendResult | null = null,
-  returnedRejection?: unknown
+  queued: AgentSessionSendResult | null = null
 ): AutomationRunCompletionObservation | null {
   if (queued && 'queued' in queued) {
     return queued.queued.state === 'withdrawn' || queued.queued.state === 'returned'
       ? {
           status: 'dispatch_failed',
-          ...(chatRunAuthFailure(agent, returnedRejection) ??
-            automationRunFailure('agentDidNotReceiveQueuedPrompt', { agent }))
+          ...automationRunFailure('agentDidNotReceiveQueuedPrompt', { agent })
         }
       : null
   }
@@ -89,11 +69,9 @@ function observationForResolvedRun(
     if (submission.dispatchState !== 'rejected' && submission.dispatchState !== 'unknown') {
       return null
     }
-    const failure =
-      (submission.dispatchState === 'rejected'
-        ? chatRunAuthFailure(agent, submission.rejection)
-        : null) ??
-      automationRunFailure('agentCouldNotConfirmPromptOpenChatRunningItAgain', { agent })
+    const failure = automationRunFailure('agentCouldNotConfirmPromptOpenChatRunningItAgain', {
+      agent
+    })
     return {
       status: 'dispatch_failed',
       ...failure,
@@ -137,6 +115,20 @@ function observationForResolvedRun(
   }
 }
 
+/** The sign-in steps for a run whose own failure proves `agent` is signed out; null for any other. */
+export function chatRunSignInFailure(
+  failure: unknown,
+  agent: string | null
+): AutomationRunFailure | null {
+  const fact = readAgentSessionFailureFact(failure)
+  if (fact?.kind !== 'notSignedIn' || !agent) {
+    return null
+  }
+  const errorParams = { agent, ...(fact.account ? { account: fact.account } : {}) }
+  const error = automationRunAgentAuthErrorText(errorParams)
+  return error ? { error, errorCode: 'agentAuthFailed', errorParams } : null
+}
+
 /** A failed turn's provider words added for the run's Details. The run's snapshot holds only
  *  assistant messages, so its status rows are read once, and only for a failed turn. */
 export async function withProviderDetail(
@@ -148,7 +140,7 @@ export async function withProviderDetail(
     }>
   },
   sessionId: string,
-  agent: string
+  signInAgent: () => string | null
 ): Promise<AutomationRunCompletionObservation> {
   const turn = turnItem ? readAgentJournalTurn(turnItem.body) : null
   if (
@@ -169,7 +161,10 @@ export async function withProviderDetail(
     return {
       ...observation,
       ...(cause === 'notSignedIn'
-        ? chatRunAuthFailure(agent, structuredAgentSessionTurnFailure(items, turnItem.itemId))
+        ? chatRunSignInFailure(
+            structuredAgentSessionTurnFailure(items, turnItem.itemId),
+            signInAgent()
+          )
         : null),
       ...automationRunProviderDetail(
         structuredAgentSessionTurnFailureDetail(items, turnItem.itemId),

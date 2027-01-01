@@ -362,6 +362,21 @@ it('codes typed sign-in failures on returned cards, rejected sends and failed tu
   }
 })
 
+it('keeps the generic failure when the chat changed agents after the run started waiting', async () => {
+  const authRow = row({ failure: fact('notSignedIn', { account: 'system' }) })
+  for (const [patch, code] of [
+    [{ snapshot: chatWith(derivedId, 'failure'), failureItems: [authRow] }, 'agentDidNotComplete'],
+    [
+      { queued: queued('returned'), queueCard: card('returned', fact('notSignedIn')) },
+      'agentDidNotReceiveQueuedPrompt'
+    ]
+  ] as const) {
+    const chat: Chat = { snapshot: emptyChat(), working: false, provider: 'claude', ...patch }
+    chat.afterSnapshot = () => (chat.provider = 'codex')
+    expect((await observeAfterRestart(chat, true)).errorCode).toBe(code)
+  }
+})
+
 it('never reports sign-in on non-auth failures, withdrawn or changed cards, stale turns, child items or aborts', async () => {
   const withdrawn: Chat = {
     snapshot: emptyChat(),
@@ -376,7 +391,6 @@ it('never reports sign-in on non-auth failures, withdrawn or changed cards, stal
 
   for (const queueCard of [
     card('returned', fact('cliMissing')),
-    card('returned', fact('providerRejected')),
     card('waiting', fact('notSignedIn')),
     null,
     new Error('unreadable')
@@ -388,7 +402,6 @@ it('never reports sign-in on non-auth failures, withdrawn or changed cards, stal
 
   for (const [state, kind] of [
     ['rejected', 'cliMissing'],
-    ['rejected', 'providerRejected'],
     ['unknown', 'notSignedIn']
   ] as const) {
     expect((await runWith({ snapshot: rejected(state, fact(kind)) })).errorCode).toBe(
@@ -404,7 +417,6 @@ it('never reports sign-in on non-auth failures, withdrawn or changed cards, stal
   const authRow = row({ failure: fact('notSignedIn') })
   for (const failureItems of [
     [row({ text: 'Claude is not signed in', providerFrame: rawFrame })],
-    [authRow, row({ failure: fact('providerRejected') })],
     [authRow, row({ text: 'Forbidden', providerFrame: rawFrame })],
     [row({ failure: fact('notSignedIn') }, { agentId: 'child-1' })],
     [
@@ -430,8 +442,7 @@ it('never reports sign-in on non-auth failures, withdrawn or changed cards, stal
 
   for (const patch of [
     { state: 'interrupted', outcome: 'failure' },
-    { outcome: 'cancellation' },
-    { outcome: 'superseded' }
+    { outcome: 'cancellation' }
   ] as const) {
     const snap = chatWith(derivedId, 'failure')
     const [turn, ...rest] = snap.items

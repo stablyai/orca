@@ -1,5 +1,6 @@
 import {
   automationRunResultNotRecorded,
+  chatRunSignInFailure,
   resolveChatAutomationRun,
   withProviderDetail
 } from './automation-chat-run-observation'
@@ -76,8 +77,12 @@ export async function observeAutomationChatRun(
     throw new Error('Chat session unavailable')
   }
   const store = await runtime.parts.host.openAgentSessionRecordStore()
-  const agent =
-    tuiAgentDisplayName(store.getConversation(run.chatSessionId)?.provider ?? 'Agent') ?? 'Agent'
+  const sessionId = run.chatSessionId
+  const agentName = (): string =>
+    tuiAgentDisplayName(store.getConversation(sessionId)?.provider ?? 'Agent') ?? 'Agent'
+  const agent = agentName()
+  // A chat can change agents while the run waits; sign-in steps for the wrong one would mislead.
+  const signInAgent = (): string | null => (agentName() === agent ? agent : null)
   const messageId = resolveAutomationChatRunMessageId(store, run, sentByRun)
   if (!messageId) {
     return {
@@ -85,7 +90,6 @@ export async function observeAutomationChatRun(
       ...automationRunFailure('agentCouldNotConfirmPromptOpenChat', { agent })
     }
   }
-  const sessionId = run.chatSessionId
   const automation =
     options?.automation ??
     runtime.parts.host
@@ -168,8 +172,7 @@ export async function observeAutomationChatRun(
             snapshot,
             messageId,
             agent,
-            queued,
-            returnedRejection
+            queued
           )
           // The snapshot was read without this handed-over message's id, so it may lack its turn.
           if (submission && submission.clientMessageId !== submissionId) {
@@ -198,7 +201,17 @@ export async function observeAutomationChatRun(
             }
           }
           if (observation) {
-            finish(await withProviderDetail(observation, turnItem, host, sessionId, agent))
+            const rejection =
+              returnedRejection ??
+              (submission?.dispatchState === 'rejected' && !turnItem
+                ? submission.rejection
+                : undefined)
+            const signIn = chatRunSignInFailure(rejection, signInAgent())
+            finish(
+              signIn
+                ? { ...observation, ...signIn }
+                : await withProviderDetail(observation, turnItem, host, sessionId, signInAgent)
+            )
             return
           }
         } while (dirty && !settled)
