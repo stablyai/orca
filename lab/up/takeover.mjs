@@ -34,7 +34,7 @@ export const mib = (pid) => {
 }
 async function session(spec) {
   const [side, size, nolook, what] = spec.split(':'),
-    fit = what === 'fit',
+    fit = what === 'fit' || what === 'reopen',
     // 40,000 lines are 1.4 MB: the service keeps all of it, in main too.
     burst = fit ? 40000 : 90000,
     build = side === 'fix' ? 'fix' : 'main'
@@ -257,6 +257,27 @@ async function session(spec) {
     need(!(await o.quit()).forced, 'the app did not quit after')
     await sleep(20000)
     r.closedAfter = mib(service(to).pid)
+    if (what === 'reopen') {
+      // A restart, then an update: does either bring back what a pane lost, or make the loss permanent?
+      r.reopened = []
+      for (const next of [to, from]) {
+        if (next !== to) {
+          L.install(next)
+        }
+        o.page = null
+        await o.open()
+        need(o.version === next, `version ${o.version}`)
+        await sleep(25000)
+        const seenLines = []
+        for (const t of T) {
+          const got = (await contents(o, t.tabId)).lines.map((l) => l[0])
+          seenLines.push({ name: t.name, ...lines(got, 'P', wordOf(t.name)) })
+        }
+        r.reopened.push({ version: next, lines: seenLines })
+        need(!(await o.quit()).forced, 'the app did not quit after reopening')
+        await sleep(5000)
+      }
+    }
     r.done = true
   } catch (e) {
     r.stopped = String(e.stack ?? e).slice(0, 700)

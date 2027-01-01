@@ -571,3 +571,17 @@ Reason: main 8baae63730b brought back 6 terminals with about 1,900 to 2,000 line
 - UNDECIDED, which is not a pass: fewer than 3 of main's 12 sessions show a short terminal, so the run could not have shown the fix working.
 
 Judged per system. A session that stops for a reason outside Orca is repeated once. No added rounds.
+
+## The update from v1.4.329, and what a restart brings back (2026-12-31)
+
+Same packages and output (`fit`) as the section above. Linux: 12 sessions each of v329+main, v329+fix and main+v329. Windows: 12 of v329+fix.
+
+- v329+fix passes if every terminal of all 12 sessions has at least 4,900 unbroken lines, no shell is dead and no line is repeated, misplaced or foreign; anything else in a finished session is a FAIL. On Linux it is
+  UNDECIDED if fewer than 3 of the v329+main sessions show a short terminal. Windows has no such reference here; the earlier run showed the fault there.
+- main+v329 tells whether v1.4.329's app has the fault: no if all 12 are clean.
+
+`reopen`, Linux, 8 sessions of main and 4 of the fix: after the reading, the app is quit, opened again in the same version, quit, and updated to the other package, and every terminal is read each time. The saved history is
+intact if every terminal that came back short has at least 4,900 unbroken lines after the restart and after the update. If one is short at both, the loss is permanent. Without a short terminal in the 8 main sessions the
+run says nothing.
+
+A session that stops for a reason outside Orca is repeated once. No added rounds.
