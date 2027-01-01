@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { larkMembersOf, type Bot } from '#shared/bot-types'
+import { larkAppKey } from '#shared/connector-bot-lark-contract'
 import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '#shared/connectors/local-connector-host-contract'
 import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { LarkCredentialStore } from '../../../../../lark/lark-credential-store'
 import { LarkHostService } from '../../../../../lark/lark-host-service'
 import { LarkApiError, LarkRestClient } from '../../../../../lark/lark-rest-client'
+import { listLarkDirectory } from '../../../../../lark/lark-people-directory'
 import { reportLarkConnectError } from '../../../../../lark/lark-probe-error'
 import { pullLarkWsEndpoint } from '../../../../../lark/lark-ws-endpoint'
 import { LarkStateStore } from '../../../../../lark/lark-state-store'
@@ -292,6 +294,32 @@ describe('BOT_LARK_METHODS', () => {
       expect(new Set(sentTo)).toEqual(new Set(['open.feishu.cn']))
     })
 
+    it('is never named by what is typed as the App ID', async () => {
+      await host.start()
+      for (const serverAddress of [undefined, A]) {
+        expect(await connect({ appId: `${APP_ID}@${B}`, serverAddress })).toMatchObject({
+          value: { status: 'auth_error' }
+        })
+      }
+      expect(sentTo).toEqual([])
+      expect(await store.listApps()).toEqual([])
+    })
+
+    it('offers the app of another server that has the same App ID as an own one', async () => {
+      const data = {
+        items: [{ chat_id: 'oc_1', name: 'Demo' }],
+        bots: [APP_ID, APP_ID_QR].map((id) => ({ member_id: `ou_${id}`, name: id, app_id: id }))
+      }
+      vi.spyOn(getMainHttpClient(), 'fetch').mockImplementation(async () =>
+        jsonResponse({ code: 0, tenant_access_token: 'token', data })
+      )
+      const appId = larkAppKey(APP_ID_QR, B)
+      const client = new LarkRestClient({ appId, appSecret: APP_SECRET, region: 'feishu' })
+      const on = { stateStore, getRestClient: () => client }
+      const found = await listLarkDirectory(on, appId, [{ appId: larkAppKey(APP_ID, A) }], '')
+      expect(found.people.map((person) => person.name)).toEqual([APP_ID])
+    })
+
     it('stays the server of every app after an unreadable login is replaced', async () => {
       await host.start()
       await connect({ serverAddress: A })
@@ -328,15 +356,19 @@ describe('BOT_LARK_METHODS', () => {
     })
 
     it.each([
-      ['wss://msg-frontier.feishu.example.com/ws?service_id=1', true],
-      ['wss://collector.example.net/ws?service_id=1', false],
-      ['ws://open.feishu.example.com/ws?service_id=1', false]
-    ])('opens the live connection %s: %s', async (URL, ok) => {
+      [A, 'wss://msg-frontier.feishu.example.com/ws?service_id=1', true],
+      [A, 'wss://collector.example.net/ws?service_id=1', false],
+      [A, 'ws://open.feishu.example.com/ws?service_id=1', false],
+      // Two customers of one hosting company.
+      ['demo.github.io', 'wss://other.github.io/ws?service_id=1', false],
+      ['open.demo.co.uk', 'wss://ws.other.co.uk/ws?service_id=1', false]
+    ])('of %s opens the live connection %s: %s', async (serverAddress, URL, ok) => {
       vi.spyOn(getMainHttpClient(), 'fetch').mockResolvedValue(
         jsonResponse({ code: 0, data: { URL } })
       )
-      const login = { appId: APP_ID, appSecret: APP_SECRET, serverAddress: A }
-      expect(await pullLarkWsEndpoint({ ...login, domain: `https://${A}` })).toMatchObject({ ok })
+      const login = { appId: APP_ID, appSecret: APP_SECRET, serverAddress }
+      const domain = `https://${serverAddress}`
+      expect(await pullLarkWsEndpoint({ ...login, domain })).toMatchObject({ ok })
     })
 
     it('names a certificate that is not trusted, also as Node and Bun report it', () => {

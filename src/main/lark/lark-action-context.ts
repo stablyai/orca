@@ -184,7 +184,7 @@ export function isOwnLarkMessage(
     return false
   }
   // Read directly, the id is the server's own; through the client it is Orca's.
-  const sameApp = larkAppOfKey(msg.senderId).appId === larkAppOfKey(appId).appId
+  const sameApp = msg.senderId === appId || msg.senderId === larkAppOfKey(appId).appId
   return sameApp || (Boolean(botOpenId) && msg.senderId === botOpenId)
 }
 

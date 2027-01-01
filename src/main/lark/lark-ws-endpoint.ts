@@ -21,9 +21,11 @@ const WS_ENDPOINT_INVALID_CREDENTIALS_CODE = 1000040345
 function isSocketOfServer(socketUrl: string, serverAddress: string): boolean {
   const { protocol, hostname } = new URL(socketUrl)
   const own = new URL(`https://${serverAddress}`).hostname
-  const domain = getDomain(own)
+  // Customers of one hosting company, such as a.github.io and b.github.io, are not one domain.
+  const domainOf = (host: string) => getDomain(host, { allowPrivateDomains: true })
+  const domain = domainOf(own)
   return (
-    protocol === 'wss:' && (hostname === own || (domain !== null && domain === getDomain(hostname)))
+    protocol === 'wss:' && (hostname === own || (domain !== null && domain === domainOf(hostname)))
   )
 }
 

@@ -166,9 +166,10 @@ export const BOT_LARK_METHODS = [
         ) {
           return fail('app_already_linked')
         }
-        // The SDK's socket never starts for any other shape, with no error to show.
+        // The SDK's socket never starts for any other shape, with no error to show. What is typed as
+        // an App ID can't name a server either: only the id of a linked app does.
         if (
-          !LARK_APP_ID_PATTERN.test(wireAppId) ||
+          !LARK_APP_ID_PATTERN.test(params.replaceAppId ? wireAppId : params.appId) ||
           (serverAddress && botMcpAppHost(serverAddress) !== serverAddress)
         ) {
           return ok({ status: 'auth_error', error: 'invalid_credentials' })

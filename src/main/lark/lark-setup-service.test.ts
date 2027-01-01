@@ -132,6 +132,8 @@ it('sends the app secret only to the server of the side that the person is on', 
       ],
       [feishu, lark]
     ],
+    // An App ID can't name a server.
+    ['feishu', [[200, { ...LOGIN, client_id: `${LOGIN.client_id}@elsewhere.example` }]], [feishu]],
     // Not a login, though it looks like one.
     ['feishu', [[500, LOGIN]], [feishu]],
     ['feishu', [[200, { ...LOGIN, code: 10014 }]], [feishu]],
