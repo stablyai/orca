@@ -132,7 +132,8 @@ export class GlyphRenderer extends Disposable {
   private _pageOverflowWarned: boolean = false;
   // High-water mark (max uploaded slot + 1) because atlas pages are uploaded on demand.
   private _uploadedTextureCount: number = 0;
-  private _rowUsedPages = new Uint32Array(0);
+  // Orca: bit per atlas page that may still be drawn. May keep pages no longer used, never misses one.
+  private _usedPages: number = 0;
   private _firstDirtyRow = 0;
   private _lastDirtyRow = 0;
   private _gapStart = 0;
@@ -395,6 +396,9 @@ export class GlyphRenderer extends Disposable {
       array[$i + 8] = $glyph.sizeClipSpace.y;
     }
     // a_cellpos only changes on resize
+    if ($glyph.size.x !== 0) {
+      this._usedPages |= 1 << $glyph.texturePage;
+    }
 
     // Reduce scale horizontally for wide glyphs printed in cells that would overlap with the
     // following cell (ie. the width is not 2). Orca: fitPhrase narrows Indic glyphs instead.
@@ -413,11 +417,7 @@ export class GlyphRenderer extends Disposable {
     this._firstDirtyRow = 0;
     this._lastDirtyRow = terminal.rows - 1;
     this._gapStart = this._gapEnd = 0;
-    if (this._rowUsedPages.length !== terminal.rows) {
-      this._rowUsedPages = new Uint32Array(terminal.rows);
-    } else {
-      this._rowUsedPages.fill(0);
-    }
+    this._usedPages = 0;
 
     // Clear vertices
     if (this._vertices.count !== newCount) {
@@ -460,15 +460,7 @@ export class GlyphRenderer extends Disposable {
 
     this._uploadVertices(renderModel.lineLengths);
 
-    const lineLengths = renderModel.lineLengths;
-    let usedPagesMask = 0;
-    for (let y = 0; y < lineLengths.length; y++) {
-      if (lineLengths[y] > 0) {
-        usedPagesMask |= this._rowUsedPages[y];
-      }
-    }
-
-    // Upload only atlas pages referenced by non-empty rows (usedPagesMask) when their version
+    // Upload only atlas pages referenced by visible cells (_usedPages) when their version
     // changes; AtlasPage.version is globally monotonic, so a page swap at the same index matches
     // the same comparison. Unreferenced slots holding a replaced page generation are released to 1x1.
     // Clamp defensively in case the atlas unexpectedly exceeds texture capacity.
@@ -477,10 +469,15 @@ export class GlyphRenderer extends Disposable {
       this._pageOverflowWarned = true;
       this._logService.warn(`Atlas page count (${this._atlas.pages.length}) exceeds the renderer's texture capacity (${this._atlasTextures.length}), some glyphs will not render correctly`);
     }
+    let usedPagesExact = false;
     for (let i = 0; i < pageCount; i++) {
       const page = this._atlas.pages[i];
       const texture = this._atlasTextures[i];
-      if ((usedPagesMask & (1 << i)) !== 0) {
+      if (!usedPagesExact && page.version !== texture.version && (this._usedPages & (1 << i)) !== 0) {
+        this._usedPages = this._findUsedPages();
+        usedPagesExact = true;
+      }
+      if ((this._usedPages & (1 << i)) !== 0) {
         if (page.version !== texture.version) {
           this._bindAtlasPageTexture(gl, this._atlas, i);
           this._uploadedTextureCount = Math.max(this._uploadedTextureCount, i + 1);
@@ -554,26 +551,13 @@ export class GlyphRenderer extends Disposable {
 
   private _uploadRows(activeBuffer: Float32Array, lineLengths: Uint32Array, first: number, last: number, offset: number, length: number): number {
     const gl = this._gl;
-    const attributes = this._vertices.attributes;
-    const cols = this._terminal.cols;
     // WebGL copies the fully overwritten prefix synchronously. No pane reads a previous upload.
     let count = 0;
     for (let y = first; y <= last; y++) {
-      const start = y * cols * Constants.INDICES_PER_CELL;
-      const rowEnd = start + lineLengths[y] * Constants.INDICES_PER_CELL;
-      const row = attributes.subarray(start, rowEnd);
+      const start = y * this._terminal.cols * Constants.INDICES_PER_CELL;
+      const row = this._vertices.attributes.subarray(start, start + lineLengths[y] * Constants.INDICES_PER_CELL);
       activeBuffer.set(row, count);
       count += row.length;
-      let mask = 0;
-      for (let cell = start; cell < rowEnd; cell += Constants.INDICES_PER_CELL) {
-        if (attributes[cell + 2] !== 0 && attributes[cell + 3] !== 0) {
-          const page = attributes[cell + 4];
-          if (page >= 0 && page < 32) {
-            mask |= 1 << page;
-          }
-        }
-      }
-      this._rowUsedPages[y] = mask;
     }
 
     if (count === length) {
@@ -597,6 +581,17 @@ export class GlyphRenderer extends Disposable {
     for (const glTexture of this._atlasTextures) {
       glTexture.version = -1;
     }
+  }
+
+  private _findUsedPages(): number {
+    const attributes = this._vertices.attributes;
+    let usedPages = 0;
+    for (let i = 0; i < attributes.length; i += Constants.INDICES_PER_CELL) {
+      if (attributes[i + 2] !== 0 && attributes[i + 3] !== 0) {
+        usedPages |= 1 << attributes[i + 4];
+      }
+    }
+    return usedPages;
   }
 
   private _releaseAtlasTexture(gl: IWebGL2RenderingContext, i: number): void {

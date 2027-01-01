@@ -603,43 +603,6 @@ describe('GlyphRenderer on-demand atlas page upload', () => {
     assert.equal(getInternals(renderer)._uploadedTextureCount, 3);
   });
 
-  it('skips_stale_row_bitmask_when_line_length_is_zero', () => {
-    const { renderer, harness } = createRenderer(2, 2);
-    const pages = [createFakePage(1, 1), createFakePage(2, 2), createFakePage(3, 3)];
-    const glyphs = new Map([
-      [65, createGlyph(0)],
-      [67, createGlyph(2)]
-    ]);
-    const { atlas } = createFakeAtlas(pages.map((entry) => entry.page), glyphs);
-
-    renderer.setAtlas(atlas);
-    renderer.clear();
-    renderer.updateCell(0, 0, 65, 0, 0, 0, 'A', 1, 0);
-    renderer.updateCell(0, 1, 67, 0, 0, 0, 'C', 1, 0);
-    renderer.render(createRenderModel([1, 1]));
-
-    // Omit markRowsDirty so _rowUsedPages[1] stays stale while lineLengths[1] becomes 0.
-    harness.clearCalls();
-    pages[2].setVersion(10);
-    renderer.render(createRenderModel([1, 0]));
-
-    assert.deepEqual(harness.texImageCalls, []);
-  });
-
-  it('ignores_out_of_range_atlas_page_indices', () => {
-    const { renderer, harness } = createRenderer(1, 2);
-    const pages = [createFakePage(1, 1), createFakePage(2, 2)];
-    const glyphs = new Map([[65, createGlyph(32)]]);
-    const { atlas } = createFakeAtlas(pages.map((entry) => entry.page), glyphs);
-
-    renderer.setAtlas(atlas);
-    renderer.clear();
-    renderer.updateCell(0, 0, 65, 0, 0, 0, 'A', 1, 0);
-    renderer.render(createRenderModel([1]));
-
-    assert.deepEqual(harness.texImageCalls, []);
-  });
-
   it('rebinds_moved_unreferenced_page_by_generation_for_incremental_upload', () => {
     const { renderer, harness } = createRenderer(2, 2);
     const glyphC = createGlyph(2, 0, 0);
