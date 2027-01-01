@@ -46,7 +46,11 @@ it('lets other work in between the pieces of an arriving file', async () => {
   })
   vi.spyOn(handle, 'writeFile').mockImplementation(async function (this: FileHandle, ...args) {
     await Reflect.apply(write, this, args)
-    unsynced += Buffer.byteLength(args[0] as Buffer)
+    const data = args[0]
+    if (!Buffer.isBuffer(data)) {
+      throw new TypeError('Expected an incoming file buffer')
+    }
+    unsynced += data.byteLength
     mostUnsynced = Math.max(mostUnsynced, unsynced)
   })
   vi.spyOn(handle, 'sync').mockImplementation(async function (this: FileHandle) {

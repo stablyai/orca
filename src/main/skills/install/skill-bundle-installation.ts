@@ -24,7 +24,7 @@ import {
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
-export type SkillBundleInstallServiceInput = Omit<
+type SkillBundleInstallServiceInput = Omit<
   SkillInstallServiceInput,
   'expectedPackageDigest' | 'expectedPackageId' | 'expectedVersionId' | 'conflictResolution'
 > & {

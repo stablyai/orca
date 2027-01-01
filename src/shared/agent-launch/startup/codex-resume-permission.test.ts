@@ -44,6 +44,18 @@ describe.each([false, true])('Codex recovery with full access blocked=%s', (bloc
   })
 })
 
+it('drops recorded full access from a command saved with a quoted home folder', () => {
+  const plan = buildAgentResumeStartupPlan({
+    agent: 'codex',
+    providerSession: { key: 'session_id', id: 'abc' },
+    cmdOverrides: {},
+    platform: 'linux',
+    agentArgs: '--dangerously-bypass-approvals-and-sandbox --add-dir ~/notes',
+    agentCommand: "codex '--dangerously-bypass-approvals-and-sandbox' '--add-dir' '~/notes'"
+  })
+  expect(plan?.launchCommand).toMatch(/^codex '--add-dir' ~\/'notes' /)
+})
+
 it('drops recorded full access from a command saved without its quoted backslash', () => {
   const plan = buildAgentResumeStartupPlan({
     agent: 'codex',

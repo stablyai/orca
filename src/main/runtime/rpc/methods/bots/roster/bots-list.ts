@@ -1,12 +1,12 @@
-import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { itemsSeenForViewer, itemsViewerOf } from '../items/owner-person'
 import { decideBotWorkIntro } from '../work-intro'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './list-facts'
-import { normalizeBotFolderMirror } from '../../../../../../shared/bots/folders/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../../../shared/bots/sidebar/bot-sidebar-view'
+import { normalizeBotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
 import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
@@ -22,6 +22,7 @@ export const BOT_LIST_METHOD = defineMethod({
   // githubWorkflows: whether it sends github.workflow_finished, for trigger-options.
   // githubCiFinished: whether it sends github.ci_finished, for trigger-options and watch-pr.
   // teams: its Orca account has Microsoft Teams, for a phone's Who can ask.
+  // teamsEvents: whether it sends events of Teams, for trigger-options; absent when it doesn't.
   // waits: each bot's active waits; needsYou: its visible Needs you items for this caller.
   // workIntro: whether the owner still has to hear that how bots work is theirs to change.
   // connectorNeedsSignIn: Orca Cloud refused this host's sign-in, so nothing reaches its bots.

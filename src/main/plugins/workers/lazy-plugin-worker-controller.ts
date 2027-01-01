@@ -86,10 +86,10 @@ export class LazyPluginWorkerController {
     }
   }
 
-  async dispose(): Promise<void> {
+  async dispose(closeWithinMs?: number): Promise<void> {
     this.disposed = true
     if (this.controller) {
-      await this.controller.dispose()
+      await this.controller.dispose(closeWithinMs)
       return
     }
     // An in-flight load disposes its controller itself once it sees `disposed`.

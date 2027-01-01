@@ -4,14 +4,14 @@ import {
   claudeText,
   type ClaudeMessageEnvelope
 } from '../journal/claude-structured-item-translation'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import {
   claudeProviderResumedTurnTimingAnchor,
   type ClaudeCurrentTurn
 } from './claude-turn-lifecycle-item'
 
-export type ClaudeSendEchoTurnInput = {
+type ClaudeSendEchoTurnInput = {
   envelope: ClaudeMessageEnvelope
   /** Send echoes require explicit null parent_tool_use_id; an omitted field is insufficient. */
   frame: Record<string, unknown>

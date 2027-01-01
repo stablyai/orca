@@ -52,6 +52,7 @@ function makeController({
     feedback: {
       showToast: vi.fn<TerminalHistorySendController['feedback']['showToast']>((toast) => {
         toasts.push(toast)
+        return true
       })
     }
   }

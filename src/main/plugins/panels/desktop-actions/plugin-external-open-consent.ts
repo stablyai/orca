@@ -1,6 +1,5 @@
 // @protected-copy: a plugin language pack must not reword what the person is asked to allow.
 import type { BrowserWindow } from 'electron'
-import type { Store } from '../../../persistence/loading-store/store'
 import { translateMain } from '../../../i18n/main-i18n'
 import {
   canConfirmInWindow,
@@ -8,20 +7,7 @@ import {
   type PluginActionConfirmation
 } from '../../consent/plugin-action-confirmation'
 
-type GrantStore = Pick<Store, 'getSettings' | 'updateSettings'>
-
 const URL_DETAIL_MAX_LENGTH = 300
-
-function grantedHosts(store: GrantStore, pluginId: string): readonly string[] {
-  const hosts = store.getSettings().pluginExternalHostGrants?.[pluginId]
-  return Array.isArray(hosts) ? hosts : []
-}
-
-function rememberHost(store: GrantStore, pluginId: string, host: string): void {
-  const grants = { ...store.getSettings().pluginExternalHostGrants }
-  grants[pluginId] = [...new Set([...grantedHosts(store, pluginId), host])]
-  store.updateSettings({ pluginExternalHostGrants: grants })
-}
 
 export type PluginExternalOpenConsent = PluginActionConfirmation
 
@@ -36,8 +22,9 @@ export function truncatedUrl(url: string): string {
  */
 export async function confirmPluginExternalOpen(input: {
   window: BrowserWindow
-  store: GrantStore
-  pluginId: string
+  granted: (host: string) => boolean
+  remember: (host: string) => void
+  signal?: AbortSignal
   pluginName: string
   url: string
   log?: (line: string) => void
@@ -47,7 +34,7 @@ export async function confirmPluginExternalOpen(input: {
   const parsed = new URL(input.url)
   // Punycode host (`URL` normalizes it), so a lookalike name shows as what it is.
   const host = parsed.host.toLowerCase()
-  if (parsed.protocol === 'mailto:' || grantedHosts(input.store, input.pluginId).includes(host)) {
+  if (parsed.protocol === 'mailto:' || input.granted(host)) {
     input.admit?.()
     return 'allowed'
   }
@@ -59,29 +46,33 @@ export async function confirmPluginExternalOpen(input: {
   }
   input.admit?.()
   input.log?.(`shell.openExternal(${host}): waiting for the person to confirm`)
-  const { answer, remember } = await confirmPluginAction(input.window, {
-    confirmLabel: translateMain('plugins.frameOpenExternal.open', 'Open'),
-    cancelLabel: translateMain('plugins.frameOpenExternal.cancel', 'Cancel'),
-    message: translateMain(
-      'plugins.frameOpenExternal.message',
-      '{{plugin}} wants to open {{host}}',
-      {
-        plugin: input.pluginName,
-        host
-      }
-    ),
-    detail: truncatedUrl(parsed.href),
-    checkboxLabel: translateMain(
-      'plugins.frameOpenExternal.alwaysAllow',
-      'Always allow {{host}} for this plugin',
-      { host }
-    )
-  })
+  const { answer, remember } = await confirmPluginAction(
+    input.window,
+    {
+      confirmLabel: translateMain('plugins.frameOpenExternal.open', 'Open'),
+      cancelLabel: translateMain('plugins.frameOpenExternal.cancel', 'Cancel'),
+      message: translateMain(
+        'plugins.frameOpenExternal.message',
+        '{{plugin}} wants to open {{host}}',
+        {
+          plugin: input.pluginName,
+          host
+        }
+      ),
+      detail: truncatedUrl(parsed.href),
+      checkboxLabel: translateMain(
+        'plugins.frameOpenExternal.alwaysAllow',
+        'Always allow {{host}} for this plugin',
+        { host }
+      )
+    },
+    input.signal
+  )
   if (answer !== 'allowed') {
     return answer
   }
   if (remember) {
-    rememberHost(input.store, input.pluginId, host)
+    input.remember(host)
   }
   return 'allowed'
 }

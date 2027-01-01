@@ -7,9 +7,9 @@ import {
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { resolveCliCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   readAgentCliVersion,
   type AgentCliVersionReader
@@ -36,7 +36,11 @@ import { piModelOptionId, readPiRpcModelOptions, type PiRpcRequester } from './r
 import { piRpcModelSchema } from './rpc-model-schema'
 import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
 
-export type PiSessionlessProbeConnection = PiRpcRequester & { close(): Promise<unknown> }
+export type PiSessionlessProbeConnection = PiRpcRequester & {
+  close(): Promise<unknown>
+  readonly pid?: number | undefined
+  readonly spawned?: Promise<void>
+}
 
 const discoveryStateSchema = lazyZodSchema(() =>
   z.object({

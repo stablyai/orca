@@ -11,7 +11,7 @@ export function orderIdOf(row: RuntimeMobileSessionSnapshotTab): string {
 }
 
 /** Each side-only id placed after the id it follows in the side's group, else at the start. */
-export function withWindowOnlyIds(
+function withWindowOnlyIds(
   tabOrder: readonly string[],
   windowOrder: readonly string[],
   windowOnly: ReadonlySet<string>

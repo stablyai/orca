@@ -1,10 +1,7 @@
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { NewGroupSplit } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { NewGroupSplit } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { TabsSlice } from '@/store/slices/tabs/tabs-slice-contract'
-import { removeGroupLayoutLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { removeGroupLayoutLeaf } from '#shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import { mainHoldsEmptyGroups } from '../server/empty-group-holders'
 

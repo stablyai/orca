@@ -15,13 +15,13 @@ import {
   drawTabsFromMain,
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import type {
   BrowserPage,
   BrowserPageDocLocation,
   BrowserWorkspace
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
   (
@@ -165,6 +165,34 @@ async function seedDocPreview(params: {
   }
   return { docLocation }
 }
+
+it('keeps the document forward entry on replaceState and drops it on same-URL pushState', async () => {
+  const workspaceId = 'bw-forward'
+  const { docLocation } = await seedDocPreview({
+    worktreeId: folderWorkspaceKey('local-forward'),
+    workspaceId,
+    pageId: 'doc-forward',
+    filePath: '/docs/index.html'
+  })
+  const { convertBrowserPage, setBrowserPageUrl, updateBrowserPageState } = useAppStore.getState()
+  const currentPage = () => useAppStore.getState().browserPagesByWorkspace[workspaceId][0]
+  convertBrowserPage('doc-forward', { kind: 'web', url: 'https://example.com' })
+  await main!.settle()
+  convertBrowserPage(currentPage().id, { kind: 'workspace-doc', docLocation })
+  await main!.settle()
+  const doc = currentPage()
+  returnAcrossBrowserPageConversion(doc.id, doc.convertedFrom!)
+  await main!.settle()
+
+  const { id } = currentPage()
+  setBrowserPageUrl(id, 'https://example.com/?view=list')
+  updateBrowserPageState(id, { loading: false, canGoBack: false, replacedEntry: true })
+  expect(currentPage().convertedTo).toEqual({ kind: 'workspace-doc', docLocation })
+
+  updateBrowserPageState(id, { canGoBack: true, replacedEntry: false })
+  expect(currentPage().url).toBe('https://example.com/?view=list')
+  expect(currentPage().convertedTo).toBeUndefined()
+})
 
 describe('convertBrowserPage Kagi private initial navigation', () => {
   it('carries generated and pasted Kagi session URLs once on local folder doc-preview conversion without persisting tokens', async () => {

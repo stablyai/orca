@@ -3,9 +3,9 @@ import type { PluginMarketplaceHostListing } from '../../../../../preload/api/pl
 import type { PluginPagePreview } from './use-plugin-catalog'
 
 /** Pointer rest before a hover counts as intent. */
-export const PLUGIN_PREFETCH_INTENT_MS = 150
+const PLUGIN_PREFETCH_INTENT_MS = 150
 /** Previews one Settings visit may fetch on hover; each is a git checkout. */
-export const PLUGIN_PREFETCH_SESSION_CAP = 12
+const PLUGIN_PREFETCH_SESSION_CAP = 12
 
 /**
  * Reads a plugin's files before its page opens, but only on hover intent: one read at a time, one

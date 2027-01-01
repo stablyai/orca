@@ -12,7 +12,7 @@ export function clearAckFlushTimer(stream: RemoteRuntimeMultiplexedTerminalState
   }
 }
 
-export function discardOutputAcknowledgements(stream: RemoteRuntimeMultiplexedTerminalState): void {
+function discardOutputAcknowledgements(stream: RemoteRuntimeMultiplexedTerminalState): void {
   clearAckFlushTimer(stream)
   stream.pendingAckBytes = 0
   stream.heldAckBytes = 0

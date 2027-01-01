@@ -1,7 +1,7 @@
 // The accounts ticked in a bot's Google account picker: where a pick starts, and what saving it sends.
-import type { Bot } from '../../../../../shared/bot-types'
-import { botGoogleAccess } from '../../../../../shared/google/google-bot-accounts'
-import type { GoogleAccountView } from '../../../../../shared/google/google-connect-types'
+import type { Bot } from '#shared/bot-types'
+import { botGoogleAccess } from '#shared/google/google-bot-accounts'
+import type { GoogleAccountView } from '#shared/google/google-connect-types'
 
 /**
  * Ticked when the picker opens: the bot's own accounts (every one, for a bot that has them all), or

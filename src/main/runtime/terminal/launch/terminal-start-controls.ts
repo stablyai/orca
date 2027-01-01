@@ -69,20 +69,20 @@ export function createTerminalStartControls(
     launches: agentLaunches.preparation,
     paneStarts: records.paneStarts,
     spawned: spawnedTerminals,
+    launchRecords: new TerminalLaunchRecords(
+      {
+        nextTitleSequence: () => records.nextTitleObservationSequence(),
+        lastCommandFinishSequence: (ptyId) => records.lastCommandFinishSequence(ptyId),
+        setManagementTitle: (...args) => agents.setPtyManagementTitleFromObservedTitle(...args),
+        getSavedResult: (ptyId) => savedLaunchResults.get(ptyId),
+        saveResult: (ptyId, result) => savedLaunchResults.remember(ptyId, result)
+      },
+      records.terminalIdentity,
+      ptyHost.daemonLaunchNotes
+    ),
     identity: records.terminalIdentity,
     sessionTabs: tabs.ptyBackedSessionTabs
   }
-
-  const launchRecords = new TerminalLaunchRecords(
-    {
-      nextTitleSequence: () => records.nextTitleObservationSequence(),
-      setManagementTitle: (...args) => agents.setPtyManagementTitleFromObservedTitle(...args),
-      getSavedResult: (ptyId) => savedLaunchResults.get(ptyId),
-      saveResult: (ptyId, result) => savedLaunchResults.remember(ptyId, result)
-    },
-    records.terminalIdentity,
-    ptyHost.daemonLaunchNotes
-  )
 
   const terminalCreation = new TerminalCreation(
     {
@@ -95,6 +95,11 @@ export function createTerminalStartControls(
       handleForPaneSpawn: (paneKey) =>
         resume().sleptAgents.handleForSpawn(paneKey) ?? records.terminalHandles.create(),
       getWindowNotifier: (worktreeId) => window.windowNotifierFor(worktreeId),
+      isTabWindowStarting: (worktreeId, tabId) =>
+        window.windowOwnership.isTabWindowStarting(
+          catalog.resolveWorkspaceIdentity(worktreeId),
+          tabId
+        ),
       createInWindow: (opts, presentation) =>
         createDesktopTerminal(
           {
@@ -110,7 +115,6 @@ export function createTerminalStartControls(
     },
     {
       ...starts,
-      launchRecords,
       agentTeams: orchestration.claudeAgentTeams,
       agentLaunches: agentLaunches.agentTerminalLaunches,
       workspacesAwaitingAgentTab

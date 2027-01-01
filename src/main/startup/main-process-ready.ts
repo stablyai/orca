@@ -1,4 +1,4 @@
-import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { BrowserHubClosedError } from '../browser/hub/browser-hub-loader'
 import { mainProcessState as state } from './main-process-state'
 import { markHostShuttingDown } from '../host/host-shutdown-state'

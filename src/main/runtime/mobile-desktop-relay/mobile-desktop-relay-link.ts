@@ -263,7 +263,7 @@ export function failure(id: string, code: string, message: string, refusedTarget
 
 /** One deadline for everything a link does after its server is prepared (grant sync, then the
  *  socket), so a phone's request is answered within its own deadline. */
-export function relaySetupDeadline(budgetMs: number): {
+function relaySetupDeadline(budgetMs: number): {
   within: <T>(step: Promise<T>) => Promise<T>
   remaining: () => number
 } {

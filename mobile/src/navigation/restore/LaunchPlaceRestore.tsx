@@ -4,6 +4,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Linking from 'expo-linking'
 import * as Notifications from 'expo-notifications'
 import { useNavigationContainerRef, useRouter } from 'expo-router'
+import { isSignInReturn } from '../../account/sign-in-page'
+import { isConnectorReturnLink } from '../../bots/connectors/connector-return-link'
 import { loadStoredHostProfiles, withoutOtherSignIns } from '../../host-catalog/host-metadata-store'
 import { useOpenHostStackRoute } from '../use-open-host-stack-route'
 import {
@@ -12,12 +14,14 @@ import {
   placeHostId,
   placeSessionTarget,
   readLaunchPlace,
+  type LaunchPlace,
   type PlaceNavigationState
 } from './launch-place'
 import {
   decideLaunchPlace,
   LAUNCH_PLACE_KEY,
   launchPlaceDecided,
+  reopenPlaceStack,
   RESTORE_DEADLINE_MS,
   saveLaunchPlace,
   settleLaunchPlace,
@@ -29,9 +33,12 @@ const SETTLE_MS = 5000
 
 let started = false
 
-// The dev client's launcher link names no screen.
+// The dev client's launcher link names no screen, nor does coming back from a sign-in in the browser.
 function namesScreen(url: string | null): boolean {
-  const target = (url ?? '').replace(/^[a-z][a-z0-9+.-]*:\/*/i, '')
+  if (url === null || isSignInReturn(url) || isConnectorReturnLink(url)) {
+    return false
+  }
+  const target = url.replace(/^[a-z][a-z0-9+.-]*:\/*/i, '')
   return target !== '' && !target.startsWith('expo-development-client')
 }
 
@@ -66,9 +73,17 @@ function whenForeground(): Promise<void> {
 export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> }): null {
   const container = useNavigationContainerRef()
   const router = useRouter()
-  const openHostStackRoute = useOpenHostStackRoute(true)
+  const openHostStackRoute = useOpenHostStackRoute(true, true)
 
-  const reopen = useEffectEvent((href: string) => {
+  const reopen = useEffectEvent(({ href, stack }: LaunchPlace) => {
+    if (href === null) {
+      return
+    }
+    if (stack) {
+      reopenPlaceStack(stack, href)
+      router.push(stack.screen)
+      return
+    }
     const session = placeSessionTarget(href)
     if (session) {
       openHostStackRoute(placeHostId(href) ?? '', session)
@@ -110,9 +125,7 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
         // Nothing was reopened, so replace the attempt just written.
         return saveLaunchPlace()
       }
-      if (attempt.href !== null) {
-        reopen(attempt.href)
-      }
+      reopen(attempt)
       decideLaunchPlace(attempt)
       setTimeout(settleLaunchPlace, SETTLE_MS)
     }

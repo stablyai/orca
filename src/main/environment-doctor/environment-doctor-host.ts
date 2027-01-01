@@ -1,3 +1,4 @@
+import { claudeAuthStatusRenewalDue } from '../claude-accounts/runtime-auth/claude-login-renewal-due'
 import { access, mkdtemp, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,11 +22,11 @@ import {
 } from '../workspace-hooks/setup-runner-script-text'
 import { getSetupEnvVars } from '../workspace-hooks/setup-hook-env-vars'
 import { decodeShellOutputTail } from '../windows/windows-shell-output-decoding'
-import { gitCredentialPromptGuardEnv } from '../../shared/git/commands/git-credential-prompt-env'
+import { gitCredentialPromptGuardEnv } from '#shared/git/commands/git-credential-prompt-env'
 import { withCliRuntimeOnPathAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { pathEnvRelativeTo } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { boundWindowsPathEnv } from '#shared/shell/launch/windows-path-budget'
-import { scriptDeclaresPosixShell } from '../../shared/workspace-setup/setup-script-shebang'
+import { scriptDeclaresPosixShell } from '#shared/workspace-setup/setup-script-shebang'
 import type { EnvironmentDoctorCommandResult, EnvironmentDoctorDeps } from './environment-doctor'
 
 const SETUP_TIMEOUT_MS = 30 * 60_000
@@ -48,6 +49,21 @@ export function createHostEnvironmentDoctorDeps(
     let env = options.guardGitPrompts
       ? { ...gitCredentialPromptGuardEnv(rawEnv), LC_ALL: 'C', LANGUAGE: 'C' }
       : rawEnv
+    // Even auth status can rotate a single-use login before the probe times out.
+    if (program === 'claude' && args[0] === 'auth' && args[1] === 'status') {
+      const deadline = AbortSignal.timeout(options.timeoutMs)
+      const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
+      try {
+        if (await claudeAuthStatusRenewalDue(env, options.cwd, signal)) {
+          return { code: null, stdout: '', stderr: '', timedOut: false, renewalDue: true }
+        }
+      } catch (error) {
+        if (!deadline.aborted) {
+          throw error
+        }
+        return { code: null, stdout: '', stderr: '', timedOut: true }
+      }
+    }
     const windows = process.platform === 'win32'
     const resolveAgent =
       program === 'claude'

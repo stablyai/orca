@@ -17,6 +17,11 @@ import type {
   WslHostsPolicyState
 } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
 import { noteWslHostFailure, wslHostAddFailureReason } from './wsl-host-failure-note'
+import {
+  noteWslMoveAutoMoveAtLaunch,
+  noteWslMoveAutoMoveLive,
+  resolvedWslMoveAutoMove
+} from './wsl-move-auto-move-policy'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 import { adoptWslBridgeOffline } from './wsl-bridge-offline-rollout'
 import {
@@ -104,6 +109,7 @@ export type WslHostsResolvedGate = {
   state: WslHostsGateState
   policy: WslHostsPolicyState | null
   movedProjects: WslHostsMovedProjects
+  autoMove?: ReturnType<typeof resolvedWslMoveAutoMove>
   /** The bridge's end state for the run; absent from older mains, so off. */
   bridgeOffline?: boolean
 }
@@ -113,6 +119,7 @@ export function resolvedWslHostsGate(): WslHostsResolvedGate {
     state: wslHostsGateState(),
     policy: policyState,
     movedProjects,
+    autoMove: resolvedWslMoveAutoMove(),
     bridgeOffline: wslBridgeOffline()
   }
 }
@@ -124,6 +131,12 @@ export function resolvedWslHostsGate(): WslHostsResolvedGate {
 export function adoptWslHostsGate(gate: WslHostsResolvedGate): void {
   notePolicy(gate.policy, () => gate.movedProjects)
   adoptWslBridgeOffline(gate.bridgeOffline === true)
+  if (gate.autoMove) {
+    noteWslMoveAutoMoveAtLaunch(gate.autoMove.atLaunch, gate.autoMove.confirmed)
+    if (gate.autoMove.liveCap !== null) {
+      noteWslMoveAutoMoveLive(gate.autoMove.liveCap)
+    }
+  }
   // Serve-only is all that a promoted fact decides, so one stands for both.
   promoted =
     gate.state === 'open'
@@ -259,12 +272,13 @@ export function assertWslHostRunAllowed(
 
 export function wslHostRuntimeCallGuard(
   message: string,
-  reason: 'parked' | 'unavailable' | 'idle'
+  reason: 'parked' | 'unavailable' | 'idle',
+  data?: { terminalsGone: boolean }
 ): Error {
   return noteWslHostFailure(
     // Only this class reaches a window with its code; IPC keeps nothing but another error's message.
     reason === 'idle'
-      ? new RemoteRuntimeClientError(RUNTIME_IDLE_STOPPED_ERROR_CODE, message)
+      ? new RemoteRuntimeClientError(RUNTIME_IDLE_STOPPED_ERROR_CODE, message, { data })
       : new Error(message),
     reason === 'parked' ? 'distro_stopped' : 'not_connected'
   )

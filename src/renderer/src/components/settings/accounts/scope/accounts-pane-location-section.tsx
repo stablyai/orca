@@ -6,7 +6,7 @@ import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/Setti
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { getHostRuntimeLabel } from '../../../../lib/provider-accounts/account-runtime-label'
 import { WSL_DEFAULT_DISTRO_KEY } from '../../../provider-accounts/provider-account-visibility'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { getAccountsLocationSearchEntries } from '../accounts-search'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
@@ -94,7 +94,11 @@ export function renderAccountsLocationSection(
                 }
                 disabled={wslCapabilitiesLoading || !wslAvailable}
               >
-                <SelectTrigger size="sm" className="w-full min-w-0">
+                <SelectTrigger
+                  size="sm"
+                  aria-label={t('auto.components.RunTargetCombobox.wslDistro', 'WSL distro')}
+                  className="w-full min-w-0"
+                >
                   <SelectValue
                     placeholder={
                       wslCapabilitiesLoading

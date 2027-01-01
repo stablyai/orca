@@ -37,17 +37,12 @@ bot-picture-ops.ts subscribeBotPictureEvents
 bot-pr-watch-triggers.ts buildBotPrWatchTriggers
 bot-pr-watch-triggers.ts parseBotPrWatchTriggerId
 bot-pr-watch-triggers.ts watchedExplicitPrSubject
-bot-recipient.test-fixture.ts askedBy
-bot-recipient.test-fixture.ts dispatchWorker
-bot-recipient.test-fixture.ts serveLiveChats
 bot-share-chats.ts callerBotHome
 branch-conflict-ref-probes.ts listRemoteNamesViaExec
 bridge-page-route-grants.ts BridgePageRouteGrants
-browser-cookie-import-picker-rows.ts BrowserCookieImportPickerSection
 browser-page-prompt-held-state.ts hasHeldBrowserPagePrompt
 browser-page-prompt-held-state.ts hasHeldWorktreeBrowserPrompt
 browser-screencast-binary-control-test-harness.ts createJpegBase64
-browser-target-window.ts resolveBrowserTargetWindowId
 bun-aot-rollout-policy-live-update.ts bunAotRolloutPolicyCacheFileName
 bun-aot-runtime-download.ts BunAotDownloadErrorCode
 bun-aot-runtime-lifecycle.ts FALLBACK_CIRCUIT_BREAKER_THRESHOLD
@@ -218,7 +213,6 @@ worktree-identity-metadata.ts WorktreeMetaHostEntry
 wsl-move-dialog-store.ts WslMoveReloadState
 wsl-move-dispositions.ts PERSISTED_STATE_DISPOSITIONS
 wsl-move-main-startup.ts ensureWslMoveStartupRegisteredInMain
-wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
 wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT
 wsl-move-orchestrator-types.ts WslMoveOrchestratorStateKind
 wsl-move-preflight.ts preflightWslMovePaths

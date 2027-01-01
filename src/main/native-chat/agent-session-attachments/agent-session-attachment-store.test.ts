@@ -1,6 +1,21 @@
 // @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
+import Database from '../../sqlite/sync-database'
+import { confirmMoveFiles } from '../agent-session-journal/forks/chat-move-install'
+import {
+  ensureAgentSessionAttachmentClaimTables,
+  markUnclaimedUploadForSweep
+} from './agent-session-attachment-claims'
 import { createHash } from 'node:crypto'
-import { moveText } from '../agent-session-journal/forks/chat-move-paths'
+import {
+  collectMoveReferences,
+  moveBody,
+  moveText
+} from '../agent-session-journal/forks/chat-move-paths'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { BOT_SENT_FILES_FRAME_KIND } from '#shared/bots/connectors/bot-sent-files'
 import { appendAssets, receiveAssets } from '../agent-session-journal/forks/chat-move-assets'
 import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -273,15 +288,47 @@ it('keeps quoted upload paths intact across Windows, Linux and a Mac with spaces
   const a = `@${linux}/${id}/one.png @"${linux}/${id}/two files.txt"`
   const b = `@"${mac}/${id}/one.png" @"${mac}/${id}/two files.txt"`
   const c = `@"${win}\\${id}\\one.png" @"${win}\\${id}\\two files.txt"`
-  expect(moveText(a, { root: linux, windows: false, names }, mac)).toBe(b)
-  expect(moveText(b, { root: mac, windows: false, names }, win)).toBe(c)
-  expect(moveText(c, { root: win, windows: true, names }, linux)).toBe(
+  const onLinux = { root: linux, windows: false }
+  const onMac = { root: mac, windows: false }
+  const onWindows = { root: win, windows: true }
+  expect(moveText(a, { ...onLinux, names }, onMac)).toBe(b)
+  expect(moveText(b, { ...onMac, names }, onWindows)).toBe(c)
+  expect(moveText(c.replaceAll('one.png', 'ONE.PNG'), { ...onWindows, names }, onLinux)).toBe(
     `@"${linux}/${id}/one.png" @"${linux}/${id}/two files.txt"`
+  )
+  const odd = { root: '/work\\home/agent-session-attachments', windows: false }
+  expect(moveText(`${linux}/${id}/one.png`, { ...onLinux, names }, odd)).toBe(
+    `${odd.root}/${id}/one.png`
   )
   const one = `${linux}/${id}/one.png`
   const beside = `![a](${one}) \`${one}\` see ${one}, or ${one}.`
   const there = `![a](<${mac}/${id}/one.png>) \`${mac}/${id}/one.png\` see "${mac}/${id}/one.png", or "${mac}/${id}/one.png".`
-  expect(moveText(beside, { root: linux, windows: false, names }, mac)).toBe(there)
+  expect(moveText(beside, { ...onLinux, names }, onMac)).toBe(there)
+})
+
+it("moves a sent file's card with its path, and keeps the names when longer paths don't fit", () => {
+  const id = '10000000-0000-0000-0000-000000000001'
+  const row = (root: string, count: number) => {
+    const path = (i: number) => (root ? { path: `${root}/${id}/${i}.png` } : {})
+    const files = Array.from({ length: count }, (_, i) => ({ name: `${i}.png`, ...path(i) }))
+    const payload = boundPayload(JSON.stringify(files), PROVIDER_FRAME_PAYLOAD_LIMITS)
+    const frame = { provider: 'orca' as const, kind: BOT_SENT_FILES_FRAME_KIND, payload }
+    return { kind: 'status' as const, text: 'Sent', providerFrame: frame }
+  }
+  const from = '/a/agent-session-attachments'
+  const to = `/${'long folder/'.repeat(8)}agent-session-attachments`
+  for (const [count, there] of [
+    [2, to],
+    [150, '']
+  ] as const) {
+    const names = new Map([[id, Array.from({ length: count }, (_, i) => `${i}.png`)]])
+    const refs = { uploads: new Set<string>(), visuals: new Set<string>() }
+    const body = row(from, count)
+    collectMoveReferences(from, body, refs)
+    expect(refs.uploads).toEqual(new Set([id]))
+    moveBody(body, { root: from, windows: false, names }, { root: to, windows: false })
+    expect(body).toEqual(row(there, count))
+  }
 })
 
 it('puts a changed upload beside the one here and refuses one that escapes its folder', async () => {
@@ -303,7 +350,21 @@ it('puts a changed upload beside the one here and refuses one that escapes its f
   const arrived = files[0].path
   expect(await readFile(path, 'utf8')).toBe('theirs')
   expect(await readFile(arrived, 'utf8')).toBe('pixels')
-  expect(moveText(path, paths, store.rootDir)).toBe(arrived)
+  expect(
+    moveText(path, paths, { root: store.rootDir, windows: process.platform === 'win32' })
+  ).toBe(arrived)
+  const db = new Database(':memory:')
+  try {
+    ensureAgentSessionAttachmentClaimTables(db)
+    confirmMoveFiles(db, { assets: { files } }, 'target')
+    const upload = basename(dirname(arrived))
+    expect(markUnclaimedUploadForSweep(db, upload, 1)).toBe(false)
+    db.exec('DELETE FROM agent_session_attachment_claims')
+    expect(markUnclaimedUploadForSweep(db, upload, 1)).toBe(true)
+    expect(() => confirmMoveFiles(db, { assets: { files } }, 'target')).toThrow('invalid_file')
+  } finally {
+    db.close()
+  }
   await rm(dirname(arrived), { recursive: true })
   const bytes = await readFile(move)
   bytes.write('../escape', bytes.lastIndexOf('image.png'))

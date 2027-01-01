@@ -34,7 +34,7 @@ import {
 import { canSaveAgentSessionPastConversations } from '../../../runtime/agent-session/records/agent-session-past-conversation-rows'
 import { retainAgentSessionPastConversations } from '../../../runtime/agent-session/records/agent-session-past-conversations'
 
-export function emptyJournalWriterStoreRows(): AgentSessionStoreRowWrites {
+function emptyJournalWriterStoreRows(): AgentSessionStoreRowWrites {
   return {
     records: { upsert: [], remove: [] },
     pastConversations: [],

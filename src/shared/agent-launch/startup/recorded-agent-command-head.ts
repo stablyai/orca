@@ -1,4 +1,9 @@
-import { planAgentCliArgsSuffix, type AgentStartupShell } from './tui-agent-startup-shell'
+import {
+  planAgentCliArgsSuffix,
+  quoteStartupArg,
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from './tui-agent-startup-shell'
 
 /** Older versions dropped every backslash inside double quotes; their recorded commands lack them. */
 function withoutLiteralQuotedBackslashes(agentArgs: string): string {
@@ -21,8 +26,17 @@ export function recordedAgentCommandHead(
   }
   for (const reading of readings) {
     const planned = planAgentCliArgsSuffix(reading, shell)
-    if (planned.ok && planned.suffix && command.endsWith(` ${planned.suffix}`)) {
-      return command.slice(0, -planned.suffix.length).trimEnd()
+    const words = tokenizeStartupCommand(reading?.trim() ?? '', shell)
+    if (!planned.ok || !words.ok) {
+      continue
+    }
+    // Commands recorded by older versions have a typed `~/` inside the quotes.
+    const fullyQuoted = words.tokens.map((token) => quoteStartupArg(token, shell)).join(' ')
+    const suffix = [planned.suffix, fullyQuoted].find(
+      (each) => each && command.endsWith(` ${each}`)
+    )
+    if (suffix) {
+      return command.slice(0, -suffix.length).trimEnd()
     }
   }
   return null

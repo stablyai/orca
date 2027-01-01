@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
-import { nativeChatQueueFollowUps } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import { nativeChatQueueFollowUps } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   BOT_FOLLOW_UPS_PREFERENCE,

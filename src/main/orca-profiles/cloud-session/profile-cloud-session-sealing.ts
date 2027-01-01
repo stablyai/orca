@@ -22,7 +22,10 @@ export function sealedStorageRefusal(
   if (sealing?.kind === 'none') {
     return sealing.reason
   }
-  return !secrets.isEncryptionAvailable() || !sealing ? 'this host cannot seal credentials.' : null
+  return !secrets.isEncryptionAvailable(secrets.encryptStringAsync ? 'electron-sync' : undefined) ||
+    !sealing
+    ? 'this host cannot seal credentials.'
+    : null
 }
 
 function currentSecretStore(): SecretStore | null {
