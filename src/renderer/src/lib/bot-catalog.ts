@@ -12,7 +12,11 @@ import {
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import {
+  HOSTS_BEFORE,
+  isMethodMissing,
+  isMethodUnknownToRelay
+} from '#shared/older-versions/hosts-before'
 import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
@@ -461,7 +465,7 @@ export const deleteBot = async (
 /** What a whole delete will do; null on a host that only knows how to keep the folder and chats. */
 export const readBotDeletePlan = (bot: BotRef): Promise<BotDeletePlan | null> =>
   callBotRpc(bot, 'bots.deletePlan', { botId: bot.id }).catch((error: unknown) => {
-    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330) || isMethodUnknownToRelay(error)) {
       return null
     }
     throw error
