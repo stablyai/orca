@@ -60,6 +60,56 @@ function reviewerStateLabel(
   }
 }
 
+// The label, the approval count and the remove button all follow a request while it is on its way.
+function useReviewerRows(tab: MobilePrTab, details: GitHubWorkItemDetails | null, t: Translate) {
+  const requestedLogins = useMemo(
+    () =>
+      new Set(
+        details?.item.reviewRequests?.map((user) => reviewerLoginKey(user.login)).filter(Boolean)
+      ),
+    [details?.item.reviewRequests]
+  )
+  const gitlabReviewers = readyPrData(tab)?.gitlabReviewers
+  const assignedLogins = useMemo(
+    () =>
+      tab.provider === 'gitlab'
+        ? new Set(gitlabReviewers?.map((user) => reviewerLoginKey(user.username)).filter(Boolean))
+        : requestedLogins,
+    [gitlabReviewers, requestedLogins, tab.provider]
+  )
+  const hasRequest = (login: string) => assignedLogins.has(reviewerLoginKey(login))
+  const isRequested = (login: string) =>
+    tab.actions.resolveReviewerRequested(login, hasRequest(login))
+  const isGitLab = tab.provider === 'gitlab'
+  const visibleRows = details
+    ? getGitHubPRReviewerRows(details.item).flatMap((row) => {
+        const key = reviewerLoginKey(row.login)
+        const requested = isRequested(row.login)
+        // A GitHub review outlives its request; an unassigned GitLab reviewer leaves with their review.
+        const shown =
+          requested ||
+          (isGitLab
+            ? !hasRequest(row.login)
+            : details.item.latestReviews?.some((entry) => reviewerLoginKey(entry.login) === key))
+        return shown
+          ? [
+              {
+                ...row,
+                requested,
+                ...reviewerStateLabel(
+                  details.item,
+                  row.login,
+                  isGitLab ? requestedLogins.has(key) : requested,
+                  t
+                )
+              }
+            ]
+          : []
+      })
+    : []
+  return { visibleRows, isRequested }
+}
+
 // Reviewers with remove, and a search that requests a new one; same add/remove as the old section.
 export function PrReviewersSheet({
   tab,
@@ -101,50 +151,7 @@ export function PrReviewersSheet({
       ? verdictDisplayLabel(verdict, t)
       : null
 
-  const requestedLogins = useMemo(
-    () =>
-      new Set(
-        details?.item.reviewRequests?.map((user) => reviewerLoginKey(user.login)).filter(Boolean)
-      ),
-    [details?.item.reviewRequests]
-  )
-  const gitlabReviewers = readyPrData(tab)?.gitlabReviewers
-  const assignedLogins = useMemo(
-    () =>
-      tab.provider === 'gitlab'
-        ? new Set(gitlabReviewers?.map((user) => reviewerLoginKey(user.username)).filter(Boolean))
-        : requestedLogins,
-    [gitlabReviewers, requestedLogins, tab.provider]
-  )
-  const hasRequest = (login: string) => assignedLogins.has(reviewerLoginKey(login))
-  const isRequested = (login: string) => actions.resolveReviewerRequested(login, hasRequest(login))
-  const isGitLab = tab.provider === 'gitlab'
-  const visibleRows = details
-    ? getGitHubPRReviewerRows(details.item).flatMap((row) => {
-        const key = reviewerLoginKey(row.login)
-        const requested = isRequested(row.login)
-        // A GitHub review outlives its request; an unassigned GitLab reviewer leaves with their review.
-        const shown =
-          requested ||
-          (isGitLab
-            ? !hasRequest(row.login)
-            : details.item.latestReviews?.some((entry) => reviewerLoginKey(entry.login) === key))
-        return shown
-          ? [
-              {
-                ...row,
-                requested,
-                ...reviewerStateLabel(
-                  details.item,
-                  row.login,
-                  isGitLab ? requestedLogins.has(key) : requested,
-                  t
-                )
-              }
-            ]
-          : []
-      })
-    : []
+  const { visibleRows, isRequested } = useReviewerRows(tab, details, t)
   // A click from an outgoing or departed presentation sends nothing.
   const requestReviewer = (login: string) => {
     if (tab.ownsSheet(request)) {
