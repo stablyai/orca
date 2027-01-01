@@ -292,9 +292,10 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
   // Why beside the title lane, not after the veto: both are tier 1, and a first-party `done`
   // and a fresh `working` cannot both hold — the same row carries one state.
   if (hasFreshDoneFirstPartyStatus(input.firstPartyStatus)) {
-    // Kimi reports idle before its input box mounts and drops a paste sent then (#39594).
+    // Kimi drops a paste sent before its input box mounts (#39594); Kiro's agentSpawn hook also runs at startup.
+    const reportsBeforeInput = input.agent === 'kimi' || input.agent === 'kiro'
     const quiet = hasQuietOutput(input.record, input.quiescenceMs)
-    return input.agent === 'kimi' && input.launchReadiness && !quiet ? PENDING_CLOSED : READY_STRONG
+    return reportsBeforeInput && input.launchReadiness && !quiet ? PENDING_CLOSED : READY_STRONG
   }
   if (hasFreshWorkingFirstPartyStatus(input.firstPartyStatus)) {
     // Why blocked/waiting stays pending: the agent says it is waiting on the user, which is
