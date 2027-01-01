@@ -35,7 +35,7 @@ async function readHostProjects(hostId: ExecutionHostId): Promise<readonly Proje
     const response = await callRuntimeRpc<RpcResultByMethod['project.list']>(
       target,
       'project.list',
-      {},
+      { deferInlineIcons: true },
       CATALOG_READ_TIMEOUTS
     )
     return adoptEndpointProjectCatalog(target, response.projects, []).projects
