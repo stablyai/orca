@@ -71,6 +71,10 @@ describe('secret lines left out of bot text', () => {
       '액세스 토큰: canary',
       'アクセストークン：canary',
       'パスフレーズは canary',
+      'API キー：canary',
+      'APIキー：canary',
+      'API 키: canary',
+      'api키: canary',
       'DB_PASSWORD：canary',
       '密码：',
       '密码是 canary',
@@ -91,7 +95,10 @@ describe('secret lines left out of bot text', () => {
       '토큰 사용량: 3000',
       '토큰 만료',
       'トークン数：3000',
-      'トークンは必須です'
+      'トークンは必須です',
+      'API キーの設定',
+      'APIキー数：3',
+      'API 키 관리'
     ].join('\n')
     expect(redactBotText(prose)).toEqual({ text: prose, leftOut: 0 })
   })
