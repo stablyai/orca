@@ -36,6 +36,29 @@ it('recognizes a gateway rejecting a saved bot model after a provider change', (
   })
 })
 
+it('recognizes a provider refusing the model a chat switches back to', () => {
+  const refused = (error: string) => new ClaudeAssistantFailures().refusedModel(error, model)
+  const words = text.replace('API Error: 400 ', '')
+  const gone = { kind: 'modelUnavailable', modelConfirmedGone: true, detail: { text: model } }
+  for (const error of [
+    `API error: 400 ${words} · model not changed`,
+    `API error: 400 The supported API model names are a-one, but you passed ${model} · model not changed`,
+    `API error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"${words}"}} · model not changed`,
+    'API error: 400 Model not exist · model not changed',
+    `Model '${model}' not found`
+  ]) {
+    expect(refused(error), error).toMatchObject(gone)
+  }
+  for (const error of [
+    'API error: 400 max_tokens is too large · model not changed',
+    `API error: 403 ${words} · model not changed`,
+    'API error: 500 Model not exist · model not changed',
+    'Network error. Please check your internet connection · model not changed'
+  ]) {
+    expect(refused(error), error).toBeUndefined()
+  }
+})
+
 it("keeps the gateway's accepted models in the worker error, without CLI update advice", () => {
   const workerError = (frame: Record<string, unknown>) => {
     const row = new ClaudeAssistantFailures().notice(frame)

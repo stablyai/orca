@@ -32,7 +32,10 @@ import type { AgentCliOwner } from '../../../agent-cli-update/agent-cli-own-inst
 import { isAddedClaudeModel } from '../../model-catalog/claude-published-models'
 import { track } from '../../../telemetry/client'
 import { HEALTH_SAMPLE_RATE } from '../../../telemetry/event-sampling'
-import { claudeGatewayModelRefusal } from './claude-gateway-model-unavailable'
+import {
+  claudeGatewayModelRefusal,
+  isClaudeModelSwitchRefusal
+} from './claude-gateway-model-unavailable'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
  *  itself after that attempt (`authentication_failed`, about 2 s). A 401 still retried at a
@@ -356,8 +359,15 @@ export class ClaudeAssistantFailures {
     const words = text.replace(/^API error: 400 (?:\{.*?"message":\s*")?/, '')
     const minimum = CLI_TOO_OLD.exec(words)?.[1]
     const cliTooOld = minimum && this.cliTooOld(minimum, model)
-    return cliTooOld
-      ? agentSessionFailureFact('modelUnavailable', { cliTooOld, account: this.account?.() })
+    if (cliTooOld) {
+      return agentSessionFailureFact('modelUnavailable', { cliTooOld, account: this.account?.() })
+    }
+    return isClaudeModelSwitchRefusal(text)
+      ? agentSessionFailureFact('modelUnavailable', {
+          account: this.account?.(),
+          detail: providerDiagnostic(savedModelLabel('claude', model), 'log'),
+          modelConfirmedGone: true
+        })
       : undefined
   }
 
