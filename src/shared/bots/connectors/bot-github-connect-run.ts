@@ -11,6 +11,9 @@ const ASK_HOST_EVERY_MS = 1_500
 // How long GitHub's codes last.
 const CODE_LASTS_MS = 15 * 60_000
 
+/** The request never left, so the bot's computer did nothing. */
+export class BotRequestUnsent extends Error {}
+
 export type BotGitHubConnectCalls = {
   start: () => Promise<BotGitHubConnectStart>
   state: (connectId: string) => Promise<BotGitHubConnectState>
@@ -24,8 +27,10 @@ type EndReason = 'expired' | 'denied' | 'failed' | 'notSaved' | 'unclear'
 export type BotGitHubConnectView =
   | { kind: 'starting' }
   | { kind: 'code'; userCode: string }
-  | { kind: 'signed-in'; login: string; using: boolean }
-  | { kind: 'connected' }
+  /** `unsent`: the yes never left, and can be said again. */
+  | { kind: 'signed-in'; login: string; using: boolean; unsent?: true }
+  /** The person said yes: the bot's page shows what came of it, also where the answer was lost. */
+  | { kind: 'done' }
   | { kind: 'ended'; reason: EndReason }
 
 export class BotGitHubConnectRun {
@@ -58,8 +63,8 @@ export class BotGitHubConnectRun {
       this.expiresAt = Date.now() + expiresInMs
       this.show({ kind: 'code', userCode })
       this.askSoon(connectId, round)
-    } catch {
-      this.end(round, 'failed')
+    } catch (error) {
+      this.end(round, error instanceof BotRequestUnsent ? 'unclear' : 'failed')
     }
   }
 
@@ -70,13 +75,20 @@ export class BotGitHubConnectRun {
     }
     this.connectId = null
     this.show({ kind: 'signed-in', login, using: true })
-    // Without an answer only the bot's page can say, so it is shown again rather than a failure.
-    const { connected, reason = 'unclear' } = await this.calls
+    const answer = await this.calls
       .use(connectId)
-      .catch((): BotGitHubConnectUsed => ({ connected: true }))
+      .catch((error: unknown) => (error instanceof BotRequestUnsent ? 'unsent' : 'lost'))
+    if (answer === 'unsent') {
+      if (round === this.round) {
+        this.connectId = connectId
+        this.show({ kind: 'signed-in', login, using: false, unsent: true })
+      }
+      return
+    }
     this.mayHaveChanged()
     if (round === this.round) {
-      this.show(connected ? { kind: 'connected' } : { kind: 'ended', reason })
+      const isDone = answer === 'lost' || answer.connected
+      this.show(isDone ? { kind: 'done' } : { kind: 'ended', reason: answer.reason ?? 'unclear' })
     }
   }
 
