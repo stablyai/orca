@@ -1,9 +1,10 @@
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 
 export type GetStatusOptions = GitRuntimeOptions & {
   includeIgnored?: boolean
   includeLineStats?: boolean
+  /** False runs no extra Git for it; upstreamStatus is then set only when porcelain settles it. */
   includeUpstreamStatus?: boolean
   reuseLineStats?: boolean
   /** Omit to hide the branch chip and skip its ranged diff. */

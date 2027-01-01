@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { focusTerminalTabSurface } from '../input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import CodexRestartChip from '../account-restart/CodexRestartChip'
 import { CodexSharedServerBanner } from '../provider-notices/codex-server-isolation/CodexSharedServerBanner'
 import { ClaudeOldTerminalBanner } from '../provider-notices/claude-account-shell/ClaudeOldTerminalBanner'
@@ -8,24 +8,21 @@ import { NewerDaemonHoldBanner } from '../session-restore/newer-daemon/NewerDaem
 import { ManualRecoveryBanner } from '../render-health/recovery/ManualRecoveryBanner'
 import { WorkerAutoCloseBanner } from '../worker-lifetime/WorkerAutoCloseBanner'
 import { WslDistroStoppedHoldCard } from '../session-restore/wsl-distro/WslDistroStoppedHoldCard'
-import type { TerminalPaneController } from './use-terminal-pane-controller'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
 
 export function TerminalPaneCodexRestartPortals({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element {
-  const {
-    activePane,
-    isActive,
-    isVisible,
-    managedPanes,
-    managerRef,
-    paneTransportsRef,
-    savedLayout,
-    tabId,
-    worktreeId
-  } = controller
+  tabSurface,
+  paneHost,
+  savedTab,
+  activeView
+}: Pick<
+  TerminalPaneGroups,
+  'tabSurface' | 'paneHost' | 'savedTab' | 'activeView'
+>): React.JSX.Element {
+  const { isActive, isVisible, tabId, worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { savedLayout } = savedTab
+  const { activePane, managedPanes } = activeView
   return (
     <>
       {managedPanes.map((pane) => {

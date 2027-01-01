@@ -4,7 +4,7 @@ import type { CellSeatFeedPage } from './cell-seat-log.js'
 import { parseCellSeatCursor } from './cell-seat-log.js'
 import type { RelayConfig } from '../../config.js'
 import type { AppliedControlFlags } from '../control-flags/relay-control-flag-channel.js'
-import type { RelayRuntimeCounts } from '../../observability/relay-observability.js'
+import type { RelayRuntimeCounts } from '../../observability/relay-runtime-observer.js'
 import { readBearer } from '../../authentication/relay-token-verifier.js'
 
 // Reuse read-only rehome credentials only on cells already holding the pair; distributing it further would enable rehome.
@@ -43,9 +43,13 @@ export function registerCellSeatFeedRoute<E extends Env>(
     if (!bearer || !(await input.verifyRegionalRehomeToken(bearer))) {
       return context.json({ error: 'invalid_token' }, 401)
     }
-    if (context.req.query('reserver') === '1') input.onReserverPoll?.()
+    if (context.req.query('reserver') === '1') {
+      input.onReserverPoll?.()
+    }
     const cursor = parseCellSeatCursor(context.req.query('since'))
-    if (cursor === 'invalid') return context.json({ error: 'invalid_request' }, 400)
+    if (cursor === 'invalid') {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     const sinceSeq =
       cursor !== null && cursor.incarnation === input.cellIncarnation ? cursor.seq : null
     const { seats, ...page } = input.seatFeed(sinceSeq)

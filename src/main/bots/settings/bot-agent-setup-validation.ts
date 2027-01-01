@@ -1,34 +1,37 @@
-import { BOT_AGENTS, type Bot, type BotAgent } from '../../../shared/bot-types'
+import type { Bot, BotAgent } from '#shared/bot-types'
+import { botFailure, botFailureEnglish } from '#shared/bots/core/bot-failure-copy'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import * as bo from '../../telemetry/bot-outcomes'
 import {
   mergeBotAgentSetup,
   sameBotAgentSetup,
   type BotAgentSetup
-} from '../../../shared/bots/bot-agent-setup'
+} from '#shared/bots/settings/bot-agent-setup'
 import {
   BotLaunchSchema,
   botLaunchFromChoices,
   type BotLaunch
-} from '../../../shared/bots/bot-launch'
-import type { BotUpdateParams } from '../../../shared/rpc-contract/bots-params'
-import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
-import { optionCatalogAgent } from '../../../shared/agent-session/options/option-catalog-agent'
-import { finishedListingIds } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
-import { keptSetupCatalog } from '../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
-import { getAgentSessionOptionLaunchCatalog } from '../../../shared/agent-session/options/agent-session-option-catalog'
-import { piModelOptionIdRefusal } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
-import { readAgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
-import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
+} from '#shared/bots/chats/bot-launch'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
+import { finishedListingIds } from '#shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+import { keptSetupCatalog } from '#shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { piModelOptionIdRefusal } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import { readAgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import {
   hostBotAgentChoices,
   type HostBotAgentChoices
-} from '../../runtime/rpc/methods/bots-agent-choices'
+} from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import {
   isAgentRpcCaller,
   type RpcCallerIdentity
 } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { botHomeFolder } from '../bot-home'
+import { botHomeFolder } from '../workspaces/bot-home'
 import {
   reconcileCarriedOptions,
   validateBotLaunch,
@@ -54,7 +57,6 @@ function isModelDiscoveryUnavailable(agent: string): boolean {
 }
 
 const UNAVAILABLE_REASONS: Readonly<Record<string, string>> = {
-  off: 'is turned off in Agent settings on this host',
   'not-installed': 'is not installed on this host',
   'too-old': 'CLI on this host is too old for bot chats',
   windows: 'is not supported for bot chats on Windows',
@@ -67,15 +69,20 @@ function assertAgentRunnable(
   allowInstallFirst: boolean
 ): void {
   const canUse = (id: BotAgent) =>
-    choices.unavailable[id] === undefined ||
-    (allowInstallFirst &&
-      choices.unavailable[id] === 'not-installed' &&
-      choices.agents.includes(id))
+    choices.agents.includes(id) &&
+    (choices.unavailable[id] === undefined ||
+      (allowInstallFirst && choices.unavailable[id] === 'not-installed'))
   if (canUse(agent)) {
     return
   }
   const reason = choices.unavailable[agent]
-  const runnable = BOT_AGENTS.filter(canUse)
+  const runnable = choices.agents.filter(canUse)
+  if (reason === 'off') {
+    const failure = runnable.length
+      ? botFailure('agentDisabledWithAlternatives', { agent, agents: runnable.join(', ') })
+      : botFailure('agentDisabledNoAlternatives', { agent })
+    throw new InvalidArgumentError(botFailureEnglish(failure), { botFailure: failure })
+  }
   const note = runnable.length
     ? `Available agents on this host: ${runnable.join(', ')}.`
     : 'No runnable bot agents are currently available on this host.'
@@ -111,10 +118,15 @@ async function loadCatalogContext(
   runtime: OrcaRuntimeService,
   agent: BotAgent,
   workspacePath: string,
-  opts: { cliHints: boolean; selectedModel?: string; preservedModel?: string }
+  opts: {
+    cliHints: boolean
+    selectedModel?: string
+    preservedModel?: string
+    onStage?: (s: bo.BotAgentSwitchStageEvent) => void
+  }
 ): Promise<CatalogContext> {
   const catalogAgent = optionCatalogAgent(agent)
-  const service = await runtime.structuredAgentModelCatalog()
+  const service = await runtime.parts.chatHost.structuredAgentModelCatalog()
   const raw: AgentSessionModelCatalogResult = service
     ? await service.read({
         agent: catalogAgent,
@@ -155,6 +167,8 @@ async function loadCatalogContext(
         }
       : { kind: 'uncatalogued', catalogAgent }
   }
+  const u = readAgentSessionUnavailable(raw.unavailable)?.reason
+  opts.onStage?.({ kind: 'failed', reason: bo.catalogSwitchFailureReason(raw.waitExpired, u) })
   invalid(describeCatalogFailure(agent, raw, opts.cliHints))
 }
 
@@ -230,49 +244,68 @@ export async function prepareBotAgentSetupUpdate(
   runtime: OrcaRuntimeService,
   botId: string,
   updates: Pick<BotUpdateParams['updates'], 'setupEdit' | 'agent' | 'launch'>,
-  caller?: RpcCallerIdentity
+  caller?: RpcCallerIdentity,
+  onStage?: (stage: bo.BotAgentSwitchStageEvent) => void
 ) {
-  const snapshot = runtime.bots.list().find((entry) => entry.id === botId)
+  const fail = (ok: boolean, reason: bo.BotAgentSwitchFailure) =>
+    ok ? onStage?.({ kind: 'failed', reason }) : undefined
+  const reqAgent = updates.setupEdit?.agent ?? updates.agent
+  const snapshot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!snapshot) {
+    fail(reqAgent !== undefined, 'bot_not_found')
     throw new Error('bot_not_found')
   }
   const isCli = updates.setupEdit !== undefined || isAgentRpcCaller(caller)
   const boundHome = botHomeFolder(snapshot)
   const boundSetup = setupOf(snapshot)
+  if (reqAgent !== undefined && reqAgent !== snapshot.agent) {
+    onStage?.({ kind: 'requested' })
+  }
   const tentative = computeNextSetup(snapshot, updates, null)
   const agentSwitch = tentative.agent !== snapshot.agent
   if (agentSwitch) {
-    assertAgentRunnable(tentative.agent, await hostBotAgentChoices(runtime), !isCli)
+    try {
+      assertAgentRunnable(tentative.agent, await hostBotAgentChoices(runtime), !isCli)
+    } catch (e) {
+      fail(true, 'agent_unavailable')
+      throw e
+    }
   }
   let ctx: CatalogContext | null = null
   const validate = (agent: BotAgent, launch: BotLaunch) =>
-    ctx && validateBotLaunch(agent, launch, ctx, runtime.requireStore().getSettings(), isCli)
+    ctx &&
+    validateBotLaunch(agent, launch, ctx, runtime.parts.host.requireStore().getSettings(), isCli)
   if (
     (agentSwitch || !sameBotAgentSetup(boundSetup, setupOf(tentative))) &&
     tentative.validateLaunch
   ) {
-    const defaultModel =
-      runtime.requireStore().getSettings().agentLaunchChoices?.[tentative.agent]?.model?.trim() ||
-      undefined
+    const defaultModel = isTuiAgent(tentative.agent)
+      ? runtime.parts.host
+          .requireStore()
+          .getSettings()
+          .agentLaunchChoices?.[tentative.agent]?.model?.trim() || undefined
+      : undefined
     ctx = await loadCatalogContext(runtime, tentative.agent, boundHome, {
       cliHints: isCli,
       selectedModel: tentative.launch?.model ?? defaultModel,
-      preservedModel: !agentSwitch ? snapshot.launch?.model : undefined
-    })
+      preservedModel: !agentSwitch ? snapshot.launch?.model : undefined,
+      onStage: agentSwitch ? onStage : undefined
+    }).catch((e) => (fail(agentSwitch, 'catalog_unavailable'), Promise.reject(e)))
     const checked = computeNextSetup(snapshot, updates, ctx)
     if (checked.launch) {
       validate(checked.agent, checked.launch)
     }
   }
+  const failConc = (m: string): never => (fail(agentSwitch, 'concurrent_edit'), invalid(m))
   return {
     resolve: (current: Bot): { agent?: BotAgent; launch?: BotLaunch | null } | null => {
       if (current.agent !== snapshot.agent || botHomeFolder(current) !== boundHome) {
-        invalid('Bot agent or home folder changed concurrently; retry your update.')
+        failConc('Bot agent or home folder changed concurrently; retry your update.')
       }
       const currentSetup = setupOf(current)
       const resolved = computeNextSetup(current, updates, ctx)
       if (resolved.validateLaunch && !ctx && !sameBotAgentSetup(boundSetup, currentSetup)) {
-        invalid('Bot launch settings changed concurrently; retry your update.')
+        failConc('Bot launch settings changed concurrently; retry your update.')
       }
       if (resolved.validateLaunch && resolved.launch) {
         validate(resolved.agent, resolved.launch)

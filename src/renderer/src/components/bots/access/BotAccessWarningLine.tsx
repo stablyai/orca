@@ -2,9 +2,9 @@ import React from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/bot-access-copy'
-import { botAccessSummary } from '../../../../../shared/bots/bot-access-reach'
+import type { Bot } from '#shared/bot-types'
+import { BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
+import { botAccessSummary } from '#shared/bots/access/bot-access-reach'
 import { useBotAccessPlace } from './use-bot-access-place'
 
 /** Once someone else can ask: one warning line, the full control sentence on hover and for screen readers. */

@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY
-} from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import * as browserMetadataRedaction from '../../../../shared/browser/browser-metadata-redaction'
-import * as serveBundleCoordination from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import * as browserMetadataRedaction from '#shared/browser/browser-metadata-redaction'
+import * as serveBundleCoordination from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { setRuntimeBrowserCommandsFactory } from '../../../runtime/browser/installation/runtime-browser-commands-factory'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import * as sidecarClient from '../orcad-sidecar-runtime-client'
@@ -17,6 +17,7 @@ import * as sidecarProfile from './electron-sidecar-profile'
 import { ElectronServeBrowserProcess } from './electron-serve-browser-process'
 import { ElectronSidecarTabRegistry } from './electron-sidecar-tab-registry'
 import { inMemoryLayoutSession } from './in-memory-layout-session.test-fixture'
+import { withInMemorySessions } from '../../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 const WORKSPACE_COUNT = 50
 const PAGES_PER_WORKSPACE = 2
@@ -127,7 +128,7 @@ async function setupFleet() {
     getProjectGroups: () => [],
     getRepo: () => undefined,
     getWorkspaceSession: layout.read,
-    setWorkspaceSession: layout.write,
+    parts: { sessionSnapshots: { setWorkspaceSession: layout.write } },
     applyLayoutCommand: layout.apply,
     getFolderWorkspace: (id: string) => {
       const ws = workspaceById.get(folderWorkspaceKey(id))
@@ -135,30 +136,29 @@ async function setupFleet() {
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store double for headless runtime.
-  const runtime = new OrcaRuntimeService(store as never)
-  vi.spyOn(runtime, 'resolveBrowserWorkspace').mockImplementation(async (selector) => {
-    const id = selector.startsWith('id:') ? selector.slice(3) : selector
-    const ws = workspaceById.get(id)
-    if (!ws) {
-      throw new Error(`Unknown workspace: ${selector}`)
+  const runtime = new OrcaRuntimeService(withInMemorySessions(store) as never)
+  vi.spyOn(runtime.parts.catalog.workspaceSelection, 'resolveForBrowser').mockImplementation(
+    async (selector) => {
+      const id = selector.startsWith('id:') ? selector.slice(3) : selector
+      const ws = workspaceById.get(id)
+      if (!ws) {
+        throw new Error(`Unknown workspace: ${selector}`)
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only needs resolved workspace identity.
+      return ws as never
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only needs resolved workspace identity.
-    return ws as never
-  })
-  vi.spyOn(runtime, 'resolveWorkspaceSelector').mockImplementation(async (selector) => {
-    const id = selector.startsWith('id:') ? selector.slice(3) : selector
-    const ws = workspaceById.get(id)
-    if (!ws) {
-      throw new Error(`Unknown workspace: ${selector}`)
+  )
+  vi.spyOn(runtime.parts.catalog, 'resolveWorkspaceSelector').mockImplementation(
+    async (selector) => {
+      const id = selector.startsWith('id:') ? selector.slice(3) : selector
+      const ws = workspaceById.get(id)
+      if (!ws) {
+        throw new Error(`Unknown workspace: ${selector}`)
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only needs resolved workspace identity.
+      return ws as never
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only needs resolved workspace identity.
-    return ws as never
-  })
-  vi.spyOn(runtime, 'resolveBrowserNetworkExecutionHostForWorktree').mockResolvedValue({
-    kind: 'native',
-    runtimeId: runtime.getRuntimeId(),
-    revision: 1
-  })
+  )
 
   const pageIdsByWorkspace = new Map<string, string[]>()
   for (const ws of workspaces) {
@@ -185,7 +185,7 @@ describe('orcad sidecar browser tab inventory scaling (STA-28329)', () => {
     const redactSpy = vi.spyOn(browserMetadataRedaction, 'redactBrowserMetadata')
 
     // Full inventory pass (BEFORE: 15,000 page visits, 300 isProcessAlive calls, 400 redacts).
-    const allFrames = await runtime.sessionTabsInventory.listAll()
+    const allFrames = await runtime.parts.tabs.sessionTabsInventory.listAll()
     expect(allFrames).toHaveLength(WORKSPACE_COUNT)
     expect(
       allFrames.reduce(
@@ -208,7 +208,7 @@ describe('orcad sidecar browser tab inventory scaling (STA-28329)', () => {
     visits.reset()
     isAliveSpy.mockClear()
     redactSpy.mockClear()
-    const single = await runtime.listMobileSessionTabs(`id:${ws0}`)
+    const single = await runtime.parts.tabs.listMobileSessionTabs(`id:${ws0}`)
     const singleBrowserTabs = single.tabs.filter((t) => t.type === 'browser')
     expect(singleBrowserTabs).toHaveLength(PAGES_PER_WORKSPACE)
     expect(singleBrowserTabs.find((t) => t.browserPageId === ws0Page0)?.url).toBe(
@@ -220,7 +220,7 @@ describe('orcad sidecar browser tab inventory scaling (STA-28329)', () => {
 
     // Close one page and verify removal is immediately reflected in client projection.
     await runtime.browserTabClose({ worktree: ws0, page: ws0Page0 })
-    const afterClose = await runtime.listMobileSessionTabs(`id:${ws0}`)
+    const afterClose = await runtime.parts.tabs.listMobileSessionTabs(`id:${ws0}`)
     expect(afterClose.tabs.filter((t) => t.type === 'browser').map((t) => t.browserPageId)).toEqual(
       [pageIdsByWorkspace.get(ws0)![1]]
     )

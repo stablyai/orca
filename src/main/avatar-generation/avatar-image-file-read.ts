@@ -2,12 +2,12 @@
 import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath, type FileHandle } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
-import type { GeneratedAvatarImage } from '../../shared/avatar-generation/avatar-generation-contract'
-import { MAX_BOT_AVATAR_SOURCE_BYTES } from '../../shared/bot-avatar'
+import type { GeneratedAvatarImage } from '#shared/avatar-generation/avatar-generation-contract'
+import { MAX_BOT_AVATAR_SOURCE_BYTES } from '#shared/bot-avatar'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 
 const IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png',

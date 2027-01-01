@@ -1,16 +1,15 @@
 // `automations create --item <n>`: the bot's item shows what will wake it for that item, so the item
 // isn't taken for stalled.
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../shared/bot-runtime-capabilities'
-import { isOpenBotItemStatus, type BotItem } from '../../shared/bots/bot-items'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isOpenBotItemStatus, type BotItem } from '../../shared/bots/items/bot-items'
 import { errorMessage } from '../../shared/errors/error-message'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from './automation-caller-chat'
 
 /** Why the automation can't be linked to this item, or null: it must be the bot's own open item. */
-export function automationItemRefusal(
+function automationItemRefusal(
   item: Pick<BotItem, 'number' | 'status' | 'owner'>,
   botId: string
 ): string | null {
@@ -29,19 +28,19 @@ export async function automationItemFlag(
   flags: HandlerContext['flags'],
   botId: string
 ): Promise<string | undefined> {
-  const item = getOptionalStringFlag(flags, 'item')
+  const item = getPresentStringFlag(flags, 'item')
   if (item === undefined) {
     return undefined
   }
   const caller = callerChat()
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(BOTS_ITEM_WAITING_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot link automations to items. Update Orca on that host.'
     )
   }
-  const shown = await client.call<{ item: BotItem }>('bots.items.show', {
+  const shown = await client.call('bots.items.show', {
     ...caller,
     botId,
     item,

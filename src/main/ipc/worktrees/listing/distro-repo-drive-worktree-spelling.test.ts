@@ -4,9 +4,9 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   closeTestStores,
   createStore,
@@ -35,7 +35,10 @@ afterEach(async () => {
 async function restarted(session: Partial<WorkspaceSessionState>, historyRoots: string[] = []) {
   const written = createStore()
   written.addRepo(makeRepo({ id: 'app', path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app' }))
-  written.setWorkspaceSession({ ...getDefaultWorkspaceSession(), ...session })
+  written.parts.sessionSnapshots.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    ...session
+  })
   await written.flushPendingOrThrowAsync()
   await closeTestStores()
   const store = createStore()

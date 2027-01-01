@@ -8,9 +8,9 @@ import {
   parseBotAddress,
   soulSpecialty,
   type BotRosterEntry
-} from '../../shared/bot-roster'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/bot-roster'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   BOT_REQUEST_TYPE_REFUSAL,
   botNotFound,
@@ -93,7 +93,7 @@ export function roster(state: EvalHostState): { bots: BotRosterEntry[] } {
 }
 
 /** Mail to `bot:<name>`, checked and stored as the runtime does; the receipt is the runtime's. */
-export function sendToBot(
+function sendToBot(
   state: EvalHostState,
   params: Record<string, unknown>
 ): { receipt: unknown; verdict: unknown } {

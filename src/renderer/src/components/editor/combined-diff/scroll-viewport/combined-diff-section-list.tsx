@@ -112,7 +112,7 @@ export function CombinedDiffSectionList({
           comments={diffCommentsForWorktree}
           filePath={section.path}
           showFileScope
-          triggerClassName="p-0.5 can-hover:opacity-0 group-hover:opacity-100"
+          triggerClassName="p-0.5 can-hover:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
         />
       ) : null
     },
@@ -145,7 +145,7 @@ export function CombinedDiffSectionList({
                 ref={virtualizer.measureElement}
                 className="absolute left-0 top-0 w-full"
                 // Position with top: transforms create containing blocks that make sticky headers jump.
-                style={{ top: `${virtualItem.start}px` }}
+                style={{ top: `${virtualItem.start - virtualizer.options.scrollMargin}px` }}
               >
                 <DiffSectionItem
                   section={section}
@@ -156,6 +156,7 @@ export function CombinedDiffSectionList({
                   sectionHeight={sectionHeights[virtualItem.index]}
                   worktreeId={file.worktreeId}
                   noteSource={file}
+                  draftScope={file.id}
                   newModelLineEnding={newModelLineEnding}
                   loadSection={loadSection}
                   loadDeferredSection={loadDeferredSection}
@@ -163,7 +164,7 @@ export function CombinedDiffSectionList({
                   toggleSection={toggleSection}
                   openSection={openSection}
                   openSectionTitle={
-                    isAllMode || isBranchMode || isCommitMode
+                    isAllMode || isBranchMode || isCommitMode || section.status === 'deleted'
                       ? t('auto.components.editor.CombinedDiffViewer.openDiff', 'Open diff')
                       : t(
                           'auto.components.editor.CombinedDiffViewer.openInEditor',

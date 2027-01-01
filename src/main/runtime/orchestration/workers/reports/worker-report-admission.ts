@@ -1,5 +1,6 @@
 import { OrchestrationError } from '../../orchestration-error'
 import { AGENT_PROMPT_STALLED_ERROR } from '../../../terminal/input/agent-prompt-submission-verification'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   DispatchContextRow,
   TaskRow,
@@ -58,14 +59,35 @@ export function assertWorkerCanReport(args: Parameters<typeof workerReportRefusa
   }
 }
 
-/** A first-hand worker report can correct an unobserved prompt failure, even after circuit break. */
+/** A first-hand worker report can correct an unobserved prompt failure, even after circuit break,
+ *  until a later attempt records its own result (a worker start clears the task's result). */
 export function reportCorrectsUnobservedPrompt(
-  dispatch: Pick<DispatchContextRow, 'status' | 'last_failure'>,
-  task: Pick<TaskRow, 'status'>
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow,
+  task: Pick<TaskRow, 'status' | 'result'>
 ): boolean {
   return (
     (dispatch.status === 'failed' || dispatch.status === 'circuit_broken') &&
     dispatch.last_failure === AGENT_PROMPT_STALLED_ERROR &&
-    task.status === 'failed'
+    task.status === 'failed' &&
+    !laterAttemptRecordedResult(db, dispatch, task.result)
   )
+}
+
+// A reported failure stores one text as both the attempt's last_failure and the task's result.
+function laterAttemptRecordedResult(
+  db: OrchestrationDb,
+  dispatch: Pick<DispatchContextRow, 'id' | 'task_id'>,
+  taskResult: string | null
+): boolean {
+  let later = taskResult === null ? undefined : db.dispatches.getDispatchContext(dispatch.task_id)
+  while (later && later.id !== dispatch.id) {
+    if (later.last_failure === taskResult) {
+      return true
+    }
+    later = later.retry_of_dispatch_id
+      ? db.dispatches.getDispatchContextById(later.retry_of_dispatch_id)
+      : undefined
+  }
+  return false
 }

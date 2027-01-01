@@ -7,7 +7,7 @@ import {
   pendingAgentHookBirthProof
 } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
+import type { CodexHomeLaunchContext } from '../../../pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -19,6 +19,7 @@ import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
+import { isRemovedCodexHome } from '../../trust/project-trust/codex-project-trust-worker-client'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
   getRuntimeHome: () =>
@@ -54,7 +55,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           return true
         }
         if (!configResult) {
-          if (targetAccount) {
+          if (targetAccount || isRemovedCodexHome(mirrorHomes.runtimeHomePath)) {
             throw launchAccountFencedError()
           }
           try {

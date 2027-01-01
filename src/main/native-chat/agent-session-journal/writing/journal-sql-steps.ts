@@ -1,7 +1,8 @@
+import { recordCodexHelperSettlement } from '../provider-history/journal-domain-codex-settlement'
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
 import type { JournalSqlMessage } from './journal-sql-message-commit'
 import type Database from '../../../sqlite/sync-database'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalWriterCommand } from './journal-writer-command'
 import { journalSqlFailure } from '../journal-sql-failure'
 import {
@@ -27,7 +28,7 @@ import { journalLifecycleMutationItemId } from './journal-lifecycle-mutation'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import { applyJournalDomainLifecycleOperation } from '../stops/journal-domain-taken-stop'
 
-export type JournalDomainStepsCommit = JournalDomainLifecycleCommit & { value: JournalStepsResult }
+type JournalDomainStepsCommit = JournalDomainLifecycleCommit & { value: JournalStepsResult }
 
 /** Each successful step survives a later failure; failed-step payloads and effects never escape. */
 export function runJournalSqlSteps(
@@ -126,12 +127,8 @@ function writeStep(
     )
     return { commit, outcome: { kind: 'committed', wrote: commit.coordinates.length > 0 } }
   }
-  const view = journalDomainTimelineReads(
-    db,
-    target,
-    command.facts?.stopSettle,
-    step.kind === 'settlement' ? undefined : step.options.fence
-  )
+  const fence = step.kind === 'settlement' ? undefined : step.options.fence
+  const view = journalDomainTimelineReads(db, target, command.facts?.stopSettle, fence)
   if (step.kind === 'settlement') {
     if (hasJournalDomainSettlement(db, target, step.settlementId)) {
       return { outcome: { kind: 'committed', wrote: false } }
@@ -182,6 +179,9 @@ function writeStep(
             recordSettlement(db, target, `${key}:${turn}`)
           }
         }
+      }
+      if (recordCodexHelperSettlement(db, target, step.settlementId, step.fence, resolution)) {
+        return { outcome: { kind: 'committed', wrote: false } }
       }
       mutations = historyMutations
     } else {

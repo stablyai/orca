@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   GitHubAssignableUser,
   GitHubPRFileViewedState
-} from '../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
-import type { GitHubPRViewerReview } from '../../../../shared/github/pull-requests/pr-review-submission'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitHubPRViewerReview } from '#shared/github/pull-requests/pr-review-submission'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import {
@@ -15,7 +15,7 @@ import {
 } from '../../repositories/github-repository-identity'
 
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import { getWorkItemParticipants } from '../../work-items/work-item-participants'
 import { githubBodyImageCandidates } from '../../attachments/body-image-urls'
@@ -76,6 +76,8 @@ const filesSchema = lazyZodSchema(() =>
         z
           .object({
             path: z.string(),
+            additions: z.number().catch(0),
+            deletions: z.number().catch(0),
             viewerViewedState: z.enum(['VIEWED', 'UNVIEWED', 'DISMISSED']).nullable()
           })
           .nullable()
@@ -87,6 +89,7 @@ const filesSchema = lazyZodSchema(() =>
 export type PRFileViewedStatesResult = {
   pullRequestId: string
   viewedStates: Map<string, GitHubPRFileViewedState>
+  lineCounts: Map<string, { additions: number; deletions: number }>
 }
 type PRDetailContext = {
   participants: GitHubAssignableUser[]
@@ -132,6 +135,7 @@ async function readPRDetailContext(
   }
   const result: Partial<PRDetailContext> = {}
   const viewedStates = new Map<string, GitHubPRFileViewedState>()
+  const lineCounts: PRFileViewedStatesResult['lineCounts'] = new Map()
   let after: string | null = null
   let reviewCursor: string | undefined
   try {
@@ -223,13 +227,16 @@ async function readPRDetailContext(
         break
       }
       for (const file of files.data.files.nodes) {
+        if (file?.path) {
+          lineCounts.set(file.path, { additions: file.additions, deletions: file.deletions })
+        }
         if (file?.path && file.viewerViewedState) {
           viewedStates.set(file.path, file.viewerViewedState)
         }
       }
       const page = files.data.files.pageInfo
       if (!page.hasNextPage || pageIndex === 2) {
-        result.viewedStates = { pullRequestId: files.data.id, viewedStates }
+        result.viewedStates = { pullRequestId: files.data.id, viewedStates, lineCounts }
         if (reviewCursor) {
           after = null
           continue

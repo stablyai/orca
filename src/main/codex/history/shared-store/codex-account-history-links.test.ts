@@ -13,43 +13,14 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { zstdCompressSync } from 'node:zlib'
-import { spawnProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it } from 'vitest'
 import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
+import { holdThreadLock } from './codex-thread-lock-test-holder'
 
 const ROLLOUT = 'rollout-2026-11-14T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
 const OTHER = 'rollout-2026-11-14T11-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c.jsonl'
 const DAY = join('2026', '11', '14')
-
-// Holds a thread lock the way Codex does: flock on macOS and Linux, LockFileEx on Windows.
-async function holdThreadLock(lock: string): Promise<() => Promise<void>> {
-  const windows = process.platform === 'win32'
-  const holder = spawnProcess({
-    program: windows ? 'powershell.exe' : '/usr/bin/perl',
-    args: windows
-      ? [
-          '-NoProfile',
-          '-Command',
-          "$l = [IO.File]::Open($env:LOCK, 'OpenOrCreate', 'ReadWrite', 'ReadWrite, Delete'); $l.Lock(0, 1); [Console]::Out.WriteLine('locked'); [void][Console]::In.ReadLine()"
-        ]
-      : [
-          '-MFcntl=:flock',
-          '-e',
-          'open(my $l, "+>>", $ARGV[0]) or die; flock($l, LOCK_EX) or die; $| = 1; print "locked\\n"; <STDIN>',
-          lock
-        ],
-    env: { ...process.env, LOCK: lock },
-    stdio: 'pipe'
-  })
-  const closed = new Promise((resolve) => holder.once('close', resolve))
-  await createInterface({ input: holder.stdout })[Symbol.asyncIterator]().next()
-  return async () => {
-    holder.stdin.end()
-    await closed
-  }
-}
 
 const roots: string[] = []
 // Without a platform, the home is one Orca manages on this host, as share runs it in the app.
@@ -120,6 +91,14 @@ describe('shareCodexAccountHistory', () => {
     expect(lstatSync(join(f.account, 'auth.json')).isFile()).toBe(true)
     expect(lstatSync(join(f.account, 'log')).isSymbolicLink()).toBe(false)
     expect(existsSync(join(f.account, 'app-server-control'))).toBe(false)
+  })
+
+  it('leaves the home of an account removed while its pass was queued deleted', async () => {
+    const f = fixture()
+    rmSync(f.account, { recursive: true })
+
+    expect(await f.share()).toBe('private')
+    expect(existsSync(f.account)).toBe(false)
   })
 
   it('migrates stale store memories links back to real folders and leaves external links alone', async () => {

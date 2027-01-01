@@ -3,8 +3,8 @@
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { afterAll, it } from 'vitest'
-import type { Bot } from '../../../../src/shared/bot-types'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   scaleDirectory,
   scaleRecord
@@ -20,9 +20,9 @@ import {
 } from '../../../../src/main/bots/chat-tree/bot-chat-tree-host'
 import { readBotChatInputs } from '../../../../src/main/bots/chat-tree/bot-chat-tree-base'
 import { createBotChatTreeIndex } from '../../../../src/main/bots/chat-tree/bot-chat-tree-index'
-import type { BotChangeScope } from '../../../../src/shared/bots/bot-change-scope'
-import { BotLookAroundStore } from '../../../../src/main/bots/bot-look-around-store'
-import { makeTestBot } from '../../../../src/main/bots/bot.test-fixture'
+import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
+import { BotLookAroundStore } from '../../../../src/main/bots/look-around/bot-look-around-store'
+import { makeTestBot } from '../../../../src/main/bots/core/bot.test-fixture'
 
 const BOTS = Number(process.env.BENCH_BOTS ?? 20)
 const CHATS = Number(process.env.BENCH_CHATS ?? 500)

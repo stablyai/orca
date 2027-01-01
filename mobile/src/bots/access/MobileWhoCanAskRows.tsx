@@ -3,11 +3,12 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Image, View, type HostInstance } from 'react-native'
 import { Eye, UserMinus, UserPlus, UserRound, Users, X, type LucideIcon } from 'lucide-react-native'
-import type { BotMember } from '../../../../src/shared/bot-types'
-import { botMemberAvatarUrl } from '../../../../src/shared/bots/bot-member-avatar-url'
-import { connectorAskerInitials } from '../../../../src/shared/connectors/connector-message-asker-view'
-import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import type { Bot, BotMember } from '#shared/bot-types'
+import { botMemberAvatarUrl } from '#shared/bots/avatars/bot-member-avatar-url'
+import { connectorAskerInitials } from '#shared/connectors/connector-message-asker-view'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../../components/list/ListGroup'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -89,9 +90,37 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
   )
 }
 
-/** The "You" row's face, on a connector's own page. */
-export function MobileWhoCanAskOwnerFace() {
-  return <MobilePersonFace id="" name="" mark={UserRound} />
+/** The owner, first among who can ask: their account there, else You, or by name to a teammate. */
+export function MobileWhoCanAskOwnerRow({
+  bot,
+  account
+}: {
+  bot: Pick<Bot, 'shareViewer'>
+  account?: { name: string; avatarUrl?: string | null } | null
+}) {
+  const t = useMobileTranslation()
+  const owner = t('bots.settings.owner', 'Owner')
+  // A teammate sees the owner by their Orca name.
+  const known = bot.shareViewer ? null : account
+  const name =
+    known?.name || (bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You'))
+  return (
+    <ListRow
+      leading={
+        known?.name ? (
+          <MobilePersonFace
+            id={known.name}
+            name={known.name}
+            picture={known.avatarUrl ?? undefined}
+          />
+        ) : (
+          <MobilePersonFace id="" name="" mark={UserRound} />
+        )
+      }
+      title={name || owner}
+      value={name ? owner : undefined}
+    />
+  )
 }
 
 type RowAction = {
@@ -171,11 +200,21 @@ function RowWithActions(props: {
 export function MobileWhoCanAskPersonRow(props: {
   member: BotMember
   busy: boolean
-  onRemove: () => void
+  /** Absent for a teammate, who can't change the list. */
+  onRemove?: () => void
 }) {
   const t = useMobileTranslation()
   const { member } = props
   const name = whoCanAskName(member)
+  const row = {
+    leading: <MobileWhoCanAskMemberFace member={member} />,
+    title: name,
+    wrapTitle: member.source === 'lark',
+    busy: props.busy
+  }
+  if (!props.onRemove) {
+    return <ListRow {...row} />
+  }
   return (
     <RowWithActions
       busy={props.busy}
@@ -189,15 +228,7 @@ export function MobileWhoCanAskPersonRow(props: {
         }
       ]}
     >
-      {(press) => (
-        <ListRow
-          {...press}
-          leading={<MobileWhoCanAskMemberFace member={member} />}
-          title={name}
-          wrapTitle={member.kind === 'group'}
-          busy={props.busy}
-        />
-      )}
+      {(press) => <ListRow {...press} {...row} />}
     </RowWithActions>
   )
 }
@@ -271,17 +302,19 @@ export function MobileWhoCanAskReview(props: {
         onGrant={() => props.onDecide('granted')}
         onClose={props.onClose}
       />
-      <SettingsSection>
-        <ListRow
-          title={mobileBotAccessCopy(t, 'decline')}
-          destructive
-          disabled={props.busy}
-          onPress={() => {
-            props.onDecide('declined')
-            props.onClose()
-          }}
-        />
-      </SettingsSection>
+      <ReadFirst>
+        <SettingsSection>
+          <ListRow
+            title={mobileBotAccessCopy(t, 'decline')}
+            destructive
+            disabled={props.busy}
+            onPress={() => {
+              props.onDecide('declined')
+              props.onClose()
+            }}
+          />
+        </SettingsSection>
+      </ReadFirst>
     </>
   )
 }

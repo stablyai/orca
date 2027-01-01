@@ -12,11 +12,11 @@ import {
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import { useTranslate } from '@/i18n/use-translate'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
-import { normalizeSearchFileMatchCount } from '../../../../../../shared/file-search/search-match-count'
+import { normalizeSearchFileMatchCount } from '#shared/file-search/search-match-count'
 import { getSearchMatchPreviewParts } from '../content-search/search-match-preview'
 import { FileExplorerRowContextMenu } from '../panel/file-explorer-row-context-menu'
 import { isFileExplorerSecondaryClick } from '../selection/file-explorer-selection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
 import { HighlightedName } from './HighlightedName'
@@ -52,16 +52,24 @@ function keepFieldFocus(event: React.MouseEvent): void {
 function CopyPathMenu({
   children,
   copyValue,
-  label
+  label,
+  onFocusLost
 }: {
   children: React.ReactElement
   copyValue: string
   label: string
+  onFocusLost: () => void
 }): React.JSX.Element {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent onPointerUpCapture={preventSecondaryMenuSelection}>
+      <ContextMenuContent
+        onPointerUpCapture={preventSecondaryMenuSelection}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          onFocusLost()
+        }}
+      >
         <ContextMenuItem onClick={() => window.api.ui.writeClipboardText(copyValue)}>
           <Copy className="size-3.5" />
           {label}
@@ -320,7 +328,11 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
       })
       return (
         <div className="pt-1">
-          <CopyPathMenu copyValue={row.fileResult.relativePath} label={copyPathLabel}>
+          <CopyPathMenu
+            copyValue={row.fileResult.relativePath}
+            label={copyPathLabel}
+            onFocusLost={onFocusLost}
+          >
             <div
               {...optionProps}
               aria-label={fileAriaLabel}
@@ -359,6 +371,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         <CopyPathMenu
           copyValue={`${row.fileResult.relativePath}#L${row.match.line}`}
           label={t('auto.components.right.sidebar.SearchResultItems.cc06595a3b', 'Copy Line Path')}
+          onFocusLost={onFocusLost}
         >
           <div
             {...optionProps}

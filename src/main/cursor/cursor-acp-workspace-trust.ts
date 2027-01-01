@@ -1,4 +1,4 @@
-import { shouldPreTrustAgentWorkspace } from '../../shared/agent-launch/permissions/agent-workspace-trust-decision'
+import { shouldPreTrustAgentWorkspace } from '#shared/agent-launch/permissions/agent-workspace-trust-decision'
 import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
 import type { StructuredChatWorkspaceTrust } from '../agent-launch/trust/agent-workspace-trust-spawn'
 import type { AcpStructuredLaunch } from '../acp/launch/acp-structured-launch-resolution'

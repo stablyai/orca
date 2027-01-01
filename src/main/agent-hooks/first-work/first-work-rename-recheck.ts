@@ -1,6 +1,6 @@
-import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { probeBranchUpstream, type GitExec } from '../../git/worktrees/checkout/branch-rename'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
@@ -8,13 +8,22 @@ import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import type { FirstWorkAttempt, FirstWorkRenameVerdict } from './first-work-rename-attempts'
 import type { FirstWorkVerdictBuilders } from './first-work-rename-verdicts'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { resolveGitCommonDirectory } from '#shared/git/metadata/git-common-directory'
+import {
+  guardWslUncPathAccess,
+  wslStopTripwireForPath
+} from '../../wsl/filesystem/wsl-unc-access-gate'
+import { withCheckoutLock } from '../../git/worktrees/checkout/branch-switch'
+import { gitConfigWrite } from '../../git/worktrees/creation/worktree-config-write'
 
 /** The mutable guards with no awaits, so a caller can run them in the same turn as the mutation. */
-function syncRenameGuards(
+export function syncRenameGuards(
   worktreeId: string,
   deps: FirstWorkBranchRenameDeps,
   attempt: FirstWorkAttempt,
-  { stop, defer }: FirstWorkVerdictBuilders
+  { stop, defer }: FirstWorkVerdictBuilders,
+  target: 'branch' | 'title' = 'branch'
 ): FirstWorkRenameVerdict | null {
   attempt.assertIncarnation()
   if (!deps.getSettings().autoRenameBranchFromWork) {
@@ -30,7 +39,7 @@ function syncRenameGuards(
   if (isWslMoveRepoBlocked(repo)) {
     return defer('project-moving', 'a WSL move started before the branch rename')
   }
-  if (!deps.canRenameOrcaCreatedBranch(worktreeId)) {
+  if (target === 'branch' && !deps.canRenameOrcaCreatedBranch(worktreeId)) {
     return stop('name-chosen', 'worktree is not eligible for auto-rename', true)
   }
   return null
@@ -89,7 +98,23 @@ export function checkoutGitExec(checkoutPath: string): GitExec {
   return (args) => gitExecFileAsync(args, { cwd: checkoutPath })
 }
 
-/** Recheck `checkoutPath` and rename its branch; a verdict means the rename did not run. */
+/** Git moves reflogs through one temp file per repository, so overlapping renames break each other. */
+export async function withRepoRenameLock<T>(
+  checkoutPath: string,
+  run: () => Promise<T>
+): Promise<T> {
+  const commonDir = await guardWslUncPathAccess(checkoutPath, () =>
+    resolveGitCommonDirectory(checkoutPath, {
+      ...routeLocalGitOptions({ cwd: checkoutPath }),
+      beforeTouch: wslStopTripwireForPath(checkoutPath)
+    })
+  ).catch(() => null)
+  const renameInCheckout = () => withCheckoutLock(checkoutPath, run)
+  // Repository first: a queued rename must not hold up a branch switch in its own checkout.
+  return commonDir ? withCheckoutLock(commonDir, renameInCheckout) : renameInCheckout()
+}
+
+/** Recheck `checkoutPath` and rename its branch; call it under `withRepoRenameLock`. A verdict means the rename did not run. */
 export async function renameCheckedOutBranch(
   worktreeId: string,
   checkoutPath: string,
@@ -119,6 +144,15 @@ export async function renameCheckedOutBranch(
       canStart: () => renameGuardsPass(worktreeId, deps, attempt)
     })
   } catch (error) {
+    // Git exits 128 after moving the branch when another process holds the config lock.
+    if ((await getGitCurrentBranchName(exec)) === newBranch) {
+      await gitConfigWrite(
+        ['config', '--rename-section', `branch.${currentBranch}`, `branch.${newBranch}`],
+        checkoutPath,
+        {}
+      ).catch(() => {})
+      return null
+    }
     const refused = syncRenameGuards(worktreeId, deps, attempt, verdicts)
     if (refused) {
       return refused

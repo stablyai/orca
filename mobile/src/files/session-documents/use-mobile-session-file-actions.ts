@@ -1,108 +1,117 @@
-import { useState } from 'react'
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
+import { useContext, useRef, useState } from 'react'
 import { Platform } from 'react-native'
-import { useBackClaim } from '../../navigation/use-back-claim'
+import { RouteBesideHostListContext } from '../../navigation/route-shown'
+import { useBackClaim, type BackClaim } from '../../navigation/use-back-claim'
 import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
 import { resolveMobileNativeChatSessionId } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useProvideSessionScreenHandlers } from '../../session/session-screen-handlers'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
-import type { MobileSessionTerminalInputModel } from '../../terminal/session/input-controls/use-mobile-session-terminal-input'
+import { useChatReturn } from '../../session/tabs/use-chat-return'
 import { isGestureMouseTrackingMode } from '../../terminal/session/input-controls/terminal-gesture-input-policy'
 
-type MobileSessionFileActionsScope = Pick<
-  MobileSessionTerminalInputModel,
-  | 'hostId'
-  | 'worktreeId'
-  | 'sessionTabs'
-  | 'tabSwitchSeqRef'
-  | 'switchSessionTab'
-  | 'requestLeaveSession'
-  | 'dictationLeaveHold'
-  | 'getDirtyMarkdownDrafts'
-  | 'routeWorktreeName'
-  | 'client'
-  | 'sessionTabsRef'
-  | 'activeSessionTabIdRef'
-  | 'terminalCwdRef'
-  | 'activeHandleRef'
-  | 'activeSessionTab'
-  | 'activeSessionTabTypeRef'
-  | 'ptyModesRef'
-  | 'switchSessionTabRef'
-  | 'switchTab'
-  | 'scheduleDelayedAction'
-  | 'nativeChatSendError'
-  | 'fetchSessionTabs'
-  | 'getSendCompletionGeneration'
-  | 'getTerminalInteractionGeneration'
-  | 'getLiveInteractionGeneration'
-  | 'handleTerminalTap'
-  | 'handleTerminalInput'
->
-
-export function useMobileSessionFileActions(scope: MobileSessionFileActionsScope) {
-  const {
-    hostId,
-    worktreeId,
-    routeWorktreeName,
-    client,
-    sessionTabsRef,
-    activeSessionTabIdRef,
-    terminalCwdRef,
-    activeHandleRef,
-    activeSessionTab,
-    activeSessionTabTypeRef,
-    ptyModesRef,
-    switchSessionTabRef,
-    switchTab,
-    scheduleDelayedAction,
-    nativeChatSendError,
-    fetchSessionTabs,
-    getSendCompletionGeneration,
-    getTerminalInteractionGeneration,
-    getLiveInteractionGeneration,
-    handleTerminalTap,
-    handleTerminalInput
-  } = scope
+export function useMobileSessionFileActions(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'screenLayout'
+    | 'connection'
+    | 'tabState'
+    | 'streams'
+    | 'selection'
+    | 'liveInput'
+    | 'feedback'
+    | 'dictationControls'
+    | 'nativeChat'
+    | 'markdownActions'
+    | 'tabReconciliation'
+    | 'tabSwitching'
+    | 'terminalWebview'
+    | 'terminalInput'
+  >
+) {
+  const { hostId, worktreeId, routeWorktreeName } = scope.route
+  const { activePanel, setActivePanel } = scope.screenLayout
+  const { client } = scope.connection
+  const { sessionTabsRef, activeSessionTabIdRef } = scope.tabState
+  const { terminalCwdRef, ptyModesRef } = scope.streams
+  const { activeHandleRef, activeSessionTab, activeSessionTabTypeRef, switchSessionTabRef } =
+    scope.selection
+  const { switchTab } = scope.tabSwitching
+  const { scheduleDelayedAction } = scope.feedback
+  const { nativeChatSendError, getSendCompletionGeneration } = scope.nativeChat
+  const { fetchSessionTabs } = scope.tabReconciliation
+  const { getTerminalInteractionGeneration, handleTerminalTap } = scope.terminalWebview
+  const { getLiveInteractionGeneration } = scope.liveInput
+  const { handleTerminalInput } = scope.terminalInput
   // A file opened as a workspace tab has no preview route to pop.
   const [chatFile, setChatFile] = useState<{
     fileId: string
     chatId: string
     retrySequence?: number
   } | null>(null)
-  const chat = chatFile && scope.sessionTabs.find((tab) => tab.id === chatFile.chatId)
+  const chat = chatFile && scope.tabState.sessionTabs.find((tab) => tab.id === chatFile.chatId)
   const onFile = chatFile && chatFile.fileId === activeSessionTab?.id
   // A failed refresh can leave the optimistic chat visible until the next snapshot.
   const keepReturn =
     chatFile?.retrySequence === undefined
       ? onFile
-      : chatFile.retrySequence === scope.tabSwitchSeqRef.current &&
-        scope.sessionTabs.some((tab) => tab.id === chatFile.fileId)
+      : chatFile.retrySequence === scope.tabState.tabSwitchSeqRef.current &&
+        scope.tabState.sessionTabs.some((tab) => tab.id === chatFile.fileId)
   if (chatFile && (!chat || !keepReturn)) {
     setChatFile(null)
   }
-  // Returning to a tab keeps all drafts. Only leaving the workspace needs the exit guard.
+  const canReturnToChat = Boolean(chat && onFile)
+  const chatReturn = useChatReturn(scope, chat && onFile ? chat : null, setChatFile)
+  const botDraftBack = useRef<BackClaim>(null)
+  const closeActivityItem = (popItem: () => void, leave: () => void) => {
+    const drafts = scope.markdownActions.getDirtyMarkdownDrafts()
+    if (drafts.length === 0) {
+      leave()
+      return
+    }
+    // Uncover the session so its Save changes sheet is visible.
+    popItem()
+    scope.markdownActions.requestLeaveSession(drafts)
+  }
   const handleBack = () => {
     if (chat && onFile) {
       setChatFile(null)
-      scope.switchSessionTab(chat, {
+      chatReturn.stepRef.current = { kind: 'pop', tabId: chat.id, at: Date.now() }
+      scope.tabSwitching.switchSessionTab(chat, {
         fallbackTabId: chatFile.fileId,
         onActivationFailed: () => {
           // Retry once, even when the next snapshot has to wait for reconnect.
           if (chatFile.retrySequence === undefined) {
-            setChatFile({ ...chatFile, retrySequence: scope.tabSwitchSeqRef.current })
+            setChatFile({ ...chatFile, retrySequence: scope.tabState.tabSwitchSeqRef.current })
           }
         }
       })
+    } else if (botDraftBack.current?.()) {
+      return true
+    } else if (chatReturn.canReturn) {
+      chatReturn.returnToOpener()
     } else {
-      scope.requestLeaveSession()
+      scope.markdownActions.requestLeaveSession()
     }
     return true
   }
   const guardExit =
     Platform.OS !== 'web' ||
-    scope.dictationLeaveHold.holdsLeave ||
-    scope.getDirtyMarkdownDrafts().length > 0
-  useBackClaim(guardExit || (chat && onFile) ? handleBack : null, 'screen-guard')
+    scope.dictationControls.dictationLeaveHold.holdsLeave ||
+    scope.markdownActions.getDirtyMarkdownDrafts().length > 0
+  const returns = canReturnToChat || chatReturn.holdsBack
+  const leavesHost = useContext(RouteBesideHostListContext) && scope.route.router.canGoBack()
+  // Android's Back closes a docked panel first; the header's arrow is for the chat.
+  const pressBack = () => {
+    if (activePanel === null) {
+      return handleBack()
+    }
+    setActivePanel(null)
+    return true
+  }
+  const claims = guardExit || returns || leavesHost || activePanel !== null
+  useBackClaim(claims ? pressBack : null, 'screen-guard')
 
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,
@@ -120,6 +129,7 @@ export function useMobileSessionFileActions(scope: MobileSessionFileActionsScope
     switchSessionTab: (tab, fromChatId) => {
       switchSessionTabRef.current?.(tab)
       if (fromChatId) {
+        chatReturn.stepRef.current = { kind: 'push', tabId: tab.id, at: Date.now() }
         setChatFile({ fileId: tab.id, chatId: fromChatId })
       }
     },
@@ -144,9 +154,11 @@ export function useMobileSessionFileActions(scope: MobileSessionFileActionsScope
 
   return {
     handleFileTap,
-    handleNativeChatFileTap
+    handleNativeChatFileTap,
+    handleBack,
+    botDraftBack,
+    closeActivityItem,
+    canReturnToChat,
+    chatReturn
   }
 }
-
-export type MobileSessionFileActionsModel = MobileSessionTerminalInputModel &
-  ReturnType<typeof useMobileSessionFileActions>

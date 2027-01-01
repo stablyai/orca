@@ -1,16 +1,17 @@
-/** When an answered handoff's work ended, so the sender's dock stops counting the bot's later,
- *  unrelated workers for it. */
+/** When the work on a bot handoff ends. */
 
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { AgentSessionJournalReads } from '../../../../../native-chat/agent-session-journal/journal-reads'
 import { hasPendingFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
+import { botRequestRecord } from './bot-request-record'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 
 // The partial idx_dispatch_active_creator_orca_session holds only running dispatches, keyed by
 // creator: the check seeks this chat's own, reading neither its finished ones nor other chats'.
-export const ACTIVE_DISPATCH_SQL = `SELECT 1 FROM dispatch_contexts INDEXED BY idx_dispatch_active_creator_orca_session
+const ACTIVE_DISPATCH_SQL = `SELECT 1 FROM dispatch_contexts INDEXED BY idx_dispatch_active_creator_orca_session
   WHERE creator_orca_session_id IN (?, ?) AND status IN ('pending', 'dispatched') LIMIT 1`
 
 const ACTIVE_RUN_DISPATCH_SQL = `SELECT 1 FROM runs r CROSS JOIN dispatch_contexts d ON d.run_id = r.id
@@ -30,15 +31,59 @@ export function botChatWorking(
   ).some((sql) => db.db.prepare(sql).get(sessionId, root) !== undefined)
 }
 
-/** An answered handoff's work ended: a successful turn on it is still the chat's newest, nothing the
- *  chat started runs, and no mail is on its way to wake it on the handoff again. The first end stands. */
-export async function closeEndedHandoffs(
+/** Between turns, and this turn is still the newest. */
+export async function atLatestTurnEnd(
+  reads: Pick<AgentSessionJournalReads, 'input'>,
+  turnId: string,
+  purpose: 'close' | 'recover'
+): Promise<boolean> {
+  const { results } = await reads.input({
+    kind: 'batch',
+    reads: [
+      { kind: 'newest-turn' },
+      { kind: 'pending-submissions' },
+      ...(purpose === 'recover' ? [{ kind: 'waiting-person' } as const] : [])
+    ]
+  })
+  const [newest, pending, waiting] = results
+  return (
+    newest?.kind === 'newest-turn' &&
+    pending?.kind === 'pending-submissions' &&
+    newest.turn?.turnId === turnId &&
+    newest.turn.state !== 'running' &&
+    pending.submissions.length === 0 &&
+    (purpose === 'close' || (waiting?.kind === 'waiting-person' && !waiting.answer))
+  )
+}
+
+/** A handoff passed on for a request that has ended, so its sender no longer waits on it. */
+export function passedOnForEnded(db: OrchestrationDb, id: string): boolean {
+  const record = botRequestRecord(db, id)
+  return (
+    record?.answersRequest !== undefined &&
+    !record.group &&
+    db.botRequestOutcomes.getBotRequestOutcome(record.answersRequest) !== null
+  )
+}
+
+export type HandoffRecovery = {
+  otherReports: string[]
+  current: () => boolean
+  /** Previously answered handoffs whose end was superseded. */
+  answered?: string[]
+  /** Left open over a day ago, or passed on for an ended request: settled without telling their senders. */
+  old?: string[]
+}
+
+/** End answered handoffs, settle the turn's own requests, then recover displaced handoffs. */
+export async function finishBotHandoffs(
   db: OrchestrationDb,
   botId: string,
   {
     sessionId,
     turnId,
     reads,
+    workerReports,
     requestIds,
     turnMailIds,
     inheritsRuns
@@ -46,56 +91,119 @@ export async function closeEndedHandoffs(
     sessionId: string
     turnId: string
     reads: Pick<AgentSessionJournalReads, 'input'>
+    workerReports: string[]
     requestIds: readonly string[]
     /** Mail the ended turn itself took: its send rows may not be retired yet. */
     turnMailIds: ReadonlySet<string>
     inheritsRuns: boolean
-  }
+  },
+  settle: (ids: readonly string[], recovery?: HandoffRecovery) => Promise<'stale' | void>
 ): Promise<void> {
-  // Only handoffs answered and not yet closed: a later turn on the same acting turn stops here.
+  // Only handoffs not yet closed: a later turn on the same acting turn stops here.
   const closing = requestIds.filter((id) => {
-    if (db.getBotRequest(id)?.purpose !== 'handoff') {
+    if (db.botRequests.getBotRequest(id)?.purpose !== 'handoff') {
       return false
     }
-    const end = db.getBotRequestOutcomeEnd(id)
-    return end?.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
+    const end = db.botRequestOutcomes.getBotRequestOutcomeEnd(id)
+    return end
+      ? end.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
+      : passedOnForEnded(db, id)
   })
-  if (closing.length === 0) {
-    return
-  }
-  // Between turns, and this turn is still the newest. The last await: nothing interleaves below.
-  const { results } = await reads.input({
-    kind: 'batch',
-    reads: [{ kind: 'newest-turn' }, { kind: 'pending-submissions' }]
-  })
-  const [newest, pending] = results
-  if (
-    newest?.kind !== 'newest-turn' ||
-    pending?.kind !== 'pending-submissions' ||
-    newest.turn?.turnId !== turnId ||
-    newest.turn.state === 'running' ||
-    pending.submissions.length > 0
-  ) {
-    return
-  }
-  if (botChatWorking(db, sessionId, inheritsRuns)) {
-    return
-  }
-  const own = new Set([...turnMailIds, ...requestIds])
-  // A card reserved for this chat that this turn didn't take opens a later turn on the handoff.
-  const held = db.db
-    .prepare('SELECT message_id FROM structured_mail_sends WHERE session_id = ?')
-    .all(sessionId)
-  if (held.some(({ message_id }) => typeof message_id === 'string' && !own.has(message_id))) {
-    return
-  }
+  const own = [...turnMailIds, ...requestIds]
+  const ignore = JSON.stringify(own)
   const handles = chatHandles(sessionId)
-  if (hasPendingFollowUpMail(db, sessionMailboxes(db, handles), [...own])) {
-    return
-  }
-  for (const id of closing) {
-    if (!db.hasOpenChildBotRequest({ fromBotId: botId, fromHandles: handles, parentId: id })) {
-      db.recordBotHandoffEnded(id)
+  // A reserved card may wake this chat again. Reject a worker snapshot across local or external writes.
+  const state = (exclude: string | null) =>
+    db.db
+      .prepare(
+        `SELECT total_changes() || ':' || data_version AS stamp,
+           EXISTS (SELECT 1 FROM remote_run_links INDEXED BY idx_remote_run_links_open
+             WHERE state = 'open') AS linked
+         FROM pragma_data_version
+         WHERE ?2 IS NULL OR NOT EXISTS (SELECT 1 FROM structured_mail_sends WHERE session_id = ?1
+           AND message_id NOT IN (SELECT value FROM json_each(?2)))`
+      )
+      .get(sessionId, exclude)
+  const version = (exclude: string | null = ignore) => state(exclude)?.stamp
+  // A held request settles on a later clean turn once the chat is idle, such as the one the server's
+  // report, failure or unlinking wakes. A failed check alone must not hold it: nothing would wake the chat.
+  if (requestIds.length > 0 && state(null)?.linked === 1) {
+    const remote = await orchestrationReader()
+      .read(db, 'remoteWorkPending', { handles })
+      .catch((error: unknown) => {
+        console.warn('[bots] could not check paired-server work', turnId, error)
+        return false
+      })
+    // A turn that started during the check may continue this request.
+    if (remote || !(await atLatestTurnEnd(reads, turnId, 'close'))) {
+      return
     }
+  }
+  if (
+    closing.length > 0 &&
+    (await atLatestTurnEnd(reads, turnId, 'close')) &&
+    !botChatWorking(db, sessionId, inheritsRuns) &&
+    version() !== undefined &&
+    !hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
+  ) {
+    for (const id of closing) {
+      if (
+        !db.botRequestOutcomes.hasOpenChildBotRequest({
+          fromBotId: botId,
+          fromHandles: handles,
+          parentId: id
+        })
+      ) {
+        // Ignored for an answered one.
+        db.botRequestOutcomes.recordHandoffsUnanswered([id])
+        db.botRequestOutcomes.recordBotHandoffsEnded([id])
+      }
+    }
+  }
+  // Without open paired-server links, this turn's own unanswered requests settle with no further journal read.
+  await settle(requestIds)
+  try {
+    // A cold reader often spans unrelated writes. Allow up to three quick rechecks on the warm thread.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      // Only the reader knows which reserved messages belong to unrelated work.
+      const before = version(null)
+      const idle = !hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
+      const result = await orchestrationReader().read(db, 'workerHandoffs', {
+        botId,
+        handles,
+        reports: workerReports,
+        idle,
+        own
+      })
+      if (!result) {
+        return
+      }
+      const ids = result.ids.filter((id) => !own.includes(id))
+      const answered = result.answered?.filter((id) => !own.includes(id))
+      if (ids.length === 0 && !answered?.length) {
+        return
+      }
+      const exclude = JSON.stringify([...own, ...result.otherReports])
+      const after = version(exclude)
+      // A reservation landing during the read may itself be unrelated mail.
+      if (after === undefined && version(null) === before) {
+        return
+      }
+      const current = () => version(exclude) === before
+      if (
+        after === before &&
+        (await settle(ids, {
+          answered,
+          old: [...(result.old ?? []), ...ids.filter((id) => passedOnForEnded(db, id))],
+          otherReports: result.otherReports,
+          current
+        })) !== 'stale'
+      ) {
+        return
+      }
+    }
+    console.warn('[bots] handoff changed during recovery', turnId)
+  } catch (error) {
+    console.warn('[bots] could not recover handoffs', turnId, error)
   }
 }

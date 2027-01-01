@@ -13,9 +13,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type {
   WorkspacePort,
   WorkspacePortHostScanResult
-} from '../../../../../shared/workspace/ports/workspace-ports'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/workspace/ports/workspace-ports'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalPortSection } from './local-port-section'
@@ -67,40 +67,57 @@ function HostScopedPortsView({
   const [refreshing, setRefreshing] = useState(false)
   const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
   const latestRequestRef = useRef(0)
+  const askedRequestRef = useRef<number | null>(null)
 
-  const refresh = useCallback(async () => {
-    const request = ++latestRequestRef.current
-    setRefreshing(true)
-    let next: WorkspacePortHostScanResult
-    try {
-      next = await scanWorkspacePortsOnExecutionHost(host)
-    } catch (error) {
-      const message = errorMessage(error)
-      next = {
-        executionHostId: host.executionHostId,
-        platform: 'unknown',
-        scannedAt: Date.now(),
-        ports: [],
-        unavailableReason:
-          message ||
-          translate(
-            'auto.components.right.sidebar.PortsPanel.740aca88ab',
-            'Workspace port scan failed.'
-          )
+  const refresh = useCallback(
+    async (options: { background?: boolean } = {}) => {
+      // The timer must not replace a scan the user asked for, which may still be starting the host.
+      if (options.background && askedRequestRef.current !== null) {
+        return
       }
-    }
-    if (latestRequestRef.current === request) {
-      setScan(next)
-      setRefreshing(false)
-    }
-  }, [host])
+      const request = ++latestRequestRef.current
+      if (!options.background) {
+        askedRequestRef.current = request
+      }
+      setRefreshing(true)
+      let next: WorkspacePortHostScanResult
+      try {
+        next = await scanWorkspacePortsOnExecutionHost(host, options)
+      } catch (error) {
+        const message = errorMessage(error)
+        next = {
+          executionHostId: host.executionHostId,
+          platform: 'unknown',
+          scannedAt: Date.now(),
+          ports: [],
+          unavailableReason:
+            message ||
+            translate(
+              'auto.components.right.sidebar.PortsPanel.740aca88ab',
+              'Workspace port scan failed.'
+            )
+        }
+      }
+      if (askedRequestRef.current === request) {
+        askedRequestRef.current = null
+      }
+      if (latestRequestRef.current === request) {
+        setScan(next)
+        setRefreshing(false)
+      }
+    },
+    [host]
+  )
 
   useEffect(() => {
     if (!isVisible) {
       return
     }
     return installWindowVisibilityInterval({
-      run: () => void refresh(),
+      // A panel left open is no use of an idle WSL host.
+      run: () => void refresh({ background: true }),
+      // Opening it is, and may start the host.
+      runOnVisible: () => void refresh(),
       slowWhileUnfocused: true,
       intervalMs: HOST_SCOPED_PORT_SCAN_INTERVAL_MS
     })

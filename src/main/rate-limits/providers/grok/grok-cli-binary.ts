@@ -13,7 +13,7 @@ import {
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { getGrokHome } from './grok-auth'
-import { grokHelpListsSubcommand } from './grok-usage-result'
+import { grokHelpListsUsage } from './grok-usage-result'
 
 const GROK_HELP_TIMEOUT_MS = 2_000
 const GROK_MAX_OUTPUT_BYTES = 64 * 1024
@@ -28,14 +28,12 @@ export type GrokCliCommandOptions = {
   platform?: NodeJS.Platform
 }
 
-export type GrokCapabilities = { usage: boolean; sessions: boolean; models: boolean }
-
 type CachedGrokBinary = {
   program: string
   mtimeMs: number
   size: number
   baseEnv: NodeJS.ProcessEnv
-  capabilities: GrokCapabilities
+  supportsUsage: boolean
 }
 
 export type ResolvedGrokBinary =
@@ -44,7 +42,7 @@ export type ResolvedGrokBinary =
       program: string
       env: NodeJS.ProcessEnv
       cwd: string
-      capabilities: GrokCapabilities
+      supportsUsage: boolean
     }
   | { kind: 'missing' }
   | { kind: 'probe-failed' }
@@ -52,14 +50,9 @@ export type ResolvedGrokBinary =
 let cachedBinary: CachedGrokBinary | null = null
 let missingCliUntil = 0
 
-export function resetGrokBinaryCacheForTests(): void {
-  cachedBinary = null
-  missingCliUntil = 0
-}
-
 export function markGrokUsageSubcommandUnsupported(program: string): void {
   if (cachedBinary && cachedBinary.program === program) {
-    cachedBinary.capabilities.usage = false
+    cachedBinary.supportsUsage = false
   }
 }
 
@@ -109,7 +102,7 @@ async function tryCachedBinary(
       program: cachedBinary.program,
       env: { ...cachedBinary.baseEnv, GROK_HOME: getGrokHome() },
       cwd,
-      capabilities: cachedBinary.capabilities
+      supportsUsage: cachedBinary.supportsUsage
     }
   }
   cachedBinary = null
@@ -163,16 +156,12 @@ export async function resolveGrokBinary(
     return { kind: 'probe-failed' }
   }
   const helpOutput = `${help.stdout}\n${help.stderr}`
-  const capabilities: GrokCapabilities = {
-    usage: grokHelpListsSubcommand(helpOutput, 'usage'),
-    sessions: grokHelpListsSubcommand(helpOutput, 'sessions'),
-    models: grokHelpListsSubcommand(helpOutput, 'models')
-  }
+  const supportsUsage = grokHelpListsUsage(helpOutput)
   if (!custom) {
     const info = await stat(program).catch(() => null)
     if (info) {
-      cachedBinary = { program, mtimeMs: info.mtimeMs, size: info.size, baseEnv, capabilities }
+      cachedBinary = { program, mtimeMs: info.mtimeMs, size: info.size, baseEnv, supportsUsage }
     }
   }
-  return { kind: 'ok', program, env, cwd, capabilities }
+  return { kind: 'ok', program, env, cwd, supportsUsage }
 }

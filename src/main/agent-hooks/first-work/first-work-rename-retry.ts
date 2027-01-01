@@ -25,7 +25,11 @@ import {
 import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { readBranchChangesForNaming } from './first-work-branch-changes'
-import { runFirstWorkRename, type FirstWorkBranchRenameDeps } from './first-work-branch-rename'
+import {
+  isWorkspaceTitlePending,
+  runFirstWorkRename,
+  type FirstWorkBranchRenameDeps
+} from './first-work-branch-rename'
 import { clearFirstWorkAutomaticPause } from './first-work-generation-backoff'
 import {
   leaseNativeFirstMessageRead,
@@ -33,6 +37,7 @@ import {
   type NativeFirstMessageReads
 } from './first-work-native-first-message'
 import {
+  lastFirstWorkAgent,
   runningFirstWorkAttempt,
   startFirstWorkAttempt,
   type FirstWorkAttempt
@@ -48,6 +53,8 @@ export type FirstWorkRetryDeps = FirstWorkBranchRenameDeps & {
   /** When this workspace incarnation was created; messages before it never qualify. */
   getWorkspaceCreatedAt: (worktreeId: string) => number | undefined
   getBaseRef: (worktreeId: string) => string | undefined
+  /** Names the workspace's agent after a restart, when no attempt is remembered. */
+  getCreatedWithAgent: (worktreeId: string) => string | undefined
   nativeReads: (worktreeId: string) => NativeFirstMessageReads
   runGit?: Parameters<typeof readBranchChangesForNaming>[0]['runGit']
 }
@@ -98,7 +105,8 @@ export async function retryFirstWorkRename(
             deps,
             attempt
           ),
-        deps
+        deps,
+        lastFirstWorkAgent(worktreeId, incarnation) ?? deps.getCreatedWithAgent(worktreeId)
       ).promise
   )
 }
@@ -220,9 +228,14 @@ export async function getFirstWorkRetryAvailability(
     !repo ||
     !worktreePath ||
     isFolderRepo(repo) ||
-    resolveGitRouteForHost(getRepoExecutionHostId(repo)).kind !== 'local' ||
-    !deps.canRenameOrcaCreatedBranch(worktreeId)
+    resolveGitRouteForHost(getRepoExecutionHostId(repo)).kind !== 'local'
   ) {
+    return unavailable
+  }
+  if (isWorkspaceTitlePending(worktreeId, deps)) {
+    return { available: true, runningAttemptId: null }
+  }
+  if (!deps.canRenameOrcaCreatedBranch(worktreeId)) {
     return unavailable
   }
   // A background probe must never boot a stopped WSL distro; a refusal leaves retry available.

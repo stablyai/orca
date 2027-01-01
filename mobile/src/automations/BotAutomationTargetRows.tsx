@@ -2,18 +2,24 @@
 // Send results to, in its order, offering only the places this agent can send to.
 import type { ReactNode } from 'react'
 import { CircleOff, Hash, MessageCircle, MessageSquare } from 'lucide-react-native'
-import type { AgentType } from '../../../src/shared/agent-status/contracts/agent-status-types'
-import { getAgentSessionOptionLaunchCatalog } from '../../../src/shared/agent-session/options/agent-session-option-catalog'
-import type { AutomationBotTarget } from '../../../src/shared/automations/automation-definition'
-import { botResultsPlace } from '../../../src/shared/automation-bot-target'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import { botResultsPlace } from '#shared/automation-bot-target'
 import {
   botResultsToChoice,
   botResultsToOf,
   withBotResultsPlace,
   type BotResultsToChoice
-} from '../../../src/shared/automations/bot-automation-target-edit'
-import { botAutomationSetup } from '../../../src/shared/bots/bot-agent-setup'
-import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
+} from '#shared/automations/bot-automation-target-edit'
+import {
+  AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY,
+  AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY
+} from '#shared/automations/automation-runtime-capabilities'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { botResultApps } from '#shared/connectors/chat-app-registry'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
@@ -21,9 +27,11 @@ import { SwitchRow } from '../host-screen/workspace-options/workspace-option-row
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileConnectorSourceIcon } from '../bots/connectors/MobileConnectorSourceIcon'
 import { botAgentLabel } from '../bots/core/mobile-bot-sheet-copy'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { automationStylesSheet } from './automation-styles'
 import type { PresentAutomationSheet } from './AutomationSheets'
+import { BotResultsGroup } from './BotAutomationResults'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -76,6 +84,7 @@ function ChoiceRow<Value extends string>(props: {
 }
 
 export function BotAutomationTargetRows(props: {
+  client: RpcClient | null
   target: AutomationBotTarget
   bot: PhoneBot
   /** The agent it runs as, first in the Runs group. */
@@ -95,7 +104,7 @@ export function BotAutomationTargetRows(props: {
   const t = useMobileTranslation()
   const { target, bot, onChange } = props
   const name = bot.name
-  const chatLabel = t('automations.botTarget.chat', '{{name}}’s Chat', { name })
+  const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name })
   const newLabel = t('automations.botTarget.runsInNew', 'A new conversation each time')
   const savedChatLabel = target.chat
     ? target.chat.title || t('automations.botTarget.runsInUntitledChat', 'An untitled chat')
@@ -129,6 +138,10 @@ export function BotAutomationTargetRows(props: {
   ]
 
   const choice = botResultsToChoice(target.resultsTo)
+  const anyApp = useRouteCapability(AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY)
+  // An older computer lists no places, so there one is still typed under the menu.
+  const hasList = useRouteCapability(AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY)
+  const channelApps = botResultApps(bot).filter((app) => anyApp || app === 'slack')
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   const threadReady = props.threadReplies && props.hasEventThread && target.runsIn === 'new'
   const icon = (Icon: typeof MessageSquare) => () => (
@@ -142,13 +155,13 @@ export function BotAutomationTargetRows(props: {
       ? [
           {
             value: 'thread' as const,
-            label: t('automations.botTarget.resultsToThread', 'The event’s thread'),
+            label: t('automations.botTarget.resultsToThread', "The event's thread"),
             renderIcon: icon(MessageCircle)
           }
         ]
       : []),
-    // A channel post goes through the agent's Slack app, so it needs one.
-    ...(bot.slack || choice === 'channel'
+    // A channel post goes through a chat app the agent is in, so it needs one.
+    ...(channelApps.length > 0 || choice === 'channel'
       ? [
           {
             value: 'channel' as const,
@@ -170,7 +183,7 @@ export function BotAutomationTargetRows(props: {
       ? [
           {
             value: 'owner' as const,
-            label: botResultsPlace('owner'),
+            label: t('automations.results.ownerDm', 'Your DM'),
             renderIcon: icon(MessageSquare)
           }
         ]
@@ -184,6 +197,21 @@ export function BotAutomationTargetRows(props: {
   const resultsTitle = t('automations.botTarget.resultsTo', 'Send results to')
   const runsInTitle = t('automations.botTarget.runsIn', 'Runs in')
   const agentTitle = t('automations.botTarget.agent', 'Agent')
+  // A run in the Chat itself already left its result there for the agent.
+  const letReact =
+    choice === 'chat' && target.runsIn === 'new' ? (
+      <SwitchRow
+        label={t('automations.botTarget.letBotReact', 'Let {{name}} react', { name })}
+        detail={t(
+          'automations.botTarget.letBotReactHelp',
+          'Each result starts a turn so {{name}} can act on it.',
+          { name }
+        )}
+        value={target.letBotReact === true}
+        onChange={(letBotReact) => onChange({ ...target, letBotReact })}
+        disabled={props.disabled}
+      />
+    ) : null
 
   return (
     <>
@@ -240,42 +268,51 @@ export function BotAutomationTargetRows(props: {
         )}
       </ListGroup>
       <SectionHeader title={resultsTitle} />
-      <ListGroup>
-        <ChoiceRow
-          title={resultOptions.find((option) => option.value === choice)?.label ?? chatLabel}
-          sheetTitle={resultsTitle}
-          value={choice}
-          options={resultOptions}
+      {hasList ? (
+        <BotResultsGroup
+          // Another agent has other places.
+          key={bot.id}
+          asked={{
+            client: props.client,
+            target,
+            bot,
+            anyApp,
+            hasEventThread: props.hasEventThread,
+            threadReplies: props.threadReplies,
+            onChange
+          }}
           present={props.present}
           disabled={props.disabled}
-          onSelect={(next) => {
-            if (next !== choice) {
-              onChange({ ...target, resultsTo: botResultsToOf(next) })
-            }
-          }}
-        />
-        {/* A run in the Chat itself already left its result there for the agent. */}
-        {choice === 'chat' && target.runsIn === 'new' ? (
-          <SwitchRow
-            label={t('automations.botTarget.letBotReact', 'Let {{name}} react', { name })}
-            detail={t(
-              'automations.botTarget.letBotReactHelp',
-              'Each result starts a turn so {{name}} can act on it.',
-              { name }
-            )}
-            value={target.letBotReact === true}
-            onChange={(letBotReact) => onChange({ ...target, letBotReact })}
+        >
+          {letReact}
+        </BotResultsGroup>
+      ) : (
+        <ListGroup>
+          <ChoiceRow
+            title={resultOptions.find((option) => option.value === choice)?.label ?? chatLabel}
+            sheetTitle={resultsTitle}
+            value={choice}
+            options={resultOptions}
+            present={props.present}
             disabled={props.disabled}
+            onSelect={(next) => {
+              if (next !== choice) {
+                onChange({ ...target, resultsTo: botResultsToOf(next) })
+              }
+            }}
           />
-        ) : null}
-      </ListGroup>
-      {posted ? (
+          {letReact}
+        </ListGroup>
+      )}
+      {posted && !hasList ? (
         <FieldTextInput
           style={[styles.input, styles.placeField]}
           value={botResultsPlace(posted)}
           placeholder={
             choice === 'channel'
-              ? t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
+              ? channelApps.some((app) => app !== 'slack')
+                ? t('automations.botTarget.anyChannelPlaceholder', 'Name of a channel or group')
+                : t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
               : t(
                   'automations.botTarget.linearIssuePlaceholder',
                   'Issue key (e.g. ENG-123) or a Linear link'

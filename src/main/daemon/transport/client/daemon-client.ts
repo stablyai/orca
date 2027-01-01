@@ -1,16 +1,15 @@
 import type { Socket } from 'node:net'
 import * as token from './daemon-client-token'
 import { randomUUID } from 'node:crypto'
-import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
 import { DaemonRequestNotWrittenError, DaemonProtocolError } from '../../protocol/daemon-errors'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import * as writeSettlement from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import * as writeSettlement from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import * as sock from './daemon-client-socket-connect'
 import { DaemonClientListeners } from './daemon-client-listener-registry'
 import * as helloHandshake from './daemon-client-hello-handshake'
-export type { DaemonClientOptions } from './daemon-client-hello-handshake'
 import { DaemonPendingRequests } from './daemon-client-pending-requests'
 import * as ndjson from './daemon-client-ndjson-readers'
 import { writeNotifyWithSettlement } from './daemon-client-notify-settlement'
@@ -22,7 +21,8 @@ const REQUEST_TIMEOUT_MS = 30000
 const NOTIFY_SETTLEMENT_TIMEOUT_MS = 5000
 
 export class DaemonClient {
-  readonly socketPath: string
+  /** Follows the daemon when a respawn moves its socket. */
+  socketPath: string
   readonly tokenPath: string
   readonly protocolVersion: number
   readonly clientId = randomUUID()
@@ -94,6 +94,7 @@ export class DaemonClient {
   getDaemonResizeModel = (): string | null | undefined => this.daemonResizeModel
   supportsVisibleProjectionSnapshot = (): boolean =>
     this.controlCapabilities?.visibleProjectionSnapshots === true
+  supportsNumberedInput = (): boolean => this.controlCapabilities?.numberedInput === true
   supportsInputFocusClaim = (): boolean => this.controlCapabilities?.inputFocusClaim === true
   hasObservedAuthenticatedDisconnect = (): boolean => this.observedAuthenticatedDisconnect
 
@@ -224,7 +225,7 @@ export class DaemonClient {
   async request<T = unknown>(
     type: string,
     payload: unknown,
-    timeoutMs = REQUEST_TIMEOUT_MS,
+    timeoutMs: number | null = REQUEST_TIMEOUT_MS,
     signal?: AbortSignal
   ): Promise<T> {
     if (!this.connected || !this.controlSocket) {

@@ -1,8 +1,8 @@
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   resolveNativeChatTranscriptAgent,
   type NativeChatTranscriptAgent
-} from '../../../../../shared/native-chat/native-chat-agent-support'
+} from '#shared/native-chat/native-chat-agent-support'
 
 // Mirrors nativeChatLineDecoderForAgent without loading every provider's decoder at boot.
 const DECODED_TRANSCRIPT_AGENTS: Record<NativeChatTranscriptAgent, boolean> = {

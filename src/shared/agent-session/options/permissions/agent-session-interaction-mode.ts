@@ -37,11 +37,25 @@ export function structuredAgentSessionInteractionDescriptor(
   }
 }
 
+/** Agents whose chat host takes Plan mode, known before its first options answer. */
+export const PLAN_MODE_AGENTS: ReadonlySet<string> = new Set([
+  'claude',
+  'codex',
+  'copilot',
+  'kilo',
+  'mimo-code',
+  'minimax-code',
+  'opencode',
+  'opencode2',
+  'zcode'
+])
+
 /** Agents whose chat classifies a typed /default as a host mode command. */
 export const INTERACTION_MODE_COMMAND_AGENTS: ReadonlySet<string> = new Set([
   'codex',
   'opencode',
-  'opencode2'
+  'opencode2',
+  'zcode'
 ])
 
 export type AgentSessionInteractionCommand = {
@@ -92,4 +106,14 @@ export function agentSessionInteractionCommand(
 ): AgentSessionInteractionMode | null {
   const parsed = parseAgentSessionInteractionCommand(agent, draft)
   return parsed !== null && parsed.prompt === '' ? parsed.mode : null
+}
+
+/** A staged cross-agent switch keeps the running session's interaction mode off the composer until handoff. */
+export function structuredAgentSessionComposerSnapshot(
+  snapshot: SessionOptionDescriptor[],
+  switchingAgent: boolean
+): SessionOptionDescriptor[] {
+  return switchingAgent && snapshot.some((entry) => entry.id === 'interactionMode')
+    ? snapshot.filter((entry) => entry.id !== 'interactionMode')
+    : snapshot
 }

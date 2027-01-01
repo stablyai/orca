@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { ModifierDoubleTapDetector } from '../../../../../shared/keybindings/modifier-double-tap-detector'
+import { ModifierDoubleTapDetector } from '#shared/keybindings/modifier-double-tap-detector'
 import type {
   FloatingTerminalPanelBounds,
   FloatingTerminalPanelBoundsSource,
@@ -10,7 +10,7 @@ import { readPersistedFloatingTerminalPanelViewState } from '@/store/workspaces/
 import {
   isOrchestrationSetupEnabled,
   isOrchestrationSetupDismissed
-} from '@/components/orchestration/setup/orchestration-setup-state'
+} from '@/lib/skills/orchestration-setup-state'
 import {
   readInitialPanelBounds,
   type FloatingTerminalPanelBoundsState

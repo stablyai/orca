@@ -1,8 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
-import { isSshUserDisconnectedMessage } from '../../../../../../shared/remote-runtime/ssh/ssh-user-disconnect-message'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { isRuntimeOwnedSshTargetId } from '#shared/execution-host/execution-host'
+import { isSshUserDisconnectedMessage } from '#shared/remote-runtime/ssh/ssh-user-disconnect-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { isSshConnectInFlight, trackSshConnect } from '@/ssh/ssh-connect-in-flight'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -13,7 +13,7 @@ import { createLegacyRelayBridgeTransport } from '../../pty-transport/legacy-rel
 import {
   legacyRelayBridgePtyIdForPane,
   releaseLegacyRelayBridgePaneClaim
-} from '../../pty-transport/legacy-relay/legacy-relay-bridge-panes'
+} from '@/store/terminals/pty/legacy-relay-bridge-panes'
 
 /** Inert: the reconnect overlay and the host's conversion own this pane, so input never remounts it. */
 function createUnservedSshPaneTransport(): PtyTransport {

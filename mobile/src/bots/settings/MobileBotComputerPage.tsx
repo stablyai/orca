@@ -12,6 +12,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { readOrcaAccount } from '../create/new-bot-host-reads'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotComputerPage(props: {
   client: RpcClient | null
@@ -103,7 +104,7 @@ export function MobileBotComputerPage(props: {
                 style={({ pressed }) => [styles.copy, pressed && styles.pressed]}
                 onPress={() =>
                   void copyText(folderPath, () =>
-                    props.showToast(t('bots.settings.copyFailed', 'Couldn’t copy'))
+                    failToast(props.showToast, t('bots.settings.copyFailed', 'Couldn’t copy'))
                   )
                 }
               >

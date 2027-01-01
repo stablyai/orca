@@ -3,12 +3,12 @@
 import type {
   AgentSessionBotContextKeys,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionProviderHandleChainHead,
   type AgentSessionProviderHandleLink
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleRoot } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export type AgentSessionLaunchedInstructions = {
   key: string
@@ -21,7 +21,8 @@ const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys
   a?.memory === b?.memory &&
   a?.recentChats === b?.recentChats &&
   a?.idleItems === b?.idleItems &&
-  a?.personTurns === b?.personTurns
+  a?.personTurns === b?.personTurns &&
+  a?.readThrough === b?.readThrough
 
 /** Which provider context a record names: a /clear, a rewind or another provider conversation (a
  *  new handle root; a moved resume cursor is the same one) starts another. */
@@ -82,7 +83,7 @@ export function withOpenedAgentSessionInstructionsKey(
     return record
   }
   if (!launched.rebuilt && opened.origin !== 'created') {
-    // A compaction can swap in this launch's prompt (Claude, Hermes), so neither is certain.
+    // A compaction can swap in this launch's prompt (Claude, Codex, Hermes), so neither is certain.
     const { openedInstructionsKey, ...rest } = record
     return openedInstructionsKey && openedInstructionsKey !== launched.key ? rest : record
   }
@@ -92,6 +93,7 @@ export function withOpenedAgentSessionInstructionsKey(
         ...(kept?.recentChats ? { recentChats: kept.recentChats } : {}),
         ...(kept?.idleItems ? { idleItems: kept.idleItems } : {}),
         ...(kept?.personTurns ? { personTurns: kept.personTurns } : {}),
+        ...(kept?.readThrough ? { readThrough: kept.readThrough } : {}),
         ...launched.botContextKeys
       }
     : kept

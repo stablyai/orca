@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
   workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
+} from '#shared/window-ownership/window-claims'
+import { wt } from '#shared/window-ownership/window-ownership.test-fixture'
 import {
   build,
   testContext,
   WS
-} from '../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
-import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
-import type { WorkspaceLayoutModel } from '../../../shared/workspace-layout/workspace-layout-model'
-import '../../../shared/workspace-layout/persistence/workspace-layout-save'
+} from '#shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { applyLayoutCommand } from '#shared/workspace-layout/workspace-layout-commands'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
+import '#shared/workspace-layout/persistence/workspace-layout-save'
 import { WindowOwnershipService } from './window-ownership'
 import type { MainOwnershipReleaseResponse, WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -22,7 +22,12 @@ const WS_ID = workspaceIdentityOf(HOST, WS)
 const REPO = WS.split('::')[0]!
 
 function harness(
-  options: { splitLastTab?: boolean; ownerGroup?: () => string; shownTab?: () => string } = {}
+  options: {
+    refusesWrites?: boolean
+    splitLastTab?: boolean
+    ownerGroup?: () => string
+    shownTab?: () => string
+  } = {}
 ) {
   const context = testContext()
   const built = build(context, [
@@ -125,6 +130,9 @@ function harness(
       readWorkspace: (ws) => model.workspaces[ws.slice(ws.indexOf('|') + 1)],
       hasLayoutPartition: () => true,
       applyInCommit: async (_ws, command, commit, visibility) => {
+        if (options.refusesWrites) {
+          return { ok: false, code: 'group_set_changed' }
+        }
         const applied = applyLayoutCommand(model, command, { ...context, visibility })
         if (!applied.ok) {
           return { ok: false, code: applied.code }
@@ -197,6 +205,17 @@ function harness(
 }
 
 describe('tab window transfer failure and crash recovery lifecycle', () => {
+  it('tells the window of a tab that its host refused the move', async () => {
+    const h = harness({ refusesWrites: true })
+    const moved = await h.service.groups.claimTab(
+      { kind: 'tab', hostId: HOST, workspaceKey: WS, tabId: h.b },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(moved).toEqual({ ok: false, code: 'commit_failed' })
+    expect(h.moveFailed).toEqual([{ windowKey: 'main', reason: 'layout_write_refused' }])
+  })
+
   it('keeps a tab window open and reports failure when quiesce times out or draft flush is incomplete (Row 68)', async () => {
     const h = harness()
     h.service.bindPty('pty-b', WS_ID, h.b)

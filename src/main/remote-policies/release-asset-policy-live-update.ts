@@ -1,20 +1,20 @@
 import { join } from 'node:path'
-import { readFetchResponseTextWithinLimit } from '../../shared/network/fetch-response-body'
+import { readFetchResponseTextWithinLimit } from '#shared/network/fetch-response-body'
 import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
-} from '../../shared/file-content/node-bounded-file-reader'
-import { getVersionChannel, MAIN_RELEASE_REPO } from '../../shared/updater/release-channel'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/file-content/node-bounded-file-reader'
+import { getVersionChannel, MAIN_RELEASE_REPO } from '#shared/updater/release-channel'
+import { errorMessage } from '#shared/errors/error-message'
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000
 const FETCH_TIMEOUT_MS = 30_000
 
 export type ReleaseAssetPolicyChannel = 'next' | 'stable'
 
-export type ReleaseAssetPolicyParse<P> = { ok: true; policy: P } | { ok: false; error: string }
+type ReleaseAssetPolicyParse<P> = { ok: true; policy: P } | { ok: false; error: string }
 
 /** A JSON policy fetched from a GitHub release asset or raw repo URL, shared or channel-specific. */
 export type ReleaseAssetPolicySpec<P extends { revision: number }> = {
@@ -48,7 +48,7 @@ export function releaseAssetPolicyChannelForAppVersion(
 }
 
 // A fixed CDN/release-asset URL: no API rate limit, and stable can be switched apart from prereleases.
-export function releaseAssetPolicyDownloadUrl<P extends { revision: number }>(
+function releaseAssetPolicyDownloadUrl<P extends { revision: number }>(
   spec: ReleaseAssetPolicySpec<P>,
   channel: ReleaseAssetPolicyChannel
 ): string {

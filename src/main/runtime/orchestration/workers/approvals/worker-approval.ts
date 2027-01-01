@@ -3,7 +3,7 @@
 import type {
   AgentJournalApprovalItem,
   AgentJournalPromptOption
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 import {
   closedApproval,
@@ -11,8 +11,8 @@ import {
   type WorkerApprovalDecision,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/orchestration/approvals/worker-approval-payload'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
 /** Masks dispatch capability tokens in an approval summary and reports whether any match crossed a line break. */
@@ -131,7 +131,7 @@ export function workerApprovalOption(
   return matching.length === 1 ? matching[0] : null
 }
 
-export function workerApprovalActions(
+function workerApprovalActions(
   options: readonly AgentJournalPromptOption[]
 ): WorkerApprovalDecision[] {
   return (['allow', 'deny'] as const).filter((decision) =>
@@ -139,9 +139,7 @@ export function workerApprovalActions(
   )
 }
 
-export function workerApprovalAllowsForSession(
-  options: readonly AgentJournalPromptOption[]
-): boolean {
+function workerApprovalAllowsForSession(options: readonly AgentJournalPromptOption[]): boolean {
   return Boolean(workerApprovalOption(options, 'allowForSession'))
 }
 

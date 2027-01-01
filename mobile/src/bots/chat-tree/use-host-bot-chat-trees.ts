@@ -4,11 +4,11 @@ import {
   BOT_WORK_KINDS,
   botChangeConcerns,
   readBotChangeScope
-} from '../../../../src/shared/bots/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { subscribeSharedClientEvents } from '../../transport/connection/shared-client-events'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { rpcClientForExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'

@@ -1,5 +1,5 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,18 +12,19 @@ import type {
   GitHubProjectOwnerType,
   GitHubProjectSettings,
   GitHubProjectViewSummary
-} from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 import {
   GITHUB_PROJECT_REF_INPUT_TOO_LARGE_ERROR,
   hasBoundedGitHubProjectRefInputText,
   isGitHubProjectRefInputTooLarge
-} from '../../../../../shared/github/projects/project-ref-input'
+} from '#shared/github/projects/project-ref-input'
 import {
   githubProjectHost,
   githubProjectIdentityKey
-} from '../../../../../shared/github/projects/project-identity'
-import { filterGitHubProjectPickerProjects } from '../../../../../shared/github/projects/project-picker-filter'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/github/projects/project-identity'
+import { filterGitHubProjectPickerProjects } from '#shared/github/projects/project-picker-filter'
+import { errorMessage } from '#shared/errors/error-message'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ProjectPickerBrowse } from './ProjectPickerBrowse'
 import { ProjectViewPickStep } from './ProjectPickerPanels'
 import { parseProjectInput } from './project-picker-input'
@@ -77,9 +78,22 @@ export default function ProjectPicker({
   const [viewPickFor, setViewPickFor] = useState<ResolvedProjectSelection | null>(null)
   const [viewList, setViewList] = useState<GitHubProjectViewSummary[]>([])
   const [viewLoading, setViewLoading] = useState(false)
+  // Only the newest view list may be shown.
+  const viewRequestRef = useRef(0)
+  const pasteRequestRef = useRef(0)
   const browseHost = getProjectPickerBrowseHost(activeProject ?? projectSettings.activeProject)
   const browse = useProjectPickerBrowse(sourceTarget, browseHost)
   const { loadBrowse } = browse
+
+  const cancelPendingPaste = (): void => {
+    pasteRequestRef.current += 1
+    setPasteBusy(false)
+  }
+  const resetPendingRequests = (): void => {
+    viewRequestRef.current += 1
+    cancelPendingPaste()
+    setViewPickFor(null)
+  }
 
   useEffect(() => {
     if (open && !viewPickFor) {
@@ -147,8 +161,11 @@ export default function ProjectPicker({
         return
       }
       const selection = toSelection(choice)
+      const request = ++viewRequestRef.current
       setViewPickFor(selection)
+      setViewList([])
       setViewLoading(true)
+      let viewsLoaded = false
       try {
         const result = await listProjectViewsForRuntime(
           sourceTarget,
@@ -160,34 +177,37 @@ export default function ProjectPicker({
           },
           { wake: true }
         )
-        if (!mountedRef.current) {
+        if (!mountedRef.current || request !== viewRequestRef.current) {
           return
         }
         if (!result.ok) {
-          setViewList([])
           toast.error(
             projectViewErrorMessage(result.error, { host: githubProjectHost(choice.host) })
           )
+          setViewPickFor(null)
           return
         }
+        viewsLoaded = true
         setViewList(result.views)
         const requestedView = result.views.find((view) => view.number === choice.viewNumber)
         if (requestedView) {
           await commitSelection({ ...selection, viewId: requestedView.id })
         }
       } catch (error) {
-        if (mountedRef.current) {
-          setViewList([])
+        if (mountedRef.current && request === viewRequestRef.current) {
           toast.error(
             translate(
               'auto.components.github.project.ProjectPicker.44b2c6326b',
               'Failed to load views: {{value0}}',
-              { value0: errorMessage(error) }
+              { value0: readIpcErrorDetail(error) ?? errorMessage(error) }
             )
           )
+          if (!viewsLoaded) {
+            setViewPickFor(null)
+          }
         }
       } finally {
-        if (mountedRef.current) {
+        if (mountedRef.current && request === viewRequestRef.current) {
           setViewLoading(false)
         }
       }
@@ -214,13 +234,14 @@ export default function ProjectPicker({
       )
       return
     }
+    const request = ++pasteRequestRef.current
     setPasteError(null)
     setPasteBusy(true)
     try {
       const result = await resolveProjectRefForRuntime(sourceTarget, input, parsed.host, {
         wake: true
       })
-      if (!mountedRef.current) {
+      if (!mountedRef.current || request !== pasteRequestRef.current) {
         return
       }
       if (!result.ok) {
@@ -236,8 +257,12 @@ export default function ProjectPicker({
         title: result.title,
         ...(result.viewNumber !== undefined ? { viewNumber: result.viewNumber } : {})
       })
+    } catch (error) {
+      if (mountedRef.current && request === pasteRequestRef.current) {
+        setPasteError(readIpcErrorDetail(error) ?? errorMessage(error))
+      }
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && request === pasteRequestRef.current) {
         setPasteBusy(false)
       }
     }
@@ -258,7 +283,16 @@ export default function ProjectPicker({
     : t('projectViews.picker.chooseProject', 'Choose a project')
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) {
+          resetPendingRequests()
+          setQuery('')
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="outline"
@@ -275,7 +309,7 @@ export default function ProjectPicker({
             loading={viewLoading}
             views={viewList}
             onPick={(view) => commitSelection({ ...viewPickFor, viewId: view.id })}
-            onBack={() => setViewPickFor(null)}
+            onBack={resetPendingRequests}
           />
         ) : (
           <ProjectPickerBrowse
@@ -285,13 +319,17 @@ export default function ProjectPicker({
             projectSettings={projectSettings}
             query={query}
             onQueryChange={setQuery}
-            onChooseProject={handleChooseProject}
+            onChooseProject={(choice) => {
+              cancelPendingPaste()
+              return handleChooseProject(choice)
+            }}
             onUpdateSettings={updateProjectSettings}
             pasteInput={pasteInput}
             pasteError={pasteError}
             pasteBusy={pasteBusy}
             canSubmitPasteInput={!pasteBusy && hasBoundedGitHubProjectRefInputText(pasteInput)}
             onPasteInputChange={(input, error) => {
+              cancelPendingPaste()
               setPasteInput(input)
               setPasteError(error)
             }}

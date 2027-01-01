@@ -1,6 +1,6 @@
 import type { JournalRetainedOutput } from '../agent-session-journal/writing/journal-writer-step'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionItemAppendOptions
@@ -18,7 +18,10 @@ export function writeMcpAppRow(
   retainedOutput?: JournalRetainedOutput
 ): void | (() => void) {
   if (sink.tryReviseResolvedItemAndPublish) {
-    const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
+    // Resolving a kept attachment can restore the saved snapshot marker.
+    const bytes =
+      estimateStructuredAgentSessionItemBytes(identity, body) +
+      (kind === 'codex-kept-tool' ? 32 : 0)
     sink.tryReviseResolvedItemAndPublish(
       bytes + (retainedOutput?.bytes ?? 0),
       {

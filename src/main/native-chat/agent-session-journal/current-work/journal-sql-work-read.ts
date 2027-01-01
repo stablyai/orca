@@ -1,3 +1,4 @@
+import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import {
   structuredAgentSessionPromptStanding,
   releasedThroughFence
@@ -8,6 +9,7 @@ import {
   journalDomainInputEligibility,
   selectJournalEligibleQueueCard
 } from '../input-order/journal-domain-input-eligibility'
+import { journalQueuePickAnswer } from '../submissions/journal-domain-submission-consume'
 import { journalSqlFailure } from '../journal-sql-failure'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -29,8 +31,9 @@ import type {
 } from './journal-work-read'
 import { journalInputAttemptEndedFromFacts } from '../input-order/journal-input-attempt-ended'
 import { readJournalSqlInput } from '../input-order/journal-sql-input-reads'
+import { readJournalDomainVisibleItem } from '../items/journal-domain-visible-item'
 import { readJournalDomainTurnMessages } from '../chat-reads/journal-domain-turn-attribution'
-import { botItemMailEvents } from '../../../../shared/bots/bot-item-note-runs'
+import { botItemMailEvents } from '../../../../shared/bots/items/bot-item-note-runs'
 
 /** The same finished work state serves observers and action readers. */
 export function readJournalSqlWorkState(
@@ -72,7 +75,13 @@ export function readJournalSqlWorkState(
     )
   }
   const activeTurn = work.activeTurn()
-  const activeTurnOpener = activeTurn ? newestTurnOpener(context) : null
+  const activeTurnOpener = activeTurn
+    ? (commandTurnOpener(context, activeTurn.item) ?? newestTurnOpener(context))
+    : null
+  const begunBy = activeTurn && readAgentJournalTurn(activeTurn.item.body)?.userItemId
+  const activeTurnBegunBy = begunBy
+    ? readJournalDomainVisibleItem(context.scope.db, context.scope, begunBy)
+    : null
   const asyncQuestionOpener = openAsyncQuestionItemId
     ? asyncQuestionTurnOpener(context, openAsyncQuestionItemId)
     : undefined
@@ -96,6 +105,9 @@ export function readJournalSqlWorkState(
         )
       : [],
     activeTurnOpener,
+    ...(activeTurnBegunBy && activeTurnBegunBy.itemId !== activeTurnOpener?.itemId
+      ? { activeTurnBegunBy }
+      : {}),
     ...(asyncQuestionOpener !== undefined ? { asyncQuestionOpener } : {}),
     latestTurn: work.publishedLatestTurn(
       latestStructuredAgentSessionTurn(boundary ? [boundary] : [])
@@ -210,7 +222,7 @@ export function readJournalSqlWorkInput(
       operation.allowSteer,
       eligibility()
     )
-    return { kind: 'input', state, queue: { card: pick.kind === 'selected' ? pick.card : null } }
+    return { kind: 'input', state, queue: journalQueuePickAnswer(pick) }
   } catch (error) {
     return { kind: 'input', state, queue: { failure: journalSqlFailure(error) } }
   }
@@ -248,6 +260,16 @@ function journalOpeningSend(
     )
     return placed !== undefined && Number(placed.sequence) > settledAt
   })
+}
+
+/** A running command turn's own message: the message list skips commands, so an older message would stand in. */
+function commandTurnOpener(
+  context: JournalSqlStatusContext,
+  turn: AgentJournalRenderItem
+): AgentJournalRenderItem | null {
+  const id = readAgentJournalTurn(turn.body)?.userItemId
+  const opener = id === undefined ? null : context.displayed(id)
+  return isStructuredAgentSessionCommandEntry(opener?.body) ? opener : null
 }
 
 /** The newest person's or mail's message that opened a turn, never one sent into a running turn. */

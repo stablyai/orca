@@ -1,22 +1,24 @@
-import { typedOnAnotherDevice } from '../../../bots/bot-typed-in-orca'
+import { isDeepStrictEqual } from 'node:util'
+import { typedOnAnotherDevice } from '../../../bots/turns/bot-typed-in-orca'
 import {
   personTypistOf,
   typistOtherThanViewer
-} from '../../../../shared/agent-session/journal/agent-journal-typed-by'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-journal-typed-by'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   AgentSessionRefusalError,
   refuseUnclassified
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   MAX_PROMPT_BYTES,
   SendBodyStructure
-} from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { offsetSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { QueuedMessageRow } from './queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
   type AgentSessionQueueBatchBlock
-} from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
 
 export function refuseBatch(block: AgentSessionQueueBatchBlock): never {
   throw new AgentSessionRefusalError(
@@ -54,7 +56,9 @@ export function combinedQueueBody(
       text = []
     }
   }
+  let imagesBefore = 0
   for (const [index, { body }] of cards.entries()) {
+    const imageCount = body.blocks.filter((block) => block.type === 'image-ref').length
     const typist = typistOtherThanViewer(personTypistOf(body.typedBy), undefined)?.name.replace(
       /[\r\n]+/g,
       ' '
@@ -69,7 +73,7 @@ export function combinedQueueBody(
           if (adjacentText) {
             appendText('\n')
           }
-          appendText(block.text)
+          appendText(offsetSentImagePromptMarkers(block.text, imageCount, imagesBefore))
           adjacentText = true
         }
       } else {
@@ -79,6 +83,7 @@ export function combinedQueueBody(
         adjacentText = false
       }
     }
+    imagesBefore += imageCount
     if (body.skills) {
       skills.push(...body.skills)
     }
@@ -93,12 +98,25 @@ export function combinedQueueBody(
   if (!parsed.success) {
     refuseBatch('limits')
   }
+  const sender = cards[0]?.body.typedBy
+  const oneSender = cards.every(({ body }) => isDeepStrictEqual(body.typedBy, sender))
+  // A teammate's mark outlives the batch, whoever else's messages it joins.
+  const ofTeam = cards.find(({ body: { typedBy } }) => typedBy?.by !== 'host' && typedBy?.share)
   const typedBy =
+    (oneSender ? sender : undefined) ??
+    ofTeam?.body.typedBy ??
     cards.find(typedOnAnotherDevice)?.body.typedBy ??
     cards.find(({ body }) => body.typedBy?.by === 'agent')?.body.typedBy
   const normalizedTypedBy =
     typedBy?.by === 'device'
-      ? { by: 'device' as const, deviceId: typedBy.deviceId, own: typedBy.own }
+      ? {
+          by: 'device' as const,
+          deviceId: typedBy.deviceId,
+          own: typedBy.own,
+          // Several senders' message is no one account's.
+          ...(oneSender ? { accountId: typedBy.accountId } : {}),
+          ...(ofTeam ? { share: true as const } : {})
+        }
       : typedBy
   return { ...parsed.data, ...(normalizedTypedBy ? { typedBy: normalizedTypedBy } : {}) }
 }

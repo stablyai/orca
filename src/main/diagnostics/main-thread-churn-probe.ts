@@ -1,5 +1,5 @@
-import { writeStartupDiagnosticLine } from '../startup/diagnostics/startup-diagnostics'
-import { createLayoutFallbackDeltaReader } from '../../shared/workspace-layout/layout-fallback-counters'
+import { writeStartupDiagnosticLine } from './startup-diagnostics'
+import { createLayoutFallbackDeltaReader } from '#shared/workspace-layout/layout-fallback-counters'
 
 export const MAIN_THREAD_DIAGNOSTICS_ENV = 'ORCA_MAIN_THREAD_DIAGNOSTICS'
 

@@ -49,9 +49,10 @@ Only Developer ID builds exercise the helper path in practice. A local ad hoc bu
 requirement is a cdhash, which the helper (a different binary) cannot match, so it falls back to the
 fork.
 
-## The JIT helper
+## The Bun helper
 
-`macos-daemon-v2` (off by default) runs the daemon on a Bun build with a JIT instead of Node. The provider
+`macos-daemon-v5`, and `macos-daemon-v5-x64` on Intel (both off by default), run the daemon on Bun AOT instead of Node. Names with `jit`
+are historical: the first version had a JIT. The provider
 relay stays on Node, and so does every install the switch does not select.
 
 - **Same identity.** `macos-daemon-jit-host-bundle.cjs` builds a second `Orca Agents.app` from the release's
@@ -60,12 +61,37 @@ relay stays on Node, and so does every install the switch does not select.
 - **Separate download.** It is a release asset, not part of the app. Selected installs fetch it in the
   background for the running version, and for the next one as soon as an update is offered
   (`daemon-jit-delivery.ts`). It lands beside the Node copies, so macOS sees the same kind of path.
+- **Hourlies.** `publish-hourly-mac-daemon-jit-runtime.yml` compiles the helper beside each hourly. The hourly's app job
+  signs it like the Node helper and notarizes both in one submission, because Apple asks for at most 75 a day. If the
+  helper is late or refused, the app is notarized alone and that hourly stays on Node. Set the repository variable
+  `ORCA_HOURLY_MAC_DAEMON` to `off` to stop all of this.
 - **Nothing downloaded runs early.** `macos-daemon-jit-install.ts` checks the size limits and checksums, unpacks
   regular files only, requires the running app's designated requirement plus notarization, then the sealed
   version and kind. Only then does the self-check run. The `ready-for` file marks a copy that passed.
 - **A terminal never waits for it.** A launch uses a ready copy of the running version or starts Node as
   before, and nothing replaces a running daemon. A copy that passes its checks and still fails under launchd
   falls back to Node after at most 15 s, and turns the switch off for that version.
+- **Node's copy is ready too.** Verifying it takes 9 to 18 s on Intel, time a launch may not have before it forks. So once
+  the Bun helper is ready, the same background task copies and verifies Node's. Its `standby-for` file keeps it
+  for as long as that version's Bun helper. The first start after an update comes before this task.
+
+## How starts end in the field
+
+`mac_daemon_start` is one start of the terminal daemon in a packaged app, sent once it answers. A start that
+throws is `daemon_start_failed` instead. Forks, declined handovers and every start that tried Bun are always
+sent; launchd starts on Node are a 10% sample with `sample_rate`, so weight them when working out a fork rate.
+
+- `outcome`: `launchd`, `fork`, or `handover_declined` (an update kept the old daemon, because the new one could not
+  use launchd). `reason` says why launchd was not used.
+- `runtime`: `node_after_bun` means Bun was tried first and failed. A fork runs on Node too.
+- `node_copy`: `ready` (checked before this start), `made` (checked during it) or `unfinished` (it failed or
+  ran out of time first).
+- `first_after_update`: absent on the first start that keeps this record, such as a new install.
+- `duration_ms` runs from the first launch step until the daemon answers, including a failed Bun attempt.
+
+`daemon_start_failed` names a `cause` and the `stage` it failed in, on every platform. `startup_timeout` means the
+60 s limit ended the start, so read its `stage`. `duration_ms` runs from the start itself, not from the app's:
+a first terminal can ask for it much later (`on_demand`).
 
 ## Why the helper is `com.stablyai.orca`
 
@@ -99,17 +125,9 @@ naming that daemon as their responsible process, and Local Network access looks 
 process up by PID on every connection, so once the daemon exited (an update, a crash) every terminal
 under that host lost the local network until the host itself exited (#63342).
 
-Settings > Experimental > "Keep local network access in terminals" fixes that and is off by default. When
-it is on, the detached host restarts itself in place, with the same PID, files and environment, as its own
-responsible process (`native/orca-terminal-host/src/mac_responsibility.rs`). When it is off, the daemon
-stays responsible, as before.
-
-- **How the choice travels.** The app saves it in the daemon's runtime directory and the daemon reads it
-  each time it starts a host (`mac-terminal-host-identity.ts`), then passes `--own-terminal-identity`.
-  An argument or variable given to the daemon would go stale, because daemons outlive the app. A missing
-  or unreadable choice means off.
-- **A running host never changes.** Handovers and updates keep the host and its mode. A change applies to
-  the next host, so the setting offers a terminal restart; quitting Orca keeps a host that has terminals.
+So the detached host restarts itself in place, with the same PID, files and environment, as its own
+responsible process (`native/orca-terminal-host/src/mac_responsibility.rs`), asked to by
+`--own-terminal-identity`. A running host never changes: handovers and updates keep it as it started.
 
 - **Same identity.** macOS then judges terminals by the host's signature, so it is signed with the app's
   identifier, the app's privacy entitlements and its executable UUID. It sits in the helper's

@@ -1,7 +1,7 @@
-import { AGENT_SESSION_ATTENTION_ACK_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
+import { AGENT_SESSION_ATTENTION_ACK_RUNTIME_CAPABILITY } from '#shared/agent-session/view/agent-session-attention-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { structuredAgentSessionHostSupports } from '../host-capabilities/structured-agent-session-host-support'
 import { sharedBotHostFor } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
 
@@ -26,11 +26,10 @@ export async function acknowledgeStructuredAgentSessionAttention(
     ) {
       return false
     }
-    const result = await callRuntimeRpc<{ acknowledged: boolean }>(
-      target,
-      'agentSession.acknowledgeAttention',
-      { sessionId, observedCursor: capturedCursor }
-    )
+    const result = await callRuntimeRpc(target, 'agentSession.acknowledgeAttention', {
+      sessionId,
+      observedCursor: capturedCursor
+    })
     return result.acknowledged
   } catch (error) {
     console.warn('[structured-session-attention] acknowledgement failed', error)

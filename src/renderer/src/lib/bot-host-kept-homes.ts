@@ -1,11 +1,8 @@
 // A paired server's bot and group homes, kept with its bots so their rows still show after a restart while it is away.
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { Bot } from '../../../shared/bot-types'
-import { indexBotHomes, isBotHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
+import { indexBotHomes, isBotHome, type BotHomeOwner } from '#shared/bots/workspaces/bot-homes'
 import { readKeptBotHostList, type KeptBotHome, type KeptBotHostList } from './bot-host-kept-lists'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 

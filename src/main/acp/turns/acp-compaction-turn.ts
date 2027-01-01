@@ -39,6 +39,11 @@ export function acpCompactPrompt(instructions?: string, command?: string): Conte
   return [{ type: 'text', text: agentSessionCompactCommandText(instructions, command) }]
 }
 
+/** The host's `/compact` turn, once it no longer runs. */
+export function isSettledCompactionTurn(turn: string | undefined, running?: string): boolean {
+  return turn?.startsWith('compact:') === true && turn !== running
+}
+
 export type AcpCompaction = AcpCompactionFailures & {
   reply: string
   replayedText?: true
@@ -46,7 +51,7 @@ export type AcpCompaction = AcpCompactionFailures & {
   usageReported?: true
 }
 
-export type AcpCompactionFrame = {
+type AcpCompactionFrame = {
   failureDetail?: string
   failure?: AcpTurnFailureReport
   end?: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>
@@ -112,7 +117,7 @@ export function consumeEarlierCompactionChunk(
 }
 
 /** Returns true when the update belongs to the compaction. */
-export function readAcpCompactionUpdate(
+function readAcpCompactionUpdate(
   compaction: AcpCompaction,
   update: SessionUpdate,
   dialect: Pick<AcpDialect, 'compactionUpdate'>

@@ -7,7 +7,7 @@ import {
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
 import { buildSettledStatusCard, type LarkCard2 } from './lark-cards'
-import { isLarkTransientError } from './lark-http-transport'
+import { isLarkQuotaExceededError, isLarkTransientError } from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingStatusCard, LarkStateStore } from './lark-state-store'
 import type { LarkTurnSlot } from './lark-status-cards'
@@ -41,6 +41,7 @@ async function sendKeptCard(
   replyInThreadDisabled?: Set<string>
 ): Promise<string | null> {
   const { appId, messageId: uuid } = card
+  const repeated = Boolean(stateStore.getPendingStatusCard(appId, uuid))
   stateStore.upsertPendingStatusCard(card)
   try {
     await stateStore.flush()
@@ -53,7 +54,8 @@ async function sendKeptCard(
     }
     return messageId
   } catch (error) {
-    if (isLarkTransientError(error)) {
+    // Over quota Lark posts nothing, so a first try leaves no card to find again later.
+    if (isLarkTransientError(error) && (repeated || !isLarkQuotaExceededError(error))) {
       throw error
     }
     stateStore.removePendingStatusCard(appId, uuid)
@@ -91,9 +93,10 @@ export async function findKeptCard(
   if (!card.unsent) {
     return card.messageId
   }
-  const target = resolveLarkDeliveryTarget(stateStore, () => '', card.appId, card.externalId)
+  const { appId, externalId, deliveryIds } = card
+  const target = resolveLarkDeliveryTarget(stateStore, () => '', appId, externalId, deliveryIds)
   if (!target || isRequestOver(card)) {
-    stateStore.removePendingStatusCard(card.appId, card.messageId)
+    stateStore.removePendingStatusCard(appId, card.messageId)
     return null
   }
   return sendKeptCard(client, stateStore, card, target, buildSettledStatusCard({ kind: 'done' }))

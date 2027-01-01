@@ -5,6 +5,7 @@ import {
 } from './daemon-stream-keep-tail-drop'
 import type { PendingStreamDataBatch } from './daemon-stream-data-batch'
 
+/** True when dropping may have changed earlier queue entries. */
 export function evaluateDroppableEnqueue(
   batch: PendingStreamDataBatch,
   sessionId: string,
@@ -12,7 +13,8 @@ export function evaluateDroppableEnqueue(
   queuedAfter: number,
   isSessionDroppable: (sessionId: string) => boolean,
   salvageDroppedData: (dropped: string) => string
-): void {
+): boolean {
+  batch.largestQueuedSessionChars = Math.max(batch.largestQueuedSessionChars, queuedAfter)
   let sessionDroppable: boolean
   if (queuedBefore <= 0) {
     sessionDroppable = isSessionDroppable(sessionId)
@@ -25,11 +27,15 @@ export function evaluateDroppableEnqueue(
     sessionDroppable = batch.droppableQueuedSessionIds.has(sessionId)
   }
   if (!sessionDroppable) {
-    return
+    return false
   }
 
   const droppableQueued = batch.droppableQueuedSessionIds.size
   const dropCap = backgroundSessionDropCapChars(droppableQueued)
+  if (batch.largestQueuedSessionChars <= dropCap) {
+    batch.lastEvaluatedDroppableSessionCount = droppableQueued
+    return false
+  }
   const keepTail = backgroundSessionKeepTailChars(droppableQueued)
   if (queuedAfter > dropCap) {
     dropOldestQueuedForSession(batch, sessionId, keepTail, salvageDroppedData)
@@ -47,6 +53,7 @@ export function evaluateDroppableEnqueue(
     }
   }
   batch.lastEvaluatedDroppableSessionCount = droppableQueued
+  return true
 }
 
 export function refreshDroppableSessionMembership(

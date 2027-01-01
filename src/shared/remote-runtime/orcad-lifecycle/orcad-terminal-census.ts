@@ -72,7 +72,7 @@ export function isAnsweredOrcadTerminalCensus(census: OrcadTerminalCensus): bool
 }
 
 /** The longest a census may close terminal admission; the stop that follows takes seconds. */
-export const ORCAD_TERMINAL_ADMISSION_MAX_FENCE_MS = 5 * 60_000
+const ORCAD_TERMINAL_ADMISSION_MAX_FENCE_MS = 5 * 60_000
 
 /** What an update's last census asks for; it lapses on its own if the desktop never returns. */
 export const ORCAD_UPDATE_ADMISSION_FENCE_MS = 60_000
@@ -93,6 +93,8 @@ export const OrcadTerminalCensusParamsSchema = lazyZodSchema(() =>
     releaseFinishedAutomationTerminals: z.literal(true).optional(),
     /** Inspect chat safety without detaching providers, including during the fenced recount. */
     assessChatRestart: z.literal(true).optional(),
+    /** A running turn blocks even if it could resume after the restart; older servers ignore this. */
+    keepRunningTurns: z.literal(true).optional(),
     /** A stop that counts all chats instead of assessing individual turns also pauses direct sends. */
     pauseChatSends: z.literal(true).optional(),
     /** Fence new terminals before the final census/stop; 0 reopens. Older servers ignore this optional request. */

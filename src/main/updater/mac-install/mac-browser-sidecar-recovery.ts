@@ -1,8 +1,8 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
-import { getRuntimeMetadataPath } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import type { UpdateInstallBlocker } from '../../../shared/updater/update-status-types'
+import { getRuntimeMetadataPath } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { UpdateInstallBlocker } from '#shared/updater/update-status-types'
 import { getMacUpdateRunningInstances } from './macos-update-running-instances'
 
 type ProcessRow = {
@@ -78,7 +78,7 @@ async function isOwnedSidecar(profile: string, pid: number, uid: number): Promis
   }
 }
 
-export type MacBrowserRecoveryDeps = {
+type MacBrowserRecoveryDeps = {
   readProcesses?: typeof readProcesses
   isOwnedSidecar?: typeof isOwnedSidecar
   signal?: (pid: number) => void

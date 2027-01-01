@@ -24,7 +24,7 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
-export type TerminalSurfaceRetirementsHost = {
+type TerminalSurfaceRetirementsHost = {
   getStore(): RuntimeStore | null
   getSessionHostId(worktreeId: string): WorkspaceSessionPartitionId | null
   getTerminalHandle(ptyId: string): string | undefined
@@ -41,6 +41,7 @@ export class TerminalSurfaceRetirements {
 
   /** Retire in the owning host partition; local writes strand SSH ghosts and alter foreign epochs. accepted=held surface, unpersisted=absent/refused partition, kept=main-retained exited pane. Remove closedPane in the same write. */
   private stage(
+    equalize: boolean,
     retiredSurfaces: readonly RetiredTerminalSurface[],
     exit?: ExitedSplitPaneFacts,
     closedPane?: ClosedPaneOfExit
@@ -54,7 +55,7 @@ export class TerminalSurfaceRetirements {
     const kept: RetiredTerminalSurface[] = []
     for (const surface of retiredSurfaces) {
       const hostId = this.host.getSessionHostId(surface.worktreeId) ?? LOCAL_EXECUTION_HOST_ID
-      const current = this.host.getStore()?.getWorkspaceSession?.(hostId)
+      const current = this.host.getStore()?.getWorkspaceSession(hostId)
       if (!current) {
         unpersisted.push(surface)
         continue
@@ -76,7 +77,7 @@ export class TerminalSurfaceRetirements {
         continue
       }
       const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
-        const retired = retireTerminalSurfaceFromPersistence(session, surface)
+        const retired = retireTerminalSurfaceFromPersistence(session, surface, equalize)
         return retired !== session &&
           closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
           ? forgetClosedPaneOfExit(retired, closedPane)
@@ -88,8 +89,11 @@ export class TerminalSurfaceRetirements {
         refs: new Set([rowShareRef(surface.parentTabId)])
       }
       try {
-        // The existing catch handles a missing store setter.
-        if (!this.host.getStore()!.retireTerminalSurfaceRows!(retire, written, hostId)) {
+        if (
+          !this.host
+            .getStore()!
+            .parts.sessionSnapshots.retireTerminalSurfaceRows(retire, written, hostId)
+        ) {
           continue
         }
         accepted.push(surface)
@@ -108,7 +112,7 @@ export class TerminalSurfaceRetirements {
   // No rollback: failed writes retry retirement later, but the process is already gone.
   private async persistStaged(): Promise<void> {
     const store = this.host.getStore()
-    if (!store?.runDurableMutation) {
+    if (!store) {
       return
     }
     try {
@@ -162,7 +166,8 @@ export class TerminalSurfaceRetirements {
     if (retiredSurfaces.length === 0) {
       return undefined
     }
-    const staged = this.stage(retiredSurfaces, exit, closedPane)
+    const equalize = this.host.getStore()?.getSettings().terminalEqualizeSplits !== false
+    const staged = this.stage(equalize, retiredSurfaces, exit, closedPane)
     for (const surface of staged.unpersisted) {
       const repoId = getRepoIdFromWorktreeId(surface.worktreeId)
       this.host
@@ -202,6 +207,7 @@ export class TerminalSurfaceRetirements {
           ? retireTerminalSurfacesFromSnapshot({
               snapshot,
               ptyId,
+              equalize,
               exactSurfaces: removableSurfaces,
               // Discover broadly by PTY id but publish removals only for retired session surfaces.
               exactOnly: true,

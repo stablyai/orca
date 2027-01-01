@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { ensureAgentSessionAttachmentClaimTables } from '../../agent-session-attachments/agent-session-attachment-claims'
 import type { StructuredAgentSessionEventSink } from '../../agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { structuredAgentSessionJournalAppendOptions } from '../../agent-session-wire/journal-ingress/structured-agent-session-journal-append-options'
@@ -173,10 +173,3 @@ export function openStopJournal(options: { deferred?: boolean; transitions?: boo
     }
   }
 }
-
-/** Error rows the chat shows: a status row that reports a failure or is drawn as an error. */
-export const errorRows = (items: readonly AgentJournalRenderItem[]) =>
-  items.filter(
-    (item) =>
-      item.body.kind === 'status' && (item.body.failure !== undefined || item.body.tone === 'error')
-  )

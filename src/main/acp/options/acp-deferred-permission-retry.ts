@@ -1,17 +1,17 @@
-import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '#shared/errors/error-message'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { AcpDeferredPermissionHooks } from './acp-live-permission-mode'
 
 export const DEFERRED_BASE_DELAY_MS = 5_000
-export const DEFERRED_SETTLED_DELAY_MS = 150
-export const DEFERRED_MAX_DELAY_MS = 30_000
-export const DEFERRED_MAX_ATTEMPTS = 6
-export const DEFERRED_MAX_SETTLED_TRIGGERS = 2
+const DEFERRED_SETTLED_DELAY_MS = 150
+const DEFERRED_MAX_DELAY_MS = 30_000
+const DEFERRED_MAX_ATTEMPTS = 6
+const DEFERRED_MAX_SETTLED_TRIGGERS = 2
 
 export type DeferredPermissionState = {
   mode: AgentChatPermissionMode

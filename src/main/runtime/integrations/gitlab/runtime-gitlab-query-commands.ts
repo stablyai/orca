@@ -244,17 +244,19 @@ export class RuntimeGitLabQueryCommands {
     type: 'issue' | 'mr'
   ): Promise<Awaited<ReturnType<typeof getWorkItemByProjectRef>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
+    const localGitOptions = this.deps.getLocalGitArgs(repo)[0] ?? {}
     const result = await getWorkItemByProjectRef(
       repo.path,
       projectRef,
       iid,
       type,
       getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+      localGitOptions,
+      { stripSubfolder: true }
     )
     // Successful pasted-URL lookups must update recents as desktop IPC does.
     if (result) {
-      this.deps.recordProjectRecent(projectRef)
+      this.deps.recordProjectRecent(result.projectRef ?? projectRef)
     }
     return result
   }

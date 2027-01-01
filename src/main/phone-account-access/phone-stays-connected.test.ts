@@ -8,22 +8,23 @@ import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import type { WebSocket } from 'ws'
-import type { Bot } from '../../shared/bot-types'
-import { ShareAcceptDelivery } from '../../shared/connector-share-contract'
+import type { Bot } from '#shared/bot-types'
+import { ShareAcceptDelivery } from '#shared/connector-share-contract'
 import { acceptBotShare } from '../bots/sharing/bot-team-share-deliveries'
 import { withTeamSharingOn } from '../bots/team-share/team-sharing-switch.test-fixture'
-import { openBotTeamShareOffer, openComputerCode } from '../../shared/bots/bot-team-share-seal'
+import { openBotTeamShareOffer, openComputerCode } from '#shared/bots/sharing/bot-team-share-seal'
 import {
   THIS_COMPUTER_PATH,
   type ComputerOpenAnswer,
   type PendingComputerOpen
-} from '../../shared/connector-computer-contract'
-import { createDefaultLocalOrcaProfile } from '../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_PHONE_SIGN_IN_FLAG } from '../../shared/orca-profiles/orca-cloud-capabilities'
-import { RemoteRuntimeSharedControlConnection } from '../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
-import { pairedRuntimeConnectionFromOffer } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { decodePairingOffer } from '../../shared/remote-runtime/pairing/pairing'
+} from '#shared/connector-computer-contract'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { ORCA_CLOUD_PHONE_SIGN_IN_FLAG } from '#shared/orca-profiles/orca-cloud-capabilities'
+import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { EXCHANGE_PAIRING_TICKET_METHOD } from '#shared/remote-runtime/pairing/ticket-exchange-capability'
+import { decodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import type { InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import {
   initializeActiveTeamProfile,
@@ -65,6 +66,7 @@ const identity = {
 const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
 
 let root = ''
+let runtime: OrcaRuntimeService
 let server: OrcaRuntimeRpcServer
 let access: PhoneAccountAccess
 let accessWith: (phones: SignedInPhones) => PhoneAccountAccess
@@ -105,7 +107,7 @@ const signedInPhones = (): SignedInPhones =>
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-phone-connected-'))
-  const runtime = new OrcaRuntimeService()
+  runtime = new OrcaRuntimeService()
   server = new OrcaRuntimeRpcServer({
     runtime,
     userDataPath: root,
@@ -169,6 +171,7 @@ beforeEach(async () => {
         publicKey: server.getE2EEPublicKey() ?? ''
       }),
       onComputerReady: () => () => {},
+      keyTold: async () => {},
       passes,
       teammates: new TeammatePhones({
         passes,
@@ -181,7 +184,7 @@ beforeEach(async () => {
       phones: kept
     })
   access = accessWith(phones)
-  runtime.phoneAccess = access
+  runtime.parts.bots.phoneAccess = access
 })
 
 afterEach(async () => {
@@ -346,6 +349,21 @@ describe('a phone opened by sign-in, once connected', () => {
     expect(await qr.status()).toBe('ok')
   })
 
+  it('gets in with a code once, even if Orca Cloud sends the same one again', async () => {
+    const mine = await openPhone()
+    await mine.renew(pass())
+    const own = { ...code!, deviceToken: Buffer.from(nacl.randomBytes(24)).toString('hex') }
+    const exchanged = await mine.call(EXCHANGE_PAIRING_TICKET_METHOD, {
+      deviceToken: own.deviceToken
+    })
+    expect(exchanged).toEqual({ deviceId: rowOfPhone() })
+    const moved = await connect(own)
+    expect(await moved.renew(pass())).toEqual({ v: 1, state: 'ok' })
+    const again = await connect(codeOf('open-1'))
+    await expect(again.renew(pass())).rejects.toThrow('rejected the pairing token')
+    expect(await moved.status()).toBe('ok')
+  })
+
   const rows = () => server.getDeviceRegistry()!.listDevices()
   const rowOfPhone = () => rows().find(({ accountPhone }) => accountPhone)!.deviceId
 
@@ -432,7 +450,7 @@ describe('a phone opened by sign-in, once connected', () => {
         }))
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share checks read only a bot's id and shares.
-      vi.spyOn(server['runtime'].bots, 'list').mockReturnValue([bot] as unknown as Bot[])
+      vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([bot] as unknown as Bot[])
     })
     const bobs = (over: Record<string, unknown> = {}) =>
       pass({ sub: 'bob', sid: 'rtf_bob', ...over })
@@ -459,7 +477,8 @@ describe('a phone opened by sign-in, once connected', () => {
       })
       await acceptBotShare(
         {
-          bots: server['runtime'].bots,
+          bots: runtime.parts.bots.records,
+          accessOf: () => 'full',
           mintOffer: (ask) => server.mintBotShareOffer(ask),
           revokeDevices: async () => true,
           putOffer: async (_bot, _share, { sealedOffer }) => {
@@ -492,7 +511,7 @@ describe('a phone opened by sign-in, once connected', () => {
     /** The connections open now, by device. */
     const connected = () => {
       const open: string[] = []
-      server['mobileSocketWiring']!.closeSockets((socket) => {
+      server['parts'].sockets.current!.closeSockets((socket) => {
         open.push(socket.device.deviceId)
         return false
       })
@@ -539,15 +558,17 @@ describe('a phone opened by sign-in, once connected', () => {
       expect(await again.call('repo.list')).toBe('forbidden')
 
       // A host that has just started holds no pass.
-      const restarted = new OrcaRuntimeRpcServer({ runtime: server['runtime'], userDataPath: root })
-      restarted['loadPairingIdentity']()
+      const restarted = new OrcaRuntimeRpcServer({ runtime, userDataPath: root })
+      restarted['parts'].identity.load()
       const { accountPhone } = restarted.getBotShareDevices()!.get(deviceId)!
       expect(accountPhone).toEqual({
         accountId: 'bob',
         sessionId: 'rtf_bob',
         phoneKey: b64(phone.publicKey)
       })
-      expect(restarted['teammateDevices'].phones.refuses(accountPhone, 'status.get')).toBe(true)
+      expect(restarted['parts'].teammateDevices.phones.refuses(accountPhone, 'status.get')).toBe(
+        true
+      )
     })
 
     it('is cut off and deleted when its sign-in ends, and nothing else is', async () => {
@@ -669,9 +690,9 @@ describe('a phone opened by sign-in, once connected', () => {
       )
       const damaged = new BotShareDeviceStore(root, () => true).get(deviceId)!
       expect(damaged.accountPhone).toEqual({ accountId: '', sessionId: '', phoneKey: '' })
-      expect(server['teammateDevices'].phones.refuses(damaged.accountPhone, 'status.get')).toBe(
-        true
-      )
+      expect(
+        server['parts'].teammateDevices.phones.refuses(damaged.accountPhone, 'status.get')
+      ).toBe(true)
       expect(await access.teammates.check(damaged.accountPhone!, bobs())).toBe('not_this_account')
     })
   })

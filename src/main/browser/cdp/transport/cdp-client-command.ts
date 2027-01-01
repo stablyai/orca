@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type CdpClientCommand = {
   id: number
@@ -7,7 +7,7 @@ type CdpClientCommand = {
   sessionId?: string
 }
 
-export type CdpClientCommandParse =
+type CdpClientCommandParse =
   | { command: CdpClientCommand }
   | { command: null; invalidId: number | null }
 

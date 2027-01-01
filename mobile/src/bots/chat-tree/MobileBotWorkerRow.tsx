@@ -8,9 +8,9 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { workerActivityBadgeLabel } from '../../../../src/shared/orchestration/workers/worker-activity-badge'
-import { formatNativeChatDuration } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
+import { workerActivityBadgeLabel } from '#shared/orchestration/workers/worker-activity-badge'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 
 export type TreeBot = { id: string; name: string }
 

@@ -1,37 +1,53 @@
+import { splitWorktreeId } from '#shared/worktree/id'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  parseWorktreeHostIdentity
+} from '#shared/worktree/host-qualified-identity'
 import {
   dropAllBotClaims,
   dropClaimsForItemGone,
   pruneStaleClaimsForRows,
   releaseWindowClaims,
   type ItemGoneEvent
-} from '../../../shared/window-ownership/window-claim-mutations'
-import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/window-claim-mutations'
+import {
+  isWindowClaimRestorable,
+  type RestoreCatalogSnapshot,
+  type RestoredWindowClaimRecord
+} from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   cloneWindowClaim,
+  workspaceIdentityOf,
   type WindowClaims,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { diffWorkspaceOwners } from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claims'
+import { diffWorkspaceOwners } from '#shared/window-ownership/window-owner-resolution'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
 import { planWindowMembership } from './window-ownership-membership'
 import { normalizeMembershipInput } from './window-ownership-validation'
 import { groupOwnersOfClaims } from './window-group-ownership'
+import { syncWindowPtyHolders } from './window-ownership-pty-binding'
 import type { WindowGroupOwnership } from './window-group-service'
 
 export function applyRestoreReserveToState(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
-  restorable: readonly RestoredWindowClaimRecord[]
+  restorable: readonly RestoredWindowClaimRecord[],
+  catalog: RestoreCatalogSnapshot,
+  owners?: Readonly<Record<string, string>>
 ): void {
   const windowClaims: WindowClaims[] = []
   state.claimsByWindow.clear()
   state.claimByItem.clear()
   state.viewsByWindow.clear()
   state.applied.clear()
+  state.reservedOwners.clear()
   state.claimByWorkspace.clear()
   state.appliedGroups.clear()
   state.windowNumberByKey.clear()
@@ -48,21 +64,51 @@ export function applyRestoreReserveToState(
     windowClaims.push({ windowKey: record.windowKey, claims })
   }
   if (windowClaims.length === 0) {
-    state.syncHasClaims()
+    if (owners) {
+      state.publishStateChanged(ports)
+    } else {
+      state.syncHasClaims()
+    }
     return
   }
+  for (const [raw, key] of Object.entries(owners ?? {})) {
+    const identity = parseWorktreeHostIdentity(raw)
+    const hostId = getExecutionHostIdFromWorktreeHostIdentity(raw)
+    if (
+      identity &&
+      hostId &&
+      state.claimsByWindow.has(key) &&
+      isWindowClaimRestorable(
+        { kind: 'workspace', hostId, workspaceKey: getWorktreeIdFromHostIdentity(raw) },
+        catalog
+      )
+    ) {
+      state.reservedOwners.set(identity, key)
+    }
+  }
   const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-  const { roots, desired, claimByWorkspace } = planWindowMembership(
-    windowClaims,
-    membershipInput,
-    state
-  )
-  state.claimByWorkspace = claimByWorkspace
-  state.syncParentWindowKeys(roots)
-  state.applied = desired
+  const plan = planWindowMembership(windowClaims, membershipInput, state)
+  state.applied = plan.desired
+  state.rememberAppliedClaims(plan)
+  state.syncParentWindowKeys(plan.roots)
   // Reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
+  if (owners) {
+    // The backend can bind retained terminals before their saved tab windows reconnect.
+    restorable.forEach(({ windowKey }) => syncWindowPtyHolders(state, ports, windowKey))
+  }
+  // A server's first list after a start can lack the workspace.
+  state.awaitingHostLayout.clear()
+  for (const ws of state.appliedGroups.keys()) {
+    if (parseExecutionHostId(getExecutionHostIdFromWorktreeHostIdentity(ws))?.kind === 'runtime') {
+      state.awaitingHostLayout.add(ws)
+    }
+  }
   state.publishStateChanged(ports)
+  // A backend may already have subscribers when saved windows arrive from the desktop.
+  if (state.appliedGroups.size) {
+    ports.layout.publishOwnerChange([...state.appliedGroups.keys()])
+  }
 }
 
 function commitImmediateNewProjectWorkspaces(
@@ -113,10 +159,10 @@ export function reconcileNewProjectWorkspacesSync(
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
-  const { desired, claimByWorkspace } = planWindowMembership(pruned.windows, membershipInput, state)
-  const diff = diffWorkspaceOwners(state.applied, desired)
+  const plan = planWindowMembership(pruned.windows, membershipInput, state)
+  const diff = diffWorkspaceOwners(state.applied, plan.desired)
   const committedCount = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
-  state.rememberAppliedClaims(claimByWorkspace, diff)
+  state.rememberAppliedClaims(plan, diff)
   const hasRemainingLiveChange =
     diff.changes.length > committedCount &&
     diff.changes.some(
@@ -134,11 +180,14 @@ export async function runFinishRestore(params: {
   readonly quiesceTimeoutMs: number
   readonly registeredWindowKeys?: ReadonlySet<string>
   readonly groups?: WindowGroupOwnership
-}): Promise<void> {
+}): Promise<boolean> {
   const { state, ports, quiesceTimeoutMs, registeredWindowKeys } = params
-  state.restoredRecordsByKey.clear()
+  // Only the backend gets another finish request with the desktop's live window list.
+  if (!state.frozenForQuit || !registeredWindowKeys) {
+    state.restoredRecordsByKey.clear()
+  }
   if (state.frozenForQuit) {
-    return
+    return false
   }
   const registered = registeredWindowKeys ?? new Set(ports.windows.listRegisteredWindowKeys())
   const missingKeys: string[] = []
@@ -178,6 +227,7 @@ export async function runFinishRestore(params: {
   await runMembershipReconcile({ state, ports, quiesceTimeoutMs })
   // Claims on groups the read layout no longer has drop.
   params.groups?.noteLayoutCommitted()
+  return true
 }
 
 export async function runItemGoneMutation(params: {
@@ -187,6 +237,18 @@ export async function runItemGoneMutation(params: {
   readonly quiesceTimeoutMs: number
 }): Promise<void> {
   const { state, ports, item, quiesceTimeoutMs } = params
+  if (item.kind === 'workspace') {
+    state.reservedOwners.delete(workspaceIdentityOf(item.hostId, item.workspaceKey))
+  } else if (item.kind === 'project') {
+    for (const ws of state.reservedOwners.keys()) {
+      if (
+        getExecutionHostIdFromWorktreeHostIdentity(ws) === item.hostId &&
+        splitWorktreeId(getWorktreeIdFromHostIdentity(ws))?.repoId === item.repoId
+      ) {
+        state.reservedOwners.delete(ws)
+      }
+    }
+  }
   if (state.claimsByWindow.size === 0) {
     return
   }
@@ -247,16 +309,12 @@ export async function runMembershipReconcile(params: {
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
-  const { roots, desired, claimByWorkspace } = planWindowMembership(
-    pruned.windows,
-    membershipInput,
-    state
-  )
-  const parentChanged = state.syncParentWindowKeys(roots)
-  const diff = diffWorkspaceOwners(state.applied, desired)
+  const plan = planWindowMembership(pruned.windows, membershipInput, state)
+  const parentChanged = state.syncParentWindowKeys(plan.roots)
+  const diff = diffWorkspaceOwners(state.applied, plan.desired)
   // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce.
   const committedImmediate = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
-  state.rememberAppliedClaims(claimByWorkspace, diff)
+  state.rememberAppliedClaims(plan, diff)
   const hasRemainingLiveChange =
     diff.changes.length > committedImmediate &&
     diff.changes.some(

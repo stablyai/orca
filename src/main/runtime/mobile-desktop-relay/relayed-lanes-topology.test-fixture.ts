@@ -3,14 +3,14 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { RUNTIME_BINARY_CHANNELS_CAPABILITY } from '../../../shared/remote-runtime/protocol/runtime-binary-channel'
-import { sendRemoteRuntimeRequestOnOwnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-own-socket'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { RUNTIME_BINARY_CHANNELS_CAPABILITY } from '#shared/remote-runtime/protocol/runtime-binary-channel'
+import { sendRemoteRuntimeRequestOnOwnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-own-socket'
 import {
   decodeTerminalStreamFrame,
   type TerminalStreamFrame
-} from '../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { OrcaRuntimeService } from '../orca-runtime'
 import type { RpcAnyMethodDeclaration } from '../rpc/core'
 import { STATUS_METHODS } from '../rpc/methods/host-management/status'
@@ -97,7 +97,7 @@ export async function startRelayTopology(
   desktop.setMobileDesktopRelayHosts(hosts)
   // What the host's own router is handed, per frame, on any connection.
   const atHost: TerminalStreamFrame[] = []
-  const router = host['binaryMessageRouter']
+  const router = host['parts'].binaryStreams['router']
   const dispatch = router.dispatch.bind(router)
   vi.spyOn(router, 'dispatch').mockImplementation((connectionId, bytes) => {
     const frame = decodeTerminalStreamFrame(bytes)
@@ -111,6 +111,6 @@ export async function startRelayTopology(
       scope: 'runtime',
       clientCapabilities: [RUNTIME_BINARY_CHANNELS_CAPABILITY]
     })
-  const relayLinks = () => [...desktop['mobileDesktopRelay']!['links'].values()]
+  const relayLinks = () => [...desktop['parts'].serverRelay.relay!['links'].values()]
   return { desktop, atHost, client, relayLinks }
 }

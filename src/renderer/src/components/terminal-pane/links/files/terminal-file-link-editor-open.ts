@@ -1,5 +1,5 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '@/lib/links/placement/link-open-intent'
@@ -47,8 +47,18 @@ export function openLinkedFileInEditor(
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
   // Why on shown: a new view is drawn only with main's frame.
-  const reveal = (shown: EditorOpenResult | null): void => {
+  const reveal = (shown: EditorOpenResult | null, fileIdElsewhere?: string): void => {
     if (!shown) {
+      if (fileIdElsewhere && position.line !== null && isCurrentRequest()) {
+        scheduleEditorLineReveal(
+          useAppStore.getState,
+          file.filePath,
+          position.line,
+          position.column ?? 1,
+          fileIdElsewhere,
+          { canApply: isCurrentRequest }
+        )
+      }
       return
     }
     // Why: a link to an already-active tab otherwise changes nothing on screen.

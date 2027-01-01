@@ -1,7 +1,7 @@
 // Row-updated SQLite storage for persistent bot PR watches in bot-items.sqlite.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { isOpenBotItemStatus } from '../../../shared/bots/bot-items'
-import { statusOf } from '../bot-items-rows'
+import { isOpenBotItemStatus } from '#shared/bots/items/bot-items'
+import { statusOf } from '../items/bot-items-rows'
 import {
   isSafetyPause,
   isWatchActive,
@@ -21,7 +21,7 @@ export const BOT_PR_WATCH_MIGRATION_SQL = `
   CREATE INDEX IF NOT EXISTS idx_bot_pr_watches_active_bot ON bot_pr_watches(bot_id, updated_at DESC) WHERE paused_reason IS NULL;
 `
 
-export type BotPrWatchOpenCandidate = Pick<
+type BotPrWatchOpenCandidate = Pick<
   BotPrWatchRecord,
   'botId' | 'prSubject' | 'itemUid' | 'chatId'
 > & { lastEventId: number }
@@ -31,7 +31,7 @@ export type BotPrWatchArmInput = BotPrWatchOpenCandidate & {
   now: number
 }
 export type BotPrWatchSyncScope = { itemUid: string } | { botId: string | null }
-export type BotPrWatchSyncResult = {
+type BotPrWatchSyncResult = {
   subscriptionChanged: boolean
   candidates: BotPrWatchOpenCandidate[]
   updatedWatches?: BotPrWatchRecord[]

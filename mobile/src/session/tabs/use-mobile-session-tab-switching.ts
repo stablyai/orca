@@ -1,6 +1,10 @@
+import type {
+  MobileSessionTabSwitchingScope,
+  SwitchSessionTabOptions
+} from './mobile-session-tab-switching-scope'
 import { keepsTerminalPaneVisible } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { useCallback } from 'react'
-import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../src/shared/shell/launch/startup-cwd-fallback'
+import { STARTUP_CWD_FALLBACK_SENTENCE } from '#shared/shell/launch/startup-cwd-fallback'
 import { isCachedActiveDocumentRetap } from '../../files/session-documents/mobile-session-active-document-retap'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
@@ -13,44 +17,39 @@ import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import { activatedAtWorkspaceRoot } from '../../terminal/session/mobile-session-terminal-reply-schema'
 import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import type { MobileSessionTab } from './mobile-session-tabs'
-import type { MobileSessionKeyboardStateModel } from '../../terminal/session/input-controls/use-mobile-session-keyboard-state'
-import type {
-  MobileSessionTabSwitchingScope,
-  SwitchSessionTabOptions
-} from './mobile-session-tab-switching-scope'
+
 export type { SwitchSessionTabOptions } from './mobile-session-tab-switching-scope'
 
 export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingScope) {
+  const { worktreeId } = scope.route
+  const { client } = scope.connection
   const {
-    worktreeId,
-    client,
     sessionTabs,
     setActiveHandle,
-    setSplitTerminalHandles,
     setActiveSessionTabId,
     activeSessionTabId,
-    markdownDocs,
-    fileDocs,
-    orphanedMarkdownTabIdsRef,
-    terminalUnsubsRef,
-    subscribingHandlesRef,
-    terminalDiagnosticsRef,
-    activeHandleRef,
     activeSessionTabIdRef,
     selectedSessionTabIdRef,
-    fetchSessionTabs,
+    tabSwitchSeqRef
+  } = scope.tabState
+  const { setSplitTerminalHandles, visibleTerminalHandlesRef } = scope.panes
+  const { markdownDocs, fileDocs } = scope.documents
+  const { pendingTab, setPendingTab } = scope.creation
+  const { orphanedMarkdownTabIdsRef } = scope.tabApplication
+  const { terminalUnsubsRef, subscribingHandlesRef, terminalDiagnosticsRef } = scope.streams
+  const {
+    activeHandleRef,
     pendingBrowserFocusPageIdRef,
-    tabSwitchSeqRef,
-    visibleTerminalHandlesRef,
+    linkTabRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
-    switchSessionTabRef,
-    unsubscribeTerminal,
-    subscribeToTerminal,
-    readMarkdownTab,
-    readFileTab,
-    showToast
-  } = scope
+    switchSessionTabRef
+  } = scope.selection
+  const { fetchSessionTabs } = scope.tabReconciliation
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
+  const { readMarkdownTab, readFileTab } = scope.documentReaders
+  const { showToast } = scope.feedback
   const verifyChatReturn = useCallback(
     async (tabId: string, fallbackTabId: string, lateConfirmation?: LateChatConfirmation) => {
       const recovery = { kind: 'tab' as const, tabId, fallbackTabId, lateConfirmation }
@@ -187,9 +186,15 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
     [activateTab, sessionTabs, setSplitTerminalHandles, subscribeToTerminal, unsubscribeTerminal]
   )
 
-  const switchSessionTab = useCallback(
+  const showSessionTab = useCallback(
     (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => {
+      // Any pick, the current tab included, keeps a new tab still opening behind it.
+      if (pendingSelectionRef.current?.kind === 'launched') {
+        pendingSelectionRef.current = null
+      }
       if (isCachedActiveDocumentRetap(tab, activeSessionTabId, { markdownDocs, fileDocs })) {
+        tabSwitchSeqRef.current += 1
+        pendingBrowserFocusPageIdRef.current = null
         keepReturnedFile(pendingSelectionRef, tab.id)
         return
       }
@@ -201,6 +206,15 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
         previous.fileId === options?.fallbackTabId
       ) {
         options = { ...options, lateConfirmation: previous.until }
+      }
+      const { pageId: linkPageId, onShow } = linkTabRef.current
+      if (
+        linkPageId !== null &&
+        linkPageId === pendingBrowserFocusPageIdRef.current &&
+        tab.type === 'browser' &&
+        tab.browserPageId === linkPageId
+      ) {
+        onShow?.(tab.id)
       }
       pendingBrowserFocusPageIdRef.current = null
       const samePick =
@@ -228,10 +242,20 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
             (terminalUnsubsRef.current.has(tab.terminal) ||
               subscribingHandlesRef.current.has(tab.terminal))
           ) {
-            if (!samePick || !previous.confirmingReturn) {
+            const confirmingReturn = samePick && previous.confirmingReturn
+            if (!confirmingReturn) {
               tabSwitchSeqRef.current += 1
             }
             subscribeToTerminal(tab.terminal, { intent: 'user' })
+            // A chat painted from the phone's copy is already shown, but the host never heard it was opened.
+            if (!confirmingReturn && !tab.isActive) {
+              pendingSelectionRef.current = {
+                kind: 'terminal',
+                handle: tab.terminal,
+                tabId: tab.id
+              }
+              activateTab(tab.id, options)
+            }
             return
           }
           switchTab(tab.terminal, options)
@@ -240,7 +264,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
         tabSwitchSeqRef.current += 1
         terminalDiagnosticsRef.current.tabSwitch('terminal', tab.id, true)
         pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
-        setPendingOpenTarget(scope, tab.id)
+        setPendingOpenTarget(scope.subscriptions, tab.id)
         activeSessionTabTypeRef.current = 'terminal'
         setActiveSessionTabId(tab.id)
         const prev = activeHandleRef.current
@@ -256,7 +280,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
       tabSwitchSeqRef.current += 1
       terminalDiagnosticsRef.current.tabSwitch(tab.type, tab.id, false)
       pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
-      setPendingOpenTarget(scope, false)
+      setPendingOpenTarget(scope.subscriptions, false)
       activeSessionTabTypeRef.current = tab.type
       setActiveSessionTabId(tab.id)
       const prev = activeHandleRef.current
@@ -301,9 +325,32 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
       unsubscribeTerminal
     ]
   )
+  const switchSessionTab = useCallback(
+    (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => {
+      if (!options?.landing) {
+        setPendingTab(null)
+        showSessionTab(tab, options)
+        return
+      }
+      const coveredTabId = activeSessionTabIdRef.current
+      const switchSeq = tabSwitchSeqRef.current
+      const launch = pendingSelectionRef.current
+      const openingPageId = pendingBrowserFocusPageIdRef.current
+      setPendingTab((shown) =>
+        shown?.fromTabId === coveredTabId ? { ...shown, fromTabId: tab.id } : null
+      )
+      showSessionTab(tab, options)
+      if (pendingTab?.fromTabId === coveredTabId) {
+        tabSwitchSeqRef.current = switchSeq
+      }
+      pendingBrowserFocusPageIdRef.current = openingPageId
+      if (launch?.kind === 'launched') {
+        pendingSelectionRef.current = launch
+        selectedSessionTabIdRef.current = tab.id
+      }
+    },
+    [pendingTab, setPendingTab, showSessionTab]
+  )
   switchSessionTabRef.current = switchSessionTab
   return { switchTab, switchSessionTab }
 }
-
-export type MobileSessionTabSwitchingModel = MobileSessionKeyboardStateModel &
-  ReturnType<typeof useMobileSessionTabSwitching>

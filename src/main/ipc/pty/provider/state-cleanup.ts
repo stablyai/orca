@@ -1,7 +1,7 @@
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { unregisterPty } from '../../../memory/pty-registry'
 import { forgetCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import { forgetTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+import { forgetTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
 import { openCodeHookService } from '../../../opencode/status-hooks/hook-service'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
@@ -10,7 +10,7 @@ import { clearNativeWindowsConptyPty } from '../../../runtime/terminal/output/te
 import {
   clearHiddenRendererPtyDeliveryState,
   isHiddenRendererPty
-} from '../delivery/pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { agentSessionOwners } from '../pane/agent-session-owners'
 import {
   paneKeyPtyId,
@@ -18,11 +18,7 @@ import {
   ptyPaneKey,
   reattachedPtys
 } from '../../../pty/pane/key-state'
-import {
-  getPtyIdsForConnection,
-  ptyIncarnationById,
-  ptyOwnership
-} from '../../../providers/pty/ownership-state'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { clearBackgroundedDeliverySyncForPty } from './listener-lifecycle'
 import { clearPtyWindowHolder } from '../delivery/pty-window-holder'
 import {
@@ -36,13 +32,11 @@ import {
   rendererVisibilityKnownPtys,
   visibleRendererPtys,
   visibleRendererPtySince
-} from '../delivery/visibility-state'
+} from '../../../pty/delivery/visibility-state'
 
-/** Clear provider-scoped state while preserving requested claim fences across reconnect. */
-export function clearProviderPtyState(
-  id: string,
-  opts: { preserveAgentSessionOwners?: boolean; exitProven?: true } = {}
-): void {
+type CleanupOptions = { exitProven?: true; keepAccount?: true }
+
+export function clearProviderPtyState(id: string, opts: CleanupOptions = {}): void {
   const paneKey = ptyPaneKey.get(id)
   const incarnationId = ptyIncarnationById.get(id)
   const existingSleep = paneKey
@@ -58,10 +52,10 @@ export function clearProviderPtyState(
         existingSleep.incarnationId === incarnationId)) ||
       (opts.exitProven && agentHookServer.settleTerminalPaneSleep(paneKey, id, incarnationId)))
   )
-  if (!opts.preserveAgentSessionOwners) {
-    agentSessionOwners.release(id)
-    // Persisted launch-account identity survives reconnectable disconnects, but real teardown must prevent reuse.
-    forgetCodexPaneAccount(id)
+  agentSessionOwners.release(id)
+  // Persisted launch-account identity survives reconnectable disconnects, but real teardown must prevent reuse.
+  forgetCodexPaneAccount(id)
+  if (!opts.keepAccount) {
     forgetTerminalPaneAccount(id)
   }
   // Release agent overlay/hook state even on teardown paths outside the local process table.
@@ -85,7 +79,7 @@ export function clearProviderPtyState(
     invalidatePendingPtyDrainPolicy(id, false)
   }
   clearBackgroundedDeliverySyncForPty(id)
-  if (!opts.exitProven && !opts.preserveAgentSessionOwners) {
+  if (!opts.exitProven) {
     // Non-exit cleanup (e.g. failed spawn) never reaches finalizePtyExitForRenderer; drop holder here.
     clearPtyWindowHolder(id)
   }
@@ -113,12 +107,8 @@ export function clearProviderPtyState(
   // Spawn-time mapping is the hook server's only PTY-to-pane correlation; release its caches.
   if (paneKey) {
     if (stillOwnsPaneKey) {
-      // Preserve proven agent-exit evidence across reconnectable disconnects.
-      if (preserveSleepingAgent) {
-        // Keep the sleeping turn or surviving shared conversation through runtime exit reconciliation.
-      } else if (opts.preserveAgentSessionOwners) {
-        agentHookServer.clearPaneState(paneKey)
-      } else {
+      // Keep the sleeping turn or surviving shared conversation through runtime exit reconciliation.
+      if (!preserveSleepingAgent) {
         agentHookServer.clearPaneState(paneKey, { forgetAgentExit: true })
       }
       paneKeyPtyId.delete(paneKey)
@@ -135,13 +125,5 @@ export function clearProviderPtyState(
         }
       }
     }
-  }
-}
-
-export function clearPtyOwnershipForConnection(connectionId: string): void {
-  for (const ptyId of getPtyIdsForConnection(connectionId)) {
-    // Disconnect clears unroutable pane caches while claim fences survive until authoritative reconnect.
-    clearProviderPtyState(ptyId, { preserveAgentSessionOwners: true })
-    ptyOwnership.delete(ptyId)
   }
 }

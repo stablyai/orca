@@ -1,11 +1,12 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotTelegram } from '@/lib/bot-telegram-state'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BOT_TELEGRAM_CONNECT_FAILED } from '../../../../../shared/connector-bot-telegram-contract'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import type { Bot } from '#shared/bot-types'
+import { BOT_TELEGRAM_CONNECT_FAILED } from '#shared/connector-bot-telegram-contract'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
 import {
   TELEGRAM_BRAND,
@@ -60,6 +61,7 @@ export function BotTelegramSetupDialog({
   const aside = useSetupStepAside()
   const [step, dispatch] = useReducer(reduceTelegramSetupStep, initialStep)
   const [busy, setBusy] = useState(false)
+  const [unsaved, setUnsaved] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const pairingIdRef = useRef<string | null>(
     initialStep.kind === 'qr' ? (initialStep.pairing?.pairingId ?? null) : null
@@ -344,6 +346,7 @@ export function BotTelegramSetupDialog({
       botName={bot.name}
       waiting={step.kind === 'qr' && !step.expired && !step.error}
       contentClassName="sm:max-w-[456px]"
+      onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
       // Focus lands on the dialog, not a button, so opening does not show a stray focus ring.
       onOpenAutoFocus={(event) => {
         if (step.kind === 'token' || step.kind === 'connected') {
@@ -373,6 +376,7 @@ export function BotTelegramSetupDialog({
           busy={busy}
           onEdit={() => dispatch({ type: 'clear_error' })}
           onSubmit={handleConnectToken}
+          onUnsavedChange={setUnsaved}
           onBack={() => void startNewPairing()}
         />
       ) : step.kind === 'claim' ? (

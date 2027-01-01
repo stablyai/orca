@@ -1,5 +1,5 @@
 /** Measure input → onData dispatch → first onWriteParsed → onRender paint per pane. Overlapping inputs remain an ambiguous burst; opaque terminal output cannot be apportioned across them. */
-import { getUtf8ByteLength } from '../../../../shared/text/utf8-byte-limits'
+import { getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { subscribeToTerminalUserInput } from '@/components/terminal-pane/input/terminal-user-input-signal'
 import type { Terminal } from '@xterm/xterm'
 import {
@@ -22,7 +22,7 @@ import type { ProbePane } from './pane-target'
 
 type Disposable = { dispose: () => void }
 
-export type PreventedKeystrokeDiscard = 'pending' | 'counted-unmatched' | null
+type PreventedKeystrokeDiscard = 'pending' | 'counted-unmatched' | null
 
 export type InstrumentedPane = {
   pane: ProbePane | null

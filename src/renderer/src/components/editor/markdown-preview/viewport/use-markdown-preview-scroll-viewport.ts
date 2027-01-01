@@ -1,9 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { markdownDomScrollTarget } from './markdown-preview-dom-reading-position'
-import {
-  scrollTopCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { scrollTopCache } from '@/lib/editor/view-state/editor-view-state-cache'
+import { useRememberedScrollTop } from '../../viewer-viewport/use-remembered-scroll-top'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 
 export function useMarkdownPreviewScrollViewport({
@@ -17,36 +15,7 @@ export function useMarkdownPreviewScrollViewport({
 }): void {
   const { rootRef, bodyRef, readingPositionRef, renderedContent, scrollMarks } = foundation
 
-  useLayoutEffect(() => {
-    const container = rootRef.current
-    if (!container) {
-      return
-    }
-
-    let throttleTimer: ReturnType<typeof setTimeout> | null = null
-
-    const onScroll = (): void => {
-      if (throttleTimer !== null) {
-        clearTimeout(throttleTimer)
-      }
-      throttleTimer = setTimeout(() => {
-        setWithLRU(scrollTopCache, scrollCacheKey, container.scrollTop)
-        throttleTimer = null
-      }, 150)
-    }
-
-    container.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      // Why: StrictMode's zero-height mount must not clobber a valid cached position.
-      if (container.scrollHeight > container.clientHeight || container.scrollTop > 0) {
-        setWithLRU(scrollTopCache, scrollCacheKey, container.scrollTop)
-      }
-      if (throttleTimer !== null) {
-        clearTimeout(throttleTimer)
-      }
-      container.removeEventListener('scroll', onScroll)
-    }
-  }, [rootRef, scrollCacheKey])
+  useRememberedScrollTop(rootRef, scrollCacheKey)
 
   useLayoutEffect(() => {
     const container = rootRef.current

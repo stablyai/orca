@@ -59,7 +59,7 @@ export function workerDockScrollAnchorAt(
 }
 
 /** The row Up, Down, Home or End moves focus to; past the last row is `length` (the pill below). */
-export function workerDockRowKeyTarget(key: string, index: number, length: number): number | null {
+function workerDockRowKeyTarget(key: string, index: number, length: number): number | null {
   switch (key) {
     case 'ArrowDown':
       return index + 1
@@ -91,7 +91,8 @@ function workerDockTreeKeyTarget(event: {
     ...row.querySelectorAll<HTMLElement>(
       '[data-worker-dock-open], [data-worker-dock-workflow] button:not(:disabled)'
     )
-  ]
+    // A collapsing tree stays mounted, but nothing in it can take focus.
+  ].filter((stop) => !stop.closest('[inert]'))
   const at = event.target instanceof HTMLElement ? stops.indexOf(event.target) : -1
   return at === -1 ? null : (stops[at + step] ?? null)
 }

@@ -11,7 +11,7 @@ import {
   type AgentPickerCatalogJob,
   type AgentPickerSupportRead
 } from './agent-picker-catalog-jobs'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import type {
   AgentPickerAcquisitionObserver as Observer,
   AgentPickerAcquisitionReads as Reads
@@ -20,6 +20,8 @@ import type {
 /** Pending local IPC outlives observers; matching menus must retain its physical owner. */
 const pending = new Map<string, AgentPickerAcquisition>()
 type ReadKind = 'catalog' | 'refresh' | 'support'
+/** Waiting reads can sit for their whole budget, so one slow agent must not hold the others. */
+const MAX_READS: Record<ReadKind, number> = { catalog: 4, refresh: 4, support: 2 }
 
 class AgentPickerAcquisition {
   readonly observers = new Set<Observer>()
@@ -94,8 +96,7 @@ class AgentPickerAcquisition {
       this.entries = this.project()
     }
     observer.publish(this.entries)
-    this.admit('catalog')
-    this.admit('refresh')
+    this.prioritize()
     this.admit('support')
     return () => {
       this.observers.delete(observer)
@@ -152,7 +153,14 @@ class AgentPickerAcquisition {
     matches: (view: AgentPickerEntry) => boolean,
     mode?: 'relist' | 'invalidate'
   ) {
-    this.entries = requeueAgentPickerCatalogs(this.entries, this.jobs, this.queued, matches, mode)
+    this.entries = requeueAgentPickerCatalogs(
+      this.entries,
+      this.jobs,
+      this.queued,
+      matches,
+      mode,
+      this.reads.saved
+    )
   }
 
   currentEntries() {
@@ -199,8 +207,11 @@ class AgentPickerAcquisition {
       !signal.aborted &&
       this.observers.size > 0 &&
       (catalog.waitExpired === true || catalog.listingInProgress === true)
+    const held = this.entries[job.index].catalog
     this.entries = updateAgentPickerCatalog(this.entries, job, {
-      catalog,
+      // A listing that has only started knows less than the rows already shown.
+      catalog:
+        refresh && catalog.origin === 'unknown' && held.origin !== 'unknown' ? held : catalog,
       catalogRead: refresh ? 'pending' : 'settled'
     })
     if (refresh) {
@@ -210,16 +221,33 @@ class AgentPickerAcquisition {
     }
   }
 
+  prioritize() {
+    this.admit('catalog')
+    this.admit('refresh')
+  }
+
   private admit(kind: ReadKind) {
-    while (this.observers.size && this.outstanding[kind] < 2 && this.queued[kind].size) {
+    while (
+      this.observers.size &&
+      this.outstanding[kind] <= MAX_READS[kind] &&
+      this.queued[kind].size
+    ) {
       const usable = [...this.queued[kind]]
       const priorities = [...this.observers].map((o) => o.selected())
-      const index =
-        usable.find((index) =>
-          priorities.includes(
-            this.entries[kind !== 'support' ? this.jobs[index].index : index].agent
-          )
-        ) ?? usable[0]
+      const selected = usable.find((index) =>
+        kind === 'support'
+          ? priorities.includes(this.entries[index].agent)
+          : this.jobs[index].indices.some((i) => priorities.includes(this.entries[i].agent))
+      )
+      // A switch can happen while every ordinary read is waiting. Allow one
+      // extra selected catalog per queue, never speculative reads or support.
+      if (
+        this.outstanding[kind] === MAX_READS[kind] &&
+        (kind === 'support' || selected === undefined)
+      ) {
+        break
+      }
+      const index = selected ?? usable[0]
       if (index === undefined) {
         break
       }
@@ -310,6 +338,10 @@ export function observeAgentPickerAcquisition(
   return resource.observe(observer)
 }
 
+export function prioritizeAgentPickerCatalog(key: string) {
+  pending.get(key)?.prioritize()
+}
+
 export function retryAgentPickerCatalog(key: string, agent: string, relist = false) {
   pending.get(key)?.retry(agent, relist)
 }
@@ -321,8 +353,4 @@ export function demandAgentPickerModelEfforts(key: string, agent: string, model:
 export function currentAgentPickerAcquisition(key: string) {
   const resource = pending.get(key)
   return resource?.currentEntries()
-}
-
-export function agentPickerAcquisitionDiagnostics() {
-  return [...pending.values()].map((resource) => ({ key: resource.key, ...resource.diagnostics() }))
 }

@@ -4,16 +4,16 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordImportResult,
   BrowserPasswordsStatus
-} from '../../../../../../shared/browser/passwords/browser-passwords-types'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/browser/passwords/browser-passwords-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { BrowserPasswordPreferences } from './BrowserPasswordPreferences'

@@ -30,7 +30,7 @@ import type {
   AssignmentUnavailableCause,
   RegionalRehomeSafetySnapshot,
   RelayRuntimeCounts
-} from '../observability/relay-observability.js'
+} from '../observability/relay-runtime-observer.js'
 import type { RelayJWKSet } from '../authentication/stale-if-error-jwks.js'
 import type { StickySlotSample } from '../database/sticky-slot-statements.js'
 
@@ -44,10 +44,12 @@ export type RelayAppOperations = {
   store: RelayCredentialStore
   assignments: RelayAssignmentStore
   drain: (graceMs: number, options?: { paceWindowMs?: number }) => void
-  idleRehome?: (input: IdleRegionalRehomeRequest & {
-    cohortPercent: number
-    directorSafety: RegionalRehomeSafetySnapshot
-  }) => Promise<IdleRegionalRehomeResult>
+  idleRehome?: (
+    input: IdleRegionalRehomeRequest & {
+      cohortPercent: number
+      directorSafety: RegionalRehomeSafetySnapshot
+    }
+  ) => Promise<IdleRegionalRehomeResult>
   drainHost?: (input: {
     attemptId: string
     userId: string

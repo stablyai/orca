@@ -1,6 +1,6 @@
 // Share whole English translation pieces for desktop/mobile roster wording.
 
-import { englishCopyText, type CopyValues } from '../../../i18n/counted-copy-english'
+import type { CopyValues } from '../../../i18n/counted-copy-english'
 
 export const BACKGROUND_TASK_COPY = {
   stop: 'Stop',
@@ -38,7 +38,3 @@ export type BackgroundTaskSay = (
   id: BackgroundTaskCopyId,
   values?: BackgroundTaskCopyValues
 ) => string
-
-/** Any surface without translations. */
-export const sayBackgroundTaskEnglish: BackgroundTaskSay = (id, values) =>
-  englishCopyText(BACKGROUND_TASK_COPY[id], values)

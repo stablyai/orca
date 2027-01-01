@@ -2,21 +2,21 @@
 // since the host that would store them can't be reached, and sealed into the held message itself.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-response-shape'
-import { SendParams } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { RpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
+import { SendParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import type { AgentSessionAttachmentCall } from '../../ipc/agent-attachments/agent-session-attachment-upload'
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../shared/agent-session/agent-session-attachments'
-import { SHARED_BOT_HOST_ERRORS } from '../../../shared/bots/shared-bot-hosts'
-import { MAX_HELD_MESSAGE_CHARS } from '../../../shared/connector-share-contract'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '#shared/agent-session/agent-session-attachments'
+import { SHARED_BOT_HOST_ERRORS } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import { MAX_HELD_MESSAGE_CHARS } from '#shared/connector-share-contract'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   AttachmentUploadAppendParams,
   AttachmentUploadIdParams,
   AttachmentUploadStartParams
-} from '../../../shared/rpc-contract/structured-agent-session/agent-session-attachment-params'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/rpc-contract/structured-agent-session/agent-session-attachment-params'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Append, commit and abort all name their upload.
 const UploadOf = lazyZodSchema(() => z.looseObject({ uploadId: z.string() }))

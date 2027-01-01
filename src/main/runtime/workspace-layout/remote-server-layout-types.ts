@@ -1,39 +1,49 @@
 // Shared transport & ownership-port contracts for desktop main's remote layout client.
 
 import type { ReadMovedDrafts } from './remote-server-moved-drafts'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import { sameJson } from '../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { WindowWorkspaceRef, WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
   PublishedPaneTree,
   WorkspaceLayoutRecordChange
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
   WorkspaceLayoutSnapshotEntry,
   WorkspaceLayoutStreamFrame
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type {
   LayoutApplyReply,
   LayoutCommand,
   LayoutCommandResult
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { GroupLayoutCommand } from '../window-ownership/window-group-commit'
 import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidden-tabs-overview'
 
 export type PureClientPartitionsHooks = {
   readonly getLiveWindowKeys?: () => readonly string[]
   readonly readStoredSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+  readonly listSavedSessionHostIds?: () => readonly ExecutionHostId[]
+  /** Puts the stored sessions on disk; rejects when that failed. */
+  readonly flushStoredSessions?: () => Promise<void>
   readonly onHandBackToStore?: (hostId: ExecutionHostId, session: WorkspaceSessionState) => void
   readonly onFreezeChanged?: (environmentId: string, frozen: boolean) => void
   readonly readMovedDrafts?: ReadMovedDrafts
   /** The main window still shows its page from before a move's commit. */
   readonly isMoveReloadPending?: () => boolean
+  /** Windows save this server's unsaved texts to its saved session again, as an older Orca runs there. */
+  readonly savesToSession?: (environmentId: string) => boolean
 }
+
+export type OverlayHooks = Omit<PureClientPartitionsHooks, 'onHandBackToStore' | 'onFreezeChanged'>
 
 export type RemoteLayoutUpstreamCallbacks = {
   readonly onResponse: (response: RuntimeRpcResponse<unknown>) => void
@@ -275,9 +285,23 @@ export function updatedEntriesFromRemoteCache(
   return updated
 }
 
+export const listCachedWorkspaces = (
+  sessions: ReadonlyMap<string, { readonly cache: ReadableRemoteLayoutCache }>,
+  servers: ReadonlyMap<string, unknown>
+): WindowWorkspaceRef[] =>
+  [...sessions].flatMap(([environmentId, { cache }]) =>
+    servers.has(environmentId)
+      ? cache.snapshot().map(({ key }) => ({
+          hostId: toRuntimeExecutionHostId(environmentId),
+          workspaceKey: key
+        }))
+      : []
+  )
+
 export type RemoteServerCatalogLookup = {
   readonly hasWorkspace: (ws: WorkspaceIdentity) => boolean
   readonly hasWorkspaceForRepo: (hostId: ExecutionHostId, repoId: string) => boolean
+  readonly listWorkspaces: () => readonly WindowWorkspaceRef[]
 }
 
 export type RemoteSplitWorkspaceLayouts = {

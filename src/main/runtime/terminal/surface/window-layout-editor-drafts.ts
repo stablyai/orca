@@ -1,21 +1,21 @@
 // Per-file editor-draft diffing and write-sender tracking for desktop window layout subscriptions.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { diffRecordMaps } from '../../../../shared/workspace-layout/published-layout/record-map-diff'
+} from '#shared/worktree/host-qualified-identity'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { diffRecordMaps } from '#shared/workspace-layout/published-layout/record-map-diff'
 import type {
   LayoutRecordChanges,
   PublishedEditorDraftRecord,
   WorkspaceLayoutRecordChange
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { WorkspaceBrowserHydration } from './workspace-layout-stream-hydration'
 
 let activeDraftWriteWindowKey: string | null = null
@@ -64,12 +64,13 @@ function sameDraft(a: EditorDraft, b: EditorDraft): boolean {
   return (
     a === b ||
     (a.dirtyDraftContent === b.dirtyDraftContent &&
-      a.lastKnownDiskSignature === b.lastKnownDiskSignature)
+      a.lastKnownDiskSignature === b.lastKnownDiskSignature &&
+      a.workspaceMissing === b.workspaceMissing)
   )
 }
 
 /** Diff two per-file draft maps; returns only the files whose draft changed or cleared. */
-export function diffEditorDraftMaps(
+function diffEditorDraftMaps(
   before: Readonly<Record<string, EditorDraft>> | undefined,
   after: Readonly<Record<string, EditorDraft>> | undefined
 ): LayoutRecordChanges<PublishedEditorDraftRecord> | undefined {

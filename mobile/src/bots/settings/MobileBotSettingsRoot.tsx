@@ -1,15 +1,19 @@
-// The bot's Settings list in the desktop's order: its name and picture, then Agent, Schedule, Items,
+// The bot's Settings list in the desktop's order: its name and picture, then Agent, Items, Schedule,
 // Soul and memory, Access and Notifications, then Delete. Each group is one list; a page is one row here.
 import { Fragment, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../../src/shared/bots/bot-items'
+import { BOT_ITEM_DEFAULT_STALE_DAYS } from '#shared/bots/items/bot-items'
 import {
   BOT_ITEMS_STALE_CHOICES,
   type BotItemsStale,
   type BotNotifications
-} from '../../../../src/shared/bot-types'
+} from '#shared/bot-types'
+import type { BotWorkChoices, BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
+import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
+import { unlistedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { useBotWorkChoiceRows } from './MobileBotWorkChoiceRows'
 import { mobilePermissionModeCopy } from './mobile-permission-mode-copy'
-import { botStartingPermission } from '../../../../src/shared/bots/bot-access-reach'
+import { botStartingPermission } from '#shared/bots/access/bot-access-reach'
 import { ListRow } from '../../components/list/ListGroup'
 import {
   ChoiceRows,
@@ -43,7 +47,7 @@ export type SettingsRootPage =
   | 'original'
 
 /** A row a feature adds to the list: the group it sits in, in the desktop's order within it. */
-export type SettingsSlotRow = {
+type SettingsSlotRow = {
   key: string
   group: 'identity' | 'schedule' | 'soul-and-memory' | 'access' | 'sharing'
   node: ReactNode
@@ -52,8 +56,12 @@ export type SettingsSlotRow = {
 /** What a feature adds to Settings: its rows, and the page that replaces the list while one is open. */
 export type SettingsFeature = { rows: SettingsSlotRow[]; page: ReactNode }
 
-/** A Settings page to open on from outside Settings: one the list opens, or one of Connectors' pages. */
-export type BotSettingsTarget = SettingsRootPage | ConnectorPage
+/** A Settings page to open on from outside Settings: one the list opens, or one of Connectors' pages,
+ *  or the list with a row on how the bot works lit. */
+export type BotSettingsTarget =
+  | SettingsRootPage
+  | ConnectorPage
+  | { kind: 'work-choice'; topic: BotWorkTopic }
 
 /** The mode new sessions start in, as the desktop shows it; an agent this phone doesn't know keeps its saved one. */
 export function botPermissionSetting(bot: SheetBot) {
@@ -117,6 +125,8 @@ export function MobileBotSettingsRoot(props: {
   open: (page: SettingsRootPage) => void
   setActive: (active: boolean) => void
   setNotification: (key: keyof BotNotifications, on: boolean) => void
+  setWorkChoice: (updates: BotWorkChoicesEdit) => void
+  lit?: BotWorkTopic
   onDelete: () => void
   /** Above the list, under the page's header. */
   header: ReactNode
@@ -127,6 +137,7 @@ export function MobileBotSettingsRoot(props: {
   const t = useMobileTranslation()
   const { bot } = props
   const agent = botAgentLabel(bot.agent)
+  const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const state = bot.paused
     ? t('bots.settings.paused', 'Paused')
     : t('bots.settings.active', 'Active')
@@ -139,6 +150,8 @@ export function MobileBotSettingsRoot(props: {
       .filter((row) => row.group === group)
       .map((row) => <Fragment key={row.key}>{row.node}</Fragment>)
   const schedule = rowsIn('schedule')
+  const workChoices = useBotWorkChoiceRows(bot, props.locked, props.setWorkChoice, props.lit)
+  const workChoice = (key: keyof BotWorkChoices) => workChoices.filter((row) => row.key === key)
   const sharing = rowsIn('sharing')
   const notification = (key: keyof BotNotifications, label: string, detail: string) => (
     <SwitchRow
@@ -176,7 +189,7 @@ export function MobileBotSettingsRoot(props: {
         <Section title={t('bots.settings.agent', 'Agent')}>
           <DrillRow
             label={t('bots.settings.agentAndModel', 'Agent and model')}
-            value={`${agent} · ${bot.launch?.model ?? t('bots.settings.chatDefault', 'your chat default')}`}
+            value={`${agent} · ${model || t('bots.settings.chatDefault', 'your chat default')}`}
             detail
             onPress={() => props.open('agent')}
           />
@@ -206,17 +219,19 @@ export function MobileBotSettingsRoot(props: {
             disabled={props.locked}
             onChange={props.setActive}
           />
+          {workChoice('codeWork')}
         </Section>
-        {schedule.length > 0 ? (
-          <Section title={t('bots.settings.schedule', 'Schedule')}>{schedule}</Section>
-        ) : null}
         <Section title={t('bots.settings.items', 'Items')}>
+          {workChoice('questions')}
           <DrillRow
             label={t('bots.settings.staleTitle', 'Mark items stale after')}
             value={staleLabel(t, bot.itemsStale ?? BOT_ITEM_DEFAULT_STALE_DAYS)}
             onPress={() => props.open('stale')}
           />
         </Section>
+        {schedule.length > 0 ? (
+          <Section title={t('bots.settings.schedule', 'Schedule')}>{schedule}</Section>
+        ) : null}
         <Section title={t('bots.settings.soulAndMemory', 'Soul and memory')}>
           {rowsIn('soul-and-memory')}
         </Section>

@@ -52,6 +52,7 @@ export type JournalSqlItemRead =
       limit: number
     } & JournalItemKindsSelection)
   | ({ kind: 'history-items' } & JournalHistoryItemsPageRequest)
+  | { kind: 'has-claude-history-items'; keys: readonly string[]; prefixes: boolean }
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
   | { kind: 'context-floor' }
@@ -68,6 +69,7 @@ export type JournalSqlItemRead =
 export type JournalSqlItemReadResult =
   | { kind: 'items-by-kind'; items: AgentJournalRenderItem[]; nextOrdinal: number | null }
   | ({ kind: 'history-items' } & JournalHistoryItemsPage)
+  | { kind: 'has-claude-history-items'; found: boolean }
   | { kind: 'claude-history-prompts'; prompts: readonly JournalHistoryPrompt[] }
   | { kind: 'canonical-item-ids'; items: { itemId: string; canonicalItemId: string }[] }
   | { kind: 'context-floor'; floor: AgentJournalCursor | null }
@@ -81,13 +83,10 @@ export type JournalSqlItemReadResult =
   | { kind: 'restart-cut'; cut: JournalRestartCut }
   | JournalSqlLifecycleReadResult
 
-export type JournalDomainItemRead = Exclude<JournalSqlItemRead, JournalSqlLifecycleRead>
-export type JournalDomainItemReadResult = Exclude<
-  JournalSqlItemReadResult,
-  JournalSqlLifecycleReadResult
->
+type JournalDomainItemRead = Exclude<JournalSqlItemRead, JournalSqlLifecycleRead>
+type JournalDomainItemReadResult = Exclude<JournalSqlItemReadResult, JournalSqlLifecycleReadResult>
 
-export type JournalDomainItemTarget = { sessionId: string; epoch: string }
+type JournalDomainItemTarget = { sessionId: string; epoch: string }
 
 /** Turns and clears, newest first; ties keep the later-admitted row, as an insertion-order fold does. */
 const TURN_MARKERS = `SELECT payload_json FROM journal_items INDEXED BY journal_items_turn_marker
@@ -128,6 +127,23 @@ export function readJournalDomainItems(
           operation
         )
       }
+    }
+    case 'has-claude-history-items': {
+      // The lower bound ends in '0'. Require digits from that position to exclude ids containing colons.
+      const known = db.prepare(`SELECT 1 FROM (
+        SELECT item_id AS id FROM journal_items
+          WHERE session_id=?1 AND epoch=?2 AND item_id BETWEEN ?3 AND ?4
+        UNION ALL SELECT item_id FROM journal_item_tombstones
+          WHERE session_id=?1 AND epoch=?2 AND item_id BETWEEN ?3 AND ?4
+        UNION ALL SELECT provider_item_id FROM journal_item_aliases
+          WHERE session_id=?1 AND epoch=?2 AND provider_item_id BETWEEN ?3 AND ?4
+      ) WHERE ?3=?4 OR substr(id, length(?3)) NOT GLOB '*[^0-9]*' LIMIT 1`)
+      const found = operation.keys.some((key) =>
+        operation.prefixes
+          ? known.get(...prefix, `${key}0`, `${key}:`)
+          : known.get(...prefix, key, key)
+      )
+      return { kind: 'has-claude-history-items', found }
     }
     case 'claude-history-prompts':
       return {

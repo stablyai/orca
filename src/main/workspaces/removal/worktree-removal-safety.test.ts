@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { ReadPath, StatPath } from './worktree-orphan-gitdir-proof'
 import type { WorktreeRemovalHomeAuthority } from './worktree-removal-home-guard'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   canSafelyRemoveOrphanedWorktreeDirectory as proveWithAccess,
   findRegisteredDeletableWorktree,

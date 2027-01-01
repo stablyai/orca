@@ -1,9 +1,9 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { isMarkdownPreviewFileId } from '../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
-import { normalizeBrowserHistoryEntries } from '../../../../../shared/workspace-session/workspace-session-browser-history'
-import { normalizeWorkspaceDocHistoryEntries } from '../../../../../shared/workspace-session/workspace-doc-history'
-import { hasTeammateViewGlobalPatchEntries } from '../../../../../shared/workspace-session/strip-teammate-view-session-entries'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { isMarkdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { normalizeBrowserHistoryEntries } from '#shared/workspace-session/workspace-session-browser-history'
+import { normalizeWorkspaceDocHistoryEntries } from '#shared/workspace-session/workspace-doc-history'
+import { hasTeammateViewGlobalPatchEntries } from '#shared/workspace-session/strip-teammate-view-session-entries'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
 import type { SessionRelevantField, WorkspaceSessionSnapshot } from './workspace-session'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import {
@@ -39,12 +39,18 @@ export function hasRestorableOpenFile(
   )
 }
 
-export function isBrowserWorkspaceStaged(
+/** One tab's answer to what `withoutUnsavedBrowserTabs` drops from a whole save. */
+export function isUnsavedBrowserTab(
   snapshot: WorkspaceSessionSnapshot,
-  browserWorkspaceId: string | null | undefined
+  worktreeId: string,
+  browserWorkspaceId: string
 ): boolean {
-  if (!browserWorkspaceId) {
-    return false
+  if (
+    snapshot.browserTabsByWorktree[worktreeId]?.some(
+      (tab) => tab.id === browserWorkspaceId && tab.isPairedDesktopPage
+    )
+  ) {
+    return true
   }
   const handles = snapshot.remoteBrowserPageHandlesByPageId
   if (!handles) {

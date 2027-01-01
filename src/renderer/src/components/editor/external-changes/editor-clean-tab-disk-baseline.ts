@@ -3,7 +3,7 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { noteUnsavedTextShown } from '@/store/slices/editor/hydration/moved-project-edits'
 import { isEditorContentAtBaseline } from '../model-lifetime/buffer-text/editor-content-dirty-state'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import {
   editorModelSiblingTabs,
@@ -11,7 +11,7 @@ import {
   setEditorDiskBaseline
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
-import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
+import { notifyEditorFileCacheStale } from '@/lib/editor/autosave/editor-autosave'
 
 /** `tab` is the pre-load snapshot, so its baseline is the version the draft was typed over. */
 function clearDraftUnlessWhitespaceOnly(

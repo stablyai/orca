@@ -16,8 +16,14 @@ export function isTerminalAttachRuntimeMethod(method: string): boolean {
   return (
     method === 'session.tabs.activate' ||
     method === 'session.tabs.list' ||
-    method === 'terminal.resolvePane'
+    method === 'terminal.resolvePane' ||
+    method === 'agentSession.history'
   )
+}
+
+// Opening a bot item must not wait behind slow foreground calls or starve terminal attach.
+export function isBotItemShowRuntimeMethod(method: string): boolean {
+  return method === 'bots.items.owner.show'
 }
 
 export type LimitedRead = 'preview' | 'cloud' | undefined

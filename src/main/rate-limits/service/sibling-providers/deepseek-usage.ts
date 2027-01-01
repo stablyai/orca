@@ -1,12 +1,12 @@
 import { fetchDeepSeekFromConfig, hashDeepSeekConfig } from '../service-deepseek-usage-fetch'
 import { settleSiblingProviderResult } from '../service-sibling-provider-result'
-import type { DeepSeekRateLimitConfig, DeepSeekResolvedConfig } from '../service-types'
+import type { DeepSeekConfigResolver, DeepSeekResolvedConfig } from '../service-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
 
 export class DeepSeekUsage {
-  configResolver: (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>) | null = null
+  configResolver: DeepSeekConfigResolver | null = null
   readonly generation = new UsageConfigGeneration()
 
   constructor(

@@ -2,11 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import {
-  _resetSecretStoreForTests,
-  setSecretStore
-} from '../../../shared/secure-storage/secret-store'
-import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../bot-tool-credentials'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
+import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { writeToolsFile } from '../tool-relay/bot-tool-relay.test-fixtures'
 import { botToolCredentialSource } from './bot-tool-credential-source'
 

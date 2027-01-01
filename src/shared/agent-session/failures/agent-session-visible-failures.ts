@@ -159,6 +159,7 @@ export function sameAgentSessionFailureFact(
 ): boolean {
   return (
     a.kind === b.kind &&
+    a.agent === b.agent &&
     a.account === b.account &&
     a.detail?.text === b.detail?.text &&
     a.detail?.audience === b.detail?.audience &&
@@ -181,6 +182,7 @@ export function sameAgentSessionFailureFact(
     a.failedMcpServer === b.failedMcpServer &&
     a.agentUpdate === b.agentUpdate &&
     structuralValuesEqualIgnoringUndefined(a.requestTimeout, b.requestTimeout) &&
+    structuralValuesEqualIgnoringUndefined(a.wslOffline, b.wslOffline) &&
     structuralValuesEqualIgnoringUndefined(a.argumentProblem, b.argumentProblem)
   )
 }

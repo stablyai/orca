@@ -1,7 +1,8 @@
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import { emitNativeChatToggled } from '@/components/native-chat/telemetry/native-chat-telemetry'
+import { emitNativeChatToggled } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { TabsSlice } from './tabs-slice-contract'
 import { findTabAndWorktree, patchTab, patchTabLabels, updateGroup } from './tab-group-state'
 import {
@@ -158,10 +159,15 @@ export function createTabsLabelActions(
 
   return {
     reorderUnifiedTabs: (groupId, tabIds, opts) => {
+      // Two workspaces can hold one group id, so only a caller naming a viewed one reaches it.
+      const searched = ({ groupsByWorktree }: AppState): [string, TabGroup[]][] =>
+        opts?.worktreeId
+          ? [[opts.worktreeId, groupsByWorktree[opts.worktreeId] ?? []]]
+          : ownWorkspaceEntries(groupsByWorktree)
       const reorderHere = (): void => {
         let reordered = false
         set((state) => {
-          for (const [worktreeId, groups] of ownWorkspaceEntries(state.groupsByWorktree)) {
+          for (const [worktreeId, groups] of searched(state)) {
             const group = groups.find((candidate) => candidate.id === groupId)
             if (!group) {
               continue
@@ -199,7 +205,7 @@ export function createTabsLabelActions(
       // Main reorders the group first and its frame draws the new order.
       if (!opts?.layoutOwnerHandled) {
         const state = get()
-        for (const [worktreeId, groups] of ownWorkspaceEntries(state.groupsByWorktree)) {
+        for (const [worktreeId, groups] of searched(state)) {
           const group = groups.find((candidate) => candidate.id === groupId)
           if (!group) {
             continue

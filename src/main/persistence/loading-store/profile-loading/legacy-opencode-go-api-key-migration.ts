@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { ProtectedSecretPersistence } from '../../../credentials/protected-secret-persistence'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Only migration reads the former encrypted settings slot.
 export const LEGACY_OPENCODE_GO_API_KEY_SLOT = 'settings.opencodeGoApiKey'
@@ -63,7 +63,7 @@ export function hashParkedOpenCodeGoApiKey(
 }
 
 /** 'superseded' stays in the profile for rollback and must never become the machine-wide key later. */
-export type LegacyOpenCodeGoApiKeyOutcome = 'retained' | 'superseded' | 'dropped'
+type LegacyOpenCodeGoApiKeyOutcome = 'retained' | 'superseded' | 'dropped'
 
 /** Prefer an existing main-owned key; drop the legacy slot only once it moved or duplicates that key. */
 export async function migrateLegacyOpenCodeGoApiKey(

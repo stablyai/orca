@@ -1,12 +1,13 @@
-import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserDownloadFinishedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
+import type {
+  BrowserScreencastDownloadResult,
+  BrowserScreencastResult
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { addBrowserPagePromptViewer } from '../../../browser/guest-lifecycle/prompts/browser-page-prompt-viewers'
 import { addBrowserFileChooserViewer } from '../../../browser/guest-lifecycle/prompts/browser-file-chooser-viewers'
 import { addBrowserPrintViewer } from '../../../browser/guest-lifecycle/prompts/browser-print-viewers'
 import { addBrowserClipboardViewer } from '../../../browser/guest-lifecycle/input/browser-streamed-clipboard-capture'
-import {
-  offerBrowserDownloadCopy,
-  releaseBrowserDownloadCopy
-} from '../../../browser/guest-lifecycle/manager/downloads/browser-download-copy-offers'
+import { prepareBrowserDownloadCopy } from '../../../browser/guest-lifecycle/manager/downloads/browser-download-copy-offers'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { isBrowserEngineSidecarLaunch } from '../../rpc/callers/browser-engine-sidecar-launch'
 import type { BrowserScreencastParams } from './browser-screencast-contracts'
@@ -59,7 +60,7 @@ export function startScreencastViewerEvents(
   }
   if (params.agentCursor === 1) {
     stops.push(
-      browserManager.watchAgentCursor(page.browserPageId, (point) =>
+      browserManager.control.watchAgentCursor(page.browserPageId, (point) =>
         emit({ type: 'agentCursor', ...point })
       )
     )
@@ -67,7 +68,7 @@ export function startScreencastViewerEvents(
   if (params.downloads === 1) {
     stops.push(
       params.downloadCopyStreams === 1 && pairedDeviceId
-        ? watchDownloadsWithCopies(page.browserPageId, pairedDeviceId, emit)
+        ? watchDownloadsWithCopies(page, pairedDeviceId, emit, isBotShare)
         : browserManager.downloads.watch(page.browserPageId, emit)
     )
   }
@@ -93,38 +94,81 @@ export function startScreencastViewerEvents(
   }
 }
 
-/** Each finished download this host saved carries a copy only this device can take. */
+const MAX_MISSED_DOWNLOADS = 64
+const MISSED_DOWNLOAD_TTL_MS = 2 * 60_000
+
+type DownloadListener = (event: BrowserScreencastDownloadResult) => void
+const downloadViewers = new Map<string, DownloadListener>()
+const missedDownloads = new Set<{
+  key: string
+  deliver: (emit: DownloadListener) => void
+  expiry: NodeJS.Timeout
+}>()
+
 function watchDownloadsWithCopies(
-  browserPageId: string,
+  page: { guestWebContentsId: number; browserPageId: string },
   pairedDeviceId: string,
-  emit: (event: BrowserScreencastResult) => void
+  emit: DownloadListener,
+  isBotShare?: boolean
 ): () => void {
-  let stopped = false
-  const stop = browserManager.downloads.watch(browserPageId, (event) => {
-    // A client-hosted page's download went to its workspace, and a claimed one is deleted once
-    // its feature reads it: neither is a file this host keeps.
-    if (
-      event.type !== 'downloadFinished' ||
-      event.download.status !== 'completed' ||
-      !event.download.savePath ||
-      event.download.remoteDestination ||
-      event.download.claimLabel
-    ) {
-      emit(event)
+  const { browserPageId, guestWebContentsId } = page
+  const key = JSON.stringify([pairedDeviceId, guestWebContentsId, browserPageId, !!isBotShare])
+  const finish = createDownloadFinisher(key, pairedDeviceId)
+  downloadViewers.set(key, emit)
+  const stop = browserManager.downloads.watch(
+    browserPageId,
+    (event) => {
+      if (event.type === 'downloadRequested') {
+        emit(event)
+      } else {
+        void finish(event.download)
+      }
+    },
+    { key, finish }
+  )
+  for (const notice of missedDownloads) {
+    if (notice.key === key) {
+      clearTimeout(notice.expiry)
+      missedDownloads.delete(notice)
+      notice.deliver(emit)
+    }
+  }
+  return () => {
+    stop()
+    if (downloadViewers.get(key) === emit) {
+      downloadViewers.delete(key)
+    }
+  }
+}
+
+/** Follow the download, never the old stream. The viewer can switch even during the file check. */
+function createDownloadFinisher(
+  key: string,
+  pairedDeviceId: string
+): (download: BrowserDownloadFinishedEvent) => Promise<void> {
+  return async (download) => {
+    const { status, savePath, remoteDestination, claimLabel } = download
+    const offer =
+      status === 'completed' && savePath && !remoteDestination && !claimLabel
+        ? await prepareBrowserDownloadCopy(pairedDeviceId, savePath)
+        : null
+    const deliver = (emit: DownloadListener): void =>
+      emit({ type: 'downloadFinished', download, ...(offer ? { copyId: offer() } : {}) })
+    const viewer = downloadViewers.get(key)
+    if (viewer) {
+      deliver(viewer)
       return
     }
-    void offerBrowserDownloadCopy(pairedDeviceId, event.download.savePath).then((copyId) => {
-      if (stopped) {
-        if (copyId) {
-          releaseBrowserDownloadCopy(pairedDeviceId, { copyId })
-        }
-        return
-      }
-      emit(copyId ? { ...event, copyId } : event)
-    })
-  })
-  return () => {
-    stopped = true
-    stop()
+    const notice = {
+      key,
+      deliver,
+      expiry: setTimeout(() => missedDownloads.delete(notice), MISSED_DOWNLOAD_TTL_MS).unref()
+    }
+    missedDownloads.add(notice)
+    if (missedDownloads.size > MAX_MISSED_DOWNLOADS) {
+      const oldest = missedDownloads.values().next().value!
+      clearTimeout(oldest.expiry)
+      missedDownloads.delete(oldest)
+    }
   }
 }

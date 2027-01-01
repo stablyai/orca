@@ -9,7 +9,7 @@ import {
   type PortScanCommandResponse
 } from './port-scan-command-protocol'
 import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-port-scan')
 

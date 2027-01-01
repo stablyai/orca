@@ -1,11 +1,11 @@
 import { useId } from 'react'
-import type { BundledSkillLocation } from '../../../../../shared/skills/bundled/bundled-skill-locations'
-import type { BundledSkillOutcome } from '../../../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillLocation } from '#shared/skills/bundled/bundled-skill-locations'
+import type { BundledSkillOutcome } from '#shared/skills/bundled/bundled-skill-plan'
 import {
   bundledSkillOutcomeText,
   type BundledSkillPlanSkillSummary
-} from '../../../../../shared/skills/bundled/bundled-skill-summary'
-import { bundledSkillOutcomeRefusalNotices } from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
+} from '#shared/skills/bundled/bundled-skill-summary'
+import { bundledSkillOutcomeRefusalNotices } from '#shared/skills/bundled/bundled-skill-backup-refusal'
 import { useTranslate } from '@/i18n/use-translate'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -54,7 +54,7 @@ function ChoiceLine({
       ) : null}
       {replace && location.replaceable ? (
         <div className="flex min-w-0 flex-col gap-0.5">
-          <label className="flex w-fit items-center gap-1.5 text-xs text-muted-foreground">
+          <label className="flex w-fit items-start gap-1.5 text-xs text-muted-foreground">
             <Checkbox
               aria-describedby={backupDescriptionId}
               checked={replace.isReplaced(location.path)}
@@ -64,7 +64,7 @@ function ChoiceLine({
             />
             {t(
               'auto.components.skills.SkillUpdateRow.replaceWithOrca',
-              "Replace with Orca's copy (keeps a backup)"
+              "Replace with this Orca version's copy (keeps a backup)"
             )}
           </label>
           <span

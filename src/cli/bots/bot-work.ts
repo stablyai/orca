@@ -1,5 +1,5 @@
-import { formatBotWorkList, type BotWorkListResult } from '../../shared/bots/bot-work-list'
-import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
+import { formatBotWorkList, type BotWorkListResult } from '#shared/bots/work/bot-work-list'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
@@ -13,7 +13,7 @@ import { readWorktreePsAcrossServers } from '../workspaces/worktree-ps-fleet'
 import { agentStateWords, worktreePsOpenAgent } from '../workspaces/worktree-ps-format'
 import { printResult } from '../output/command-result-output'
 import { callerChat } from '../automations/automation-caller-chat'
-import { callBots, findBot } from './bot'
+import { callBots, findBot } from './bot-client'
 
 type WorkspacesUnder = Pick<BotWorkListResult, 'workspaces'> & {
   /** The computers those workspaces were read from, and the ones that didn't answer. */
@@ -58,7 +58,7 @@ export const BOT_WORK_HANDLERS: Record<string, CommandHandler> = {
   'bot work list': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await callBots<BotWorkListResult>(client, 'bots.work.list', {
+    const result = await callBots(client, 'bots.work.list', {
       ...callerChat(),
       ...(botId ? { botId } : {})
     })
@@ -69,7 +69,11 @@ export const BOT_WORK_HANDLERS: Record<string, CommandHandler> = {
     })
   },
   'bot work forget': async ({ client, json }) => {
-    const result = await callBots<{ forgotten: boolean }>(client, 'bots.work.forget', callerChat())
+    const result = await callBots<'bots.work.forget', Record<string, unknown>>(
+      client,
+      'bots.work.forget',
+      callerChat()
+    )
     printResult(result, json, (value) =>
       value.forgotten
         ? "Forgot this conversation's work; its next request starts fresh."

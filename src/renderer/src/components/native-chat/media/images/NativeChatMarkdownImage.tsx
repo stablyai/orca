@@ -11,23 +11,26 @@ import {
   useLocalImageSrcResult
 } from '@/components/editor/document-images/useLocalImageSrc'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
+import { cn } from '@/lib/class-names'
 import { basename } from '@/lib/path'
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
-import { jiraImageReference } from '../../../../../../shared/jira/jira-attachment-image'
-import { filesystemPathToFileUri } from '../../../../../../shared/file-links/file-uri-path'
+import { jiraImageReference } from '#shared/jira/jira-attachment-image'
+import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
 import {
   createNativeChatFileHref,
   routeNativeChatHref
-} from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+} from '#shared/native-chat/file-access/native-chat-href-routing'
 import {
   NativeChatMarkdownImageOwnerContext,
-  nativeChatImageFileLinkContext
+  nativeChatTranscriptFileLinkContext,
+  nativeChatTranscriptFilesContext
 } from './native-chat-markdown-image-owner'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { useNativeChatImageOriginal } from './native-chat-image-original'
 import { NativeChatImageActionsMenu } from './NativeChatImageActionsMenu'
 import { NativeChatImageDownloadButton } from './NativeChatImageDownloadButton'
+import { NativeChatImageSpacer } from './NativeChatImageSpacer'
 import { NativeChatImageUnavailable } from './NativeChatImageUnavailable'
 import {
   NativeChatGalleryMessageContext,
@@ -38,14 +41,16 @@ import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from './native
 import { resolveNativeChatFileLink } from '../../links/actions/native-chat-file-link'
 import { useNativeChatFileLinkClick } from '../../links/actions/use-native-chat-file-link-click'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
+import { useFirstLoadScrollHold } from './use-first-load-scroll-hold'
 import { useNativeChatMediaHref } from './use-native-chat-media-href'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
-import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
 import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
+import { NativeChatMovedImageGate } from './NativeChatMovedImageGate'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import {
   forgetImageReservation,
-  imageReservationStyle,
+  NATIVE_CHAT_IMAGE_SIZE_CLASS,
   nativeChatImageReservable,
   normalizeNativeChatImageSrc,
   rememberImageReservation,
@@ -75,13 +80,9 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
     return <GitHubUserAttachmentImage src={props.src} alt={props.alt} />
   }
   const remote = classifyRemoteChatImageUrl(src)
-  const identity = owner?.runtimeContext
-    ? getLocalImageCacheKey(
-        props.src,
-        owner.runtimeContext.connectionId,
-        owner.runtimeContext,
-        IMAGE_ACCESS
-      )
+  const filesContext = nativeChatTranscriptFilesContext(owner)
+  const identity = filesContext
+    ? getLocalImageCacheKey(props.src, filesContext.connectionId, filesContext, IMAGE_ACCESS)
     : 'unresolved'
   const previewKey = [owner?.sessionId, identity, src]
   if (props.reservation) {
@@ -104,7 +105,11 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
       />
     )
   }
-  return preview
+  return (
+    <NativeChatMovedImageGate src={src} alt={props.alt}>
+      {preview}
+    </NativeChatMovedImageGate>
+  )
 }
 
 function NativeChatMarkdownImagePreview({
@@ -130,8 +135,8 @@ function NativeChatMarkdownImagePreview({
   const [menuOpen, setMenuOpen] = useState(false)
   const [failedSrc, setFailedSrc] = useState<string>()
   const handingOff = useRef(false)
-  const runtimeContext = owner?.runtimeContext ?? null
-  const fileLinkContext = nativeChatImageFileLinkContext(owner)
+  const runtimeContext = nativeChatTranscriptFilesContext(owner)
+  const fileLinkContext = nativeChatTranscriptFileLinkContext(owner)
   const route = routeNativeChatHref(src)
   const originalImageHref =
     route.kind === 'file' ? createNativeChatFileHref(route.pathText, 'literal') : src
@@ -192,7 +197,9 @@ function NativeChatMarkdownImagePreview({
   const previewSrc = loadedSrc ?? (localImageStatus === 'loading' ? decodedSrc : undefined)
   const imageSrc = external || attachment ? src : previewSrc
   const candidateSrc = imageSrc === failedSrc ? undefined : imageSrc
-  const { src: displaySrc, blocked } = useNativeChatImageOriginal(candidateSrc, decodedSrc, true)
+  const { src: readySrc, blocked } = useNativeChatImageOriginal(candidateSrc, decodedSrc, true)
+  // A changed file keeps its last picture until the new one is inspected.
+  const displaySrc = readySrc ?? (candidateSrc && !blocked ? decodedSrc : undefined)
   if (decoded && (!decodedSrc || decodedSrc !== displaySrc)) {
     setDecoded(undefined)
   }
@@ -227,6 +234,7 @@ function NativeChatMarkdownImagePreview({
   }, [forget, reservationKey])
   const canHold = Boolean(reservation) || Boolean(footprint && localSrc)
   const held = canHold && !released && loadedDisplaySrc === null
+  useFirstLoadScrollHold(triggerRef, held && !footprint)
   const onFileLinkClick = useNativeChatFileLinkClick(fileLinkContext)
   // The image's own name, when it has one; a failure in the image set names it.
   const name = alt?.trim() || (target ? basename(target.absolutePath) : '') || undefined
@@ -235,7 +243,9 @@ function NativeChatMarkdownImagePreview({
     setOpen(false)
     setMenuOpen(false)
   }
-  const canOfferActions = Boolean(fileLinkContext && (target || /^https?:/i.test(src ?? '')))
+  const canOfferActions = Boolean(
+    fileLinkContext && (target || (!fileLinkContext.wslMove && /^https?:/i.test(src ?? '')))
+  )
   const galleryMessageId = useContext(NativeChatGalleryMessageContext)
   const gallerySource: NativeChatGalleryImageSource | null =
     (external || attachment) && src
@@ -300,7 +310,11 @@ function NativeChatMarkdownImagePreview({
         }
       }}
       triggerLabel={`${t('components.native-chat.composer.viewAttachment', 'View image')}: ${title}`}
-      className="max-h-96 max-w-full rounded-md object-contain outline outline-1 outline-border/70"
+      className={cn(
+        NATIVE_CHAT_IMAGE_SIZE_CLASS,
+        'rounded-md outline outline-1 outline-border/70',
+        reservation && loadedDisplaySrc !== null && 'media-stage-crossfade'
+      )}
       onError={() => {
         setFailedSrc(imageSrc)
         setFootprint(undefined)
@@ -335,10 +349,18 @@ function NativeChatMarkdownImagePreview({
         'data-native-chat-gallery-item': gallery ? '' : undefined
       }}
       triggerRef={triggerRef}
-      triggerStyle={held && footprint ? imageReservationStyle(footprint) : undefined}
-      // Wrapping fallback text must not grow the held box and bring it back into view.
+      spacer={
+        held &&
+        (footprint ? <NativeChatImageSpacer {...footprint} /> : <span className="block h-24" />)
+      }
       triggerClassName={
-        !held ? undefined : footprint ? '[contain:size] overflow-clip' : 'w-full h-24 overflow-clip'
+        held
+          ? cn(
+              'rounded-md',
+              !footprint && 'w-full',
+              leaseActive ? 'palette-skeleton-bar' : 'palette-skeleton-static'
+            )
+          : undefined
       }
       onClick={(event) => {
         const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey

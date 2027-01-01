@@ -3,9 +3,13 @@
 // as a pill itself, so there the field edits the draft as it is.
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  type GroupMentionMembers,
+  removedGroupMentionSpaces
+} from '../../../../../../src/shared/bots/groups/bot-group-mention-spaces'
+import {
   botMentionLabel,
   botMentionsAt
-} from '../../../../../../src/shared/bots/bot-mention-context'
+} from '../../../../../../src/shared/bots/turns/bot-mention-context'
 import {
   queuedEditOffsetForKeptImages,
   queuedEditTextForKeptImages
@@ -81,8 +85,28 @@ const NO_IMAGES: DraftImages = []
 
 /** The field's side of `value`: what it shows, its caret, and its edits and selection in the
  *  draft's terms. */
-export function useBotMentionField(value: string, images = NO_IMAGES, draft: string | null = null) {
-  const display = useMemo(() => botMentionDisplay(value), [value])
+export function useBotMentionField(
+  value: string,
+  attached?: { draft: string | null | undefined; images: DraftImages },
+  room?: GroupMentionMembers
+) {
+  const images = attached?.images ?? NO_IMAGES
+  const draft = attached?.draft ?? null
+  const [removed, setRemoved] = useState<{
+    before: string
+    draft: string
+    field: BotMentionDisplay
+    restored?: boolean
+    edited?: string
+  } | null>(null)
+  const last = room && (removed?.draft === value || removed?.edited === value) ? removed : null
+  if (removed && !last) {
+    setRemoved(null)
+  }
+  const display = useMemo(
+    () => (last?.restored ? last.field : botMentionDisplay(value)),
+    [last, value]
+  )
   // Null until the field reports a selection.
   const [selected, setSelected] = useState<Selection | null>(null)
   // Drives the caret only right after an insert; a permanently controlled `selection` breaks
@@ -120,7 +144,30 @@ export function useBotMentionField(value: string, images = NO_IMAGES, draft: str
     display,
     cursor: selected?.end ?? 0,
     place,
-    edit: (shown: string) => draftAfterFieldEdit(value, display, shown, selection.current),
+    edit: (shown: string) => {
+      // Android can undo just the space correction. Keep the restored tab out of the sent draft.
+      if (last?.field.text === shown) {
+        if (!last.restored) {
+          setRemoved({ ...last, restored: true, edited: undefined })
+        }
+        return { draft: last.draft, caret: null }
+      }
+      const edit =
+        last?.restored && shown === last.before
+          ? { draft: shown, caret: null, field: undefined }
+          : draftAfterFieldEdit(value, display, shown, selection.current, room)
+      if (edit.field) {
+        setRemoved({ before: value, draft: edit.draft, field: edit.field })
+      } else if (last) {
+        // Android may undo a later insertion and this correction together.
+        setRemoved(
+          edit.draft && edit.draft !== last.before
+            ? { ...last, edited: edit.draft, restored: false }
+            : null
+        )
+      }
+      return edit
+    },
     pendingSelection: pending && {
       start: shownOffset(display, pending.start),
       end: shownOffset(display, pending.end)
@@ -177,16 +224,41 @@ export function draftAfterFieldEdit(
   source: string,
   display: BotMentionDisplay,
   shown: string,
-  selection: Selection
-): { draft: string; caret: number | null } {
-  if (display.spans.length === 0) {
+  selection: Selection,
+  room?: GroupMentionMembers
+): { draft: string; caret: number | null; field?: BotMentionDisplay } {
+  if (room && shown === display.text) {
+    return { draft: source, caret: null }
+  }
+  // Keep the real separator in the native field so Cut, Paste and Undo retain the recipient.
+  const checkTab = room && !FIELD_SHOWS_TOKENS && source.includes('\t') && source.includes('@')
+  if (display.spans.length === 0 && !checkTab) {
     return { draft: shown, caret: null }
   }
   const edit = draftAfterShownEdit(source, display, shown, {
     start: shownOffset(display, selection.start),
     end: shownOffset(display, selection.end)
   })
-  return botMentionDisplay(edit.draft).text === shown ? { ...edit, caret: null } : edit
+  const change = checkTab ? removedGroupMentionSpaces(source, edit.draft, edit.caret, room) : null
+  if (change) {
+    let draft = ''
+    let at = 0
+    const spans = change.spaces.map(({ from, to }) => {
+      draft += edit.draft.slice(at, from)
+      const start = draft.length
+      draft += ' '
+      at = to
+      return { start, end: start + 1, shownStart: from, shownEnd: to }
+    })
+    return {
+      draft: draft + edit.draft.slice(at),
+      caret: edit.caret + change.caretOffset,
+      field: edit.draft === shown ? { text: shown, spans } : undefined
+    }
+  }
+  return display.spans.length === 0 || botMentionDisplay(edit.draft).text === shown
+    ? { draft: edit.draft, caret: null }
+    : edit
 }
 
 /** Which part of `prev` became which part of `next`: what the selection says when the texts agree
@@ -237,7 +309,18 @@ export function draftAfterShownEdit(
   const prev = display.text
   let { from, to } = editedRange(prev, next, selection)
   const inserted = next.slice(from, next.length - (prev.length - to))
+  let restoreTab = false
   for (const span of display.spans) {
+    // Android can restore a name at one orphan tab while the other paragraphs still need spaces.
+    if (
+      span.shownEnd === to + 1 &&
+      prev[to] === '\t' &&
+      /\S/u.test(next.charAt(from + inserted.length - 1))
+    ) {
+      restoreTab = true
+      to = span.shownEnd
+      continue
+    }
     if (from === to) {
       if (span.shownStart < from && from < span.shownEnd) {
         from = to = span.shownEnd
@@ -248,5 +331,8 @@ export function draftAfterShownEdit(
     }
   }
   const head = source.slice(0, draftOffset(display, from)) + inserted
-  return { draft: head + source.slice(draftOffset(display, to)), caret: head.length }
+  return {
+    draft: head + (restoreTab ? '\t' : '') + source.slice(draftOffset(display, to)),
+    caret: head.length
+  }
 }

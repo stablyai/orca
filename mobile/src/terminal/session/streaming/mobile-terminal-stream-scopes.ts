@@ -1,53 +1,28 @@
-import type { MobileSessionTerminalListModel } from '../inventory/use-mobile-session-terminal-list'
-import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 
-type Sub = MobileSessionTerminalSubscriptionFoundationModel
-type ListModel = MobileSessionTerminalListModel
-
-// The stream helpers take these as Partial, so a caller names the scope it owes them in its own input.
-export type ChatCoverScope = Pick<Sub, 'showNativeChatRef' | 'activeHandleRef'>
-export type OpenTargetScope = Pick<Sub, 'awaitingInitialRouteOpenRef'>
-export type HeldOpenScope = Pick<Sub, 'visibleTerminalHandlesRef' | 'pendingSelectionRef'>
-export type RouteOpenScope = OpenTargetScope &
-  Pick<Sub, 'activeHandleRef' | 'activeSessionTabTypeRef' | 'activeSessionTabIdRef'>
-export type ExplicitTerminalOpenScope = ChatCoverScope &
-  HeldOpenScope &
-  OpenTargetScope &
-  Pick<
-    Sub,
-    | 'client'
-    | 'clientId'
-    | 'clientRef'
-    | 'explicitOpenHandlesRef'
-    | 'getTerminalPaneViewport'
-    | 'leaseOnlyHandlesRef'
-    | 'subscribeSeqRef'
-    | 'subscribingHandlesRef'
-    | 'terminalModesRef'
-    | 'terminalResume'
-    | 'terminalUnsubsRef'
-    | 'unsubscribeTerminalRef'
-    | 'viewportRef'
-  >
-export type TerminalSubscriptionArmScope = ChatCoverScope &
-  Pick<
-    Sub,
-    | 'subscribingHandlesRef'
-    | 'leaseOnlyHandlesRef'
-    | 'terminalModesRef'
-    | 'setTerminalModes'
-    | 'subscribeSeqRef'
-    | 'explicitOpenHandlesRef'
-    | 'getTerminalRef'
-    | 'scheduleDelayedAction'
-    | 'unsubscribeTerminalRef'
-  >
-export type PendingTerminalSelectionScope = OpenTargetScope &
-  Pick<ListModel, 'pendingSelectionRef' | 'visibleTerminalHandlesRef' | 'explicitOpenHandlesRef'>
-export type ActiveTerminalScope = Pick<
-  ListModel,
-  'activeHandleRef' | 'visibleTerminalHandlesRef' | 'setActiveHandle'
+// The groups each stream helper reads; every caller passes all of them.
+export type ChatCoverScope = Pick<MobileSessionGroups, 'selection' | 'nativeChat'>
+export type OpenTarget = Pick<MobileSessionGroups['subscriptions'], 'awaitingInitialRouteOpenRef'>
+export type HeldOpenScope = Pick<MobileSessionGroups, 'panes' | 'selection'>
+export type RouteOpenScope = Pick<MobileSessionGroups, 'tabState' | 'selection' | 'subscriptions'>
+export type ExplicitTerminalOpenScope = Pick<
+  MobileSessionGroups,
+  | 'connection'
+  | 'connectionRefs'
+  | 'panes'
+  | 'streams'
+  | 'selection'
+  | 'nativeChat'
+  | 'subscriptions'
 >
+export type TerminalSubscriptionArmScope = Pick<
+  MobileSessionGroups,
+  'terminalState' | 'streams' | 'selection' | 'feedback' | 'nativeChat' | 'subscriptions'
+>
+export type PendingTerminalSelectionScope = Pick<
+  MobileSessionGroups,
+  'panes' | 'streams' | 'selection' | 'subscriptions'
+>
+export type ActiveTerminalScope = Pick<MobileSessionGroups, 'tabState' | 'panes' | 'selection'>
 export type ActiveTabSelectionScope = ActiveTerminalScope &
-  OpenTargetScope &
-  Pick<ListModel, 'subscribeToTerminal'>
+  Pick<MobileSessionGroups, 'subscriptions' | 'terminalSubscriber'>

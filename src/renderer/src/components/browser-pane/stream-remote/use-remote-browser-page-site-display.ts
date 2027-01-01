@@ -4,10 +4,10 @@ import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use
 import {
   BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
   BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY
-} from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import type { BrowserPageSiteDisplay } from '../../../../../shared/browser/site-settings/browser-site-display'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
+import type { BrowserPageSiteDisplay } from '#shared/browser/site-settings/browser-site-display'
 import type { BrowserPageSiteDisplaySource } from '../assemble-chrome/toolbar/browser-page-site-display-source'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
 
 /** Site zoom and color scheme live in the host's browser profile, so the host reads and changes them. */
@@ -54,7 +54,7 @@ export function useRemoteBrowserPageSiteDisplaySource({
         // Rejecting, not null, keeps readers on the value they last had.
         throw new Error('The remote page is not ready.')
       }
-      return callRuntimeRpc<BrowserPageSiteDisplay | null>(
+      return callRuntimeRpc(
         target,
         method,
         { worktree: runtimeWorktree, page, ...params },

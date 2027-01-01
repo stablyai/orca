@@ -24,8 +24,10 @@ import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const ADMIN_READ_CONCURRENCY = 8
 
-type WorktreeAdminDirectory = {
+export type WorktreeAdminDirectory = {
   gitDir: string
+  /** The `gitdir` text as Git wrote it; Git lists the worktree under this spelling. */
+  backlink?: string
   gitFilePath?: string
   worktreePath?: string
   isMain?: true
@@ -35,7 +37,8 @@ function hostPathLib(platform: NodeJS.Platform = process.platform) {
   return platform === 'win32' ? path.win32 : path.posix
 }
 
-function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
+/** Equal for every spelling of one path on this host. */
+export function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
   const unc = parseWslUncPath(value)
   const drive = unc ? toWindowsWslDrivePath(unc.linuxPath) : null
   const normalized = foldDarwinPrivateTmp(hostPathLib(platform).resolve(drive ?? value), platform)
@@ -45,10 +48,11 @@ function hostPathKey(value: string, platform: NodeJS.Platform = process.platform
   )
 }
 
-async function readWorktreeAdminDirectories(
+export async function readWorktreeAdminDirectories(
   repoPath: string,
   options: GitAdminReadOptions,
-  requireDirectDirectories = false
+  requireDirectDirectories = false,
+  concurrency = ADMIN_READ_CONCURRENCY
 ): Promise<WorktreeAdminDirectory[]> {
   const rawCommonDir = await resolveGitCommonDirectory(repoPath, options)
   if (!rawCommonDir) {
@@ -79,7 +83,7 @@ async function readWorktreeAdminDirectories(
   // only after the in-flight ones do, so its caller's checks still cover them.
   const linked = await mapWithConcurrencyUntilFailure(
     entries.filter((entry) => entry.isDirectory()),
-    ADMIN_READ_CONCURRENCY,
+    concurrency,
     async (entry): Promise<WorktreeAdminDirectory> => {
       const gitDir = path.join(adminDir, entry.name)
       options.beforeTouch?.()
@@ -96,7 +100,11 @@ async function readWorktreeAdminDirectories(
       return {
         gitDir,
         ...(target
-          ? { gitFilePath: target, worktreePath: hostPathLib(options.platform).dirname(target) }
+          ? {
+              backlink: gitdir.trimEnd(),
+              gitFilePath: target,
+              worktreePath: hostPathLib(options.platform).dirname(target)
+            }
           : {})
       }
     }

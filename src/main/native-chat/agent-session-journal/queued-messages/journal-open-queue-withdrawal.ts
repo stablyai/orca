@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { readJournalDomainQueueRow } from '../journal-domain-queue-rows'
 import { readCommandReceipt } from '../writing/command-receipt-table'
 import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
@@ -32,7 +32,8 @@ export function withdrawOpeningDerivedQueue(
       const receipt = readCommandReceipt(db, { kind: 'global' }, card.messageId)
       if (
         (card.body.from?.orchestration?.message === 'task' && card.deliveryMode === 'steer') ||
-        (receipt.verdict === 'readable' &&
+        (card.unattended !== false &&
+          receipt.verdict === 'readable' &&
           receipt.receipt.callerKey === 'trusted-local:restart-continuation')
       ) {
         ids.push(card.messageId)

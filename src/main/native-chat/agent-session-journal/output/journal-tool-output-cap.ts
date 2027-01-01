@@ -2,13 +2,13 @@ import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { digestPayload } from '../item-lifecycle/journal-payload-bounds'
 import {
   clampUtf8TextPrefix,
   clampUtf8TextTail,
   isUtf8ByteLengthWithinLimit
-} from '../../../../shared/text/utf8-byte-limits'
+} from '#shared/text/utf8-byte-limits'
 
 /** A finished tool call's saved output keeps at most this many bytes, its start and end. */
 export const JOURNAL_TOOL_OUTPUT_CAP_BYTES = 64 * 1024
@@ -37,21 +37,6 @@ export function capToolOutputText(
     return text
   }
   return capJournalToolOutputEdges(text, text, byteLength)
-}
-
-/** Pre-caps a finished tool output while preserving the original byteLength and digest. */
-export function capToolOutputPayload(text: string): AgentJournalBoundedPayload {
-  const byteLength = Buffer.byteLength(text, 'utf8')
-  const digest = digestPayload(text)
-  if (byteLength <= JOURNAL_TOOL_OUTPUT_CAP_BYTES) {
-    return { head: text, byteLength, digest, truncated: false }
-  }
-  return {
-    head: capToolOutputText(text, byteLength),
-    byteLength,
-    digest,
-    truncated: true
-  }
 }
 
 /**
@@ -104,6 +89,19 @@ export function isCapCut(payload: AgentJournalBoundedPayload): boolean {
     payload.byteLength > JOURNAL_TOOL_OUTPUT_CAP_BYTES &&
     payload.head.includes(capMarker(payload.byteLength))
   )
+}
+
+// A cut can split a branch name or hide a destination. Unverified suffixes need their own remote.
+export function savedPushLines(output: AgentJournalBoundedPayload, verified = false) {
+  const { head } = output
+  const marker = capMarker(output.byteLength)
+  const cut = head.indexOf(marker)
+  if (cut === -1) {
+    return head.slice(0, head.lastIndexOf('\n') + 1)
+  }
+  const prefix = head.slice(0, head.lastIndexOf('\n', cut - 1) + 1)
+  const remote = head.indexOf(verified ? '\n' : '\nTo ', cut + marker.length)
+  return remote === -1 ? prefix : prefix + head.slice(remote + 1)
 }
 
 export function matchesSavedPrefix(output: AgentJournalBoundedPayload, text: string) {

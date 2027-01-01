@@ -1,9 +1,9 @@
-import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type { AgentSessionUserNameExpectation } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
 import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 
-const ACP_RENAME_COMMAND = /^\s*\/(rename|name)\s+([\s\S]+)$/i
+const ACP_RENAME_COMMAND = /^\s*\/(rename|name|title)\s+([\s\S]+)$/i
 const MAX_ACKNOWLEDGED_RENAME_REQUESTS = 64
 
 export type PersistedAcpProviderTitle = { providerSessionId: string; title: string }
@@ -44,10 +44,11 @@ export function acpPromptRequestedRenameTitle(
     return null
   }
   const match = ACP_RENAME_COMMAND.exec(block.text)
+  const name = match?.[1].toLowerCase()
   if (
     !match ||
-    (match[1].toLowerCase() === 'name' &&
-      !availableCommands?.some((command) => command.name.toLowerCase() === 'name'))
+    (name !== 'rename' &&
+      !availableCommands?.some((command) => command.name.toLowerCase() === name))
   ) {
     return null
   }

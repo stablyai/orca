@@ -1,4 +1,8 @@
-import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import {
+  CODEX_DISABLE_PLUGINS_ARGS,
+  CODEX_FILE_AUTH_STORE_ARGS
+} from '../../../codex-cli/codex-read-only-app-server-args'
+import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { CODEX_PERMISSION_CONFIG_ROOTS } from '../../../../shared/agent-launch/permissions/agent-permission-args'
 import { parse as parseToml } from 'smol-toml'
@@ -27,7 +31,8 @@ const DROPPED_VALUE_OPTIONS = new Set([
   '--add-dir',
   '-i',
   '--image',
-  // Terminal-only: a chat runs its own app-server over stdio.
+  // Native chat starts its own app-server without a Cloud environment or remote endpoint.
+  '--env',
   '--remote',
   '--remote-auth-token-env'
 ])
@@ -81,7 +86,8 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
       break
     }
     const option = optionName(token)
-    if (DROPPED_SWITCHES.has(option)) {
+    // Matching --cloud by option name would also accept --cloud=false.
+    if (token === '--cloud' || DROPPED_SWITCHES.has(option)) {
       continue
     }
     if (PASSTHROUGH_SWITCHES.has(option) && token === option) {
@@ -118,10 +124,15 @@ export function codexAppServerArgs(
   prefixArgs: readonly string[],
   codexHome: string,
   userArgs: readonly string[],
-  readOnly: boolean
+  readOnly: boolean,
+  /** Known from the selection: an account home behind a symlink has another path. */
+  onManagedAccount: boolean
 ): string[] {
   return [
     ...prefixArgs,
+    ...(onManagedAccount || isPerAccountManagedCodexHome(codexHome)
+      ? CODEX_FILE_AUTH_STORE_ARGS
+      : []),
     ...codexOrcaHooksOffArgs(codexHome),
     ...userArgs,
     ...(readOnly ? CODEX_DISABLE_PLUGINS_ARGS : []),

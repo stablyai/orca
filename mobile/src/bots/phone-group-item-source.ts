@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
-import { botGroupSessionIds, type BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botGroupSessionIds, type BotGroup } from '#shared/bots/groups/bot-group'
 import {
   botGroupItemInGroup,
   botGroupItemSource,
   botGroupNeedSource,
   botNeedChat,
   type BotScopeNeed
-} from '../../../src/shared/bots/bot-group-items-scope'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
+} from '#shared/bots/groups/bot-group-items-scope'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupList } from './bot-group-operations'
 import type { PhoneBot } from './core/host-bots-operations'
@@ -21,7 +21,7 @@ export const mobileGroupOwnerBadge = (bot: PhoneBot | undefined, source?: string
     ? { name: bot.name, avatar: mobileBotAvatarSource(bot), ...(source ? { source } : {}) }
     : undefined
 
-export const phoneAskToNeed = ({ open: t }: PhoneAsk): BotScopeNeed | null =>
+const phoneAskToNeed = ({ open: t }: PhoneAsk): BotScopeNeed | null =>
   !t
     ? null
     : 'chat' in t

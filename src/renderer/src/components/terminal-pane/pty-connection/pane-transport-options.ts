@@ -1,8 +1,11 @@
 import { measurePtyCellSize } from './geometry/pty-cell-size'
 import { useAppStore } from '@/store'
 import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
-import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
-import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import {
+  notifyTerminalInputNotSent,
+  notifyTerminalTypingDiscardedBeforeBind
+} from '../input/terminal-input-not-sent-notice'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
 import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
 import { findColdRestoreResumeSource } from './startup/cold-restore-resume-startup'
@@ -187,10 +190,12 @@ export function buildPaneTransportOptions(
     ...(session.deps.onPreconnectInput
       ? { onPreconnectInput: session.deps.onPreconnectInput }
       : {}),
+    onDiscardPreconnectInput: session.deps.onDiscardPreconnectInput,
     onTypingDiscardedBeforeBind: () => {
       session.interruptedLine.onTerminalReplaced()
       notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId)
     },
+    onTypingDiscardedAtReplacement: () => notifyTerminalInputNotSent(session.deps.tabId),
     onTerminalReplaced: () => session.interruptedLine.onTerminalReplaced(),
     env: session.paneEnv,
     ...(session.paneStartup?.envToDelete ? { envToDelete: session.paneStartup.envToDelete } : {}),
@@ -279,7 +284,7 @@ export function buildPaneTransportOptions(
       ? {}
       : {
           onTitleChange: session.onTitleChange,
-          onBell: session.onBell,
+          onBell: () => session.bellCompletionArbitration.noteBell(),
           onAgentBecameIdle: session.onAgentBecameIdle,
           onAgentBecameWorking: session.onAgentBecameWorking,
           onAgentExited: session.onAgentExited

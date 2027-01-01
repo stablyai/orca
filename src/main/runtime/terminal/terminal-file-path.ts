@@ -3,16 +3,16 @@ import {
   isRuntimePathAbsolute,
   isWindowsAbsolutePathLike,
   resolveRuntimePath
-} from '../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   isPosixPathRoot,
   normalizeAbsolutePath,
   normalizeWindowsHostMsysCwd,
   parseWindowsDriveRelativePath,
   resolveWindowsDriveRelativePath
-} from '../../../shared/file-links/file-link-path-normalization'
+} from '#shared/file-links/file-link-path-normalization'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 
 export function resolveTerminalAbsolutePath(args: {
   base: string
@@ -54,7 +54,7 @@ export function resolveTerminalAbsolutePath(args: {
   return absolutePath
 }
 
-export function normalizeTerminalFileUriAuthorityPath(
+function normalizeTerminalFileUriAuthorityPath(
   pathText: string,
   connectionId?: string,
   terminalFileUriHostname?: string | null,
@@ -78,7 +78,7 @@ export function normalizeTerminalFileUriAuthorityPath(
   return pathText
 }
 
-export function isLoopbackFileUriHostname(hostname: string): boolean {
+function isLoopbackFileUriHostname(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1'
 }
 

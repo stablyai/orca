@@ -5,7 +5,7 @@ import {
   BOT_GROUP_FACE_GAP,
   BOT_GROUP_FACE_SLOT,
   botGroupFaces
-} from '../../../../src/shared/bots/bot-group-face-layout'
+} from '#shared/bots/groups/bot-group-face-layout'
 import { useMotionState } from '../../components/motion/page-motion'
 import { EASE_OUT } from '../../components/motion/sheet-motion-values'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -48,6 +48,7 @@ export function MobileBotFaceStack({
       style: {
         position: 'absolute',
         borderColor: surface,
+        backgroundColor: surface,
         left: face.x * scale - ring,
         top: face.y * scale - ring,
         borderWidth: ring,

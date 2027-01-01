@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { assertCliConversationWritersExited } from '../../../../runtime/agent-session/lifecycle/structured-agent-cli-writers'
 import { AgentHookServer } from '../../agent-hook-server'
-import { refusesPaneResume } from '../../pane-agent-identity'
+import { refusesPaneResume } from '../../panes/pane-agent-identity'
 import {
   GOOD_PANE,
   PANE,

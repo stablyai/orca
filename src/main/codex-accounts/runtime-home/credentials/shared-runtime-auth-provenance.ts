@@ -18,11 +18,16 @@ export class SharedRuntimeAuthProvenance {
   ) {}
 
   persist(provenance: CodexSharedRuntimeAuthProvenanceFile): void {
-    writeFileAtomically(
-      this.layout.getSharedRuntimeAuthProvenancePath(),
-      `${JSON.stringify(provenance, null, 2)}\n`,
-      { mode: 0o600 }
-    )
+    const provenancePath = this.layout.getSharedRuntimeAuthProvenancePath()
+    const nextContents = `${JSON.stringify(provenance, null, 2)}\n`
+    try {
+      if (readFileSync(provenancePath).equals(Buffer.from(nextContents, 'utf-8'))) {
+        return
+      }
+    } catch {
+      // Missing or unreadable record: write as before.
+    }
+    writeFileAtomically(provenancePath, nextContents, { mode: 0o600 })
   }
 
   markManaged(accountId: string): void {

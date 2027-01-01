@@ -9,8 +9,6 @@ import {
   type MarkdownTextChange
 } from './native-chat-markdown-lines'
 
-export type { MarkdownTextChange } from './native-chat-markdown-lines'
-
 /** Plain-text edits for the composer's line keys, so the text stays exactly what the agent gets. */
 export type MarkdownTextEdit = {
   /** Sorted. */

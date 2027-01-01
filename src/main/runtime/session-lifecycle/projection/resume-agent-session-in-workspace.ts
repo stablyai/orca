@@ -1,3 +1,4 @@
+import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   normalizeAgentProviderSession,
@@ -12,7 +13,7 @@ import {
   getConnectionExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal as OwnedMobileTerminalCreate } from '../../terminal/launch/mobile-terminal-owned-create'
+import type { MobileTerminals } from '../../terminal/launch/mobile-terminals-contract'
 import { deterministicAgentSessionUuid } from '../../terminal/launch/runtime-agent-launch-resolution'
 import { isUnclaimedRunningSleepRecord } from './sleep-record-pane-claim'
 import type { AgentSessionResumeClaims, ResumedAgentSession } from './agent-session-resume-claims'
@@ -22,7 +23,7 @@ import type { RuntimeMobileTerminalCommands } from '../../terminal/launch/mobile
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { WslHostWindowsOnlyAgentError } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 
-export type AgentSessionResumeRefusal =
+type AgentSessionResumeRefusal =
   | 'window_owns_wake'
   | 'held_elsewhere'
   | 'no_resume_command'
@@ -30,15 +31,15 @@ export type AgentSessionResumeRefusal =
   | 'create_failed'
   | 'windows_only_cli'
 
-export type AgentSessionResumeResult =
+type AgentSessionResumeResult =
   | { ok: true; handle: string; paneKey: string; ptyId: string }
-  | { ok: false; reason: Exclude<AgentSessionResumeRefusal, 'windows_only_cli'> }
+  | { ok: false; reason: Exclude<AgentSessionResumeRefusal, 'windows_only_cli'>; message?: string }
   /** A WSL host found only a Windows copy of the agent CLI; message says how to fix it. */
   | { ok: false; reason: 'windows_only_cli'; message: string }
 
-type CreateTerminal = OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']
+type CreateTerminal = MobileTerminals['createRuntimeOwnedMobileSessionTerminal']
 
-export type WorkspaceAgentSessionResumeHost = {
+type WorkspaceAgentSessionResumeHost = {
   readonly claims: Pick<AgentSessionResumeClaims, 'claim'>
   /** Resolved as an act of the user's, who asked for the resume. */
   resolveLaunchScope(worktreeSelector: string): Promise<TerminalWorkspaceLaunchScope>
@@ -104,7 +105,8 @@ export class WorkspaceAgentSessionResume {
       failure = error
       return {
         ok: false,
-        reason: !dispatched && request.signal?.aborted ? 'aborted' : 'create_failed'
+        reason: !dispatched && request.signal?.aborted ? 'aborted' : 'create_failed',
+        ...(error instanceof DataAccountError ? { message: error.message } : {})
       }
     })
     if (!result.ok) {

@@ -3,7 +3,7 @@ import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { RpcContext } from '../../core'
 import type { RpcCallerIdentity } from '../../callers/rpc-caller-identity'
 import { ORCHESTRATION_WORKER_DOCK_METHODS } from './worker-dock-methods'
-import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 
 // The worker's own process is the only fake: fence and settle run on the real database, and each
 // stop that got past the fence counts one kill.
@@ -12,17 +12,17 @@ const kills = vi.hoisted(() => vi.fn<(dispatchId: string) => void>())
 const processExit = vi.hoisted(() => ({ wait: (): Promise<void> => Promise.resolve() }))
 vi.mock('./worker/stop/single-worker-stop', () => ({
   stopSingleWorker: async (
-    runtime: { getOrchestrationDb: () => OrchestrationDb },
+    runtime: { parts: { orchestration: { getOrchestrationDb: () => OrchestrationDb } } },
     dispatchId: string
   ) => {
-    const db = runtime.getOrchestrationDb()
-    const begun = db.beginWorkerStop(dispatchId, 'epoch_1')
+    const db = runtime.parts.orchestration.getOrchestrationDb()
+    const begun = db.workerStops.beginWorkerStop(dispatchId, 'epoch_1')
     if (begun.disposition !== 'stopping') {
       return { dispatchId, state: 'stopped', alreadySettled: true, processAction: 'none' }
     }
     kills(dispatchId)
     await processExit.wait()
-    db.settleWorkerStop(dispatchId)
+    db.workerStops.settleWorkerStop(dispatchId)
     return {
       dispatchId,
       state: 'stopped',
@@ -61,7 +61,12 @@ it('refuses stop or acknowledgment from the CLI, an agent, or a paired client th
   }
   for (const caller of callers) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers only need the DB after the caller guard.
-    const ctx = { runtime: { getOrchestrationDb: () => db }, caller } as RpcContext
+    const ctx = {
+      runtime: {
+        parts: { orchestration: { getOrchestrationDb: () => db } }
+      },
+      caller
+    } as RpcContext
     for (const method of ORCHESTRATION_WORKER_DOCK_METHODS) {
       if (
         method.name === 'orchestration.workerDockStop' ||
@@ -110,7 +115,12 @@ async function ownerAction(
 
 function ownerContext(db: OrchestrationDb, ctx: Partial<RpcContext>): RpcContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers only need the DB after the caller guard.
-  return { runtime: { getOrchestrationDb: () => db }, ...ctx } as RpcContext
+  return {
+    runtime: {
+      parts: { orchestration: { getOrchestrationDb: () => db } }
+    },
+    ...ctx
+  } as RpcContext
 }
 
 it('lets a person on a paired window or phone Clear and Stop from the dock', async () => {
@@ -169,8 +179,8 @@ it("refuses an agent's or a paired Orca's call even when it says it is a person'
 it('stops a worker once for a double-clicked and then retried dock Stop', async () => {
   const db = new OrchestrationDb(':memory:')
   databases.push(db)
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'Verify journal writes' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Verify journal writes' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
@@ -207,5 +217,5 @@ it('stops a worker once for a double-clicked and then retried dock Stop', async 
   expect(first).toMatchObject({ state: 'stopped', alreadySettled: false })
   expect(second).toBe(first)
   expect(retried).toMatchObject({ state: 'stopped', alreadySettled: true })
-  expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('stopped')
+  expect(db.workerDispatches.getWorkerDispatch(dispatch.id)?.state).toBe('stopped')
 })

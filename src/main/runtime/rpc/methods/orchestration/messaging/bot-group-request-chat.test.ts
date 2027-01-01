@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
-import type * as BotGroupRuntime from '../../../../../bots/bot-group-runtime'
-import type * as BotsChats from '../../bots-chats'
+import type * as BotGroupRuntime from '../../../../../bots/groups/bot-group-runtime'
+import type * as BotsChatReach from '../../bots/chats/chat-reach'
 import {
   DOCS_CHAT,
   RANGER_CHAT,
   RANGER_THREAD,
+  failureHeldChats,
+  journals,
+  message,
   sessionsOf,
   setupBotMail
 } from './bot-recipient.test-fixture'
@@ -18,7 +21,7 @@ const peerScope = vi.hoisted(() => vi.fn())
 const seats = vi.hoisted((): Record<string, string> => ({}))
 // Runs after each seat lookup, so a test can take the seat away mid-send.
 const afterSeatRead = vi.hoisted(() => ({ run: (): void => {} }))
-vi.mock('../../../../../bots/bot-group-runtime', async (original) => {
+vi.mock('../../../../../bots/groups/bot-group-runtime', async (original) => {
   const actual = await original<typeof BotGroupRuntime>()
   return {
     ...actual,
@@ -37,27 +40,31 @@ vi.mock('../../../../../bots/bot-group-runtime', async (original) => {
   }
 })
 // Every item's chat still takes mail.
-vi.mock('../../bots-chats', async (original) => ({
-  ...(await original<typeof BotsChats>()),
+vi.mock('../../bots/chats/chat-reach', async (original) => ({
+  ...(await original<typeof BotsChatReach>()),
   botChatTakingMail: async (_runtime: unknown, _bot: unknown, id: string) => ({
     title: null,
     sessionId: id
   })
 }))
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/hosts/bot-structured-host',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-session',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
+)
+vi.mock(
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('./recipient-routing', async (original) =>
@@ -69,7 +76,7 @@ vi.mock('./recipient-routing', async (original) =>
 // #46205: a bot speaks in its own room seat from its other chats; no one else reaches that seat.
 describe('mail to a room member from outside the room', () => {
   const harness = createOrchestrationRpcHarness()
-  const fixtureSessions = { ranger: sessionsOf.ranger! }
+  const fixtureSessions = { ranger: sessionsOf.ranger!, docs: sessionsOf.docs! }
   let mail: ReturnType<typeof setupBotMail>
 
   beforeEach(() => {
@@ -96,7 +103,7 @@ describe('mail to a room member from outside the room', () => {
   ])('is refused from %s, storing nothing', async (_, from, refusal) => {
     await expect(toSeat(from)).rejects.toThrow(refusal)
     expect(requests()).toEqual([])
-    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
+    expect(mail.runtime.parts.mail.notifyMessageArrived).not.toHaveBeenCalled()
   })
 
   it("is refused from a teammate's chat of the same shared bot", async () => {
@@ -111,7 +118,7 @@ describe('mail to a room member from outside the room', () => {
         acceptedAt: 2
       }
     ]
-    mail.db.recordBotConversationActsFor(RANGER_THREAD, {
+    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
       actsFor: [
         {
           kind: 'person',
@@ -125,6 +132,45 @@ describe('mail to a room member from outside the room', () => {
     })
     await expect(toSeat(RANGER_THREAD)).rejects.toThrow(/own chats with its owner/)
     expect(requests()).toEqual([])
+  })
+
+  it('wakes a working member before it looks up what to tell the sender', async () => {
+    const DOCS_A1 = 'bot-group-member-docs-a1'
+    seats[DOCS_A1] = 'docs'
+    sessionsOf.docs = [...fixtureSessions.docs, DOCS_A1]
+    journals[RANGER_A1] = [message('ask')]
+    const member = (botId: string, sessionId: string) => ({ botId, sessionId })
+    peerScope.mockResolvedValueOnce({
+      group: { id: 'group-1' },
+      source: member('ranger', RANGER_A1),
+      target: member('docs', DOCS_A1),
+      rootRequestId: 'root',
+      rootSequence: 1,
+      originalHumanInstruction: 'ask'
+    })
+    const arrived = vi.mocked(mail.runtime.parts.mail.notifyMessageArrived)
+    const wokenAtRead: number[] = []
+    vi.spyOn(failureHeldChats, 'has').mockImplementation(() => {
+      wokenAtRead.push(arrived.mock.calls.length)
+      return true
+    })
+    const receipt = await mail.sent(RANGER_A1, { type: 'handoff', body: 'b', to: 'bot:Docs' })
+    expect(wokenAtRead).toEqual([1])
+    expect(receipt.message.id).toBeTruthy()
+    // The room's seat is never named to the sender, only the room.
+    expect(receipt.next).not.toContain(DOCS_A1)
+  })
+
+  it('names no internal id when a bot asks its own seat that a limit holds', async () => {
+    failureHeldChats.add(RANGER_A1)
+    const receipt = await mail.sent(RANGER_CHAT, {
+      type: 'handoff',
+      body: 'b',
+      to: 'bot:Ranger',
+      chat: RANGER_A1
+    })
+    expect(receipt.next).toContain('usage limit')
+    expect(receipt.next).not.toContain(RANGER_A1)
   })
 
   it('is refused when the bot leaves the room while the send is being admitted', async () => {

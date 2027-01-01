@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
 import { ORCHESTRATION_CHECK_METHODS } from '../../../rpc/methods/orchestration/messaging/check-methods'
 import {
@@ -47,10 +47,10 @@ async function setUp() {
       }
     }
   })
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   const title = async (raw: string) => {
-    runtime.onPtyData(PTY_ID, `\x1b]0;${raw}\x07`, 1)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;${raw}\x07`, 1)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(1_000)
   }
   const hookTurn = async (state: 'working' | 'done', startedAt: number) => {
@@ -69,7 +69,7 @@ async function setUp() {
     await vi.advanceTimersByTimeAsync(1_000)
   }
   await title(WORKING)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Coordinate',
     coordinatorHandle: TERMINAL_HANDLE,
     coordinatorPaneKey: PANE_KEY
@@ -77,8 +77,14 @@ async function setUp() {
   const mailbox = `run:${run.id}`
   const send = async (type: 'status' | 'escalation' = 'status', count = 1) => {
     for (let sent = 0; sent < count; sent++) {
-      db.insertMessage({ runId: run.id, from: 'term_worker', to: mailbox, subject: 'News', type })
-      runtime.notifyMessageArrived(mailbox, type)
+      db.messages.insertMessage({
+        runId: run.id,
+        from: 'term_worker',
+        to: mailbox,
+        subject: 'News',
+        type
+      })
+      runtime.parts.mail.notifyMessageArrived(mailbox, type)
     }
     await vi.advanceTimersByTimeAsync(1_000)
   }
@@ -100,7 +106,7 @@ async function setUp() {
       .map((pointer) => pointer.match(/\d+/)?.[0])
   const restartAgent = async () => {
     foreground = 'zsh'
-    runtime.onPtyData(PTY_ID, '\x1b]133;D;0\x07', 1)
+    runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]133;D;0\x07', 1)
     await vi.advanceTimersByTimeAsync(1_000)
     foreground = 'codex'
     await title('zsh')
@@ -108,11 +114,11 @@ async function setUp() {
   }
   /** Output that repeats no title, until Orca gives up on the working one. */
   const titleGoesStale = async () => {
-    runtime.onPtyData(PTY_ID, 'thinking', 1)
+    runtime.parts.ingestion.onPtyData(PTY_ID, 'thinking', 1)
     await vi.advanceTimersByTimeAsync(3_100)
   }
   const press = async (key: string) => {
-    runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', key)
+    runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', key)
     await vi.advanceTimersByTimeAsync(5_000)
   }
   return {
@@ -161,13 +167,13 @@ it('types one pointer per turn and one for the rest when the turn ends', async (
 it('keeps a replacement submitted during release of a shared mailbox', () => {
   const db = createDatabase('orca-shared-pointer-')
   try {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'Coordinate',
       coordinatorHandle: TERMINAL_HANDLE,
       coordinatorPaneKey: PANE_KEY
     })
     const mailbox = `run:${run.id}`
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       runId: run.id,
       from: 'term_worker',
       to: mailbox,

@@ -12,7 +12,7 @@ import { runtimeReleaseMayBePublished } from '../../../../node-runtime/managed-r
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import { provideInstalledManagedAgents } from '../../../../preflight/managed-agent-detection'
 import { notifyAgentsRefreshedOnHost } from '../../../../preflight/agents-refreshed-on-host'
-import { provideWindowsCodexAppRegistryReader } from '../../../../../shared/shell/command-resolution/codex-app-launcher'
+import { provideWindowsCodexAppRegistryReader } from '#shared/shell/command-resolution/codex-app-launcher'
 import { loadWindowsNativeRegistry } from '../../../../windows/windows-native-registry'
 
 // What the disk check counted before launch reclaim read the releases, so that read can say when

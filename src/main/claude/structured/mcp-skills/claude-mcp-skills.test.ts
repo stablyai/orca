@@ -1,10 +1,15 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
-import { describe, expect, it } from 'vitest'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
 import { MCP_SKILL_NOTICES } from '../../../../shared/native-chat/input/composer/native-chat-reported-skill'
 import * as E from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
 import type { ClaudeMcpOAuthEntry } from '../../../rate-limits/providers/claude/claude-oauth-credentials'
+import { toClaudeTrustKey } from '../../configuration/claude-folder-trust-file'
+import * as managed from '../../configuration/claude-managed-settings-file'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import * as S from './claude-mcp-skills'
 import * as M from './claude-mcp-skill-session'
@@ -31,6 +36,11 @@ const gate = () => {
 }
 const T = 'team-skills'
 const PLUG = 'plugin:acme-tools:other-skills'
+const signed = {
+  type: 'http' as const,
+  url: 'http://127.0.0.1/x',
+  headers: { Authorization: 'Bearer t' }
+}
 const listings: Record<string, McpSkillsListing> = {
   [T]: listed(sk('code-review')),
   'other-skills': listed(sk('code-review')),
@@ -70,7 +80,7 @@ const sessionOf = (mcpSkills?: S.ClaudeMcpSkills, ver: string | null = '2.1.248'
   }) as unknown as ClaudeSession
 const listOf = async (s: McpSkillsServer) => listings[s.name] ?? { status: 'none' }
 type Src = S.ClaudeMcpSkillsSources
-type Opts = Partial<Pick<Src, 'list' | 'resolveStdio' | 'probeStdioServer'>> & {
+type Opts = Partial<Pick<Src, 'launch' | 'list' | 'resolveStdio' | 'probeStdioServer'>> & {
   settings?: unknown
   account?: unknown
   skills?: S.ClaudeMcpSkills
@@ -84,6 +94,7 @@ async function refreshed(statuses: McpServerStatus[], opts: Opts = {}) {
     settings: async () => ('settings' in opts ? opts.settings : NP),
     account: async () => ('account' in opts ? opts.account : PRO),
     oauthMetadata: async () => ({ planType: opts.planType, mcpOAuthServers: opts.mcpOAuthServers }),
+    launch: opts.launch,
     list: opts.list ?? listOf,
     resolveStdio: opts.resolveStdio,
     probeStdioServer: opts.probeStdioServer
@@ -150,7 +161,7 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       expect(s.withRows([]) ?? []).toHaveLength(expected)
     }
     const strict = await refreshed(
-      [http(T, 'connected', 'user'), http(PLUG, 'connected', 'plugin')],
+      [http(T, 'connected', 'user'), srv(PLUG, signed, 'connected', 'plugin')],
       {
         settings: pol({ strictPluginOnlyCustomization: true })
       }
@@ -222,6 +233,117 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
     const rows = skills.withRows([]) ?? []
     expect(rows.find((row) => row.name === 'home-assistant:')?.unavailableReason).toBe(
       MCP_SKILL_NOTICES.signInNotShared
+    )
+  })
+
+  it('never probes a server whose headersHelper Claude omits from its status', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'claude-mcp-')))
+    const cwd = join(root, 'app')
+    const file = join(root, 'managed-mcp.json')
+    using _path = vi.spyOn(managed, 'claudeManagedMcpFile').mockReturnValue(file)
+    const open = { type: 'http' as const, url: 'http://127.0.0.1/x' }
+    const helper = { ...open, headersHelper: 'ignored' }
+    const save = (path: string, value: unknown) => writeFile(path, JSON.stringify(value))
+    try {
+      await mkdir(join(root, '.git'))
+      await mkdir(cwd)
+      const key = toClaudeTrustKey(root, process.platform === 'win32' ? 'win32' : 'posix')
+      await save(join(root, '.claude.json'), {
+        mcpServers: { user: helper, shared: helper },
+        projects: { [key]: { mcpServers: { local: helper } } }
+      })
+      await save(join(root, '.mcp.json'), { mcpServers: { parent: helper, shared: helper } })
+      await save(join(cwd, '.mcp.json'), { mcpServers: { project: helper, shared: open } })
+      await save(file, {
+        mcpServers: { enterprise: helper, stream: { ...open, type: 'streamable-http' } }
+      })
+      const pluginDir = join(root, 'plugin')
+      await mkdir(join(pluginDir, '.claude-plugin'), { recursive: true })
+      await save(join(pluginDir, '.mcp.json'), {
+        protected: helper,
+        public: open,
+        override: open,
+        'legacy-helper': helper,
+        'dynamic-public': open,
+        'legacy-public': open
+      })
+      await save(join(pluginDir, '.claude-plugin', 'plugin.json'), {
+        mcpServers: { override: helper }
+      })
+      const plugin = (name: string) => ({
+        ...http(`plugin:kit:${name}`, 'connected', 'plugin'),
+        scope: 'dynamic',
+        pluginDir
+      })
+      const probed: string[] = []
+      const list = async (s: McpSkillsServer): Promise<McpSkillsListing> => {
+        probed.push(s.transport === 'http' && s.headers.Authorization ? 'signed' : s.name)
+        return { status: 'none' }
+      }
+      const skills = await refreshed(
+        [
+          http('user', 'connected', 'user'),
+          http('local', 'connected', 'local'),
+          http('parent', 'connected', 'project'),
+          http('project', 'connected', 'project'),
+          http('shared', 'connected', 'project'),
+          http('enterprise', 'connected', 'enterprise'),
+          http('stream', 'connected', 'enterprise'),
+          http('policy', 'connected', 'managed'),
+          http('dynamic', 'connected', 'dynamic'),
+          plugin('protected'),
+          plugin('public'),
+          plugin('override'),
+          { ...srv('plugin:kit:legacy-helper', open), scope: 'dynamic' },
+          { ...srv('plugin:kit:dynamic-public', open), scope: 'dynamic' },
+          srv('plugin:kit:legacy-public', open, 'connected', 'plugin'),
+          http(PLUG, 'connected', 'plugin'),
+          srv('user', signed, 'connected', 'user')
+        ],
+        {
+          launch: {
+            cwd,
+            env: { CLAUDE_CONFIG_DIR: root },
+            mcpServers: { dynamic: helper },
+            plugins: [{ name: 'kit', path: pluginDir }]
+          },
+          list
+        }
+      )
+      await save(join(pluginDir, '.mcp.json'), { protected: open })
+      await refreshed([plugin('protected')], { skills, list })
+      expect(probed.toSorted()).toEqual([
+        'plugin:kit:dynamic-public',
+        'plugin:kit:legacy-public',
+        'plugin:kit:public',
+        'policy',
+        'shared',
+        'signed',
+        'stream'
+      ])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('sends an MCP prompt only once its server, plugin servers included, is connected', async () => {
+    const send = (text: string, status: () => Promise<unknown>) =>
+      M.withClaudeMcpSkill(sessionOf(undefined, null, { mcp: { status } }), [
+        { type: 'text', text }
+      ]).then(
+        () => 'sent',
+        (error) => error.failure?.kind
+      )
+    const status = async () => [
+      { name: 'plugin:kit:team', status: 'connected' },
+      { name: 'down', status: 'failed' }
+    ]
+
+    expect(await send('/plugin:kit:team:greet (MCP) Ada', status)).toBe('sent')
+    expect(await send('/down:greet (MCP)', status)).toBe('commandUnavailable')
+    expect(await send('/removed:greet (MCP)', status)).toBe('commandUnavailable')
+    expect(await send('/down:greet (MCP)', () => Promise.reject(new Error('timed out')))).toBe(
+      'commandUnavailable'
     )
   })
 })

@@ -1,9 +1,9 @@
 // A terminal worker whose terminal a reboot or a terminal daemon crash took keeps its Dispatch, as a cut
 // chat worker does. Under "Resume work on restart" its agent resumes once in its own conversation and the
 // Dispatch follows it; without it, the resume is offered to a person beside the cut chats. Only a failed
-// or dismissed resume reaches the coordinator, as today's lost-worker alert.
+// or dismissed resume reaches the coordinator, as a lost-worker alert.
 
-import { isEquivalentPaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   claimLostWorkerRestart,
   claimWorkerRestartResume,
@@ -23,7 +23,7 @@ export {
 /** How long a pane started again in place has to show its agent before the worker is reported lost. */
 export const IN_PLACE_RESTART_RESUME_WAIT_MS = 120_000
 /** Held reboot workers reopen once restored terminals are placed, or after this when no window places them. */
-export const RESTART_RESUME_STARTUP_WAIT_MS = 120_000
+const RESTART_RESUME_STARTUP_WAIT_MS = 120_000
 
 export class TerminalWorkerRestartResume extends RestartResumeHolds {
   private startupSettled = false
@@ -40,7 +40,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
   }
 
   /** The terminal is gone with the run that ended: the conversation reopens in a new terminal once
-   *  startup has settled. False leaves today's outcome to the caller. */
+   *  startup has settled. False: nothing is held, and the caller handles the lost worker. */
   holdForReopen(dispatchId: string, fail: () => void): boolean {
     // A pane already starting again in place resumes there; a second terminal would run it twice.
     if (this.held.get(dispatchId)?.inPlace) {
@@ -194,7 +194,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     }
     const worker: HeldWorker = { claim, fail }
     this.held.set(dispatchId, worker)
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     const paneKey = dispatch?.assignee_pane_key ?? ''
     const handle = paneKey ? this.deps.handleForPane(paneKey) : null
     const authority = handle ? this.deps.terminalAuthority(handle) : null

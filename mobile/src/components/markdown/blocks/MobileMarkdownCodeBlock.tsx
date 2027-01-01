@@ -1,6 +1,7 @@
 import { TextWrap } from 'lucide-react-native'
 import { memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { NATIVE_CHAT_CODE_DATASET } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { highlightMobileCode } from '../../../files/session-documents/mobile-file-syntax'
 import {
@@ -19,6 +20,8 @@ import { scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { MobileMarkdownEdgeFadeScroll } from './MobileMarkdownEdgeFadeScroll'
 import { useThemedStyles } from '../../../theme/themed-styles'
+
+const CODE_PROPS = { dataSet: NATIVE_CHAT_CODE_DATASET }
 
 export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   code,
@@ -59,11 +62,13 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   const lines = (
     <MarkdownText
       selectable
+      {...CODE_PROPS}
       style={[metrics, styles.codeLines, wrapped && styles.codeLinesWrapped]}
     >
       {segments ? <MobileSyntaxSegments segments={segments} /> : code}
     </MarkdownText>
   )
+  const languageSize = Math.max(styles.codeLanguage.fontSize, codeText.fontSize) * textScale
   const wrapLabel = wrapped
     ? t('components.markdownBlocks.disableLineWrap', 'Disable line wrap')
     : t('components.markdownBlocks.wrapLines', 'Wrap lines')
@@ -71,7 +76,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   return (
     <View style={styles.codeBlock}>
       <View style={styles.codeHeader}>
-        <Text numberOfLines={1} style={styles.codeLanguage}>
+        <Text numberOfLines={1} style={[styles.codeLanguage, { fontSize: languageSize }]}>
           {language || t('components.markdownBlocks.codeLabel', 'Code')}
         </Text>
         {/* An open fence keeps its buttons from its first line, so the header never grows. */}

@@ -1,9 +1,15 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
+import { stripScriptComments } from '#shared/text/script-comment-stripping'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
-import { NAMED_REEXPORT_PATTERN, parseNamedReexportItem } from './named-reexport-specifiers'
+import { isHoistedProgramVar } from './lexical-name-scope'
+import {
+  ES_IDENTIFIER_PATTERN,
+  NAMED_REEXPORT_PATTERN,
+  parseNamedReexportItem
+} from './named-reexport-specifiers'
 import {
   collectSymbolCaptures,
+  isModuleLevelDefinition,
   isOversizedOrMinifiedSource,
   nodeToSite,
   withParsedTree,
@@ -18,12 +24,14 @@ type BarrelReexportLink = {
 }
 
 const MAX_STAR_REEXPORTS_PER_FILE = 8
-const MAY_CONTAIN_STAR_REEXPORT = /\bexport\s+(?:type\s+)?\*/
-const NAMESPACE_REEXPORT_PATTERN =
-  /^[^\S\r\n]*export\s+(?:type\s+)?\*\s+as\s+([$\w]+)\s+from\s*['"]([^'"\n]{1,512})['"]/gm
-const WILDCARD_REEXPORT_PATTERN = /^[^\S\r\n]*export\s+\*\s+from\s*['"]([^'"\n]{1,512})['"]/gm
+const MAY_CONTAIN_STAR_REEXPORT = /\bexport(?:\s+type)?\s*\*/
+const NAMESPACE_REEXPORT_PATTERN = new RegExp(
+  String.raw`^[^\S\r\n]*export(?:\s+type)?\s*\*\s*as\s+(${ES_IDENTIFIER_PATTERN})\s+from\s*['"]([^'"\n]{1,512})['"]`,
+  'gmu'
+)
+const WILDCARD_REEXPORT_PATTERN = /^[^\S\r\n]*export\s*\*\s*from\s*['"]([^'"\n]{1,512})['"]/gm
 const TYPE_WILDCARD_REEXPORT_PATTERN =
-  /^[^\S\r\n]*export\s+type\s+\*\s+from\s*['"]([^'"\n]{1,512})['"]/gm
+  /^[^\S\r\n]*export\s+type\s*\*\s*from\s*['"]([^'"\n]{1,512})['"]/gm
 const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
 const LOCAL_DEFAULT_ALIAS = /\bas\s+default\b/
 const LINE_EXPORT_PREFIX = /^[^\S\r\n]*export\s+(?!default\b)/
@@ -100,19 +108,6 @@ function findDefaultExportTarget(tree: Tree): DefaultExportTarget {
     sites: [nodeToSite(declarationName ?? value ?? statement)],
     identifierName: !declarationName && value?.type === 'identifier' ? value.text : null
   }
-}
-
-const MODULE_LEVEL_ANCESTOR =
-  /^(?:program|export_statement|expression_statement|function_signature|internal_module|module|variable_declarator|\w+_(?:declaration|pattern))$/
-
-/** False for names declared inside a function, class, object or block. */
-function isModuleLevelDefinition(name: Node): boolean {
-  for (let ancestor = name.parent; ancestor; ancestor = ancestor.parent) {
-    if (!MODULE_LEVEL_ANCESTOR.test(ancestor.type)) {
-      return false
-    }
-  }
-  return true
 }
 
 /**
@@ -267,22 +262,20 @@ export function readModuleExports(
     sourceText,
     (tree, grammar) => {
       const hasUnparsedStatements = tree.rootNode.hasError
-      const readDefinitions = (name: string): Pick<ModuleExports, 'sites' | 'exportedSites'> => {
+      const readDefinitions = (name: string) => {
         const definitionNodes = collectSymbolCaptures(tree, grammar, name)?.definitionNodes ?? []
         const exportedNodes = definitionNodes.filter(
           (node) =>
             isExportedBinding(node) ||
             (hasUnparsedStatements && isExportedInUnparsedStatement(node, sourceText))
         )
-        return {
-          sites: definitionNodes.map(nodeToSite),
-          exportedSites: exportedNodes.map(nodeToSite)
-        }
+        return { definitionNodes, exportedSites: exportedNodes.map(nodeToSite) }
       }
       // A module exports a name once, so an exported declaration needs no export statement walk.
       const ownDefinitions = symbolName === 'default' ? null : readDefinitions(symbolName)
       if (ownDefinitions && ownDefinitions.exportedSites.length > 0) {
-        return { ...NO_MODULE_EXPORTS, ...ownDefinitions }
+        const { definitionNodes, exportedSites } = ownDefinitions
+        return { ...NO_MODULE_EXPORTS, sites: definitionNodes.map(nodeToSite), exportedSites }
       }
       const { links, localExport } = readExportStatements(tree.rootNode, symbolName, followStars)
       const localName = localExport ?? symbolName
@@ -301,9 +294,17 @@ export function readModuleExports(
           defaultExportLine: sites
         }
       }
-      const definitions =
+      const { definitionNodes, exportedSites } =
         ownDefinitions && localName === symbolName ? ownDefinitions : readDefinitions(localName)
-      return { links, localExport, ...definitions }
+      // `export { name }` can only refer to a module binding. A nested declaration must not hide an import.
+      const bindings = localExport
+        ? definitionNodes.filter(
+            (node) => isModuleLevelDefinition(node) || isHoistedProgramVar(node)
+          )
+        : definitionNodes.filter((node) => node.parent?.type !== 'method_signature')
+      const localNodes =
+        localExport || links.length > 0 || bindings.length > 0 ? bindings : definitionNodes
+      return { links, localExport, sites: localNodes.map(nodeToSite), exportedSites }
     },
     NO_MODULE_EXPORTS
   )

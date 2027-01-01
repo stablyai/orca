@@ -8,7 +8,7 @@ import {
   type WslFsFailure,
   type WslFsResult,
   type WslFsStat
-} from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+} from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
 function failure(err: unknown): WslFsFailure {
   const e = err as NodeJS.ErrnoException

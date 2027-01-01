@@ -1,6 +1,6 @@
 // Publish drafts only after row commit so readers never see changes that can roll back.
 
-import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type {
   AgentSessionStoreState,
   RetiredAgentSessionClaimKey
@@ -15,12 +15,16 @@ import type {
   AgentSessionTabTable,
   PersistedAgentSessionTab
 } from '../../../runtime/agent-session/records/agent-session-tab-table'
+import type { AgentSessionPastConversationRows } from '../../../runtime/agent-session/records/agent-session-past-conversation-rows'
 import type { AgentSessionBackgroundDiff } from '../../../runtime/agent-session/records/agent-session-background-meta'
 
 type KeyedRowWrites = { upsert: [key: string, json: string][]; remove: string[] }
 
 export type AgentSessionStoreRowWrites = {
+  move?: string
   records: KeyedRowWrites
+  /** Conversations each chat just left; rows already saved are never repeated here. */
+  pastConversations: AgentSessionPastConversationRows
   operations: KeyedRowWrites
   /** The whole list when it changed, else null. */
   retiredClaimKeys: RetiredAgentSessionClaimKey[] | null
@@ -125,8 +129,13 @@ export function agentSessionStoreRowChanges(
   if (!changed) {
     return null
   }
+  const pastConversations = records.upsert.flatMap(([id]): AgentSessionPastConversationRows => {
+    const past = draft.records.get(id)?.pastConversations
+    return past && past !== published.records.get(id)?.pastConversations ? [[id, past]] : []
+  })
   return {
     records,
+    pastConversations,
     operations,
     retiredClaimKeys,
     sessionTabs: tabsChanged

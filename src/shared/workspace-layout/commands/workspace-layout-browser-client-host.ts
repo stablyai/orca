@@ -17,6 +17,10 @@ export function withRefreshedClientHost(
   if (!saved || saved.browserHostClientId !== clientHost.browserHostClientId) {
     return repeat
   }
+  const pairedDeviceId = clientHost.pairedDeviceId || saved.pairedDeviceId
+  if (saved.savedAt === clientHost.savedAt && saved.pairedDeviceId === pairedDeviceId) {
+    return repeat
+  }
   return applied(
     withWorkspace(repeat.model, key, {
       ...workspace,

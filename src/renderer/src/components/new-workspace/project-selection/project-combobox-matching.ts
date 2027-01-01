@@ -6,8 +6,9 @@ import {
   mapNormalizedRange,
   normalizePaletteText,
   type NormalizedText
-} from '../../../../../shared/palette-match/normalized-text'
-import { NON_ASCII } from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/palette-match/normalized-text'
+import { NON_ASCII } from '#shared/quick-open/quick-open-path-search'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 
 export type ScoredProjectOption = {
   option: NewWorkspaceProjectOption
@@ -84,7 +85,7 @@ function nameScore(name: string, hits: readonly number[]): number {
 
 type NameMatch = { score: number; hits: readonly number[] }
 
-/** Built only for a non-ASCII query; lower is the plain query the fold retries after. */
+/** lower is the plain query the fold retries after; for an ASCII query, folded is the same. */
 type FoldedQuery = { lower: string; folded: string }
 
 /** Retry a plain miss on the NFC fold so a typed composed query finds a macOS-decomposed (NFD) name. */
@@ -94,8 +95,9 @@ function foldedHits(
   query: FoldedQuery,
   match: (haystack: string, query: string) => number[] | null
 ): number[] | null {
-  // Fold left both sides unchanged: the retry would repeat the plain miss.
-  if (text.normalized === lowerText && query.folded === query.lower) {
+  // Fold left both sides unchanged: the retry would repeat the plain miss. A fold that moved
+  // offsets is not a retry, since the plain match was skipped.
+  if (!text.starts && text.normalized === lowerText && query.folded === query.lower) {
     return null
   }
   return match(text.normalized, query.folded)
@@ -128,18 +130,24 @@ function scoreOption(
 ): ScoredProjectOption | null {
   const lowerName = option.displayName.toLowerCase()
   const lowerDetail = option.detail.toLowerCase()
-  const plainNameHits = nameHitsFor(lowerName, lowerQuery)
+  // İ lowercases to two code units, so plain offsets after it miss the shown letters; the fold maps them back.
+  const nameShifts = lowerName.length !== option.displayName.length
+  const detailShifts = lowerDetail.length !== option.detail.length
+  const plainNameHits = nameShifts ? null : nameHitsFor(lowerName, lowerQuery)
   let name: NameMatch | null = plainNameHits && {
     score: nameScore(option.displayName, plainNameHits),
     hits: plainNameHits
   }
-  let detailHits: readonly number[] | null = substringHits(lowerDetail, lowerQuery)
+  let detailHits: readonly number[] | null = detailShifts
+    ? null
+    : substringHits(lowerDetail, lowerQuery)
   // Plain match first per field so cafe still finds a decomposed Café; the fold only rescues
-  // misses of a non-ASCII query.
-  if (foldedQuery && (!name || !detailHits)) {
+  // misses of a non-ASCII query and matches the fields whose lowercase shifts.
+  if ((foldedQuery || nameShifts || detailShifts) && (!name || !detailHits)) {
     const folded = foldProjectOption(option)
-    name ??= foldedNameMatch(folded.name, lowerName, foldedQuery)
-    detailHits ??= foldedDetailHits(folded.detail, lowerDetail, foldedQuery)
+    const query = foldedQuery ?? { lower: lowerQuery, folded: lowerQuery }
+    name ??= foldedNameMatch(folded.name, lowerName, query)
+    detailHits ??= foldedDetailHits(folded.detail, lowerDetail, query)
   }
   if (!name && !detailHits) {
     return null
@@ -153,7 +161,7 @@ function scoreOption(
 }
 
 /** Rank matches with most-recent-first IDs breaking ties and ordering empty queries. */
-export function rankProjectOptions(
+function rankProjectOptions(
   options: readonly NewWorkspaceProjectOption[],
   rawQuery: string,
   recentIds: readonly string[]
@@ -187,7 +195,7 @@ export function rankProjectOptions(
   scored.sort(
     (a, b) =>
       b.score - a.score ||
-      a.option.displayName.localeCompare(b.option.displayName) ||
+      compareDisplayName(a.option.displayName, b.option.displayName) ||
       a.option.detail.localeCompare(b.option.detail)
   )
   return liftUsedAboveEqualUnused(scored, recencyById)
@@ -227,17 +235,18 @@ const SECTION_THRESHOLD = 6
 const RECENT_LIMIT = 4
 
 /** Use one unlabelled list while searching so sections cannot reorder ranked results. */
-export function sectionProjectOptions(
+function sectionProjectOptions(
   matches: readonly ScoredProjectOption[],
   query: string,
   recentIds: readonly string[],
+  recentLimit: number,
   t: Translate = translate
 ): ProjectOptionSection[] {
   if (query.trim() !== '' || matches.length < SECTION_THRESHOLD) {
     return [{ key: 'results', heading: null, items: [...matches] }]
   }
   const recentSet = new Set(
-    recentIds.filter((id) => matches.some((m) => m.option.id === id)).slice(0, RECENT_LIMIT)
+    recentIds.filter((id) => matches.some((m) => m.option.id === id)).slice(0, recentLimit)
   )
   const recent = recentIds.flatMap((id) =>
     recentSet.has(id) ? matches.filter((m) => m.option.id === id) : []
@@ -261,6 +270,21 @@ export function sectionProjectOptions(
     }
   ]
   return sections.filter((section) => section.items.length > 0)
+}
+
+/** Every row in display order. */
+export function projectComboboxSections(
+  options: readonly NewWorkspaceProjectOption[],
+  query: string,
+  recentIds: readonly string[],
+  recentLimit = RECENT_LIMIT
+): ProjectOptionSection[] {
+  return sectionProjectOptions(
+    rankProjectOptions(options, query, recentIds),
+    query,
+    recentIds,
+    recentLimit
+  )
 }
 
 /** Ids whose displayName repeats — those rows can't be read by name alone. */

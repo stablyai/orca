@@ -3,7 +3,7 @@ import { PullRequestTab } from '../right-sidebar/checks-panel/ChecksPanel'
 import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
-import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { CheckRunDetailsPanel } from './check-details/panel/CheckRunDetailsPanel'
 import { CombinedDiffViewer, MarkdownPreview } from './editor-lazy-views'
 import { EditorConflictReviewSurface } from './conflict-review/EditorConflictReviewSurface'
@@ -20,7 +20,7 @@ import {
   type FileContent,
   type ReloadContentOptions
 } from './loading/editor-panel-content-types'
-import { buildFileViewPreferenceKey as buildPdfScalePreferenceKey } from './view-mode/file-view-preference-storage'
+import { buildFileViewPreferenceKey as buildPdfScalePreferenceKey } from '@/lib/editor/appearance/file-view-preference-storage'
 import { useTranslate } from '@/i18n/use-translate'
 import { useEditorConflictNavigation } from './conflict-review/useEditorConflictNavigation'
 import { useMarkdownDocuments } from './markdown/documents/useMarkdownDocuments'
@@ -31,7 +31,7 @@ import { appStoreActions } from '@/store/actions'
 
 const noopCloseMarkdownTableOfContents = (): void => {}
 
-export function getMarkdownSourceLineOffset(frontMatterRaw: string): number {
+function getMarkdownSourceLineOffset(frontMatterRaw: string): number {
   let offset = 0
   for (let index = 0; index < frontMatterRaw.length; index++) {
     const code = frontMatterRaw.charCodeAt(index)
@@ -272,6 +272,7 @@ export function EditorContent({
             showTableOfContents={showMarkdownTableOfContents}
             onCloseTableOfContents={onCloseMarkdownTableOfContents}
             markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+            focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
             {...markdownDocuments.previewProps}
           />
         </MarkdownPreviewSizeGate>
@@ -284,6 +285,7 @@ export function EditorContent({
       <EditorEditFileSurface
         activeFile={activeFile}
         viewStateScopeId={viewStateScopeId}
+        isVisible={isVisible}
         editorViewStateKey={editorViewStateKey}
         diffViewStateKey={diffViewStateKey}
         pdfViewStateKey={pdfViewStateKey}

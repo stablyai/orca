@@ -3,9 +3,9 @@
  * repo and folder, and every worktree the move carried meta, lineage or a session for. A store
  * keyed by a bare file path uses them to tell a moved project's file from another in the distro.
  */
-import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 
 export function wslMoveScopeRootPaths(manifest: Pick<OrcadMigrationManifest, 'payload'>): string[] {
   const { payload } = manifest

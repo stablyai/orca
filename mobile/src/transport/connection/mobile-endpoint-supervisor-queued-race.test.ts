@@ -77,6 +77,40 @@ async function queueRaceBehindKeychainRead(
 describe('direct-grace race queued behind relay recovery', () => {
   afterEach(() => vi.useRealTimers())
 
+  it('resumes Relay when a cancelled keychain read reports a miss after foregrounding', async () => {
+    vi.useFakeTimers()
+    const logical = new FakeLogicalClient('reconnecting', 'lan')
+    let finishRead: () => void = () => {}
+    const pendingRead = new Promise<null>((resolve) => {
+      finishRead = () => resolve(null)
+    })
+    const readBundle = vi
+      .fn<() => Promise<MobileRelayCredentialBundle | null>>()
+      .mockResolvedValueOnce(null)
+      .mockReturnValueOnce(pendingRead)
+      .mockResolvedValue(bundle)
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ readBundle, directUnavailable: true })
+    )
+    try {
+      const started = supervisor.start()
+      await vi.advanceTimersByTimeAsync(0)
+      supervisor.setForeground(false)
+      supervisor.setForeground(true)
+      finishRead()
+      await started
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(logical.getActivePath()).toBe('relay')
+      expect(logical.getState()).toBe('connected')
+    } finally {
+      supervisor.stop()
+    }
+  })
+
   it('dials Relay once an operation that skipped its dial releases the mutex', async () => {
     vi.useFakeTimers()
     const { logical, supervisor, openRelay, started, releaseKeychain } =

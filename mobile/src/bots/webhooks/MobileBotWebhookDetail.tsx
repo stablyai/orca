@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { View, type HostInstance } from 'react-native'
 import { Ellipsis, KeyRound, Pause, Play, RefreshCw, Send, Trash2 } from 'lucide-react-native'
-import { webhookStatusFact } from '../../../../src/shared/bots/webhook-card-view'
+import { webhookStatusFact } from '../../../../src/shared/bots/connectors/webhook-card-view'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -31,6 +31,7 @@ import type { PhoneWebhook, PhoneWebhookCall } from './mobile-webhook-operations
 import { usePhoneWebhookCalls } from './use-phone-webhooks'
 import { copyPhoneWebhookUrl } from './mobile-webhook-url-copy'
 import { visibleWithOverflow } from '../../../../src/shared/list-overflow'
+import { failToast } from '../../components/feedback/fail-toast'
 
 const URL_KEY_MASK = '••••••••'
 // Closed lists show this many; Show all reveals the rest the host returned.
@@ -95,11 +96,14 @@ export function MobileBotWebhookDetail(props: DetailProps) {
         () => scope === keyScope.current
       )
       if (copied.kind === 'refused') {
-        props.showToast(webhookErrorMessage(copied.code, props.botName, t, hostUpdate.message))
+        failToast(
+          props.showToast,
+          webhookErrorMessage(copied.code, props.botName, t, hostUpdate.message)
+        )
       }
       return copied.kind === 'copied' && scope === keyScope.current
     } catch {
-      props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
+      failToast(props.showToast, t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
       return false
     } finally {
       setCopying(false)

@@ -1,25 +1,25 @@
-import { nativeChatTaskListTool } from '../../../../shared/native-chat/input/task-lists/native-chat-task-list'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionWorkScope } from '../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
+import { nativeChatTaskListTool } from '#shared/native-chat/input/task-lists/native-chat-task-list'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionWorkScope } from '#shared/agent-session/view/structured-agent-session-main-agent-working'
 import {
   isStructuredAgentSessionCommandOnlyWork,
   isStructuredAgentSessionMainAgentWorking
-} from '../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
-import { activeStructuredAgentSessionTurn } from '../../../../shared/agent-session/view/structured-agent-session-live-turn'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/view/structured-agent-session-main-agent-working'
+import { activeStructuredAgentSessionTurn } from '#shared/agent-session/view/structured-agent-session-live-turn'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   isStructuredAgentSessionToolAction,
   structuredAgentSessionToolCallBlock
-} from '../../../../shared/agent-session/view/messages/structured-agent-session-tool-call-block'
-import { nativeChatStatusRequestOutcome } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import { structuredAgentSessionStatusStartedAt } from '../../../../shared/agent-session/view/structured-agent-session-status-started-at'
+} from '#shared/agent-session/view/messages/structured-agent-session-tool-call-block'
+import { nativeChatStatusRequestOutcome } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { structuredAgentSessionStatusStartedAt } from '#shared/agent-session/view/structured-agent-session-status-started-at'
 import {
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
   normalizeOptionalField
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { describeToolInput } from '../../../../shared/native-chat/tools/native-chat-tool-summary'
-import { connectorTurnCommand } from '../../../../shared/connectors/connector-turn-activity-line'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
+import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-types'
+import { describeToolInput } from '#shared/native-chat/tools/native-chat-tool-summary'
+import { connectorTurnCommand } from '#shared/connectors/connector-turn-activity-line'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlOrcaStopCut } from '../journal-sql-status-cuts'
 import {
@@ -27,12 +27,21 @@ import {
   readJournalSqlTurnFailure
 } from './journal-sql-status-requests'
 import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-questions'
-import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
-import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { structuredAgentSessionAwaitedPrompt } from '#shared/agent-session/view/structured-agent-session-awaited-prompt'
+import { agentSessionCurrentContextBody } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import { readJournalSqlQuietReplyEndedAt } from './journal-sql-quiet-answer'
 
-export type { JournalStatusState } from './journal-status-state'
 import type { JournalStatusState } from './journal-status-state'
+import {
+  journalDomainPreviousRefusal,
+  readJournalDomainPersonSentAt
+} from './journal-domain-status-inputs'
 import { journalPlanWrite } from '../writing/journal-writer-changes'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  orchestrationMailNotice,
+  readAgentMessageSource
+} from '#shared/agent-session/journal/agent-session-message-source'
 
 /** Compose named facts in one snapshot; scope remains the caller's live execution authority. */
 export function readJournalSqlStatusState(
@@ -118,8 +127,21 @@ export function readJournalSqlStatusState(
     currentFence,
     request
   )
+  const attentionTurnAt =
+    turnOutcome === 'success'
+      ? readJournalSqlQuietReplyEndedAt(state, floor, requests.quietFallback, statusStartedAt)
+      : undefined
+  const personSentAt = readJournalDomainPersonSentAt(
+    state.scope,
+    state.queueRevision,
+    state.submissionsRevision
+  )
   const turnFailure =
     turnOutcome === 'failure' ? readJournalSqlTurnFailure(state, floor, request) : undefined
+  const repeatedRefusal =
+    turnFailure &&
+    request?.kind === 'refused-send' &&
+    repeatedMailRefusal(state, request.id, floor, turnFailure.kind)
   const openAsyncQuestion = readJournalSqlOpenAsyncQuestion(state, floor)
   const awaited = status === 'attention' ? structuredAgentSessionAwaitedPrompt(actionable) : {}
   const commandOnly =
@@ -134,11 +156,14 @@ export function readJournalSqlStatusState(
   return {
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),
+    ...(repeatedRefusal ? { repeatedMailRefusal: true as const } : {}),
     ...(toolCommand ? { toolCommand } : {}),
     ...(tool && toolName && nativeChatTaskListTool(toolName)
       ? { planWrite: journalPlanWrite(tool, state.epoch) }
       : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),
+    ...(requests.withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
+    ...(requests.lastAssistantItemId ? { lastAssistantItemId: requests.lastAssistantItemId } : {}),
     owesWork: status !== 'idle' && owesWork,
     pendingPromptIds: status === 'attention' ? actionable.map((item) => item.itemId) : [],
     summary: {
@@ -155,8 +180,60 @@ export function readJournalSqlStatusState(
         : {}),
       ...(turnOutcome ? { turnOutcome } : {}),
       ...(statusStartedAt !== undefined ? { statusStartedAt } : {}),
+      ...(attentionTurnAt !== undefined ? { attentionTurnAt } : {}),
+      ...(personSentAt !== undefined ? { personSentAt } : {}),
       ...(openAsyncQuestion ? { openAsyncQuestion } : {}),
       ...awaited
     }
   }
+}
+
+function repeatedMailRefusal(
+  state: JournalSqlStatusContext,
+  itemId: string,
+  floor: number,
+  kind: string
+): boolean {
+  const current = state
+    .statusInputs()
+    .find(
+      (send) =>
+        send.dispatchState === 'rejected' &&
+        agentJournalSubmissionKey(send.clientMessageId) === itemId
+    )
+  if (current?.source?.kind !== 'agent' || !current.payloadFingerprint) {
+    return false
+  }
+  const notice = (id: string) => {
+    const body = state.displayed(id)?.body
+    return body?.kind === 'message'
+      ? orchestrationMailNotice(readAgentMessageSource(body.from))
+      : null
+  }
+  const mail = notice(itemId)
+  if (!mail) {
+    return false
+  }
+  const previous = journalDomainPreviousRefusal(
+    state.scope,
+    current.payloadFingerprint,
+    state.inputOrdinal(current.clientMessageId)
+  )
+  if (
+    !previous ||
+    previous.input.dispatchState !== 'rejected' ||
+    previous.input.source?.kind !== 'agent' ||
+    previous.input.rejection?.kind !== kind ||
+    (previous.input.acceptedSequence ?? 0) <= floor
+  ) {
+    return false
+  }
+  // The fingerprint excludes the sender metadata. Two different reports can say the same thing.
+  const prior = notice(previous.itemId)
+  return (
+    !!prior &&
+    prior.mailbox === mail.mailbox &&
+    prior.messages.length === mail.messages.length &&
+    mail.messages.every((message, index) => message.messageId === prior.messages[index]?.messageId)
+  )
 }

@@ -1,23 +1,40 @@
 import { expect, it } from 'vitest'
-import { ANTIGRAVITY_ACP_DIALECT, antigravityListedFamilySelection } from './antigravity-dialect'
-import { acpConcreteModelId } from '../options/acp-model-menu'
+import {
+  ANTIGRAVITY_ACP_DIALECT,
+  antigravityListedFamilySelection,
+  antigravityModelChoices
+} from './antigravity-dialect'
+import { acpConcreteModelId, acpModelMenuModels } from '../options/acp-model-menu'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
-import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
-import { composeAntigravityLaunchModel } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
-import { structuredLaunchModelSeedOptions } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { composeAntigravityLaunchModel } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { structuredLaunchModelSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 
 // `agy models` 1.5.14: gemini-3.5-flash is a model itself, so its levels stay their own rows.
-const LISTED = parseAgyModelListing(
-  [
-    'gemini-4-argon-high\tGemini 4 Argon (High)',
-    'gemini-4-argon-medium\tGemini 4 Argon (Medium)',
-    'gemini-4-argon-low\tGemini 4 Argon (Low)',
-    'gemini-3.5-flash-medium\tGemini 3.5 Flash (Medium)',
-    'gemini-3.5-flash\tGemini 3.5 Flash (High)',
-    'gemini-3.5-flash-low\tGemini 3.5 Flash (Low)',
-    'gpt-oss-120b-medium\tGPT-OSS 120B (Medium)'
-  ].join('\n')
-)
+const AVAILABLE_MODELS = [
+  { modelId: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },
+  { modelId: 'gemini-4-argon-medium', name: 'Gemini 4 Argon (Medium)' },
+  { modelId: 'gemini-4-argon-low', name: 'Gemini 4 Argon (Low)' },
+  { modelId: 'gemini-3.5-flash-medium', name: 'Gemini 3.5 Flash (Medium)' },
+  { modelId: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash (High)' },
+  { modelId: 'gemini-3.5-flash-low', name: 'Gemini 3.5 Flash (Low)' },
+  { modelId: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)' }
+]
+const LISTED = acpModelMenuModels({
+  dialect: ANTIGRAVITY_ACP_DIALECT,
+  modelOption: {
+    type: 'select',
+    id: 'model',
+    name: 'Model',
+    currentValue: '',
+    options: antigravityModelChoices(AVAILABLE_MODELS).map(({ id, label }) => ({
+      value: id,
+      name: label
+    }))
+  },
+  effortOption: null,
+  state: { availableModels: AVAILABLE_MODELS, currentModelId: '' },
+  currentModel: undefined
+})
 
 it('folds only a level id the listing groups into its family', () => {
   const pick = (model: string, effort?: string) =>

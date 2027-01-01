@@ -1,7 +1,7 @@
 // Fake Telegram Bot API profile-photo handlers (getUserProfilePhotos and setMyProfilePhoto) for offline tests.
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
-import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
 import { sendJsonResponse } from './fake-telegram-pairing'
 
 type FakePhotoSlot = { info: { id: number } }

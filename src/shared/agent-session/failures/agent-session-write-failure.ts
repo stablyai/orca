@@ -7,6 +7,7 @@ import {
 } from './agent-session-refusal-details'
 import type { AgentSessionRewindReason } from '../lifecycle/rewind/agent-session-rewind-reasons'
 import type { AgentSessionArgumentProblem } from './agent-session-argument-problem'
+import type { AgentSessionWslOffline } from './agent-session-wsl-offline'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { CodexInstallationProblem } from '../../agent-launch/startup/codex-cli-installation'
 import type { AgentCliInstallationProblem } from '../../agent-launch/catalog/agent-cli-installation-problem'
@@ -84,6 +85,7 @@ type DurableRefusalFacts = {
     rewindReason?: AgentSessionRewindReason
     account?: AgentSessionAccountKind
     argumentProblem?: AgentSessionArgumentProblem
+    wslOffline?: AgentSessionWslOffline
     agent?: TuiAgent
     targetAgent?: TuiAgent
     agentInstallation?: AgentCliInstallationProblem
@@ -91,7 +93,7 @@ type DurableRefusalFacts = {
     expiredAttachments?: readonly AgentSessionExpiredAttachment[]
   }
   agent_session_operation_unknown: { rewindReason?: AgentSessionRewindReason }
-  /** A snapshot from when it was refused; see `agentSessionOwnerVerdictAllowsFreshOperationId`. */
+  /** A snapshot from when it was refused. */
   agent_session_ownership_unknown: { ownerVerdict?: AgentSessionOwnerVerdict }
   agent_session_identity_required: { otherFolder?: true }
   structured_agent_session_unsupported: { agentInstallation?: AgentCliInstallationProblem }
@@ -102,6 +104,7 @@ const DURABLE_FACT_KEYS: Partial<Record<AgentSessionWireRefusalCode, readonly st
     'rewindReason',
     'account',
     'argumentProblem',
+    'wslOffline',
     'agent',
     'targetAgent',
     'agentInstallation',

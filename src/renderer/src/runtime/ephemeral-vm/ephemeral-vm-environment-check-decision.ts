@@ -1,4 +1,4 @@
-export type VmEnvironmentCheckDecision = 'open-anyway' | 'retry' | 'cancel'
+type VmEnvironmentCheckDecision = 'open-anyway' | 'retry' | 'cancel'
 
 // Dependency-free so the pending-creation store can stop a VM build's checks when the user dismisses it.
 const waiting = new Map<string, (decision: VmEnvironmentCheckDecision) => void>()

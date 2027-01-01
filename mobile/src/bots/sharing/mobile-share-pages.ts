@@ -1,7 +1,7 @@
 // Share bot's pages on the phone and the words their rows share: which page shows a flag, and when
 // an automation runs.
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
-import { automationEventKind } from '../../../../src/shared/automation-event-triggers'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
+import { automationEventKind } from '#shared/automation-event-triggers'
 import { formatAutomationSchedule } from '../../automations/automation-schedule-label'
 import type { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -56,9 +56,12 @@ export function shareListTitle(list: ShareList, t: ReturnType<typeof useMobileTr
 export function shareFlagPage(
   spot: BotShareFlagSpot,
   t: ReturnType<typeof useMobileTranslation>
-): SharePartPage | null {
+): SharePage | null {
   if (!spot.part) {
     return null
+  }
+  if (spot.part === 'note') {
+    return { kind: 'list', list: 'note' }
   }
   return {
     kind: 'part',

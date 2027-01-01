@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
-import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
-import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { runWithActiveRpcCaller } from '../callers/active-call'
 import { noteCallerOpenedTerminal } from './pairing/paired-terminal-creators'
@@ -77,10 +77,12 @@ describe('revoking a paired client', () => {
       }
 
       const offerStarted = Promise.withResolvers<void>()
-      const exposure = vi.spyOn(server, 'ensureNetworkExposure').mockImplementation(async () => {
-        offerStarted.resolve()
-        await offerCanFinish.promise
-      })
+      const exposure = vi
+        .spyOn(server['parts'].listener, 'ensureNetworkExposure')
+        .mockImplementation(async () => {
+          offerStarted.resolve()
+          await offerCanFinish.promise
+        })
       const terminalHandle = 'pairing-revoke-test-terminal'
       runWithActiveRpcCaller({ kind: 'paired-device', deviceId: minted.deviceId }, () =>
         noteCallerOpenedTerminal(terminalHandle)

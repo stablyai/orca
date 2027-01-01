@@ -1,6 +1,9 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { DirCache, UseFileExplorerTreeResult } from './file-explorer-types'
-import { fileExplorerTreeOwner, peekFileExplorerTree } from './file-explorer-worktree-snapshots'
+import type { DirCache, UseFileExplorerTreeResult } from '@/lib/files/explorer/file-explorer-types'
+import {
+  fileExplorerTreeOwner,
+  peekFileExplorerTree
+} from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 
 /** The workspace the tree last reset for, as its props name it. */
 export type FileExplorerListedWorkspace = {

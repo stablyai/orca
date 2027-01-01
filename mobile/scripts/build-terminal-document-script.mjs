@@ -1,6 +1,6 @@
-import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import esbuild from 'esbuild'
+import { writeGeneratedModule } from './write-generated-module.mjs'
 
 // Bundle createTerminalDocument() without host into an IIFE string for native WebView; page imports ordinary TS instead.
 // IIFE isolates declarations. Keep source readable for crash reports/console; size is small relative to xterm engine.
@@ -58,7 +58,7 @@ export async function buildTerminalDocumentScript() {
 
 async function main() {
   const script = await buildTerminalDocumentScript()
-  await writeFile(
+  await writeGeneratedModule(
     TERMINAL_DOCUMENT_SCRIPT_PATH,
     `${GENERATED_HEADER}\nexport const TERMINAL_DOCUMENT_SCRIPT = ${JSON.stringify(script)}\n`
   )

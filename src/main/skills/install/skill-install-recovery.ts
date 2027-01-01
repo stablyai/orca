@@ -1,7 +1,7 @@
 import { lstat, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
-import { SkillBundleEntrySchema } from '../../../shared/skills/packages/skill-bundle-manifest'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { SkillBundleEntrySchema } from '#shared/skills/packages/skill-bundle-manifest'
 import { isSkillExtractionRootName } from '../transaction-state/skill-extraction-recovery'
 import {
   skillInstallStateKey,
@@ -221,7 +221,17 @@ export async function settleSkillInstallBeforeDelete(
       throw error
     }
     // An edited skill never matches the update, so drop the replaced version directly.
-    await filesystem.remove(journal.stagingPath)
+    // Staging that no longer matches the update may hold user files, so leave it.
+    if (
+      await skillInstallDestinationMatches(
+        journal.stagingPath,
+        journal.receipt.packageDigest,
+        filesystem,
+        journal.stagingFileModes
+      )
+    ) {
+      await filesystem.remove(journal.stagingPath)
+    }
     await removeJournalOwnedSkill(
       journal.backupPath,
       journal.backupDigest,

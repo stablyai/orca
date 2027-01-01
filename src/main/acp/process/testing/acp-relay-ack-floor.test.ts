@@ -1,7 +1,8 @@
 import { Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
+import { attachContinuation } from '../../../provider-relay/relayed-provider-continuation'
 import { RelayedProviderOutput } from '../../../provider-relay/relayed-provider-output'
-import { AcpRelayTurns } from '../acp-relay-turns'
+import { AcpRelayTurns, acpRelayFloors } from '../acp-relay-turns'
 
 const update = (sessionUpdate: string, rest: Record<string, unknown> = {}): string =>
   JSON.stringify({
@@ -88,17 +89,20 @@ describe('ACP relay ack floor', () => {
     await vi.waitFor(async () => expect(await send(update('plan', { entries: [] }))).toEqual([7]))
   })
 
-  it("lets acks past an agent-started turn's messages once that turn ends, and drops a late chunk", async () => {
-    const { acks, send, turns } = rig()
+  it("lets acks past an agent-started turn's messages once that turn ends, and names it cut if it goes on", async () => {
+    const { acks, cutKeys, send, prompt, turns } = rig()
     // A finished background task's report turn, with no prompt: held while it streams.
     await send(chunk('report', 'rep'), chunk(' done', 'rep'))
     expect(acks).toEqual([])
     // Its end asks for an ack itself, with no line after it.
     turns.agentTurnEnded()
     await vi.waitFor(() => expect(acks.at(-1)).toBe(2), { timeout: 3_000 })
-    // The app drops a late chunk of the ended turn's message, so the floor holds nothing for it.
+    // The app shows a late chunk on a row of its own, so a replay must not start the message anew:
+    // nothing holds, and every ack names it, also past a prompt the busy agent refused.
+    prompt().reject(new Error('busy'))
     await send(chunk(' late', 'rep'))
     expect(acks.at(-1)).toBe(3)
+    expect(cutKeys.at(-1)).toEqual(['["s","rep"]'])
   })
 
   it('acks every line handed on at a hand-off, saving streamed text first', async () => {
@@ -109,4 +113,34 @@ describe('ACP relay ack floor', () => {
     await output.flush()
     expect(acks).toEqual([2])
   })
+})
+
+it.each(['cancelled', 'aborted'])('ends a cut relay replay when its child is %s', (status) => {
+  const { continuation } = acpRelayFloors(true)
+  const replay = attachContinuation(continuation, 'relay', 1, {
+    replayThroughSeq: 2,
+    pending: [],
+    maxClientRequestId: null,
+    initializeResultSent: true,
+    stderrTail: '',
+    exit: null,
+    cutKeys: ['["child","m"]'],
+    openWork: { subagent: [['child']] }
+  })
+  const child = (fields: Record<string, unknown>) =>
+    JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'opencode/session/child_update',
+      params: { rootSessionId: 's', childSessionId: 'child', ...fields }
+    })
+  const update = {
+    sessionUpdate: 'agent_message_chunk',
+    messageId: 'm',
+    content: { type: 'text', text: 'tail' }
+  }
+  replay?.lines(2, child({ type: 'update', update }), undefined)
+  continuation.agentTurnEnded()
+  expect(replay?.done).toBe(false)
+  replay?.lines(3, child({ type: 'status', status }), undefined)
+  expect(replay?.done).toBe(true)
 })

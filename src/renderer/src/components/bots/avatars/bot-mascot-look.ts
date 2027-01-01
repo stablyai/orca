@@ -2,15 +2,12 @@
 // its outfit. Mascot SVGs are fetched on demand from their asset URLs only when recoloring or redrawing a face,
 // keeping the ~250 KB raw SVG set out of the initial renderer boot bundle.
 import { useSyncExternalStore } from 'react'
-import { BOT_MASCOT_IDS, type BotMascotId } from '../../../../../shared/bot-avatar'
+import { BOT_MASCOT_IDS, type BotMascotId } from '#shared/bot-avatar'
 import {
   DEFAULT_BOT_AVATAR_COLOR,
   isDarkBotAvatarColor
-} from '../../../../../shared/bots/bot-avatar-color'
-import {
-  BOT_AVATAR_OUTFITS,
-  type BotAvatarOutfit
-} from '../../../../../shared/bots/bot-avatar-outfit'
+} from '#shared/bots/avatars/bot-avatar-color'
+import { BOT_AVATAR_OUTFITS, type BotAvatarOutfit } from '#shared/bots/avatars/bot-avatar-outfit'
 import { BOT_MASCOT_URLS } from './bot-mascots'
 import {
   getBotOutfitSheetUrl,
@@ -21,6 +18,7 @@ import {
   type BotOutfitLayers,
   type BotOutfitSprite
 } from './bot-outfit-art'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type MascotSvgEntry = {
   value: string | undefined
@@ -81,20 +79,19 @@ function loadRawMascotSvg(id: BotMascotId): Promise<string | null> {
   return entry.pending
 }
 
-const NOOP_SUBSCRIBE = () => () => {}
 const NO_SVG = () => undefined
 
 function useRawMascotSvg(id: BotMascotId | null, needed: boolean): string | undefined {
   const entry = id && needed ? mascotSvgEntry(id) : null
   return useSyncExternalStore(
-    entry ? entry.subscribe : NOOP_SUBSCRIBE,
+    entry ? entry.subscribe : subscribeToNothing,
     entry ? entry.getSnapshot : NO_SVG,
     NO_SVG
   )
 }
 
 /** The SVG drawn on `color`; the mascots read their background and rim from these defaults. */
-export function recolorMascotSvg(svg: string, color: string): string {
+function recolorMascotSvg(svg: string, color: string): string {
   const filled = svg.replace(`var(--avatar-bg,${DEFAULT_BOT_AVATAR_COLOR})`, color)
   return isDarkBotAvatarColor(color) ? filled.replace('var(--avatar-rim,0)', '1') : filled
 }
@@ -117,7 +114,7 @@ function redrawBody(svg: string, redraw: BotOutfitLayer['redraw']): string {
 }
 
 /** The SVG with the outfit's face and body lines, when it has them (the eyes looking down). */
-export function faceMascotSvg(svg: string, outfit: BotOutfitLayer): string {
+function faceMascotSvg(svg: string, outfit: BotOutfitLayer): string {
   const trimmed = svg.trimEnd()
   const faceAt = trimmed.indexOf(FACE_OPEN)
   return outfit.face && faceAt !== -1 && trimmed.endsWith(FACE_TAIL)
@@ -150,7 +147,7 @@ export type BotOutfitArt = {
 }
 
 /** A mascot's picture in two layers, so a new tile color redraws only the mascot, never the outfit's art. */
-export type BotMascotLook = { src: string; outfit: BotOutfitArt | null }
+type BotMascotLook = { src: string; outfit: BotOutfitArt | null }
 
 /** A picker tile's layers: the mascot's bitmap on the tile color (`face`, the bitmap of the mascot the
  *  outfit redraws, the eyes looking down), then the outfit's art over it. */

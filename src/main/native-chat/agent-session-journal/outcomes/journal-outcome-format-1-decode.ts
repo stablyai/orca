@@ -1,7 +1,7 @@
 import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { createJournalReducerState, type JournalReducerState } from '../projection/journal-reducer'
 import { JournalDerivedTurnScope } from '../projection/journal-derived-turn-scope'
 import { getJournalInputOrder } from '../input-order/journal-input-order-registry'
@@ -52,20 +52,11 @@ export function decodeOutcomeFormat1Onto(
   }
 }
 
-// Live Stop settlement belongs to its process; only the row-derived pause facts are stored, so a
-// stored value decodes as it is.
-export function durableQueuePauseMarks(
-  marks: JournalReducerState['queuePauseMarks']
-): JournalReducerState['queuePauseMarks'] {
-  const stop = marks.latestStop
-  return { ...marks, latestStop: stop && { sequence: stop.sequence, event: stop.event } }
-}
-
-const f = outcomeFormat1StoredScalars.shape
 const admittedPauseMarks = lazyZodSchema(() => z.custom<JournalReducerState['queuePauseMarks']>())
 const admittedHistoryOrigin = lazyZodSchema(() => z.custom<JournalReducerState['historyOrigin']>())
 
 function applyScalar(state: JournalReducerState, key: string, value: unknown): void {
+  const f = outcomeFormat1StoredScalars.shape
   switch (key) {
     case 'sessionId':
       state.sessionId = f.sessionId.parse(value)

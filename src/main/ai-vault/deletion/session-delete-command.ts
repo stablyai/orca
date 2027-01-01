@@ -10,13 +10,15 @@ import { installedManagedAgentCommand } from '../../managed-agent-cli/managed-ag
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
-} from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-access/cross-platform-path'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/shell/wsl/wsl-login-shell-command'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { errorMessage } from '#shared/errors/error-message'
 import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 
 const CLI_TIMEOUT_MS = 60_000
 const WSL_CLI_TIMEOUT_MS = 120_000
@@ -149,6 +151,18 @@ async function runNativeDelete(
   const privateServer = standalone || (agent === 'opencode' && (await isManagedOpenCode(program)))
   signal?.throwIfAborted()
   const childEnv = buildNativeDeleteEnv(process.env, env, clearInheritedEnv)
+  if (agent === 'opencode') {
+    const overlay = readEnvironmentVariable(childEnv, 'ORCA_OPENCODE_CONFIG_DIR')
+    if (overlay && readEnvironmentVariable(childEnv, 'OPENCODE_CONFIG_DIR') === overlay) {
+      // OpenCode 2 may start the shared service for session delete. Give it the host config.
+      deleteEnvKeys(childEnv, ['OPENCODE_CONFIG_DIR'])
+      const source = readEnvironmentVariable(childEnv, 'ORCA_OPENCODE_SOURCE_CONFIG_DIR')
+      if (source) {
+        childEnv.OPENCODE_CONFIG_DIR = source
+      }
+    }
+    deleteEnvKeys(childEnv, ['ORCA_OPENCODE_CONFIG_DIR', 'ORCA_OPENCODE_SOURCE_CONFIG_DIR'])
+  }
   try {
     const result = await runProcess(
       {

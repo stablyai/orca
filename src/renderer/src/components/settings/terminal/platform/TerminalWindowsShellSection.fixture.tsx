@@ -10,6 +10,9 @@ export const pwshWithGitBash = defineFixture({
       windowsShell="powershell.exe"
       usesPwsh
       gitBashAvailable
+      wslAvailable
+      offersWsl={false}
+      hasLocalWslDistro={false}
       updateSettings={() => {}}
     />
   ),
@@ -22,3 +25,26 @@ export const pwshWithGitBash = defineFixture({
     }
   }
 })
+
+const wslNote = (offersWsl: boolean, width: number) =>
+  defineFixture({
+    width,
+    setup: () => {
+      Object.assign(window.api.runtimeEnvironments, { wslHosts: {} })
+    },
+    render: () => (
+      <TerminalWindowsShellSection
+        windowsShell="powershell.exe"
+        usesPwsh
+        gitBashAvailable
+        wslAvailable
+        offersWsl={offersWsl}
+        hasLocalWslDistro
+        updateSettings={() => {}}
+      />
+    )
+  })
+
+export const switchedAwayFromWsl = wslNote(true, 752)
+export const wslNotOffered = wslNote(false, 752)
+export const wslNotOfferedNarrow = wslNote(false, 400)

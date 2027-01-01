@@ -12,7 +12,7 @@ import { gitRefTargetsBranchOnRemote } from './git-remote-branch-name'
 import { createGitConfigSnapshotRunner } from '../commands/git-config-snapshot-runner'
 import { getGitCurrentBranchName } from '../refs/git-current-branch'
 
-export type ResolvedGitPushTarget = {
+type ResolvedGitPushTarget = {
   remote: string
   refspec: string
 }
@@ -25,7 +25,19 @@ export type GitPushTargetResolution =
 export const LOCAL_PUSH_DESTINATION_MESSAGE =
   'Push destination is configured to the local repository ("."); set branch.<name>.pushRemote to a remote to publish.'
 
-function formatRejectedPushTargetMessage(
+export function extractDestinationBranch(refspec: string, fallbackBranch: string): string {
+  const colonIdx = refspec.indexOf(':')
+  if (colonIdx === -1) {
+    return fallbackBranch
+  }
+  const dest = refspec
+    .slice(colonIdx + 1)
+    .trim()
+    .replace(/^refs\/heads\//, '')
+  return dest || fallbackBranch
+}
+
+export function formatRejectedPushTargetMessage(
   branch: string,
   remote: string,
   branchRef: string
@@ -143,7 +155,7 @@ export async function resolveConfiguredGitPushTarget(
         verifyRemoteHead: true
       })
     ) {
-      return { kind: 'target', remote, refspec: `HEAD:${branchRef}` }
+      return { kind: 'target', remote, refspec: `HEAD:refs/heads/${branchRef}` }
     }
     return await resolveOriginFallbackOrReject(runGit, { branch, remote, branchRef, baseRef })
   } catch (error) {

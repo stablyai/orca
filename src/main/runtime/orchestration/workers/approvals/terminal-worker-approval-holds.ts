@@ -7,8 +7,8 @@ import type {
   ClaudePermissionHold,
   ClaudePermissionHoldEnd,
   ClaudePermissionHolds
-} from '../../../../agent-hooks/server/claude-permission-hook-hold'
-import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
+} from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import {
   claudeDialogExpiresAt,
   claudeDialogWarning,
@@ -29,7 +29,7 @@ import {
 import type {
   WorkerApprovalAnswerDecision,
   WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import { TERMINAL_APPROVAL_ID_PREFIX } from './worker-approval-report'
 import { TerminalWorkerApprovalBook } from './terminal-worker-approval-book'
 import {

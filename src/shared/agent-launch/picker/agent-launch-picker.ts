@@ -3,6 +3,7 @@ import type { TextActionPickerCatalog } from './agent-launch-picker-text-action'
 import { codexChatPickDefaults } from './agent-launch-picker-codex-defaults'
 import { agentPickerPanelArguments } from './agent-launch-picker-arguments'
 import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
+import { agentPickerEffectiveChoices } from './agent-launch-picker-effective-choices'
 
 import { agentPickerOptions } from './agent-launch-picker-catalog'
 import { projectAgentLaunchInputViews } from '../choices/agent-launch-profile'
@@ -17,6 +18,7 @@ import {
   type NewTabAgentMenuRow
 } from './agent-launch-picker-rows'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { isTuiAgent } from '../catalog/tui-agent-config'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
@@ -66,6 +68,8 @@ export type AgentPickerEntry = {
   /** The workspace's chat seed could not be read: the host applies its own default, so no
    *  listed model is shown as chosen. */
   structuredDefaultsUnread?: boolean
+  /** Offers Codex models on the user's own providers; a pick is never kept as a launch default. */
+  ownProviders?: true
   /** Chooses a setup to keep (a bot's), not a launch: these permissions in the card with
    *  the inherited one as a choice, or none where the permission is set beside the picker. */
   keptSetup?: {
@@ -139,6 +143,27 @@ export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPi
   })
 }
 
+/** A chat that names its model replaces the whole saved selection, so the saved options still shown for that model go with it. */
+function savedChatPickOptions(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft
+): Record<string, string> {
+  const saved = Object.entries(agentPickerEffectiveChoices(entry, draft).options ?? {})
+  if (!saved.length) {
+    return {}
+  }
+  // The host reads the saved Arguments itself, so what they set stays theirs.
+  const { opaqueKeys, occurrences } = agentPickerPanelArguments(entry, {
+    ...draft,
+    arguments: undefined,
+    pendingArguments: undefined,
+    argumentsOwner: undefined
+  }).context.analysis
+  return Object.fromEntries(
+    saved.filter(([key]) => !opaqueKeys.has(key) && !occurrences.some((item) => item.key === key))
+  )
+}
+
 export function agentPickerFreshLaunchInputs(
   draft: AgentPickerDraft,
   destination: { surface: AgentPickerSurface; executionHostId: ExecutionHostId | undefined },
@@ -152,8 +177,11 @@ export function agentPickerFreshLaunchInputs(
     // Why: choosing a control can materialize settings text without authoring Arguments.
     return agentPickerLaunchInputs({ ...draft, arguments: undefined })
   }
-  if (destination.surface === 'chat' && entry && draft.agent === 'codex' && draft.choices.model) {
-    const defaults = codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
+  if (destination.surface === 'chat' && entry && draft.choices.model) {
+    const defaults =
+      draft.agent === 'codex'
+        ? codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
+        : savedChatPickOptions(entry, { ...draft, surface: 'chat' })
     if (Object.keys(defaults).length) {
       return agentPickerLaunchInputs(
         {
@@ -174,15 +202,11 @@ export function agentPickerButtonOrder(entry: AgentPickerEntry): AgentPickerSurf
   ]
 }
 
-export { type AgentPickerSetup } from './agent-launch-picker-search'
-
 export { agentPickerEffectiveChoices } from './agent-launch-picker-effective-choices'
 export {
   codexChatPickDefaults,
   codexLiveSwitchDefaults
 } from './agent-launch-picker-codex-defaults'
-
-export { agentPickerSessionOptions } from '../choices/agent-launch-choices'
 
 export function agentPickerEntriesFromRows(
   rows: readonly NewTabAgentMenuRow[],
@@ -193,7 +217,7 @@ export function agentPickerEntriesFromRows(
 ): AgentPickerEntry[] {
   // Why: rows are grouped by surface, so first appearance would rank every chat agent above every CLI one.
   const entries = orderAgentLaunchPickerAgents(defaultAgent, [
-    ...new Set(rows.map((row) => row.agent))
+    ...new Set(rows.map((row) => row.agent).filter(isTuiAgent))
   ]).map((agent): AgentPickerEntry => {
     const own = rows.filter((row) => row.agent === agent)
     const chatDefault = own.some((row) => row.kind === 'chat')
@@ -218,5 +242,3 @@ export function agentPickerEntriesFromRows(
     ...entries.filter((_, index) => !ready[index])
   ]
 }
-
-export { agentPickerHydrationQueue } from './agent-launch-picker-rows'

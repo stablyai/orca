@@ -1,13 +1,14 @@
 import type {
   AgentJournalQuestionItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { JournalBotAsk } from '../../../../shared/bots/bot-ask-row'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { JournalBotAsk } from '#shared/bots/needs-you/bot-ask-row'
 import type { JournalSqlScope } from './journal-sql-scope'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const PAGE = 64
 const QUESTION_MAX_CHARS = 200
@@ -83,7 +84,7 @@ export function readJournalDomainBotAsks(scope: JournalSqlScope, limit: number):
     ) !== undefined
   return [...asks.values()].map((rows) => ({
     // Rows come newest first; the ask reads as its first question.
-    question: (rows.at(-1)?.body.question ?? '').slice(0, QUESTION_MAX_CHARS),
+    question: sliceAtCodeUnitLimit(rows.at(-1)?.body.question ?? '', QUESTION_MAX_CHARS),
     state: askState(rows, undelivered),
     at: Math.max(...rows.map((row) => row.observedAt))
   }))

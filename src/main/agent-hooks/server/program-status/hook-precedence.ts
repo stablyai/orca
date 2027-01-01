@@ -1,10 +1,19 @@
-import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import { isPiCompatibleAgentType } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
-import type { ProgramStatusFacet } from '../../../../shared/program-status/facet'
-import { isOpenCodeAgent } from '../../../../shared/program-status/opencode-program-status'
-import type { EnrichedAgentHookEventPayload } from '../server-types'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { isPiCompatibleAgentType } from '#shared/agent-launch/catalog/pi-agent-kind'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusObservationOrigin } from '#shared/agent-status/contracts/agent-status-observation'
+import {
+  statusHarnessOf,
+  type ParsedAgentStatusPayload
+} from '#shared/agent-status/contracts/agent-status-types'
+import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
+import type { ProgramStatusFacet } from '#shared/program-status/facet'
+import { isOpenCodeAgent } from '#shared/program-status/opencode-program-status'
+import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
+import { isClaudeApprovalHookRetired } from './claude-approval-hook-state'
+import { CLAUDE_WAIT_HOOK_GRACE_MS, claudeWaitKeptByHook } from './claude-dialog-wait'
+import type { ProgramDialog } from './facet-store'
 
 // Long tool calls can be hook-silent; allow sustained disagreement before yielding to OSC 7501.
 export const HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS = 2 * 60 * 1000
@@ -88,21 +97,103 @@ function isPiHookRowHeldByChildren({ payload }: EnrichedAgentHookEventPayload): 
 }
 
 /** Claude only: elsewhere a block here is a sign-in the user started (Pi) or a token refresh (agy). */
-function isClaudeIdleBoundary({
-  agentType,
-  state,
-  sessionBoundary
-}: ParsedAgentStatusPayload): boolean {
-  return agentType === 'claude' && state === 'done' && sessionBoundary === true
+function isClaudeIdleBoundary(payload: ParsedAgentStatusPayload): boolean {
+  return (
+    statusHarnessOf(payload) === 'claude' &&
+    payload.state === 'done' &&
+    payload.sessionBoundary === true
+  )
+}
+
+function withoutFinishedTool(
+  row: ParsedAgentStatusPayload,
+  finishedInput: string | undefined
+): ParsedAgentStatusPayload {
+  if (!finishedInput) {
+    return row
+  }
+  return {
+    ...row,
+    ...(row.toolInput === finishedInput ? { toolName: undefined, toolInput: undefined } : {}),
+    ...(row.lastAssistantMessage?.includes(finishedInput)
+      ? { lastAssistantMessage: undefined }
+      : {})
+  }
+}
+
+/** With approvals queued, Copilot's next one opens before the hook for the tool just approved lands. */
+function isCopilotToolHookDuringBlock(
+  previous: EnrichedAgentHookEventPayload,
+  payload: ParsedAgentStatusPayload,
+  hookEventName: string | undefined
+): boolean {
+  return (
+    payload.agentType === 'copilot' &&
+    previous.payload.agentType === 'copilot' &&
+    payload.state === 'working' &&
+    (previous.payload.state === 'blocked' || previous.payload.state === 'waiting') &&
+    (hookEventName === 'PostToolUse' || hookEventName === 'PostToolUseFailure')
+  )
+}
+
+/** Claude's approval or question dialog over a row its hooks still call working: this host goes without
+ *  Orca's PermissionRequest hook, or a session's hook has yet to land. */
+export function isClaudeWaitOverWorkingHook(
+  previous: EnrichedAgentHookEventPayload | undefined,
+  payload: ParsedAgentStatusPayload
+): boolean {
+  return (
+    isClaudeApprovalHookRetired() &&
+    previous?.observation?.origin === 'hook' &&
+    statusHarnessOf(previous.payload) === 'claude' &&
+    previous.payload.state === 'working' &&
+    (payload.agentType === undefined ||
+      (statusHarnessOf(payload) === 'claude' &&
+        payload.agentType === previous.payload.agentType)) &&
+    payload.state === 'waiting'
+  )
+}
+
+/** A Copilot subagent's Stop is not the pane's while the program reports its own turn still open. */
+function isCopilotSubagentStopDuringTurn(
+  previous: EnrichedAgentHookEventPayload,
+  { payload, hookEventName, toolAgentId }: AgentHookEventPayload,
+  facet: ProgramStatusFacet | undefined
+): boolean {
+  const { agentType, state } = previous.payload
+  return (
+    toolAgentId !== undefined &&
+    hookEventName === 'Stop' &&
+    payload.agentType === 'copilot' &&
+    agentType === 'copilot' &&
+    (facet?.state === 'working'
+      ? state === 'working'
+      : facet?.state === 'blocked' && (state === 'blocked' || state === 'waiting'))
+  )
 }
 
 /** Claude's dialog report can land before its SessionStart hook, and nothing repeats it for 10 minutes.
  *  A late process answer restates the row with its own payload, which says nothing about the block. */
-export function programBlockKeptByHook(
+function programBlockKeptByHook(
   previous: EnrichedAgentHookEventPayload,
-  payload: ParsedAgentStatusPayload,
-  facet: ProgramStatusFacet | undefined
+  event: AgentHookEventPayload,
+  facet: ProgramStatusFacet | undefined,
+  claudeDialog: ProgramDialog | undefined
 ): ParsedAgentStatusPayload | undefined {
+  const { payload, hookEventName } = event
+  if (isCopilotSubagentStopDuringTurn(previous, event, facet)) {
+    return previous.payload
+  }
+  if (
+    facet?.state === 'blocked' &&
+    isCopilotToolHookDuringBlock(previous, payload, hookEventName)
+  ) {
+    return withoutFinishedTool(previous.payload, payload.toolInput)
+  }
+  const claudeWait = claudeWaitKeptByHook(previous, event, claudeDialog)
+  if (claudeWait) {
+    return claudeWait
+  }
   return (payload === previous.payload || isClaudeIdleBoundary(payload)) &&
     facet?.state === 'blocked' &&
     previous.observation?.origin === 'osc' &&
@@ -112,13 +203,28 @@ export function programBlockKeptByHook(
     : undefined
 }
 
+/** Copilot ends a failed API call with no hook, and reports `error` only once its retries ran out. */
+function isCopilotFailedTurn(
+  previous: EnrichedAgentHookEventPayload,
+  payload: ParsedAgentStatusPayload
+): boolean {
+  return (
+    previous.payload.agentType === 'copilot' &&
+    previous.payload.state === 'working' &&
+    payload.state === 'done' &&
+    payload.mainAgent?.outcome === 'failure'
+  )
+}
+
 /** Hook precedence ends at this time; undefined means no yield, Infinity means silence cannot end it. */
 export function programStatusHookYieldEndsAt(
   previous: EnrichedAgentHookEventPayload | undefined,
   payload: ParsedAgentStatusPayload,
   programWorkingSince?: number,
   antigravityHelpersIdleAt?: number,
-  lapsesProgramStatusChildHold?: true
+  lapsesProgramStatusChildHold?: true,
+  /** The dialog the program has open, unless a hook showed it is over. */
+  openDialog?: ProgramDialog
 ): number | undefined {
   if (previous?.observation?.origin !== 'hook' || previous.providerSessionOnly === true) {
     return undefined
@@ -156,6 +262,9 @@ export function programStatusHookYieldEndsAt(
     return (
       Math.max(antigravityHelpersIdleAt, previous.receivedAt) + ANTIGRAVITY_PARENT_WAKE_GRACE_MS
     )
+  }
+  if (sameAgent && isCopilotFailedTurn(previous, payload)) {
+    return undefined
   }
   // A lapsed hold only means no child re-reported; a Pi roster still listing live children knows better.
   if (lapsesProgramStatusChildHold === true && sameAgent && isPiHookRowHeldByChildren(previous)) {
@@ -196,13 +305,42 @@ export function programStatusHookYieldEndsAt(
     return Infinity
   }
   // agy has no PermissionRequest hook, so OSC 7501 blocked:permission/question is its only wait signal while PreToolUse holds it working.
+  // Copilot sends no hook when a queued approval's turn comes, and may report it just after the last tool's hook.
   if (
-    previous.payload.agentType === 'antigravity' &&
+    (previous.payload.agentType === 'antigravity' || previous.payload.agentType === 'copilot') &&
     sameAgent &&
     previous.payload.state === 'working' &&
     payload.state === 'waiting'
   ) {
     return undefined
   }
+  if (isClaudeWaitOverWorkingHook(previous, payload)) {
+    return openDialog ? openDialog.report.observedAt + CLAUDE_WAIT_HOOK_GRACE_MS : Infinity
+  }
   return previous.receivedAt + HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS
+}
+
+/** A kept block stays the program's, so its next report settles it; an unnamed event opens no turn. */
+export function keepProgramBlock(
+  previous: EnrichedAgentHookEventPayload | undefined,
+  event: AgentHookEventPayload,
+  origin: AgentStatusObservationOrigin,
+  facet: ProgramStatusFacet | undefined,
+  claudeDialog?: ProgramDialog
+): { effectivePayload: AgentHookEventPayload; rowOrigin: AgentStatusObservationOrigin } {
+  const payload =
+    origin === 'hook' && previous && sameAgentStatusTerminalOwner(previous, event)
+      ? programBlockKeptByHook(previous, event, facet, claudeDialog)
+      : undefined
+  if (!payload) {
+    return { effectivePayload: event, rowOrigin: origin }
+  }
+  const effectivePayload = { ...event, hookEventName: undefined, payload }
+  if (statusHarnessOf(payload) === 'claude' && payload.state === 'waiting') {
+    // The hook's tool call and helper are not the ones waiting.
+    delete effectivePayload.toolUseId
+    delete effectivePayload.toolAgentId
+    delete effectivePayload.toolAgentType
+  }
+  return { effectivePayload, rowOrigin: 'osc' }
 }

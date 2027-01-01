@@ -62,7 +62,7 @@ export function createRepoOrderingActions(
                     hostId: group.hostId,
                     orderedIds: group.orderedIds
                   })
-                : callRuntimeRpc<{ status: 'applied' | 'rejected' }>(
+                : callRuntimeRpc(
                     target,
                     'repo.reorder',
                     { orderedIds: group.orderedIds },

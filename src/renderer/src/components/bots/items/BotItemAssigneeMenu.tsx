@@ -1,3 +1,4 @@
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { createContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,17 +14,13 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { readHostBots, subscribeToBotChanges, useHostBots } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botChangeConcerns } from '../../../../../shared/bots/bot-change-scope'
-import { BOTS_ITEM_REASSIGN_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import {
-  botItemAssignee,
-  isOpenBotItemStatus,
-  type BotItem
-} from '../../../../../shared/bots/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { botChangeConcerns } from '#shared/bots/core/bot-change-scope'
+import { BOTS_ITEM_REASSIGN_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { botItemAssignee, isOpenBotItemStatus, type BotItem } from '#shared/bots/items/bot-items'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { botHostTakes } from '../bot-host-capability'
-import { botErrorMessage } from '../bot-presentation'
+import { botHostTakes } from '../hosts/bot-host-capability'
+import { botErrorMessage } from '../core/bot-presentation'
 import { useBotItemOffline } from './bot-item-offline-context'
 import { rereadBotItemView } from './use-bot-item-view'
 
@@ -140,6 +137,7 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
         t('bots.items.activity.anotherAgent', 'Another agent'))
   const editable =
     !disabled &&
+    botMemberReason(bot) === null &&
     isOpenBotItemStatus(item.status) &&
     botHostTakes(bot, BOTS_ITEM_REASSIGN_CAPABILITY)
   const pick = (choice: Choice): void => {

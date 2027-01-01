@@ -1,11 +1,12 @@
 // Where each agent keeps its own MCP servers on this host, and how each file spells them.
 import { join } from 'node:path'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
-import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
+import { antigravityOrcaHomeFolder } from '../../antigravity/orca-home/antigravity-agy-orca-home'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import {
   openCodeLaunchConfigLocations,
   openCodeDiscoveryConfigLocations
@@ -23,7 +24,9 @@ export const MCP_CONFIG_AGENTS = [
   'cursor',
   'droid',
   'amp',
-  'antigravity'
+  'antigravity',
+  'muse',
+  'zcode'
 ] as const
 export type McpConfigAgent = (typeof MCP_CONFIG_AGENTS)[number]
 
@@ -95,7 +98,13 @@ async function userFiles(
       return [join(envDir(context, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
     case 'pi':
       return [
-        join(envDir(context, 'PI_CODING_AGENT_DIR') ?? join(homeDir, '.pi', 'agent'), 'mcp.json')
+        join(
+          expandLeadingHomePath(
+            envDir(context, 'PI_CODING_AGENT_DIR') ?? join(homeDir, '.pi', 'agent'),
+            homeDir
+          ),
+          'mcp.json'
+        )
       ]
     case 'grok':
       return [join(envDir(context, 'GROK_HOME') ?? join(homeDir, '.grok'), 'config.toml')]
@@ -105,6 +114,8 @@ async function userFiles(
       return [join(envDir(context, 'FACTORY_HOME_OVERRIDE') ?? homeDir, '.factory', 'mcp.json')]
     case 'amp':
       return [join(xdgConfigHome(context), 'amp', 'settings.json')]
+    case 'muse':
+      return [join(xdgConfigHome(context), 'muse', 'settings.json')]
     case 'antigravity': {
       // Only an Orca-owned chat home (`--gemini-dir`) relocates the file; agy ignores GEMINI_HOME.
       const geminiHome = context.forLaunch ? env.GEMINI_HOME?.trim() : undefined
@@ -114,12 +125,28 @@ async function userFiles(
           : undefined
       return [join(chatHome ?? join(homeDir, '.gemini'), 'config', 'mcp_config.json')]
     }
+    case 'zcode': {
+      const cliDir = join(
+        expandLeadingHomePath(
+          envDir(context, 'ZCODE_STORAGE_DIR') ?? join(homeDir, '.zcode'),
+          homeDir
+        ),
+        'cli'
+      )
+      const explicitSettings = envDir(context, 'ZCODE_CLI_SETTINGS_FILE')
+      return [
+        ...(explicitSettings ? [expandLeadingHomePath(explicitSettings, homeDir)] : []),
+        join(cliDir, 'setting.json'),
+        join(cliDir, 'config.json')
+      ]
+    }
   }
 }
 
 function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
   switch (agent) {
     case 'claude':
+    case 'muse':
       return [join(projectPath, '.mcp.json')]
     case 'codex':
       return [join(projectPath, '.codex', 'config.toml')]
@@ -143,6 +170,7 @@ function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
     case 'copilot':
     case 'amp':
     case 'antigravity':
+    case 'zcode':
       return []
   }
 }
@@ -266,12 +294,15 @@ export function agentMcpServerBlocks(
     }
     case 'amp':
       return [{ path: ['amp.mcpServers'], dialect: 'mcp-json' }]
+    case 'zcode':
+      return [{ path: ['mcp', 'servers'], dialect: 'mcp-json' }]
     case 'pi':
       return [{ path: ['mcpServers'], dialect: 'pi-json' }]
     case 'copilot':
     case 'cursor':
     case 'droid':
     case 'antigravity':
+    case 'muse':
       return [{ path: ['mcpServers'], dialect: 'mcp-json' }]
   }
 }

@@ -5,10 +5,11 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
 import { ProviderRelayHost } from '../daemon/provider-relay/provider-relay-host'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { codexPooledRunGate } from '../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { CODEX_SHARED_RELAY_AGENT } from '../codex/app-server/shared-servers/codex-shared-server-relay'
 import {
@@ -173,7 +174,7 @@ async function createSharedRelayHarness(
   let failNextAttach: Error | null = null
   let beforeNextAttach: (() => Promise<void>) | null = null
   const raw = {
-    connectedListeners: new Set<() => void>(),
+    connectedListeners: new DaemonClientListeners<() => void>(),
     isConnected: () => true,
     ensureConnected: async () => {},
     ensureConnectedWithin: async () => {},

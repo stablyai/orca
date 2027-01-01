@@ -20,20 +20,19 @@ import type {
   MuseUsageBreakdownKind,
   MuseUsageSnapshot
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
+import type { ShownCodexResetOffer } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   AntigravityTargetUsageRead,
-  ClaudeRateLimitResetResult,
-  CodexRateLimitResetResult,
   HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
   TargetUsageReadProvider,
   RuntimeTargetUsageRead,
-  UseClaudeResetGrantRequest
+  ShownCodexResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export type UsageProviderSnapshot = {
+type UsageProviderSnapshot = {
   scanState: unknown
   summary: { scope: string; range: string }
   daily: unknown[]
@@ -41,12 +40,12 @@ export type UsageProviderSnapshot = {
   recentSessions: unknown[]
 }
 
-export type UsageQueryArgs<Snapshot extends UsageProviderSnapshot> = Pick<
+type UsageQueryArgs<Snapshot extends UsageProviderSnapshot> = Pick<
   Snapshot['summary'],
   'scope' | 'range'
 >
 
-export type UsageProviderApi<Snapshot extends UsageProviderSnapshot, BreakdownKind> = {
+type UsageProviderApi<Snapshot extends UsageProviderSnapshot, BreakdownKind> = {
   onConnectionChanged?: (listener: BackendConnectionListener) => () => void
   getScanState: (purpose?: BackendConnectionPurpose) => Promise<Snapshot['scanState']>
   setEnabled: (args: { enabled: boolean }) => Promise<Snapshot['scanState']>
@@ -79,8 +78,7 @@ export type RateLimitsApi = {
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<RateLimitState>
   refreshOnOwnerReturn: () => Promise<void>
   refreshCodexForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
-  consumeCodexResetCredit: () => Promise<CodexRateLimitResetResult>
-  useClaudeResetGrant: (request: UseClaudeResetGrantRequest) => Promise<ClaudeRateLimitResetResult>
+  consumeCodexResetCredit: (shown: ShownCodexResetOffer | null) => Promise<ShownCodexResetResult>
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
   /** True on web where refreshClaudeForTarget already runs active and inactive Claude on the server. */
   claudeTargetRefreshIncludesInactive?: boolean

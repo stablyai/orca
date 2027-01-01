@@ -38,7 +38,7 @@ export class FederationWorkFence {
     dispatchId: string,
     removals: number
   ): boolean {
-    const environmentId = db.getFederatedDispatch(dispatchId)?.environment_id
+    const environmentId = db.federatedDispatches.getFederatedDispatch(dispatchId)?.environment_id
     return environmentId !== undefined && (this.removedAt.get(environmentId) ?? 0) > removals
   }
 }

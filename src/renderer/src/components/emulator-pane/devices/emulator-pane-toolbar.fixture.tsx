@@ -1,9 +1,9 @@
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { EmulatorPaneToolbar } from './emulator-pane-toolbar'
 import { clearRecentEmulatorUrls, rememberEmulatorUrl } from './emulator-recent-urls'
 import type { EmulatorPlatform } from '../session/emulator-rotation'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 
 const DEVICES: Record<EmulatorPlatform, SimulatorDeviceRow> = {
   ios: {
@@ -22,8 +22,27 @@ const DEVICES: Record<EmulatorPlatform, SimulatorDeviceRow> = {
   }
 }
 
-function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatform = 'ios') {
+const STOPPED_IOS: SimulatorDeviceRow = {
+  ...DEVICES.ios,
+  state: 'Shutdown'
+}
+
+type ToolbarFixtureOptions = {
+  devices?: SimulatorDeviceRow[]
+  selectedUdid?: string | null
+  listingDevices?: boolean
+}
+
+function toolbarFixture(
+  width: number,
+  isLive: boolean,
+  platform: EmulatorPlatform = 'ios',
+  options?: ToolbarFixtureOptions
+) {
   const device = DEVICES[platform]
+  const devices = options?.devices ?? [device]
+  const selectedUdid =
+    options && 'selectedUdid' in options ? (options.selectedUdid ?? null) : device.udid
   return defineFixture({
     store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
     width,
@@ -31,11 +50,11 @@ function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatfo
     render: () => (
       <div className="overflow-hidden border border-border bg-background text-sm text-foreground">
         <EmulatorPaneToolbar
-          displayName={device.name}
           isLive={isLive}
           loading={false}
-          devices={[device]}
-          selectedUdid={device.udid}
+          listingDevices={options?.listingDevices ?? false}
+          devices={devices}
+          selectedUdid={selectedUdid}
           serverLabel={null}
           isActive
           onSelectDevice={() => {}}
@@ -46,7 +65,7 @@ function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatfo
           platform={platform}
           keyboard={{
             worktreeId: 'fixture-worktree',
-            deviceId: device.udid,
+            deviceId: selectedUdid ?? undefined,
             captureRef: { current: null },
             onSendEscape: () => {}
           }}
@@ -74,6 +93,31 @@ async function openMenu(frame: HTMLElement): Promise<void> {
   await settle()
 }
 
+export const firstUse = toolbarFixture(420, false, 'ios', {
+  devices: [STOPPED_IOS],
+  selectedUdid: null
+})
+export const tinyFirstUse = toolbarFixture(300, false, 'ios', {
+  devices: [STOPPED_IOS],
+  selectedUdid: null
+})
+export const runningNoneSelected = toolbarFixture(420, false, 'ios', {
+  devices: [DEVICES.ios],
+  selectedUdid: null
+})
+export const selected = toolbarFixture(420, false, 'ios', {
+  devices: [STOPPED_IOS],
+  selectedUdid: STOPPED_IOS.udid
+})
+export const listing = toolbarFixture(420, false, 'ios', {
+  devices: [],
+  selectedUdid: null,
+  listingDevices: true
+})
+export const empty = toolbarFixture(420, false, 'ios', {
+  devices: [],
+  selectedUdid: null
+})
 export const tinyDisconnected = toolbarFixture(300, false)
 export const tinyConnected = toolbarFixture(300, true)
 export const narrowDisconnected = toolbarFixture(420, false)

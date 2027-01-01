@@ -12,15 +12,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { wrapIo } from '../../../../../shared/testing/operation-count.test-support'
-import type { BotWorkRuntime } from '../../../../bots/bot-work-runtime'
+import { wrapIo } from '#shared/testing/operation-count.test-support'
+import type { BotWorkRuntime } from '../../../../bots/work/bot-work-runtime'
 import { readSessionWorkers } from '../../../rpc/methods/orchestration/worker/session-workers-method'
-import type { OrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import {
   ORCHESTRATION_SESSION_WORKERS_LIMIT,
   sessionWorkerIsRunning
-} from '../../../../../shared/orchestration-session-workers'
+} from '#shared/orchestration-session-workers'
 import { DISPATCHES_CREATED_BY_ANY_SQL } from './dispatches-created-by-any-read'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../orchestration-db'
@@ -46,8 +46,8 @@ function createSessionWorker(
   label: string,
   options: { open?: boolean; connector?: boolean } = {}
 ): string {
-  const task = db.createTask({ runId: 'run_legacy_local', spec: label, taskTitle: label })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: label, taskTitle: label })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: {
       kind: 'session',
       orcaSessionId: session,
@@ -58,9 +58,9 @@ function createSessionWorker(
     startOptions: { agent: 'codex' }
   })
   if (options.open) {
-    db.markWorkerDispatchReady(dispatch.id)
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   } else {
-    db.failDispatch(dispatch.id, `ended ${label}`, { workerProcessExited: true })
+    db.dispatchCompletion.failDispatch(dispatch.id, `ended ${label}`, { workerProcessExited: true })
   }
   return dispatch.id
 }
@@ -68,8 +68,13 @@ function createSessionWorker(
 function createRuntime(): BotWorkRuntime {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local failed workers with no terminals read only the DB and an empty status snapshot.
   return {
-    getOrchestrationDb: () => db,
-    getOrchestrationFleetAgentStatusSnapshot: () => []
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getOrchestrationFleetAgentStatusSnapshot: () => []
+      },
+      host: { getAgentStatusSnapshotFn: null }
+    }
   } as unknown as BotWorkRuntime
 }
 

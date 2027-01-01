@@ -6,7 +6,7 @@ import { requestEditorReloadFromDisk } from '@/components/editor/external-change
 import type { CmdJQuickAction } from './quick-actions'
 import type { CmdJQuickActionContext } from './quick-action-context'
 
-export const RELOAD_FILE_FROM_DISK_ACTION_ID = 'reload-file-from-disk'
+const RELOAD_FILE_FROM_DISK_ACTION_ID = 'reload-file-from-disk'
 
 /** The file of the active group's active tab, when it is an edit or Markdown preview tab that can reload. */
 export function resolveActiveEditorReloadFileId(

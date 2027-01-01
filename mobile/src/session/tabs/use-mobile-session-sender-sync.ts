@@ -6,8 +6,6 @@ import { mobileAgentSenderStore } from '../native-chat/transcript/agent-messages
 import type { SessionTabsResult } from './mobile-session-tabs'
 import type { SessionTabsStreamSource } from './mobile-session-tabs-stream-health-types'
 
-export type { SessionTabsStreamSource }
-
 export function useMobileSessionSenderSync(hostId: string, worktreeId: string) {
   const senderHostKey = hostBotsKey(hostId, useWorkspaceExecutionHost())
   const senderScopeKey = `${senderHostKey}\0${worktreeId}`

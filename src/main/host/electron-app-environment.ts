@@ -3,7 +3,7 @@ import type {
   AppEnvironment,
   AppPathName,
   AppProcessMetric
-} from '../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import { collectBrowserRendererPids } from '../memory/browser-renderer-pids'
 
 type BrowserSessionClassifier = (candidate: Electron.Session) => boolean
@@ -56,5 +56,13 @@ export class ElectronAppEnvironment implements AppEnvironment {
       webContents.getAllWebContents(),
       (candidate) => candidate !== session.defaultSession && classify(candidate)
     )
+  }
+
+  getPreferredSystemLanguages(): readonly string[] {
+    return app.getPreferredSystemLanguages()
+  }
+
+  isAppReady(): boolean {
+    return app.isReady()
   }
 }

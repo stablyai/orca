@@ -1,15 +1,17 @@
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { notifyBlockedFolderWorkspacePath } from '../paths/folder-workspace-path-status'
-import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
+import { blocksFolderWorkspaceActivation } from '#shared/folder-workspaces/folder-workspace-path-status'
 import {
   findFolderWorkspaceOwner,
   getRuntimeEnvironmentIdForFolderWorkspace
 } from '../ownership/folder-workspace-runtime-owner'
-import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { ensureFolderWorkspaceInitialTerminal } from '@/lib/workspace/activation/initial-surface/folder-workspace-initial-terminal'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
 import {
@@ -23,6 +25,7 @@ import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { structuredChatTabForWorktreeActivation } from './structured-chat-activation-surface'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { beginWorkspaceOpen } from '@/diagnostics/telemetry/open-timing'
 import type {
   FolderWorkspaceActivationOptions,
   WorkspaceActivationOutcome
@@ -34,6 +37,20 @@ const canInspectAgentActivationInventory = (): boolean =>
   typeof window.api?.pty?.listSessions === 'function'
 
 export function activateAndRevealFolderWorkspaceWithOutcome(
+  folderWorkspaceId: string,
+  opts?: FolderWorkspaceActivationOptions
+): WorkspaceActivationOutcome {
+  const finishTiming = beginWorkspaceOpen(
+    folderWorkspaceKey(folderWorkspaceId),
+    opts?.executionHostId,
+    opts?.navigationIntent
+  )
+  const outcome = activateAndRevealFolderWorkspaceInternal(folderWorkspaceId, opts)
+  finishTiming?.(outcome)
+  return outcome
+}
+
+function activateAndRevealFolderWorkspaceInternal(
   folderWorkspaceId: string,
   opts?: FolderWorkspaceActivationOptions
 ): WorkspaceActivationOutcome {
@@ -89,7 +106,8 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     !opts?.backendStartupTerminalSpawned &&
     state.activeWorktreeId === workspaceKey &&
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
-    state.activeView === 'terminal'
+    state.activeView === 'terminal' &&
+    !selectStartPageShown(state)
   if (
     state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId, {
       ...(structuredChatTab
@@ -106,7 +124,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   ) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
-  signalWorkspaceActivation()
+  signalWorkspaceActivation(workspaceKey)
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
@@ -116,7 +134,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   } else {
     markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
     if (!state.isNavigatingHistory) {
-      state.recordWorktreeVisit(workspaceKey)
+      state.recordWorktreeVisit(workspaceKey, opts?.executionHostId)
     }
   }
   // Why: same ordering as the worktree path — gate first, then resume only when not deferring.
@@ -167,7 +185,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     ensureWebRuntimeWorktreeTerminalAfterWake(workspaceKey, {
       runtimeEnvironmentId,
       startup: opts?.startup,
-      agent: opts?.agent
+      agent: isTuiAgent(opts?.agent) ? opts?.agent : null
     })
   }
   recordShownTabFocus(useAppStore.getState(), workspaceKey, isPlainAlreadyActiveFolder)

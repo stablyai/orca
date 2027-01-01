@@ -1,24 +1,22 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAutomationLaunchGate } from './launch/automation-launch-gate'
-import type {
-  Automation,
-  AutomationBotTarget
-} from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import { automationHomeOf, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import type { BotAccountShare } from '../../shared/bots/bot-team-shares'
+import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { automationHomeOf, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import type { BotAccountShare } from '#shared/bots/sharing/bot-team-shares'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { withCallerHome } from '../runtime/rpc/methods/automations/runs-in-caller-chat'
-import type { BotRunFields } from '../bots/bot-run-message-body'
+import type { BotRunFields } from '../bots/runs/bot-run-message-body'
 import { readBotActingTurn } from '../bots/access/bot-request-asker'
-import { makeTestBot } from '../bots/bot.test-fixture'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   createBotAutomationDispatcher,
   type BotAutomationSessions,
@@ -56,17 +54,31 @@ const ACTS_FOR: Record<string, BotRequestAsker[]> = {
 }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stamping reads only this record.
 const db = {
-  listBotConversationActsFor: (roots: readonly string[]) =>
-    new Map(roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : [])))
+  botConversationActsFor: {
+    listBotConversationActsFor: (roots: readonly string[]) =>
+      new Map(
+        roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : []))
+      )
+  }
 } as unknown as OrchestrationDb
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stamping reads the agent list and these records.
 const runtime = {
-  bots: { list: () => [bot] },
-  getOrchestrationDb: () => db,
-  getExistingOrchestrationDb: () => db,
-  listAutomationRuns: () => [],
-  showAutomation: () => {
-    throw new Error('gone')
+  parts: {
+    bots: {
+      records: { list: () => [bot], shareRoles: { readable: () => true, teamOf: () => undefined } }
+    },
+    orchestration: {
+      getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db
+    },
+    commands: {
+      automations: {
+        listRuns: () => [],
+        show: () => {
+          throw new Error('gone')
+        }
+      }
+    }
   }
 } as unknown as OrcaRuntimeService
 
@@ -136,7 +148,8 @@ async function launch(
       deliver: async () => ({ status: 'completed', outputSnapshot: null }),
       couldNotStart: () => {}
     },
-    overrides?.threads
+    overrides?.threads,
+    () => BOT_WORK_CHOICE_DEFAULTS
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test run reads only these fields.
   const automation = {
@@ -191,13 +204,13 @@ const lookups = (conversationActsFor: readonly BotRequestAsker[]) => ({
 describe('a teammate’s automation acts for the teammate', () => {
   afterEach(() => setStructuredAgentSessionHost(null))
 
-  it('is stamped with the teammate made in their chat, whatever it runs in; the owner’s is not', () => {
+  it('is stamped with the teammate made in their chat, whatever it runs in; the owner’s is not', async () => {
     installBotChats()
     for (const runsIn of ['new', 'chat'] as const) {
-      expect(withCallerHome(runtime, 'alice-chat', TARGET(runsIn)).home).toBe(ALICE_ID)
-      expect(withCallerHome(runtime, 'owner-chat', TARGET(runsIn))).toEqual(TARGET(runsIn))
+      expect((await withCallerHome(runtime, 'alice-chat', TARGET(runsIn))).home).toBe(ALICE_ID)
+      expect(await withCallerHome(runtime, 'owner-chat', TARGET(runsIn))).toEqual(TARGET(runsIn))
     }
-    expect(withCallerHome(runtime, undefined, TARGET('new'))).toEqual(TARGET('new'))
+    expect(await withCallerHome(runtime, undefined, TARGET('new'))).toEqual(TARGET('new'))
   })
 
   it('opens its new conversation for the teammate, and that turn acts for them alone', async () => {
@@ -233,7 +246,11 @@ describe('Slack thread automation adoption propagates validated slackPlace', () 
     const target: AutomationBotTarget = { botId: bot.id, runsIn: 'new', resultsTo: 'thread' }
     const place = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
 
-    await launch(target, { run: { trigger: 'event', event: slackEvent() }, threads })
+    await launch(target, {
+      run: { trigger: 'event', event: slackEvent({ account: 'user-a' }) },
+      threads
+    })
+    expect(adopted[0]!.chat.account).toBe('user-a')
     await launch(target, {
       run: {
         trigger: 'event',

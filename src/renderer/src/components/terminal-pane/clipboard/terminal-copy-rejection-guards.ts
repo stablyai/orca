@@ -1,4 +1,4 @@
-import { SupersededClipboardWriteError } from '../../../../../shared/clipboard/clipboard-text'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 
 // Clipboard writes can reject on insecure web origins; always restore input focus and report success only after a completed copy.
 
@@ -29,7 +29,7 @@ export async function runTerminalIdentityCopy(args: {
     await args.writeClipboardText(args.text)
     args.onSuccess()
   } catch (error) {
-    if (!(error instanceof SupersededClipboardWriteError)) {
+    if (!isSupersededClipboardWriteError(error)) {
       args.onError()
     }
   } finally {

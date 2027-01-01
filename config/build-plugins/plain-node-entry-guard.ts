@@ -58,7 +58,7 @@ export const GUARDED_ENTRY_NAMES: readonly string[] = [
 const workerEntries = new Set<string>(WORKER_THREAD_ENTRY_NAMES)
 const cliEntries = new Set<string>(CLI_MAIN_ENTRY_NAMES)
 
-const ELECTRON_MAIN_ENTRY_NAMES = new Set(['index'])
+const ELECTRON_MAIN_ENTRY_NAMES = new Set(['index', 'electron-backend-entry'])
 
 // Pin guarded names to Rollup inputs in both directions so neither renames nor new worker entries silently escape the guard.
 function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input']): void {
@@ -228,6 +228,11 @@ export function createPlainNodeEntryGuardPlugin(
       }
     },
     async closeBundle() {
+      // electron-vite dev builds main once without --watch, so watchMode stays false (#72649).
+      if (process.env.NODE_ENV_ELECTRON_VITE === 'development') {
+        outputs.length = 0
+        return
+      }
       for (const { outputDir, entries, hostChunks } of outputs.splice(0)) {
         const cliNames = entries.filter((name) => cliEntries.has(name))
         // Rollup's import lists omit deferred CommonJS edges like require(require.resolve(...)).
@@ -242,8 +247,7 @@ export function createPlainNodeEntryGuardPlugin(
         if (entries.includes('daemon-entry')) {
           await smokeLoadDaemonEntry(outputDir, smokeTimings)
         }
-        // electron-vite dev builds main once without --watch, so watchMode stays false (#72649).
-        if (cliNames.length && process.env.NODE_ENV_ELECTRON_VITE !== 'development') {
+        if (cliNames.length) {
           await smokeLoadCliEntriesPreserveEnv(outputDir, cliNames, smokeTimings)
         }
       }

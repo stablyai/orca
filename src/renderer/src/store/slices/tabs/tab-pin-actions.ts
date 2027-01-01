@@ -3,7 +3,7 @@ import { findTabAndWorktree, updateGroup } from './tab-group-state'
 import {
   applyTabOrderSortValues,
   partitionPinnedTabOrder
-} from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+} from '#shared/workspace-layout/tab-groups/tab-order'
 import { mirrorTabPinnedToHost, patchTerminalTabRow } from './tabs-host-mirroring'
 import { sendTabChangeToLayoutOwner } from '../../terminals/tabs/presentation/tab-change-through-layout-owner'
 import { withPreviewEnded } from './tab-preview-flag'

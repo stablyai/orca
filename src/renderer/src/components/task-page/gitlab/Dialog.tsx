@@ -1,19 +1,14 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { useCallback } from 'react'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import GitLabItemDialog from '@/components/gitlab-item-dialog/GitLabItemDialog'
 export function TaskPageGitLabDialog({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'gitlabPage' | 'codeHostDetail' | 'workspaceActions'>
 }): React.JSX.Element | null {
-  const {
-    gitlabDialogItem,
-    closeGitLabDialog,
-    gitlabDialogRepo,
-    gitlabDialogSourceContext,
-    handleUseGitLabItem,
-    setGitlabReloads
-  } = model
+  const { gitlabDialogItem, setGitlabReloads } = groups.gitlabPage
+  const { closeGitLabDialog, gitlabDialogRepo, gitlabDialogSourceContext } = groups.codeHostDetail
+  const { handleUseGitLabItem } = groups.workspaceActions
   const repoId =
     gitlabDialogItem?.repoId ?? gitlabDialogSourceContext?.repoId ?? gitlabDialogRepo?.id
   const refreshList = useCallback(

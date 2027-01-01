@@ -1,10 +1,8 @@
-import type { RuntimeTerminalAgentStatus } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { ActiveAgentNotesSendFailureCode } from './active-agent-note-send-result'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   runtimeFailureCode,
   TERMINAL_RUNTIME_FAILURE_CODES
@@ -12,78 +10,35 @@ import {
 
 export const ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS = 15000
 
-export type TerminalAgentSendReadiness =
-  | 'sendable'
-  | 'no-active-terminal'
-  | 'no-agent'
-  | 'permission'
-  | 'status-unavailable'
+type TerminalAgentSendReadiness = 'sendable' | 'no-active-terminal' | 'no-agent' | 'permission'
 
-export type TerminalAgentSendReadinessResult = {
+type TerminalAgentSendReadinessResult = {
   status: TerminalAgentSendReadiness
-  supportsGuardedSend: boolean
   code?: ActiveAgentNotesSendFailureCode
 }
 
 export async function getTerminalAgentSendReadiness(
   runtimeTarget: RuntimeClientTarget,
-  terminalHandle: string,
-  options: { allowLegacyFallback: boolean }
+  terminalHandle: string
 ): Promise<TerminalAgentSendReadinessResult> {
   try {
-    const { agentStatus } = await callRuntimeRpc<{ agentStatus: RuntimeTerminalAgentStatus }>(
+    const { agentStatus } = await callRuntimeRpc(
       runtimeTarget,
       'terminal.agentStatus',
       { terminal: terminalHandle },
       { timeoutMs: ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS }
     )
     if (!agentStatus.isRunningAgent) {
-      return { status: 'no-agent', supportsGuardedSend: true }
+      return { status: 'no-agent' }
     }
     if (agentStatus.status === 'permission') {
-      return { status: 'permission', supportsGuardedSend: true }
+      return { status: 'permission' }
     }
-    return { status: 'sendable', supportsGuardedSend: true }
-  } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-      if (!options.allowLegacyFallback) {
-        // Immediate selected-target sends require agentStatus to rule out permission/action prompts on older hosts.
-        return { status: 'status-unavailable', supportsGuardedSend: false }
-      }
-      // Focused sends still wait for tui-idle, preserving older-runtime compatibility.
-      return await getLegacyTerminalAgentSendStatus(runtimeTarget, terminalHandle)
-    }
-    if (isRuntimeTerminalUnavailable(error)) {
-      return {
-        status: 'no-active-terminal',
-        supportsGuardedSend: false,
-        code: runtimeTerminalUnavailableCode(error)
-      }
-    }
-    throw error
-  }
-}
-
-async function getLegacyTerminalAgentSendStatus(
-  runtimeTarget: RuntimeClientTarget,
-  terminalHandle: string
-): Promise<TerminalAgentSendReadinessResult> {
-  try {
-    const { isRunningAgent } = await callRuntimeRpc<{ isRunningAgent: boolean }>(
-      runtimeTarget,
-      'terminal.isRunningAgent',
-      { terminal: terminalHandle },
-      { timeoutMs: ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS }
-    )
-    return {
-      status: isRunningAgent ? 'sendable' : 'no-agent',
-      supportsGuardedSend: false
-    }
+    return { status: 'sendable' }
   } catch (error) {
     if (isRuntimeTerminalUnavailable(error)) {
       return {
         status: 'no-active-terminal',
-        supportsGuardedSend: false,
         code: runtimeTerminalUnavailableCode(error)
       }
     }

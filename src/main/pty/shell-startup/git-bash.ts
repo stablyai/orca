@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises'
 import {
   isWindowsGitBashShell,
   resolveAvailableWindowsTerminalShell
-} from '../../../shared/shell/launch/windows-terminal-shell'
+} from '#shared/shell/launch/windows-terminal-shell'
 import { clearGitForWindowsLauncherMemo } from './git-bash-launcher'
 import {
   classifyWindowsGitBashShellRequest,
@@ -13,7 +13,6 @@ import {
 
 export { isGitForWindowsBashLauncherPathAsync } from './git-bash-launcher'
 export {
-  getGitBashCandidatePaths,
   isGitForWindowsBashPath,
   isPotentialWindowsGitBashShell,
   isWindowsGitBashShellPath
@@ -61,7 +60,7 @@ function pathExists(path: string): Promise<boolean> {
   )
 }
 
-export function resolveGitBashPath(options: GitBashPathOptions = {}): string | null {
+function resolveGitBashPath(options: GitBashPathOptions = {}): string | null {
   if ((options.platform ?? process.platform) !== 'win32') {
     return null
   }

@@ -6,7 +6,19 @@ import { agentRequiredValueOptions } from '../../agent-session/options/launch/ag
 import { agentPermissionArgs, agentPermissionChoices } from './tui-agent-permission-choice'
 import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { ANTIGRAVITY_LAUNCH_SWITCHES } from './antigravity-launch-option-names'
+import {
+  CODEX_LAUNCH_SWITCHES,
+  CODEX_LAUNCH_VALUE_OPTIONS,
+  CODEX_VARIADIC
+} from './codex-launch-option-names'
 import { GROK_LAUNCH_SWITCHES, GROK_LAUNCH_VALUE_OPTIONS } from './grok-launch-option-names'
+import { PI_LAUNCH_SWITCHES, PI_LAUNCH_VALUE_OPTIONS } from './pi-launch-option-names'
+import { OMP_LAUNCH_SWITCHES, OMP_LAUNCH_VALUE_OPTIONS } from './omp-launch-option-names'
+import {
+  OPENCODE_LAUNCH_SWITCHES,
+  OPENCODE_LAUNCH_VALUE_OPTIONS
+} from './opencode-launch-option-names'
 import {
   COPILOT_LAUNCH_SWITCHES,
   COPILOT_LAUNCH_VALUE_OPTIONS,
@@ -34,6 +46,7 @@ const CLAUDE_PERMISSION_OPTIONS = [
 ]
 // Zero-operand switches from Claude's CLI help; optional-value options remain uncertain.
 const CLAUDE_SWITCHES = [
+  '--allow-account-switch',
   '--allow-dangerously-skip-permissions',
   '--ax-screen-reader',
   '--bg',
@@ -62,6 +75,7 @@ const CLAUDE_SWITCHES = [
   '--restricted',
   '--safe-mode',
   '--strict-mcp-config',
+  '--tmux',
   '--verbose',
   '-v',
   '--version'
@@ -81,32 +95,27 @@ const EXTRA_CARRIERS: Partial<Record<TuiAgent, readonly string[]>> = {
   kimi: ['-y', '--yolo', '--yes', '--auto-approve'],
   copilot: COPILOT_PERMISSION_CARRIERS
 }
-const CODEX_VALUES = [
-  '-a',
-  '--ask-for-approval',
-  '-s',
-  '--sandbox',
-  '-c',
-  '--config',
-  '-m',
-  '--model',
-  '--local-provider',
-  '--enable',
-  '--disable'
-]
 const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
-  codex: CODEX_VALUES,
+  codex: CODEX_LAUNCH_VALUE_OPTIONS,
   antigravity: ['-mode'],
   gemini: ['--approval-mode'],
   grok: GROK_LAUNCH_VALUE_OPTIONS,
-  copilot: COPILOT_LAUNCH_VALUE_OPTIONS
+  copilot: COPILOT_LAUNCH_VALUE_OPTIONS,
+  pi: PI_LAUNCH_VALUE_OPTIONS,
+  omp: OMP_LAUNCH_VALUE_OPTIONS,
+  opencode: OPENCODE_LAUNCH_VALUE_OPTIONS
 }
 const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: CLAUDE_SWITCHES,
   'claude-agent-teams': CLAUDE_SWITCHES,
   openclaude: [...CLAUDE_SWITCHES, '--yolo'],
+  codex: CODEX_LAUNCH_SWITCHES,
   grok: GROK_LAUNCH_SWITCHES,
-  copilot: COPILOT_LAUNCH_SWITCHES
+  copilot: COPILOT_LAUNCH_SWITCHES,
+  antigravity: ANTIGRAVITY_LAUNCH_SWITCHES,
+  pi: PI_LAUNCH_SWITCHES,
+  omp: OMP_LAUNCH_SWITCHES,
+  opencode: OPENCODE_LAUNCH_SWITCHES
 }
 const MODEL_VALUES = ['--model', '--effort']
 export const CLAUDE_VARIADIC = [
@@ -118,7 +127,8 @@ export const CLAUDE_VARIADIC = [
   '--add-dir',
   '--mcp-config',
   '--betas',
-  '--plugin-dir'
+  '--plugin-dir',
+  '--file'
 ]
 export const PERMISSION_LAUNCH_GRAMMARS: readonly AgentStartupShell[] = [
   'posix',
@@ -135,7 +145,7 @@ export function optionName(agent: TuiAgent, token: string): string {
   // Why: Go flags like agy's -mode are multi-letter single-dash names, not packed -m<value>.
   if (
     agent !== 'antigravity' &&
-    ((agent === 'codex' && /^-[acs].+/.test(token)) || /^-m.+/.test(token))
+    ((agent === 'codex' && /^-[acsipC].+/.test(token)) || /^-m.+/.test(token))
   ) {
     return token.slice(0, 2)
   }
@@ -227,11 +237,7 @@ export function analyzeAgentChoiceWords(
       required.includes(name) ||
       (['claude', 'claude-agent-teams', 'grok', 'codex'].includes(agent) &&
         MODEL_VALUES.includes(name))
-    const known =
-      knownValue ||
-      inventory.carriers.has(name) ||
-      inventory.switches.has(name) ||
-      (agent === 'codex' && ['--search', '--oss', '--no-alt-screen', '--no-daemon'].includes(name))
+    const known = knownValue || inventory.carriers.has(name) || inventory.switches.has(name)
     roles[index] = uncertain || !known ? 'uncertain' : `option:${name}`
     if (!uncertain && known) {
       optionIndices.add(index)
@@ -249,6 +255,7 @@ export function analyzeAgentChoiceWords(
     roles[++index] = uncertain ? 'uncertain' : `value:${name}`
     if (
       (claude && CLAUDE_VARIADIC.includes(name)) ||
+      (agent === 'codex' && CODEX_VARIADIC.includes(name)) ||
       (agent === 'copilot' && COPILOT_VARIADIC.some((flag) => flag === name))
     ) {
       while (tokens[index + 1] !== undefined && !tokens[index + 1].startsWith('-')) {

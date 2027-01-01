@@ -3,7 +3,7 @@ import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hoo
 import { readEveryKnownCodexHookHashesAsync } from '../../trust/hooks/codex-hook-hash-lookup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import { readFile } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   createManagedCommandMatcher,
   stripManagedHookEntries,
@@ -15,7 +15,7 @@ import {
 } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
 import { existsSync } from 'node:fs'
-import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { getConfigPath } from '../definitions/codex-hook-definition'
 import { stripCodexManagedHookEffects } from './codex-hook-managed-strip'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
@@ -32,7 +32,7 @@ export async function refreshCodexRuntimeUserHooksExclusively(
   configPreparation?: CodexLaunchConfigPreparation
 ): Promise<AgentHookInstallStatus> {
   const effects = await runCodexHookPassEffectsOffMain(
-    { mode: 'refresh', runtimeHomePath },
+    { mode: 'refresh', runtimeHomePath, launch: !!configPreparation },
     configPreparation
   )
   return finishCodexHookPass(runtimeHomePath, effects, getStatus, onComplete)

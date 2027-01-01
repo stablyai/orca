@@ -2,15 +2,29 @@ import React, { useCallback } from 'react'
 import { openChecksPanelHostedReviewUrl } from './checks-panel-hosted-review-click-routing'
 import { isMacPlatform } from '../../../terminal-pane/links/terminal-link-open-hints'
 import type { GitHubPRStackMapNavigationModifiers } from '../../hosted-review/provider-actions/GitHubPRStackMap'
-import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { useChecksPanelReviewLinkActions } from './use-checks-panel-review-link-actions'
 import { useFixChecksWithAI } from './use-fix-checks-with-ai'
 import { useLinkedGitHubPullRequestRefresh } from './use-linked-github-pull-request-refresh'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndReviewActionsInput) {
-  const { activeReview, activeWorktreeId } = model
-  const { isFixingChecksWithAI, handleFixChecksWithAI } = useFixChecksWithAI(model)
-  const refreshLinkedGitHubPullRequest = useLinkedGitHubPullRequestRefresh(model)
+export function useChecksPanelCheckAndReviewActions(
+  groups: Pick<
+    ChecksPanelGroups,
+    | 'workspace'
+    | 'panel'
+    | 'checksRead'
+    | 'commentsRead'
+    | 'readTracking'
+    | 'review'
+    | 'eligibility'
+    | 'activeRead'
+  >
+) {
+  const { workspace, review } = groups
+  const { activeWorktreeId } = workspace
+  const { activeReview } = review
+  const { isFixingChecksWithAI, handleFixChecksWithAI } = useFixChecksWithAI(groups)
+  const refreshLinkedGitHubPullRequest = useLinkedGitHubPullRequestRefresh(groups)
 
   const handleOpenPR = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -44,7 +58,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     handleUnlinkReview,
     handleLinkAnotherReview,
     handleLinkSuppressedPullRequest
-  } = useChecksPanelReviewLinkActions(model, refreshLinkedGitHubPullRequest)
+  } = useChecksPanelReviewLinkActions(groups, refreshLinkedGitHubPullRequest)
   return {
     canUnlinkReview,
     isFixingChecksWithAI,

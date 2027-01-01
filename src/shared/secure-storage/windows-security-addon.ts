@@ -16,6 +16,7 @@ export type RawWindowsSecurityBinding = Omit<
   | 'hasNativeExport'
   | 'compareAndWriteGenericCredential'
   | 'driveConnectionsAsync'
+  | 'processResourcesAsync'
   | 'dpapiUnprotectData'
   | 'dpapiProtectData'
 > &
@@ -25,6 +26,7 @@ export type RawWindowsSecurityBinding = Omit<
       | 'hasNativeExport'
       | 'compareAndWriteGenericCredential'
       | 'driveConnectionsAsync'
+      | 'processResourcesAsync'
       | 'dpapiUnprotectData'
       | 'dpapiProtectData'
     >
@@ -50,13 +52,18 @@ const nativeLookupDirectory = compiledExecutable
         basename(__filename) === 'windows-security-addon.js')
     ? join(__dirname, '..')
     : __dirname
-const requireFromHere = createRequire(
-  compiledExecutable
-    ? join(nativeLookupDirectory, 'package.json')
-    : nativeLookupDirectory === __dirname
-      ? __filename
-      : new URL(`../${basename(__filename)}`, pathToFileURL(__filename))
-)
+let cachedRequireFromHere: NodeRequire | undefined
+
+function getRequireFromHere(): NodeRequire {
+  cachedRequireFromHere ??= createRequire(
+    compiledExecutable
+      ? join(nativeLookupDirectory, 'package.json')
+      : nativeLookupDirectory === __dirname
+        ? __filename
+        : new URL(`../${basename(__filename)}`, pathToFileURL(__filename))
+  )
+  return cachedRequireFromHere
+}
 
 let loaded: WindowsSecurity | { error: string } | null = null
 
@@ -87,18 +94,19 @@ async function loadOnceAsync(): Promise<WindowsSecurity | { error: string }> {
   if (process.platform !== 'win32') {
     return { error: `unsupported on ${process.platform}` }
   }
+  const req = getRequireFromHere()
   const failures: string[] = []
   const candidates = [
     () => join(nativeLookupDirectory, ORCAD_WINDOWS_SECURITY_FILENAME),
     ...(compiledExecutable
       ? []
       : [() => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME)]),
-    () => trustedPackagePathAsync(requireFromHere.resolve('@orca/windows-security'), appRoots())
+    () => trustedPackagePathAsync(req.resolve('@orca/windows-security'), appRoots())
   ]
   for (const candidate of candidates) {
     try {
       const modulePath = await candidate()
-      return { ...prepare(requireFromHere(modulePath)), modulePath }
+      return { ...prepare(req(modulePath)), modulePath }
     } catch (error) {
       failures.push(errorMessage(error))
     }
@@ -123,19 +131,20 @@ function loadOnce(): WindowsSecurity | { error: string } {
   if (process.platform !== 'win32') {
     return { error: `unsupported on ${process.platform}` }
   }
+  const req = getRequireFromHere()
   const failures: string[] = []
   const candidates = [
     () => join(nativeLookupDirectory, ORCAD_WINDOWS_SECURITY_FILENAME),
     ...(compiledExecutable
       ? []
       : [() => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME)]),
-    () => trustedPackagePath(requireFromHere.resolve('@orca/windows-security'), appRoots())
+    () => trustedPackagePath(req.resolve('@orca/windows-security'), appRoots())
   ]
   for (const candidate of candidates) {
     try {
       // Reading the SID is also what makes the package load its deferred .node binary.
       const modulePath = candidate()
-      return { ...prepare(requireFromHere(modulePath)), modulePath }
+      return { ...prepare(req(modulePath)), modulePath }
     } catch (error) {
       failures.push(errorMessage(error))
     }
@@ -216,6 +225,8 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
       clearStdHandleInheritance: () => raw.clearStdHandleInheritance(),
       spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
         raw.spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
+      spawnDetachedAppIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
+        raw.spawnDetachedAppIsolated(file, commandLine, cwd, environmentBlock, onExit),
       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
@@ -224,6 +235,12 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
           throw new Error('driveConnectionsAsync is unavailable in windows-security')
         }
         return raw.driveConnectionsAsync(letters)
+      },
+      processResourcesAsync: async () => {
+        if (typeof raw.processResourcesAsync !== 'function') {
+          throw new Error('processResourcesAsync is unavailable in windows-security')
+        }
+        return raw.processResourcesAsync()
       },
       // hasNativeExport catches a stale PACKAGE binary too: index.js always defines the forwarder,
       // so a plain typeof check would pass and the native call would throw a bare TypeError instead.

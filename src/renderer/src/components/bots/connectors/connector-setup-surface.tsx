@@ -124,6 +124,7 @@ export function ConnectorSetupDialog({
   pillAboveWorkspace = false,
   contentClassName,
   onOpenAutoFocus,
+  onInteractOutside,
   children
 }: {
   open: boolean
@@ -139,6 +140,7 @@ export function ConnectorSetupDialog({
   pillAboveWorkspace?: boolean
   contentClassName?: string
   onOpenAutoFocus?: React.ComponentProps<typeof DialogContent>['onOpenAutoFocus']
+  onInteractOutside?: React.ComponentProps<typeof DialogContent>['onInteractOutside']
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -169,8 +171,10 @@ export function ConnectorSetupDialog({
       {/* It ends on who signed in and who gets access: a trust decision. */}
       <DialogContent
         surface="security"
+        scrollable
         className={cn('sm:max-w-lg', contentClassName, aside.away && 'hidden')}
         onOpenAutoFocus={onOpenAutoFocus}
+        onInteractOutside={onInteractOutside}
       >
         {open ? children : null}
       </DialogContent>

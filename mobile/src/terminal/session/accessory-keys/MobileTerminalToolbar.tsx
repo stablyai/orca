@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import {
   Pressable,
   ScrollView,
-  Text,
+  StyleSheet,
   View,
   type PressableProps,
   type ScrollViewInstance,
@@ -18,12 +19,15 @@ import {
   ListTree,
   type LucideIcon
 } from 'lucide-react-native'
+import { MotionView } from '../../../components/motion/css-transition'
+import { MOTION_ROLES } from '../../../components/motion/motion-roles'
+import { useFadePresence } from '../../../components/motion/use-fade-presence'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
+import { AppColorScheme } from '../../../theme/AppColorScheme'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import {
   TERMINAL_ACCESSORY_KEY_DEFINITIONS,
@@ -35,17 +39,8 @@ import {
   type TerminalToolbarItem,
   type TerminalToolbarModifierId
 } from '../../key-input/terminal-toolbar-items'
-import {
-  DEFAULT_DIRECTION_PAD_PLACEMENT,
-  loadTerminalDirectionPadPlacement,
-  saveTerminalDirectionPadPlacement,
-  type TerminalDirectionPadPlacement
-} from '../../key-input/terminal-direction-pad-placement'
-import type {
-  AgentSmartKey,
-  AgentSmartKeySet
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
-import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
+import { useDirectionPadPlacement } from './use-direction-pad-placement'
+import type { AgentSmartKey, AgentSmartKeySet } from '#shared/terminal/input/agent-smart-keys'
 import { MobileTerminalDirectionPad } from './MobileTerminalDirectionPad'
 import { MobileTerminalHistorySheet } from './MobileTerminalHistorySheet'
 import {
@@ -53,7 +48,16 @@ import {
   sendTerminalHistoryText,
   type TerminalHistorySendController
 } from './send-terminal-history-text'
-import { TOOLBAR_LEADING_OFFSET, terminalToolbarStylesSheet } from './terminal-toolbar-styles'
+import { KeyReach } from './KeyReach'
+import { TerminalToolbarRail, railToolbarItems, useToolbarRailRoom } from './TerminalToolbarRail'
+import { ToolbarAgentKeys, ToolbarCustomLabel, ToolbarLabel } from './ToolbarItemFaces'
+import { RAIL_KEY_REACH, terminalRailStylesSheet } from './terminal-rail-styles'
+import {
+  TOOLBAR_HEIGHT,
+  TOOLBAR_KEY_REACH,
+  TOOLBAR_LEADING_OFFSET,
+  terminalToolbarStylesSheet
+} from './terminal-toolbar-styles'
 import { agentKeysWidth, toolbarFillKeyIds, toolbarItemsWidth } from './terminal-toolbar-fill-keys'
 import type { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 
@@ -72,17 +76,15 @@ const KEY_ICONS = new Map<string, LucideIcon>([
 const MODIFIER_LABELS: Record<TerminalToolbarModifierId, string> = { ctrl: 'Ctrl', alt: 'Alt' }
 
 export type MobileTerminalToolbarController = Pick<
-  MobileSessionController,
-  | 'canPaste'
-  | 'canSend'
-  | 'customKeys'
+  MobileSessionGroups,
+  | 'tabState'
+  | 'terminalState'
+  | 'keyPreferences'
+  | 'liveInput'
+  | 'terminalSend'
+  | 'accessorySelection'
+  | 'attachments'
   | 'dockKeys'
-  | 'handlePaste'
-  | 'handleAccessoryKey'
-  | 'setDeleteKeyTarget'
-  | 'toolbarItemIds'
-  | 'cancelAccessoryRepeat'
-  | 'activeHandle'
 > &
   TerminalHistorySendController
 
@@ -103,7 +105,9 @@ export function MobileTerminalToolbar({
   width,
   maxPadBottom,
   smartKeys,
-  onSmartKey
+  onSmartKey,
+  rail = false,
+  onEnter
 }: {
   controller: MobileTerminalToolbarController
   touch: ReturnType<typeof useTerminalKeyRowTouch>
@@ -124,72 +128,71 @@ export function MobileTerminalToolbar({
   /** The running agent's keys for its current state, after the user's items. */
   smartKeys: AgentSmartKeySet | null
   onSmartKey: (key: AgentSmartKey) => void
+  /** Stands the pill on end in the iPhone Duo's side strip. */
+  rail?: boolean
+  /** The strip's own Enter, sent as the pill's. */
+  onEnter: () => void
 }) {
   const styles = useThemedStyles(terminalToolbarStylesSheet)
+  const railStyles = useThemedStyles(terminalRailStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  const {
-    canPaste,
-    canSend,
-    customKeys,
-    dockKeys,
-    handlePaste,
-    handleAccessoryKey,
-    setDeleteKeyTarget,
-    toolbarItemIds
-  } = controller
+  const { canPaste } = controller.terminalState
+  const { canSend } = controller.liveInput
+  const { customKeys, setDeleteKeyTarget, toolbarItemIds, directionPadEnabled } =
+    controller.keyPreferences
+  const { dockKeys } = controller
+  const { handlePaste } = controller.attachments
+  const { handleAccessoryKey } = controller.terminalSend
   const [padOpen, setPadOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [padAnchor, setPadAnchor] = useState<number | null>(null)
   // The room the items have, so spare room can take a few more keys.
   const [viewportWidth, setViewportWidth] = useState(0)
-  const [placement, setPlacement] = useState<TerminalDirectionPadPlacement>(
-    DEFAULT_DIRECTION_PAD_PLACEMENT
-  )
-  // A drag or lock that lands before the saved placement is read is newer than it.
-  const placementEditedRef = useRef(false)
-  useEffect(() => {
-    let stale = false
-    void loadTerminalDirectionPadPlacement().then((loaded) => {
-      if (!stale && !placementEditedRef.current) {
-        setPlacement(loaded)
-      }
-    })
-    return () => {
-      stale = true
-    }
-  }, [])
+  const [placement, persistPlacement] = useDirectionPadPlacement()
   const customById = new Map(customKeys.map((key) => [key.id, key]))
-  const items = resolveTerminalToolbarItems(toolbarItemIds, new Set(customById.keys()))
-  const padShown = padOpen && items.some((item) => item.id === 'dpad')
+  const saved = resolveTerminalToolbarItems(toolbarItemIds, new Set(customById.keys()))
+  const { railPad, arrowKeys, overKeyboard, railAnchor } = useToolbarRailRoom({
+    rail,
+    padButton: saved.some(({ id }) => id === 'dpad'),
+    directionPadEnabled,
+    maxPadBottom,
+    width
+  })
+  const items = rail ? railToolbarItems(saved, { railPad, arrowKeys }) : saved
+  // The open Shortcuts panel takes the pad's place, and gives it back.
+  const padShown = padOpen && !shortcutsOpen && items.some((item) => item.id === 'dpad')
+  const pad = useFadePresence(padShown, MOTION_ROLES.menuOpen.fromScale)
   // Spare room before the mic: the agent's keys when they fit whole, else extra keys that do;
   // the agent's keys are always in Shortcuts.
   const room = viewportWidth - toolbarItemsWidth(items, customById)
   // Closing the pad unmounts its keys without onPressOut, so a held arrow or ⌫ stops here.
-  const { cancelAccessoryRepeat } = controller
+  const { cancelAccessoryRepeat } = controller.accessorySelection
   useEffect(() => (padShown ? cancelAccessoryRepeat : undefined), [padShown, cancelAccessoryRepeat])
-  const agentKeysShown = smartKeys !== null && agentKeysWidth(smartKeys, t) <= room
-  const fillKeyIds = agentKeysShown
-    ? []
-    : toolbarFillKeyIds(room, new Set(items.map((item) => item.id)))
-  // Same for a held fill key that a narrower toolbar drops.
+  const agentKeysShown = smartKeys !== null && (rail || agentKeysWidth(smartKeys, t) <= room)
+  const fillKeyIds =
+    rail || agentKeysShown ? [] : toolbarFillKeyIds(room, new Set(items.map((item) => item.id)))
+  // Same for a held key that a narrower toolbar, a move to or from the strip, or a tab opening over the terminal drops.
   const fillKeysShown = fillKeyIds.join(',')
-  useEffect(() => cancelAccessoryRepeat, [fillKeysShown, cancelAccessoryRepeat])
+  useEffect(
+    () => cancelAccessoryRepeat,
+    [fillKeysShown, rail, arrowKeys, canSend, cancelAccessoryRepeat]
+  )
 
   const itemStyle =
     (extra: StyleProp<ViewStyle> = null, off = !canSend) =>
     ({ pressed }: { pressed: boolean }) => [
       styles.item,
+      rail && [railStyles.item, overKeyboard && railStyles.itemShort],
       extra,
       pressed && styles.pressed,
       off && styles.disabled
     ]
+  const reach = rail ? RAIL_KEY_REACH : TOOLBAR_KEY_REACH
   const icon = (Icon: LucideIcon) => <Icon size={20} color={colors.textPrimary} strokeWidth={2} />
   const label = (text: string, armed = false) => (
-    <Text style={[styles.itemText, armed && styles.itemTextArmed]} numberOfLines={1}>
-      {text}
-    </Text>
+    <ToolbarLabel text={text} armed={armed} rail={rail} />
   )
 
   const action = (id: TerminalToolbarActionId) => {
@@ -203,7 +206,12 @@ export function MobileTerminalToolbar({
       history: t('session.terminalToolbar.history', 'History')
     }
     const run: Record<TerminalToolbarActionId, () => void> = {
-      dpad: () => setPadOpen((value) => !value),
+      dpad: () => {
+        setPadOpen(!padShown)
+        if (shortcutsOpen) {
+          onShortcuts()
+        }
+      },
       shortcuts: onShortcuts,
       paste: () => void handlePaste(),
       history: () => setHistoryOpen(true)
@@ -229,6 +237,7 @@ export function MobileTerminalToolbar({
         accessibilityLabel={labels[id]}
         aria-expanded={id === 'dpad' || id === 'shortcuts' ? open : undefined}
       >
+        <KeyReach {...reach} />
         {icon(ACTION_ICONS[id])}
       </Pressable>
     )
@@ -272,6 +281,7 @@ export function MobileTerminalToolbar({
           'Double tap to lock. Long press for shortcuts.'
         )}
       >
+        <KeyReach {...reach} />
         {label(MODIFIER_LABELS[id], armed)}
         {latch === 'locked' ? <View style={styles.lockBar} /> : null}
       </Pressable>
@@ -292,6 +302,7 @@ export function MobileTerminalToolbar({
         accessibilityRole="button"
         accessibilityLabel={terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label}
       >
+        <KeyReach {...reach} />
         {KeyIcon ? icon(KeyIcon) : label(key.label)}
       </Pressable>
     )
@@ -323,9 +334,8 @@ export function MobileTerminalToolbar({
           label: key.label
         })}
       >
-        <Text style={[styles.itemText, styles.customItemText]} numberOfLines={1}>
-          {key.label}
-        </Text>
+        <KeyReach {...reach} />
+        <ToolbarCustomLabel text={key.label} rail={rail} />
       </Pressable>
     )
   }
@@ -343,76 +353,103 @@ export function MobileTerminalToolbar({
     }
   }
 
-  const persistPlacement = (next: TerminalDirectionPadPlacement, settled: boolean) => {
-    placementEditedRef.current = true
-    setPlacement(next)
-    if (settled) {
-      void saveTerminalDirectionPadPlacement(next).catch(() => {})
-    }
-  }
+  const agentKeys = smartKeys ? (
+    <ToolbarAgentKeys
+      keySet={smartKeys}
+      disabled={!canSend}
+      rail={rail}
+      touch={touch}
+      onPress={onSmartKey}
+    />
+  ) : null
+  const anchor = railAnchor ?? padAnchor
 
   return (
     <View>
-      {padShown && padAnchor !== null ? (
-        <MobileTerminalDirectionPad
-          placement={placement}
-          anchorCenter={padAnchor}
-          width={width}
-          maxBottom={maxPadBottom}
-          pressProps={pressProps}
-          onPlacementChange={persistPlacement}
-        />
+      {pad.mounted && anchor !== null ? (
+        <MotionView
+          ref={pad.motion.ref}
+          pointerEvents={padShown ? 'box-none' : 'none'}
+          style={[
+            StyleSheet.absoluteFill,
+            styles.padLayer,
+            pad.motion.style,
+            { transformOrigin: [anchor, rail ? 0 : TOOLBAR_HEIGHT / 2, 0] }
+          ]}
+        >
+          <MobileTerminalDirectionPad
+            placement={placement}
+            anchorCenter={anchor}
+            above={rail ? 0 : TOOLBAR_HEIGHT}
+            width={width}
+            maxBottom={maxPadBottom}
+            pressProps={(key) =>
+              padShown ? pressProps(key) : { ...pressProps(key), disabled: true }
+            }
+            onPlacementChange={persistPlacement}
+          />
+        </MotionView>
       ) : null}
-      <View ref={keepsKeyboard} style={styles.pill} {...touch.rowTouchHandlers}>
-        <View style={styles.items}>
-          <ScrollView
-            ref={scrollRef}
-            horizontal
-            onLayout={(event) => setViewportWidth(event.nativeEvent.layout.width)}
-            style={statusShown && styles.hiddenItems}
-            pointerEvents={statusShown ? 'none' : 'auto'}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.itemsContent}
-            // Why: default tap handling makes the first key tap dismiss the keyboard and get swallowed (#5106).
-            keyboardShouldPersistTaps="always"
-            onScroll={touch.onScroll}
-            scrollEventThrottle={16}
-          >
-            {items.map(render)}
-            {smartKeys && agentKeysShown ? (
-              <>
-                <View style={styles.itemsDivider} />
-                <MobileSessionSmartKeys
-                  keySet={smartKeys}
-                  disabled={!canSend}
-                  groupStyle={styles.smartGroup}
-                  keyStyle={styles.smartKey}
-                  onPressIn={(key) => touch.arm(`smart:${key.id}`)}
-                  onPress={(key, event) =>
-                    touch.fire(`smart:${key.id}`, event, () => onSmartKey(key))
-                  }
-                />
-              </>
-            ) : (
-              fillKeyIds.map(builtInKey)
-            )}
-          </ScrollView>
-          {statusShown ? (
-            <View style={styles.status} pointerEvents="box-none">
-              {status}
-            </View>
-          ) : null}
+      {rail ? (
+        <TerminalToolbarRail
+          touch={touch}
+          scrollRef={scrollRef}
+          pad={railPad}
+          pressProps={pressProps}
+          canSend={canSend}
+          onEnter={onEnter}
+          cancelRepeat={cancelAccessoryRepeat}
+        >
+          {agentKeys}
+          {agentKeys ? <View style={railStyles.divider} /> : null}
+          {items.map(render)}
+          {trailing}
+        </TerminalToolbarRail>
+      ) : (
+        <View ref={keepsKeyboard} style={styles.pill} {...touch.rowTouchHandlers}>
+          <View style={styles.items}>
+            <ScrollView
+              ref={scrollRef}
+              horizontal
+              onLayout={(event) => setViewportWidth(event.nativeEvent.layout.width)}
+              style={statusShown && styles.hiddenItems}
+              pointerEvents={statusShown ? 'none' : 'auto'}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.itemsContent}
+              // Why: default tap handling makes the first key tap dismiss the keyboard and get swallowed (#5106).
+              keyboardShouldPersistTaps="always"
+              onScroll={touch.onScroll}
+              scrollEventThrottle={16}
+            >
+              {items.map(render)}
+              {agentKeysShown ? (
+                <>
+                  <View style={styles.itemsDivider} />
+                  {agentKeys}
+                </>
+              ) : (
+                fillKeyIds.map(builtInKey)
+              )}
+            </ScrollView>
+            {statusShown ? (
+              <View style={styles.status} pointerEvents="box-none">
+                {status}
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.trailing}>{trailing}</View>
         </View>
-        <View style={styles.trailing}>{trailing}</View>
-      </View>
-      <MobileTerminalHistorySheet
-        visible={historyOpen}
-        activeHandle={controller.activeHandle}
-        canSend={canSend}
-        isBracketedPaste={() => isActiveTerminalBracketedPaste(controller)}
-        onClose={() => setHistoryOpen(false)}
-        onSend={(text, options) => sendTerminalHistoryText(controller, text, options)}
-      />
+      )}
+      <AppColorScheme>
+        <MobileTerminalHistorySheet
+          visible={historyOpen}
+          activeHandle={controller.tabState.activeHandle}
+          canSend={canSend}
+          isBracketedPaste={() => isActiveTerminalBracketedPaste(controller)}
+          onClose={() => setHistoryOpen(false)}
+          onSend={(text, options) => sendTerminalHistoryText(controller, text, options)}
+        />
+      </AppColorScheme>
     </View>
   )
 }

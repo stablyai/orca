@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expandWindowsEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
+import { expandWindowsEnvironmentVariables } from '#shared/shell/launch/windows-environment-expansion'
 import { getSystem32ExePath } from '../../windows/windows-command-paths'
 import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 import { stripTrailingComment } from './shell-startup-env'
@@ -41,7 +41,7 @@ export function readPowerShellProfileEnvValues(name: string, userProfile: string
   // Recognize assignment LHS even when the value cannot parse; missing it would fail open to ~/.codex (#9788).
   const assignments = [
     `^(?:\\$env:${name}|\\$\\{env:${name}\\})\\s*=(?!=)(.*)$`,
-    `^(?:Set|New)-Item\\s+(?:-Path\\s+)?['"]?env:\\\\?${name}['"]?(?=\\s|$)\\s*(?:-Value\\s+)?(.*)$`,
+    `^(?:Set-Item\\s+(?:-(?:Literal)?Path\\s+)?|New-Item\\s+(?:-Path\\s+)?)['"]?env:\\\\?${name}['"]?(?=\\s|$)\\s*(?:-Value\\s+)?(.*)$`,
     // User/Machine targets also persist values; count them conservatively.
     `^\\[(?:System\\.)?Environment\\]::SetEnvironmentVariable\\(\\s*['"]${name}['"]\\s*,(.*?)(?:,\\s*(?:'[^']*'|"[^"]*"|[\\w.:[\\]]+)\\s*)?\\)$`
   ].map((source) => new RegExp(source, 'i'))

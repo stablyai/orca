@@ -98,38 +98,17 @@ describe('DispatcherWriterAdmission', () => {
 
   it('preserves close-time lane and per-lane FIFO order', () => {
     const admission = new DispatcherWriterAdmission(1_024)
-    const fixedBulk = createEntry('fixed-bulk', 1)
     const liveness = createEntry('liveness', 2)
     const control = createEntry('control', 3)
     const legacy = createEntry('legacy-response', 4)
-    const interactive = createEntry('interactive', 5)
     const ordinaryOne = createEntry('ordinary', 6)
     const ordinaryTwo = createEntry('ordinary', 7)
-    const bulk = createEntry('bulk', 8)
-    for (const entry of [
-      fixedBulk,
-      liveness,
-      control,
-      legacy,
-      interactive,
-      ordinaryOne,
-      ordinaryTwo,
-      bulk
-    ]) {
+    for (const entry of [ordinaryOne, liveness, control, legacy, ordinaryTwo]) {
       admitOrThrow(admission, entry)
     }
 
     const queued = admission.takeQueued()
-    expect(queued).toEqual([
-      liveness,
-      control,
-      legacy,
-      interactive,
-      ordinaryOne,
-      ordinaryTwo,
-      fixedBulk,
-      bulk
-    ])
+    expect(queued).toEqual([liveness, control, legacy, ordinaryOne, ordinaryTwo])
     for (const entry of queued) {
       admission.release(entry)
     }

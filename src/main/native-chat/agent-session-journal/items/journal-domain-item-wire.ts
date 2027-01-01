@@ -1,5 +1,5 @@
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import {
   agentJournalItemForWireWithJson,
@@ -7,8 +7,6 @@ import {
 } from '../../agent-session-wire/publication/history/agent-session-item-wire-form'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import { JOURNAL_ITEM_DETAIL_MAX_BYTES } from './journal-item-detail-limit'
-
-export { JOURNAL_ITEM_DETAIL_MAX_BYTES } from './journal-item-detail-limit'
 
 /**
  * Wire version for compressed `wire_blob` rows: `wire_json` is NULL, `wire_bytes` preserves the

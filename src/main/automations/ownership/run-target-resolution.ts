@@ -1,32 +1,32 @@
-import { findAutomationRepo } from '../../../shared/automations/ownership/automation-repo-target'
-import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
+import { findAutomationRepo } from '#shared/automations/ownership/automation-repo-target'
+import { findProjectHostSetup } from '#shared/project/host-setup/project-host-setup-target'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { getAutomationLegacyRepoId } from '../../../shared/automations/history/automation-run-identity'
+import type { Automation } from '#shared/automations/automation-definition'
+import { getAutomationLegacyRepoId } from '#shared/automations/history/automation-run-identity'
 import {
   AUTOMATION_ORPHAN_ISSUES,
   type AutomationCapturedHostIssue
-} from '../../../shared/automations/ownership/automation-list-scope'
-import { AUTOMATION_CAPTURED_HOST_REFUSALS } from '../../../shared/automations/ownership/automation-owner-conflict'
+} from '#shared/automations/ownership/automation-list-scope'
+import { AUTOMATION_CAPTURED_HOST_REFUSALS } from '#shared/automations/ownership/automation-owner-conflict'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toSshExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { resolveFolderWorkspaceHost } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { ProjectHostSetup } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { resolveFolderWorkspaceHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   buildWorkspaceRunContext,
   type WorkspaceRunContext
-} from '../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import {
   automationRunFailure,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import { AutomationDispatchCancelledError } from '../dispatch/automation-dispatch-cancelled-error'
 import {
   isOrcadFencedAutomation,
@@ -102,7 +102,7 @@ function resolveAutomationOwnerRefusal(
   if (store.automationOwnerPrecondition(automation.id)?.selector.kind !== 'orphan') {
     return null
   }
-  const issue = store.automationCapturedHostIssue(automation)
+  const issue = store.parts.automations.automationCapturedHostIssue(automation)
   return issue ? CAPTURED_HOST_REFUSALS[issue]() : automationRunFailure('noRunnableHost')
 }
 
@@ -183,7 +183,7 @@ export function captureLegacyRunTarget(
     return automation
   }
   // Another run may have captured first, even if this write was refused.
-  store.stampLegacyAutomationRunContext(automation.id, runContext)
+  store.parts.automations.stampLegacyAutomationRunContext(automation.id, runContext)
   return store.listAutomations().find((entry) => entry.id === automation.id) ?? automation
 }
 
@@ -212,7 +212,7 @@ export function resolveAutomationRunTarget(
   }
 
   // Use the list’s host-generation verdict: matching IDs and paths can survive host replacement.
-  const hostIssue = store.automationCapturedHostIssue(automation)
+  const hostIssue = store.parts.automations.automationCapturedHostIssue(automation)
   if (hostIssue) {
     return { ok: false, ...CAPTURED_HOST_REFUSALS[hostIssue]() }
   }

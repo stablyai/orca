@@ -1,5 +1,5 @@
-import { GITHUB_WORK_ITEMS_BATCH_MAX } from '../../../../src/shared/github/work-items/work-item-types'
-import { GITHUB_SEARCH_RESULT_WINDOW } from '../../../../src/shared/work-items/work-item-pagination'
+import { GITHUB_WORK_ITEMS_BATCH_MAX } from '#shared/github/work-items/work-item-types'
+import { GITHUB_SEARCH_RESULT_WINDOW } from '#shared/work-items/work-item-pagination'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-detail-types'
@@ -8,10 +8,7 @@ import { githubRowsPerRepo } from './github-task-order'
 import type { GitHubItemsPageResult } from './github-work-item-list-fetch'
 
 type GitHubTaskItem = Extract<TaskItem, { provider: 'github' }>
-export type GitHubSnapshot = Extract<
-  TaskListSnapshot,
-  { github: NonNullable<TaskListSnapshot['github']> }
->
+type GitHubSnapshot = Extract<TaskListSnapshot, { github: NonNullable<TaskListSnapshot['github']> }>
 
 export type RepoPageOutcome = {
   repoId: string
@@ -19,7 +16,7 @@ export type RepoPageOutcome = {
   page: GitHubItemsPageResult
 }
 
-export type RepoFetchGroup<Target> = {
+type RepoFetchGroup<Target> = {
   repo: RepoSummary
   taskPage: number
   perRepoLimit: number
@@ -78,7 +75,7 @@ export function groupRepoFetches<
   return { groups, missingRepoIdsByTarget }
 }
 
-export function maxReachableGitHubPages(perRepoLimit: number): number {
+function maxReachableGitHubPages(perRepoLimit: number): number {
   const normalized = Math.max(1, Math.floor(perRepoLimit))
   return Math.max(1, Math.ceil(GITHUB_SEARCH_RESULT_WINDOW / normalized))
 }

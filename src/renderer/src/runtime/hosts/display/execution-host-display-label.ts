@@ -20,7 +20,7 @@ import type { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runt
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
-import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 
 /** Every store field the label reads, for a component that follows only these. */
 export const EXECUTION_HOST_LABEL_FIELDS = [

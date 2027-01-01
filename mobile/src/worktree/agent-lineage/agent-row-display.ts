@@ -1,9 +1,9 @@
-import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import { isAgentStatusFresh } from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
-import { agentVerdictDisplayMark } from '../../../../src/shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { resolveDecayedAgentRowState } from '../../../../src/shared/agent-status/presentation/agent-row-decay-state'
-import { getAgentRowPrimaryText } from '../../../../src/shared/agent-status/presentation/agent-row-primary-text'
-import type { AgentListStatus } from '../../../../src/shared/agent-status/presentation/agent-list-status'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { resolveDecayedAgentRowState } from '#shared/agent-status/presentation/agent-row-decay-state'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 // Desktop AgentStateDot's vocabulary.
@@ -28,7 +28,8 @@ export function agentDotState(
     return 'done'
   }
   // Decay stale active states like desktop: a live terminal can't prove the agent ended, so it reads unverifiable.
-  if (!isAgentStatusFresh(row, now)) {
+  // A cached row can outlive its host, so the host's shell watch does not count here.
+  if (!isAgentStatusFresh({ ...row, mainAgent: undefined }, now)) {
     return resolveDecayedAgentRowState(row, row.hasLivePty === true)
   }
   if (row.state === 'working') {

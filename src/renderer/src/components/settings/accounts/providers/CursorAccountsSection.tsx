@@ -8,10 +8,12 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
-import type { CursorAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { CursorAccountStatus } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
+import { AccountUsagePercentage } from '../AccountUsagePercentage'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 
@@ -47,6 +49,9 @@ export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
   const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
+  const { limits } = useUsageAfterReset(cursorUsage)
+  // "Last known usage" must sit beside a number that was really read.
+  const drawnUsage = cursorUsage?.status === 'error' ? cursorUsage : limits
   const statusRevision = useAppStoreKey('rateLimits', (state) => state.cursorStatusRevision ?? 0)
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -99,8 +104,8 @@ export function CursorAccountsSection(): React.JSX.Element {
   const signedIn = status?.signedIn === true
   const tokenFresh = status?.tokenFresh === true
   const sourceLabel = credentialSourceLabel(status?.credentialSource ?? null, t)
-  const pools = cursorUsage?.buckets ?? []
-  const monthly = cursorUsage?.monthly ?? null
+  const pools = drawnUsage?.buckets ?? []
+  const monthly = drawnUsage?.monthly ?? null
   // Explain unknown/failed usage rather than hiding the signed-in account or implying healthy allowance.
   const unavailableReason =
     signedIn && pools.length === 0 && !monthly
@@ -185,6 +190,21 @@ export function CursorAccountsSection(): React.JSX.Element {
                     )}
               </p>
             </>
+          ) : status.keychainPermissionNeeded ? (
+            <>
+              <p className="text-xs font-medium">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeeded',
+                  'Click Refresh usage to read your Cursor usage'
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeededHelp',
+                  "macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
+                )}
+              </p>
+            </>
           ) : status.error ? null : (
             <>
               <p className="text-xs font-medium">
@@ -201,7 +221,9 @@ export function CursorAccountsSection(): React.JSX.Element {
               </p>
             </>
           )}
-          {status?.error ? <p className="text-xs text-destructive">{status.error}</p> : null}
+          {status?.error && !status.keychainPermissionNeeded ? (
+            <p className="text-xs text-destructive">{status.error}</p>
+          ) : null}
         </div>
         <Button
           variant="outline"
@@ -233,7 +255,7 @@ export function CursorAccountsSection(): React.JSX.Element {
             {pools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={pool.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">{pool.name}</span>
               </div>
@@ -241,7 +263,7 @@ export function CursorAccountsSection(): React.JSX.Element {
             {monthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(monthly.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={monthly.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}

@@ -29,7 +29,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { BotShareOfflineRow } from '../sharing/BotShareDialog'
 import { BotSharePreview } from '../sharing/BotShareFlow'
@@ -38,10 +38,16 @@ import { BotShareStopDialog } from '../sharing/BotShareStopDialog'
 import { ShareLinkCopyButton } from '../sharing/ShareLinkCopyButton'
 import { useBotShareLink, type BotShareLink, type LinkRead } from '../sharing/use-bot-share-link'
 import { TeamShareAddField } from '../team-share/BotTeamShareAddField'
-import { TeamSharePeopleList, TeamShareRowsInset } from '../team-share/BotTeamShareRows'
+import {
+  TeamShareEveryoneRow,
+  TeamSharePeopleList,
+  TeamShareRowsInset
+} from '../team-share/BotTeamShareRows'
+import { teamShareWarning } from '../team-share/team-share-warning'
+import { useBotTeamEveryone } from '../team-share/use-bot-team-everyone'
 import { useBotTeamShareList } from '../team-share/use-bot-team-share-list'
-import { useBotHostLabel } from '../use-bot-host-label'
-import type { BotSettingsPage } from './bot-settings-place'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
+import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { botSharingState, botSharingValue } from './bot-sharing-state'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotCopyLinkOnlySharingView } from './BotCopyLinkOnlySharingView'
@@ -56,19 +62,27 @@ export function BotSharingGroup({
   open: (page: BotSettingsPage) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
+  const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   // Sharing off: the row tells only of the link, whatever share list is stored.
-  const shares = useTeamSharingOffered() ? bot.shares : undefined
+  const offered = useTeamSharingOffered()
+  const shares = offered ? bot.shares : undefined
+  const everyone = useBotTeamEveryone(bot, false)?.on === true && offered
   const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
   return (
     <SettingsInsetGroup>
       <SettingsInsetRow
-        icon={state.teammates.length > 0 ? <Users /> : state.link ? <Link2 /> : <Share2 />}
+        icon={
+          everyone || state.teammates.length > 0 ? <Users /> : state.link ? <Link2 /> : <Share2 />
+        }
         title={t('bots.settingsView.sharing', 'Sharing')}
-        value={botSharingValue(state, {
-          on: t('bots.settingsView.sharingOn', 'On'),
-          off: t('bots.settingsPage.off', 'Off')
-        })}
+        value={
+          everyone
+            ? t('bots.settingsView.sharingOn', 'On')
+            : botSharingValue(state, {
+                on: t('bots.settingsView.sharingOn', 'On'),
+                off: t('bots.settingsPage.off', 'Off')
+              })
+        }
         page="sharing"
         onOpen={() => open('sharing')}
       />
@@ -77,7 +91,7 @@ export function BotSharingGroup({
 }
 
 export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
-  const linkState = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
+  const linkState = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   const [open, setOpen] = useState<'dialog' | 'stop' | null>(null)
   // The link was just updated in place, so its caption says just now.
   const mounted = useMountedRef()
@@ -182,33 +196,46 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const list = useBotTeamShareList(bot)
   const host = useBotHostLabel(bot.hostId) ?? t('bots.teamShare.thisComputer', 'this computer')
+  const people = (
+    <TeamShareRowsInset.Provider value>
+      <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES} />
+    </TeamShareRowsInset.Provider>
+  )
   return (
-    <SettingsInsetGroup
-      title={t('bots.sharingPage.teammates', 'Teammates')}
-      // Room for the Add field's suggestions to open past the group.
-      overflowVisible
-      foot={t(
-        'bots.teamShare.accessWarning',
-        'People you share with use {{host}} and your accounts through {{name}}, with the same access you have.',
-        { name: bot.name, host }
-      )}
-    >
-      <div data-inset-row="" className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
-        <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <TeamShareAddField {...list} />
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={list.staged.length === 0 || list.sharing}
-          onClick={() => void list.onShare()}
-        >
-          {t('bots.sharingPage.add', 'Add')}
-        </Button>
-      </div>
-      <TeamShareRowsInset.Provider value>
-        <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES} />
-      </TeamShareRowsInset.Provider>
-    </SettingsInsetGroup>
+    <>
+      <SettingsInsetGroup
+        title={t('bots.sharingPage.teammates', 'Teammates')}
+        // Room for the Add field's suggestions to open past the group.
+        overflowVisible
+        foot={teamShareWarning(t, bot.name, host, list.everyone)}
+      >
+        {list.everyone ? (
+          <TeamShareRowsInset.Provider value>
+            <ul data-inset-row="">
+              <TeamShareEveryoneRow everyone={list.everyone} agent={bot.name} hostName={host} />
+            </ul>
+          </TeamShareRowsInset.Provider>
+        ) : null}
+        <div data-inset-row="" className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
+          <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <TeamShareAddField {...list} />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={list.staged.length === 0 || list.sharing}
+            onClick={() => void list.onShare()}
+          >
+            {t('bots.sharingPage.add', 'Add')}
+          </Button>
+        </div>
+        {list.beyondTeam ? null : people}
+      </SettingsInsetGroup>
+      {list.beyondTeam && list.people.length > 0 ? (
+        <SettingsInsetGroup title={t('bots.teamShare.fullAccess', 'Full access')}>
+          {people}
+        </SettingsInsetGroup>
+      ) : null}
+    </>
   )
 }
 

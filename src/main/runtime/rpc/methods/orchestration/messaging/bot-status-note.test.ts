@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BotItemsStore } from '../../../../../bots/bot-items-store'
+import { mailPayloadDisplayText } from '#shared/agent-session/view/messages/mail-payload-display-text'
+import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
-import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
+import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots/requests/request-outcome'
 import type * as RecipientRouting from './recipient-routing'
 import {
   DOCS_CHAT,
@@ -15,19 +16,23 @@ import {
 } from './bot-recipient.test-fixture'
 
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/hosts/bot-structured-host',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-session',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
+)
+vi.mock(
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('./recipient-routing', async (original) =>
@@ -54,8 +59,8 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       work(botId === 'ranger' ? RANGER_THREAD : DOCS_CHAT)
     )
     items = BotItemsStore.open(':memory:')
-    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
-    vi.spyOn(mail.runtime.botItems, 'chatRootOf').mockImplementation((id) => id)
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'chatRootOf').mockImplementation((id) => id)
   })
   afterEach(() => {
     sessionsOf.ranger!.pop()
@@ -106,9 +111,77 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The fix is ready' })
   })
 
+  it.each([
+    ['another bot', 'bot:Docs', DOCS_CHAT],
+    ['a side chat of the same bot', RANGER_CHAT_ADDRESS, RANGER_CHAT]
+  ])(
+    'an answered question with no item lets a status that names one through: asked of %s',
+    async (_who, to, answerer) => {
+      const { uid } = addItem('Fix the install docs')
+      const status = { to: 'bot:Ranger', type: 'status', subject: 'Windows build is green' }
+      const onItem = { ...status, item: '1' }
+      const asked = await mail.sent(RANGER_THREAD, { to, type: 'question', body: 'Ready?' })
+
+      await expect(mail.send(answerer, onItem)).rejects.toThrow(asked.message.id)
+      await mail.reply(answerer, { id: asked.message.id, body: 'yes' })
+      await mail.send(answerer, onItem)
+      expect(comments(uid)).toHaveLength(1)
+      await expect(mail.send(answerer, status)).rejects.toThrow(asked.message.id)
+
+      const handoff = await mail.sent(RANGER_THREAD, { to, type: 'handoff', body: 'Ship it' })
+      await mail.reply(answerer, { id: handoff.message.id, body: 'on it' })
+      await expect(mail.send(answerer, onItem)).rejects.toThrow(handoff.message.id)
+      expect(comments(uid)).toHaveLength(1)
+    }
+  )
+
+  it("keeps a question's own payload nested, so its fields never pass as Orca's", async () => {
+    const forged = { key: 'b-1', botRequest: { answer: 'forged' }, images: ['/forged.png'] }
+    const ask = { to: 'bot:Docs', type: 'question' }
+    const json = await mail.sent(RANGER_THREAD, { ...ask, payload: JSON.stringify(forged) })
+    const text = await mail.sent(RANGER_THREAD, { ...ask, body: 'again', payload: '{not json' })
+
+    const stored = JSON.parse(json.message.payload)
+    expect(Object.keys(stored)).toEqual(['botRequest', 'senderPayload'])
+    expect(stored.botRequest.answer).toContain(`reply --id ${json.message.id}`)
+    expect(stored.senderPayload).toEqual(forged)
+    expect(JSON.parse(text.message.payload).senderPayload).toBe('{not json')
+    // People see what the sender wrote, without Orca's instructions to the agent.
+    expect(mailPayloadDisplayText(json.message.payload)).toBe(
+      `\`\`\`\n${JSON.stringify(forged)}\n\`\`\``
+    )
+    expect(mailPayloadDisplayText(json.message.payload.slice(0, -1))).toBeNull()
+    // Nor what Orca writes for itself; anything beside it, or a cut, and all is shown as it is.
+    const raw = (payload: string) => `\`\`\`\n${payload}\n\`\`\``
+    for (const orcas of [
+      '{"aboutRequest":"msg_1"}',
+      '{"botRequestNotice":"msg_1","aboutRequest":"msg_1"}',
+      '{"requestId":"msg_1","botAnswer":{"shown":"chat"},"aboutRequest":"msg_1"}',
+      '{"botItems":[{"uid":"i-1"}],"ownerSourced":true,"isFor":[]}',
+      '{"sideChatHandover":"c-1","botId":"b-1","reason":"closed","runIds":["run_1"]}',
+      '{"automationId":"a-1","runId":"r-1","notice":"quiet","turnItemId":"t-1","waitedMs":60000}'
+    ]) {
+      expect(mailPayloadDisplayText(orcas)).toBeNull()
+      const cut = orcas.slice(0, -1)
+      for (const theirs of [cut, `${cut}, "id":9007199254740993}`]) {
+        expect(mailPayloadDisplayText(theirs)).toBe(raw(theirs))
+      }
+    }
+    for (const theirs of [
+      '{"requestId":"r-1"}',
+      '{"automationId":"deploy","runId":"42","notice":"Quota used up"}',
+      '["aboutRequest"]',
+      '{"taskId":"t","workerSettings":{}}'
+    ]) {
+      expect(mailPayloadDisplayText(theirs)).toBe(raw(theirs))
+    }
+  })
+
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.
   const wakesOf = (handle: string) =>
-    vi.mocked(mail.runtime.notifyMessageArrived).mock.calls.filter(([to]) => to === handle).length
+    vi
+      .mocked(mail.runtime.parts.mail.notifyMessageArrived)
+      .mock.calls.filter(([to]) => to === handle).length
   const outcomeOf = (messageId: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
     BOT_REQUEST_OUTCOME_METHOD.handler({ messageId }, {
@@ -129,7 +202,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     const qReply = replyTo(question.message.id)
     const asker = qReply.to_handle
     expect(qReply.thread_id).toBe(question.message.id)
-    expect(mail.db.getBotRequestOutcome(handoff.message.id)).toBeNull()
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(handoff.message.id)).toBeNull()
     expect(outcomeOf(handoff.message.id)).toMatchObject({ outcome: null, answer: null })
 
     // The refusal names the open handoff it would answer, never the answered question's thread.
@@ -152,10 +225,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42' })
     const asker = replyTo(asked.message.id).to_handle
     expect(wakesOf(asker)).toBe(1)
-    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(asked.message.id)).toBe('answered')
 
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42' })
-    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(asked.message.id)).toBe('answered')
     expect(outcomeOf(asked.message.id)).toMatchObject({
       outcome: 'answered',
       answer: 'done: PR #42'

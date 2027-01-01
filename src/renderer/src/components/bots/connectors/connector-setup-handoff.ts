@@ -4,11 +4,11 @@
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { BotConnectorId } from './AddConnectorDialog'
-import { openBotConnectorsTab } from '../bot-settings-open'
+import { openBotConnectorsTab } from '@/lib/bots/settings/bot-settings-open'
 
 const pending = new Map<string, BotConnectorId>()
 const listeners = createListenerSet()

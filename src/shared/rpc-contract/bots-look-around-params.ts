@@ -4,16 +4,15 @@ import {
   LOOK_AROUND_EVERY_CHOICES,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   SUGGESTION_LIMITS
-} from '../bots/bot-look-around'
-import { OFFER_SOURCES } from '../bots/bot-connector-offer'
+} from '../bots/look-around/bot-look-around'
+import { OFFER_SOURCES } from '../bots/connectors/bot-connector-offer'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
 const text = (max: number, missing: string) => z.string().trim().min(1, missing).max(max)
 
-/** `orca bot suggest`, from a look-around run: the host knows the run by its chat. */
-export const BotSuggest = lazyZodSchema(() =>
+/** One next step a look-around run suggests. */
+export const BotSuggestion = lazyZodSchema(() =>
   z.object({
-    callerSessionId: requiredString('Run this from a look-around run.'),
     title: text(SUGGESTION_LIMITS.title, 'Missing title'),
     why: text(SUGGESTION_LIMITS.why, 'Missing why'),
     ask: text(SUGGESTION_LIMITS.ask, 'Missing ask'),
@@ -24,6 +23,11 @@ export const BotSuggest = lazyZodSchema(() =>
       .refine((value) => /^https?:\/\//i.test(value), 'The link must be an http(s) URL')
       .optional()
   })
+)
+
+/** `orca bot suggest`, from a look-around run: the host knows the run by its chat. */
+export const BotSuggest = lazyZodSchema(() =>
+  BotSuggestion.extend({ callerSessionId: requiredString('Run this from a look-around run.') })
 )
 
 /** Start or Dismiss one Up next suggestion. */

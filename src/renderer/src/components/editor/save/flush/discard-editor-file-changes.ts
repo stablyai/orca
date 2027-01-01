@@ -5,21 +5,24 @@ import {
   isLastEditorBufferView
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { discardEditorGenerations } from './editor-discard-epoch'
-import { requestEditorSaveQuiesce } from '../../autosave/editor-autosave'
-import { flushClosingEditorBuffers, flushPendingEditorBuffer } from './editor-pending-flush'
+import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
+import {
+  flushClosingEditorBuffers,
+  flushPendingEditorBuffer
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   isEditDroppedOnClose,
   markEditsDropped,
   unmarkDroppedEdits
-} from './edits-dropped-on-close'
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import {
   shouldDeleteUntouchedUntitledFile,
   untitledFileDeletionsSettled
 } from '@/store/slices/editor/tabs/untitled-file-cleanup'
 import { recoverStrandedEditorDrafts } from '../../model-lifetime/retention/stranded-editor-draft-recovery'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 
 // Text of untitled files closed ahead of the window: only main knows whether the close goes through.
 let closedUntitledDrafts: PersistedOpenFile[] = []

@@ -193,10 +193,3 @@ export function noteAgentHookSettingsEdit(
     return true
   }
 }
-
-export function resetFirstCliLaunchHookNoticeForTesting(): void {
-  desktop = undefined
-  settling = false
-  retryDelayMs = 0
-  retryAt = 0
-}

@@ -1,18 +1,17 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { WorktreeLineage } from '../../shared/worktree/lineage-types'
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
-import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { hydrateWorktreeMetaAliasProjection } from './loading-store/worktree-metadata/worktree-meta-alias-projection'
 import { Store } from './loading-store/store'
 import { getDataFile, initDataPath } from './loading-store/user-data-path'
 import type { StoreRuntimeOptions } from './loading-store/store-runtime-state'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
 import { openProfileStateDatabaseReadOnly } from './profile-state/database/profile-state-database'
-import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
+import { profileStateDatabaseFile } from '#shared/orca-profiles/profile-state-storage-paths'
 import { exportProfileStateJson } from './profile-state/documents/profile-state-documents'
 
 export const testState = { dir: '' }
@@ -135,32 +134,11 @@ export const makeRepo = (overrides: Partial<Repo> = {}): Repo => ({
   ...overrides
 })
 
-/** Stored layouts require registered repos to survive loading. */
-export function workspaceRepos(...worktreeIds: string[]): Repo[] {
-  return [...new Set(worktreeIds.map(getRepoIdFromWorktreeId))].map((id) => makeRepo({ id }))
-}
-
 export const makeProject = (overrides: Partial<Project> = {}): Project => ({
   id: 'project-1',
   displayName: 'Project',
   badgeColor: '#737373',
   sourceRepoIds: [],
-  createdAt: 1,
-  updatedAt: 1,
-  ...overrides
-})
-
-export const makeProjectHostSetup = (
-  overrides: Partial<ProjectHostSetup> = {}
-): ProjectHostSetup => ({
-  id: 'setup-1',
-  projectId: 'project-1',
-  hostId: 'local',
-  repoId: '',
-  path: '/repo',
-  displayName: 'Project',
-  setupState: 'ready',
-  setupMethod: 'imported-existing-folder',
   createdAt: 1,
   updatedAt: 1,
   ...overrides

@@ -1,4 +1,4 @@
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 import LinearIssueWorkspace from '@/components/task-page/linear/issue-workspace/LinearIssueWorkspace'
 import { LoaderCircle } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,30 +7,44 @@ import { TaskPageLinearProjectOverview } from './projects/ProjectOverview'
 import { TaskPageLinearProjectList } from './projects/ProjectList'
 import { TaskPageLinearCustomViewList } from './views/CustomViewList'
 import { TaskPageLinearCustomViewProjects } from './views/CustomViewProjects'
-import { TaskPageLinearIssueList } from './issues/IssueList'
+import { TaskPageLinearIssueList, type TaskPageLinearIssueListGroups } from './issues/IssueList'
 import { LinearIcon } from '@/components/icons/LinearIcon'
+import { LINEAR_AUTHENTICATION_ERROR } from '#shared/secure-storage/integration-credential-errors'
+export type TaskPageLinearContentGroups = Pick<
+  TaskPageGroups,
+  | 'providerStatus'
+  | 'accountScope'
+  | 'sourceState'
+  | 'detailPage'
+  | 'linearProjectList'
+  | 'linearNavigation'
+  | 'connectDialogs'
+> &
+  TaskPageLinearIssueListGroups
+
 export function TaskPageLinearContent({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: TaskPageLinearContentGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const {
-    linearStatusReady,
-    linearConnected,
-    taskSource,
-    selectedLinearIssue,
-    linearDetailSourceContext,
-    openRelatedLinearIssue,
-    closeTaskDetailPage,
-    linearMode,
-    selectedLinearProject,
-    linearProjectTab,
-    selectedLinearCustomView,
-    activeLinearIssueContextLabel,
-    setLinearConnectOpen,
-    handleUseLinearItem
-  } = model
+  const { linearStatusReady, linearConnected, linearStatus } = groups.providerStatus
+  const { linearWorkspaces, selectedLinearWorkspaceId } = groups.accountScope
+  const { taskSource } = groups.sourceState
+  const { closeTaskDetailPage } = groups.detailPage
+  const { selectedLinearIssue, linearDetailSourceContext, openRelatedLinearIssue } =
+    groups.linearDetail
+  const { linearMode } = groups.linearView
+  const { selectedLinearProject, linearProjectTab } = groups.linearProject
+  const { selectedLinearCustomView } = groups.linearCustomViews
+  const { activeLinearIssueContextLabel } = groups.activeLinearList
+  const { setLinearConnectOpen } = groups.connectDialogs
+  const { handleUseLinearItem } = groups.composerActions
+  // In 'all', a workspace that still works keeps its rows.
+  const linearRefused =
+    linearStatus.credentialError === LINEAR_AUTHENTICATION_ERROR &&
+    (selectedLinearWorkspaceId !== 'all' ||
+      linearWorkspaces.every((workspace) => workspace.credentialError))
   return taskSource === 'linear' && selectedLinearIssue ? (
     <LinearIssueWorkspace
       issue={selectedLinearIssue}
@@ -47,7 +61,7 @@ export function TaskPageLinearContent({
     <div className="mt-4 flex items-center justify-center py-14">
       <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
     </div>
-  ) : !linearConnected ? (
+  ) : !linearConnected || linearRefused ? (
     <div className="mt-4 flex flex-col items-center justify-center rounded-md border border-border/50 bg-muted/50 px-6 py-14 text-center shadow-sm">
       <LinearIcon className="mb-4 size-8 text-muted-foreground/60" />
       <p className="text-base font-medium text-foreground">
@@ -69,14 +83,14 @@ export function TaskPageLinearContent({
       </Button>
     </div>
   ) : selectedLinearProject && linearProjectTab === 'overview' ? (
-    <TaskPageLinearProjectOverview model={model} />
+    <TaskPageLinearProjectOverview groups={groups} />
   ) : linearMode === 'projects' && !selectedLinearProject ? (
-    <TaskPageLinearProjectList model={model} />
+    <TaskPageLinearProjectList groups={groups} />
   ) : linearMode === 'views' && !selectedLinearCustomView ? (
-    <TaskPageLinearCustomViewList model={model} />
+    <TaskPageLinearCustomViewList groups={groups} />
   ) : selectedLinearCustomView?.model === 'project' && !selectedLinearProject ? (
-    <TaskPageLinearCustomViewProjects model={model} />
+    <TaskPageLinearCustomViewProjects groups={groups} />
   ) : (
-    <TaskPageLinearIssueList model={model} />
+    <TaskPageLinearIssueList groups={groups} />
   )
 }

@@ -6,7 +6,6 @@ import type {
 } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { StructuredAgentSessionAdapterStop } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import type { ClaudeSession } from '../claude-structured-session-state'
-import { optionAnswerWithDescription } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-option-answer'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import {
   CLAUDE_MCP_ELICITATION_PROMPT_PREFIX,
@@ -96,7 +95,8 @@ function questionAnswer(prompt: ClaudePendingPrompt, questionId: string, optionI
   const record = isPlainRecord(option) ? option : null
   const label = record ? readClaudePromptString(record.label) : null
   if (decoded.questionId === `q${questionIndex + 1}` && label) {
-    return optionAnswerWithDescription(label, record?.description)
+    // Claude and its hooks get the descriptions in the original questions.
+    return label
   }
   if (decoded.questionId === `q${questionIndex + 1}`) {
     return decoded.answer

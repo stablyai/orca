@@ -4,8 +4,8 @@ import path from 'node:path'
 import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
-} from '../../../../shared/project/task-folder/task-folder-types'
-import { englishTranslate } from '../../../../shared/i18n/english-translate'
+} from '#shared/project/task-folder/task-folder-types'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
@@ -97,6 +97,8 @@ export async function materializePlainFolderTaskFolder(args: {
   plan: ProjectMultiMemberWorktreePlan
   taskRootPath: string
   branchName: string
+  /** Branch by member ID, for members whose name differs from `branchName`. */
+  memberBranchNames?: ReadonlyMap<string, string>
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
   refreshRemoteBase?: boolean
@@ -153,6 +155,7 @@ export async function materializePlainFolderTaskFolder(args: {
         continue
       }
 
+      const memberBranchName = args.memberBranchNames?.get(companion.memberId) ?? branchName
       const baseRef = await addTaskFolderGitMember({
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
@@ -163,13 +166,13 @@ export async function materializePlainFolderTaskFolder(args: {
         onWarning: (warning) => warnings.push(warning),
         requestedBaseBranch: baseBranch,
         checkoutPath,
-        branchName
+        branchName: memberBranchName
       })
       rollbacks.push({
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        createdBranch: branchName
+        createdBranch: memberBranchName
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
@@ -189,7 +192,7 @@ export async function materializePlainFolderTaskFolder(args: {
         checkoutPath,
         relativePath,
         ...(companion.repoId ? { repoId: companion.repoId } : {}),
-        branch: branchName,
+        branch: memberBranchName,
         ...(baseRef ? { baseRef } : {}),
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),

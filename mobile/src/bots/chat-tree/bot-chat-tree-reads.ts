@@ -1,4 +1,7 @@
-import { orderBotChats, type BotChatTreeChat } from '../../../../src/shared/bots/bot-chat-tree'
+import {
+  orderBotChats,
+  type BotChatTreeChat
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

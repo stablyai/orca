@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -93,6 +93,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
         listeners.add(listener)
         return () => listeners.delete(listener)
       },
+      receipts: { known: () => false },
       linkedChat: (key: { externalId: string }) =>
         linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
       start: async (

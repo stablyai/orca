@@ -1,17 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { parseAntigravityNativeCredential } from '../../../antigravity/native-credential-codec'
+import type { InactiveAntigravityUsageRecordInput } from '../../../antigravity/accounts/native-account-inactive-usage'
+import { parseAntigravityNativeCredential } from '../../../antigravity/credentials/native-credential-codec'
 import {
   antigravityCredentialSlotOf,
   antigravityTokenFileForSlot,
   antigravityUnifiedSessionFlagPath,
   writeUnifiedSessionFlag
-} from '../../../antigravity/native-credential-slot'
+} from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
   ANTIGRAVITY_PROBE_ENV,
@@ -31,9 +31,15 @@ import {
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
 
+import {
+  activeInactiveAntigravityHomeNames,
+  inactiveAntigravityUsageRootPath as usageRootPath,
+  sweepStaleInactiveAntigravityHomes
+} from './antigravity-inactive-homes'
+
 // AGY_CLI_FORCE_FILE_TOKEN_STORAGE is honored by agy starting in 1.5.16.
 export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = '1.5.16'
-const ANTIGRAVITY_INACTIVE_USAGE_DIR = 'antigravity-usage'
+export { sweepStaleInactiveAntigravityHomes }
 const ANTIGRAVITY_CLI_DATA_SUBPATH = ['.gemini', 'antigravity-cli'] as const
 const ANTIGRAVITY_INSTALLATION_ID_FILE = 'installation_id'
 const MAX_INSTALLATION_ID_BYTES = 4096
@@ -63,30 +69,11 @@ const SCRUBBED_ENV_KEYS = new Set(
 )
 
 export type InactiveAntigravityReadResult =
-  | { kind: 'ok'; limits: ProviderRateLimits; refreshedCredentials: string | null }
-  | { kind: 'sign-in-hold'; refreshedCredentials: string | null }
+  | { kind: 'ok'; limits: ProviderRateLimits }
+  | { kind: 'sign-in-hold' }
   | { kind: 'unsupported-runtime' }
   | { kind: 'skipped'; probed?: true }
-  | { kind: 'error'; refreshedCredentials: string | null }
-
-export const toInactiveAntigravityRecordInput = (
-  account: { id: string; credentials: string },
-  outcome: InactiveAntigravityReadResult | null
-) =>
-  outcome &&
-  outcome.kind !== 'skipped' &&
-  outcome.kind !== 'unsupported-runtime' &&
-  outcome.kind !== 'sign-in-hold' &&
-  (outcome.kind === 'ok' || outcome.refreshedCredentials)
-    ? {
-        accountId: account.id,
-        originalCredentials: account.credentials,
-        refreshedCredentials: outcome.refreshedCredentials,
-        limits: outcome.kind === 'ok' ? outcome.limits : null
-      }
-    : null
-
-const activeInactiveAntigravityHomeNames = new Set<string>()
+  | { kind: 'error' }
 
 /** Only Google OAuth credentials carry Antigravity account quota; skip API-key/gcloud logins. */
 export function isEligibleInactiveAntigravityCredential(credentials: string): boolean {
@@ -114,22 +101,9 @@ export function buildInactiveAntigravityProbeEnv(
     HOME: privateHome,
     USERPROFILE: privateHome,
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+    AGY_UNIFIED_LOGIN: '1',
     ...ANTIGRAVITY_PROBE_ENV
   }
-}
-
-const usageRootPath = (dir?: string): string =>
-  dir ?? join(getAppEnvironment().getPath('userData'), ANTIGRAVITY_INACTIVE_USAGE_DIR)
-
-/** Removes any private homes left behind by an interrupted process before starting a new pass. */
-export async function sweepStaleInactiveAntigravityHomes(usageRootDir?: string): Promise<void> {
-  const root = usageRootPath(usageRootDir)
-  const entries = await readdir(root).catch(() => [])
-  await Promise.all(
-    entries
-      .filter((n) => !activeInactiveAntigravityHomeNames.has(n))
-      .map((n) => rm(join(root, n), { recursive: true, force: true }).catch(() => {}))
-  )
 }
 
 async function readBoundedFile(path: string, maxBytes: number): Promise<Buffer | null> {
@@ -181,6 +155,7 @@ export async function fetchInactiveAntigravityAccountUsage(
     signal?: AbortSignal
     usageRootDir?: string
     now?: () => number
+    saveRenewal?: (input: InactiveAntigravityUsageRecordInput) => Promise<void>
   } = {}
 ): Promise<InactiveAntigravityReadResult> {
   if (!supportsInactiveAntigravityUsageOnPlatform(runner.platform) || options.signal?.aborted) {
@@ -234,40 +209,50 @@ export async function fetchInactiveAntigravityAccountUsage(
 
     const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome)
     const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
-    const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
-      env: privateEnv,
-      cwd: privateHome
-    })
-    const refreshedCredentials = await readRefreshedTokenFile(tokenPath, account.credentials)
+    const startedAt = now()
+    let limits: ProviderRateLimits | undefined
+    try {
+      const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
+        env: privateEnv,
+        cwd: privateHome
+      })
 
-    const reading = parseAntigravityUsageStdout(result.stdout)
-    // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
-    if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
-      markAntigravityUsageRuntimeUnsupported(runtimeKey)
-      return { kind: 'unsupported-runtime' }
-    }
-    if (options.signal?.aborted) {
-      return { kind: 'skipped', probed: true }
-    }
-    if (
-      !reading &&
-      (result.timedOut || result.code !== 0) &&
-      stderrShowsInteractiveSignIn(result.stderr)
-    ) {
-      return { kind: 'sign-in-hold', refreshedCredentials }
-    }
-    if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
-      return { kind: 'error', refreshedCredentials }
-    }
+      const reading = parseAntigravityUsageStdout(result.stdout)
+      // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
+      if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
+        markAntigravityUsageRuntimeUnsupported(runtimeKey)
+        return { kind: 'unsupported-runtime' }
+      }
+      if (options.signal?.aborted) {
+        return { kind: 'skipped', probed: true }
+      }
+      if (
+        !reading &&
+        (result.timedOut || result.code !== 0) &&
+        stderrShowsInteractiveSignIn(result.stderr)
+      ) {
+        return { kind: 'sign-in-hold' }
+      }
+      if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
+        return { kind: 'error' }
+      }
 
-    const projected = projectAntigravityUsageLimits(reading, now())
-    return {
-      kind: 'ok',
-      limits: {
+      const projected = projectAntigravityUsageLimits(reading, startedAt)
+      limits = {
         ...projected,
         usageMetadata: { ...projected.usageMetadata, authProvenance: runtimeKey }
-      },
-      refreshedCredentials
+      }
+      return { kind: 'ok', limits }
+    } finally {
+      const refreshedCredentials = await readRefreshedTokenFile(tokenPath, account.credentials)
+      if (refreshedCredentials) {
+        await options.saveRenewal?.({
+          accountId: account.id,
+          originalCredentials: account.credentials,
+          refreshedCredentials,
+          limits
+        })
+      }
     }
   } finally {
     await rm(privateHome, { recursive: true, force: true }).catch(() => {})

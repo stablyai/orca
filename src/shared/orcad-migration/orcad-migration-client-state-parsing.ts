@@ -17,18 +17,18 @@ import {
 import { requiredRecord } from './orcad-migration-dormant-value-validation'
 import { isPlainRecord } from '../validation/plain-record'
 
-export const MAX_ORCAD_MIGRATION_CLIENT_SELECTIONS = 4_096
-export const MAX_ORCAD_MIGRATION_CLIENT_ROUTING_ENTRIES = 16_384
-export const MAX_ORCAD_MIGRATION_SAVED_PORT_FORWARDS = 256
+const MAX_ORCAD_MIGRATION_CLIENT_SELECTIONS = 4_096
+const MAX_ORCAD_MIGRATION_CLIENT_ROUTING_ENTRIES = 16_384
+const MAX_ORCAD_MIGRATION_SAVED_PORT_FORWARDS = 256
 
 export function parseClientHostedBrowserCloseIntents(
   value: unknown
 ): OrcadMigrationClientHostedBrowserCloseIntent[] {
-  if (
-    !Array.isArray(value) ||
-    value.length > MAX_ORCAD_MIGRATION_CLIENT_HOSTED_BROWSER_CLOSE_INTENTS
-  ) {
+  if (!Array.isArray(value)) {
     throw new Error('orcad_migration_dormant_client_close_intents_invalid')
+  }
+  if (value.length > MAX_ORCAD_MIGRATION_CLIENT_HOSTED_BROWSER_CLOSE_INTENTS) {
+    throw new Error('orcad_migration_dormant_client_close_intents_too_many')
   }
   const seen = new Set<string>()
   return value.map((entry) => {

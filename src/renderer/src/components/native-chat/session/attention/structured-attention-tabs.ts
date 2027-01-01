@@ -2,7 +2,7 @@ import { shallow } from '@/store/shallow'
 import {
   getStructuredAgentSessionTabs,
   type StructuredTab
-} from '../status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 
 function sameAttentionTab(previous: StructuredTab, current: StructuredTab): boolean {
   if (previous === current) {

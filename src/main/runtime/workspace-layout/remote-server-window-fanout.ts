@@ -2,20 +2,17 @@
 // Reuses WindowGroupShareProjector + createWindowShareFrames so each window sees only its owned share
 // with a gapless local seq plus sourceSeq for paired-server layout.apply settlement.
 
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/worktree/host-qualified-identity'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PureClientDesktopOverlay } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutStreamFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { WindowGroupShareProjector } from '../terminal/surface/window-layout-group-share'
 import { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
 import type { RemoteCacheApplyResult, RemoteServerLayoutCache } from './remote-server-layout-cache'
@@ -78,7 +75,7 @@ export class RemoteServerWindowFanout {
       shareOf,
       drawn,
       groups,
-      drafts: createRemoteOverlayDrafts(this.readOverlay),
+      drafts: createRemoteOverlayDrafts(this.readOverlay, this.cache.environmentId),
       getShownLayout: (key) => this.cache.get(key)
     })
     const sub: WindowSubscription = {
@@ -163,7 +160,8 @@ export class RemoteServerWindowFanout {
             sub.shareFrames,
             sub.shareOf,
             (key) => this.cache.get(key),
-            unheld
+            unheld,
+            this.readOverlay
           )
           if (filtered.length === 0 && sub.drawn.size === 0) {
             continue
@@ -236,7 +234,8 @@ export class RemoteServerWindowFanout {
             sub.shareFrames,
             key,
             share,
-            share.kind === 'none' ? undefined : this.cache.get(key)
+            share.kind === 'none' ? undefined : this.cache.get(key),
+            this.readOverlay
           )
         })
         if (filtered.length > 0) {
@@ -311,7 +310,8 @@ export class RemoteServerWindowFanout {
         workspaces,
         seq: sub.localSeq,
         ...(this.cache.seq !== undefined ? { sourceSeq: this.cache.seq } : {}),
-        ...(this.cache.epoch !== undefined ? { epoch: this.cache.epoch } : {})
+        ...(this.cache.epoch !== undefined ? { epoch: this.cache.epoch } : {}),
+        ...(this.cache.runtimeId ? { sourceRuntimeId: this.cache.runtimeId } : {})
       })
     } catch (error) {
       this.logFailure(`remote snapshot (${this.cache.environmentId}:${sub.windowKey})`, error)

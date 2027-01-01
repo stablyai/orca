@@ -3,9 +3,9 @@
  * existing chats stay on this computer. Separate from the repo and
  * folder lists so no caller can mistake one for a normal, editable project.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import {
   isLocalWslMoveRow,
   isWslMoveFenceReadable,
@@ -18,7 +18,7 @@ import {
   wslMovedRecordKey
 } from './wsl-moved-chat-record'
 import { journalWslMovedProjects, repairWslMovedChatRecord } from './wsl-moved-chat-record-repair'
-import { sameWslMovedProjects } from '../../../../shared/wsl-move/wsl-moved-project'
+import { sameWslMovedProjects } from '#shared/wsl-move/wsl-moved-project'
 
 type MovedRepoRow = Pick<Repo, 'id' | 'displayName' | 'path' | 'connectionId' | 'executionHostId'>
 type MovedFolderRow = Pick<
@@ -26,7 +26,7 @@ type MovedFolderRow = Pick<
   'id' | 'name' | 'folderPath' | 'connectionId' | 'executionHostId'
 >
 
-export function listWslMovedProjects(
+function listWslMovedProjects(
   repos: readonly MovedRepoRow[],
   folderWorkspaces: readonly MovedFolderRow[]
 ): WslMovedProject[] {

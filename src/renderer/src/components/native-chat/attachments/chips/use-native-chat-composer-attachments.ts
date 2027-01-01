@@ -1,7 +1,7 @@
 import { createAttachmentPlacements } from './native-chat-attachment-placements'
 import { useNativeChatImageOnlyResolve } from './use-native-chat-image-only-pending'
 import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
-import { currentDraftScope } from '../../drafts/native-chat-launch-draft-source'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import type {
   UseNativeChatComposerAttachmentsArgs,
   NativeChatComposerAttachments
@@ -10,8 +10,8 @@ import type {
 import { useCallback, useLayoutEffect, useMemo } from 'react'
 import { nativeChatComposerTargetIsRemote } from '../../composer/submit/native-chat-composer-target'
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../intake/native-chat-attachment-notices'
-import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
-import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { useNativeChatResolvedPathAttachments } from '../intake/use-native-chat-resolved-path-attachments'
 import type {
   NativeChatPendingAttachmentChips,
@@ -23,10 +23,10 @@ import {
   clearNativeChatPendingAttachments,
   settleNativeChatPendingAttachment,
   nativeChatPendingAttachmentSnapshot
-} from './native-chat-pending-attachment-cache'
-import { nativeChatPendingAttachmentScope } from './native-chat-pending-attachment-scopes'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { nativeChatPendingAttachmentScope } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import { useNativeChatComposerImageChips } from './use-native-chat-composer-image-chips'
-import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
 import {
   insertImageReferences,
   nativeChatImageRowIds,
@@ -37,7 +37,7 @@ import {
 import {
   isAgentConvertibleImagePath,
   isAgentInlineImagePath
-} from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { useNativeChatPastedTextAdmission } from '../../composer/editor/native-chat-pasted-text-state'
 
 export function useNativeChatComposerAttachments({
@@ -212,16 +212,16 @@ export function useNativeChatComposerAttachments({
       serverOwned = false
     ) => {
       const scope = nativeChatPendingAttachmentScope(destinationScope(), references[0]?.id ?? '')
-      return placements.attach(
+      return placements.attach({
         scope,
         attachmentScopeKey,
         references,
         options,
         serverOwned,
-        mountedRef.current && !disabledRef.current,
-        () => scopeEditor(scope),
+        mounted: mountedRef.current && !disabledRef.current,
+        input: () => scopeEditor(scope),
         attachResolvedPaths
-      )
+      })
     },
     [
       attachResolvedPaths,

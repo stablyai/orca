@@ -1,4 +1,5 @@
 /** The app window as the WSL move's write hold reloads it (wsl-move-window-write-hold.ts). */
+import type { FanoutEventSource } from '../../runtime/events/event-listener-fanout'
 import type { WebContents } from 'electron'
 import { addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 import type { Store } from '../../persistence/loading-store/store'
@@ -22,17 +23,33 @@ export function leaveSettingsForWslMoveReload(ui: Pick<Store, 'getUI' | 'updateU
   }
 }
 
-export function wslMoveReloadableWindow(contents: WebContents): WslMoveReloadableWindow {
+export function wslMoveReloadableWindow(
+  contents: WebContents,
+  replies: FanoutEventSource
+): WslMoveReloadableWindow {
   return {
     isDestroyed: () => contents.isDestroyed(),
     reload: () => contents.reload(),
-    lockAndSave: (reason) => askWindowToLockTyping(contents, reason),
-    unsavedFiles: () => askWindowForUnsavedFiles(contents),
+    lockAndSave: (reason) => askWindowToLockTyping(replies, contents, reason),
+    unsavedFiles: (reason) => askWindowForUnsavedFiles(replies, contents, reason),
     unlock: () => unlockWindowTyping(contents),
     allowUnload: () => {
       const allow = (event: Electron.Event): void => event.preventDefault()
       contents.on('will-prevent-unload', allow)
       return () => contents.removeListener('will-prevent-unload', allow)
+    },
+    onPageLeft: (listener: () => void) => {
+      const onNavigation = (event: { isMainFrame: boolean; isSameDocument: boolean }): void => {
+        if (event.isMainFrame && !event.isSameDocument) {
+          listener()
+        }
+      }
+      contents.on('did-start-navigation', onNavigation)
+      const release = addFanoutListeners(contents, ['render-process-gone', 'destroyed'], listener)
+      return () => {
+        release()
+        contents.removeListener('did-start-navigation', onNavigation)
+      }
     },
     onLoadedOrGone: (listener: () => void) => {
       // A crashed page has nothing stale left to save, and must not hold up the other windows.

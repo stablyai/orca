@@ -2,8 +2,9 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import { isReadOnlyAdminIdentity } from '../authentication/admin-token-verifier.js'
 import type { RelayConfig } from '../config.js'
-import { isRelayDatabaseTransientError } from '../database/database.js'
-import { type RejectAdminOperation, requestTooLarge } from './admin-operation-rejection.js'
+import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
+import { requestTooLarge } from './admin-operation-rejection.js'
+import type { PostDirectorAdmin } from './director-admin-post.js'
 import type { RelayAppEnv, RelayAppOperations } from './relay-app-operations.js'
 
 const CellPairShape = {
@@ -30,60 +31,28 @@ const AdminCellEvacuationStatusSchema = z
 export function registerCellEvacuationRoutes(
   app: Hono<RelayAppEnv>,
   config: RelayConfig,
-  operations: Pick<RelayAppOperations, 'assignments'>,
-  rejectAdminOperation: RejectAdminOperation
+  postDirectorAdmin: PostDirectorAdmin,
+  operations: Pick<RelayAppOperations, 'assignments'>
 ): void {
-  app.post('/v1/admin/evacuate-cell', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminCellEvacuateSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      const started = await operations.assignments.startActiveCellEvacuations(
-        body.data.sourceCellId,
-        body.data.targetCellId,
-        body.data.limit
-      )
-      return context.json({ v: 1, started })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
-  })
-  app.post('/v1/admin/evacuation-capacity', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminCellEvacuationCapacitySchema.safeParse(
-      await context.req.json().catch(() => null)
+  postDirectorAdmin('/v1/admin/evacuate-cell', AdminCellEvacuateSchema, async (body) => {
+    const started = await operations.assignments.startActiveCellEvacuations(
+      body.sourceCellId,
+      body.targetCellId,
+      body.limit
     )
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      const capacity = await operations.assignments.cellEvacuationCapacity(
-        body.data.sourceCellId,
-        body.data.targetCellId
-      )
-      return context.json({ v: 1, ...capacity })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
+    return { v: 1, started }
   })
+  postDirectorAdmin(
+    '/v1/admin/evacuation-capacity',
+    AdminCellEvacuationCapacitySchema,
+    async (body) => {
+      const capacity = await operations.assignments.cellEvacuationCapacity(
+        body.sourceCellId,
+        body.targetCellId
+      )
+      return { v: 1, ...capacity }
+    }
+  )
   app.post('/v1/admin/evacuation-status', async (context) => {
     if (config.role !== 'director') {
       return context.json({ error: 'director_only' }, 404)

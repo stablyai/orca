@@ -2,21 +2,25 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   detectConflictOperation,
+  hasUncommittedSequencerStep,
   isSequencerStepUnapplied,
   pathExists,
   readOperationInProgress
 } from '../../source-control/mutations/git-conflict-operation'
 import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
-import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
-import type {
-  GitCommitAction,
-  GitCommitActionResult
-} from '../../../../shared/git/commands/git-commit-action'
+import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
+import type { GitCommitAction, GitCommitActionResult } from '#shared/git/commands/git-commit-action'
 import {
   readGitCommandFailureStderr,
   readGitCommandFailureText
-} from '../../../../shared/git/commands/git-command-failure-text'
+} from '#shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
+import {
+  hasUnstagedConflictResolutions,
+  UNSTAGED_CONFLICT_RESOLUTIONS
+} from '../../source-control/mutations/unstaged-conflict-resolutions'
+import { runSequencerCommand } from './sequencer-command'
+import { isShallowCloneBoundary } from './shallow-clone-boundary'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
@@ -26,6 +30,11 @@ import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
+import {
+  findLocalFileInTheWay,
+  INCOMING_DIFF_ARGS,
+  INCOMING_DIFF_MAX_BUFFER
+} from '../../source-control/mutations/local-file-in-the-way'
 
 function throwSequencerFailure(error: unknown): never {
   throw new Error(
@@ -60,6 +69,8 @@ async function commitActionDiffRefs(
   }
   return [operationHead]
 }
+
+const NO_COMMIT_CREATED = 'Git did not create a commit. Check the checkout and try again.'
 
 // git commit's status trailer for an empty commit; Orca pins Git output to English.
 const NOTHING_TO_COMMIT = /^(?:nothing (?:added )?to commit|no changes added to commit)\b/m
@@ -167,6 +178,29 @@ async function finishEmptyCommitAction(
   }
 }
 
+/** Unlike checkout, Git's sequencer has no --no-overwrite-ignore option. */
+async function mayOverwriteIgnoredFile(
+  commitId: string,
+  operation: GitCommitAction,
+  execution: ReturnType<typeof gitOptionsForWorktree>
+): Promise<boolean> {
+  const { stdout } = await gitExecFileAsync(
+    [
+      'diff-tree',
+      '--no-commit-id',
+      '--root',
+      ...INCOMING_DIFF_ARGS,
+      '--diff-filter=AMT',
+      ...(operation === 'revert' ? ['-R'] : []),
+      commitId,
+      '--'
+    ],
+    { ...execution, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
+  )
+  const inTheWay = await findLocalFileInTheWay(stdout, execution, { ignoredOnly: true })
+  return inTheWay !== null
+}
+
 export async function applyCommit(
   worktreePath: string,
   operation: GitCommitAction,
@@ -193,16 +227,18 @@ export async function applyCommit(
     if (parentIds.length > 1) {
       return { outcome: 'refused', message: `Can't ${operation} a merge commit from here` }
     }
-    if (operation === 'revert' && parentIds.length === 0) {
-      const { stdout: rawCommit } = await gitExecFileAsync(['cat-file', '-p', commitId], execution)
-      const header = rawCommit.split(/\r?\n\r?\n/, 1)[0] ?? ''
-      if (/^parent /m.test(header)) {
-        return {
-          outcome: 'refused',
-          message:
-            "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
-        }
+    if (parentIds.length === 0 && (await isShallowCloneBoundary(commitId, execution))) {
+      return {
+        outcome: 'refused',
+        message:
+          operation === 'revert'
+            ? "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
+            : NO_COMMIT_CREATED
       }
+    }
+    // An unfinished check must refuse, never skip the guard.
+    if (await mayOverwriteIgnoredFile(commitId, operation, execution).catch(() => true)) {
+      return { outcome: 'refused', message: NO_COMMIT_CREATED }
     }
     const readHead = async () =>
       gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], execution)
@@ -254,7 +290,7 @@ export async function applyCommit(
         stderr
       )
         ? 'Commit or stash your changes, then try again.'
-        : 'Git did not create a commit. Check the checkout and try again.'
+        : (gitFailureLine(stderr) ?? NO_COMMIT_CREATED)
     }
   })
 }
@@ -284,6 +320,13 @@ export async function recoverSequencer(
         `Git stopped this ${operation} before applying its next step (for example, local changes were in the way), so continuing would skip it. Abort, or finish it in a terminal.`
       )
     }
+    if (
+      action === 'continue' &&
+      (await hasUncommittedSequencerStep(worktreePath, operation, options)) &&
+      (await hasUnstagedConflictResolutions(worktreePath, options))
+    ) {
+      throw new Error(UNSTAGED_CONFLICT_RESOLUTIONS)
+    }
     if (action === 'abort') {
       await assertOperationRunIdentity(
         worktreePath,
@@ -293,12 +336,7 @@ export async function recoverSequencer(
       )
     }
     const execution = gitOptionsForWorktree(worktreePath, options)
-    return runWithGitReadCacheInvalidation(() =>
-      gitExecFileAsync([operation, `--${action}`], {
-        ...execution,
-        ...(action === 'continue' ? { env: { ...process.env, GIT_EDITOR: 'true' } } : {})
-      })
-    )
+    return runWithGitReadCacheInvalidation(() => runSequencerCommand(operation, action, execution))
       .then(() => undefined)
       .catch(async (error: unknown) => {
         const empty =

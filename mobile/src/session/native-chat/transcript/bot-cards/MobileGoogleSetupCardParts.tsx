@@ -1,12 +1,9 @@
 // The pieces the phone's setup cards share: Google's mark, numbered notes and the answer call.
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import type { GoogleSetupBlocker } from '../../../../../../src/shared/google/google-setup-blocker'
-import type {
-  GoogleSetupCard,
-  GoogleSetupRun
-} from '../../../../../../src/shared/google/google-setup-run'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+import type { GoogleSetupBlocker } from '#shared/google/google-setup-blocker'
+import type { GoogleSetupCard, GoogleSetupRun } from '#shared/google/google-setup-run'
+import { errorMessage } from '#shared/errors/error-message'
 import { MobileConnectorLogo } from '../../../../bots/connectors/MobileConnectorSourceIcon'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'

@@ -53,6 +53,14 @@ jobs:
             // Maintainers also posted reminders by hand, so match anyone but the PR author.
             const isReminder = (login, body, prAuthor) =>
               login !== prAuthor && Boolean(body?.startsWith(MARKER));
+            // The sweep query only loads each PR's first 100 comments.
+            const findUnloadedReminder = async (pr) => {
+              if (pr.comments.totalCount <= pr.comments.nodes.length) return undefined;
+              const all = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: pr.number, per_page: 100,
+              });
+              return all.find((comment) => isReminder(comment.user?.login, comment.body, pr.author.login));
+            };
 
             async function* recentPullRequests() {
               let cursor = null;
@@ -67,6 +75,7 @@ jobs:
                           number updatedAt isDraft baseRefName
                           author { login __typename }
                           closingIssuesReferences(first: 1) { totalCount }
+                          userContentEdits(first: 10) { nodes { editor { login __typename } } }
                           comments(first: 100) { totalCount nodes { databaseId body author { login } } }
                         }
                       }
@@ -97,23 +106,29 @@ jobs:
               );
 
               if (pr.closingIssuesReferences.totalCount > 0) {
-                if (reminder) {
+                const reminderId = reminder?.databaseId ?? (await findUnloadedReminder(pr))?.id;
+                if (reminderId) {
                   core.info(`#${pr.number}: linked; removing the reminder`);
                   removed += 1;
                   if (!dryRun) {
-                    await github.rest.issues.deleteComment({ owner, repo, comment_id: reminder.databaseId });
+                    await github.rest.issues.deleteComment({ owner, repo, comment_id: reminderId });
                   }
                 }
                 continue;
               }
               if (reminder || pr.isDraft || Date.parse(pr.updatedAt) > settled) continue;
               if (reminded >= MAX_REMINDERS || (await isTeam(author))) continue;
-              if (pr.comments.totalCount > pr.comments.nodes.length) {
-                const all = await github.paginate(github.rest.issues.listComments, {
-                  owner, repo, issue_number: pr.number, per_page: 100,
-                });
-                if (all.some((comment) => isReminder(comment.user?.login, comment.body, author))) continue;
-              }
+              if (await findUnloadedReminder(pr)) continue;
+
+              // A maintainer who edited the description may have unlinked the issue on purpose.
+              const editors = new Set(
+                (pr.userContentEdits?.nodes ?? []).flatMap(({ editor }) =>
+                  editor?.__typename === 'User' && editor.login !== author ? [editor.login] : [],
+                ),
+              );
+              let teamEdited = false;
+              for (const login of editors) teamEdited ||= await isTeam(login);
+              if (teamEdited) continue;
 
               core.info(`#${pr.number} by ${author}: no linked issue; reminding`);
               reminded += 1;
@@ -135,4 +150,4 @@ jobs:
               await new Promise((resolve) => setTimeout(resolve, 2_000));
             }
             const team = [...teamByLogin].filter(([, value]) => value).map(([login]) => login);
-            core.info(`${dryRun ? '[dry run] ' : ''}Checked ${seen.size} PRs: ${reminded} reminded, ${removed} reminders removed. Team authors skipped: ${team.join(', ') || 'none'}.`);
+            core.info(`${dryRun ? '[dry run] ' : ''}Checked ${seen.size} PRs: ${reminded} reminded, ${removed} reminders removed. Team members seen: ${team.join(', ') || 'none'}.`);

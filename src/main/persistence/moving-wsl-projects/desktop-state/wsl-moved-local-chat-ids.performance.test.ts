@@ -57,7 +57,7 @@ it.each([200, 2000])('groups %i chats without rescanning projects or copying ids
   }))
   let result: Awaited<ReturnType<typeof withLocalWslMovedChatIds>> = []
   const copied = await countCopiedChatIds(async () => {
-    result = await withLocalWslMovedChatIds(projects, async () => saved)
+    result = await withLocalWslMovedChatIds(projects, async () => ({ saved, deletedIds: [] }))
   })
   // 100 to index the projects, one to output the matched project.
   expect(reads).toBe(101)

@@ -9,7 +9,7 @@ import {
   setBrowserGuestPageUserAgentDemand
 } from '../../../identity/requests/browser-session-ua-demand'
 import { browserSessionHeaderListenerIgnoresDemand } from '../../../identity/requests/browser-session-ua'
-import { rewritesRequestHeaders } from './browser-manager-navigation'
+import { rewritesRequestHeaders } from './browser-tab-user-agents'
 
 // An unloading frame leaves the frame tree just after its pagehide.
 const REMOVAL_CHECK_DELAY_MS = 250
