@@ -11,12 +11,17 @@ export function useSheetTopFade(scrollRef: RefObject<unknown>, enabled: boolean)
     if (node === null) {
       return undefined
     }
+    let drawn = 0
     const draw = () => {
-      const { scrollTop } = node
+      const fade = Math.min(Math.max(node.scrollTop, 0), spacing.xl)
+      if (fade === drawn) {
+        return
+      }
+      drawn = fade
       // A bar that stays at the top draws the fade under itself.
       const mask =
-        scrollTop > 0 && !node.querySelector(`[data-${SHEET_BAR}]`)
-          ? `linear-gradient(transparent, #000 ${Math.min(scrollTop, spacing.xl)}px)`
+        fade > 0 && !node.querySelector(`[data-${SHEET_BAR}]`)
+          ? `linear-gradient(transparent, #000 ${fade}px)`
           : ''
       node.style.setProperty('mask-image', mask)
       node.style.setProperty('-webkit-mask-image', mask)
