@@ -425,7 +425,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                     ...result,
                     followedLimit: limit.followed,
                     ...('outcome' in result &&
-                      limit.gaveUp(result.turnItemId) && { gaveUpWait: true })
+                      limit.gaveUp(result.turnItemId ?? limit.lastTurn) && { gaveUpWait: true })
                   }
                 : result
             }

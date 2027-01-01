@@ -487,6 +487,7 @@ it.each([
   'fails after continuing',
   'overdue while asleep',
   'overdue while paused',
+  'overdue while paused after its Continue could not start',
   'five refusals',
   'unconfirmed send',
   'signed-out account picked again'
@@ -523,7 +524,7 @@ it.each([
     await t.turn(await t.continued(2), 'b', 'limit', NOW + 2000)
   }
   await tick()
-  const wakesAfterFirstPass = wakes
+  let wakesAfterFirstPass = wakes
   await tick()
   await tick()
   expect(wakes).toBe(wakesAfterFirstPass)
@@ -531,6 +532,25 @@ it.each([
     ? agentJournalItemKey({ provider: 'orca', clientMessageId: 'b' })
     : undefined
   expect(await awaitOpen(end, signedOut ? 2 : 1, waitedTurn)).toBe('open')
+  if (reason.endsWith('could not start')) {
+    const limits = t.host.usageLimitContinue
+    await t.host.releaseIdleSession(SESSION)
+    vi.spyOn(t.rig.adapter, 'open').mockRejectedValueOnce(new Error('could not start'))
+    t.clock(NOW + HOUR + 60_000)
+    await tick()
+    // The refused send opens the same limit again.
+    await eventually(async () =>
+      expect(await (await t.host.journalReads(SESSION)).usageLimitSweepCut()).toMatchObject({
+        retryUnsent: true
+      })
+    )
+    const seen = vi.mocked(limits.disposition).mock.calls.length
+    await eventually(() => {
+      limits.switchSettled(SESSION)
+      expect(vi.mocked(limits.disposition).mock.calls.length).toBeGreaterThan(seen + 2)
+    })
+    wakesAfterFirstPass = wakes
+  }
   if (signedOut) {
     pick = 1
     await tick()
@@ -538,7 +558,7 @@ it.each([
   } else if (reason.startsWith('overdue')) {
     if (reason !== 'overdue' && !switched) {
       asleep = reason === 'overdue while asleep'
-      paused = reason === 'overdue while paused'
+      paused = reason.startsWith('overdue while paused')
       await tick()
       expect(wakes).toBe(wakesAfterFirstPass)
       expect(await settledOrOpen(end)).toBe('open')
