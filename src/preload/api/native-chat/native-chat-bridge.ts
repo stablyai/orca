@@ -7,6 +7,12 @@ import type {
   NativeChatSubscriptionFrame
 } from './native-chat-api'
 import type { PreloadApi } from '../../api-types'
+import { subscribeToIpc } from '../subscribe-to-ipc'
+import {
+  NATIVE_CHAT_APPSHOT_CHANNEL,
+  NATIVE_CHAT_COMPOSER_USED_CHANNEL,
+  type NativeChatAppshotPayload
+} from '#shared/native-chat/appshot/native-chat-appshot'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { GrokTranscriptLookup } from '../../../shared/native-chat/grok-transcript-lookup'
 import {
@@ -83,6 +89,11 @@ export const nativeChatApi = {
     height: number
   }): Promise<{ png: Uint8Array; width: number; height: number }> =>
     ipcRenderer.invoke('nativeChat:captureFrame', rect),
+  onAppshot: (listener: (payload: NativeChatAppshotPayload) => void): (() => void) =>
+    subscribeToIpc(NATIVE_CHAT_APPSHOT_CHANNEL, (_event, payload: NativeChatAppshotPayload) =>
+      listener(payload)
+    ),
+  reportComposerUsed: (): void => ipcRenderer.send(NATIVE_CHAT_COMPOSER_USED_CHANNEL),
   getConversationNameFailureOutput: (sessionId: string): Promise<string | null> =>
     coreIpc.invoke('nativeChat:conversationNameFailureOutput', sessionId)
 } satisfies PreloadApi['nativeChat']

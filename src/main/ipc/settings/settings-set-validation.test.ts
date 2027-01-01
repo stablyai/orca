@@ -81,6 +81,8 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       ),
       editorAutoSaveDelayMs: Number.NaN,
       terminalMinimumContrastRatio: 0,
+      nativeChatAppshotEnabled: 'false',
+      nativeChatAppshotShortcut: 42,
       nativeChatIdleStopMinutes: -5,
       prBotAuthorOverrides: 12345,
       agentDefaultArgs: { bogus: '--flag' },
@@ -173,6 +175,10 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       await set(store, { theme }, { onThemeChanged: (next) => themes.push(next) })
     }
     expect(themes).toEqual(['dark', 'light', 'system'])
+
+    const appshot = { nativeChatAppshotEnabled: true, nativeChatAppshotShortcut: 'Control+Alt+A' }
+    await set(store, appshot)
+    expect(store.getSettings()).toMatchObject(appshot)
 
     await set(store, {
       claudeManagedAccounts: [

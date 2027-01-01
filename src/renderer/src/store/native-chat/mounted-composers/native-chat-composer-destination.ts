@@ -17,6 +17,8 @@ const descendants = new WeakMap<HTMLElement, Set<Destination>>()
 const primaryObservers = new WeakMap<HTMLElement, Set<() => void>>()
 const scopes = new Map<string, Set<Destination>>()
 let activation = 0
+let lastUsed: Destination | null = null
+const useObservers = new Set<() => void>()
 
 /** Registration identity survives disabled transitions; toolbar clicks retain the last focused input. */
 export function registerNativeChatComposerDestination(
@@ -64,6 +66,10 @@ export function registerNativeChatComposerDestination(
   }
   const activate = (): void => {
     entry.active = ++activation
+    lastUsed = entry
+    for (const notify of useObservers) {
+      notify()
+    }
   }
   root.addEventListener('focusin', activate)
   root.addEventListener('pointerdown', activate)
@@ -149,6 +155,31 @@ export function observeNativeChatPrimaryComposerIn(
       primaryObservers.delete(root)
     }
   }
+}
+
+/** Notifies whenever a message box in this window is focused or clicked. */
+export function observeNativeChatComposerUse(onUse: () => void): () => void {
+  useObservers.add(onUse)
+  return () => {
+    useObservers.delete(onUse)
+  }
+}
+
+/** The message box of the chat used last, or null while that chat is not shown: never another chat's.
+ *  Before any was used, the only one shown. */
+export function lastUsedNativeChatComposer(root: HTMLElement): NativeChatComposerHandle | null {
+  if (!lastUsed) {
+    const shown = [...(descendants.get(root) ?? [])].filter(
+      (entry) => entry.handle.current && !entry.root.closest('[hidden], [inert]')
+    )
+    return shown.length === 1 ? shown[0].handle.current : null
+  }
+  // A chat's box can remount under a new entry, so its draft scope identifies it.
+  const entry = destinations.get(lastUsed.root)
+  const candidates = lastUsed.scopeKey
+    ? scopes.get(currentDraftScope(lastUsed.scopeKey))
+    : entry && [entry]
+  return selectDestination(candidates, true)?.handle ?? null
 }
 
 function selectDestination(

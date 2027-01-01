@@ -17,6 +17,7 @@ import type { WorktreeCardDisplaySettings } from '../worktree/card-display-setti
 import type { BrowserLinkOpeningSettings } from '../browser/navigation/browser-link-opening-settings'
 import type { DeclaredSettings } from './declared-settings'
 import type { BrowserPasswordsGlobalSettings } from '../browser/passwords/browser-passwords-types'
+import type { NativeChatAppshotSettings } from '../native-chat/appshot/native-chat-appshot'
 import type { BrowserSignInImportGlobalSettings } from '../browser/cookies/browser-sign-in-import-offer'
 import type { BrowserMemorySaverGlobalSettings } from '../browser/guest-lifecycle/browser-memory-saver'
 import type { BrowserUseGlobalSettings } from '../browser/browser-use-settings'
@@ -85,6 +86,7 @@ type DesktopWindowSettings = {
 
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
+  NativeChatAppshotSettings &
   PairingInterfaceSettings &
   DefaultWorktreeHostSettings &
   UncHostGlobalSettings &

@@ -1517,7 +1517,7 @@ final class Provider {
     }
 }
 
-private let blockedBundleIds: Set<String> = [
+let blockedBundleIds: Set<String> = [
     "com.1password.1password",
     "com.1password.safari",
     "com.bitwarden.desktop",
@@ -1532,7 +1532,7 @@ private func accessibilityTrusted() -> Bool {
     AXIsProcessTrusted()
 }
 
-private func accessibilityTrustedSettled() -> Bool {
+func accessibilityTrustedSettled() -> Bool {
     // Fresh helper processes can receive transient TCC preflight denials before the real grant settles.
     PermissionTrustSettling.settle(probe: accessibilityTrusted).settled
 }
@@ -1541,7 +1541,7 @@ private func screenCaptureTrusted() -> Bool {
     CGPreflightScreenCaptureAccess()
 }
 
-private func screenCaptureTrustedSettled() -> Bool {
+func screenCaptureTrustedSettled() -> Bool {
     PermissionTrustSettling.settle(timeoutMs: 2_000, probe: screenCaptureTrusted).settled
 }
 
@@ -2178,7 +2178,7 @@ extension TreeRenderer {
     }
 }
 
-private final class AXSnapshotReader {
+final class AXSnapshotReader {
     private enum CachedAttribute {
         case missing
         case found(CFTypeRef)
@@ -4703,7 +4703,17 @@ private func handleRequest(
         if request.method != "handshake" && request.method != "listApps" && SessionLockProbe.isLocked() {
             throw ProviderError.screenLocked
         }
-        let result = try provider.handle(method: request.method, params: request.params ?? [:])
+        let result: Any
+        if request.method == "desktopPick" {
+            guard expectedToken != nil, authorizedPeer, !Thread.isMainThread,
+                  ProcessInfo.processInfo.environment["ORCA_BACKGROUND_LAUNCH"] != "1",
+                  #available(macOS 14.0, *) else {
+                throw ProviderError.coded("permission_denied", "Requires a local desktop command.")
+            }
+            result = try DesktopPicker.request(try requiredString(request.params ?? [:], "requester"))
+        } else {
+            result = try provider.handle(method: request.method, params: request.params ?? [:])
+        }
         return RequestHandlingResult(
             response: ["id": request.id, "ok": true, "result": result],
             closeSession: false

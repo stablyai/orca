@@ -10,6 +10,7 @@ import {
   type ComputerSidecarHealth
 } from './computer-sidecar-health'
 import { startComputerSidecarChild } from './computer-sidecar-launch'
+import { isSidecarResponse } from './computer-sidecar-response'
 import { resolveComputerSidecarRuntime } from './computer-sidecar-runtime-exec'
 
 export type ComputerSidecarMethod =
@@ -30,13 +31,9 @@ export type ComputerSidecarMethod =
 
 type ComputerSidecarRequest = {
   id: number
-  method: ComputerSidecarMethod
+  method: ComputerSidecarMethod | 'desktopPick'
   params: unknown
 }
-
-type ComputerSidecarResponse =
-  | { id: number; ok: true; result: unknown }
-  | { id: number; ok: false; error: { code: string; message: string } }
 
 type PendingRequest = {
   resolve: (value: unknown) => void
@@ -96,12 +93,18 @@ export class ComputerSidecarProcess {
     return result
   }
 
+  /** A person's window pick. It skips the agent queue, so its owner shuts this process down afterwards. */
+  pick(requester: string, signal: AbortSignal): Promise<unknown> {
+    return this.sendWithElectronFallback('desktopPick', { requester }, signal)
+  }
+
   private async sendWithElectronFallback(
-    method: ComputerSidecarMethod,
-    params: unknown
+    method: ComputerSidecarRequest['method'],
+    params: unknown,
+    signal?: AbortSignal
   ): Promise<unknown> {
     try {
-      return await this.send(method, params)
+      return await this.send(method, params, signal)
     } catch (error) {
       if (!this.unprovenBunChild || !isUnauthorizedPeerError(error)) {
         throw error
@@ -112,7 +115,7 @@ export class ComputerSidecarProcess {
       this.child = null
       this.recordSidecarFailure('peer_refused')
       refused?.kill('SIGTERM')
-      return await this.send(method, params)
+      return await this.send(method, params, signal)
     }
   }
 
@@ -125,8 +128,13 @@ export class ComputerSidecarProcess {
     }
   }
 
-  private async send(method: ComputerSidecarMethod, params: unknown): Promise<unknown> {
+  private async send(
+    method: ComputerSidecarRequest['method'],
+    params: unknown,
+    signal?: AbortSignal
+  ): Promise<unknown> {
     const child = await this.ensureStarted()
+    signal?.throwIfAborted()
     if (!child.send) {
       const error = new RuntimeClientError(
         'accessibility_error',
@@ -325,12 +333,4 @@ export class ComputerSidecarProcess {
     }, IDLE_SHUTDOWN_MS)
     this.idleTimer.unref()
   }
-}
-
-function isSidecarResponse(message: unknown): message is ComputerSidecarResponse {
-  if (!message || typeof message !== 'object') {
-    return false
-  }
-  const record = message as Record<string, unknown>
-  return typeof record.id === 'number' && typeof record.ok === 'boolean'
 }

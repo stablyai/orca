@@ -61,6 +61,10 @@ export class MacOSNativeProviderClient {
     await this.ensureCapability('windows', 'list')
     return (await this.call('listWindows', params)) as ComputerListWindowsResult
   }
+  async desktopPick(requester: string): Promise<unknown> {
+    await this.ensureCompatible()
+    return this.send('desktopPick', { requester })
+  }
   async snapshot(params: unknown): Promise<ComputerSnapshotResult> {
     return (await this.call('getAppState', params)) as ComputerSnapshotResult
   }
@@ -100,7 +104,7 @@ export class MacOSNativeProviderClient {
     }
     return await this.send(method, params)
   }
-  private async send(method: NativeMethod, params: unknown): Promise<unknown> {
+  private async send(method: NativeMethod | 'desktopPick', params: unknown): Promise<unknown> {
     const id = this.nextId++
     const helperExecutablePath = resolveMacOSComputerUseExecutablePath()
     if (!helperExecutablePath) {

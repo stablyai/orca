@@ -17,6 +17,7 @@ import {
 } from './ComputerUsePermissionRow'
 import { computerUseSetupSummary } from './computer-use-setup-summary'
 import { ComputerUseSkillSetupPanel } from './ComputerUseSkillSetupPanel'
+import { AppshotSettings } from './AppshotSettings'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { COMPUTER_USE_SETTINGS_TARGET_ID } from './computer-use-search'
@@ -309,6 +310,7 @@ function ComputerUseSetup(): React.JSX.Element {
           </button>
         </SettingsGroup>
       ) : null}
+      <AppshotSettings disabled={setupUnavailable} />
 
       <SettingsGroup id={isMac ? undefined : COMPUTER_USE_SETTINGS_TARGET_ID}>
         {/* The inline panel adds pt-1.5 of its own; this evens the top inset with the bottom. */}
