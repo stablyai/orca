@@ -142,7 +142,8 @@ const list = (...computers: ReturnType<typeof listed>[]): PhoneComputersState =>
     settled: true
   },
   known: null,
-  problem: null
+  problem: null,
+  connecting: false
 })
 const scanned: HomeComputer = {
   id: 'host-1',
