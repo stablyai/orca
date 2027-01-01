@@ -46,6 +46,7 @@ import { deleteBotHandler, readBotDeletePlan } from './bots/roster/delete-cleanu
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
+import { skillScanWithoutPaths } from '../../../bots/skills/skill-scan-without-paths'
 import { botProjectChoices } from '../../../bots/workspaces/bot-project-choices'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
@@ -174,7 +175,8 @@ export const BOT_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotSkillProjectsScan,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime } = context
       const bot = params.botId
         ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
         : undefined
@@ -182,9 +184,10 @@ export const BOT_METHODS = [
         botSkillProjectViews(params.repoIds, runtime.parts.catalog.listRepos()),
         bot ? botOwnSkillsView(botHomeFolder(bot)) : undefined
       ])
-      return own
-        ? ({ projects, own } satisfies RpcResultByMethod['bots.skillProjects.scan'])
+      const scan: RpcResultByMethod['bots.skillProjects.scan'] = own
+        ? { projects, own }
         : { projects }
+      return botShareScopeOf(context) ? skillScanWithoutPaths(scan) : scan
     }
   }),
   defineMethod({

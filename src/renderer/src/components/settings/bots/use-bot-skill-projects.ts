@@ -11,10 +11,10 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { BotOwnSkillsView, BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
 
 /** What the Skills page draws of a project. */
-export type BotSkillRepo = Pick<
-  Repo,
-  'id' | 'displayName' | 'path' | 'connectionId' | 'executionHostId'
->
+export type BotSkillRepo = Pick<Repo, 'id' | 'displayName' | 'connectionId' | 'executionHostId'> & {
+  /** Absent for a teammate: their host keeps its folders to itself. */
+  path?: string
+}
 
 /** The projects the bot's host lists, the only ones it can resolve: its own, and those it reaches over SSH. */
 export function useBotHostRepos(bot: Bot): readonly BotSkillRepo[] {

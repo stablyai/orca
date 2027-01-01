@@ -57,13 +57,13 @@ export function repoSearchScore(
   return pathIndex === null ? null : PATH_SCORE_OFFSET + pathIndex
 }
 
-export function searchRepos<T extends Pick<Repo, 'displayName' | 'path'>>(
+export function searchRepos<T extends Pick<Repo, 'displayName'> & { path?: string }>(
   repos: readonly T[],
   rawQuery: string
 ): readonly T[] {
   return searchByNameAndPath(repos, rawQuery, (repo) => ({
     names: [repo.displayName],
-    paths: [repo.path]
+    paths: repo.path ? [repo.path] : []
   }))
 }
 

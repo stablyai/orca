@@ -8,5 +8,6 @@ export type BotProjectChoices = {
   projects: (Pick<Project, 'id' | 'displayName' | 'badgeColor'> & {
     config?: { secretDeclarations: Pick<ProjectSecretDeclaration, 'name' | 'description'>[] }
   })[]
-  repos: Pick<Repo, 'id' | 'displayName' | 'path'>[]
+  /** No folder: where the owner keeps them stays on the owner's computer. */
+  repos: Pick<Repo, 'id' | 'displayName'>[]
 }

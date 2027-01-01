@@ -39,6 +39,6 @@ export function botProjectChoices(
       })),
     repos: repos
       .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
-      .map(({ id, displayName, path }) => ({ id, displayName, path }))
+      .map(({ id, displayName }) => ({ id, displayName }))
   }
 }

@@ -1,8 +1,12 @@
 // Somebody with full access changes a shared bot's settings; a Member and a connection that only chats
 // do not, and what reaches the owner stays the owner's. Through the host's real sockets and stores.
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { updateBot } from '../../runtime/rpc/methods/bots-update'
+import { skillScanWithoutPaths } from '../skills/skill-scan-without-paths'
+import { botHomeFolder } from '../workspaces/bot-home'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { matesComputer, refusedAsMember, rig, saveTeam, team } from './team-member-rig.test-support'
 import { TEAMMATE } from './teammate-tabs.test-support'
@@ -31,6 +35,23 @@ describe("a shared bot's settings", () => {
     const bot = () => r.runtime.parts.bots.records.list().find(({ id }) => id === botId)!
     const before = bot()
     const listed = async () => JSON.stringify(await mate.call('bots.list'))
+    // An older Orca of the owner's names no project: refused from the moment a teammate chose this one,
+    // while its skills are still being linked too.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads the runtime and the caller's scope of an owner's call.
+    const owner = { runtime: r.runtime, callerScope: { kind: 'owner' } } as unknown as RpcContext
+    const updates = { projectSecretGrants: ['DEPLOY'] }
+    const grantsAtOnce: Promise<string>[] = []
+    const stopWatching = r.runtime.parts.bots.onBotsWritten(() => {
+      if (bot().projectId === 'project-1') {
+        stopWatching()
+        grantsAtOnce.push(
+          updateBot({ botId, updates }, owner).then(
+            () => 'granted',
+            (error: Error) => error.message
+          )
+        )
+      }
+    })
     for (const [method, params] of calls) {
       const answer = await mate.call(method, params)
       expect(answer.ok ? '' : JSON.stringify(answer.error), method).toBe('')
@@ -59,15 +80,12 @@ describe("a shared bot's settings", () => {
       expect(bot()[field]).toEqual(before[field])
     }
     // A grant is for the project it was picked under, which the owner may have changed meanwhile.
-    const updates = { projectSecretGrants: ['DEPLOY'] }
     const grant = (forProjectId?: string) =>
       mate.call('bots.update', { botId, updates, ...(forProjectId ? { forProjectId } : {}) })
     expect(await grant()).toMatchObject({ ok: false })
     expect(await grant('project-2')).toMatchObject({ ok: false })
     expect(bot().projectSecretGrants ?? []).toEqual([])
-    // An older Orca of the owner's names no project: not after a teammate chose this one.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads the runtime and the caller's scope of an owner's call.
-    const owner = { runtime: r.runtime, callerScope: { kind: 'owner' } } as unknown as RpcContext
+    expect(await Promise.all(grantsAtOnce)).toEqual([expect.stringContaining('A teammate changed')])
     await expect(updateBot({ botId, updates }, owner)).rejects.toThrow('A teammate changed')
     expect(bot().projectSecretGrants ?? []).toEqual([])
     expect(await grant('project-1')).toMatchObject({ ok: true })
@@ -80,6 +98,32 @@ describe("a shared bot's settings", () => {
     expect(await listed()).not.toMatch(
       /permissionMode|lookAround|tidyUp|agentPermission|projectId|skillProjects/
     )
+  })
+
+  it('names folders and skills without where the owner keeps them', async () => {
+    const r = await rig()
+    await saveTeam(r, team('admin'))
+    const { botId } = TEAMMATE
+    const { records } = r.runtime.parts.bots
+    const home = botHomeFolder(records.list().find(({ id }) => id === botId)!)
+    const skill = join(home, 'skills', 'offer-check')
+    await mkdir(skill, { recursive: true })
+    await writeFile(
+      join(skill, 'SKILL.md'),
+      '---\nname: offer-check\ndescription: Checks\n---\nCheck.\n'
+    )
+    const mate = await matesComputer(r)
+    const seen = await mate.call('bots.skillProjects.scan', { botId, repoIds: [] })
+    expect(seen).toMatchObject({
+      ok: true,
+      result: { own: { skillsDir: 'skills', skills: [{ name: 'offer-check' }] } }
+    })
+    expect(JSON.stringify(seen)).not.toContain(home)
+    const shop = { repoId: 'r-1', name: 'shop', status: 'local' as const, skills: [] }
+    const project = { ...shop, skillsDir: join(home, 'shop', 'skills') }
+    expect(skillScanWithoutPaths({ projects: [project] }).projects).toEqual([
+      { ...shop, skillsDir: 'skills' }
+    ])
   })
 
   it('gives somebody whose connection only chats none of those settings', async () => {

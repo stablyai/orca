@@ -195,6 +195,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'slackPending'
     | 'teamsCompanies'
     | 'pluginAccounts'
+    | 'projectByTeammate'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait

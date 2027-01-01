@@ -66,13 +66,10 @@ const CONNECTOR_BINDINGS: readonly BotUpdateField[] = [
 const changesAny = (updates: BotUpdateParams['updates'], fields: readonly BotUpdateField[]) =>
   fields.some((field) => updates[field] !== undefined)
 
-// Bots whose project a teammate chose since this host started.
-const projectsTeammatesChose = new Set<string>()
-
 /** An edit made under another project than the bot has now. An older Orca of the owner's doesn't say which
  *  it was made under; that counts only once a teammate chose the project, which its window may not show yet. */
 function refuseMisplacedEdit(
-  { botId, forProjectId, updates }: BotUpdateParams,
+  { forProjectId, updates }: BotUpdateParams,
   current: Bot,
   isTeammate: boolean
 ): void {
@@ -83,7 +80,7 @@ function refuseMisplacedEdit(
   if (
     updates.projectSecretGrants?.length &&
     !project &&
-    (isTeammate || projectsTeammatesChose.has(botId))
+    (isTeammate || current.projectByTeammate)
   ) {
     throw new InvalidArgumentError(
       'A teammate changed this bot’s project. Update Orca on this computer to change its secrets.'
@@ -170,7 +167,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
-    return normalized
+    // With the project itself: an edit coming right after it already sees whose choice it was.
+    return projectChanged
+      ? { ...normalized, projectByTeammate: isTeammate ? true : undefined }
+      : normalized
   })
   const bot = await updatePromise.catch(sw.onFail)
   if (u.paused === true) {
@@ -209,11 +209,6 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     await relinkBotSkills({ ...bot, skillProjects: effectiveSkillProjects }, repos, disabledSkills)
   }
   if (projectChanged) {
-    if (isTeammate) {
-      projectsTeammatesChose.add(bot.id)
-    } else {
-      projectsTeammatesChose.delete(bot.id)
-    }
     // Drop live host MCP reach immediately and relaunch running chats on next turn with the new project.
     const home = botHomeFolder(bot)
     advanceBotToolsEpoch(home)
