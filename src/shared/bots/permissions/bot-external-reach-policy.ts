@@ -2,6 +2,7 @@
 // auto-downgrade to Ask for approval on external attach, risky-pairing detection,
 // scheduled external-input automation permissions, and explicit Full-access opt-in.
 import {
+  accessRank,
   AGENT_CHAT_PERMISSION_MODES,
   isAgentChatPermissionMode,
   newChatPermissionMode,
@@ -200,6 +201,41 @@ export function resolveSafeApprovalPermissionMode(
   )
 }
 
+function effectiveDeclaredModes(
+  agent: string,
+  settings?: NewChatPermissionSettings | null,
+  declaredModes?: readonly AgentChatPermissionMode[] | null
+): readonly AgentChatPermissionMode[] | null | undefined {
+  if (declaredModes !== undefined) {
+    return declaredModes
+  }
+  const custom = settings?.customAcpAgents?.find((entry) => entry.id === agent)
+  if (!custom) {
+    return undefined
+  }
+  if (custom.permissionModes) {
+    return AGENT_CHAT_PERMISSION_MODES.filter((mode) => Boolean(custom.permissionModes?.[mode]))
+  }
+  return ['ask', 'full-access']
+}
+
+/** True when `requested` asks for strictly more access than `ceiling`. `'own'` has no rank so only Full access covers it. */
+export function permissionModeExceedsCeiling(
+  requested: AgentChatPermissionChoice,
+  ceiling: AgentChatPermissionChoice | null
+): boolean {
+  if (ceiling === 'full-access') {
+    return false
+  }
+  if (requested === 'own') {
+    return true
+  }
+  if (!ceiling || ceiling === 'own') {
+    return requested !== 'ask'
+  }
+  return accessRank(requested) > accessRank(ceiling)
+}
+
 /** Effective starting permission mode for a bot's conversations, including host defaults. */
 export function resolveEffectiveBotPermissionMode(
   bot: Pick<Bot, 'agent' | 'permissionMode'>,
@@ -209,10 +245,11 @@ export function resolveEffectiveBotPermissionMode(
   if (chatAsksNoApprovals(bot.agent)) {
     return 'full-access'
   }
+  const modes = effectiveDeclaredModes(bot.agent, settings, declaredModes)
   if (bot.permissionMode) {
-    return newChatPermissionMode(bot.agent, bot.permissionMode, declaredModes)
+    return newChatPermissionMode(bot.agent, bot.permissionMode, modes)
   }
-  return newChatPermissionModeForSettings(bot.agent, settings, declaredModes)
+  return newChatPermissionModeForSettings(bot.agent, settings, modes)
 }
 
 type ExternalFullAccessPermissionInput =
@@ -324,8 +361,9 @@ export function evaluateExternalReachAutoDowngrade(
 
   const gainedExternalReach = !prevReach.hasExternalReach && nextReach.hasExternalReach
   if (gainedExternalReach && next.allowExternalFullAccess !== true) {
-    const effective = resolveEffectiveBotPermissionMode(next, settings, declaredModes)
-    const safeMode = resolveSafeApprovalPermissionMode(next.agent, declaredModes)
+    const modes = effectiveDeclaredModes(next.agent, settings, declaredModes)
+    const effective = resolveEffectiveBotPermissionMode(next, settings, modes)
+    const safeMode = resolveSafeApprovalPermissionMode(next.agent, modes)
     if (effective === 'full-access' && safeMode !== null) {
       return {
         downgraded: true,
@@ -366,44 +404,146 @@ export function applyExternalReachPolicy(bot: Bot, policy: ExternalReachAutoDown
   }
 }
 
+function computeBotAutomationCeiling(input: {
+  bot: Pick<Bot, 'agent' | 'permissionMode' | 'allowExternalFullAccess'>
+  consumesExternal: boolean
+  settings?: NewChatPermissionSettings | null
+  declaredModes?: readonly AgentChatPermissionMode[] | null
+}): AgentChatPermissionChoice | null {
+  const { bot, consumesExternal, settings, declaredModes } = input
+  const modes = effectiveDeclaredModes(bot.agent, settings, declaredModes)
+  const effective = resolveEffectiveBotPermissionMode(bot, settings, modes)
+  if (consumesExternal && bot.allowExternalFullAccess !== true) {
+    const safeMode = resolveSafeApprovalPermissionMode(bot.agent, modes)
+    if (effective === 'full-access' && safeMode !== null) {
+      return safeMode
+    }
+  }
+  return effective
+}
+
 /**
  * Resolves the starting permission mode for a bot run or automation:
- * - Honors an explicit automation-level permission override first.
+ * - Honors an owner-authorized explicit automation-level override first.
+ * - Bounds non-owner-authorized explicit overrides by the bot's effective / external-input ceiling.
  * - For external-input automations/runs, defaults Full access down to Ask for approval unless the
  *   bot explicitly opted into `allowExternalFullAccess`.
  */
 export function resolveBotAutomationPermissionMode(input: {
   bot: Pick<Bot, 'agent' | 'permissionMode' | 'allowExternalFullAccess'>
-  automation?: Pick<Automation, 'on' | 'launchPreferences' | 'launchSetup'>
+  automation?: Pick<Automation, 'bot' | 'on' | 'launchPreferences' | 'launchSetup'>
   run?: Pick<AutomationRun, 'event'>
   externalInput?: boolean
   explicitPermissionMode?: AgentChatPermissionChoice
+  explicitPermissionModeOwnerAuthorized?: boolean
   settings?: NewChatPermissionSettings | null
   declaredModes?: readonly AgentChatPermissionMode[] | null
 }): AgentChatPermissionChoice | undefined {
   const { bot, automation, run, settings, declaredModes } = input
+  const modes = effectiveDeclaredModes(bot.agent, settings, declaredModes)
   const explicit =
     input.explicitPermissionMode ??
     (automation ? automationExplicitPermissionMode(automation) : undefined)
-  if (explicit !== undefined) {
-    return (
-      (isAgentChatPermissionMode(explicit)
-        ? newChatPermissionMode(bot.agent, explicit, declaredModes)
-        : explicit) ?? undefined
-    )
-  }
+  const ownerAuthorized =
+    input.explicitPermissionModeOwnerAuthorized ??
+    automation?.bot?.permissionOverrideAuthorized === true
   const consumesExternal =
     input.externalInput === true ||
     (automation ? automationConsumesExternalInput(automation, run) : run?.event !== undefined)
+  const ceiling = computeBotAutomationCeiling({
+    bot,
+    consumesExternal,
+    settings,
+    declaredModes: modes
+  })
+  if (explicit !== undefined) {
+    const resolvedExplicit =
+      (isAgentChatPermissionMode(explicit)
+        ? newChatPermissionMode(bot.agent, explicit, modes)
+        : explicit) ?? undefined
+    if (ownerAuthorized) {
+      return resolvedExplicit
+    }
+    if (resolvedExplicit && permissionModeExceedsCeiling(resolvedExplicit, ceiling)) {
+      return ceiling ?? undefined
+    }
+    return resolvedExplicit
+  }
   if (consumesExternal && bot.allowExternalFullAccess !== true) {
-    const effective = resolveEffectiveBotPermissionMode(bot, settings, declaredModes)
-    const safeMode = resolveSafeApprovalPermissionMode(bot.agent, declaredModes)
-    if (effective === 'full-access' && safeMode !== null) {
+    const safeMode = resolveSafeApprovalPermissionMode(bot.agent, modes)
+    if (
+      resolveEffectiveBotPermissionMode(bot, settings, modes) === 'full-access' &&
+      safeMode !== null
+    ) {
       return safeMode
     }
   }
   if (!bot.permissionMode) {
     return undefined
   }
-  return newChatPermissionMode(bot.agent, bot.permissionMode, declaredModes) ?? undefined
+  return newChatPermissionMode(bot.agent, bot.permissionMode, modes) ?? undefined
+}
+
+/**
+ * Resolves the safe approval mode that must be applied to an existing chat before an external-input
+ * automation delivers a prompt into it, or `null` when the chat's current mode is already allowed.
+ */
+export function resolveExistingChatAutomationPermission(input: {
+  bot: Pick<Bot, 'agent' | 'permissionMode' | 'allowExternalFullAccess'>
+  chatAgent: string
+  chatPermissionMode: string | undefined
+  externalInput?: boolean
+  explicitPermissionMode?: AgentChatPermissionChoice
+  explicitPermissionModeOwnerAuthorized?: boolean
+  settings?: NewChatPermissionSettings | null
+  declaredModes?: readonly AgentChatPermissionMode[] | null
+}): AgentChatPermissionMode | null {
+  if (!input.externalInput) {
+    return null
+  }
+  const modes = effectiveDeclaredModes(input.chatAgent, input.settings, input.declaredModes)
+  const safeMode = resolveSafeApprovalPermissionMode(input.chatAgent, modes)
+  const currentMode: AgentChatPermissionChoice | null =
+    input.chatPermissionMode === 'own'
+      ? 'own'
+      : resolveEffectiveBotPermissionMode(
+          {
+            agent: input.chatAgent,
+            permissionMode: isAgentChatPermissionMode(input.chatPermissionMode)
+              ? input.chatPermissionMode
+              : undefined
+          },
+          input.settings,
+          modes
+        )
+  const { explicitPermissionMode, explicitPermissionModeOwnerAuthorized } = input
+  if (explicitPermissionMode !== undefined && explicitPermissionModeOwnerAuthorized === true) {
+    if (explicitPermissionMode === 'full-access' || explicitPermissionMode === 'own') {
+      return null
+    }
+    if (currentMode !== null && permissionModeExceedsCeiling(currentMode, explicitPermissionMode)) {
+      const target = newChatPermissionMode(input.chatAgent, explicitPermissionMode, modes)
+      return target && isAgentChatPermissionMode(target) ? target : safeMode
+    }
+    return null
+  }
+  if (input.bot.allowExternalFullAccess === true) {
+    if (
+      explicitPermissionMode !== undefined &&
+      isAgentChatPermissionMode(explicitPermissionMode) &&
+      currentMode !== null &&
+      permissionModeExceedsCeiling(currentMode, explicitPermissionMode)
+    ) {
+      const target = newChatPermissionMode(input.chatAgent, explicitPermissionMode, modes)
+      return target && isAgentChatPermissionMode(target) ? target : safeMode
+    }
+    return null
+  }
+  if (safeMode === null) {
+    return null
+  }
+  if (currentMode === 'full-access' || currentMode === 'own') {
+    return safeMode
+  }
+  return null
 }

@@ -11,6 +11,7 @@ import {
   hasExternalReach,
   isExternalFullAccessRisk,
   resolveBotAutomationPermissionMode,
+  resolveExistingChatAutomationPermission,
   resolveSafeApprovalPermissionMode
 } from './bot-external-reach-policy'
 
@@ -273,6 +274,58 @@ describe('P1 auto-downgrade on external attach and one-time notice', () => {
     })
   })
 
+  it('auto-downgrades custom ACP bots with declared Ask and Full access modes on first external attach', () => {
+    const customSettings = {
+      agentPermissionDefault: 'full-access' as const,
+      customAcpAgents: [
+        {
+          id: 'custom-acp',
+          name: 'Custom ACP',
+          command: 'custom-acp',
+          args: [],
+          permissionModes: { ask: 'ask', 'full-access': 'yolo' }
+        }
+      ]
+    }
+    const unpinnedCustom = unpinnedBot({ agent: 'custom-acp' })
+    expect(
+      evaluateExternalReachAutoDowngrade({
+        previous: unpinnedCustom,
+        next: { ...unpinnedCustom, google: true },
+        settings: customSettings,
+        now: 40
+      })
+    ).toEqual({
+      downgraded: true,
+      permissionMode: 'ask',
+      allowExternalFullAccess: undefined,
+      externalReachAutoDowngradeNotice: {
+        at: 40,
+        previousMode: 'full-access',
+        reason: 'connector'
+      }
+    })
+
+    const pinnedCustom = makeTestBot({ agent: 'custom-acp', permissionMode: 'full-access' })
+    expect(
+      evaluateExternalReachAutoDowngrade({
+        previous: pinnedCustom,
+        next: { ...pinnedCustom, google: true },
+        settings: customSettings,
+        now: 50
+      })
+    ).toEqual({
+      downgraded: true,
+      permissionMode: 'ask',
+      allowExternalFullAccess: undefined,
+      externalReachAutoDowngradeNotice: {
+        at: 50,
+        previousMode: 'full-access',
+        reason: 'connector'
+      }
+    })
+  })
+
   it('leaves non-external bots, already-safe bots, legacy external bots, and no-approval agents unchanged', () => {
     const nonExternal = unpinnedBot({ agent: 'claude' })
     const renamedNonExternal = { ...nonExternal, name: 'Renamed' }
@@ -524,7 +577,35 @@ describe('P3 external-input automation permission resolution', () => {
       })
     ).toBe('ask')
 
-    // Explicit per-automation override wins even without bot opt-in.
+    // Owner-authorized explicit per-automation override wins even without bot opt-in.
+    expect(
+      resolveBotAutomationPermissionMode({
+        bot: legacyFullAccessBot,
+        automation: makeAutomation({
+          bot: {
+            botId: 'bot-1',
+            runsIn: 'new',
+            resultsTo: 'chat',
+            permissionOverrideAuthorized: true
+          },
+          on: [{ id: 'webhook:h1', source: 'webhook', event: 'call', rev: 1 }],
+          launchPreferences: { permissionMode: 'full-access' }
+        }),
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBe('full-access')
+
+    // Unverified (non-owner-authorized) Full-access launch preference cannot bypass Ask or external-input default.
+    const askBot = makeTestBot({ agent: 'claude', permissionMode: 'ask' })
+    expect(
+      resolveBotAutomationPermissionMode({
+        bot: askBot,
+        automation: makeAutomation({
+          launchPreferences: { permissionMode: 'full-access' }
+        }),
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBe('ask')
     expect(
       resolveBotAutomationPermissionMode({
         bot: legacyFullAccessBot,
@@ -534,7 +615,18 @@ describe('P3 external-input automation permission resolution', () => {
         }),
         settings: FULL_ACCESS_SETTINGS
       })
-    ).toBe('full-access')
+    ).toBe('ask')
+    // Non-owner narrowing to ask on a Full-access bot is still honored.
+    expect(
+      resolveBotAutomationPermissionMode({
+        bot: optedInBot,
+        automation: makeAutomation({
+          on: [{ id: 'webhook:h1', source: 'webhook', event: 'call', rev: 1 }],
+          launchPreferences: { permissionMode: 'ask' }
+        }),
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBe('ask')
 
     // Explicit bot-level opt-in is honored for external-input automations.
     expect(
@@ -553,6 +645,80 @@ describe('P3 external-input automation permission resolution', () => {
         settings: FULL_ACCESS_SETTINGS
       })
     ).toBe('full-access')
+  })
+
+  it('requires Ask on existing Full-access side chats for external-input automations unless opted in or owner-authorized', () => {
+    const askBot = makeTestBot({ agent: 'claude', permissionMode: 'ask' })
+    const optedInBot = makeTestBot({
+      agent: 'claude',
+      permissionMode: 'full-access',
+      allowExternalFullAccess: true
+    })
+
+    // Existing Full-access side chat must switch to ask for an external-input run.
+    expect(
+      resolveExistingChatAutomationPermission({
+        bot: askBot,
+        chatAgent: 'claude',
+        chatPermissionMode: 'full-access',
+        externalInput: true,
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBe('ask')
+
+    // Unverified explicit full-access override cannot bypass existing-chat enforcement.
+    expect(
+      resolveExistingChatAutomationPermission({
+        bot: askBot,
+        chatAgent: 'claude',
+        chatPermissionMode: 'full-access',
+        externalInput: true,
+        explicitPermissionMode: 'full-access',
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBe('ask')
+
+    // Owner-authorized explicit full-access override or bot opt-in allows keeping Full access.
+    expect(
+      resolveExistingChatAutomationPermission({
+        bot: askBot,
+        chatAgent: 'claude',
+        chatPermissionMode: 'full-access',
+        externalInput: true,
+        explicitPermissionMode: 'full-access',
+        explicitPermissionModeOwnerAuthorized: true,
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBeNull()
+    expect(
+      resolveExistingChatAutomationPermission({
+        bot: optedInBot,
+        chatAgent: 'claude',
+        chatPermissionMode: 'full-access',
+        externalInput: true,
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBeNull()
+
+    // Already-safe side chat or non-external run requires no permission change.
+    expect(
+      resolveExistingChatAutomationPermission({
+        bot: askBot,
+        chatAgent: 'claude',
+        chatPermissionMode: 'ask',
+        externalInput: true,
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBeNull()
+    expect(
+      resolveExistingChatAutomationPermission({
+        bot: askBot,
+        chatAgent: 'claude',
+        chatPermissionMode: 'full-access',
+        externalInput: false,
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBeNull()
   })
 })
 

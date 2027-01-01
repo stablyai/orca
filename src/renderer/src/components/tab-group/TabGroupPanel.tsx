@@ -27,6 +27,7 @@ import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selec
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { BotPausedBanner } from '../bots/home-chat/BotPausedBanner'
 import { BotAutoDowngradeBanner } from '../bots/permissions/BotExternalPermissionWarning'
+import { botHasTopBanner } from '../bots/permissions/bot-external-reach-ui-state'
 import type { Bot } from '#shared/bot-types'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
@@ -40,10 +41,6 @@ import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-com
 import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
-
-function hasBotTopBanner(bot: Bot | null): boolean {
-  return Boolean(bot && (bot.paused || (bot.externalReachAutoDowngradeNotice && !bot.shareViewer)))
-}
 
 function BotTabGroupBanner({
   bot,
@@ -190,7 +187,7 @@ export default function TabGroupPanel({
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
   const bots = useWorkspaceAgents(reserveClosedExplorerToggleSpace ? worktreeId : null)
   const hostId = useAppStoreFieldsWhen(
-    bots.some((entry) => entry.paused),
+    bots.some(botHasTopBanner),
     [
       'activeWorktreeId',
       'activeWorkspaceExecutionHostId',
@@ -316,7 +313,7 @@ export default function TabGroupPanel({
         data-tab-group-body-id={groupId}
         {...tabGroupOuterEdgeAttributes(
           outerEdges,
-          (isTopEdge && !isShellTopStrip) || hasBotTopBanner(bot)
+          (isTopEdge && !isShellTopStrip) || botHasTopBanner(bot)
         )}
         data-translucent-tab-body={
           activeTabContentType === 'terminal' || (activeTabIsStructured && backdropActive)

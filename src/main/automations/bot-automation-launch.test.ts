@@ -287,3 +287,279 @@ describe('Slack thread automation adoption propagates validated slackPlace', () 
     expect(adopted).toEqual([])
   })
 })
+
+describe('external-input automation permissions on existing-chat destinations', () => {
+  it('propagates external-input permission context to sendToBotChat and sendToChat and refuses delivery when safe permission cannot be applied', async () => {
+    const receivedPermissions: {
+      method: string
+      externalInput?: boolean
+      explicitPermissionMode?: string
+      explicitPermissionModeOwnerAuthorized?: boolean
+    }[] = []
+    const send = { sessionId: 'side-chat', clientMessageId: 'm-1', fingerprint: 'f' }
+    const sessions: BotAutomationSessions = {
+      startConversation: async () => send,
+      sendToBotChat: async (_bot, _chatId, _text, _run, _homeIfGone, permission) => {
+        receivedPermissions.push({ method: 'sendToBotChat', ...permission })
+        return send
+      },
+      sendToSession: async (_bot, _sessionId, _text, _run, permission) => {
+        receivedPermissions.push({ method: 'sendToSession', ...permission })
+        return send
+      },
+      release: async () => {},
+      sendToChat: async (_bot, _home, _text, _run, permission) => {
+        receivedPermissions.push({ method: 'sendToChat', ...permission })
+        return send
+      },
+      homeOf: (_bot, saved) => (saved ? automationHomeOf(saved, () => 'owner') : 'owner')
+    }
+    const dispatch = createBotAutomationDispatcher(
+      sessions,
+      {
+        watch: async () => ({ next: () => new Promise(() => {}), dispose: () => {} }),
+        deliver: async () => ({ status: 'completed', outputSnapshot: null }),
+        couldNotStart: () => {}
+      },
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    )
+    const sideChatTarget: AutomationBotTarget = {
+      botId: bot.id,
+      runsIn: 'chat',
+      chat: { sessionId: 'side-chat' },
+      resultsTo: 'chat'
+    }
+    const externalAutomation: Automation = {
+      id: 'a-ext',
+      name: 'Webhook side chat',
+      prompt: 'Process webhook',
+      agentId: 'claude',
+      projectId: '',
+      executionTargetType: 'local',
+      executionTargetId: 'local',
+      schedulerOwner: 'local_host_service',
+      workspaceMode: 'existing',
+      workspaceId: 'w1',
+      baseBranch: null,
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: 1,
+      enabled: true,
+      nextRunAt: 1,
+      missedRunPolicy: 'run_once_within_grace',
+      missedRunGraceMinutes: 720,
+      createdAt: 1,
+      updatedAt: 1,
+      bot: sideChatTarget,
+      on: [{ id: 'webhook:h1', source: 'webhook', event: 'call', rev: 1 }],
+      launchPreferences: { permissionMode: 'full-access' }
+    }
+    const run: AutomationRun = {
+      id: 'r-ext',
+      automationId: 'a-ext',
+      trigger: 'event',
+      title: 'Webhook side chat',
+      status: 'dispatching',
+      scheduledFor: 1,
+      createdAt: 1,
+      workspaceId: 'w1',
+      sessionKind: 'chat',
+      chatSessionId: 'side-chat',
+      terminalSessionId: null,
+      outputSnapshot: null,
+      usage: null,
+      error: null,
+      startedAt: null,
+      dispatchedAt: null
+    }
+    await dispatch({
+      automation: externalAutomation,
+      run,
+      target: { ok: true, cwd: '/', bot, workspaceId: 'w1', runsIn: 'chat' },
+      gate: createAutomationLaunchGate(() => true)
+    })
+
+    expect(receivedPermissions).toEqual([
+      {
+        method: 'sendToBotChat',
+        externalInput: true,
+        explicitPermissionMode: 'full-access',
+        explicitPermissionModeOwnerAuthorized: false
+      }
+    ])
+
+    // Also verify botAutomationSessions enforces safe chat permission before delivering into a side chat, and aborts delivery on failure.
+    const { botAutomationSessions } = await import('../bots/runs/bot-automation-sessions')
+    const order: string[] = []
+    const wrapped = botAutomationSessions({
+      chats: {
+        sendToChat: async () => {
+          order.push('sendToChat')
+          return {
+            sessionId: 'home-chat',
+            outcome: {
+              kind: 'sent' as const,
+              clientMessageId: 'm-1',
+              commandFingerprint: 'f',
+              submission: undefined
+            },
+            fingerprint: 'f'
+          }
+        },
+        sendToSession: async () => {
+          order.push('sendToSession')
+          return {
+            sessionId: 'side-chat',
+            outcome: {
+              kind: 'sent' as const,
+              clientMessageId: 'm-1',
+              commandFingerprint: 'f',
+              submission: undefined
+            },
+            fingerprint: 'f'
+          }
+        }
+      },
+      chatTakingMail: async () => ({ sessionId: 'side-chat' }),
+      startSession: async () => {},
+      homeOf: () => 'owner',
+      sendToGroupRoom: async () => send,
+      ensureSafeChatPermission: async (_b, sessionId) => {
+        order.push(`enforce:${sessionId}`)
+      }
+    })
+    await wrapped.sendToBotChat(bot, 'side-chat', 'hello', undefined, undefined, {
+      externalInput: true
+    })
+    expect(order).toEqual(['enforce:side-chat', 'sendToSession'])
+
+    const refusedOrder: string[] = []
+    const failing = botAutomationSessions({
+      chats: {
+        sendToChat: async () => {
+          refusedOrder.push('sendToChat')
+          return {
+            sessionId: 'home-chat',
+            outcome: {
+              kind: 'sent' as const,
+              clientMessageId: 'm-1',
+              commandFingerprint: 'f',
+              submission: undefined
+            },
+            fingerprint: 'f'
+          }
+        },
+        sendToSession: async () => {
+          refusedOrder.push('sendToSession')
+          return {
+            sessionId: 'side-chat',
+            outcome: {
+              kind: 'sent' as const,
+              clientMessageId: 'm-1',
+              commandFingerprint: 'f',
+              submission: undefined
+            },
+            fingerprint: 'f'
+          }
+        }
+      },
+      chatTakingMail: async () => ({ sessionId: 'side-chat' }),
+      startSession: async () => {},
+      homeOf: () => 'owner',
+      sendToGroupRoom: async () => send,
+      ensureSafeChatPermission: async () => {
+        throw new Error('cannot enforce Ask')
+      }
+    })
+    await expect(
+      failing.sendToBotChat(bot, 'side-chat', 'hello', undefined, undefined, {
+        externalInput: true
+      })
+    ).rejects.toThrow('cannot enforce Ask')
+    expect(refusedOrder).toEqual([])
+  })
+
+  it('switches a Full-access existing side chat to ask via host.mutations.setOption and refuses when setOption fails', async () => {
+    const { enforceExistingChatAutomationPermission } =
+      await import('../bots/runs/bot-automation-chat-permission')
+    const setOptionCalls: { key: string; value: string; sessionId: string }[] = []
+    let setOptionOk = true
+    const fakeHost = {
+      deps: {
+        store: {
+          readOnly: false,
+          deletedChats: { hasSession: () => false },
+          isSessionUnreadable: () => false,
+          getRecord: (id: string) =>
+            id === 'side-chat'
+              ? {
+                  sessionId: 'side-chat',
+                  provider: 'claude',
+                  permissionMode: 'full-access',
+                  lease: { runtimeFence: 1 }
+                }
+              : null
+        }
+      },
+      mutations: {
+        setOption: async (
+          _caller: { callerKey: string },
+          params: { envelope: { sessionId: string }; key: string; value: string }
+        ) => {
+          setOptionCalls.push({
+            sessionId: params.envelope.sessionId,
+            key: params.key,
+            value: params.value
+          })
+          return { ok: setOptionOk }
+        }
+      }
+    }
+    const override = {
+      host: async () => fakeHost,
+      getSettings: () => ({ agentPermissionDefault: 'full-access' as const })
+    }
+    const askBot = makeTestBot({ id: 'bot-1', agent: 'claude', permissionMode: 'ask' })
+
+    await enforceExistingChatAutomationPermission(
+      null,
+      askBot,
+      'side-chat',
+      { externalInput: true },
+      override
+    )
+    expect(setOptionCalls).toEqual([
+      { sessionId: 'side-chat', key: 'permissionMode', value: 'ask' }
+    ])
+
+    // When setOption fails, the existing-chat run is refused instead of running in Full access.
+    setOptionOk = false
+    await expect(
+      enforceExistingChatAutomationPermission(
+        null,
+        askBot,
+        'side-chat',
+        { externalInput: true },
+        override
+      )
+    ).rejects.toThrow(/Ask for approval/)
+
+    // Owner-opted-in bot skips forced downgrade.
+    setOptionCalls.length = 0
+    const optedInBot = makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      permissionMode: 'full-access',
+      allowExternalFullAccess: true
+    })
+    await enforceExistingChatAutomationPermission(
+      null,
+      optedInBot,
+      'side-chat',
+      { externalInput: true },
+      override
+    )
+    expect(setOptionCalls).toEqual([])
+  })
+})

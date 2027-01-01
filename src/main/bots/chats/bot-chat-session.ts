@@ -195,11 +195,14 @@ export function botChatSessions(deps: BotChatDependencies) {
     of: BotHomeOf,
     text: string,
     from?: BotChatSender,
-    run?: BotRunFields
+    run?: BotRunFields,
+    beforeDeliver?: (sessionId: string) => Promise<void>
   ): Promise<Delivered> =>
-    deliverUnderLock(homeLockKey(botId, of), botId, async (host, bot, admitting) =>
-      deliver(host, admitting, botId, await open(host, bot, of), text, from, run)
-    )
+    deliverUnderLock(homeLockKey(botId, of), botId, async (host, bot, admitting) => {
+      const sessionId = await open(host, bot, of)
+      await beforeDeliver?.(sessionId)
+      return deliver(host, admitting, botId, sessionId, text, from, run)
+    })
 
   /** As `sendToChat`, into another of the bot's chats the caller already checked takes mail. */
   const sendToSession = async (
@@ -263,7 +266,8 @@ export async function startBotSession(
   const settings = () => runtime.parts.host.requireStore().getSettings()
   const permissionMode = resolveBotPermissionMode(settings(), bot, {
     externalInput: input.externalInput,
-    explicitPermissionMode: input.explicitPermissionMode
+    explicitPermissionMode: input.explicitPermissionMode,
+    explicitPermissionModeOwnerAuthorized: input.explicitPermissionModeOwnerAuthorized
   })
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const saved = botStartOptions(settings, bot, input.background === true)

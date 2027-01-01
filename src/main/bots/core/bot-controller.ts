@@ -5,6 +5,8 @@ import {
   type BotExternalReachContext,
   type BotExternalReachReason
 } from '#shared/bots/permissions/bot-external-reach-policy'
+import { botDeclaredPermissionModes } from '../bot-permission-mode'
+import { BotExternalReachTracker } from './bot-external-reach-queue'
 import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
@@ -106,6 +108,7 @@ export class BotController {
   private tail: Promise<unknown> = Promise.resolve()
   private sharesWrite: Promise<void> | null = null
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
+  private readonly externalReach = new BotExternalReachTracker()
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
@@ -201,29 +204,25 @@ export class BotController {
     botId: string,
     change: { gained?: BotExternalReachReason }
   ): Promise<Bot | null> {
+    this.externalReach.enqueueGain(botId, change.gained)
     return this.serialize(async () => {
       const store = this.deps.getStore()
       const stored = store?.getBots().find((entry) => entry.id === botId)
       if (!store || !stored || stored.deleting) {
+        this.externalReach.consumeGain(botId, change.gained)
         return null
       }
-      const current = this.deps.externalReachContext?.(botId)
-      const previousContext =
-        change.gained === 'automation'
-          ? { ...current, hasExternalAutomations: false }
-          : change.gained === 'connector'
-            ? { ...current, imessageConnected: false }
-            : current
-      const nextContext =
-        change.gained === 'automation'
-          ? { ...current, hasExternalAutomations: true }
-          : change.gained === 'connector'
-            ? { ...current, imessageConnected: true }
-            : current
+      const { previousContext, nextContext } = this.externalReach.resolveSync(
+        botId,
+        this.deps.externalReachContext?.(botId),
+        change.gained
+      )
+      const settings = store.getSettings?.() ?? null
       const policy = evaluateExternalReachAutoDowngrade({
         previous: stored,
         next: stored,
-        settings: store.getSettings?.() ?? null,
+        settings,
+        declaredModes: botDeclaredPermissionModes(settings, stored.agent),
         previousContext,
         nextContext
       })
@@ -295,13 +294,16 @@ export class BotController {
       ...draft,
       ...(await allocateBotHome(this.deps, store, draft, input, checkpoint))
     }
+    const settings = this.deps.getStore()?.getSettings?.() ?? null
     const policy = evaluateExternalReachAutoDowngrade({
       previous: null,
       next: allocated,
       explicitPermissionMode: input.permissionMode,
-      settings: this.deps.getStore()?.getSettings?.() ?? null
+      settings,
+      declaredModes: botDeclaredPermissionModes(settings, allocated.agent)
     })
     const bot = applyExternalReachPolicy(allocated, policy)
+    this.externalReach.seed(bot.id)
     const reply = input.importFrom?.reply?.trim()
     if (reply) {
       // The old bot's own words: read as data by the import, never sent as a turn.
@@ -352,15 +354,20 @@ export class BotController {
         assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
       const applied = applyBotUpdates(bot, updates)
-      const reachContext = this.deps.externalReachContext?.(bot.id)
+      const { previousContext, nextContext } = this.externalReach.resolveUpdate(
+        bot.id,
+        this.deps.externalReachContext?.(bot.id)
+      )
+      const settings = this.deps.getStore()?.getSettings?.() ?? null
       const policy = evaluateExternalReachAutoDowngrade({
         previous: bot,
         next: applied,
         explicitPermissionMode: updates.permissionMode,
         dismissNotice: updates.dismissExternalReachAutoDowngradeNotice === true,
-        settings: this.deps.getStore()?.getSettings?.() ?? null,
-        previousContext: reachContext,
-        nextContext: reachContext
+        settings,
+        declaredModes: botDeclaredPermissionModes(settings, applied.agent),
+        previousContext,
+        nextContext
       })
       const updated: Bot = {
         ...applyExternalReachPolicy(applied, policy),
@@ -540,6 +547,7 @@ export class BotController {
       })
       this.specialties.delete(bot.id)
       this.avatarUploads.forget(bot.id)
+      this.externalReach.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.shareRoles

@@ -43,6 +43,8 @@ export type RuntimeAutomationCreateInput = Omit<
   destination?: AutomationDestination
   /** Whom the turn that asks for it acts for, where that isn't the bot's owner alone. */
   askers?: PlaceAskers
+  /** Host-set only: true when the human owner directly authorized explicit permission overrides. */
+  ownerAuthorizedPermission?: boolean
 }
 
 export type RuntimeAutomationUpdateInput = Omit<
@@ -53,6 +55,8 @@ export type RuntimeAutomationUpdateInput = Omit<
   workspace?: string
   /** As on create. */
   askers?: PlaceAskers
+  /** As on create. */
+  ownerAuthorizedPermission?: boolean
 }
 
 export type RuntimeAutomationTargetInput = Pick<

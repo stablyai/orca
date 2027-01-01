@@ -28,6 +28,7 @@ import {
   requireAutomationBot,
   withCheckedBotChat
 } from './runtime-automation-target'
+import { resolveBotAutomationUpdatePermission } from './runtime-automation-bot-permission'
 
 /** Whose automation it is was stamped from the chat that made it; an edit never changes it. Whom its
  *  runs are for changes only as `editedFor` says. */
@@ -35,12 +36,13 @@ function withSavedHome(
   target: AutomationBotTarget,
   saved: AutomationBotTarget
 ): AutomationBotTarget {
-  const { home: _sent, isFor: now, ...rest } = target
+  const { home: _sent, isFor: now, permissionOverrideAuthorized: _auth, ...rest } = target
   const isFor = now ?? saved.isFor
   return {
     ...rest,
     ...(saved.home ? { home: saved.home } : {}),
-    ...(isFor && isFor.kind !== 'owner' ? { isFor } : {})
+    ...(isFor && isFor.kind !== 'owner' ? { isFor } : {}),
+    ...(saved.permissionOverrideAuthorized ? { permissionOverrideAuthorized: true } : {})
   }
 }
 
@@ -128,6 +130,7 @@ export async function patchBotAutomationUpdate(
       patch.on = people && (await lookups.localTriggerRefs(bot, people, current.on))
     }
   }
+  resolveBotAutomationUpdatePermission(store, current, bot, updates, patch)
   Object.assign(
     patch,
     await withPatchPlaceRefs(

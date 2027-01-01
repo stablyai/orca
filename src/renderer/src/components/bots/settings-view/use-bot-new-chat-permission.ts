@@ -55,7 +55,8 @@ export function useBotHostPermissionSettings(
         ? {
             agentPermissionDefault: state.settings?.agentPermissionDefault,
             agentPermissionOverrides: state.settings?.agentPermissionOverrides,
-            nativeChatPermissionMode: state.settings?.nativeChatPermissionMode
+            nativeChatPermissionMode: state.settings?.nativeChatPermissionMode,
+            customAcpAgents: state.settings?.customAcpAgents
           }
         : null
     )
@@ -79,7 +80,10 @@ export function useBotHostPermissionSettings(
  *  the agent lacks the configured mode. Never falls back to this computer's settings for a paired host. */
 export function useBotDefaultPermission(
   bot: Pick<Bot, 'agent' | 'hostId' | 'permissionMode'>,
-  options?: { readWhenPinned?: boolean }
+  options?: {
+    readWhenPinned?: boolean
+    declaredModes?: readonly AgentChatPermissionMode[] | null
+  }
 ): BotDefaultPermission {
   // Resolving reads the team's rule; subscribe so an open view follows it.
   useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
@@ -89,7 +93,11 @@ export function useBotDefaultPermission(
   if (hostPermission.status !== 'ready') {
     return { status: 'unknown' }
   }
-  const resolved = resolveNewChatPermissionForSettings(bot.agent, hostPermission.settings)
+  const resolved = resolveNewChatPermissionForSettings(
+    bot.agent,
+    hostPermission.settings,
+    options?.declaredModes
+  )
   return resolved ? { status: 'ready', ...resolved } : { status: 'unknown' }
 }
 

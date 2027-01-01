@@ -140,11 +140,13 @@ export class RuntimeAutomationController {
     const [
       { assertAutomationBotAtWrite, botAutomationAgent, resolveAutomationCreateTarget },
       { botAutomationCreateRules },
-      { defaultAutomationLaunchSetup }
+      { defaultAutomationLaunchSetup },
+      { resolveBotAutomationCreatePermission }
     ] = await Promise.all([
       import('./runtime-automation-target'),
       import('./runtime-automation-bot-update'),
-      import('./runtime-automation-default-surface')
+      import('./runtime-automation-default-surface'),
+      import('./runtime-automation-bot-permission')
     ])
     const { bot, target } = await resolveAutomationCreateTarget(
       this,
@@ -155,7 +157,15 @@ export class RuntimeAutomationController {
     )
     const launch = await defaultAutomationLaunchSetup(store, target, input, this.resolvers)
     beforeWrite?.()
-    const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
+    const { on: rules, bot: rawBotTarget } = await botAutomationCreateRules(this, bot, input)
+    const botTarget =
+      bot && rawBotTarget
+        ? resolveBotAutomationCreatePermission(store, bot, rawBotTarget, rules, {
+            launchSetupPatch: launch.launchSetupPatch,
+            extraAgentArgs: launch.extraAgentArgs,
+            ownerAuthorizedPermission: input.ownerAuthorizedPermission
+          })
+        : rawBotTarget
     const chosen = destination ?? input.destination
     const hadExternalBefore = bot
       ? botHasExternalAutomations(bot.id, store.listAutomations())
@@ -301,8 +311,33 @@ export class RuntimeAutomationController {
   }
 
   /** `update` for many automations with one store write and one flush; moves need `update`. */
-  updateMany(entries: readonly BatchUpdate.RuntimeAutomationBatchUpdate[]) {
-    return BatchUpdate.updateRuntimeAutomations(this.store, entries)
+  async updateMany(entries: readonly BatchUpdate.RuntimeAutomationBatchUpdate[]) {
+    const store = this.store
+    const hadExternalByBot = this.snapshotBotExternalAutomations(store, entries)
+    const results = await BatchUpdate.updateRuntimeAutomations(store, entries)
+    if (store && results.some((result) => 'automation' in result)) {
+      this.notifyExternalAutomationChanges(store, hadExternalByBot)
+    }
+    return results
+  }
+
+  private snapshotBotExternalAutomations(
+    store: RuntimeStore | null,
+    entries: readonly BatchUpdate.RuntimeAutomationBatchUpdate[]
+  ): Map<string, boolean> {
+    const hadExternalByBot = new Map<string, boolean>()
+    if (!store || entries.length === 0) {
+      return hadExternalByBot
+    }
+    const ids = new Set(entries.map((entry) => entry.id))
+    const automations = store.listAutomations()
+    for (const automation of automations) {
+      const botId = automation.bot?.botId
+      if (botId && ids.has(automation.id) && !hadExternalByBot.has(botId)) {
+        hadExternalByBot.set(botId, botHasExternalAutomations(botId, automations))
+      }
+    }
+    return hadExternalByBot
   }
 
   private requireService(): AutomationService {

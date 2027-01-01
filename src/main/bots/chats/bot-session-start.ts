@@ -13,6 +13,8 @@ export type BotSessionStart = {
   externalInput?: boolean
   /** Explicit per-automation permission mode override when configured. */
   explicitPermissionMode?: AgentChatPermissionChoice
+  /** True only when the owner explicitly authorized the automation's permission override. */
+  explicitPermissionModeOwnerAuthorized?: boolean
 } & (
   | {
       background: true
