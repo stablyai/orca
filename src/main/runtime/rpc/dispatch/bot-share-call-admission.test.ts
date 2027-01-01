@@ -700,6 +700,7 @@ describe('the share guard', () => {
         'bots.wishes.decide',
         'bots.wishes.list',
         'bots.wishes.show',
+        'bots.wishes.soulHistory',
         'botShare.provisionPhone',
         'botShare.revokePhone',
         'pairing.getEndpoints',

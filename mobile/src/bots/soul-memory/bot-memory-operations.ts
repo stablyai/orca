@@ -42,18 +42,34 @@ export const botMemoryForget = bindDeferredRpcOperation(
   })
 )
 
+const historyReply = () =>
+  z.looseObject({
+    rows: z.array(
+      BotMemoryHistoryRowSchema.extend({
+        chat: z.string().nullable(),
+        title: z.string().optional()
+      })
+    )
+  })
+
 export const botMemoryHistory = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.memory.history',
     method: 'bots.memory.history',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'memory-history',
-      z.looseObject({
-        rows: z.array(BotMemoryHistoryRowSchema.extend({ chat: z.string().nullable() }))
-      })
-    )
+    read: rpcResultVariant('memory-history', historyReply())
+  })
+)
+
+/** The approved requests that changed SOUL.md. */
+export const botSoulHistory = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.wishes.soulHistory',
+    method: 'bots.wishes.soulHistory',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('soul-history', historyReply())
   })
 )
 
