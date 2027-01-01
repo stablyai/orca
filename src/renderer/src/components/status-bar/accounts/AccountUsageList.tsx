@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef } from 'react'
+import React, { createContext, useContext } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
@@ -57,15 +57,58 @@ function ResetTime({
 
 const AccountDisplay = createContext<UsagePercentageDisplay>('used')
 
+/** Until the person scrolls, readings that arrive leave the keyboard's row in view, or else the account in use. */
+function keepRowInView(list: HTMLDivElement | null): (() => void) | undefined {
+  const rows = list?.firstElementChild
+  if (!list || !rows) {
+    return undefined
+  }
+  let placedAt = list.scrollTop
+  const keep = (): void => {
+    const row =
+      list.querySelector<HTMLElement>('[role=menuitem]:focus-visible') ??
+      list.querySelector<HTMLElement>('[data-current=true]')
+    if (row) {
+      const below = row.offsetTop + row.offsetHeight - list.clientHeight
+      list.scrollTop = Math.min(row.offsetTop, Math.max(list.scrollTop, below))
+    }
+    placedAt = list.scrollTop
+  }
+  const resized = new ResizeObserver(keep)
+  const onFocus = ({ target }: FocusEvent): void => {
+    // A key scrolls to the row it focuses, but only after this event. The pointer focuses rows too.
+    if (target instanceof Element && target.matches(':focus-visible')) {
+      queueMicrotask(keep)
+    }
+  }
+  const stop = (): void => {
+    resized.disconnect()
+    list.style.overflowAnchor = ''
+    list.removeEventListener('focusin', onFocus)
+    list.removeEventListener('scroll', onScroll)
+  }
+  // Any other scroll came from the person.
+  const onScroll = (): void => {
+    if (Math.abs(list.scrollTop - placedAt) > 1) {
+      stop()
+    }
+  }
+  // The browser's own correction for growing rows would look like the person's scroll.
+  list.style.overflowAnchor = 'none'
+  resized.observe(list)
+  resized.observe(rows)
+  list.addEventListener('focusin', onFocus)
+  list.addEventListener('scroll', onScroll, { passive: true })
+  return stop
+}
+
 export function AccountUsageList({
   readings,
   display,
-  listed,
   children
 }: {
   readings: readonly (ProviderRateLimits | null | undefined)[]
   display: UsagePercentageDisplay
-  listed: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const resets = React.useMemo(
@@ -79,28 +122,16 @@ export function AccountUsageList({
     [resets]
   )
   const countdown = useResetCountdownClock(boundaries)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const list = ref.current
-      const row = list?.querySelector<HTMLElement>('[data-current=true]')
-      if (list && row) {
-        const below = row.offsetTop + row.offsetHeight - list.clientHeight
-        list.scrollTop = Math.min(row.offsetTop, below)
-      }
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [listed])
   const listTime = Math.max(expiry, countdown)
   return (
     <AccountDisplay value={display}>
       <AccountExpiry value={expiry}>
         <AccountListTime value={listTime}>
           <div
-            ref={ref}
+            ref={keepRowInView}
             className="@container/accounts relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
           >
-            {children}
+            <div>{children}</div>
           </div>
         </AccountListTime>
       </AccountExpiry>

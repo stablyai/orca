@@ -1,7 +1,7 @@
 import { Keyboard } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft, KeyboardOff, Pencil, Check } from 'lucide-react-native'
-import { useJustUncovered } from '../../components/bottom-drawer/second-tap-guard'
+import { useJustUncovered, usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -75,6 +75,7 @@ export function MobileFilePreviewHeader({
   const t = useMobileTranslation()
   const previewSwitch = previewSourceSwitchLabels(preview, editing, t, displayPath)
   const typing = useJustUncovered(useKeyboardOcclusion() > 0 && editing)
+  const once = usePressOnce(editing ? 'save' : 'edit')
 
   return (
     <>
@@ -96,7 +97,7 @@ export function MobileFilePreviewHeader({
                 <NavBarButton
                   icon={Check}
                   prominent
-                  onPress={onSave}
+                  onPress={once(onSave)}
                   disabled={!canSave || saving || hasConflict}
                   accessibilityLabel={
                     isArtifact
@@ -107,7 +108,7 @@ export function MobileFilePreviewHeader({
               ) : canEdit ? (
                 <NavBarButton
                   icon={Pencil}
-                  onPress={onEdit}
+                  onPress={once(onEdit)}
                   accessibilityLabel={t('files.filePreviewScreen.editFile', 'Edit file')}
                 />
               ) : null}

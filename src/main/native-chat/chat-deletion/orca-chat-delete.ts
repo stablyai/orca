@@ -261,6 +261,7 @@ export async function deleteOrcaChat(
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
   }
+  runtime.parts.threads.dropDeletedChats()
   for (const record of chat.records) {
     runtime.parts.events.mobileNotifications.reconcileStructuredQuestionAttention(
       record.location,

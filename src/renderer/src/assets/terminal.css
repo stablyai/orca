@@ -869,6 +869,17 @@
   top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-offset, 0px));
 }
 
+/* On a light terminal in a dark app; a dark terminal takes the .dark tokens. */
+.dark [data-terminal-account-refusal][data-surface='light'] {
+  --foreground: var(--terminal-pane-title-on-light-button-hover-fg);
+  --muted-foreground: color-mix(in srgb, var(--foreground) 65%, transparent);
+  --accent: var(--terminal-pane-title-on-light-input-bg);
+  --border: var(--terminal-pane-title-on-light-separator);
+  --primary: var(--foreground);
+  --primary-foreground: var(--terminal-pane-title-on-dark-button-hover-fg);
+  --chat-warning: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
+}
+
 /* A quiet banner sits on the terminal's own surface, so it takes the pane header's colours, which
    follow that surface rather than the app theme. */
 .pane > .pane-top-banner[data-tone='quiet'] {

@@ -387,3 +387,10 @@ it('uses journal_items_user_message without a point and matches public context e
   ).toEqual(['Slack, Alice', 'Slack, Carol'])
   expect(staleScope.work.rows).toBe(2)
 })
+
+// #53792: an upgraded journal can lack the dedicated outline index.
+it('skips tool rows when reading an outline on an upgraded journal', async () => {
+  db.exec('DROP INDEX journal_items_outline_source')
+  const read = () => previewJournalReads(db).conversationOutline(1024)
+  expect(await planOf('SELECT outline_source_json', read)).toContain('journal_items_send_place')
+})

@@ -181,14 +181,16 @@ export function CreateFromPicker({
       setOpen(nextOpen)
       if (!nextOpen) {
         cancelFocusFrame(focusFrameRef)
+        setQuery('')
       }
     },
-    [focusFrameRef, setOpen]
+    [focusFrameRef, setOpen, setQuery]
   )
 
   const pick = (baseBranch: string): void => {
     onValueChange(baseBranch)
     setOpen(false)
+    setQuery('')
     // Not once it has closed: the search field would swallow what is typed during the animation.
     focusAfterPickRef?.current?.focus()
   }

@@ -15,6 +15,7 @@ export type HermesSubagentToolCallDelta = {
 export type HermesSubagentMessageDelta = {
   id: number
   segmentId: string
+  messageUid?: string
   role: 'user' | 'assistant' | 'tool'
   text?: string
   reasoning?: string
@@ -109,6 +110,7 @@ function parseMessage(value: unknown): HermesSubagentMessageDelta | null {
   return {
     id: value.id,
     segmentId: value.segmentId,
+    ...(typeof value.messageUid === 'string' ? { messageUid: value.messageUid } : {}),
     role: value.role,
     ...(typeof value.text === 'string' ? { text: value.text } : {}),
     ...(typeof value.reasoning === 'string' ? { reasoning: value.reasoning } : {}),

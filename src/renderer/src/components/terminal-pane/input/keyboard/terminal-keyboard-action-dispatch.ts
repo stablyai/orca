@@ -135,6 +135,11 @@ export function dispatchTerminalShortcutAction(
     return
   }
   if (event.repeat) {
+    if (action.type === 'scrollViewport') {
+      // Repeats of a held scroll key must not reach the terminal program.
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
     return
   }
   if (action.type === 'toggleSearch') {

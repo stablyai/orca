@@ -17,6 +17,10 @@ import {
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
+import { formatAutomationRunLabel } from './automation-run-identity-label'
 
 export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
   Pick<
@@ -128,16 +132,30 @@ export function getAutomationRunsScope(row: AutomationListRow): AutomationRunsSc
     : 'local'
 }
 
+// Accents fold too, so `ejecucion` finds "Ejecución"; the text and the query fold the same way.
+function foldRunSearchText(text: string): string {
+  return foldLatinAccents(foldSearchText(text))
+}
+
 export function buildAutomationRunsDashboardEntries(
   rows: readonly AutomationListRow[],
-  runsByRowKey: ReadonlyMap<string, readonly AutomationRunsDashboardRun[]>
+  runsByRowKey: ReadonlyMap<string, readonly AutomationRunsDashboardRun[]>,
+  t: Translate = translate
 ): AutomationRunsDashboardEntry[] {
   return rows
     .flatMap((row) =>
       (runsByRowKey.get(row.key) ?? []).map((run) => ({
         key: `${row.key}:${run.id}`,
         hostKey: getAutomationRunsHostKey(row),
-        searchText: foldSearchText([row.automation.name, run.title, row.hostLabel].join('\n')),
+        // Stored titles say "run N"; the row shows the localized "Run #N" identity.
+        searchText: foldRunSearchText(
+          [
+            row.automation.name,
+            run.title,
+            row.hostLabel,
+            typeof run.runNumber === 'number' ? formatAutomationRunLabel(run, t) : ''
+          ].join('\n')
+        ),
         row,
         run,
         scope: getAutomationRunsScope(row)
@@ -174,7 +192,7 @@ export function filterAutomationRunsDashboardEntries({
   hostKeys: readonly string[]
 }): AutomationRunsDashboardEntry[] {
   // Why: names macOS stores decomposed (NFD) must match a composed query, and vice versa.
-  const search = toComposedSearchQuery(foldSearchText(query.trim()))
+  const search = toComposedSearchQuery(foldRunSearchText(query.trim()))
   const selectedHosts = new Set(hostKeys)
   return entries.filter((entry) => {
     if (

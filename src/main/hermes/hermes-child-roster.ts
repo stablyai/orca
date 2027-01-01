@@ -20,6 +20,7 @@ type TrackedChild = {
   reportedError?: string
   startedReported: boolean
   hasMoreMessages: boolean
+  openToolIds?: Map<string, string>
 }
 
 const DELEGATE_TOOL_TITLE = /^delegate_task(?::|\s|$)/u
@@ -62,7 +63,7 @@ export function extractLiveDelegateChildIds(rawOutput: unknown, target: Set<stri
 }
 
 function messageToAcpUpdates(
-  childId: string,
+  child: TrackedChild,
   msg: HermesSubagentMessageDelta
 ): Record<string, unknown>[] {
   const updates: Record<string, unknown>[] = []
@@ -83,10 +84,16 @@ function messageToAcpUpdates(
       })
     }
     for (const call of msg.toolCalls ?? []) {
+      // Compaction can free up a provider ID and copy a retained call to a new
+      // SQLite row. The assistant message UID stays the same for that copy.
+      const toolCallId = msg.messageUid
+        ? `${child.id}:${msg.messageUid}:${call.id}`
+        : `${child.id}:${call.id}`
+      child.openToolIds ??= new Map()
+      child.openToolIds.set(call.id, toolCallId)
       updates.push({
         sessionUpdate: 'tool_call',
-        // Namespace by child id so sequential provider call ids never collide in AcpToolTimeline.
-        toolCallId: `${childId}:${call.id}`,
+        toolCallId,
         title: call.name,
         status: 'in_progress',
         ...(call.input !== undefined ? { rawInput: call.input } : {})
@@ -96,9 +103,12 @@ function messageToAcpUpdates(
   }
   if (msg.role === 'tool') {
     const rawId = msg.toolCallId ?? `hermes-tool-${msg.segmentId}-${msg.id}`
+    // Results can arrive on a later poll and parallel calls can finish out of order.
+    const toolCallId = child.openToolIds?.get(rawId) ?? `${child.id}:${rawId}`
+    child.openToolIds?.delete(rawId)
     updates.push({
       sessionUpdate: 'tool_call_update',
-      toolCallId: `${childId}:${rawId}`,
+      toolCallId,
       status: msg.toolError ? 'failed' : 'completed',
       ...(msg.text !== undefined ? { rawOutput: msg.text } : {})
     })
@@ -176,7 +186,7 @@ export class HermesChildRoster {
     child.hasMoreMessages = snapshot.hasMoreMessages
     this.tracked.set(snapshot.id, child)
 
-    const updates = snapshot.messages.flatMap((msg) => messageToAcpUpdates(child.id, msg))
+    const updates = snapshot.messages.flatMap((msg) => messageToAcpUpdates(child, msg))
     const terminal = isTerminalHermesChildState(child.state)
 
     // Announce working before child frames so AcpChildSessions registers the child with its label.

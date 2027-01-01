@@ -27,6 +27,8 @@ export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
 
 /** Past this a 180 pt value can leave the title less than one word's width. */
 const NARROW_VALUE_TEXT_SCALE = 1.4
+// Wrapped, it would break inside the word ("Weekday/s").
+const SHORT_WORD = /^\S{1,12}$/
 
 type ListRowProps = {
   title: string
@@ -242,6 +244,7 @@ export function ListRow({
               valueLines > 1 && listRowStyles.valueWrapped,
               textScale > NARROW_VALUE_TEXT_SCALE &&
                 valueIcon === undefined &&
+                !SHORT_WORD.test(value) &&
                 listRowStyles.valueNarrow,
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }

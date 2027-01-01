@@ -1,4 +1,3 @@
-import type { ChildProcess } from 'node:child_process'
 import { pbkdf2 } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -94,19 +93,10 @@ function getLinuxV10PeanutsKey(): Promise<EncryptionKeyResult> {
 }
 
 async function readMacCursorKey(): Promise<EncryptionKeyResult | null> {
-  let child: ChildProcess | undefined
-  const kill = () => child?.kill()
-  process.once('exit', kill)
   try {
     // Omit `-a` so both "Cursor" and "Cursor Key" Keychain account spellings match.
     const args = ['find-generic-password', '-s', CURSOR_KEYCHAIN_SERVICE, '-w']
-    const { stdout } = await execSecurityCommand(
-      args,
-      (started) => {
-        child = started
-      },
-      MAC_KEY_ANSWER_TIMEOUT_MS
-    )
+    const { stdout } = await execSecurityCommand(args, undefined, MAC_KEY_ANSWER_TIMEOUT_MS)
     const password = stdout.trim()
     if (!password) {
       return null
@@ -118,8 +108,6 @@ async function readMacCursorKey(): Promise<EncryptionKeyResult | null> {
       return null
     }
     throw error
-  } finally {
-    process.off('exit', kill)
   }
 }
 

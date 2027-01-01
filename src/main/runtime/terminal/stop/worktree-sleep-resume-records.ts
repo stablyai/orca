@@ -1,10 +1,18 @@
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
-  isResumableTuiAgent,
   normalizeAgentProviderSession,
   type SleepingAgentSessionRecord
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import {
+  recordLaunchConfigForStatus,
+  savedConversationAccount
+} from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import {
+  customAgentIdOfLaunch,
+  resumableAgentOf,
+  savedLaunchConfigOf
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentProcessVerdict } from '#shared/agent-status/process/agent-process-presence'
 import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
@@ -41,9 +49,9 @@ export function paneSleepResumeTarget(identity: ReturnType<typeof paneAgentIdent
     return null
   }
   const row = identity.status
-  const agent = row.agentType
+  const agent = resumableAgentOf(row.agentType)
   const providerSession = normalizeAgentProviderSession(row.providerSession)
-  return isResumableTuiAgent(agent) && providerSession ? { row, agent, providerSession } : null
+  return agent && providerSession ? { row, agent, providerSession } : null
 }
 
 /** Capture resume records on the host: paired-renderer saves never reach the host that later reopens the tab, leaving a plain shell without them. */
@@ -101,7 +109,13 @@ export async function captureWorktreeSleepResumeRecords(args: {
       const { row, agent, providerSession } = target
       const statement = reportedLaunchStatement(launch, row, savedRecord, true)
       launchUnknown ||= statement === undefined
-      const launchConfig = statement ?? undefined
+      const recorded = recordLaunchConfigForStatus(savedRecord, row)
+      const launchConfig =
+        savedLaunchConfigOf(
+          row.agentType,
+          // Without its id, a custom agent would resume as plain Claude on another login.
+          statement ?? (customAgentIdOfLaunch(recorded) ? recorded : undefined)
+        ) ?? (statement === null ? savedConversationAccount(savedRecord, row) : undefined)
       records.push({
         paneKey,
         tabId,

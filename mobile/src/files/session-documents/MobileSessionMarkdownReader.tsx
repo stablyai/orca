@@ -12,6 +12,7 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import type { SupportedUiLocale } from '../../../../src/shared/i18n/ui-locale'
 import { stylesSheet } from '../../session/mobile-session-styles'
 import type { MarkdownDocState } from './session-document-state'
+import { useFilesComputerName } from '../changed-on-computer'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { Presence } from '../../components/motion/AutoHeight'
 import {
@@ -183,6 +184,7 @@ export function MarkdownReader({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
+  const computer = useFilesComputerName(hostId)
   const intlLocale = intlLocaleFor(locale)
   const insets = useSafeAreaInsets()
   const workspaceRouter = useWorkspaceRouteHandoff()
@@ -303,7 +305,7 @@ export function MarkdownReader({
               { onDiscard, onRestore: () => {}, onCopy: () => onCopy(ready.localContent) }
             )
           : !orphaned && ready
-            ? noteBar(ready, t, locale, colors, { onSave, onDiscard, onRefresh })
+            ? noteBar(ready, t, locale, computer, colors, { onSave, onDiscard, onRefresh })
             : null
 
   return (
@@ -330,10 +332,11 @@ function noteBar(
   doc: ReadyMarkdownDoc,
   t: Translate,
   locale: SupportedUiLocale,
+  computer: string | null,
   colors: MobilePalette,
   actions: { onSave: (overwrite: boolean) => void; onDiscard: () => void; onRefresh: () => void }
 ): MobileMarkdownNoteBarProps | null {
-  const status = markdownReaderStatusText(doc, t, locale)
+  const status = markdownReaderStatusText(doc, t, locale, computer)
   const reason = status
     ? {
         text: status,
@@ -362,7 +365,7 @@ function noteBar(
   if (!reason) {
     return null
   }
-  // Only a desktop change has a next step here; read-only and truncated notes just say so.
+  // Only a change on the computer has a next step here; read-only and truncated notes just say so.
   return doc.stale || doc.conflict
     ? {
         reason,
@@ -391,12 +394,12 @@ function offerBar(
     quiet: { label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: actions.onDiscard },
     primary: offer.baseMatches
       ? {
-          id: 'restore',
+          id: `restore:${offer.savedAt}`,
           label: t('files.unsavedEditsOffer.restore', 'Restore'),
           onPress: actions.onRestore
         }
       : {
-          id: 'copy',
+          id: `copy:${offer.savedAt}`,
           label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'),
           onPress: actions.onCopy
         }

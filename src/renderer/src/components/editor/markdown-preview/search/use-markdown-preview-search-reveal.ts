@@ -98,9 +98,7 @@ export function useMarkdownPreviewSearchReveal({
     if (!block) {
       clearMarkdownPreviewSearchHighlights(searchInstance)
     }
-    setActiveMarkdownPreviewSearchMatch(searchInstance, ranges, activeMatch?.occurrence ?? -1, {
-      scrollIntoView: false
-    })
+    setActiveMarkdownPreviewSearchMatch(searchInstance, ranges, activeMatch?.occurrence ?? -1)
     const range = ranges[activeMatch?.occurrence ?? -1]
     const previous = reveal.current
     const same =

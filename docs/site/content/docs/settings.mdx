@@ -46,7 +46,6 @@ If you go back to an Orca version without the settings file, it starts from your
 | **Option+click** (macOS only)                          | Pick a **validated local macOS build** (compatibility-checked). Failures surface as “Could Not Use Local Build” with **Choose Another Build**. |
 
 - **Open in apps** — choose apps on the worktree **Open in** menu. VS Code / Insiders, Cursor, and Zed enable **Remote SSH** open for SSH worktrees; other editors remain local-path only.
-- **UI zoom** — per-install UI scale.
 - **Default host for new worktrees** — choose **Automatic** or a saved local, SSH, WSL, or Remote Orca Server host. Orca preselects it in **Run on** when that project is set up on the host; choose **Automatic** to keep selecting the host for each workspace.
 - **Format on save** — off by default. Enable it and configure a formatter and include patterns for each project. See [Monaco editor → Format on save](/docs/editing/monaco#format-on-save).
 - **Default Markdown view** — choose how Markdown files open. See [Rich markdown editor](/docs/editing/markdown).
@@ -62,6 +61,7 @@ If you go back to an Orca version without the settings file, it starts from your
 
 - **Sidebar sections** — show or hide Projects, Bots, and, when the unified sidebar is off, the experimental Threads section. At least one section must remain visible. Drag the Threads section or a long Bots list to give it more room.
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
+- **UI zoom** — under **Appearance → Interface**, adjust the desktop app’s UI scale.
 - **Interface font** — font family for the UI.
 - **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
 - Status bar toggles, including **Resource manager** (CPU/memory/sessions, daemon controls, and workspace disk scans). With paired servers, its Resources view opens with CPU and memory for each machine; select a machine to see its workspaces and processes.
@@ -138,12 +138,10 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 
 ## Browser
 
-- Profiles (see [Browser-use profiles](/docs/browser/profiles)).
+- **Session & cookies** — browser profiles and cookie import (see [Browser-use profiles](/docs/browser/profiles)).
 - **Passwords** — enable saved logins, manage or import them; see [Password manager](/docs/browser/overview#password-manager).
 - **Extensions** — enable Chrome Web Store extensions in local browser profiles. See [Per-worktree browser → Chrome extensions](/docs/browser/overview#chrome-extensions).
 - **Default zoom** — zoom level applied to newly opened browser tabs (per-tab adjustments via Cmd-wheel are remembered separately).
-- Design Mode defaults.
-- Devtools opt-in.
 - **Remote server workspaces** — choose **This device** to render new paired-runtime browser pages on this desktop, or **Server (streamed)** to render them on the server. Traffic always goes through the remote server, and the choice applies to new pages only. See [Per-worktree browser → Remote workspaces](/docs/browser/overview#remote-workspaces).
 - **SSH workspaces** — send browser traffic and DNS through each workspace's SSH host. Turn it off to browse from this device instead.
 - **Link routing** — open http(s) links from the terminal, markdown, and editor in Orca's browser or the system browser. The nested **Hold Shift to open in your web browser** switch (or **Hold Shift to open in Orca** when links open in the system browser) inverts that default for one click (`⇧⌘-click` / `Shift+Ctrl+click`). See [Per-worktree browser](/docs/browser/overview#link-routing).
@@ -169,8 +167,8 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 ## Notifications
 
 - Choose a paired server in the Settings host picker to view and change the notifications it sends for its agents and terminals, including phone pushes. Older servers must be updated to edit these switches. Local sound and per-machine controls apply to this computer. See [Notifications & Inbox](/docs/notifications#per-machine).
-- **Agent task complete** — choose system, sound, or chip.
-- Custom desktop notification sound per category.
+- **Agent task complete**, **Agent needs input**, and **Terminal bell** — turn each notification type on or off.
+- **Notification sound** — pick one sound for desktop notifications.
 - **Machines** — choose which machines can show notifications on this computer (this computer, SSH targets, paired Orca Servers). A paired server's switch also covers work reached through it; a newly added machine still notifies. See [Notifications & Inbox](/docs/notifications#per-machine).
 - PR check failures.
 - Update available.

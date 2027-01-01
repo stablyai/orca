@@ -98,6 +98,9 @@ const IN_PLACE: {
   workerHandoffs: () => {
     throw new Error('workerHandoffs needs an orchestration database file')
   },
+  remoteWorkPending: () => {
+    throw new Error('remoteWorkPending needs an orchestration database file')
+  },
   mailboxesHoldingMail: () => {
     throw new Error('mailboxesHoldingMail needs an orchestration database file')
   },

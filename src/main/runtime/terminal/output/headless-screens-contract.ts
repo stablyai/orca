@@ -1,3 +1,4 @@
+import type { HeadlessTerminalSeeds } from './headless-terminal-seeds'
 import type { TerminalCursorContext } from '#shared/terminal/input/terminal-composer-draft'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
@@ -27,6 +28,7 @@ import type { TrustedTerminalScreens } from './trusted-terminal-screens'
 
 /** Main's own model of every terminal screen. */
 export type HeadlessScreens = {
+  seedHeadlessTerminal(...args: Parameters<HeadlessTerminalSeeds['seed']>): void
   readonly headlessTerminals: ReadonlyMap<string, RuntimeHeadlessTerminal>
   readonly providerBuffers: ProviderTerminalBuffers
   readonly terminalScreens: TerminalScreens

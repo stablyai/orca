@@ -114,6 +114,7 @@ export default function IpynbViewer({
     notebook: parsed.notebook,
     filePath,
     worktreeId,
+    executionHost,
     rootPath,
     flushSourceDrafts,
     applyContent
@@ -228,7 +229,7 @@ export default function IpynbViewer({
                   <div className="flex w-12 shrink-0 justify-center border-y border-transparent py-1">
                     {cell.kind === 'code' ? (
                       <IpynbCellRunPrompt
-                        filePath={filePath}
+                        filePath={execution.kernelPath}
                         cellKey={cellKey}
                         executionCount={cell.executionCount}
                         onRun={() => execution.runCell(index)}
@@ -251,7 +252,7 @@ export default function IpynbViewer({
                       onChange={(nextSource) => updateCellSource(index, nextSource)}
                     />
                     <IpynbCellRunOutputs
-                      filePath={filePath}
+                      filePath={execution.kernelPath}
                       cellKey={cellKey}
                       cell={cell}
                       outputsHidden={parsed.hiddenOutputs?.has(cell) === true}

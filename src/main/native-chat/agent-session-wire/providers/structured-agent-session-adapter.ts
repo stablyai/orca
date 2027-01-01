@@ -340,6 +340,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     acquisitionGeneration: string | null
   }): StructuredMessageSteeringInputs
+  /** Live helper-agent background command state for in-turn model-wait holds. */
+  helperBackgroundCommand?(sessionId: string): { running: boolean; endedAt?: number } | undefined
   /** Synchronous capability projection; never acquires inventory or changes saved intent. */
   projectOptions?(
     sessionId: string,

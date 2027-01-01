@@ -18,6 +18,7 @@ import {
   linkedReviewHintKey
 } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { prChecksCacheSuffix } from '@/store/github/cache/cache-identity'
+import { checksPanelAsyncResultKey } from '../../checks-panel/refresh/checks-panel-async-result-key'
 import { isStaleMergedGitHubReviewForHead } from '@/store/slices/hosted-review/hosted-review-cache-state'
 import {
   PARENT_PR_CHECKS_GROUP_LABELS,
@@ -139,7 +140,13 @@ function buildParentPrChecksRow(
 
   return {
     id: getWorktreeHostIdentity(args.worktree),
-    refreshIdentity,
+    checkDetailsContextKey: checksPanelAsyncResultKey(
+      refreshIdentity,
+      branch ?? '',
+      review?.number ?? null,
+      review?.githubRepository,
+      review?.headSha
+    ),
     worktree: args.worktree,
     repo: args.repo,
     branch,

@@ -11,6 +11,8 @@ import { isWorkItemLookupText } from '../../new-workspace/work-item-lookup-text'
 
 it.each([
   '|https://github.com/acme/app/issues/42|https://github.com/acme/app/issues/43|',
+  'https://github.com/acme/app/issues/42,https://github.com/acme/app/issues/43',
+  'See https://github.com/acme/app/issues/42;https://github.com/acme/app/issues/43 and https://github.com/acme/app/issues/44',
   '|Task|https://github.com/acme/app/issues/42| https://github.com/acme/app/issues/43 |',
   '**https://github.com/acme/app/issues/42**',
   'Fix **https://github.com/acme/app/issues/42** (see https://github.com/acme/app/issues/43)',

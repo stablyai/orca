@@ -137,6 +137,7 @@ function staleRefusalAt(
 export function accountHoldVerdict({
   cut,
   movedCut,
+  overdueFrom = cut.resetsAt,
   awaitingRoom,
   relaunched,
   unnamedAfter = 0,
@@ -148,6 +149,7 @@ export function accountHoldVerdict({
 }: {
   cut: UsageLimitHoldCut
   movedCut: boolean
+  overdueFrom?: number
   awaitingRoom: boolean
   relaunched: boolean
   unnamedAfter?: number
@@ -198,7 +200,7 @@ export function accountHoldVerdict({
     (movedCut || relaunched) &&
     spentUntil !== undefined &&
     (spentUntil !== null || reading.usageMetadata?.source !== 'live-session') &&
-    now - cut.resetsAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+    now - overdueFrom <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
   ) {
     if (spentUntil === null) {
       hold.unknownReset = true
@@ -212,7 +214,7 @@ export function accountHoldVerdict({
     account &&
     reading &&
     fresh(movedCut ? (cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) : cut.resetsAt) &&
-    now - anchor <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+    now - Math.max(anchor, overdueFrom) <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
   ) {
     if (typeof covering === 'number') {
       hold.heldUntil = Math.max(hold.heldUntil ?? covering, covering)

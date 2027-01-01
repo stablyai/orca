@@ -365,12 +365,15 @@ function limitedHandoff(ids: string[], target?: string) {
     })
   }
   let latestTurn = { turnId: 'person', state: 'completed' }
+  let waitingAnswer: unknown
+  const extraTurns = new Map<string, typeof opener>()
   const reads = {
+    operationWindow: async () => ({ snapshot: { items: [] }, complete: true }),
     input: async () => ({
       results: [
         { kind: 'newest-turn', turn: latestTurn },
         { kind: 'pending-submissions', submissions: [] },
-        { kind: 'waiting-person', answer: undefined }
+        { kind: 'waiting-person', answer: waitingAnswer }
       ]
     }),
     turnAttribution: async (id: string) =>
@@ -378,7 +381,9 @@ function limitedHandoff(ids: string[], target?: string) {
         ? { opener, messages: [opener] }
         : id === 'b'
           ? { opener: next, messages: [next] }
-          : { messages: [] },
+          : extraTurns.has(id)
+            ? { opener: extraTurns.get(id)!, messages: [extraTurns.get(id)!] }
+            : { messages: [] },
     acceptedSendOfRow: async () => ({ continuesTurnItemId: 'a' }),
     requestFailure: failure.read,
     automationRun: async () => ({
@@ -451,6 +456,16 @@ function limitedHandoff(ids: string[], target?: string) {
     finish: async (turnId: string, newest = turnId) => {
       latestTurn = { turnId: newest, state: newest === turnId ? 'completed' : 'running' }
       await settleBotRequestTurn(runtime, OLD_HOME, turnId, { outcome: 'success' })
+    },
+    withMailTurn: (turnId: string, mailIds: string[]) => {
+      const messages = mailIds.map((messageId) => ({ messageId }))
+      extraTurns.set(turnId, {
+        itemId: `u-${turnId}`,
+        body: { kind: 'message', from: { orchestration: { message: 'mail-notice', messages } } }
+      })
+    },
+    setWaitingPerson: (value: unknown) => {
+      waitingAnswer = value
     },
     overtaken: async (unreadable: boolean) => {
       const turn = { superseded: AbortSignal.abort(), runIfCurrent: async () => {} }
@@ -613,6 +628,110 @@ it('keeps a superseded handoff on hold while its account switch is pending', asy
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_switch')).toBeNull()
   expect(db.botRequestOutcomes.getBotRequestOutcome(ordinary)).toBe('unanswered')
   expect(askerTold()).toEqual([])
+})
+
+it('settles deferred handoffs on an idle worker-report turn once remote work, waiting person and mid-read mail clear', async () => {
+  const { finish, end, withMailTurn, setWaitingPerson } = limitedHandoff([
+    'msg_open',
+    'msg_answered'
+  ])
+  db.db
+    .prepare(
+      "UPDATE bot_requests SET record = json_set(record, '$.fromWorker', json('true')) WHERE message_id = 'msg_open'"
+    )
+    .run()
+  db.botRequestOutcomes.recordBotAnswer('msg_answered')
+  const runId = handoffRun(OLD_HOME)
+  const report = db.messages.insertMessage({
+    type: 'worker_done',
+    from: 'dispatch:ctx_unlinked',
+    to: `run:${runId}`,
+    runId,
+    subject: 'Done'
+  })
+  const shown = db.messages.insertMessage({
+    type: 'status',
+    from: asker,
+    to: formatOrcaSessionAddress(OLD_HOME),
+    subject: 'Shown'
+  })
+  // Unretired own report (read = 0) and delivered-but-unread status must not strand idle recovery.
+  db.db
+    .prepare("UPDATE messages SET delivered_at = datetime('now') WHERE id IN (?, ?)")
+    .run(report.id, shown.id)
+  db.structuredMailSends.reserveStructuredMailSend({
+    mailbox_handle: report.to_handle,
+    message_id: report.id,
+    session_id: OLD_HOME,
+    operation_id: 'report-card',
+    minted_at_ms: 1
+  })
+  withMailTurn('report', [report.id])
+  const stillOpen = async () => {
+    await finish('report')
+    expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBeNull()
+    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeNull()
+  }
+  const link = openRemoteRunLink(db, runId, {
+    environmentId: 'env_s',
+    name: 'S',
+    peerFingerprint: 'fp_s',
+    homePeerFingerprint: 'fp_h',
+    pairingRevision: 1
+  })
+  reserveRemotePlacement(db, {
+    link,
+    taskId: 'task_r1',
+    requestKey: 'r1',
+    create: { spec: 'w' },
+    creator: { kind: 'session', orcaSessionId: OLD_HOME }
+  })
+  await stillOpen()
+  recordRemoteStart(db, {
+    conversationId: link.conversation_id,
+    taskId: 'task_r1',
+    requestKey: 'r1',
+    dispatchId: 'ctx_r1'
+  })
+  recordRemoteDispatchState(db, 'ctx_r1', {
+    status: 'completed',
+    worker_state: 'succeeded',
+    last_failure: null,
+    agent: null
+  })
+  setWaitingPerson({ itemId: 'q1' })
+  await stillOpen()
+  setWaitingPerson(undefined)
+  const raced: string[] = []
+  vi.spyOn(orchestrationReader(), 'read').mockImplementationOnce(async (connection, read, args) => {
+    if (read !== 'workerHandoffs' || !('reports' in args) || !('botId' in args)) {
+      throw new Error(`Unexpected read: ${read}`)
+    }
+    const result = readWorkerHandoffs(connection, args)
+    raced.push(
+      db.messages.insertMessage({
+        type: 'status',
+        from: asker,
+        to: formatOrcaSessionAddress(OLD_HOME),
+        subject: 'Mid'
+      }).id
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query returns the workerHandoffs response.
+    return result as never
+  })
+  await stillOpen()
+  db.inbox.markAsReadAndDelivered(raced, { kind: 'session', sessionId: OLD_HOME })
+  await finish('report')
+  const notices = () => db.inbox.getAllMessagesForHandle(asker).map(({ reply_to }) => reply_to)
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
+    expect.any(String)
+  )
+  expect(notices()).toEqual(['msg_open'])
+  // A restart and repeated settlement of the same turn never sends a second notice.
+  await end('restart')
+  await finish('report')
+  expect(notices()).toEqual(['msg_open'])
 })
 
 it('keeps two handoffs open through a hold and a move without telling either sender to take over', async () => {

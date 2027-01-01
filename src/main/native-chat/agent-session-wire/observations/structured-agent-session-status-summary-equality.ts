@@ -11,6 +11,7 @@ import { stagedTargetSelectionsEqual } from '../../../../shared/agent-session/li
 const PLAIN_FIELDS = [
   'workspaceId',
   'agent',
+  'providerSwitchedAtFence',
   'status',
   'commandOnly',
   'hostExecutionOwned',

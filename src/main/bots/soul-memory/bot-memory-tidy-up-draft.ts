@@ -26,6 +26,9 @@ import {
   TIDY_UP_TARGET_FACTS
 } from './bot-memory-tidy-up'
 export const TIDY_UP_TOPIC_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
+// Models bold or backtick a marker or its name; only a whole line naming a known block counts.
+const TIDY_UP_DECORATED_MARKER =
+  /^[*_`]*(BEGIN|END)[*_`]*\s+[*_`]*(MEMORY\.md|REPLACED|memory\/[^\s*`]+\.md)[*_`]*$/
 
 /** A draft that no longer fits the file: nothing is written. */
 export class TidyUpRefused extends Error {}
@@ -66,7 +69,7 @@ export function tidyUpDraft(reply: string): TidyUpDraft | null {
   const blocks = new Map<string, string[]>()
   let open: { name: string; lines: string[] } | null = null
   for (const line of reply.split(/\r?\n/)) {
-    const trimmed = line.trim()
+    const trimmed = line.trim().replace(TIDY_UP_DECORATED_MARKER, '$1 $2')
     if (open && trimmed === `END ${open.name}`) {
       blocks.set(open.name, open.lines)
       open = null

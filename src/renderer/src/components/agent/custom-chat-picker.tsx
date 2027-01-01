@@ -54,13 +54,15 @@ export function customChatChoice({
     (!chat.live && known?.listingNamesConfiguredModel
       ? known.models.find((item) => item.isDefault)?.id
       : undefined)
+  const iconAt = (size: number) => (
+    <DynamicAgentIcon agent={agent} executionHostId={executionHostId} label={label} size={size} />
+  )
   return {
     id: `custom:${agent}`,
     label,
     checked,
-    icon: (
-      <DynamicAgentIcon agent={agent} executionHostId={executionHostId} label={label} size={14} />
-    ),
+    icon: iconAt(14),
+    iconAt,
     matches: (query) => {
       const q = query.trim().toLowerCase()
       return label.toLowerCase().includes(q) || agent.toLowerCase().includes(q)

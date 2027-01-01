@@ -414,6 +414,11 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         visible(page.getByText(name, { exact: true }))
           .last()
           .click()
+      // A question's answer counts once it has lain in sight for 400 ms, which a slow machine reaches late.
+      const answer = async (name) => {
+        await page.waitForTimeout(800)
+        await press(name)
+      }
       const answered = []
       calls.on('repo.hooks', () => answered.push('repo.hooks'))
       calls.on('worktree.rm', () => answered.push('worktree.rm'))
@@ -439,7 +444,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         .first()
         .waitFor()
       await openConfirm()
-      await press('Cancel')
+      await answer('Cancel')
       await confirm.waitFor({ state: 'detached' })
       await press('Delete')
       await confirm.waitFor()
@@ -449,10 +454,10 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         connection: { ...connection, state: 'reconnecting', reconnectAttempt: 1 }
       })
       await ctx.settle()
-      await press('Delete')
+      await answer('Delete')
       const unreachable = visible(page.getByText("Couldn't reach your computer. Try again."))
       await unreachable.waitFor()
-      await press('OK')
+      await answer('OK')
       await unreachable.waitFor({ state: 'detached' })
       await post({
         type: 'state',
@@ -464,7 +469,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
 
       await openConfirm()
       const listed = once(calls, 'worktree.rm').then(() => once(calls, 'worktree.ps'))
-      await press('Delete')
+      await answer('Delete')
       await listed
       await ctx.settle()
       await row.waitFor({ state: 'detached' })
