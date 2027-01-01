@@ -18,7 +18,12 @@ import {
   SharedBotHostStore,
   type SharedBotHostEntry
 } from './shared-bot-host-store'
-import { applySharedBotMine, sharedBotRequests, usableHere } from './shared-bot-mine-apply'
+import {
+  applySharedBotMine,
+  setSharedBotHostSidebarOrder,
+  sharedBotRequests,
+  usableHere
+} from './shared-bot-mine-apply'
 import { SharedBotHeldSends } from './shared-bot-held-sends'
 import { sharedBotUnshared } from './shared-bot-host-answers'
 import { SharedBotOwnersLeft } from './shared-bot-owners-left'
@@ -176,6 +181,15 @@ export class SharedBotHosts {
       this.publish()
     }
     return removed
+  }
+
+  /** Saves this viewer's sidebar order for a shared agent, one that ended included; null when unknown. */
+  setSidebarOrder(environmentId: string, sidebarOrder: number): 'unchanged' | 'changed' | null {
+    return (
+      setSharedBotHostSidebarOrder(this.store, environmentId, sidebarOrder) ??
+      this.ownersLeftHere()?.place(environmentId, sidebarOrder) ??
+      null
+    )
   }
 
   /** A host's own answer to a call the paired path took to it. */

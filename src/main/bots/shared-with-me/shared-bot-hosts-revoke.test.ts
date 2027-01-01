@@ -17,7 +17,8 @@ import { SharedBotHosts } from './shared-bot-hosts'
 import type { MineShare } from './shared-bot-pairing'
 import type { SharedBotsCloud } from './shared-bots-cloud'
 
-const HOUR = 60 * 60 * 1000
+const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
 const SLOW_DIAL_MS = 10_000
 vi.mock('./shared-bot-host-link', async (original) => {
   const real = await original<typeof HostLink>()
@@ -163,6 +164,14 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
       back: true,
       told: false
     },
+    {
+      what: 'nothing was heard of it since',
+      id: 'team-k-a',
+      after: HOUR,
+      back: false,
+      quiet: true,
+      told: false
+    },
     { what: 'they had it by mail', id: 'a', after: HOUR, back: false, told: false }
   ])('says the owner left the team only when that is why: $what', async (one) => {
     let now = 1_000
@@ -177,24 +186,30 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
     await service.refresh()
     const { environmentId } = service.views()[0]!
     const ownerLeft = { owner: 'Maya', team: 'Acme', bot: 'Ivy' }
-    service.noteAnswer(environmentId, 'bots.list', {
-      id: '1',
-      ok: false,
-      error: {
-        code: 'forbidden',
-        message: '',
-        data: { reason: 'bot_team_paused', ownerLeft: { ...ownerLeft, endsInMs: HOUR } }
-      },
-      _meta: { runtimeId: 'host' }
-    })
+    const refused = (endsInMs: number) =>
+      service.noteAnswer(environmentId, 'bots.list', {
+        id: '1',
+        ok: false,
+        error: {
+          code: 'forbidden',
+          message: '',
+          data: { reason: 'bot_team_paused', ownerLeft: { ...ownerLeft, endsInMs } }
+        },
+        _meta: { runtimeId: 'host' }
+      })
+    refused(HOUR)
     const answered = { id: '2', ok: true as const, result: {}, _meta: { runtimeId: 'host' } }
     // Answered during the pause too: it proves nothing.
     service.noteAnswer(environmentId, 'status.get', answered)
     expect(service.views()[0]!.ownerLeaving).toEqual(one.id === 'a' ? undefined : ownerLeft)
+    now += one.after - MINUTE
+    if (!('quiet' in one)) {
+      refused(HOUR - one.after + MINUTE)
+    }
     if (one.back) {
       service.noteAnswer(environmentId, 'bots.list', answered)
     }
-    now += one.after
+    now += MINUTE
     mine = []
     await service.refresh()
     const after = await service.answerHere(environmentId, 'bots.list', {}, sendNever)

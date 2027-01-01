@@ -18,11 +18,13 @@ import type { MineShare } from './shared-bot-pairing'
 
 // What the refusal's way here may take off the end it named.
 const ENDS_EARLY_MS = 30_000
+// A host in reach says it about each minute: unheard for longer, the owner may be back on the team.
+const HEARD_LATELY_MS = 10 * 60_000
 
 type EndedView = SharedBotHostView & { ownerLeft: BotOwnerLeft }
 
 export class SharedBotOwnersLeft {
-  private readonly heard = new Map<string, { left: BotOwnerLeft; endsAt: number }>()
+  private readonly heard = new Map<string, { left: BotOwnerLeft; endsAt: number; at: number }>()
   private readonly ended = new Map<string, EndedView>()
 
   constructor(
@@ -40,7 +42,8 @@ export class SharedBotOwnersLeft {
     if (paused?.ownerLeft && this.isOfTeam(environmentId)) {
       const { endsInMs, ...left } = paused.ownerLeft
       const known = this.heard.has(environmentId)
-      this.heard.set(environmentId, { left, endsAt: this.now() + endsInMs })
+      const at = this.now()
+      this.heard.set(environmentId, { left, endsAt: at + endsInMs, at })
       return !known
     }
     return paused !== null && this.heard.delete(environmentId)
@@ -96,6 +99,16 @@ export class SharedBotOwnersLeft {
     return this.ended.get(environmentId)?.ownerLeft
   }
 
+  /** Its place in the sidebar, for as long as it is shown; null when it isn't one shown. */
+  place(environmentId: string, sidebarOrder: number): 'changed' | null {
+    const view = this.ended.get(environmentId)
+    if (!view) {
+      return null
+    }
+    this.ended.set(environmentId, { ...view, sidebarOrder })
+    return 'changed'
+  }
+
   /** The user removed it here; false when it isn't one shown. */
   dismiss(environmentId: string): boolean {
     return this.ended.delete(environmentId)
@@ -108,6 +121,9 @@ export class SharedBotOwnersLeft {
 
   private endedForIt(environmentId: string): BotOwnerLeft | undefined {
     const heard = this.heard.get(environmentId)
-    return heard && this.now() >= heard.endsAt - ENDS_EARLY_MS ? heard.left : undefined
+    const now = this.now()
+    return heard && now >= heard.endsAt - ENDS_EARLY_MS && now - heard.at <= HEARD_LATELY_MS
+      ? heard.left
+      : undefined
   }
 }
