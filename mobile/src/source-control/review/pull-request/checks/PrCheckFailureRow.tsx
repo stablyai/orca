@@ -291,7 +291,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   body: { marginLeft: INDENT, paddingTop: spacing.sm, gap: spacing.md },
   loading: { alignSelf: 'flex-start' },
-  loadError: { alignItems: 'flex-start', gap: spacing.sm }, // Or a long URL runs out of the row. loadErrorText: { alignSelf: 'stretch' },
+  loadError: { alignItems: 'flex-start', gap: spacing.sm },
+  // Else a long URL widens the text past the row.
+  loadErrorText: { alignSelf: 'stretch' },
   muted: { ...type.body, color: colors.textSecondary },
   // The failure's one fix, as tall as every tap target, sized to its words.
   fix: {
