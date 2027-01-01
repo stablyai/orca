@@ -12,6 +12,7 @@ import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import { botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
 import { botActivityRowTitle } from '../work/bot-activity-row-title'
 import { botConnectorTitleText } from '../connectors/bot-connector-titles'
+import { connectorNeed } from '../connectors/bot-connector-need'
 import { pairedAskTitle } from './BotPairedAskNeedRow'
 import { useBotNow, type BotNeedView } from './use-bot-now'
 import { openBotItemList } from '../items/opening/bot-item-open'
@@ -55,7 +56,7 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
         key: need.key,
         icon: <CircleAlert className={cn(GLYPH, 'text-destructive')} />,
         title: botConnectorTitleText(need.connector.title),
-        detail: t('bots.hover.signIn', 'Needs you to sign in')
+        detail: connectorNeed(need.connector, t)
       }
     case 'access':
       return {

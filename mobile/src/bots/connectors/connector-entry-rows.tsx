@@ -132,14 +132,13 @@ export function phoneConnectorEntries(input: PhoneConnectorSources): PhoneConnec
       const face = slackRowFace(input.slack, teamId, input.hostName, t)
       return {
         workspace: face.workspace,
-        needsOwner: face.next !== null && face.next !== 'retry',
-        updateNeeded: face.next === 'update'
+        need: face.next !== null && face.next !== 'retry' ? face.status?.label : undefined
       }
     },
-    linearNeedsOwner: (workspace) => linearStatus(linear, workspace.workspaceId, t) !== undefined,
+    linearNeed: (workspace) => linearStatus(linear, workspace.workspaceId, t),
     github: {
       installations: input.githubState?.account ? input.githubState.installations : [],
-      needsOwner: githubStatus(input.githubState, [], t) !== undefined
+      need: githubStatus(input.githubState, [], t)
     },
     // Listed before Google is read, as the phone always has: its page says what's wrong.
     google: { emails: input.googleEmails },
@@ -409,7 +408,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
   return rows
 }
 
-function composioProblemLine(problem: 'key' | 'unread', t: Translate): string {
+export function composioProblemLine(problem: 'key' | 'unread', t: Translate): string {
   return problem === 'key'
     ? t('bots.composio.keyRejected', 'Key not accepted')
     : t('bots.composio.signInsUnreadShort', 'Couldn’t read sign-ins')

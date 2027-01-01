@@ -34341,7 +34341,6 @@
     "hover": {
       "asksQuestion": "Attend votre réponse",
       "wantsApproval": "Demande votre approbation",
-      "signIn": "Connexion requise",
       "access": "A demandé un accès",
       "review": "Examiner",
       "openHome": "Ouvrir Home de {{name}}",
@@ -34428,15 +34427,12 @@
     "needs": {
       "access": "{{person}} a demandé l’accès",
       "chat": "Votre chat avec {{name}}",
-      "connector": "Reconnectez-vous à {{name}} ou corrigez sa configuration.",
       "fixConnector": "Ouvrir {{name}}",
       "open": "Ouvrir",
       "openRun": "Ouvrir l’exécution",
       "permission": "Autorisation requise",
       "runSignIn": "Exécution bloquée : connectez-vous.",
       "waiting": "En attente de votre réponse",
-      "signIn": "{{name}} nécessite que vous vous connectiez.",
-      "signInAgain": "{{name}} nécessite que vous vous reconnectiez.",
       "actionFor": "{{action}} : {{title}}",
       "worker": "Worker : {{name}}",
       "permissionTool": "Autorisation · {{tool}}",

@@ -166,11 +166,13 @@ const NeedItem = memo(function NeedItem({
       )
     case 'connector': {
       const name = botConnectorTitleText(need.connector.title)
+      const status = connectorNeed(need.connector, t)
       return (
         <NeedRow
           kind="sign-in"
           title={name}
-          detail={connectorNeed(need.connector, name, t)}
+          detail={status}
+          status={status}
           action={{
             label: t('bots.needs.fixConnector', 'Open {{name}}', { name }),
             onOpen: () => manageConnectors(bot, need.connector.key),
