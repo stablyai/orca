@@ -9,7 +9,7 @@ import {
 export function usePhoneDictationReady() {
   const speech = useOnDeviceSpeech()
   const [route, setRoute] = useState<MobileDictationRoute>({ kind: 'host' })
-  // Null while the phone is still being asked: the start then asks it before choosing computer setup.
+  // A pending or busy phone needs another check on tap before we can require computer setup.
   const usesHostRef = useRef<boolean | null>(null)
   const readRef = useRef(0)
   const refresh = useCallback(async () => {
@@ -17,7 +17,7 @@ export function usePhoneDictationReady() {
     usesHostRef.current = speech === null ? true : null
     const next = await chooseMobileDictationRoute(speech)
     if (read === readRef.current) {
-      usesHostRef.current = next.kind === 'host'
+      usesHostRef.current = next.kind === 'host' && next.phoneBusy ? null : next.kind === 'host'
       setRoute(next)
     }
   }, [speech])

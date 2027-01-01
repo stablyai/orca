@@ -49,6 +49,7 @@ export function useTabGroupActivationCommands({
           worktreeId,
           tabId: terminalId,
           environmentId: runtimeEnvironmentId,
+          expectedCurrentLocalTabId: item.id,
           leafId: activeLeafId
         })
       }
@@ -130,7 +131,8 @@ export function useTabGroupActivationCommands({
         void activateWebRuntimeSessionTab({
           worktreeId,
           tabId: item.id,
-          environmentId: runtimeEnvironmentId
+          environmentId: runtimeEnvironmentId,
+          expectedCurrentLocalTabId: item.id
         })
       }
       setActiveBrowserTab(browserTabId, worktreeId)

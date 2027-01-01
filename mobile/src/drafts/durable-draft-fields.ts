@@ -26,10 +26,11 @@ type Slot = {
 // The page's copy of each row, so a form that closes and reopens shows its text without a read.
 const slots = new Map<string, Slot>()
 
-const landed = new Map<string, () => void>()
+type SavedListener = (unchanged?: boolean) => void
+const landed = new Map<string, SavedListener>()
 
-/** Calls `listener` whenever changed text of the row has landed in the store. */
-export const onDurableDraftFieldsSaved = (key: string, listener: () => void) =>
+/** Calls `listener` whenever the row's text has landed in the store, or was there already. */
+export const onDurableDraftFieldsSaved = (key: string, listener: SavedListener) =>
   void landed.set(key, listener)
 
 function notify(slot: Slot): void {
@@ -50,7 +51,7 @@ function slotFor(key: string, hostId?: string): Slot {
     listeners: new Set(),
     row: durableDraftRow(key, {
       backend: () => (hostId ? hostDraftBackend(key) : pageDraftRowBackend(key)),
-      saved: (unchanged) => unchanged || landed.get(key)?.(),
+      saved: (unchanged) => landed.get(key)?.(unchanged),
       // Text too big for the store stays in memory and removes the row, so an older, smaller draft can't come back.
       snapshot: () => {
         if (Object.keys(slot.fields).length === 0) {

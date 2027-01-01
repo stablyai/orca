@@ -372,7 +372,7 @@ export default function AutomationProjectCombobox({
               <button
                 type="button"
                 onClick={() => {
-                  setOpen(false)
+                  handleOpenChange(false)
                   onManageProjects(selectedRepo?.id ?? null)
                 }}
                 onMouseDown={(event) => event.preventDefault()}

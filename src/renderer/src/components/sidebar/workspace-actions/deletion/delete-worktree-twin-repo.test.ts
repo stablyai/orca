@@ -7,7 +7,7 @@ import {
 } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { useAppStore } from '@/store'
-import { runSelectedWorktreeDelete } from './delete-worktree-flow'
+import { runSelectedWorktreeDelete, runWorktreeDelete } from './delete-worktree-flow'
 import {
   readWorktreeDeleteIdentities,
   resolveWorktreeBatchDeleteTargets,
@@ -77,4 +77,23 @@ describe('deleting a workspace whose id a paired server also has on its SSH host
     expect(modalData.allowSkipConfirm).toBe(false)
     expect(deleteStateByWorktreeId).toEqual({})
   })
+})
+
+it('keeps the id that was shown when a slow list drops it while the question is open', () => {
+  const shown = makeWorktree({ id: 'app::/src/fix', repoId: 'app', checkoutId: 'fix@1' })
+  const { checkoutId: _, ...row } = shown
+  const resolve = (current: Worktree) =>
+    resolveWorktreeBatchDeleteTargets(toWorktreeDeleteIdentities([shown]), () => current)
+
+  expect(resolve(row)?.[0].checkoutId).toBe('fix@1')
+  expect(resolve({ ...row, checkoutId: 'fix@2' })).toBeNull()
+
+  useAppStore.setState({
+    worktreesByRepo: { app: [row] },
+    settings: getDefaultSettings('/home/me')
+  })
+  runWorktreeDelete(shown.id, { expectedIdentity: shown })
+  expect(useAppStore.getState().modalData.worktreeDeleteIdentities).toMatchObject([
+    { checkoutId: 'fix@1' }
+  ])
 })

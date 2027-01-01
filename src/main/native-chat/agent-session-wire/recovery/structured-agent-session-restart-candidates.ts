@@ -80,7 +80,8 @@ async function withoutKeptRunningChats(
       const placement = agentSessionRunPlacement(record)
       const idleStopped =
         placement?.kind === 'relayed' &&
-        providerRelayListedIdleStopped(placement.daemon.instance, placement.relayId)
+        (placement.idleStopped === true ||
+          providerRelayListedIdleStopped(placement.daemon.instance, placement.relayId))
       return { mayRun, idleStopped }
     })
   )

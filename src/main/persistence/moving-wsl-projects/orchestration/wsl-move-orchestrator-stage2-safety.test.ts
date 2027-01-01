@@ -88,7 +88,7 @@ describe("Stage 2's own moves", () => {
     // The port asks just before the driver claims the run, after its wait on the window.
     vi.mocked(ports.start).mockImplementationOnce(async (_distro, stillWanted) => {
       away = false
-      return stillWanted() ? moved : { outcome: 'refused', code: 'wsl_move_cancelled' }
+      return (await stillWanted()) ? moved : { outcome: 'refused', code: 'wsl_move_cancelled' }
     })
     await orchestrator.trigger('Ubuntu', 'connect')
     expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'pending' })
@@ -146,7 +146,7 @@ describe("Stage 2's own moves", () => {
     away = true
     vi.mocked(ports.start).mockImplementationOnce(async (_distro, stillWanted) => {
       away = false
-      return stillWanted() ? moved : { outcome: 'refused', code: 'wsl_move_cancelled' }
+      return (await stillWanted()) ? moved : { outcome: 'refused', code: 'wsl_move_cancelled' }
     })
     await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
     expect(ports.start).toHaveBeenCalledTimes(1)
@@ -178,7 +178,7 @@ describe("Stage 2's own moves", () => {
     restartAs('2.0.0', parked)
     vi.mocked(ports.start).mockImplementationOnce(async (_distro, stillWanted) => {
       away = false
-      return stillWanted() ? moved : { outcome: 'refused', code: 'wsl_move_cancelled' }
+      return (await stillWanted()) ? moved : { outcome: 'refused', code: 'wsl_move_cancelled' }
     })
     await orchestrator.trigger('Ubuntu', 'connect')
     expect(stateOf(orchestrator, 'Ubuntu')).toEqual(parked.state)

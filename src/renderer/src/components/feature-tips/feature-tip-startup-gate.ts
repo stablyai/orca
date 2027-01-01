@@ -12,6 +12,7 @@ import type { FeatureInteractionState } from '#shared/feature-education/interact
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ChatUiLaunchTipVariant } from '#shared/feature-education/chat-ui-launch-tip-audience'
 import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import { isOrcaCliAvailableOnPath } from '@/lib/skills/installation/agent-skill-cli-prerequisite'
 import { shouldShowOnboarding } from '../onboarding/should-show-onboarding'
 
 export type FeatureTipsAppOpenDecision =
@@ -22,9 +23,8 @@ export type FeatureTipsAppOpenDecision =
   | { kind: 'suppress-for-onboarding' }
 
 export function isCliFeatureTipCompleted(status: CliInstallStatus): boolean {
-  // Why: unsupported launch modes cannot complete setup, but an installed
-  // launcher still needs attention until it is reachable on PATH.
-  return !status.supported || (status.state === 'installed' && status.pathConfigured === true)
+  // Unsupported launch modes cannot complete setup.
+  return !status.supported || isOrcaCliAvailableOnPath(status)
 }
 
 export type FeatureTipSettings = {

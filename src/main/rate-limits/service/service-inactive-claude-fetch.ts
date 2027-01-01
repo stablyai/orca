@@ -7,7 +7,7 @@ import type { ClaudeUsageAdmissionOutcome as Out } from '../providers/claude/cla
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import {
   noteSweepRetry,
-  rotateHeldBadRequests,
+  rotateAfter,
   type ActivePass,
   type Def,
   type InactiveClaudeCoordinatorState
@@ -177,7 +177,8 @@ export async function runInactiveClaudeAccountsPass(
   const allAccounts = host.resolveAccounts()
   const currentIds = new Set(allAccounts.map((a) => a.id))
   const pruned = pruneInactiveMaps(host, currentIds)
-  const due = allAccounts.filter(
+  const ordered = only ? allAccounts : rotateAfter(allAccounts, host.coord.lastDeniedId)
+  const due = ordered.filter(
     (a) => (!only || only.has(a.id)) && !host.isRetryAfterActive(host.cache.get(a.id) ?? null)
   )
   const held = retryOnly ? due.filter((a) => unretriedIds.has(a.id)) : []
@@ -244,7 +245,7 @@ export async function runInactiveClaudeAccountsPass(
         }
         // The held answers above are in the old map; a retry needs its own reads.
         ;[retrying, batchMarked, readsByHome] = [true, false, new Map()]
-        accounts.push(...rotateHeldBadRequests(host.coord, held))
+        accounts.push(...rotateAfter(held, host.coord.lastDeniedRetryId))
       }
       const account = accounts[i]!
       currentIndex = i
@@ -285,6 +286,9 @@ export async function runInactiveClaudeAccountsPass(
           held.push(account)
         }
         if (outcome === 'cached-429-hold' || outcome === 'fresh-http-denial') {
+          if (!retrying && !only) {
+            host.coord.lastDeniedId = account.id
+          }
           const isRl =
             outcome === 'cached-429-hold' || fresh.usageMetadata?.failureKind === 'rate-limited'
           void (isRl && noteSweepRetry(host.coord, retryAt ?? fresh.usageMetadata?.retryAtMs))
