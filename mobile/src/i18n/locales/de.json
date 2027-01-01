@@ -2226,6 +2226,7 @@
       "pairingTemporarilyUnavailable": "Kopplung vorübergehend nicht verfügbar",
       "unlockHint": "Telefon entsperren, dann zum erneuten Versuch tippen",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} aktiv",
+      "tapToConnect": "Verbinden",
       "tapToPairAgain": "Zum erneuten Koppeln tippen",
       "serverTooLarge": "{{name}}: zu viele Arbeitsbereiche zum Auflisten"
     },
@@ -10402,6 +10403,7 @@
       "turnOnShort": "Aktivieren"
     },
     "google": {
+      "cleanupUnconfirmed": "Bot gelöscht. Einige Angaben zur Google-Einrichtung sind möglicherweise noch auf dem Host gespeichert.",
       "isOn": "Google ist für {{name}} aktiviert",
       "continuesInChat": "Die Google-Einrichtung geht im Chat von {{name}} weiter.",
       "file": {
@@ -10498,6 +10500,7 @@
     },
     "list": {
       "updateOrcaOn": "Orca auf {{host}} aktualisieren",
+      "openInFeed": "Zum Verbinden {{host}} im Feed öffnen.",
       "cantReach": "{{host}} ist nicht erreichbar. Seine Bots erscheinen, sobald der Host wieder erreichbar ist.",
       "waitingFor": "Warten auf {{host}}…",
       "notConnected": "{{host}} ist nicht verbunden. Auf dem Computer prüfen.",

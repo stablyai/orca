@@ -1,3 +1,26 @@
+/** `@(…)` matches once; the other kinds are also RegExp quantifiers. */
+function closeExtglob(kind: string | undefined): string {
+  return kind === '+' || kind === '*' || kind === '?' ? `)${kind}` : ')'
+}
+
+/** Reads the class whose `[` is at `open`; null when no `]` closes it. */
+function readCharacterClass(pattern: string, open: number): { source: string; end: number } | null {
+  let index = open + 1
+  let source = '['
+  if (index < pattern.length && (pattern[index] === '!' || pattern[index] === '^')) {
+    source += '^'
+    index += 1
+  }
+  // A `]` right after the opening is a member.
+  for (let hasMember = false; index < pattern.length; index += 1, hasMember = true) {
+    if (pattern[index] === ']' && hasMember) {
+      return { source: `${source}]`, end: index + 1 }
+    }
+    source += pattern[index] === ']' ? '\\]' : pattern[index]
+  }
+  return null
+}
+
 /**
  * Converts a Parcel-style glob (including extglobs like `** /*.@(log|bak)`) into an anchored RegExp
  * matching normalized relative paths, matching `native/orca-sidecar/src/filter.rs`.
@@ -28,12 +51,8 @@ export function globIgnoreToRegExp(pattern: string, caseInsensitive = false): Re
       out += '\\)'
       i += 1
     } else if (ch === ')' && extglobStack.length > 0) {
-      const kind = extglobStack.pop()
+      out += closeExtglob(extglobStack.pop())
       i += 1
-      out += ')'
-      if (kind === '+' || kind === '*' || kind === '?') {
-        out += kind
-      }
     } else if (ch === '|' && extglobStack.length > 0 && literalParenDepth === 0) {
       i += 1
       out += '|'
@@ -65,43 +84,16 @@ export function globIgnoreToRegExp(pattern: string, caseInsensitive = false): Re
       i += 1
       out += '|'
     } else if (ch === '[') {
-      let idx = i + 1
-      let cls = '['
-      if (idx < normalized.length && (normalized[idx] === '!' || normalized[idx] === '^')) {
-        cls += '^'
-        idx += 1
-      }
-      let hasMember = false
-      let closed = false
-      while (idx < normalized.length) {
-        if (normalized[idx] === ']' && hasMember) {
-          cls += ']'
-          idx += 1
-          closed = true
-          break
-        }
-        cls += normalized[idx] === ']' ? '\\]' : normalized[idx]
-        hasMember = true
-        idx += 1
-      }
-      if (closed) {
-        out += cls
-        i = idx
-      } else {
-        out += '\\['
-        i += 1
-      }
+      const characterClass = readCharacterClass(normalized, i)
+      out += characterClass?.source ?? '\\['
+      i = characterClass?.end ?? i + 1
     } else {
       out += '.+^$()|\\[]{}'.includes(ch) ? `\\${ch}` : ch
       i += 1
     }
   }
   while (extglobStack.length > 0) {
-    const kind = extglobStack.pop()
-    out += ')'
-    if (kind === '+' || kind === '*' || kind === '?') {
-      out += kind
-    }
+    out += closeExtglob(extglobStack.pop())
   }
   while (braceDepth > 0) {
     out += ')'
