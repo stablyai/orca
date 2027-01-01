@@ -14,12 +14,12 @@ let newest = 0
 export async function opensAfterSignIn(): Promise<boolean> {
   newest += 1
   const own = newest
+  let signedInAs = phoneAccount.signInKey()
   const stored = computersServiceUrl ? await loadHostCatalog().catch(() => null) : null
   if (!stored || stored.length > 0) {
     return true
   }
   return new Promise((resolve) => {
-    let signedInAs: string | null = null
     const end = (opens: boolean) => {
       clearTimeout(timer)
       stops.forEach((stop) => stop())

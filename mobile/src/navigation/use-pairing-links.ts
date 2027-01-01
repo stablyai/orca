@@ -44,12 +44,13 @@ export function usePairingLinks(): void {
       if (botLink) {
         // Return to Home; the bot opens from there once a host claims it.
         router.dismissTo('/')
+        const opening = opensAfterSignIn()
         // A request for access carries a secret, so it never waits for whoever signs in.
         if (botLink.kind === 'access-request') {
           publishBotLink(botLink)
           return
         }
-        void opensAfterSignIn().then((opens) => {
+        void opening.then((opens) => {
           if (opens && !disposed) {
             publishBotLink(botLink)
           }
