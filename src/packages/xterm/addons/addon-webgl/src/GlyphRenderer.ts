@@ -460,9 +460,9 @@ export class GlyphRenderer extends Disposable {
 
     this._uploadVertices(renderModel.lineLengths);
 
-    // Upload only atlas pages referenced by visible cells (_usedPages) when their version
-    // changes; AtlasPage.version is globally monotonic, so a page swap at the same index matches
-    // the same comparison. Unreferenced slots holding a replaced page generation are released to 1x1.
+    // Upload only the atlas pages that cells use (_usedPages), when their version changed.
+    // AtlasPage.version is globally monotonic, so this also detects a page swap at the same index.
+    // Unused slots that still hold a replaced page are released to 1x1.
     // Clamp defensively in case the atlas unexpectedly exceeds texture capacity.
     const pageCount = Math.min(this._atlas.pages.length, this._atlasTextures.length);
     if (this._atlas.pages.length > this._atlasTextures.length && !this._pageOverflowWarned) {
