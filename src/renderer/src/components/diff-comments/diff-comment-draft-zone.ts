@@ -101,7 +101,8 @@ export function useDiffCommentDraftZone({
     }
   }, [])
   useEffect(() => {
-    draftKeyRef.current = draftKey
+    // A key briefly missing during a refresh leaves the card, and its save, with the last one.
+    draftKeyRef.current = draftKey ?? draftKeyRef.current
     onCreateCommentRef.current = onCreateComment
     onLegacyAddCommentClickRef.current = onAddCommentClick
   }, [draftKey, onAddCommentClick, onCreateComment])
