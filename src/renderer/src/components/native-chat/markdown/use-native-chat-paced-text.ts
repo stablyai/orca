@@ -76,7 +76,9 @@ export function useNativeChatPacedText(
   /** The reply's element; only a selection of its fading words keeps them as elements. */
   root: React.RefObject<HTMLElement | null>,
   /** The row's saved journal revision: a save bumps it, live text keeps it. */
-  rowRevision?: number
+  rowRevision?: number,
+  /** Stays true when another row lands below the reply, which already ends `streaming`. */
+  turnWorking = streaming
 ): NativeChatPacedText {
   // Only a row whose saves follow its growth can fall back to them.
   const savedRevision = useContext(NativeChatSaveFallbackContext) ? rowRevision : undefined
@@ -101,8 +103,8 @@ export function useNativeChatPacedText(
       initial.shown > 0 &&
       initial.arrivals.length === 0
   )
-  // Text that grows is paced from then on, and a reply that ended has nothing to hold back.
-  const opening = opens && streaming && text.length <= initial.shown
+  // Text that grows is paced from then on, and a turn that ended has nothing to hold back.
+  const opening = opens && turnWorking && text.length <= initial.shown
   useEffect(() => {
     if (!opening) {
       return

@@ -9,7 +9,7 @@ import type {
 // question that opens or is answered, and a waiting message as the agent takes it (7 px).
 type Step =
   | { play: 'say'; words: string; chunk?: number; thenMs?: number }
-  | { play: 'think' | 'tool' | 'image' | 'quick' | 'end' }
+  | { play: 'think' | 'tool' | 'image' | 'quick' | 'end'; thenMs?: number }
 
 const PARAGRAPH =
   'The importer reads each row once, checks its columns and writes the result to the new table. '
@@ -207,7 +207,7 @@ async function playTurn(steps: Step[]): Promise<{
       put(id, 'assistant', [{ type: 'image-ref', url }])
     }
     // Long enough for the text to finish appearing and Thinking to stand below it.
-    await wait(played.play === 'say' ? (played.thenMs ?? 800) : 800)
+    await wait(played.thenMs ?? 800)
   }
   recording = false
   observer.disconnect()
@@ -251,7 +251,9 @@ const ONE_WORD_REPLIES: Record<string, Step[]> = {
   'the first, ends in 150 ms': [then('Yes.', 150), { play: 'end' }],
   'after a command, ends in 150 ms': [{ play: 'tool' }, then('OK.', 150), { play: 'end' }],
   'after a thought, ends in 150 ms': [{ play: 'think' }, then('OK.', 150), { play: 'end' }],
-  'work goes on': [{ play: 'tool' }, then('OK.')]
+  'work goes on': [{ play: 'tool' }, then('OK.')],
+  'an image lands': [{ play: 'tool' }, then('OK.', 150), { play: 'image' }],
+  'an image lands, then ends': [then('OK.', 150), { play: 'image', thenMs: 150 }, { play: 'end' }]
 }
 for (const [name, steps] of Object.entries(ONE_WORD_REPLIES)) {
   test(`Thinking waits for a one-word reply, ${name}`, async ({ page }) => {
