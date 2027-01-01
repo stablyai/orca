@@ -2,10 +2,7 @@
 import { afterEach, expect, it, describe, vi } from 'vitest'
 import { resolveTabListTarget } from '../../runtime/session-tabs/person/person-workspace-target'
 import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
-import {
-  TEAMMATE_HOMES_SESSION_PARTITION as TEAM,
-  TEAMMATE_HOMES_SESSION_PARTITION
-} from '#shared/workspace-session/teammate-homes-session-partition'
+import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '#shared/workspace-session/teammate-homes-session-partition'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import {
   OTHER,
@@ -280,7 +277,7 @@ describe('teammate home first', () => {
   })
 
   it('keeps the list of a teammate who already had tabs as it was: nothing added, nothing selected', async () => {
-    const r = await rig({ firstOpen: true })
+    const r = await rig()
     await r.reveal('mate-desk', C)
     const before = r.mine()
 
@@ -347,17 +344,8 @@ describe('teammate home first', () => {
   })
 
   it('loads an older saved empty teammate list as authoritative empty without opening Home', async () => {
-    const r = await rig({ firstOpen: true })
+    const r = await rig()
     const ownerBefore = await r.ownerView()
-    const saved = r.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
-    r.profile.parts.sessionSnapshots.setWorkspaceSession(
-      {
-        ...saved,
-        unifiedTabs: { ...saved?.unifiedTabs, [r.listOf()]: [] }
-      },
-      TEAMMATE_HOMES_SESSION_PARTITION
-    )
-
     const frame = await r.list('mate-desk')
     expect(frame.tabs).toEqual([])
     expect(hostSnapshotAffirmsWorktreeContents(frame)).toBe(true)
@@ -375,21 +363,26 @@ describe('someone else’s view of a teammate’s workspace', () => {
     await settleTeammateRig()
   })
 
-  it('shows a Home Chat none of their tabs holds, and leaves their saved tabs as they were', async () => {
-    const r = await rig({ firstOpen: true })
+  /** Calls as the owner viewing the teammate's list. */
+  function viewOf(r: Awaited<ReturnType<typeof rig>>) {
     const K = r.listOf()
     setTeammateViewHost({
       runtime: r.runtime,
       dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
     })
-    const view = async (method: string, params: object = {}) => {
+    return async (method: string, params: object = { worktree: `id:${K}` }) => {
       const answer = await answerTeammateViewCall(
-        { selector: `teammate-view:${K}`, method, params: { worktree: `id:${K}`, ...params } },
+        { selector: `teammate-view:${K}`, method, params },
         true
       )
       expect(answer, JSON.stringify(answer)).toMatchObject({ ok: true })
       return answer.ok ? answer.result : undefined
     }
+  }
+
+  it('shows a Home Chat none of their tabs holds, and leaves their saved tabs as they were', async () => {
+    const r = await rig({ firstOpen: true })
+    const view = viewOf(r)
     const saved = () => JSON.stringify(r.profile.getWorkspaceSession(TEAM))
 
     // Never opened: an empty list the viewer may trust, and no Home made by looking.
@@ -410,11 +403,29 @@ describe('someone else’s view of a teammate’s workspace', () => {
     expect(r.mineSaved()).toEqual([])
 
     expect(sessions(Tabs.parse(await view('session.tabs.list')))).toEqual([home])
-    await view('session.tabs.activate', { tabId: `agent-session:${home}` })
+    await view('session.tabs.activate', {
+      worktree: `id:${r.listOf()}`,
+      tabId: `agent-session:${home}`
+    })
     await chatTabCommandsSettled()
 
     expect(saved()).toBe(before)
     expect(r.mine().chats).toEqual([])
+  })
+
+  it('opens their Home, selected, on a first visit after the viewer opened a chat there', async () => {
+    const r = await rig({ firstOpen: true })
+    await viewOf(r)('agentSession.reveal', { sessionId: O, navigation: 'caller' })
+    await chatTabCommandsSettled()
+    expect(r.mine().chats).toEqual([O])
+    expect(r.homeOf()).toBeNull()
+
+    const first = await r.list('mate-desk')
+
+    const home = r.homeOf()
+    expect(home).not.toBeNull()
+    expect(sessions(first).sort()).toEqual([O, home].sort())
+    expect(first.activeTabId).toBe(`agent-session:${home}`)
   })
 })
 
