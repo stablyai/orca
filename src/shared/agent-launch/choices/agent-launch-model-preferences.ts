@@ -93,7 +93,11 @@ export function checkAgentLaunchModelPreferences(args: {
   }
 
   const listedEfforts = args.listedEfforts ?? undefined
-  if (args.effort && !requiresLiveEffortOption(args.agent)) {
+  if (
+    args.effort &&
+    !catalog.validatesWorkerEffortFromListing &&
+    !requiresLiveEffortOption(args.agent)
+  ) {
     const supported = listedEfforts ? ` Supported efforts: ${listedEfforts.join(', ')}.` : ''
     if ((args.agent === 'opencode' || args.agent === 'opencode2') && args.model.includes('#')) {
       return refuse(

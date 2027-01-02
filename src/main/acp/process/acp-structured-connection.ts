@@ -1,3 +1,4 @@
+import type { VibeForkMapping } from '../../native-chat/agent-session-journal/forks/vibe-fork-mapping'
 import type { AcpAgentConnection, AcpAgentConnectionOptions } from './acp-agent-connection'
 import type { AcpKeptSession } from './acp-kept-session'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
@@ -60,6 +61,17 @@ export type AcpStructuredConnection = Pick<
   | 'close'
   | 'processTreeUnproven'
 > & {
+  /** Why the current operation can only be stopped by ending the session. */
+  readonly turnCancelRefusal?: string
+  forkWithMapping?(
+    sessionId: string,
+    cwd: string,
+    throughTurnId?: string,
+    signal?: AbortSignal
+  ): Promise<{
+    sessionId: string
+    mapping: VibeForkMapping
+  }>
   setMode?: AcpAgentConnection['setMode']
   sideCommand?: AcpAgentConnection['sideCommand']
   steerSession?: AcpAgentConnection['steerSession']

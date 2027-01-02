@@ -1,3 +1,5 @@
+import { advancesPastRunningExecute } from './acp-session-update-kind'
+export { ACP_SUBSTANTIVE_UPDATES, isAcpSubstantiveUpdate } from './acp-session-update-kind'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
@@ -13,44 +15,10 @@ import type { AcpTurnFailures } from './acp-turn-failures'
 import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
-import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
+import type { SessionNotification } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
-
-/** Updates that prove the planner advanced past a still-running execute call in the same turn. */
-function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect): boolean {
-  if (
-    update.sessionUpdate === 'agent_message_chunk' ||
-    update.sessionUpdate === 'agent_thought_chunk'
-  ) {
-    return update.content.type !== 'text' || update.content.text.length > 0
-  }
-  return (
-    update.sessionUpdate === 'plan' ||
-    (dialect.structuredPlanTasks === true && update.sessionUpdate === 'plan_update') ||
-    // Not `tool_call`: one step starts several calls at once, right after its usage_update.
-    (dialect.usageEndsModelStep === true && update.sessionUpdate === 'usage_update')
-  )
-}
-
-/** Updates that open the turn they belong to. */
-export const ACP_SUBSTANTIVE_UPDATES = [
-  'user_message_chunk',
-  'agent_message_chunk',
-  'agent_thought_chunk',
-  'tool_call',
-  'tool_call_update',
-  'plan'
-]
-
-export function isAcpSubstantiveUpdate(update: SessionUpdate, dialect: AcpDialect): boolean {
-  return (
-    ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate) ||
-    (dialect.structuredPlanTasks === true &&
-      update.sessionUpdate === 'plan_update' &&
-      hasStructuredPlanSteps(update))
-  )
-}
+import { acpMessageSnapshot } from './acp-message-snapshot'
 
 export function acpExtensionSideEvents(
   extension: Extract<AcpDialectNotification, { disposition: 'map' }> | undefined,
@@ -126,15 +94,17 @@ export function translatePreparedAcpSessionUpdate(
         ? context.ownership.messages.planSnapshotKey(turn, running)
         : undefined
   })
-  const delta = emitted.find((event) => event.type === 'text.delta')
+  const text = emitted.find(
+    (event) => event.type === 'text.delta' || event.type === 'text.snapshot'
+  )
   // A user or named message separates anonymous replies even if tool progress keeps streaming.
-  if (update.sessionUpdate === 'user_message_chunk' || (delta && 'id' in delta.item)) {
+  if (update.sessionUpdate === 'user_message_chunk' || (text && 'id' in text.item)) {
     context.separateAnonymousText = true
-  } else if (delta && context.separateAnonymousText) {
-    delta.startsMessage = true
+  } else if (text?.type === 'text.delta' && context.separateAnonymousText) {
+    text.startsMessage = true
     context.separateAnonymousText = false
   }
-  context.failures.provisional.observeEmitted(turn, standard.update, delta !== undefined)
+  context.failures.provisional.observeEmitted(turn, standard.update, text !== undefined)
   return [...prepared.events, ...emitted]
 }
 
@@ -185,6 +155,10 @@ export function acpSessionUpdate(
     case 'agent_message_chunk':
     case 'agent_thought_chunk': {
       const channel = update.sessionUpdate === 'agent_thought_chunk' ? 'reasoning' : 'assistant'
+      const snapshot = context.dialect.messageSnapshots && acpMessageSnapshot(update)
+      if (snapshot) {
+        return [...prefix, { ...snapshot, ...join }]
+      }
       const body: ProviderTimelineEvent =
         update.content.type === 'text'
           ? {

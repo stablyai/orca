@@ -1,5 +1,6 @@
+import { walkSessionDirectory, type DirectoryWalkListing } from './session-file-walk'
+export { walkSessionFiles, forEachSessionFile } from './session-file-walk'
 import type { Dirent } from 'node:fs'
-import { extname, join } from 'node:path'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -15,7 +16,6 @@ import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault
 import type {
   FileWithMtime,
   SessionFileDiscovery,
-  SessionFileWalkOptions,
   UnlimitedOverflowSink
 } from '../session-scanner-types'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -25,18 +25,16 @@ import {
   noteAiVaultScanWorkChanged,
   openAiVaultScanSource
 } from '../scan-lifecycle/ai-vault-scan-progress'
-import { isAbsentForUserError, isMissingTranscriptPathError } from './session-path-absence'
-import {
-  DIR_ENTRY_DIR,
-  DIR_ENTRY_FILE,
-  type CachedDirectoryLayout,
-  type SessionDiscoveredFile,
-  type SessionDiscoveryStatCache
+import type {
+  CachedDirectoryLayout,
+  SessionDiscoveredFile,
+  SessionDiscoveryStatCache
 } from './session-discovery-stat-cache'
 import {
   directoryIdentity,
   directoryMtime,
   observeSessionFile,
+  type SessionContentRevision,
   type SessionFileObservation
 } from './session-file-observation'
 import { StatReuseBypass, type StatReuseBypassMatcher } from './session-stat-reuse-bypass'
@@ -44,8 +42,6 @@ import { StatReuseBypass, type StatReuseBypassMatcher } from './session-stat-reu
 const NATIVE_DISCOVERY_CONCURRENCY = 4
 const NATIVE_DISCOVERY_BATCH_SIZE = 16
 const nativeDiscoverySlots = new PrioritySemaphore(8)
-
-type DirectoryWalkListing = readonly Dirent[] | CachedDirectoryLayout
 
 type DirectoryListingContext = {
   native: boolean
@@ -56,10 +52,6 @@ type DirectoryListingContext = {
   excludeFile?: unknown
   source: { close: () => void }
   signal?: AbortSignal
-}
-
-function isCachedDirectoryLayout(listing: DirectoryWalkListing): listing is CachedDirectoryLayout {
-  return !Array.isArray(listing)
 }
 
 export async function withNativeDiscoverySlot<T>(read: () => Promise<T>): Promise<T> {
@@ -80,7 +72,8 @@ export async function discoverFiles(args: {
   filePredicate?: (path: string, rootDir: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
-  directoryPredicate?: (name: string, depth: number) => boolean
+  contentRevision?: SessionContentRevision
+  directoryPredicate?: (name: string, depth: number, parent: string) => boolean
   excludeFile?: (file: Omit<FileWithMtime, 'modifiedAt'>, signal?: AbortSignal) => Promise<boolean>
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
@@ -101,7 +94,7 @@ export async function discoverFiles(args: {
   let pending: Promise<SessionFileObservation[]> | null = null
   const native = !isWslUncPath(args.rootDir)
   // Sidecars can change without their transcript, so agents with one always restat.
-  const statCache = args.contentDependencyPath ? undefined : args.statCache
+  const statCache = args.contentDependencyPath || args.contentRevision ? undefined : args.statCache
   const allowZeroDevice = args.agent !== 'codex'
   const source = { close: (): void => undefined }
 
@@ -251,7 +244,14 @@ export async function discoverFiles(args: {
     if (!reused && args.signal?.aborted) {
       return []
     }
-    const seen = reused ?? (await observeSessionFile(path, args.contentDependencyPath, args.signal))
+    const seen =
+      reused ??
+      (await observeSessionFile(
+        path,
+        args.contentDependencyPath,
+        args.signal,
+        args.contentRevision
+      ))
     if (!reused) {
       statCache?.observed(path, 'file' in seen ? seen : null)
     }
@@ -390,96 +390,4 @@ async function readCachedNativeDirectoryListing(
   }
   statCache.observeDirectory(path, null)
   return entries
-}
-
-/** Collecting form for callers that want every match; bounded scans stream. */
-export async function walkSessionFiles(
-  dirPath: string,
-  agent: AiVaultAgent,
-  issues: AiVaultScanIssue[],
-  options: SessionFileWalkOptions
-): Promise<string[]> {
-  const files: string[] = []
-  await forEachSessionFile(dirPath, agent, issues, options, async (path) => {
-    files.push(path)
-  })
-  return files
-}
-
-/** Streams matches to `onFile` so a bounded consumer never retains the whole tree. */
-export async function forEachSessionFile(
-  dirPath: string,
-  _agent: AiVaultAgent,
-  _issues: AiVaultScanIssue[],
-  options: SessionFileWalkOptions,
-  onFile: (path: string) => void | Promise<void>,
-  depth = 0
-): Promise<void> {
-  await walkSessionDirectory(dirPath, options, onFile, depth)
-}
-
-async function walkSessionDirectory(
-  dirPath: string,
-  options: SessionFileWalkOptions,
-  onFile: (
-    path: string,
-    layout?: CachedDirectoryLayout,
-    entryIndex?: number
-  ) => void | Promise<void>,
-  depth: number,
-  readListing?: (dirPath: string, depth: number) => Promise<DirectoryWalkListing>
-): Promise<void> {
-  options.signal?.throwIfAborted()
-  let entries: DirectoryWalkListing
-  try {
-    entries = readListing
-      ? await readListing(dirPath, depth)
-      : options.readDirectory
-        ? await options.readDirectory(dirPath)
-        : await wslGatedReaddir(dirPath, 'scan', options.signal)
-  } catch (error) {
-    options.signal?.throwIfAborted()
-    // Propagate gate refusal so stalled distros are not reported as empty trees.
-    const ignorable = depth > 0 ? isAbsentForUserError(error) : isMissingTranscriptPathError(error)
-    if (error instanceof WslTranscriptFsError || (options.strictErrors && !ignorable)) {
-      throw error
-    }
-    return
-  }
-
-  const count = isCachedDirectoryLayout(entries) ? entries.names.length : entries.length
-  for (let i = 0; i < count; i += 1) {
-    options.signal?.throwIfAborted()
-    let name: string
-    let isDir: boolean
-    let isFile: boolean
-    if (isCachedDirectoryLayout(entries)) {
-      name = entries.names[i]!
-      const kind = entries.kinds[i]
-      isDir = kind === DIR_ENTRY_DIR
-      isFile = kind === DIR_ENTRY_FILE
-    } else {
-      const entry = entries[i]!
-      name = entry.name
-      isDir = entry.isDirectory()
-      isFile = entry.isFile()
-    }
-    if (isDir) {
-      if (options.directoryPredicate?.(name, depth) ?? true) {
-        await walkSessionDirectory(join(dirPath, name), options, onFile, depth + 1, readListing)
-      }
-      continue
-    }
-    if (isFile && options.extensions.has(extname(name).toLowerCase())) {
-      const fullPath = join(dirPath, name)
-      if (options.filePredicate?.(fullPath) ?? true) {
-        const observation = isCachedDirectoryLayout(entries)
-          ? onFile(fullPath, entries, i)
-          : onFile(fullPath)
-        if (observation) {
-          await observation
-        }
-      }
-    }
-  }
 }

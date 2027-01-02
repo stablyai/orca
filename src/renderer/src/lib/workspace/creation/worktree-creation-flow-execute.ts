@@ -212,8 +212,8 @@ export async function executeWorktreeCreation(
     const windowStartup = windowStartupAfterCreate(creationId, launchRequest, result)
     const setupIsOnlySurface = launchRequest.setupOnly === true && result.setup !== undefined
     const defaultTabs = setupIsOnlySurface ? undefined : result.defaultTabs
-    let launched = true
-    if (!backendSpawned && !result.hostPlannedStartup) {
+    let launched = !result.startupRefused
+    if (!backendSpawned && !result.hostPlannedStartup && !result.startupRefused) {
       launched = await dispatchWorktreeCreationInOwnerWindow({
         creationId,
         request: launchRequest,
@@ -235,7 +235,7 @@ export async function executeWorktreeCreation(
       startupTerminalTabId: result.startupTerminal?.tabId,
       startupAgent: result.worktree.createdWithAgent ?? undefined,
       backendSpawned,
-      hostPlannedStartup: result.hostPlannedStartup === true,
+      hostPlannedStartup: result.hostPlannedStartup === true || result.startupRefused === true,
       focusOnCompletion: false,
       ownedElsewhere: true,
       keepsStartPageDraft: !launched

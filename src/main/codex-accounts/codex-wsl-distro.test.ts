@@ -91,13 +91,13 @@ it('preserves other saved spellings during pruning and registration', () => {
   ).toEqual({ Ubuntu: 'c', ubuntu: 'b' })
 })
 
-it('keeps a WSL terminal attributable after switching accounts across distro spellings', () => {
+it('keeps a WSL terminal attributable after switching accounts across distro spellings', async () => {
   const platform = process.platform
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-wsl-account-'))
   const home = '\\\\wsl.localhost\\Ubuntu\\home\\Dev'
   Object.defineProperty(process, 'platform', { value: 'win32' })
   try {
-    const env = buildPtyHostEnv(
+    const env = await buildPtyHostEnv(
       'test',
       {},
       {

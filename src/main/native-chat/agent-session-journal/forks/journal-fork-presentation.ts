@@ -1,3 +1,4 @@
+import { remapVibeTurnBody } from './vibe-fork-mapping'
 import { journalForkRowBytes } from './journal-fork-workspace'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
@@ -206,10 +207,16 @@ export class JournalForkPresentation {
                 rewritten ||= mapped !== id
                 return mapped
               }
-              const body =
-                this.input.source.capability === 'move'
-                  ? item.body
-                  : mapBodyLinks(item.body, rewrite)
+              let body = item.body
+              if (this.input.source.capability !== 'move') {
+                body = mapBodyLinks(body, rewrite)
+                const mapped =
+                  this.input.vibeMapping && remapVibeTurnBody(this.input.vibeMapping, body)
+                if (mapped) {
+                  body = mapped
+                  rewritten = true
+                }
+              }
               const bodyUnchanged = !rewritten
               const identity = parseAgentJournalItemKey(source.mapped)!
               const output: JournalReplacementItem & { submission?: AgentJournalSubmission } = {

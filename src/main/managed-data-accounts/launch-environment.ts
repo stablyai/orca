@@ -1,3 +1,5 @@
+import { errorMessage } from '#shared/errors/error-message'
+import { VibeTerminalStartupRefusal } from './vibe-terminal-startup-refusal'
 import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
@@ -37,7 +39,7 @@ export function applyManagedDataAccountEnvironment(
     return {}
   }
   const selected = managedAccountLaunchEnvironment(service, provider, requestedAccountId)
-  if (!selected.XDG_DATA_HOME) {
+  if (!selected.XDG_DATA_HOME && !selected.VIBE_HOME) {
     if (
       (provider === 'opencode' || provider === 'muse') &&
       requestedAccountId === SYSTEM_DATA_ACCOUNT_RESUME_ID
@@ -47,10 +49,21 @@ export function applyManagedDataAccountEnvironment(
     }
     return {}
   }
+  return overlayManagedDataAccountEnvironment(service, environment, provider, selected)
+}
+
+export function overlayManagedDataAccountEnvironment(
+  service: ManagedDataAccountService,
+  environment: Record<string, string>,
+  provider: ManagedDataAccountProvider,
+  selected: Record<string, string>
+): { museConfigHome?: string } {
   service.captureOriginalEnvironment(environment, selected)
   Object.assign(environment, selected)
-  environment.ORCA_DATA_ACCOUNT_DATA_HOME = selected.XDG_DATA_HOME
-  environment.ORCA_DATA_ACCOUNT_STATE_HOME = selected.XDG_STATE_HOME
+  environment.ORCA_DATA_ACCOUNT_DATA_HOME = selected.VIBE_HOME ?? selected.XDG_DATA_HOME
+  if (selected.XDG_STATE_HOME) {
+    environment.ORCA_DATA_ACCOUNT_STATE_HOME = selected.XDG_STATE_HOME
+  }
   if (selected.XDG_CONFIG_HOME) {
     environment.ORCA_DATA_ACCOUNT_CONFIG_HOME = selected.XDG_CONFIG_HOME
   }
@@ -78,7 +91,10 @@ export function managedAccountLaunchEnvironment(
   if (requestedAccountId) {
     try {
       return service.environmentForAccount(provider, requestedAccountId)
-    } catch {
+    } catch (error) {
+      if (provider === 'mistral-vibe') {
+        throw new VibeTerminalStartupRefusal(errorMessage(error))
+      }
       throw new DataAccountError(
         provider,
         service.profileStatus(provider, requestedAccountId) === 'removed' ? 'removed' : 'unreadable'

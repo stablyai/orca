@@ -7,8 +7,10 @@ import { rowsBesideStreamedText } from '../../view/structured-agent-session-stre
 import { isBotGroupMemberSession } from '../../../bots/groups/bot-group'
 import { nativeChatRewindOffered } from '../../../native-chat/transcript/turns/native-chat-rewind-eligibility'
 import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-reply-deadline'
-import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
-import type { AgentSessionRewindGuards } from './agent-session-rewind-guards'
+import {
+  perChatAgentSessionRewindGuards,
+  type AgentSessionRewindGuards
+} from './agent-session-rewind-guards'
 import type { AgentSessionRewindPartlyRestored } from './agent-session-rewind'
 import type { AgentSessionQueuedMessage } from '../../requests/agent-session-queued-message-wire'
 import {
@@ -17,18 +19,11 @@ import {
   type AgentSessionRewindConfirmAnswer,
   type AgentSessionRewindInput,
   type AgentSessionRewindNotice,
-  type AgentSessionRewindSendOutcome,
   type AgentSessionRewindSurface
 } from './agent-session-rewind-request-types'
 
-export {
-  agentSessionRewindReasonNotice,
-  type AgentSessionRewindConfirmAnswer,
-  type AgentSessionRewindInput,
-  type AgentSessionRewindNotice,
-  type AgentSessionRewindSendOutcome,
-  type AgentSessionRewindSurface
-}
+export { agentSessionRewindReasonNotice } from './agent-session-rewind-request-types'
+export type * from './agent-session-rewind-request-types'
 
 /** How long a confirmed rewind waits for its new conversation before letting go. */
 const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
@@ -176,7 +171,8 @@ export function createAgentSessionRewindHook(
               agentSessionRewindContextFloor(captured.state, captured.contextFloor),
               captured.support?.inheritedThrough ?? 0
             ),
-            captured.support?.supported === true && captured.support.portable
+            captured.support?.supported === true && captured.support.portable,
+            captured.support?.supported === true ? captured.support.vibe : undefined
           ).has(itemId)
         ) {
           return
@@ -320,11 +316,12 @@ export function createAgentSessionRewindHook(
     // Streaming rebuilds items per chunk; keep the set while its ids hold so row actions don't redraw.
     const heldTargets = useRef<ReadonlySet<string>>(new Set())
     const portable = input.support?.supported === true && input.support.portable === true
+    const vibe = input.support?.supported ? input.support.vibe : undefined
     const eligibleItemIds = useMemo(() => {
-      const next = agentSessionRewindTargetIds({ items, submissions }, floor, portable)
+      const next = agentSessionRewindTargetIds({ items, submissions }, floor, portable, vibe)
       const held = heldTargets.current
       return next.size === held.size && [...next].every((id) => held.has(id)) ? held : next
-    }, [floor, items, submissions, portable])
+    }, [floor, items, submissions, portable, vibe])
     useLayoutEffect(() => {
       heldTargets.current = eligibleItemIds
     }, [eligibleItemIds])

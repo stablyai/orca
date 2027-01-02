@@ -1,3 +1,4 @@
+import type { VibeForkMapping } from '../../agent-session-journal/forks/vibe-fork-mapping'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -6,14 +7,15 @@ import type { NativeCopyCoverage } from '../../agent-session-journal/context-epo
 
 export type CopyStructuredAgentSessionConversation = (
   input: StructuredAgentSessionConversationCopyInput
-) => Promise<
-  AiVaultConversationCopy & {
-    resumeCursor?: string
-    coverage?: NativeCopyCoverage
-    /** The source's live scheduled tasks were left out of the copy. */
-    sourceKeepsSchedules?: true
-  }
->
+) => Promise<StructuredConversationCopyResult>
+
+export type StructuredConversationCopyResult = AiVaultConversationCopy & {
+  resumeCursor?: string
+  coverage?: NativeCopyCoverage
+  vibeMapping?: VibeForkMapping
+  /** The source's live scheduled tasks were left out of the copy. */
+  sourceKeepsSchedules?: true
+}
 
 export type StructuredAgentSessionConversationCopyInput = {
   record?: AgentSessionRecord

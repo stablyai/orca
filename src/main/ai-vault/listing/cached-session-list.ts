@@ -116,8 +116,10 @@ export async function listAiVaultSessions(
       }
       const scope = await resolveAiVaultScopeRealPaths(args?.scopePaths ?? [])
       const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots({
+        scopePaths: scope.scanScopePaths,
         includeAntigravitySummaryReaders: true,
-        includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true
+        includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
+        signal: scanSignal
       })
       const archivedThreadsRevision = archivedWorkerThreadsRevision()
       const archivedCodexThreadIds = await readArchivedWorkerThreadIds().then(

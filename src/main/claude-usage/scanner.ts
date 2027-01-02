@@ -1,26 +1,18 @@
 import type {
   ClaudeUsageDailyAggregate,
-  ClaudeUsageParseResumeState,
   ClaudeUsagePersistedFile,
   ClaudeUsageSession
 } from './types'
 import { listClaudeTranscriptFiles } from './transcript-file-discovery'
-import {
-  getClaudeUsageProcessedFileStat,
-  readClaudeUsageScanFile,
-  type ClaudeUsageScanFile
-} from './transcript-record-parser'
+import { readClaudeUsageScanFile, type ClaudeUsageScanFile } from './transcript-record-parser'
+import { planClaudeUsageFile, type ClaudeUsageFilePlan } from './transcript-file-plan'
 import { buildWorktreeLookup, type ClaudeUsageWorktreeRef } from './worktree-attribution'
 import {
   finalizeClaudeSessions,
   mergeClaudeDailyAggregates,
   mergeClaudeSessions
 } from './usage-aggregation'
-import {
-  CLAUDE_USAGE_PROJECTION_VERSION,
-  CLAUDE_USAGE_UNSPLIT_PROJECTION_VERSION,
-  projectClaudeUsageScanFile
-} from './transcript-usage-projection'
+import { projectClaudeUsageScanFile } from './transcript-usage-projection'
 import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
 import {
   normalizeClaudeUsageSourceFiles,
@@ -36,53 +28,6 @@ import {
 } from '../usage/source-input/usage-scan-pacing'
 
 const FILE_SCAN_BATCH_SIZE = 4
-
-type ClaudeUsageFilePlan = {
-  previous: ClaudeUsagePersistedFile | undefined
-  reusable: boolean
-  resume: ClaudeUsageParseResumeState | null
-  /** Bytes a changed file's read covers: its unread suffix when resumed. */
-  readBytes: number
-}
-
-async function planClaudeUsageFile(
-  filePath: string,
-  previous: ClaudeUsagePersistedFile | undefined,
-  resumable: ReadonlySet<ClaudeUsagePersistedFile>,
-  timeZone: string
-): Promise<ClaudeUsageFilePlan> {
-  const fileInfo = await getClaudeUsageProcessedFileStat(filePath)
-  const validProjection =
-    previous &&
-    Array.isArray(previous.sessions) &&
-    Array.isArray(previous.dailyAggregates) &&
-    Array.isArray(previous.ownedDedupeKeys) &&
-    typeof previous.hasDeferredClaims === 'boolean' &&
-    (previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION ||
-      previous.projectionVersion === CLAUDE_USAGE_UNSPLIT_PROJECTION_VERSION) &&
-    previous.projectionTimeZone === timeZone
-  const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
-  const reusable = Boolean(
-    validProjection &&
-    previous.physicalFileId !== undefined &&
-    typeof previous.ctimeMs === 'number' &&
-    previous.mtimeMs === fileInfo.mtimeMs &&
-    previous.size === fileInfo.size &&
-    (previous.ctimeMs === undefined || previous.ctimeMs === fileInfo.ctimeMs) &&
-    (!previousId || !fileInfo.physicalFileId || previousId === fileInfo.physicalFileId)
-  )
-  const current = validProjection && previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION
-  const resume =
-    !reusable && current && fileInfo.size > previous.size && resumable.has(previous)
-      ? (previous.parseResumeState ?? null)
-      : null
-  return {
-    previous,
-    reusable,
-    resume,
-    readBytes: reusable ? 0 : fileInfo.size - (resume?.parsedBytes ?? 0)
-  }
-}
 
 /** Claude or the user can delete a transcript between its listing and its read. */
 async function nullIfDeleted<T>(pending: Promise<T>): Promise<T | null> {
@@ -124,7 +69,14 @@ export async function scanClaudeUsageFiles(
     const batchPlans = await Promise.all(
       batch.map((path) =>
         nullIfDeleted(
-          planClaudeUsageFile(path, previousByPath.get(path), normalized.resumable, timeZone)
+          planClaudeUsageFile(
+            path,
+            previousByPath.get(path),
+            normalized.resumable,
+            worktreeLookup,
+            verifiedSources,
+            timeZone
+          )
         )
       )
     )

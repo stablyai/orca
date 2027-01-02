@@ -193,6 +193,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     readsProjectSkillFoldersOf: ['qoder'],
     keepsScannedSkills: true
   },
+  'mistral-vibe': null,
   // ZCode expands slash commands and skills from `.zcode`, `.agents/skills`, and `.claude/skills`.
   zcode: {
     skillPrefix: '/',

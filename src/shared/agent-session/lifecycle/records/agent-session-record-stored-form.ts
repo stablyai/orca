@@ -114,9 +114,15 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   const validOpenedKey = isKey(openedInstructionsKey)
   const botContextKeys = decodeBotContextKeys(rawContextKeys)
   const lease = normalizeLegacyHandoffLease(record.lease)
+  const legacyVibeAuto = record.provider === 'mistral-vibe' && record.permissionMode === 'auto'
   return {
     record: {
       ...rest,
+      ...(record.provider === 'mistral-vibe' && record.permissionMode === 'smart-approve'
+        ? { permissionMode: 'auto' }
+        : legacyVibeAuto
+          ? { permissionMode: 'ask' }
+          : {}),
       ...(validSleep ? { sleptAt } : {}),
       ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
@@ -128,6 +134,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       lease: { ...lease, deathEvidence: decodeDeathEvidence(lease.deathEvidence) }
     },
     normalized:
+      legacyVibeAuto ||
       leaseCarriesLegacyHandoffValues(record.lease) ||
       (sleptAt !== undefined && !validSleep) ||
       (reopenedAt !== undefined && !validReopen) ||
@@ -145,6 +152,10 @@ export function encodeAgentSessionRecord({
 }: AgentSessionRecord): PersistedAgentSessionRecord {
   return {
     ...record,
+    // Distinguish explicit Smart from old Auto rows that previously resolved to Ask.
+    ...(record.provider === 'mistral-vibe' && record.permissionMode === 'auto'
+      ? { permissionMode: 'smart-approve' }
+      : {}),
     lease: { ...record.lease, deathEvidence: encodeDeathEvidence(record.lease.deathEvidence) },
     providerHandleChain: encodePersistedAgentSessionProviderHandleChain(record.providerHandleChain)
   }

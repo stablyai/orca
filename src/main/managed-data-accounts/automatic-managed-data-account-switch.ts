@@ -51,7 +51,7 @@ export function profileSkipReason(
 
 /** New chats move to the next usable profile; a limited chat keeps its own profile's store. */
 export function createManagedDataSwitchAdapter(
-  provider: ManagedDataAccountProvider,
+  provider: Exclude<ManagedDataAccountProvider, 'mistral-vibe'>,
   label: string,
   deps: ManagedDataSwitchDeps
 ): AutomaticSwitchAdapter & {

@@ -1,3 +1,4 @@
+import { canChangeShellWord } from '../../shell/launch/literal-command-word'
 import type { CommandTokenSpan } from '../../source-control/ai/generation/commit-message-prompt'
 import { POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES } from '../../shell/launch/powershell-native-argument'
 import type { StartupCommandTokens, WindowsStartupShell } from './tui-agent-startup-shell'
@@ -146,7 +147,8 @@ function readPowerShellBare(
 /** Splits a cmd or PowerShell command into argv, marking tokens the shell itself would read differently. */
 export function tokenizeWindowsStartupCommand(
   value: string,
-  shell: WindowsStartupShell
+  shell: WindowsStartupShell,
+  rejectExpansions = false
 ): StartupCommandTokens {
   const tokens: string[] = []
   const spans: CommandTokenSpan[] = []
@@ -161,6 +163,9 @@ export function tokenizeWindowsStartupCommand(
     }
   }
   for (let index = 0; index < value.length; index += 1) {
+    if (rejectExpansions && canChangeShellWord(shell, value, index, quote, token === null)) {
+      return { ok: false, error: 'The command must contain only literal shell words.' }
+    }
     const char = value[index]
     const next = value[index + 1]
     if (!quote && /\s/.test(char)) {

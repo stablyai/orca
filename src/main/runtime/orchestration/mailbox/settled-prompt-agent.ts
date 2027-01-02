@@ -1,3 +1,5 @@
+import { isReadyVibeComposer } from '../../terminal/input/vibe-held-paste'
+import { resolvePtyWriteHostPlatform } from '../../terminal/input/pty-write-host-platform'
 import {
   GENERIC_PROCESS_NAME_AGENTS,
   recognizeAgentProcess
@@ -6,7 +8,7 @@ import type { AgentMailDeps } from './agent-mail-contract'
 
 /** Whether a terminal's foreground process is an agent that takes a framed prompt; notes that agent if so. */
 export async function isRunningSettledPromptAgent(
-  { records, ptyHost, agents, input }: AgentMailDeps,
+  { records, ptyHost, agents, input, screens }: AgentMailDeps,
   handle: string
 ): Promise<boolean> {
   try {
@@ -26,7 +28,15 @@ export async function isRunningSettledPromptAgent(
     // A generic process name alone could be an ordinary tool, so those agents need title or hook evidence.
     const proof = agent && GENERIC_PROCESS_NAME_AGENTS.has(agent) ? null : foregroundProcess
     const presence = { retryForegroundWrappers: false, foregroundProcess: proof }
-    if (agent === undefined || !(await agents.isTerminalRunningAgent(handle, presence))) {
+    if (
+      agent === undefined ||
+      (!(await agents.isTerminalRunningAgent(handle, presence)) &&
+        (agent !== 'mistral-vibe' ||
+          pty.launchAgent !== agent ||
+          resolvePtyWriteHostPlatform(pty) !== 'win32' ||
+          records.getTerminalPtyForHandle(handle).pty !== pty ||
+          !isReadyVibeComposer(screens.terminalScreens.readCaughtUpRuled(ptyId)?.lines ?? [])))
+    ) {
       return false
     }
     pty.foregroundAgent = agent

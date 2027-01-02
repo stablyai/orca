@@ -38,11 +38,11 @@ function comparableFsPath(pathValue: string): string {
   return process.platform === 'darwin' ? normalized.normalize('NFC') : normalized
 }
 
-async function canonicalizePath(pathValue: string): Promise<string> {
+async function canonicalizePath(pathValue: string): Promise<string | null> {
   try {
     return comparableFsPath(await realpath(pathValue))
   } catch {
-    return comparableFsPath(pathValue)
+    return null
   }
 }
 
@@ -62,11 +62,39 @@ function findContainingWorktree(
   return null
 }
 
+export function resolveUsageWorktreePaths(worktrees: readonly UsageScanWorktreeRef[]) {
+  return canonicalizeUsageWorktreePaths(worktrees, canonicalizePath)
+}
+
 /** Memoize per cwd within one scan to avoid events × worktrees attribution cost (STA-7724). */
 export async function createUsageWorktreeResolver(
   worktrees: readonly UsageScanWorktreeRef[]
 ): Promise<UsageWorktreeResolver> {
-  const canonicalized = await canonicalizeUsageWorktreePaths(worktrees, canonicalizePath)
+  const canonicalized = (await resolveUsageWorktreePaths(worktrees)).map((row) => ({
+    ...row,
+    canonicalPath: comparableFsPath(row.canonicalPath ?? row.path)
+  }))
+  canonicalized.sort((left, right) => right.canonicalPath.length - left.canonicalPath.length)
+  // Providers can report the registered path as typed, including a symlinked workspace root.
+  const aliases = canonicalized.flatMap((worktree) => {
+    const registered = comparableFsPath(worktree.path)
+    if (registered === worktree.canonicalPath) {
+      return []
+    }
+    const paths = looksLikeWindowsPath(registered) ? win32 : posix
+    return canonicalized
+      .filter((child) => isContainingPath(worktree.canonicalPath, child.canonicalPath))
+      .map((child) => ({
+        ...child,
+        canonicalPath: comparableFsPath(
+          paths.join(registered, paths.relative(worktree.canonicalPath, child.canonicalPath))
+        )
+      }))
+  })
+  if (aliases.length) {
+    canonicalized.push(...aliases)
+    canonicalized.sort((a, b) => b.canonicalPath.length - a.canonicalPath.length)
+  }
   // Most sessions run at a worktree root; skip the linear containment scan for those.
   const worktreeByPath = new Map<string, UsageScanWorktreeRef>()
   for (const worktree of canonicalized) {

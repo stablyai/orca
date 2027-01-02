@@ -186,6 +186,8 @@ export async function readClaudeReusedChatWindowUsage(
   for (const entry of children) {
     addClaudeUsageTurn(usage, byKey, entry)
   }
-  const { sessions } = aggregateClaudeUsage(await attributeClaudeUsageTurns(usage, new Map()))
+  const { sessions } = aggregateClaudeUsage(
+    await attributeClaudeUsageTurns(usage, () => Promise.resolve(null))
+  )
   return sessions[0] ?? null
 }

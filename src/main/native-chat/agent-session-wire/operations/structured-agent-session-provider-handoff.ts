@@ -2,10 +2,7 @@
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  agentJournalItemKey,
-  agentJournalSubmissionKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import * as journalKey from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
   AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
@@ -29,11 +26,7 @@ import {
 } from '../../../../shared/agent-launch/permissions/agent-chat-switch-permission'
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import {
-  structuredAgentPermissionModes,
-  savableChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import * as permissions from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
 import { formatAgentSessionHandoffState } from '../../../../shared/native-chat/transcript/agent-session-handoff-state'
@@ -132,7 +125,7 @@ export function resolveCompatiblePermissionMode(
   explicitMode: string | undefined,
   currentMode: string | undefined
 ): string | undefined {
-  const supported = savableChatPermissionModes(provider)
+  const supported = permissions.savableChatPermissionModes(provider)
   if (!supported) {
     return undefined
   }
@@ -140,12 +133,13 @@ export function resolveCompatiblePermissionMode(
     typeof mode === 'string' &&
     mode.length > 0 &&
     (mode === 'own' || supported.modes.some((candidate) => candidate === mode))
-  if (accepts(explicitMode)) {
-    return explicitMode
+  const requested = accepts(explicitMode) ? explicitMode : currentMode
+  if (!isAgentChatPermissionChoice(requested)) {
+    return undefined
   }
-  return isAgentChatPermissionChoice(currentMode)
-    ? savedChatPermissionMode(supported, currentMode)
-    : undefined
+  return permissions.permissionModeOfferedOnSwitch(provider, requested)
+    ? permissions.savedChatPermissionMode(supported, requested)
+    : 'ask'
 }
 
 /** Why a pick can't move this chat: an agent with no approval modes would drop the approvals the
@@ -157,10 +151,13 @@ export function queuedPickApprovalRefusal(
 ): string | undefined {
   // An unset mode on an agent that asks runs as Ask, so it counts as asking here too.
   const supportFor = (provider: StructuredAgentId) =>
-    structuredAgentPermissionModes(provider, agents.definition(provider)?.permissionModes)
+    permissions.structuredAgentPermissionModes(
+      provider,
+      agents.definition(provider)?.permissionModes
+    )
   const support = supportFor(current.provider)
   const mode = support
-    ? savedChatPermissionMode(support, current.permissionMode)
+    ? permissions.savedChatPermissionMode(support, current.permissionMode)
     : current.permissionMode
   if (
     !mode ||
@@ -230,7 +227,7 @@ export async function writeOwedProviderSwitchDivider(
     provider: 'orca' as const,
     clientMessageId: providerSwitchDividerItemId(record.providerSwitchedAtFence)
   }
-  if (await journal.reads.itemBody(agentJournalItemKey(identity))) {
+  if (await journal.reads.itemBody(journalKey.agentJournalItemKey(identity))) {
     return false
   }
   await journal.appendItem(
@@ -290,8 +287,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   if (context.items.length === 0) {
     return null
   }
-  const currentItemId = agentJournalSubmissionKey(currentClientMessageId)
-  const carriedItemIds = new Set(carriedMessageIds.map(agentJournalSubmissionKey))
+  const currentItemId = journalKey.agentJournalSubmissionKey(currentClientMessageId)
+  const carriedItemIds = new Set(carriedMessageIds.map(journalKey.agentJournalSubmissionKey))
   const items = [...context.items]
   for (const [partIndex, excerpt] of await readMissingContinuedExcerpts(context, journal.reads)) {
     const { index } = context.continued[partIndex]

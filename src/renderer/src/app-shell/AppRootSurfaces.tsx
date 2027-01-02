@@ -32,10 +32,8 @@ import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creatio
 import { HookQuestionOverComposer } from '../components/sidebar/workspace-creation/hook-trust/HookQuestionOverComposer'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
-import {
-  isSecondaryAppWindow,
-  useWindowSupportsStatusBar
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { UnsentFolderPromptDialogHost } from '../components/sidebar/workspace-creation/folder/UnsentFolderPromptDialogHost'
+import * as ownership from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTitlebarSidebarToggle } from '@/components/app-rail/titlebar-sidebar-toggle-ref'
@@ -121,7 +119,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
-  const supportsStatusBar = useWindowSupportsStatusBar()
+  const supportsStatusBar = ownership.useWindowSupportsStatusBar()
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   useWorkspaceDialogPreloads(persistedUIReady)
   const petVisible = useAppStoreKey('petVisible')
@@ -168,6 +166,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </OverlayBoundary>
         </Suspense>
       ) : null}
+      {activeModal === 'none' && <UnsentFolderPromptDialogHost />}
       {activeModal === 'new-workspace-composer' ? (
         <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
           <NewWorkspaceComposerSurface />
@@ -273,7 +272,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </Suspense>
         </ModalBoundary>
       ) : null}
-      {persistedUIReady && !isSecondaryAppWindow() && (
+      {persistedUIReady && !ownership.isSecondaryAppWindow() && (
         <Suspense fallback={null}>
           <SetupGuideTelemetryObserver />
         </Suspense>
@@ -308,7 +307,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         </LazyBackgroundService>
         <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
-      {isSecondaryAppWindow() ? (
+      {ownership.isSecondaryAppWindow() ? (
         <SecondaryStarNagRunObserver />
       ) : (
         <StarNagAgentValueMomentObserver />

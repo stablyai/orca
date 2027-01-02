@@ -17,7 +17,10 @@ import { isAgentSessionProviderHandleLink } from '#shared/agent-session/lifecycl
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { deleteAiVaultSessionFile } from '../ai-vault/deletion/session-delete'
 import { validateAiVaultSessionDeleteTarget } from '../ai-vault/deletion/session-delete-target'
-import { resolveLocalAiVaultScanRoots } from '../ai-vault/discovery/ai-vault-scan-roots'
+import {
+  resetAiVaultSessionSourcesForTests,
+  resolveLocalAiVaultScanRoots
+} from '../ai-vault/discovery/ai-vault-scan-roots'
 import {
   getManagedDataAccountService,
   ManagedDataAccountService
@@ -66,6 +69,7 @@ afterEach(async () => {
 })
 
 async function withIsolatedHost<T>(run: () => Promise<T>): Promise<T> {
+  resetAiVaultSessionSourcesForTests()
   const fakeHome = join(root, 'home')
   const userData = join(root, 'userData')
   await mkdir(fakeHome, { recursive: true })
@@ -436,7 +440,7 @@ describe('Muse managed accounts: hooks, broken profiles, and usage switch', () =
       const profileSettingsPath = join(profileEnv.XDG_CONFIG_HOME, 'muse', 'settings.json')
 
       // Disabled hooks must not write into the managed profile.
-      buildPtyHostEnv(
+      await buildPtyHostEnv(
         'muse-hooks-off',
         {},
         {
@@ -450,7 +454,7 @@ describe('Muse managed accounts: hooks, broken profiles, and usage switch', () =
       expect(existsSync(profileSettingsPath)).toBe(false)
 
       // Launching a managed Muse terminal with hooks enabled installs hooks into its XDG_CONFIG_HOME.
-      const launchEnv = buildPtyHostEnv(
+      const launchEnv = await buildPtyHostEnv(
         'muse-hooks-on',
         {},
         {

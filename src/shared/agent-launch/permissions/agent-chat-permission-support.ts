@@ -60,6 +60,7 @@ export const NATIVE_CHAT_AGENTS = [
   'muse',
   'dsh',
   'qoder-cn',
+  'mistral-vibe',
   'zcode'
 ] as const
 
@@ -104,6 +105,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   muse: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,
   'qoder-cn': ACP_CHAT_PERMISSION_MODES,
+  'mistral-vibe': CLAUDE_CHAT_PERMISSION_MODES,
   // ZCode native modes: build (ask), edit (accept-edits), yolo (full-access); auto is reserved/unimplemented.
   zcode: EDIT_ACCEPTING_CHAT_PERMISSION_MODES
 }
@@ -139,6 +141,24 @@ export function savableChatPermissionModes(
     return AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent]
   }
   return declaredModes?.length ? { modes: declaredModes } : null
+}
+
+/** A pending switch has no running Vibe account to confirm Smart approval. */
+export function permissionModeOfferedOnSwitch(
+  agent: string | undefined,
+  mode: string | undefined
+): boolean {
+  return agent !== 'mistral-vibe' || mode !== 'auto'
+}
+
+export function vibeAutoPermissionOffered(
+  smartListed: boolean | undefined,
+  reportedMode: string | null | undefined
+): boolean {
+  return (
+    smartListed === true &&
+    (reportedMode === 'ask' || reportedMode === 'accept-edits' || reportedMode === 'auto')
+  )
 }
 
 /** The one table of which agents' chats offer which modes; null keeps following Agent Permissions.

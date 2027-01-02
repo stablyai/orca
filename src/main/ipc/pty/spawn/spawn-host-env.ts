@@ -2,9 +2,14 @@ import { mkdir } from 'node:fs/promises'
 import { customCliNamesCodexHome } from '../../../pty/host-env/custom-cli-hook-env'
 import { pinManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import {
+  VIBE_WORKTREE_MODEL_ENV,
+  verifyVibeWorktreeSpawn
+} from '../../../runtime/terminal/launch/mistral-vibe/vibe-worktree-startup'
+import {
   managedDataProviderOf,
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
-  SYSTEM_DATA_ACCOUNT_RESUME_ID
+  SYSTEM_DATA_ACCOUNT_RESUME_ID,
+  VIBE_RESUME_FILE_ENV
 } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
@@ -146,6 +151,25 @@ function daemonHostSessionId(args: PtySpawnHostEnvArgs): string | undefined {
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
+  let launchEnv =
+    args.env && Object.hasOwn(args.env, VIBE_WORKTREE_MODEL_ENV) && !args.preAdopted
+      ? await verifyVibeWorktreeSpawn(
+          args.env,
+          args.cwd,
+          args.isRemote === true,
+          target.runtime === 'wsl',
+          args.signal
+        )
+      : args.env
+  if (launchEnv && Object.hasOwn(launchEnv, VIBE_RESUME_FILE_ENV)) {
+    const vibe =
+      await import('../../../native-chat/transcript-history/mistral-vibe/vibe-history-stores')
+    launchEnv = await vibe.resolveVibeHistoryResumeEnv(
+      launchEnv,
+      !args.preAdopted && !args.isRemote && target.runtime !== 'wsl',
+      args.resumeProviderSession?.cwd ?? args.cwd
+    )
+  }
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
   const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
   const codexResumePreparation = skipResumePrep
@@ -156,7 +180,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         savedCodexAccountId: args.savedCodexAccountId,
         target,
         // Client-supplied CODEX_HOME can bypass host resume preparation.
-        launchEnv: args.env,
+        launchEnv,
         ...(args.resumeOnSelectedAccount ? { useSelectedAccount: true } : {})
       })
   const codexResumeLaunch = codexResumePreparation
@@ -166,8 +190,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   args.mark?.('codex_resume')
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
-  const launchEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
-  const expanded = launchEnv && args.launchAgent ? prepareAgentEnv(launchEnv, target) : launchEnv
+  const strippedEnv = deps.stripSequencedStartupResumeArgv(launchEnv, codexResumeLaunch)
+  const expanded =
+    strippedEnv && args.launchAgent ? prepareAgentEnv(strippedEnv, target) : strippedEnv
   const account = await prepareDataAccount(args, expanded)
   const { baseEnv } = account
   const launchesCodex = args.launchAgent === 'codex'
@@ -311,7 +336,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       ])
     await readPersistedWindowsPathSegmentsAsync()
     const userDataPath = getAppEnvironment().getPath('userData')
-    buildPtyHostEnv(sessionId, env, {
+    await buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath,

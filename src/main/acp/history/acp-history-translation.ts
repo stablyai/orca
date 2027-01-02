@@ -88,7 +88,7 @@ export function translateHistoryTurn(
   }
   try {
     apply(translator.openHistoryTurn(turn.turn, at))
-    for (const observation of [turn.user, ...turn.observations]) {
+    for (const observation of turn.user ? [turn.user, ...turn.observations] : turn.observations) {
       check()
       const frame = 'blocks' in observation ? observation.boundary : observation
       apply(translator.notification(frame.method, frame.params, acpHistoryFrameTime(frame) ?? at))
@@ -108,8 +108,9 @@ export function translateHistoryTurn(
     }
     assembler.flush()
     const created = overlay.created()
-    const opener = created.find((item) => item.body.kind === 'message' && item.body.role === 'user')
-    if (!opener) {
+    const opener =
+      turn.user && created.find((item) => item.body.kind === 'message' && item.body.role === 'user')
+    if (turn.user && !opener) {
       throw new Error('no-history-opener')
     }
     return created.map((mutation) => {
@@ -122,7 +123,8 @@ export function translateHistoryTurn(
         ...mutation,
         body: agentJournalTurnBody({
           ...body,
-          userItemId: agentJournalItemKey(opener.identity),
+          ...(!turn.user && scope.agent === 'mistral-vibe' ? { replayedGoal: true as const } : {}),
+          userItemId: agentJournalItemKey(opener?.identity ?? mutation.identity),
           ...(turn.startedAt === null ? {} : { startedAt }),
           ...(lifecycle.state === 'running' ? { state: 'completed' as const } : {})
         })

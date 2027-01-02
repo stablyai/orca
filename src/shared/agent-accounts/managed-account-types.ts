@@ -43,7 +43,7 @@ export function withMatchingHostPick(
   return normalizedPick ? { host, wsl, hostPick: normalizedPick } : { host, wsl }
 }
 
-export type ManagedDataAccountProvider = 'opencode' | 'devin' | 'muse'
+export type ManagedDataAccountProvider = 'opencode' | 'devin' | 'muse' | 'mistral-vibe'
 
 export type ManagedDataAccountSummary = {
   id: string

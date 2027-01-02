@@ -12,6 +12,7 @@ export type SessionSearchFileRow = {
   sizeBytes: number | null
   state: SessionSearchFileState
   failCount: number
+  /** The `failedReadStamp` of the last failed read; an mtime in rows written before revisions were stamped. */
   failedMtimeMs: number | null
   /** Committed byte offset (null for partial cursors); avoids N+1 indexedFile queries when populated. */
   byteOffset?: number | null

@@ -33,6 +33,7 @@ type AccountsSnapshot = {
   codex: CodexRateLimitAccountsState
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
+  'mistral-vibe'?: ManagedDataAccountsState
   muse?: ManagedDataAccountsState
   /** Older hosts leave out the providers added since, which this type does not say. */
   rateLimits: RateLimitState
@@ -73,7 +74,7 @@ export type AccountRpcResults = {
   'accounts.hostSignInSubmitCode': HostAccountSignInStatus
   'accounts.hostSignInWait': HostAccountSignInStatus
   'accounts.list': AccountsSnapshot
-  'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
+  'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse' | 'mistral-vibe'>
   'accounts.minimaxClearApiKey': MiniMaxCredentialsStatus
   'accounts.minimaxClearSessionCookie': MiniMaxCredentialsStatus
   'accounts.minimaxCredentialsStatus': MiniMaxCredentialsStatus

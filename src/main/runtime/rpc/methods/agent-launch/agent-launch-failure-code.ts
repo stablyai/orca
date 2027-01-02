@@ -27,6 +27,7 @@ import type {
 import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/folder-workspace-create-refusal'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
 import { WorktreeCreateAgentRefusedError } from '../../../workspaces/creation/worktree-create-agent-refusal'
+import { WorktreeModelStartupRefusal } from '../../../workspaces/startup/worktree-model-startup-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
 
 /** Long enough for every code this path raises, with room for one a later guard adds. */
@@ -89,9 +90,10 @@ export function launchFailureWithoutEffectsCode(
     return agentLaunchFailureCode(error)
   }
   if (
+    targetKind === 'create-worktree' &&
     (error instanceof WorktreeCreateSetupChoiceRefusedError ||
-      error instanceof WorktreeCreateAgentRefusedError) &&
-    targetKind === 'create-worktree'
+      error instanceof WorktreeCreateAgentRefusedError ||
+      error instanceof WorktreeModelStartupRefusal)
   ) {
     return agentLaunchFailureCode(error)
   }

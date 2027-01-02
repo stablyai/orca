@@ -1,3 +1,8 @@
+import { isRetryableVibeLedgerError } from '../mistral-vibe/ledger-write-error'
+import { scanMistralVibeUsage } from '../mistral-vibe/scanner'
+import { appendVibeLedgerBatch } from '../mistral-vibe/ledger-append'
+import { dirname } from 'node:path'
+import type { VibeSessionRollup } from '../mistral-vibe/types'
 import { parentPort } from 'node:worker_threads'
 import { readClaudeReusedChatWindowUsage } from '../../claude-usage/claude-reused-chat-window-usage'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
@@ -31,6 +36,8 @@ import {
   type UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
 import { getUsageTimeZoneKey } from '../reporting/range-query/usage-calendar-range'
+import { getUsageScanWorktreeFingerprint } from '../worktree-attribution/usage-worktree-refs'
+import { resolveUsageWorktreePaths } from '../worktree-attribution/usage-worktree-resolver'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { errorMessage } from '#shared/errors/error-message'
 
@@ -66,6 +73,9 @@ async function runRequest(
   request: UsageScanWorkerRequest,
   onFilesScanned: (count: number) => void
 ): Promise<UsageScanWorkerValue> {
+  if (request.operation === 'appendVibeUsage') {
+    return { operation: 'appendVibeUsage', heads: await appendVibeLedgerBatch(request.batch) }
+  }
   if (request.operation === 'splitCacheFile') {
     return {
       operation: 'splitCacheFile',
@@ -80,8 +90,17 @@ async function runRequest(
       session: await readClaudeReusedChatWindowUsage(request.turn, request.profileDirs)
     }
   }
-  request.sourceCache.timeZone = getUsageTimeZoneKey()
-  return runScan(request, onFilesScanned)
+  // The cache and resolver must see the same targets, even if a junction changes mid-scan.
+  const worktrees = await resolveUsageWorktreePaths(request.worktrees)
+  const sourceCache = {
+    ...request.sourceCache,
+    timeZone: getUsageTimeZoneKey(),
+    worktreeFingerprint:
+      request.sourceCache.worktreeFingerprint === null
+        ? null
+        : getUsageScanWorktreeFingerprint(worktrees)
+  }
+  return runScan({ ...request, worktrees, sourceCache }, onFilesScanned)
 }
 
 async function runScan(
@@ -91,7 +110,7 @@ async function runScan(
   // The switch narrows each provider's cache type without assertions.
   switch (request.providerId) {
     case 'claude': {
-      const previous = await readClaudeUsageSourceCache(request.sourceCache)
+      const previous = await readClaudeUsageSourceCache(request.sourceCache, request.worktrees)
       const result = await scanClaudeUsageFiles(
         request.worktrees,
         previous.sources,
@@ -116,7 +135,8 @@ async function runScan(
     case 'codex': {
       const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(
         request.sourceCache,
-        'batched'
+        'batched',
+        request.worktrees
       )
       const result = await scanCodexUsageFiles(
         request.worktrees,
@@ -140,7 +160,10 @@ async function runScan(
       const result = await scanOpenCodeUsageDatabases(
         request.worktrees,
         normalizeOpenCodeUsagePersistedDatabases(
-          await readUsageSourceCache<OpenCodeUsagePersistedDatabase>(request.sourceCache)
+          await readUsageSourceCache<OpenCodeUsagePersistedDatabase>(
+            request.sourceCache,
+            request.worktrees
+          )
         ),
         onFilesScanned,
         request.accountDataDirs
@@ -153,10 +176,30 @@ async function runScan(
         dailyAggregates: result.dailyAggregates
       }
     }
+    case 'mistral-vibe': {
+      const result = await scanMistralVibeUsage(
+        request.worktrees,
+        request.homes ?? [],
+        onFilesScanned,
+        await readUsageSourceCache<VibeSessionRollup>(request.sourceCache, request.worktrees),
+        dirname(request.sourceCache.path)
+      )
+      if (result.ledgerChanged && !result.preserveSourceCache) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
+      return {
+        operation: 'scan',
+        providerId: 'mistral-vibe',
+        scanWarning: result.scanWarning,
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
     case 'muse': {
       const previous = await loadUsageSourceCache<MuseUsagePersistedFile>(
         request.sourceCache,
-        'batched'
+        'batched',
+        request.worktrees
       )
       const result = await scanMuseUsageFiles(
         request.worktrees,
@@ -207,7 +250,14 @@ async function handleRequest(request: UsageScanWorkerRequest): Promise<UsageScan
       value: await runRequest(request, createProgressReporter(request.id))
     }
   } catch (err) {
-    return { id: request.id, ok: false, error: errorMessage(err) }
+    return {
+      id: request.id,
+      ok: false,
+      error: errorMessage(err),
+      ...(request.operation === 'appendVibeUsage' && isRetryableVibeLedgerError(err)
+        ? { retryable: true }
+        : {})
+    }
   }
 }
 

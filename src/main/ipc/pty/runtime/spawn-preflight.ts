@@ -159,6 +159,7 @@ export async function prepareRuntimePtySpawn(
     })
   }
   const hostEnv = await resolvePtySpawnHostEnv({
+    signal: args.signal,
     savedRestore: args.resumeOrigin === 'saved' && !codexAccountRestart,
     isRemote: Boolean(args.connectionId),
     savedCodexAccountId: codexAccountRestart ? undefined : ctx.savedCodexAccountId,

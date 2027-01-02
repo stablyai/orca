@@ -68,6 +68,7 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   permissionModes?: readonly AgentChatPermissionMode[] | null
   interactionModeSupported?: boolean
   reportedPermissionMode?: string | null
+  autoPermissionOffered?: boolean
   permissionOwnSupported?: boolean | null
   reportedEffort?: string
   savedModelSelector?: string
@@ -246,6 +247,7 @@ export function applyStructuredAgentSessionOptions(
         ? result.listedModelIds
         : undefined,
     permissionMode: result.current.permissionMode ?? null,
+    autoPermissionOffered: result.current.autoPermissionOffered,
     reportedPermissionMode: result.current.reportedPermissionMode
   }
 }

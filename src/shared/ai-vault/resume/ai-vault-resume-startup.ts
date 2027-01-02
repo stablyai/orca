@@ -20,6 +20,7 @@ import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
 } from '../../agent-launch/choices/tui-agent-launch-defaults'
+import { resolveAgentLaunchCommand } from '../../agent-launch/startup/tui-agent-launch-command'
 import { resolveAgentStartupPlanInputs } from '../../agent-launch/startup/agent-startup-plan-inputs'
 import { buildAgentStartupPlan } from '../../agent-launch/startup/tui-agent-startup'
 import { buildAgentResumeStartupPlan } from '../../agent-launch/startup/tui-agent-resume-startup'
@@ -88,7 +89,8 @@ type AiVaultResumeStartupArgs = {
 export function getAiVaultAgentProviderSession(
   session: Pick<AiVaultSession, 'agent' | 'sessionId'> & { filePath?: string }
 ): AgentProviderSessionMetadata | null {
-  if (!isResumableTuiAgent(session.agent)) {
+  // History already resolves Vibe's account from its scanned file on the execution host.
+  if (!isResumableTuiAgent(session.agent) || session.agent === 'mistral-vibe') {
     return null
   }
   if (isAntigravityReferenceSession(session)) {
@@ -148,6 +150,7 @@ export function buildAiVaultLocalResumeStartup(
     ...session,
     filePath: resumeFilePath
   })
+  const accountEnv = managedDataAccountResumeEnv(session)
   const cwd = embedCwd ? session.cwd : null
   const startupCwd = !embedCwd && session.cwd ? { cwd: session.cwd } : {}
   if (isAntigravityReferenceSession(session)) {
@@ -181,7 +184,7 @@ export function buildAiVaultLocalResumeStartup(
         ),
       agentEnv: {
         ...resolveTuiAgentLaunchEnv(session.agent, settings, platform),
-        ...managedDataAccountResumeEnv(session),
+        ...accountEnv,
         ...(kiroHome ? { KIRO_HOME: kiroHome } : {}),
         ...(dshHome ? { DSH_HOME: dshHome } : {})
       },
@@ -223,6 +226,27 @@ export function buildAiVaultLocalResumeStartup(
     }
   }
 
+  let commandOverride = args.commandOverride
+  let env = accountEnv
+  if (session.agent === 'mistral-vibe') {
+    const shell = resolveStartupShell(platform, liveShell)
+    const resolved = resolveAgentLaunchCommand({
+      agent: 'mistral-vibe',
+      platform,
+      shell,
+      cmdOverrides: resumeCommandOverrides(args),
+      agentArgs:
+        args.agentArgs ??
+        (settings
+          ? resolveTuiAgentLaunchRawArgs(session.agent, settings, undefined, shell)
+          : undefined)
+    })
+    if (!resolved.ok) {
+      throw new Error(resolved.error)
+    }
+    commandOverride = resolved.command
+    env = { ...resolveTuiAgentLaunchEnv(session.agent, settings, platform), ...accountEnv }
+  }
   return {
     command: buildAiVaultResumeCommand({
       agent: session.agent,
@@ -231,12 +255,13 @@ export function buildAiVaultLocalResumeStartup(
       resumeFilePath,
       cwd,
       platform,
-      commandOverride: args.commandOverride,
+      commandOverride,
       codexHome,
       // Fallbacks also handle non-resumable agents; quote for the live Windows shell like startup plans.
       shell: liveShell,
       clearEnvNames
     }),
+    ...(Object.keys(env).length ? { env } : {}),
     ...startupCwd,
     ...realHomeCodexResumeEnvDeletion(session)
   }

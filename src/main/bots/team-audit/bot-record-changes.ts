@@ -26,6 +26,7 @@ const FIELDS: Record<keyof Bot, TeamBotSetting | 'app' | 'no'> = {
   launch: 'model',
   paused: 'paused',
   permissionMode: 'permissions',
+  vibeSmartApproval: 'permissions',
   members: 'who_can_ask',
   projectId: 'project',
   projectSecretGrants: 'project_secrets',

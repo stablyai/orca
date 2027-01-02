@@ -46,6 +46,7 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'opencode2' ||
     agent === 'omp' ||
     agent === 'kilo' ||
+    agent === 'mistral-vibe' ||
     agent === 'dsh' ||
     agent === 'devin' ||
     agent === 'kimi' ||
@@ -57,7 +58,7 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
 /** Its listing's efforts stay unconfirmed until a chat runs the model, so a send refuses one the
  *  model lacks rather than running at the agent's default. */
 export function confirmsListedEffortAtSend(agent: string): boolean {
-  return agent === 'kiro' || agent === 'dsh'
+  return agent === 'kiro' || agent === 'dsh' || agent === 'mistral-vibe'
 }
 
 /** Custom providers name their own levels. Only the selected model's live menu can validate one. */

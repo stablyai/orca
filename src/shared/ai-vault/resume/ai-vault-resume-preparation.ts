@@ -16,6 +16,7 @@ export type AiVaultPrepareSessionResumeArgs = Pick<
   'agent' | 'filePath' | 'codexHome' | 'executionHostId'
 > &
   Partial<Pick<AiVaultSession, 'sessionId'>> & {
+    vibeCopyCwd?: string | null
     /** A fork only reads the conversation, so a native chat that owns it does not refuse it.
      *  Older hosts drop the field and refuse as for a resume. */
     fork?: boolean
@@ -106,6 +107,7 @@ export function runtimeAiVaultResumeParams(
 
 export type AiVaultPrepareSessionResumeResult = {
   useRealCodexHome: boolean
+  vibeCopyAccount?: { home: string; managed: boolean }
   /** Answers a chat folder request; without `movedTo` the folder didn't move. Older hosts have none. */
   chatFolder?: { movedTo?: AiVaultSessionMovedTo | null }
   cliForkSource?: AiVaultChatForkSource

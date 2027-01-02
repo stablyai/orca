@@ -49,9 +49,8 @@ const {
 const inFlightTasks = new Map<string, UnknownScheduledTask>()
 const slotHolders = new Set<UnknownScheduledTask>()
 
-function abortReason(signal: AbortSignal): unknown {
-  return signal.reason ?? new Error('WSL transcript filesystem task aborted')
-}
+const abortReason = (signal: AbortSignal): unknown =>
+  signal.reason ?? new Error('WSL transcript filesystem task aborted')
 
 function removeQueuedTask(task: UnknownScheduledTask): void {
   const index = queuedTasks.indexOf(task)
@@ -279,7 +278,15 @@ function pumpTasks(): void {
 
 export function runWslTranscriptFsTask<T>(
   options: {
-    operation: 'access' | 'readdir' | 'stat' | 'lstat' | 'open' | 'read' | 'readfile'
+    operation:
+      | 'access'
+      | 'readdir'
+      | 'bounded-directory-names'
+      | 'stat'
+      | 'lstat'
+      | 'open'
+      | 'read'
+      | 'readfile'
     path: string
     priority: WslTranscriptFsTaskPriority
     signal?: AbortSignal

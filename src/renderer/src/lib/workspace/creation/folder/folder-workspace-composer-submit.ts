@@ -1,11 +1,11 @@
+import { useUnsentFolderPrompts } from './unsent-folder-prompts'
+import { revealFolderAfterStartupRefusal } from './reveal-folder-after-startup-refusal'
 import { toast } from 'sonner'
 import {
   buildFolderWorkspaceStartupPayload,
   buildFolderWorkspaceHostStartupPayload
 } from './folder-workspace-startup-payload'
-import { reviewSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
-import { projectGroupHookTrustKey } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { reviewFolderSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
 import { claimCreatedWorkspaceInCurrentWindow } from '@/lib/workspace/ownership/claim-created-in-window'
 import {
   isSecondarySidebarWindow,
@@ -18,6 +18,8 @@ import {
 } from './folder-workspace-source-selection'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { appStoreActions } from '@/store/actions'
+import type { FolderWorkspaceStartupRefusal } from '@/store/repos/repo-state'
 import { useAppStore } from '@/store/index'
 import type { SubmitFolderWorkspaceCreateParams } from './folder-workspace-composer-submit-input'
 import { planFolderWorkspaceLaunch } from './folder-workspace-launch-planning'
@@ -28,7 +30,7 @@ import {
 
 export async function submitFolderWorkspaceCreate(
   params: SubmitFolderWorkspaceCreateParams
-): Promise<boolean> {
+): Promise<'created' | 'created-not-revealed' | 'creation-failed'> {
   const {
     projectGroup,
     setupSupported = false,
@@ -85,33 +87,29 @@ export async function submitFolderWorkspaceCreate(
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
   })
   if (!result) {
-    return false
+    return 'creation-failed'
   }
-  const workspace = result.folderWorkspace
+  reviewFolderSetupTrustMismatch(useAppStore.getState, projectGroup, result, runtimeEnvironmentId)
+  const workspaceId =
+    'createdFolderWorkspaceId' in result
+      ? result.createdFolderWorkspaceId
+      : result.folderWorkspace.id
+  const hostId = getRepoExecutionHostId(projectGroup)
   if (isSecondarySidebarWindow()) {
     await claimCreatedWorkspaceInCurrentWindow({
-      hostId: getRepoExecutionHostId(projectGroup),
-      workspaceKey: folderWorkspaceKey(workspace.id)
+      hostId,
+      workspaceKey: folderWorkspaceKey(workspaceId)
     })
   }
-  reviewSetupTrustMismatch(
-    useAppStore.getState,
-    projectGroupHookTrustKey(projectGroup),
-    getRepoExecutionHostId(projectGroup),
-    { ...result, worktree: folderWorkspaceToWorktree(workspace) },
-    runtimeEnvironmentId
-      ? { kind: 'environment', environmentId: runtimeEnvironmentId }
-      : { kind: 'local' }
-  )
   if (params.comment) {
-    // It must not delay the workspace, and a failed save is logged where it happens.
-    void useAppStore
-      .getState()
-      .updateFolderWorkspace(
-        workspace.id,
-        { comment: params.comment },
-        { executionHostId: getRepoExecutionHostId(projectGroup) }
-      )
+    void appStoreActions.updateFolderWorkspace(
+      workspaceId,
+      { comment: params.comment },
+      { executionHostId: hostId }
+    )
+  }
+  if ('createdFolderWorkspaceId' in result) {
+    return handleStartupRefusal(params, result)
   }
   const cancelled = params.isCancelled?.() ?? false
 
@@ -138,10 +136,7 @@ export async function submitFolderWorkspaceCreate(
   // Another window's workspace can only be opened, which goes to that window.
   const startsBehind =
     params.isInFront?.() === false &&
-    isWorkspaceOwnedByThisWindow(
-      folderWorkspaceKey(workspace.id),
-      getRepoExecutionHostId(projectGroup)
-    )
+    isWorkspaceOwnedByThisWindow(folderWorkspaceKey(workspaceId), hostId)
   const { onSending } = params
   if (onSending) {
     onSending()
@@ -166,5 +161,30 @@ export async function submitFolderWorkspaceCreate(
       params.onUnsent?.()
     }
   }
-  return true
+  return 'created'
+}
+
+function handleStartupRefusal(
+  params: SubmitFolderWorkspaceCreateParams,
+  result: FolderWorkspaceStartupRefusal
+): 'created' | 'created-not-revealed' {
+  const { onSending, onUnsent, note, runtimeEnvironmentId = null } = params
+  if (onSending && onUnsent) {
+    const inFront = params.isInFront?.() !== false
+    onSending()
+    onUnsent()
+    if (!inFront) {
+      toast.warning(result.warning)
+      return 'created-not-revealed'
+    }
+    return revealFolderAfterStartupRefusal(result, runtimeEnvironmentId)
+  }
+  if (note.trim()) {
+    useUnsentFolderPrompts.getState().retain(note)
+  }
+  const outcome = revealFolderAfterStartupRefusal(result, runtimeEnvironmentId)
+  if (!params.isCancelled?.()) {
+    params.onOpenChange(false, { preserveDraft: true })
+  }
+  return outcome
 }

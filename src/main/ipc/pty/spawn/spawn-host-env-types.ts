@@ -48,6 +48,7 @@ export type PtySpawnHostEnv = {
 }
 
 export type PtySpawnHostEnvArgs = {
+  signal?: AbortSignal
   isRemote?: boolean
   savedCodexAccountId?: string
   savedRestore?: boolean

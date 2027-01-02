@@ -27,10 +27,7 @@ import { withCheckpointGitCause } from './rewind-checkpoint-git-cause'
 import { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import { executeRewindCheckpointRestore } from './rewind-checkpoint-restore-transaction'
 import { resolveRewindWorkspace } from './rewind-checkpoint-workspace-device'
-import {
-  readRewindCheckpointFolderTarget,
-  rewindCheckpointFolderRefusal
-} from './rewind-checkpoint-folder-target'
+import * as folder from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
 export { checkpointScopeRefPrefix, turnCheckpointRef, type RewindFileRestoreOutcome }
@@ -210,8 +207,8 @@ export class RewindCheckpointService {
     if (input.checkpointFolderHolds?.(input.sessionId, row.cwd) === false) {
       return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
     }
-    const target = await readRewindCheckpointFolderTarget(row.cwd)
-    const refusal = rewindCheckpointFolderRefusal(row.cwd, row.folderTarget, target)
+    const target = await folder.readRewindCheckpointFolderTarget(row.cwd)
+    const refusal = folder.rewindCheckpointFolderRefusal(row.cwd, row.folderTarget, target)
     if (refusal) {
       return { canRestoreFiles: false, reason: refusal }
     }
@@ -262,6 +259,8 @@ export class RewindCheckpointService {
 
   hasActiveRestore = (excludingSessionId?: string) =>
     this.workspaceLocks.hasActiveRestore(excludingSessionId)
+
+  runNativeRestore = this.workspaceLocks.runRestore.bind(this.workspaceLocks)
 
   waitForWorkspaceRestore: WorkspaceLockMap['waitForActiveRestore'] = async (...args) => {
     try {

@@ -17,6 +17,7 @@ export type RuntimeAccountServices = {
 export type AccountsSnapshot = {
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
+  'mistral-vibe'?: ManagedDataAccountsState
   muse?: ManagedDataAccountsState
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState

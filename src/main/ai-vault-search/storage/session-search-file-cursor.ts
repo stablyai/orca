@@ -19,6 +19,11 @@ export function requiresWholeRead(indexed: SessionSearchIndexedFile | null): boo
   return indexed !== null && indexed.byteOffset === null
 }
 
+/** What a held-out failure waits to see change: the content revision if the source has one, else its mtime. */
+export function failedReadStamp(file: Pick<FileWithMtime, 'mtimeMs' | 'revision'>): number {
+  return file.revision ?? file.mtimeMs
+}
+
 export function fileIdentity(file: FileWithMtime): SessionSearchFileIdentity {
   return typeof file.dev === 'number' && typeof file.ino === 'number'
     ? { dev: file.dev, ino: file.ino }

@@ -28,7 +28,7 @@ const COMMAND_GROUP_FLAG_HELP: readonly { group: string; flags: Record<string, s
     group: 'account',
     flags: {
       agent:
-        '--agent <id>           Account provider: claude, codex, opencode, devin, muse, or antigravity'
+        '--agent <id>           Account provider: claude, codex, opencode, devin, muse, mistral-vibe (alias mistral), or antigravity'
     }
   }
 ]

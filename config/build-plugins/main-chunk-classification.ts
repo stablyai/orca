@@ -34,6 +34,7 @@ export type MainChunkGraphSets = {
   zodFreeWorkerIds: Set<string>
   codexTrustWorkerIds: Set<string>
   zodLightWorkerIds: Set<string>
+  zodLightStaticIds: Set<string>
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
   journalContinuationTranscriptIds: Set<string>
@@ -211,11 +212,11 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`
   }
-  if (sets.sessionScannerIds.has(id) && sets.zodFreeWorkerIds.has(id)) {
+  if (sets.sessionScannerIds.has(id) && (sets.zodFreeWorkerIds.has(id) || sets.cliIds.has(id))) {
     return `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`
   }
   if (sets.sessionScannerIds.has(id)) {
-    if (isMainStatic || sets.zodIsolatedStaticIds.has(id)) {
+    if (isMainStatic || sets.zodLightStaticIds.has(id) || sets.zodIsolatedStaticIds.has(id)) {
       return `${UNPACKED_CHUNK_PREFIX}scanner-startup`
     }
     // One module the SQLite reader worker shares would otherwise load all of session-scanner there.

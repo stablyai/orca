@@ -8,6 +8,7 @@ import { decodeWslTranscriptFsProcessValue } from './wsl-transcript-fs-process-d
 import { WslTranscriptFsProcessClient } from './wsl-transcript-fs-process-client'
 import type { WslTranscriptFsProcessHandle } from './wsl-transcript-fs-process-slot'
 import { wslTranscriptFsHandleOwners } from './wsl-transcript-fs-process-handle-owner'
+import { openPinnedRegularFile } from './pinned-regular-file'
 import { WslTranscriptFsProcessOperations } from './wsl-transcript-fs-process-operations'
 import {
   forkWslTranscriptFsProcess,
@@ -67,13 +68,14 @@ export async function runWslTranscriptFsProcess<T>(
 export async function openWslTranscriptFsProcess(
   path: string,
   signal: AbortSignal,
-  laneKey: string
+  laneKey: string,
+  regularFile = false
 ): Promise<WslTranscriptFsProcessHandle | FileHandle> {
   if (inVitestWorker()) {
     // Test suites use real FileHandles and the native ownership path.
-    return open(path, 'r')
+    return regularFile ? openPinnedRegularFile(path) : open(path, 'r')
   }
-  return (await getLaneClient(laneKey, signal)).open(path, signal)
+  return (await getLaneClient(laneKey, signal)).open(path, signal, regularFile)
 }
 
 export function readWslTranscriptFsProcess(

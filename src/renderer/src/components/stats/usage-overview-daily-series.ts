@@ -38,7 +38,8 @@ function emptyDailyTotals(day: string): Omit<UsageOverviewDailyPoint, 'intensity
     claudeTokens: 0,
     codexTokens: 0,
     openCodeTokens: 0,
-    museTokens: 0
+    museTokens: 0,
+    mistralVibeTokens: 0
   }
 }
 
@@ -74,6 +75,13 @@ export function buildDailyOverview(input: UsageOverviewInput): UsageOverviewDail
     byDay.set(entry.day, current)
   }
 
+  for (const entry of input.mistralVibe?.daily ?? []) {
+    const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
+    current.totalTokens += entry.totalTokens
+    current.mistralVibeTokens = (current.mistralVibeTokens ?? 0) + entry.totalTokens
+    byDay.set(entry.day, current)
+  }
+
   let maxTokens = 0
   // Iterate large histories instead of exceeding V8’s Math.max spread-argument limit.
   for (const entry of byDay.values()) {
@@ -105,7 +113,13 @@ export function getLoadedUsageRanges(
       return []
     }
     // Older hosts prove coverage only from their first recorded day onward.
-    return [{ range: summary.range, rangeStartDay: summary.rangeStartDay ?? daily[0]?.day }]
+    return [
+      {
+        range: summary.range,
+        rangeStartDay:
+          ('rangeStartDay' in summary ? summary.rangeStartDay : undefined) ?? daily[0]?.day
+      }
+    ]
   })
 }
 

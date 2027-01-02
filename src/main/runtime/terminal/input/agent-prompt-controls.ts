@@ -79,6 +79,7 @@ export function createAgentPromptControls(
       blocksMail: (ptyId) => inputHolds.blocksMail(ptyId),
       getLifecycleSignal: (ptyId) => records.ptyGenerations.signal(ptyId),
       assertForegroundBeforeEnter: (ptyId) => mail().mailForeground.assertBeforeEnter(ptyId),
+      screens: screens.terminalScreens,
       readSubmitInput: (ptyId) => readAgentSubmitInput({ host, records, agents }, ptyId),
       getController: () => ptyHost.ptyController
     },

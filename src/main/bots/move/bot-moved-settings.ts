@@ -22,6 +22,7 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   avatarRevisionEpoch: 'goes',
   paused: 'goes',
   permissionMode: 'goes',
+  vibeSmartApproval: 'goes',
   launch: 'goes',
   launchRevision: 'goes',
   notifications: 'goes',

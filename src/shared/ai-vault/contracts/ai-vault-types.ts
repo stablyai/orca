@@ -32,7 +32,8 @@ export const AI_VAULT_AGENTS = [
   'muse',
   'jcode',
   'kiro',
-  'dsh'
+  'dsh',
+  'mistral-vibe'
 ] as const satisfies readonly TuiAgent[]
 
 // RPC clamps scopePaths to this bound because paths only widen discovery; matching producer-side caps are optional.
@@ -104,7 +105,8 @@ export const AI_VAULT_AGENT_LABELS = {
   muse: 'Muse',
   jcode: 'Jcode',
   kiro: 'Kiro',
-  dsh: 'DeepSeek Harness'
+  dsh: 'DeepSeek Harness',
+  'mistral-vibe': 'Mistral Vibe'
 } as const satisfies Record<BuiltInAiVaultAgent, string>
 
 export type AiVaultSessionPreviewMessage = {
@@ -153,6 +155,8 @@ export type AiVaultSession = {
   updatedAt: string | null
   modifiedAt: string
   messageCount: number
+  /** `messageCount` was derived from turn metadata, not counted from the conversation. */
+  messageCountEstimated?: boolean
   totalTokens: number
   previewMessages: AiVaultSessionPreviewMessage[]
   /** The preview is empty because nothing read it, not because the conversation has no messages. */

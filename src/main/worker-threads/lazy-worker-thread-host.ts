@@ -8,7 +8,10 @@ import type {
 
 const RETIREMENT_WAIT_MS = 2_000
 
-type WorkerRetirement = { completion: Promise<void>; failure?: unknown }
+type WorkerRetirement = {
+  completion: PromiseWithResolvers<void | { error: unknown }>
+  retry?: () => void
+}
 
 function ignoreRetiredWorkerError(): void {}
 
@@ -106,6 +109,7 @@ export class LazyWorkerThreadHost<TResponse> {
     const alreadyExited = this.workerExited
     this.workerExited = false
     if (!worker) {
+      this.retryRetirement()
       return
     }
     this.cleanupListeners?.()
@@ -131,15 +135,11 @@ export class LazyWorkerThreadHost<TResponse> {
     gracefulClose: WorkerGracefulClose | undefined
   ): void {
     const retirement: WorkerRetirement | null = this.options.awaitRetirement
-      ? { completion: Promise.resolve() }
+      ? { completion: Promise.withResolvers() }
       : null
     if (retirement) {
       this.retiring = retirement
     }
-    let proveExit!: () => void
-    const exitProof = new Promise<void>((resolve) => {
-      proveExit = resolve
-    })
     let settled = false
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null
     const clearFallbackTimer = (): void => {
@@ -158,57 +158,55 @@ export class LazyWorkerThreadHost<TResponse> {
       if (retirement && this.retiring === retirement) {
         this.retiring = null
       }
-      proveExit()
+      retirement?.completion.resolve()
     }
-    const forceTerminate = (): Promise<void> =>
-      worker.terminate().then(finish, (error: unknown) => {
+    const forceTerminate = (): void => {
+      if (settled) {
+        return
+      }
+      void worker.terminate().then(finish, (error: unknown) => {
         if (settled) {
           return
         }
         if (retirement && this.options.strictRetirement) {
-          clearFallbackTimer()
-          // Keep the exit listener registered so a late exit clears this.retiring and unblocks callers.
-          retirement.failure = error
-          proveExit()
+          // A late exit or a successful retry can still prove ownership was released.
+          retirement.retry = () => {
+            delete retirement.retry
+            retirement.completion = Promise.withResolvers()
+            forceTerminate()
+          }
+          retirement.completion.resolve({ error })
         } else {
           finish()
         }
       })
+    }
     worker.on('exit', finish)
     if (!gracefulClose) {
-      const terminated = forceTerminate()
-      if (retirement) {
-        retirement.completion = Promise.race([exitProof, terminated])
-      }
+      forceTerminate()
       return
     }
-    let fallbackPromise: Promise<void> | null = null
     try {
       gracefulClose.requestClose(worker)
     } catch {
-      fallbackPromise = forceTerminate()
+      forceTerminate()
+      return
     }
-    if (!fallbackPromise && !settled) {
-      fallbackTimer = setTimeout(() => {
-        fallbackTimer = null
-        if (!settled) {
-          void forceTerminate()
-        }
-      }, gracefulClose.timeoutMs)
+    if (!settled) {
+      fallbackTimer = setTimeout(forceTerminate, gracefulClose.timeoutMs)
       unrefTimer(fallbackTimer)
     }
-    if (retirement) {
-      retirement.completion = fallbackPromise
-        ? Promise.race([exitProof, fallbackPromise])
-        : exitProof
-    }
+  }
+
+  retryRetirement(): void {
+    this.retiring?.retry?.()
   }
 
   async retired(): Promise<void> {
     const retirement = this.retiring
-    await retirement?.completion
-    if (this.retiring === retirement && retirement?.failure !== undefined) {
-      throw retirement.failure
+    const failure = await retirement?.completion.promise
+    if (this.retiring === retirement && failure) {
+      throw failure.error
     }
   }
 

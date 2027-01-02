@@ -129,6 +129,7 @@ function itemReader(saved: SavedItems, admits: (item: AgentJournalRenderItem) =>
 async function turnFacts(history: StructuredAgentSessionHistoryJournal, scope: AcpHistoryScope) {
   const turns: JournalAcpHistory['turns'] = []
   const natives: JournalAcpHistory['natives'] = []
+  const copiedVibeTurns = new Set<string>()
   let followups: JournalAcpHistory['followups'] = []
   let latestTurnItemId: string | null = null
   let adopted = false
@@ -146,6 +147,9 @@ async function turnFacts(history: StructuredAgentSessionHistoryJournal, scope: A
     }
     turns.push(...page.turns)
     natives.push(...page.natives)
+    for (const turn of page.copiedVibeTurns ?? []) {
+      copiedVibeTurns.add(turn)
+    }
     adopted ||= page.adopted
     after = page.next
   } while (after)
@@ -154,7 +158,8 @@ async function turnFacts(history: StructuredAgentSessionHistoryJournal, scope: A
     natives: natives.toSorted((a, b) => a.sequence - b.sequence || a.ordinal - b.ordinal),
     followups: Map.groupBy(followups, ({ turnItemId }) => turnItemId),
     latestTurnItemId,
-    adopted
+    adopted,
+    copiedVibeTurns
   }
 }
 
@@ -226,6 +231,7 @@ export async function readAcpHistoryJournal(
       ),
       latestTurnItemId: facts.latestTurnItemId,
       adoptedAny: facts.adopted,
+      copiedVibeTurns: facts.copiedVibeTurns,
       adopted: new Map(
         rows.flatMap((row) => {
           const recordId = adoptedKeys.get(row.itemId)

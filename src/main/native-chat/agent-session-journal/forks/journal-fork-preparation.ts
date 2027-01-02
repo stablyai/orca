@@ -1,3 +1,4 @@
+import type { VibeForkMapping } from './vibe-fork-mapping'
 import { captureMoveQueue } from './chat-move-queue'
 import type { MoveReferences } from './chat-move-paths'
 import { chatMoveProof } from './journal-chat-move'
@@ -30,6 +31,7 @@ export type JournalForkPreparationInput = {
       }
   sourceThreadId?: string
   childThreadId?: string
+  vibeMapping?: VibeForkMapping
 }
 export type JournalForkPreparationResult =
   | {

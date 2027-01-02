@@ -11,7 +11,7 @@ export type AcpModelConfigInput = {
   /** Bytes already read while stamping inputs; absent keys did not exist or exceeded the cap. */
   configFiles?: ReadonlyMap<string, Buffer>
 }
-export type AcpModelConfigFiles = (input: AcpModelConfigInput) => string[]
+export type AcpModelConfigFiles = (input: AcpModelConfigInput) => string[] | Promise<string[]>
 export type AcpModelConfigEfforts = (
   input: AcpModelConfigInput
 ) => Promise<ReadonlyMap<string, AgentSessionOptionChoice[]>>
@@ -115,9 +115,11 @@ export type AcpModelDiscovery =
         initialized: InitializeResponse,
         connection: {
           requestSessionFreeExtension(method: string, params: unknown): Promise<unknown>
-        }
+        },
+        workspacePath?: string
       ): Promise<AgentSessionModelOption[]>
       listingNamesConfiguredModel: boolean
+      listsInChatFolder?: true
       /** The agent answered with built-in rows because it couldn't reach its model server. */
       isOfflineFallback?(initialized: InitializeResponse): boolean
     }
@@ -188,6 +190,7 @@ export type AcpListingSession = {
 
 export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean {
   return (
+    (discovery.kind === 'initialize' && discovery.listsInChatFolder === true) ||
     acpListingSessionInChatFolder(discovery) ||
     (discovery.kind === 'session' && discovery.prepareChatFolderListing !== undefined)
   )

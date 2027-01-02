@@ -53,7 +53,9 @@ export function ManagedDataAccountsSection({
       ? t('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode')
       : provider === 'devin'
         ? t('auto.lib.agent.catalog.fc80296033', 'Devin')
-        : t('auto.lib.agent.catalog.muse_label', 'Muse')
+        : provider === 'muse'
+          ? t('auto.lib.agent.catalog.muse_label', 'Muse')
+          : t('auto.lib.agent.catalog.ca73055bd0', 'Mistral Vibe')
   const { query, match } = useAccountFilter(name)
   const state = data.accounts[provider] ?? null
   const [actionError, setActionError] = useState<string | null>(null)
@@ -226,7 +228,10 @@ export function ManagedDataAccountsSection({
               title={account.label}
               label={label}
               active={isActive}
-              paused={pausedAccounts?.isPaused(provider, account.id) === true}
+              paused={
+                provider !== 'mistral-vibe' &&
+                pausedAccounts?.isPaused(provider, account.id) === true
+              }
               detail={integrations || undefined}
               onSelect={() => void mutate('select', account.id)}
               selecting={selecting === account.id}

@@ -108,7 +108,11 @@ function resolveConfiguredPermission(
       ? resolveAgentPermission(agent, settings).choice
       : settings?.agentPermissionDefault
     : settings?.nativeChatPermissionMode
-  const choice = savedChatPermissionMode(support, configured)
+  // Legacy Vibe Auto meant Ask before native Smart approval was supported.
+  const choice =
+    agent === 'mistral-vibe' && !hasTypedAgentPermission(settings) && configured === 'auto'
+      ? 'ask'
+      : savedChatPermissionMode(support, configured)
   const fellBackFrom =
     isAgentChatPermissionMode(configured) && choice !== configured ? configured : null
   return { choice, fellBackFrom }

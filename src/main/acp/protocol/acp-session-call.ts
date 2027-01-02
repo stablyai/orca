@@ -1,4 +1,6 @@
-import type { z } from 'zod'
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { SessionIdSchema } from '../generated/acp-protocol.generated'
 import {
   AcpAgentError,
   AcpAuthRequiredError,
@@ -11,6 +13,10 @@ import type { AcpResponse } from '../transport/acp-response-settlement'
 import { answerAcpPermission, readAcpPermissionRequest } from './acp-permission-requests'
 import { readAcpSessionEvent, type AcpSessionEvent } from './acp-session-events'
 import type { AcpSessionRuntimeOptions } from './acp-session-runtime-options'
+
+export const ForkSessionResponseSchema = lazyZodSchema(() =>
+  z.looseObject({ sessionId: SessionIdSchema })
+)
 
 export type AcpSessionCallOptions = {
   onId?: (id: number) => void

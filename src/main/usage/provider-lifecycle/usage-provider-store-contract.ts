@@ -48,7 +48,7 @@ export type UsageProviderStoreLifecycleConfig<
   scan: (
     worktrees: UsageScanWorktreeRef[],
     sourceCache: UsageSourceCacheRef
-  ) => Promise<Pick<State, 'sessions' | 'dailyAggregates'>>
+  ) => Promise<Pick<State, 'sessions' | 'dailyAggregates'> & { scanWarning?: string | null }>
   splitCacheFile: (request: UsageCacheSplitRequest) => Promise<UsageCacheSplitResult>
 }
 

@@ -15,6 +15,8 @@ export type UsageScanWorktreeRef = {
   repoId: string
   worktreeId: string
   path: string
+  /** Resolved on the scan host; null means the path could not be resolved this scan. */
+  canonicalPath?: string | null
   displayName: string
 }
 

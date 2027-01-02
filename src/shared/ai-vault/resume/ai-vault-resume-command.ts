@@ -268,6 +268,7 @@ function buildAgentResumeInvocation(
     case 'cursor':
     case 'gemini':
     case 'grok':
+    case 'mistral-vibe':
     case 'hermes':
     case 'devin':
     case 'openclaw':

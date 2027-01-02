@@ -1,3 +1,4 @@
+import { mistralVibeAccountEnvironment } from '#shared/agent-launch/environment/mistral-vibe-account-environment'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,16 +24,16 @@ export async function assertDataAccountsSupported(
   if (!status.result.capabilities?.includes(DATA_ACCOUNT_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'Update or restart this Orca host to manage OpenCode, Devin, and Muse accounts.'
+      'Update or restart this Orca host to manage CLI accounts.'
     )
   }
-  if (provider === 'muse') {
-    // Older hosts advertise DATA_ACCOUNT_RUNTIME_CAPABILITY without Muse in their provider enum.
+  if (provider === 'muse' || provider === 'mistral-vibe') {
+    // Older hosts advertise DATA_ACCOUNT_RUNTIME_CAPABILITY without newer providers.
     const snapshot = await ctx.client.call('accounts.listData')
-    if (!snapshot.result.muse) {
+    if (!snapshot.result[provider]) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'Update or restart this Orca host to manage Muse accounts.'
+        `Update or restart this Orca host to manage ${provider === 'muse' ? 'Muse' : 'Mistral Vibe'} accounts.`
       )
     }
   }
@@ -100,7 +101,7 @@ export async function addDataAccount(
         XDG_STATE_HOME: join(directory, 'state')
       }
       await login(
-        provider,
+        provider === 'mistral-vibe' ? 'vibe-acp' : provider,
         provider === 'opencode'
           ? [
               'auth',
@@ -109,10 +110,13 @@ export async function addDataAccount(
               ...loginOptions,
               '--standalone'
             ]
-          : provider === 'muse'
-            ? ['login']
-            : ['auth', 'login', '--force-manual-token-flow'],
+          : provider === 'mistral-vibe'
+            ? ['--setup']
+            : provider === 'muse'
+              ? ['login']
+              : ['auth', 'login', '--force-manual-token-flow'],
         {
+          ...(provider === 'mistral-vibe' ? mistralVibeAccountEnvironment(dataHome) : {}),
           ...stagedXdg,
           ...(provider === 'opencode'
             ? {
@@ -195,22 +199,25 @@ function readOpenCodeLoginOptions(
 }
 
 export async function listDataAccounts(ctx: HandlerContext, provider: unknown): Promise<void> {
-  if (provider !== 'opencode' && provider !== 'devin' && provider !== 'muse') {
+  if (
+    provider !== 'opencode' &&
+    provider !== 'devin' &&
+    provider !== 'muse' &&
+    provider !== 'mistral-vibe'
+  ) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Use --agent opencode, --agent devin, or --agent muse.'
+      'Use --agent opencode, --agent devin, --agent muse, or --agent mistral-vibe.'
     )
   }
   await assertDataAccountsSupported(ctx)
   const result = await ctx.client.call('accounts.listData')
-  printResult(result, ctx.json, (snapshot) => {
-    const state = snapshot[provider]
-    if (!state) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'Managed accounts are unavailable on this host.'
-      )
-    }
-    return formatDataAccounts(provider, state)
-  })
+  const state = result.result[provider]
+  if (!state) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Managed accounts are unavailable on this host.'
+    )
+  }
+  printResult(result, ctx.json, () => formatDataAccounts(provider, state))
 }

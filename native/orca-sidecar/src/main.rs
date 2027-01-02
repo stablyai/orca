@@ -1,4 +1,5 @@
 mod canary;
+mod directory_names;
 mod file_watch;
 mod filter;
 #[cfg(target_os = "linux")]
@@ -18,6 +19,7 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     let subcommand = env::args().nth(1);
     match subcommand.as_deref() {
+        Some("bounded-directory-names") => directory_names::run(env::args_os().skip(2)),
         None | Some("watch") => match watcher::run_watch_loop() {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {

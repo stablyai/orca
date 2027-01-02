@@ -66,6 +66,8 @@ jobs:
         shell: bash
         run: bash .github/actions/install-node-dependencies/complete-checkout.sh
       - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
       - wait: full-source
       # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
       - name: Run operation-count and retention contracts

@@ -8,6 +8,7 @@ import SyncDatabase from '../sqlite/sync-database'
 import { tableExists } from '../sqlite/sqlite-schema-probes'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
+import { captureMistralVibeCredentials } from './mistral-vibe-credentials'
 
 const credential = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
@@ -108,6 +109,9 @@ export async function captureDataAccountCredentials(
   destinationDataHome: string,
   options?: { sourceConfigHome?: string; destinationConfigHome?: string }
 ): Promise<string[]> {
+  if (provider === 'mistral-vibe') {
+    return captureMistralVibeCredentials(sourceDataHome, destinationDataHome)
+  }
   if (provider === 'muse') {
     const sourceConfigHome = options?.sourceConfigHome?.trim()
     const destinationConfigHome = options?.destinationConfigHome?.trim()

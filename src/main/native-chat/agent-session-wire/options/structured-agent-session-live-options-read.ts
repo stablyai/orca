@@ -31,7 +31,7 @@ export function readStructuredAgentSessionLiveOptions(
     }
     const pending = child && allowJoin ? context.deliveryOrder?.optionsReady(sessionId) : undefined
     if (pending) {
-      return { pending, records: undefined, options: null }
+      return { pending, records: undefined, options: null, child }
     }
     const options = child
       ? await deps.adapter.readOptions?.({ sessionId, fence: child.fence })
@@ -47,6 +47,6 @@ export function readStructuredAgentSessionLiveOptions(
         ? await withinAgentModelCatalogRead(operation, readScope)
         : await readScope()
       : undefined
-    return { pending: undefined, records, options: options ?? null }
+    return { pending: undefined, records, options: options ?? null, child }
   })
 }

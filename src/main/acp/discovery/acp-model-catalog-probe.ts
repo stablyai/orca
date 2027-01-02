@@ -9,12 +9,7 @@ import {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type {
-  AgentModelCatalogProgress,
-  AgentModelCatalogProbe,
-  AgentModelCatalogLookup,
-  CatalogEnvironmentStatus
-} from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
+import type * as catalogTypes from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
 import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
@@ -60,7 +55,9 @@ type AcpListingConnect<C> = (
 ) => C & ProviderAcquisitionConnection
 
 export type AcpModelCatalogProbeDeps = Omit<AcpLaunchInvocationDeps, 'resolveEnvironment'> & {
-  resolveEnvironment: (status?: CatalogEnvironmentStatus) => Promise<Record<string, string>>
+  resolveEnvironment: (
+    status?: catalogTypes.CatalogEnvironmentStatus
+  ) => Promise<Record<string, string>>
   probeVersion?: AgentCliVersionReader
   connect?: AcpListingConnect<AcpModelCatalogConnection>
   connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
@@ -72,11 +69,11 @@ export type AcpModelCatalogProbeDeps = Omit<AcpLaunchInvocationDeps, 'resolveEnv
 export function createAcpModelCatalogProbe(
   agentSpec: AcpLaunchSpec,
   deps: AcpModelCatalogProbeDeps
-): AgentModelCatalogProbe {
+): catalogTypes.AgentModelCatalogProbe {
   const resolve = async (
-    accountHome: Parameters<AgentModelCatalogProbe>[0],
+    accountHome: Parameters<catalogTypes.AgentModelCatalogProbe>[0],
     workspace: string,
-    lookup: AgentModelCatalogLookup = 'recover',
+    lookup: catalogTypes.AgentModelCatalogLookup = 'recover',
     operation?: StructuredAgentResolutionOperation
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
@@ -125,7 +122,7 @@ export function createAcpModelCatalogProbe(
         signal?: AbortSignal,
         runOperation = operation,
         selectedModels?: readonly string[],
-        publish?: AgentModelCatalogProgress
+        publish?: catalogTypes.AgentModelCatalogProgress
       ) => {
         const operation = runOperation
         assertStructuredAgentResolutionCurrent(operation)
@@ -225,7 +222,7 @@ export function createAcpModelCatalogProbe(
                 return await runAgentModelCatalogSession(
                   () =>
                     (listingProcess = gate.retain(
-                      (deps.connectSession ?? connectAcp)(
+                      (deps.connectSession ?? spec.connect ?? connectAcp)(
                         { ...sessionLaunch, args, env: { ...launch.env, ...folderEnv } },
                         connectionOptions
                       )
@@ -295,14 +292,15 @@ export function createAcpModelCatalogProbe(
               coverage.offlineFallback = true
             }
           } else {
+            const connect = deps.connect ?? spec.connect ?? connectAcp
             models = await runAgentModelCatalogSession(
-              () => gate.retain((deps.connect ?? connectAcp)(launch, connectionOptions)),
+              () => gate.retain(connect(launch, connectionOptions)),
               async (connection) => {
                 const initialized = await connection.initialize()
                 assertStructuredAgentResolutionCurrent(operation)
                 observeAcpForkSupport(spec.agent, initialized)
                 gate.sessionStarted()
-                const listed = await listing.read(initialized, connection)
+                const listed = await listing.read(initialized, connection, workspace || undefined)
                 if (listing.isOfflineFallback?.(initialized)) {
                   coverage.offlineFallback = true
                 }
@@ -329,7 +327,7 @@ export function createAcpModelCatalogProbe(
       }
     }
   }
-  const probe: AgentModelCatalogProbe = (home, options) =>
+  const probe: catalogTypes.AgentModelCatalogProbe = (home, options) =>
     resolve(home, options?.workspacePath ?? '', 'recover', options?.operation).then((resolved) =>
       resolved
         .run(options?.signal, options?.operation, options?.selectedModels, options?.publish)

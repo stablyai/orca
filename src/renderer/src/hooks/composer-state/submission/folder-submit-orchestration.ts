@@ -176,7 +176,7 @@ export function useFolderSubmitOrchestration(
         if (isSubmissionCancelled()) {
           return
         }
-        folderWorkspaceCreated = await submitFolderWorkspaceCreate({
+        const folderOutcome = await submitFolderWorkspaceCreate({
           projectGroup: selectedProjectGroup,
           setupSupported,
           setupApproval,
@@ -216,6 +216,7 @@ export function useFolderSubmitOrchestration(
             }
           }
         })
+        folderWorkspaceCreated = folderOutcome !== 'creation-failed'
         if (!folderWorkspaceCreated) {
           setCreateError({
             title: translate(

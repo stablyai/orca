@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import {
   isBuiltInAiVaultAgent,
   type AiVaultAgent,
@@ -202,7 +203,22 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<BuiltInAiVaultAgent, SessionScop
   devin: PARSE,
   kimi: PARSE,
   muse: PARSE,
-  jcode: PARSE
+  jcode: PARSE,
+  'mistral-vibe': {
+    kind: 'read',
+    readCwd: async ({ file }, signal) => {
+      const { isVibeLegacyMetaPath, readVibeLegacyMeta } =
+        await import('../../native-chat/transcript-history/mistral-vibe/vibe-legacy-session')
+      if (isVibeLegacyMetaPath(file.path)) {
+        const meta = await settledRead(() => readVibeLegacyMeta(dirname(file.path), signal), signal)
+        return meta?.cwd ? { cwd: meta.cwd } : null
+      }
+      const { readVibeStoredIdentity } =
+        await import('../../native-chat/transcript-history/mistral-vibe/vibe-stored-projection')
+      const identity = await settledRead(() => readVibeStoredIdentity(file.path, signal), signal)
+      return identity?.cwd ? { cwd: identity.cwd } : null
+    }
+  }
 }
 
 /** Answer from scope sources alone, without the global recency pass (Workspace and Project). */

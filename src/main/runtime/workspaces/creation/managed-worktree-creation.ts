@@ -99,7 +99,7 @@ export class ManagedWorktreeCreation {
     assertWslMoveRepoWritable(store, repo)
     const createSettings = store.getSettings()
     const [
-      { resolveManagedWorktreeCreateStartup },
+      { resolveCreatedWorktreeStartup },
       { createdWorkspaceActivationCallbacks },
       { resolveWorktreeCreateRoute }
     ] = await Promise.all([
@@ -107,10 +107,7 @@ export class ManagedWorktreeCreation {
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const planned = resolveManagedWorktreeCreateStartup(args, createSettings, {
-      agent: (...inputs) => this.startupPlans.forAgent(repo, ...inputs),
-      draft: (...inputs) => this.startupPlans.forDraft(repo, ...inputs)
-    })
+    const planned = resolveCreatedWorktreeStartup(args, repo, store, this.startupPlans)
     const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.navigation.activate.bind(this.navigation),
@@ -247,6 +244,14 @@ export class ManagedWorktreeCreation {
       repo.id,
       lineage?.parentWorktreeId
     )
+    const resultWorktree = {
+      ...worktree,
+      parentWorktreeId: lineage?.parentWorktreeId ?? null,
+      childWorktreeIds: [],
+      lineage,
+      workspaceLineage,
+      git: created
+    }
     const request = observeSetupForCallersAgent(args, {
       setup,
       startup: startup.effectiveStartup,
@@ -255,9 +260,10 @@ export class ManagedWorktreeCreation {
     const terminalResult = await startRuntimeLocalWorktreeTerminals({
       request,
       repo,
-      worktree,
+      worktree: resultWorktree,
       setup,
       defaultTabs,
+      setupTrustMismatch,
       startup: startup.effectiveStartup,
       startupFollowup: startup.effectiveStartupFollowup,
       startupLaunchRuntime: startup.startupLaunchRuntime,
@@ -266,27 +272,21 @@ export class ManagedWorktreeCreation {
       draftPaste: startup.effectiveDraftPaste,
       warning: preparedSetup.warning,
       ports: this.terminals.portsFor(args, activationCallbacks.local, worktree)
-    })
-    this.host.changes.emitLifecycle({
-      kind: 'created',
-      worktreeId: worktree.id,
-      path: worktree.path,
-      branch: worktree.branch,
-      ...createdWorktreeLifecycleIdentity(worktree)
+    }).finally(() => {
+      this.host.changes.emitLifecycle({
+        kind: 'created',
+        worktreeId: worktree.id,
+        path: worktree.path,
+        branch: worktree.branch,
+        ...createdWorktreeLifecycleIdentity(worktree)
+      })
     })
     // Last, because a phone cuts a long text at its end.
     const warning = [terminalResult.warning, localCreate.companionSetupWarning]
       .filter(Boolean)
       .join(' ')
     return {
-      worktree: {
-        ...worktree,
-        parentWorktreeId: lineage?.parentWorktreeId ?? null,
-        childWorktreeIds: [],
-        lineage,
-        workspaceLineage,
-        git: created
-      },
+      worktree: resultWorktree,
       ...(lineageInput ? metadataResult : {}),
       ...(terminalResult.returnedSetup ? { setup: terminalResult.returnedSetup } : {}),
       ...(request.awaitTerminalProvisioning

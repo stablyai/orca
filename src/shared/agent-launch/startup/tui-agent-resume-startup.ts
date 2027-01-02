@@ -1,3 +1,4 @@
+import { VIBE_RESUME_FILE_ENV } from '../environment/managed-data-account-resume'
 import {
   withoutBlockedFullAccess,
   withoutBlockedFullAccessSpawn
@@ -19,6 +20,7 @@ import type { AgentStartupPlan } from './tui-agent-startup'
 import {
   quoteStartupArg,
   resolveStartupShell,
+  tokenizeStartupCommand,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import {
@@ -107,6 +109,16 @@ export function buildAgentResumeStartupPlan(requested: {
   const { cwd, transcriptPath } = args.providerSession
   const agentHostPlatform =
     args.agentHostPlatform === undefined ? args.platform : args.agentHostPlatform
+  if (
+    args.agent === 'mistral-vibe' &&
+    (args.isRemote ||
+      agentHostPlatform !== 'darwin' ||
+      !cwd ||
+      !transcriptPath?.startsWith('/') ||
+      !cwd.startsWith('/'))
+  ) {
+    return null
+  }
   const opensByPath = OPENS_SESSION_BY_PATH.has(args.agent)
   const openedPath =
     args.agent === 'omp' ? args.ompResumeFilePath?.trim() || transcriptPath : transcriptPath
@@ -196,6 +208,38 @@ export function buildAgentResumeStartupPlan(requested: {
   if (!baseCommand.ok) {
     return null
   }
+  if (args.agent === 'mistral-vibe') {
+    // Only a direct native launch guarantees the recorded host, account and directory.
+    const originalCommand = resolvedAgentCommand
+      ? recorded.agentCommand
+      : args.cmdOverrides[args.agent]
+    if (
+      [originalCommand, baseCommand.command].some((command) => command && /[\0\r\n]/.test(command))
+    ) {
+      return null
+    }
+    const parsed = tokenizeStartupCommand(baseCommand.command, shell, { rejectExpansions: true })
+    if (
+      shell !== 'posix' ||
+      !parsed.ok ||
+      parsed.spans.some((span) => span.divergesFromShell) ||
+      !(parsed.tokens[0] === 'vibe' || /^\/.*\/vibe$/.test(parsed.tokens[0]))
+    ) {
+      return null
+    }
+    for (let i = 1; i < parsed.tokens.length; i++) {
+      const arg = parsed.tokens[i]
+      if (['--auto-approve', '--yolo', '--smart-approve'].includes(arg)) {
+        continue
+      }
+      if (!/^--(?:model|thinking|agent|approval-policy|enabled-tools)(?:=.+)?$/.test(arg)) {
+        return null
+      }
+      if (!arg.includes('=') && (!parsed.tokens[++i] || parsed.tokens[i].startsWith('-'))) {
+        return null
+      }
+    }
+  }
   const brief = args.agent === 'codebuddy' && args.workerBrief
   // An override that ended option parsing would turn --resume itself into prompt text.
   if (brief && !argvPromptSeparator(args.agent, baseCommand.command, recorded.agentArgs, shell)) {
@@ -210,7 +254,9 @@ export function buildAgentResumeStartupPlan(requested: {
   const argv =
     args.agent === 'codex' && args.resumeInLaunchCwd
       ? [effectiveResumeArgv[0], '-c', 'tui.resume_cwd=current', ...effectiveResumeArgv.slice(1)]
-      : effectiveResumeArgv
+      : args.agent === 'mistral-vibe' && cwd
+        ? [effectiveResumeArgv[0], '--workdir', cwd, ...effectiveResumeArgv.slice(1)]
+        : effectiveResumeArgv
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
     agentArgs: recorded.agentArgs,
@@ -242,8 +288,11 @@ export function buildAgentResumeStartupPlan(requested: {
   const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
   const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
   const agentCwd = args.providerSession.cwd
+  // Vibe resolves a relative save_dir against the process cwd before applying --workdir.
+  const enterRecordedCwd =
+    args.agent === 'mistral-vibe' || (args.launchCwd && !args.resumeInLaunchCwd)
   const launchCommand =
-    agentCwd && args.launchCwd && !args.resumeInLaunchCwd && !isSameFolder(agentCwd, args.launchCwd)
+    agentCwd && enterRecordedCwd && (!args.launchCwd || !isSameFolder(agentCwd, args.launchCwd))
       ? buildAiVaultResumeShellCommand({
           resumeCommand,
           cwd: agentCwd,
@@ -260,7 +309,11 @@ export function buildAgentResumeStartupPlan(requested: {
     launchConfig,
     ...(args.agent === 'codex' ? { startupCommandDelivery: 'shell-ready' as const } : {}),
     ...(Object.keys(applied).length > 0 ? { sessionOptions: { ...applied } } : {}),
-    ...(env ? { env: { ...env } } : {})
+    ...(args.agent === 'mistral-vibe' && transcriptPath
+      ? { env: { ...env, [VIBE_RESUME_FILE_ENV]: transcriptPath } }
+      : env
+        ? { env: { ...env } }
+        : {})
   }
 }
 

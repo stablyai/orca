@@ -30,6 +30,26 @@ export function formatCost(value: number | null, intlLocale: string): string {
   return formatUsd(value, value < 0.01 ? 4 : 2, intlLocale)
 }
 
+export function formatCostWithCoverage(
+  row: { estimatedCostUsd: number | null; totalTokens: number } | null | undefined,
+  partial: boolean,
+  t: Translate,
+  intlLocale: string
+): string {
+  if (!row?.totalTokens) {
+    return '—'
+  }
+  const amount = row.estimatedCostUsd
+  if (amount === null || !Number.isFinite(amount)) {
+    return t('stats.usageCost.unpriced', 'Unpriced')
+  }
+  const cost =
+    amount > 0 && amount < 0.0001
+      ? `<${formatCost(0.0001, intlLocale)}`
+      : formatCost(amount, intlLocale)
+  return partial ? t('stats.usageCost.partial', '{{cost}} (partial)', { cost }) : cost
+}
+
 export function formatUpdatedAt(
   timestamp: number | null,
   t: Translate = translate,

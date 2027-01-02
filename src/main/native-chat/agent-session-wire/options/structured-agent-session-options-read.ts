@@ -1,3 +1,4 @@
+import { structuredAgentSessionRewindView } from './structured-agent-session-rewind-view'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRewindSupport } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
@@ -16,6 +17,7 @@ import { structuredAgentSessionThreadGoalReport } from '../operations/structured
 
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import {
+  liveOptionsWireResult,
   structuredAgentSessionCapabilityView,
   type StructuredAgentSessionRestingOptions as RestingOptions
 } from './structured-agent-session-option-models'
@@ -86,18 +88,11 @@ export async function readStructuredAgentSessionOptions(
     ))
   let options: Omit<AgentSessionOptionsResult, 'rewind'>
   if (live) {
-    const {
-      answeringFor: _answeringFor,
-      catalogListing,
-      effortFixed: _fixed,
-      projectCurrent: _project,
-      ...answer
-    } = live
-    options = answer
+    options = liveOptionsWireResult(live)
     // Fill missing live listings from saved catalog state; absent records keep the child’s answer.
-    if (!catalogListing && !answer.listedModelIds && store.getConversation(sessionId)) {
+    if (!live.catalogListing && !options.listedModelIds && store.getConversation(sessionId)) {
       const { listedModelIds } = await atRest()
-      options = listedModelIds ? { ...answer, listedModelIds } : answer
+      options = listedModelIds ? { ...options, listedModelIds } : options
     }
   } else {
     const { inventory, fallback: _fallback, ...answer } = await atRest()
@@ -131,7 +126,6 @@ export async function readStructuredAgentSessionOptions(
   const permissionMode = record
     ? structuredAgentSessionImmediatePermission(context.deps, record)
     : null
-  const phase = record?.rewind?.phase
   const selected = resting ?? options
   const independent = independentAgentModelCatalog(agent)
   const displayDefault =
@@ -192,6 +186,12 @@ export async function readStructuredAgentSessionOptions(
       current.serviceTier = projected.options.serviceTier
     }
   }
+  const permissions =
+    agent === 'mistral-vibe'
+      ? read.child && session.child === read.child
+        ? (live?.readPermissions?.() ?? live?.current)
+        : undefined
+      : live?.current
   return {
     ...options,
     ...(record
@@ -227,19 +227,15 @@ export async function readStructuredAgentSessionOptions(
       ...(options.current.fastModeState ? { fastModeState: options.current.fastModeState } : {}),
       ...(confirmed?.length ? { confirmed } : {}),
       ...(permissionMode ? { permissionMode } : {}),
-      ...(live && options.current.reportedPermissionMode !== undefined
-        ? { reportedPermissionMode: options.current.reportedPermissionMode }
-        : { reportedPermissionMode: undefined })
+      ...(agent === 'mistral-vibe'
+        ? { autoPermissionOffered: permissions?.autoPermissionOffered === true }
+        : {}),
+      reportedPermissionMode: permissions?.reportedPermissionMode
     },
     rewind: rewindAfterMove(
-      phase === 'prepared' || phase === 'provider-succeeded'
-        ? { supported: false, reason: 'outcome-unknown' }
-        : (adapter.rewindSupport?.(sessionId, agent) ?? {
-            supported: false,
-            reason: 'unsupported'
-          }),
+      structuredAgentSessionRewindView(adapter, sessionId, agent, record),
       record?.movedFrom?.through,
-      session.journal.physicalCursor().epoch
+      () => session.journal.physicalCursor().epoch
     ),
     ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
       ...contextFloor,
@@ -252,7 +248,9 @@ export async function readStructuredAgentSessionOptions(
 function rewindAfterMove(
   support: AgentSessionRewindSupport,
   through: AgentJournalCursor | undefined,
-  epoch: string
+  currentEpoch: () => string
 ): AgentSessionRewindSupport {
-  return through?.epoch === epoch ? { ...support, inheritedThrough: through.sequence } : support
+  return through && through.epoch === currentEpoch()
+    ? { ...support, inheritedThrough: through.sequence }
+    : support
 }

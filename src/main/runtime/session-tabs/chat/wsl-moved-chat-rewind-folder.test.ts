@@ -146,7 +146,9 @@ async function movedChat() {
   const deps = {
     ...wiring,
     store: { getRecord: () => record },
-    agents: { registration: () => ({ definition: { capabilities: { rewind: true } } }) },
+    agents: {
+      registration: () => ({ definition: { capabilities: { rewind: true } }, adapter: {} })
+    },
     logger: { info: () => {}, warn: () => {}, error: () => {} },
     resolveWorkspacePath: async () => onDisk(await folder()),
     journalDatabase: {

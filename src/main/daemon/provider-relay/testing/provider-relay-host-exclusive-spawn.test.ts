@@ -250,7 +250,15 @@ describe.skipIf(process.platform === 'win32')('ProviderRelayHost.spawn in a syst
 
   it('keeps the late owner gated and tries a scope again for the next agent', async () => {
     const { result, relay, spec, ran } = await startThrough(
-      'if grep -q retired ran; then exec "$@"; fi; sleep 2; "$@"; echo retired >> ran',
+      `if grep -qx retired ran; then exec "$@"; fi
+       remaining=100
+       until grep -qx agent ran; do
+         remaining=$((remaining - 1))
+         [ "$remaining" -gt 0 ] && [ -f ran ] || exit 1
+         sleep 0.05
+       done
+       "$@"
+       echo retired >> ran`,
       '/bin/sh'
     )
 

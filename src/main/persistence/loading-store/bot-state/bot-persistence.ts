@@ -1,4 +1,5 @@
 import type { Bot } from '../../../../shared/bot-types'
+import { withExplicitVibeBotPermission } from '#shared/bots/bot-vibe-permission-migration'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import {
   assertMembersKept,
@@ -158,7 +159,7 @@ export class BotPersistence {
     if ('botId' in draft) {
       delete drafts[draft.botId]
     } else {
-      drafts[draft.id] = draft
+      drafts[draft.id] = withExplicitVibeBotPermission(draft)
     }
     runtime.state.botOfferDrafts = drafts
     scheduling.scheduleSave(['botOfferDrafts'])
@@ -299,7 +300,7 @@ export class BotPersistence {
     }
     revokeAgentSessionPublicationFences(saved.map((bot) => JSON.stringify(['bot', bot.id])))
     const { runtime, scheduling } = this
-    const byId = new Map(saved.map((bot) => [bot.id, bot]))
+    const byId = new Map(saved.map((bot) => [bot.id, withExplicitVibeBotPermission(bot)]))
     const added = new Map(byId)
     const bots = before.map((entry) => {
       added.delete(entry.id)

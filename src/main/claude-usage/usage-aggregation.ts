@@ -66,28 +66,34 @@ export function mergeClaudeSessions(
     existing.totalCacheWriteTokens += session.totalCacheWriteTokens
     existing.totalCacheWrite1hTokens += session.totalCacheWrite1hTokens
 
-    for (const location of session.locationBreakdown) {
-      const existingLocation =
-        existing.locationBreakdown.find((entry) => entry.locationKey === location.locationKey) ??
-        null
-      if (existingLocation) {
-        existingLocation.turnCount += location.turnCount
-        existingLocation.inputTokens += location.inputTokens
-        existingLocation.outputTokens += location.outputTokens
-        existingLocation.cacheReadTokens += location.cacheReadTokens
-        existingLocation.cacheWriteTokens += location.cacheWriteTokens
-        existingLocation.cacheWrite1hTokens += location.cacheWrite1hTokens
-        addLongContext(existingLocation, location.longContext)
-        if (existingLocation.byModel && location.byModel) {
-          for (const row of location.byModel) {
-            addModelTokens(existingLocation.byModel, row)
-          }
-        } else {
-          delete existingLocation.byModel
+    mergeClaudeLocations(existing.locationBreakdown, session.locationBreakdown)
+  }
+}
+
+export function mergeClaudeLocations(
+  target: ClaudeUsageLocationBreakdown[],
+  locations: ClaudeUsageLocationBreakdown[]
+): void {
+  for (const location of locations) {
+    const existingLocation =
+      target.find((entry) => entry.locationKey === location.locationKey) ?? null
+    if (existingLocation) {
+      existingLocation.turnCount += location.turnCount
+      existingLocation.inputTokens += location.inputTokens
+      existingLocation.outputTokens += location.outputTokens
+      existingLocation.cacheReadTokens += location.cacheReadTokens
+      existingLocation.cacheWriteTokens += location.cacheWriteTokens
+      existingLocation.cacheWrite1hTokens += location.cacheWrite1hTokens
+      addLongContext(existingLocation, location.longContext)
+      if (existingLocation.byModel && location.byModel) {
+        for (const row of location.byModel) {
+          addModelTokens(existingLocation.byModel, row)
         }
       } else {
-        existing.locationBreakdown.push(cloneClaudeLocationBreakdown(location))
+        delete existingLocation.byModel
       }
+    } else {
+      target.push(cloneClaudeLocationBreakdown(location))
     }
   }
 }

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { readFile, realpath } from 'node:fs/promises'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import { z } from 'zod'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -17,16 +18,10 @@ import { isProcessAlive } from '../daemon/endpoint/identity/daemon-process-inspe
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-install-env'
 import { installedManagedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
 import { ManagedDataAccountProfileRemoval, OPEN_CODE_FILES_IN_USE } from './profile-removal'
+import { ManagedDataAccountCredentialBaselines } from './credential-baselines'
 import { managedDataAccountStateSchema } from './managed-data-account-state'
-import {
-  captureManagedDataAccountOriginalEnvironment,
-  restoreManagedDataAccountEnvironment
-} from '../../shared/agent-launch/environment/managed-data-account-environment'
 
-const MAX_INLINE_AUTH_BASELINES = 64
-const MAX_INLINE_AUTH_BYTES = 64 * 1024
-
-type InlineAuthBaseline = { value: string; selections: Set<string> }
+import { mistralVibeAccountEnvironment } from '#shared/agent-launch/environment/mistral-vibe-account-environment'
 
 export class ManagedDataAccountService {
   private removingOpenCodeId?: string
@@ -34,7 +29,7 @@ export class ManagedDataAccountService {
   private readonly listeners = new Set<
     (provider: ManagedDataAccountProvider, state: ManagedDataAccountsState) => void
   >()
-  private readonly inlineAuthBaselines = new Map<string, InlineAuthBaseline>()
+  private readonly credentialBaselines = new ManagedDataAccountCredentialBaselines()
   private readonly profileRemoval: ManagedDataAccountProfileRemoval
 
   constructor(
@@ -49,16 +44,18 @@ export class ManagedDataAccountService {
     )
     if (existsSync(root)) {
       void this.mutate(async () => {
-        const entries = (['opencode', 'devin', 'muse'] as const).flatMap((provider) => {
-          try {
-            return [[provider, new Set(this.list(provider).accounts.map((a) => a.id))] as const]
-          } catch {
-            console.warn(
-              '[managed-data-accounts] Could not read accounts for private directory cleanup.'
-            )
-            return []
+        const entries = (['opencode', 'devin', 'muse', 'mistral-vibe'] as const).flatMap(
+          (provider) => {
+            try {
+              return [[provider, new Set(this.list(provider).accounts.map((a) => a.id))] as const]
+            } catch {
+              console.warn(
+                '[managed-data-accounts] Could not read accounts for private directory cleanup.'
+              )
+              return []
+            }
           }
-        })
+        )
         await Promise.all(
           entries.map(([provider, registered]) => this.profileRemoval.retry(provider, registered))
         )
@@ -250,74 +247,15 @@ export class ManagedDataAccountService {
     environment: Record<string, string>,
     selected: Record<string, string>
   ): void {
-    const isMuseOverride = selected.META_API_KEY === '' && Boolean(environment.META_API_KEY)
-    const isOpenCodeOverride =
-      selected.OPENCODE_AUTH_CONTENT === '' && Boolean(environment.OPENCODE_AUTH_CONTENT)
-    const value = isMuseOverride
-      ? environment.META_API_KEY
-      : isOpenCodeOverride
-        ? environment.OPENCODE_AUTH_CONTENT
-        : undefined
-    let reference: string | undefined
-    if (value) {
-      if (Buffer.byteLength(value, 'utf8') > MAX_INLINE_AUTH_BYTES) {
-        throw new Error('Inline authentication exceeds the managed launch limit.')
-      }
-      const selection = JSON.stringify(
-        isMuseOverride
-          ? [selected.XDG_DATA_HOME, selected.XDG_CONFIG_HOME]
-          : [selected.XDG_DATA_HOME, selected.XDG_STATE_HOME]
-      )
-      const existing = [...this.inlineAuthBaselines].find(([, entry]) => entry.value === value)
-      if (existing) {
-        const [id, entry] = existing
-        if (
-          !entry.selections.has(selection) &&
-          entry.selections.size >= MAX_INLINE_AUTH_BASELINES
-        ) {
-          throw new Error('Managed inline authentication context limit reached.')
-        }
-        entry.selections.add(selection)
-        reference = id
-      } else {
-        if (this.inlineAuthBaselines.size >= MAX_INLINE_AUTH_BASELINES) {
-          throw new Error('Managed inline authentication baseline limit reached.')
-        }
-        reference = randomUUID()
-        this.inlineAuthBaselines.set(reference, { value, selections: new Set([selection]) })
-      }
-    }
-    captureManagedDataAccountOriginalEnvironment(environment, reference)
+    this.credentialBaselines.captureOriginalEnvironment(environment, selected)
   }
 
   restoreOriginalEnvironment(environment: Record<string, string | undefined>): void {
-    // Restoring copied references requires the original overlay captured by this service.
-    const ownsOpenCodeSelection =
-      environment.ORCA_DATA_ACCOUNT_PROVIDER === 'opencode' &&
-      environment.OPENCODE_AUTH_CONTENT === '' &&
-      environment.OPENCODE_DB === 'opencode.db' &&
-      environment.XDG_DATA_HOME === environment.ORCA_DATA_ACCOUNT_DATA_HOME &&
-      environment.XDG_STATE_HOME === environment.ORCA_DATA_ACCOUNT_STATE_HOME
-    const ownsMuseSelection =
-      environment.ORCA_DATA_ACCOUNT_PROVIDER === 'muse' &&
-      environment.META_API_KEY === '' &&
-      environment.TBH_CREDENTIAL_BACKEND === 'file' &&
-      environment.XDG_DATA_HOME === environment.ORCA_DATA_ACCOUNT_DATA_HOME &&
-      environment.XDG_CONFIG_HOME === environment.ORCA_DATA_ACCOUNT_CONFIG_HOME
-    const selection = JSON.stringify(
-      ownsMuseSelection
-        ? [environment.ORCA_DATA_ACCOUNT_DATA_HOME, environment.ORCA_DATA_ACCOUNT_CONFIG_HOME]
-        : [environment.ORCA_DATA_ACCOUNT_DATA_HOME, environment.ORCA_DATA_ACCOUNT_STATE_HOME]
-    )
-    const ownsSelection = ownsOpenCodeSelection || ownsMuseSelection
-    restoreManagedDataAccountEnvironment(environment, true, (reference) => {
-      const baseline = this.inlineAuthBaselines.get(reference)
-      return ownsSelection && baseline?.selections.has(selection) ? baseline.value : undefined
-    })
+    this.credentialBaselines.restoreOriginalEnvironment(environment)
   }
 
   clearInlineAuthBaselines(): void {
-    this.inlineAuthBaselines.clear()
+    this.credentialBaselines.clearInlineAuthBaselines()
   }
 
   environmentForAccount(
@@ -329,6 +267,9 @@ export class ManagedDataAccountService {
       throw new Error('OpenCode account removal in progress. Try again.')
     }
     const { directory } = this.requireAccount(provider, accountId, state)
+    if (provider === 'mistral-vibe') {
+      return mistralVibeAccountEnvironment(join(directory, 'data'))
+    }
     return this.profileEnvironment(provider, directory)
   }
 
@@ -352,6 +293,17 @@ export class ManagedDataAccountService {
           }
         : {})
     }
+  }
+
+  environmentForHome(
+    provider: ManagedDataAccountProvider,
+    home: string
+  ): Record<string, string> | null {
+    const parts = relative(join(this.root, provider), home).split(sep)
+    if (parts.length !== 2 || parts[1] !== 'data' || !z.uuid().safeParse(parts[0]).success) {
+      return null
+    }
+    return this.environmentForAccount(provider, parts[0])
   }
 
   private async stopOpenCodeService(id: string): Promise<void> {

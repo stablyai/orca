@@ -1,5 +1,8 @@
+import { retryVibePrompt } from './vibe-held-paste'
+import type { TerminalScreens } from '../output/terminal-screens'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
+  AGENT_PROMPT_SUBMIT,
   isHeldAgentPromptDraft,
   openCodeCollapsesPaste
 } from '#shared/agent-launch/startup/agent-prompt-injection'
@@ -26,6 +29,7 @@ type HeldAgentPrompt = {
   /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
   assertWritable?: () => void
   prompt: string | undefined
+  inputStillCurrent?: () => boolean
   heldBudgetMs: number
   /** The retry runs on after its send, so it holds no receipt up. */
   outlivesSend?: true
@@ -70,6 +74,7 @@ type HeldAgentPromptRetriesHost = {
   /** Aborts when the PTY's process ends or is replaced. */
   getLifecycleSignal(ptyId: string): AbortSignal
   assertForegroundBeforeEnter(ptyId: string): Promise<void>
+  screens: TerminalScreens
   readSubmitInput(ptyId: string): Promise<string>
   getController(): RuntimePtyController | null
 }
@@ -90,6 +95,21 @@ export class HeldAgentPromptRetries {
     held: HeldAgentPrompt
   ): Promise<number> {
     const agent = this.host.getPtyAgent(ptyId)
+    if (agent === 'mistral-vibe') {
+      return retryVibePrompt(held, options.signal, {
+        refresh: () => this.host.screens.readForWait(ptyId),
+        lines: () => this.host.screens.readCaughtUpRuled(ptyId)?.lines,
+        cursor: () =>
+          this.host.screens.wholeModel(ptyId)?.emulator.getCursorLineContext()?.rows.at(-1),
+        assertGeneration: () => this.writability.assertGeneration(ptyId, generation),
+        foregroundProcess: async () => {
+          await options.beforeWrite?.(ptyId)
+          return this.host.getController()?.getForegroundProcess(ptyId)
+        },
+        submit: () =>
+          Boolean(this.host.getController()?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind))
+      }).catch(() => 0)
+    }
     const retriesDshBrief = agent === 'dsh' && armsDshBriefRetry(options)
     const retriesAfterSend =
       retriesDshBrief || agent === 'opencode' || agent === 'opencode2' || agent === 'omp'

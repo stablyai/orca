@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { chmod, lstat, mkdir, open, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, link, lstat, mkdir, open, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
@@ -99,6 +99,7 @@ export async function stageCredentialFile(
     shouldPublish?: () => boolean | Promise<boolean>
     requirePrivateWindowsFile?: boolean
     createDirectory?: boolean
+    exclusive?: boolean
   } = {}
 ): Promise<boolean> {
   const dir = dirname(path)
@@ -133,7 +134,13 @@ export async function stageCredentialFile(
         await handle.close()
       }
     }
-    if (!(await renameFileWithWindowsRetryAsync(temp, path, options.shouldPublish))) {
+    if (options.exclusive) {
+      if (options.shouldPublish && !(await options.shouldPublish())) {
+        return false
+      }
+      // Link publishes the already restricted inode only when the destination does not exist.
+      await link(temp, path)
+    } else if (!(await renameFileWithWindowsRetryAsync(temp, path, options.shouldPublish))) {
       return false
     }
     if (options.durable) {

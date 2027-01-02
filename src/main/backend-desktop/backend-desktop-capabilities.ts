@@ -1,3 +1,4 @@
+import { mistralVibeAnalyticsHomes } from '../runtime/agent-session/environment/mistral-vibe-usage-homes'
 import { HOSTED_BROWSER_EVENT } from '#shared/backend/backend-hosted-browser'
 import { hostedBrowserEvent } from './backend-hosted-browser'
 import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
@@ -153,6 +154,9 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.claudeProfileDirs') {
       return claudeProfileTranscriptDirs()
+    }
+    if (method === 'usage.mistralVibeHomes') {
+      return mistralVibeAnalyticsHomes()
     }
     if (method === 'usage.openCodeAccountDataDirs') {
       return managedOpenCodeAccountDataDirs()

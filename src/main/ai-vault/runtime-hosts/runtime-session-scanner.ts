@@ -47,6 +47,7 @@ import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
   z.object({
     useRealCodexHome: z.boolean(),
+    vibeCopyAccount: z.object({ home: z.string().min(1), managed: z.boolean() }).optional(),
     chatFolder: z.object({ movedTo: AiVaultSessionMovedToSchema }).optional(),
     cliForkSource: AiVaultChatForkSourceSchema.optional(),
     substituteCodexHome: z.string().optional(),

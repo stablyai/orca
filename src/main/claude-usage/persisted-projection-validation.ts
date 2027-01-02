@@ -18,7 +18,9 @@ export type ClaudeUsageValidatedSources = {
   resumable: Set<ClaudeUsagePersistedFile>
   invalidated: boolean
 }
-export type ClaudeUsageVerifiedSources = Pick<WeakSet<ClaudeUsagePersistedFile>, 'has'>
+export type ClaudeUsageVerifiedSources = Pick<WeakSet<ClaudeUsagePersistedFile>, 'has'> & {
+  preserveV3Ownership?: boolean
+}
 
 function invalidateSavedProjections(
   state: ClaudeUsagePersistedState,

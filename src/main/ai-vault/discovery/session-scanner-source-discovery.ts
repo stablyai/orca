@@ -112,7 +112,7 @@ function buildActiveJournalNativeIdsByAgent(
     const targets: readonly AiVaultAgent[] = row.agent === 'omp' ? ['omp', 'pi'] : [row.agent]
     for (const target of targets) {
       const source = AI_VAULT_AGENT_SOURCES[target]
-      if (!source || source.contentDependencyPath) {
+      if (!source || source.contentDependencyPath || source.contentRevision) {
         continue
       }
       const ids = byAgent.get(target) ?? new Set<string>()
@@ -199,12 +199,12 @@ async function agentDiscoveries(
   ) {
     return rootDirs.map((rootDir) => ({ agent, rootDir, files: [] }))
   }
-  const { filePredicate } = source
+  const { filePredicate, directoryPredicate } = source
   const scanAdmits = source.scanFilePredicate?.(options)
   // Shared by every root, so a live copy in one outweighs an archived copy in another.
   const archives = agent === 'claude' && excludeArchivedClaude ? claudeArchiveFilter() : undefined
   const bypassStatReuse =
-    activeJournalIdsPromise && !source.contentDependencyPath
+    activeJournalIdsPromise && !source.contentDependencyPath && !source.contentRevision
       ? activeJournalIdsPromise.then((byAgent) =>
           createActiveNativeIdMatcher(agent, byAgent?.get(agent))
         )
@@ -225,12 +225,17 @@ async function agentDiscoveries(
       agent,
       issues,
       extensions: [...source.extensions],
-      filePredicate: scanAdmits
-        ? (path, root) => (filePredicate?.(path, root) ?? true) && scanAdmits(path, root)
-        : filePredicate,
+      filePredicate:
+        filePredicate || scanAdmits
+          ? (path, root) =>
+              (filePredicate?.(path, root, options) ?? true) && (scanAdmits?.(path, root) ?? true)
+          : undefined,
       selectFiles: source.selectFiles,
       contentDependencyPath: source.contentDependencyPath,
-      directoryPredicate: source.directoryPredicate,
+      contentRevision: source.contentRevision,
+      directoryPredicate:
+        directoryPredicate &&
+        ((name, depth, parent) => directoryPredicate(name, depth, parent, options)),
       excludeFile: archives?.excludeFile,
       onDirectoryEntries: archives?.onDirectoryEntries,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),

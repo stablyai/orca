@@ -27,6 +27,8 @@ import { extractKiroToolFields } from './providers/kiro/kiro-tool-fields'
 export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boolean {
   // Why: exhaustive switch so a new AgentHookSource fails typecheck here instead of falling through to false.
   switch (source) {
+    case 'mistral-vibe':
+      return eventName === 'pre_agent'
     case 'qoder-cn':
     case 'qwen-code':
     case 'qoder':
@@ -101,6 +103,8 @@ export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boo
 export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boolean {
   // Why: exhaustive switch so a new AgentHookSource fails typecheck here instead of falling through to false.
   switch (source) {
+    case 'mistral-vibe':
+      return eventName === 'turn_completed' || eventName === 'turn_failed'
     case 'claude':
     case 'qoder':
     case 'qoder-cn':
@@ -217,6 +221,8 @@ export function extractToolFields(
 ): ToolSnapshot {
   // Why: exhaustive switch so a new AgentHookSource fails typecheck here instead of silently routing through OpenCode's extractor.
   switch (source) {
+    case 'mistral-vibe':
+      return {}
     case 'qoder-cn':
     case 'qwen-code':
     case 'qoder':

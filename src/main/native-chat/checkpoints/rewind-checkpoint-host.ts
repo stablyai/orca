@@ -1,11 +1,10 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { createNativeRewindFiles } from './native-rewind-files'
+import type { StructuredAgentSessionAdapter } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
-import type {
-  StructuredAgentSessionHostDeps,
-  StructuredAgentSessionHostSession
-} from '../agent-session-wire/host/structured-agent-session-host-types'
+import type * as hostTypes from '../agent-session-wire/host/structured-agent-session-host-types'
 import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/observations/structured-agent-session-host-current-work'
 import { rewindCheckpointStorage } from './rewind-checkpoint-storage'
 import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind-checkpoint-service'
@@ -20,6 +19,10 @@ import {
 } from './rewind-checkpoint-workspace-scope'
 
 export type StructuredAgentSessionRewindCheckpoints = {
+  runNativeRestore?: (
+    sessionId: string,
+    task: () => ReturnType<NonNullable<StructuredAgentSessionAdapter['rewind']>>
+  ) => ReturnType<NonNullable<StructuredAgentSessionAdapter['rewind']>>
   captureTurnBaseline: (
     sessionId: string,
     clientMessageId: string,
@@ -42,8 +45,8 @@ export type StructuredAgentSessionRewindCheckpoints = {
   ) => Promise<RewindFileRestoreOutcome>
   pruneAfterRewind: (sessionId: string, removedItemIds: readonly string[]) => Promise<void>
   wrapObserveCommittedRows: (
-    upstream?: StructuredAgentSessionHostDeps['observeCommittedRows']
-  ) => NonNullable<StructuredAgentSessionHostDeps['observeCommittedRows']>
+    upstream?: hostTypes.StructuredAgentSessionHostDeps['observeCommittedRows']
+  ) => NonNullable<hostTypes.StructuredAgentSessionHostDeps['observeCommittedRows']>
   deleteSessionCheckpoints: (sessionId: string) => Promise<void>
   /** Resolves once no background Git of these chats is left in their folder. */
   stopIndexPasses: (sessionIds: readonly string[]) => Promise<void>
@@ -53,8 +56,8 @@ export type StructuredAgentSessionRewindCheckpoints = {
 
 export function createStructuredAgentSessionRewindCheckpoints(
   readHost: () => {
-    deps: StructuredAgentSessionHostDeps
-    sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
+    deps: hostTypes.StructuredAgentSessionHostDeps
+    sessions: ReadonlyMap<string, hostTypes.StructuredAgentSessionHostSession>
     conversationDelivery?: { loop: { isRunning: (id: string) => boolean } }
     runtimeState: {
       hasDeliveryWork: (id: string) => boolean
@@ -202,7 +205,16 @@ export function createStructuredAgentSessionRewindCheckpoints(
     return false
   }
 
+  const guards = { isWorkspaceBusy, checkpointFolderHolds }
+  const nativeFiles = createNativeRewindFiles(
+    readHost,
+    resolveSessionDirectory,
+    isWorkspaceBusy,
+    getService
+  )
+
   return {
+    runNativeRestore: nativeFiles.run,
     captureTurnBaseline: async (sessionId, clientMessageId, signal, skipSnapshot) => {
       const { deps } = readHost()
       const record = deps.store.getRecord(sessionId)
@@ -249,21 +261,19 @@ export function createStructuredAgentSessionRewindCheckpoints(
         signal
       })
     },
-    checkRewindCheckpoint: (sessionId, itemId, signal) =>
-      getService().checkRewindCheckpoint({
-        sessionId,
-        itemId,
-        isWorkspaceBusy,
-        checkpointFolderHolds,
-        signal
-      }),
-    preflightRestoreForRewind: (sessionId, itemId) =>
-      getService().preflightRestoreForRewind({
-        sessionId,
-        itemId,
-        isWorkspaceBusy,
-        checkpointFolderHolds
-      }),
+    checkRewindCheckpoint: async (sessionId, itemId, signal) =>
+      (await nativeFiles.availability(sessionId, itemId, signal)) ??
+      getService().checkRewindCheckpoint({ sessionId, itemId, ...guards, signal }),
+    preflightRestoreForRewind: async (sessionId, itemId) => {
+      const native = await nativeFiles.availability(sessionId, itemId)
+      return native
+        ? native.canRestoreFiles
+          ? null
+          : native.reason === 'workspace-busy'
+            ? 'workspace-busy'
+            : 'checkpoint-unavailable'
+        : getService().preflightRestoreForRewind({ sessionId, itemId, ...guards })
+    },
     restoreForRewind: (sessionId, itemId, operationId) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
       return getService().restoreForRewind({
@@ -271,8 +281,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         itemId,
         operationId,
         ...(workspaceId !== undefined ? { workspaceId } : {}),
-        isWorkspaceBusy,
-        checkpointFolderHolds
+        ...guards
       })
     },
     pruneAfterRewind: (sessionId, removedItemIds) =>

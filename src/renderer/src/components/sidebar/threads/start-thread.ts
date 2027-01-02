@@ -196,6 +196,12 @@ export async function startThread(
       }
       throw new Error(translate('threads.homeError', 'Could not start a thread without a project.'))
     }
+    if ('createdFolderWorkspaceId' in created) {
+      if (!superseded()) {
+        toast.warning(created.warning)
+      }
+      return false
+    }
     const { id, folderPath } = created.folderWorkspace
     // Never launch in or delete an older host's shared Home.
     if (

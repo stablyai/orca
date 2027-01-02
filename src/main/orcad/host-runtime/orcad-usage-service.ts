@@ -1,3 +1,4 @@
+import { mistralVibeAnalyticsHomes } from '../../runtime/agent-session/environment/mistral-vibe-usage-homes'
 import { join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
 import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
@@ -45,6 +46,7 @@ export function installOrcadUsageService(
         userDataPath,
         readCatalog: () => readUsageWorktreeCatalog(worktrees),
         claudeProfileDirs: async () => claudeProfileTranscriptDirs(),
+        mistralVibeHomes: async () => mistralVibeAnalyticsHomes(),
         openCodeAccountDataDirs: async () => managedOpenCodeAccountDataDirs(),
         // Product telemetry is reported by desktops, not by the hosts they pair with.
         telemetry: telemetry ?? { isEnabled: async () => false, capture: async () => false }

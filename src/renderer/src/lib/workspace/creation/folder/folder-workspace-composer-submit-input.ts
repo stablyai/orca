@@ -7,10 +7,8 @@ import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/te
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 
-import type {
-  FolderWorkspaceCreateInput,
-  FolderWorkspaceCreateResult
-} from '../../../../../../shared/folder-workspaces/folder-workspace-create'
+import type { FolderWorkspaceCreateInput } from '../../../../../../shared/folder-workspaces/folder-workspace-create'
+import type { FolderWorkspaceCreationOutcome } from '@/store/repos/repo-state'
 
 export type SubmitFolderWorkspaceCreateParams = {
   setupSupported?: boolean
@@ -53,6 +51,6 @@ export type SubmitFolderWorkspaceCreateParams = {
   runtimeEnvironmentId?: string | null
   createFolderWorkspace: (
     input: FolderWorkspaceCreateInput
-  ) => Promise<FolderWorkspaceCreateResult | null>
-  onOpenChange: (open: boolean) => void
+  ) => Promise<FolderWorkspaceCreationOutcome | null>
+  onOpenChange: (open: boolean, options?: { preserveDraft: boolean }) => void
 }

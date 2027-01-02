@@ -58,7 +58,7 @@ export const DATA_ACCOUNT_METHODS = [
       // A person picked this profile: limits that ended before now no longer switch it.
       const store = runtime.parts.host.requireStore()
       const settings = store?.getSettings()
-      if (settings) {
+      if (settings && params.provider !== 'mistral-vibe') {
         store?.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, [params.provider]))
       }
       return state

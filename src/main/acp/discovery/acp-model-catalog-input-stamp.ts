@@ -8,7 +8,7 @@ import {
 } from './acp-model-discovery-policy'
 
 /** Observes the program a listing runs and the config files its spec names, without running it. */
-export async function acpModelCatalogInputStamp(
+async function acpModelCatalogInputStamp(
   spec: AcpLaunchSpec,
   input: {
     command: string
@@ -17,6 +17,7 @@ export async function acpModelCatalogInputStamp(
     homePath: string
     workspace: string
   },
+  configFiles: readonly string[] | undefined,
   onConfigFileRead?: (file: string, bytes: Buffer) => void,
   onAlternateStamp?: (stamp: string) => void
 ): Promise<string> {
@@ -30,7 +31,6 @@ export async function acpModelCatalogInputStamp(
     prefixArgs.length === 0 &&
     resolve(homePath, command) === resolve(workspace || homePath, command)
   const directories = fromWorkspace && !sameCommand ? [homePath, workspace] : [baseDirectory]
-  const configFiles = spec.modelConfigFiles?.({ env, homePath, directory: workspace || homePath })
   let commandStamp: string | undefined
   const rememberCommand = (stamp: string) => {
     commandStamp = stamp
@@ -77,6 +77,9 @@ export async function acpModelCatalogStampWithConfig(
   joinsFolderListing?: true
   configInput: AcpModelConfigInput
 }> {
+  const { env, homePath, workspace } = input
+  const directory = workspace || homePath
+  const configPaths = await spec.modelConfigFiles?.({ env, homePath, directory })
   const readsConfig =
     spec.modelConfigEfforts ||
     (spec.modelDiscovery.kind === 'command' && spec.modelDiscovery.usesConfigFiles)
@@ -85,21 +88,22 @@ export async function acpModelCatalogStampWithConfig(
   const inputStamp = await acpModelCatalogInputStamp(
     spec,
     input,
+    configPaths,
     configFiles ? (file, bytes) => configFiles.set(file, bytes) : undefined,
     (stamp) => {
       alternateInputStamp = stamp
     }
   )
-  const { env, homePath, workspace } = input
-  const configPaths = (directory: string) =>
-    JSON.stringify(spec.modelConfigFiles?.({ env, homePath, directory }))
   const customWorkspaceListing = acpListingRunsInWorkspace(spec, workspace)
   // No alternate means the command resolves differently in this folder.
   const followsFolder =
     workspace !== '' &&
     (customWorkspaceListing ||
       (spec.modelDiscovery.kind === 'command' && !alternateInputStamp) ||
-      configPaths(workspace) !== configPaths(homePath))
+      (workspace !== homePath &&
+        configPaths !== undefined &&
+        JSON.stringify(configPaths) !==
+          JSON.stringify(await spec.modelConfigFiles?.({ env, homePath, directory: homePath }))))
   return {
     inputStamp,
     alternateInputStamp,
@@ -110,7 +114,7 @@ export async function acpModelCatalogStampWithConfig(
     configInput: {
       env,
       homePath,
-      directory: workspace || homePath,
+      directory,
       ...(configFiles ? { configFiles } : {})
     }
   }

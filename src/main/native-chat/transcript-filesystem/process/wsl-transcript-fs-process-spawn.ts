@@ -1,5 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process'
-import { access } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import {
@@ -76,12 +76,9 @@ async function resolveNodeEntry(): Promise<void> {
     )
   }
   for (const path of candidates) {
-    try {
-      await access(path)
+    if ((await stat(path).catch(() => undefined))?.isFile()) {
       nodeEntry = path
       return
-    } catch {
-      continue
     }
   }
   if (resolveDesktopBunAotRuntimePath()) {
