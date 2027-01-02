@@ -70,6 +70,24 @@ export function toElectronAccelerator(
   return [...modifiers, key].join('+')
 }
 
+/**
+ * Resolves the first registerable global Electron accelerator from the user's
+ * `voice.dictation` keybinding list, falling back to `Mod+E` when unset.
+ */
+export function resolveGlobalDictationAccelerator(
+  bindings: readonly string[] | undefined,
+  platform: NodeJS.Platform = process.platform
+): string | null {
+  const candidates = bindings === undefined ? ['Mod+E'] : bindings
+  for (const binding of candidates) {
+    const accelerator = toElectronAccelerator(binding, platform)
+    if (accelerator) {
+      return accelerator
+    }
+  }
+  return null
+}
+
 export type GlobalDictationShortcutController = {
   sync: (options: { enabled: boolean; accelerator: string | null }) => boolean
   getRegisteredAccelerator: () => string | null
