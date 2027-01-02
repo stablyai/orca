@@ -160,6 +160,7 @@ export function workerTranscriptReadResult(args: {
       messages: transcript.messages,
       nextCursor,
       limited: transcript.limited,
+      hasMore: transcript.hasMore,
       returnedMessageCount: transcript.messages.length
     },
     cursor: nextCursor,

@@ -9,6 +9,8 @@ import {
   closeTabFirst,
   registerBoundPty
 } from '../../../../../terminal/layout/bind-first-pane.test-fixture'
+import { encodeWorkerOutputCursor } from '../../../../../orchestration/workers/transcripts/worker-output-cursor'
+import { createWorkerTranscriptBoundaryCheckpoint } from '../../../../../orchestration/workers/transcripts/worker-transcript-source-identity'
 import {
   createWorkerReleaseFixture,
   workerIncarnation,
@@ -171,4 +173,73 @@ describe('worker-read for a settled worker whose terminal is gone (#19219)', () 
       f.call('orchestration.workerRelease', { dispatch: dispatchId })
     ).resolves.toMatchObject({ state: 'released', processAction: 'none' })
   })
+})
+
+it('reports hasMore on file-backed transcript tail, limit, and byte-budget continuation reads', async () => {
+  const f = setup()
+  const { dispatchId } = await f.startSettledWorker()
+  const oversized = Array.from(
+    { length: 30 },
+    (_, index) =>
+      `${JSON.stringify({
+        type: 'assistant',
+        uuid: `fb-${index}`,
+        timestamp: '2026-11-24T00:00:00.000Z',
+        message: {
+          role: 'assistant',
+          content: Array.from({ length: 6 }, () => ({
+            type: 'text',
+            text: index === 29 ? '界'.repeat(1_201) : '界'.repeat(1_200)
+          }))
+        }
+      })}\n`
+  ).join('')
+  const resource = f.db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
+  const transcriptPath = f.saveSession(resource.id, `hasmore-${randomUUID()}`)
+  transcripts.push(transcriptPath)
+  writeFileSync(transcriptPath, oversized)
+  f.goneAfterSettle()
+
+  const readPage = async (args: { cursor?: string; limit?: number }) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration.workerRead returns transcript page shape for file-backed transcripts.
+    (await f.call('orchestration.workerRead', { dispatch: dispatchId, ...args })) as {
+      sourceIdentity: string
+      cursor: string
+      transcript: { messages: { id: string }[]; hasMore?: boolean }
+    }
+
+  const tail = await readPage({ limit: 1 })
+  expect(tail.transcript.hasMore).toBe(false)
+
+  const startCursor = encodeWorkerOutputCursor(
+    dispatchId,
+    'transcript',
+    tail.sourceIdentity,
+    0,
+    createWorkerTranscriptBoundaryCheckpoint(Buffer.alloc(0))
+  )
+  const collect = async (limit: number) => {
+    const ids: string[] = []
+    let cursor = startCursor
+    let pages = 0
+    let hasMore = true
+    while (hasMore) {
+      const page = await readPage({ cursor, limit })
+      ids.push(...page.transcript.messages.map((m) => m.id))
+      cursor = page.cursor
+      hasMore = Boolean(page.transcript.hasMore)
+      pages++
+      expect(pages).toBeLessThanOrEqual(30)
+    }
+    return { ids, pages }
+  }
+
+  const expectedIds = Array.from({ length: 30 }, (_, index) => `fb-${index}`)
+  const byLimit = await collect(12)
+  expect(byLimit.pages).toBe(3)
+  expect(byLimit.ids).toEqual(expectedIds)
+
+  const byBytes = await collect(40)
+  expect(byBytes.pages).toBeGreaterThanOrEqual(2)
+  expect(byBytes.ids).toEqual(expectedIds)
 })

@@ -50,6 +50,8 @@ export type WorkerTranscriptReadSuccess = {
   messages: NativeChatMessage[]
   nextOffset: number
   limited: boolean
+  /** Whether a forward continuation from `nextOffset` still has unread content. */
+  hasMore: boolean
   clipping: string[]
   warnings: string[]
   /** A first page's newest turn marker, decoded from the same bytes as its messages; cursor
@@ -284,6 +286,7 @@ async function readResolvedWorkerTranscript(
       messages: bounded.messages,
       nextOffset: page.nextOffset,
       limited: page.limited || bounded.limited,
+      hasMore: args.offset !== undefined && page.limited,
       clipping: [
         ...(page.limited ? ['message_limit_or_scan_window'] : []),
         ...(bounded.limited ? ['transcript_payload'] : [])
