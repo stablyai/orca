@@ -6,16 +6,16 @@ import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
-} from '../../../../shared/agent-session/agent-session-attachments'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatImageRefBlock } from '../../../../shared/native-chat/native-chat-types'
-import { agentInlineImageMimeType } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { detectImageFileSignature } from '../../../../shared/file-content/image-file-signature'
+} from '#shared/agent-session/agent-session-attachments'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatImageRefBlock } from '#shared/native-chat/native-chat-types'
+import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import {
   agentSessionFailureFact,
   type SubmissionRejectionFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionAttachmentProblem } from '../../../../shared/agent-session/failures/agent-session-failure-details'
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionAttachmentProblem } from '#shared/agent-session/failures/agent-session-failure-details'
 import {
   ClaudeDispatchContentError,
   readClaudeImage
@@ -66,7 +66,10 @@ function attachmentError(
   message: string,
   attachment: AgentSessionAttachmentProblem
 ): PiRpcPromptError {
-  return new PiRpcPromptError(message, agentSessionFailureFact('attachmentInvalid', { attachment }))
+  return new PiRpcPromptError(
+    message,
+    agentSessionFailureFact('attachmentInvalid', { attachment, neverReachedAgent: true })
+  )
 }
 
 async function readImage(
@@ -79,8 +82,7 @@ async function readImage(
   if (!block.path) {
     throw attachmentError('Pi image needs a local path', { reason: 'noSource' })
   }
-  const mimeType = agentInlineImageMimeType(block.path)
-  if (!mimeType) {
+  if (!agentInlineImageMimeType(block.path)) {
     throw attachmentError('Pi image file type is unsupported', { reason: 'unsupportedType' })
   }
   let bytes: Buffer
@@ -92,18 +94,19 @@ async function readImage(
     }
     throw new PiRpcPromptError(
       'Pi image could not be read',
-      agentSessionFailureFact('attachmentUnreadable')
+      agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true })
     )
   }
   if (bytes.byteLength === 0) {
     throw attachmentError('Pi image is empty', { reason: 'empty' })
   }
-  if (detectImageFileSignature(bytes)?.mimeType !== mimeType) {
+  const detectedMimeType = detectImageFileSignature(bytes)?.mimeType
+  if (!detectedMimeType) {
     throw attachmentError('Pi image file did not contain a supported image', {
       reason: 'unsupportedType'
     })
   }
-  return { bytes, mimeType }
+  return { bytes, mimeType: detectedMimeType }
 }
 
 export async function preparePiRpcPrompt(

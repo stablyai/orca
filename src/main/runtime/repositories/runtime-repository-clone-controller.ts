@@ -1,20 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { getGitCloneFailureMessage } from '../../../shared/git/remotes/git-clone-failure-message'
-import type {
-  CloneTargetArgs,
-  CloneTargetCheck
-} from '../../../shared/git/clone/clone-target-check'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
+import { getGitCloneFailureMessage } from '#shared/git/remotes/git-clone-failure-message'
+import type { CloneTargetArgs, CloneTargetCheck } from '#shared/git/clone/clone-target-check'
+import { admitClonePath } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
+import { errorMessage } from '#shared/errors/error-message'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
-import { ensureDirectory } from '../../filesystem/ensure-directory'
+import { ensureDirectory, withoutStrayTrailingSpace } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -43,12 +41,14 @@ function findRegistrationCandidateAt(
   store: RuntimeStore,
   pathKeys: string[],
   getClonePathComparisonKey: (repoPath: string) => string,
-  executionHostId?: ExecutionHostId | null
+  executionHostId?: ExecutionHostId | null,
+  kind?: 'git'
 ): Repo | undefined {
   return store
     .getRepos()
     .find(
       (repo) =>
+        (!kind || getRepoKind(repo) === kind) &&
         pathKeys.includes(getClonePathComparisonKey(repo.path)) &&
         runtimeRepoIsRegistrationCandidate(repo, executionHostId)
     )
@@ -92,7 +92,11 @@ export class RuntimeRepositoryCloneController {
       import('../../git/repositories/cloning/repo-clone-path')
     ])
     return checkCloneTarget(
-      { ...args, url: args.url.trim(), destination: args.destination.trim() },
+      {
+        ...args,
+        url: args.url.trim(),
+        destination: await withoutStrayTrailingSpace(args.destination.trimStart())
+      },
       (pathKeys) =>
         findRegistrationCandidateAt(store, pathKeys, getClonePathComparisonKey, executionHostId),
       LOCAL_EXECUTION_HOST_ID
@@ -107,25 +111,33 @@ export class RuntimeRepositoryCloneController {
     displayName?: string,
     cancellation?: CloneCancellation
   ): Promise<Repo> {
-    if (!this.deps.getStore()) {
+    const store = this.deps.getStore()
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const trimmedDestination = withoutWin32Namespace(destination.trim())
+    const trimmedDestination = await withoutStrayTrailingSpace(
+      withoutWin32Namespace(destination.trimStart())
+    )
     if (!trimmedDestination) {
       throw new Error('Clone destination is required')
     }
-    const [{ cloneUrlFromGitHubPage, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
+    const [{ cloneUrlFromPaste, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
       await Promise.all([
         import('../../git/repositories/cloning/repo-clone-path'),
         import('../../git/repositories/cloning/clone-path-lock')
       ])
-    const trimmedUrl = cloneUrlFromGitHubPage(url.trim())
-    const clonePath = deriveValidatedClonePath({
+    const trimmedUrl = await cloneUrlFromPaste(url.trim(), trimmedDestination)
+    const requestedClonePath = deriveValidatedClonePath({
       url: trimmedUrl,
       destination: trimmedDestination,
       folderName
     })
     await refuseWslHostWindowsDrivePath(trimmedDestination)
+    const { clonePath, saved } = await admitClonePath(store, requestedClonePath, trimmedUrl)
+    if (saved) {
+      cancellation?.seal()
+      return saved
+    }
     return runWithResolvedClonePathLock(
       clonePath,
       async ({ resolvedDestination, resolvedClonePath }) => {
@@ -185,8 +197,14 @@ export class RuntimeRepositoryCloneController {
       import('../../repository-icons/repo-icon-autodetect')
     ])
     let savedPathKeys = await getSavedProjectPathKeys(typedClonePath)
-    const findSaved = (): Repo | undefined =>
-      findRegistrationCandidateAt(store, savedPathKeys, getClonePathComparisonKey, executionHostId)
+    const findSaved = (kind?: 'git'): Repo | undefined =>
+      findRegistrationCandidateAt(
+        store,
+        savedPathKeys,
+        getClonePathComparisonKey,
+        executionHostId,
+        kind
+      )
     const reused = await reuseSavedCloneTarget(findSaved, trimmedUrl, LOCAL_EXECUTION_HOST_ID)
     cancellation?.signal.throwIfAborted()
     if (reused) {
@@ -287,6 +305,11 @@ export class RuntimeRepositoryCloneController {
       kind: 'git',
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
+    // Another add of the same project can finish during detection.
+    const lateWinner = findSaved('git')
+    if (lateWinner) {
+      return this.finalizeRegisteredRepo(store, lateWinner)
+    }
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,

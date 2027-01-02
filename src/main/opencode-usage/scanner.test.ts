@@ -7,6 +7,7 @@ import {
   type OpenCodeUsageFixtureSpec,
   writeOpenCodeUsageDatabase
 } from './opencode-usage-sqlite-fixture'
+import { getDefaultState, normalizePersistedState } from './persisted-state-normalization'
 import { scanOpenCodeUsageDatabases } from './scanner'
 
 type ScanResult = Awaited<ReturnType<typeof scanOpenCodeUsageDatabases>>
@@ -205,6 +206,59 @@ describe('scanOpenCodeUsageDatabases', () => {
     ])
   })
 
+  it('counts fork history once without session totals, even after the parent is deleted', async () => {
+    const dbPath = join(root, 'opencode.db')
+    vi.stubEnv('OPENCODE_DB', dbPath)
+    const db = new SyncDatabase(dbPath)
+    try {
+      db.exec(`
+        CREATE TABLE session (id TEXT PRIMARY KEY, time_created INTEGER);
+        CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER,
+                              time_updated INTEGER, data TEXT);
+        INSERT INTO session VALUES ('parent', 1740000000000), ('fork', 1740000002000);
+        INSERT INTO message VALUES
+          ('original', 'parent', 1740000001000, 1740000001000,
+           '{"role":"assistant","parentID":"p","cost":1,"tokens":{"input":10,"output":2}}'),
+          ('copy', 'fork', 1740000001000, 1740000001000,
+           '{"role":"assistant","parentID":"f","cost":1,"tokens":{"input":10,"output":2}}'),
+          ('new', 'fork', 1740000003000, 1740000003000,
+           '{"role":"assistant","cost":2,"tokens":{"input":20,"output":3}}');
+      `)
+
+      const first = await scanOpenCodeUsageDatabases([], [])
+      expect.soft(first.sessions).toMatchObject([
+        { sessionId: 'fork', eventCount: 1, totalTokens: 23, estimatedCostUsd: 2 },
+        { sessionId: 'parent', eventCount: 1, totalTokens: 12, estimatedCostUsd: 1 }
+      ])
+
+      const cache = normalizePersistedState({
+        ...getDefaultState(),
+        schemaVersion: 9,
+        processedDatabases: first.processedDatabases.map((database) => ({
+          ...database,
+          dailyAggregates: database.dailyAggregates.map((day) => ({
+            ...day,
+            eventCount: 3,
+            totalTokens: 47,
+            estimatedCostUsd: 4
+          }))
+        }))
+      })
+      const rescanned = await scanOpenCodeUsageDatabases([], cache.processedDatabases)
+      expect(rescanned.dailyAggregates).toMatchObject([
+        { eventCount: 2, totalTokens: 35, estimatedCostUsd: 3 }
+      ])
+
+      db.exec("DELETE FROM session WHERE id = 'parent'")
+      const orphaned = await scanOpenCodeUsageDatabases([], [])
+      expect(orphaned.sessions).toMatchObject([
+        { sessionId: 'fork', eventCount: 2, totalTokens: 35, estimatedCostUsd: 3 }
+      ])
+    } finally {
+      db.close()
+    }
+  })
+
   it('rereads a database whose new usage is still only in its WAL', async () => {
     const worktreePath = join(root, 'repo', 'wt-1')
     mkdirSync(worktreePath, { recursive: true })
@@ -245,5 +299,94 @@ describe('scanOpenCodeUsageDatabases', () => {
     } finally {
       writer.close()
     }
+  })
+
+  it('re-lists so a cached backup reclaims deferred sessions when the live owner disappears mid-scan', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const accountDir = join(root, 'account-a')
+    const dataDir = join(root, 'data', 'opencode')
+    const livePath = join(dataDir, 'opencode.db')
+    const backupPath = join(dataDir, 'opencode-backup.db')
+    const day = new Date(2026, 2, 11, 12).getTime()
+    const worktrees = [
+      { repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }
+    ]
+    const sharedSession = {
+      id: 'ses_shared',
+      directory: worktreePath,
+      timeCreated: day,
+      cost: 3,
+      tokensInput: 100
+    }
+    writeOpenCodeUsageDatabase(livePath, {
+      generation: 'v2-only',
+      v2Sessions: [sharedSession]
+    })
+    writeOpenCodeUsageDatabase(backupPath, {
+      generation: 'v2-only',
+      v2Sessions: [sharedSession]
+    })
+
+    const first = await scanOpenCodeUsageDatabases(worktrees, [], undefined, [accountDir])
+    expect(
+      first.processedDatabases.map((database) => [
+        database.path,
+        database.ownedSessionIds,
+        database.hasDeferredClaims
+      ])
+    ).toEqual([
+      [backupPath, [], true],
+      [livePath, ['ses_shared'], false]
+    ])
+
+    // `account-a/opencode.db` sorts ahead of `data/opencode/opencode.db`; enlarge `livePath` so
+    // both parse while `backupPath` stays cached with `hasDeferredClaims: true`.
+    writeOpenCodeUsageDatabase(join(accountDir, 'opencode.db'), {
+      generation: 'v2-only',
+      v2Sessions: [
+        {
+          id: 'ses_account',
+          directory: worktreePath,
+          timeCreated: day + 60_000,
+          cost: 1,
+          tokensInput: 25
+        }
+      ]
+    })
+    rmSync(livePath)
+    writeOpenCodeUsageDatabase(livePath, {
+      generation: 'v2-only',
+      v2Sessions: [{ ...sharedSession, title: 'x'.repeat(8192) }]
+    })
+
+    let removed = false
+    const second = await scanOpenCodeUsageDatabases(
+      worktrees,
+      first.processedDatabases,
+      () => {
+        if (!removed) {
+          removed = true
+          rmSync(livePath)
+        }
+      },
+      [accountDir]
+    )
+
+    expect(
+      second.sessions.map((session) => [
+        session.sessionId,
+        session.totalInputTokens,
+        session.estimatedCostUsd
+      ])
+    ).toEqual([
+      ['ses_account', 25, 1],
+      ['ses_shared', 100, 3]
+    ])
+    expect(
+      second.dailyAggregates.map((row) => [row.day, row.inputTokens, row.estimatedCostUsd])
+    ).toEqual([['2026-03-11', 125, 4]])
   })
 })

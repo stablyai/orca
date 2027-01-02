@@ -10,7 +10,7 @@ import {
   localTerminalLimit,
   resumeLocalAutomaticWork
 } from '../../../daemon/providers/lifecycle/daemon-automatic-work-resume'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   armRuntimeCodexAccountRestart,
   prepareWindowsCodexAccountRestart
@@ -47,6 +47,7 @@ import {
 } from './operations'
 import {
   canProvideAuthoritativeBufferSnapshotFromRuntimeController,
+  readProviderImagesFromRuntimeController,
   serializeProviderBufferFromRuntimeController,
   supportsVisibleProjectionSnapshotFromRuntimeController
 } from './provider-buffer-snapshot'
@@ -56,22 +57,23 @@ import {
   listProcessesFromRuntimeController,
   listProcessesWithHostScopeFromRuntimeController
 } from './inventory-operations'
+import { rendererSerializerReadiness } from '../pane/serializer-state'
 import { observeInProcessWorkerExits } from './in-process-exit-observer'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
+} from '#shared/execution-host/execution-host'
+import { keepsAbsentBindingForSwap } from '../spawn/spawn-absent-binding-swap'
 
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
   const { runtime, adoptStablePane, requestSerializedBuffer } = deps
 
-  observeInProcessWorkerExits(runtime)
+  observeInProcessWorkerExits(runtime?.parts.ptyHost)
   // As pty:spawn does: a local start waits out startup and any daemon restart, so it reaches the new daemon.
   const awaitLocalPtyStartup = async (connectionId: string | null | undefined): Promise<void> => {
     await deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(connectionId))
   }
-  runtime?.setPtyController({
+  runtime?.parts.ptyHost.setPtyController({
     claimStablePaneCreate: (args) => {
       const paneKey = makePaneKey(args.tabId, args.leafId)
       const ownerKey = makePaneSpawnReservationKey(args.worktreeId, args.connectionId, paneKey)
@@ -96,7 +98,13 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
               prepared: prepared.prepared
             })
           : () => {}
-      return { release, ...(keptOldAccount ? { keptOldAccount: true } : {}) }
+      const transcriptPath =
+        !keptOldAccount || prepared?.keptOldAccount ? prepared?.transcriptPath : undefined
+      return {
+        release,
+        ...(transcriptPath ? { transcriptPath } : {}),
+        ...(keptOldAccount ? { keptOldAccount: true } : {})
+      }
     },
     adoptStablePane: async (args) => {
       if (args.signal?.aborted) {
@@ -138,8 +146,11 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
     },
     write: (ptyId, data, inputKind) => writePtyFromRuntimeController(deps, ptyId, data, inputKind),
-    writeWithSettlement: (ptyId, data, inputKind) =>
-      writePtyFromRuntimeController(deps, ptyId, data, inputKind, { waitForSettlement: true }),
+    writeWithSettlement: (ptyId, data, inputKind, policy) =>
+      writePtyFromRuntimeController(deps, ptyId, data, inputKind, {
+        waitForSettlement: true,
+        policy
+      }),
     probePtyLiveness: (ptyId) => probePtyLivenessFromRuntimeController(deps, ptyId),
     // Attach-only ingestion serves unmounted daemon sessions without creating/resizing; SSH uses leases and local PTYs already stream.
     attach: (ptyId) => attachPtyFromRuntimeController(deps, ptyId),
@@ -187,6 +198,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       return requestSerializedBuffer(ptyId, opts)
     },
     serializeProviderBuffer: serializeProviderBufferFromRuntimeController,
+    readProviderImages: readProviderImagesFromRuntimeController,
     supportsVisibleProjectionSnapshot: supportsVisibleProjectionSnapshotFromRuntimeController,
     canProvideAuthoritativeBufferSnapshot:
       canProvideAuthoritativeBufferSnapshotFromRuntimeController,
@@ -195,6 +207,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       getRendererSerializerGenerationFromRuntimeController(ptyId),
     waitForRendererSerializer: (ptyId, afterGeneration, timeoutMs, signal) =>
       waitForRendererSerializerFromRuntimeController(ptyId, afterGeneration, timeoutMs, signal),
+    forgetRendererSerializer: (ptyId) => rendererSerializerReadiness.clear(ptyId),
     getSize: (ptyId) => getSizeFromRuntimeController(ptyId),
     resize: (ptyId, cols, rows) => resizePtyFromRuntimeController(deps, ptyId, cols, rows),
     requestRepaint: (ptyId) => requestRepaintFromRuntimeController(deps, ptyId)

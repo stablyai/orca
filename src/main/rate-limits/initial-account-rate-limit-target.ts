@@ -1,5 +1,5 @@
-import { resolveLocalAccountRuntimeTarget } from '../../shared/agent-accounts/local-account-runtime'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { resolveLocalAccountRuntimeTarget } from '#shared/agent-accounts/local-account-runtime'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type AccountRuntimeSelection = {
   host: string | null
@@ -13,7 +13,7 @@ type AccountRuntimeSelectionProvider = {
 
 type WslRateLimitRuntimeTarget = { runtime: 'wsl'; wslDistro: string | null }
 
-export type AccountRateLimitRuntimeTarget = { runtime: 'host' } | WslRateLimitRuntimeTarget
+type AccountRateLimitRuntimeTarget = { runtime: 'host' } | WslRateLimitRuntimeTarget
 
 export function getInitialAccountRateLimitTarget(
   settings: GlobalSettings,
@@ -60,7 +60,10 @@ function getSingleSelectedWslTarget(
   const selectedWslEntries = Object.entries(selection.wsl).filter(([, accountId]) =>
     Boolean(accountId)
   )
-  if (selectedWslEntries.length !== 1) {
+  if (
+    new Set(selectedWslEntries.map(([name]) => name.toLowerCase())).size !== 1 ||
+    new Set(selectedWslEntries.map(([, id]) => id)).size !== 1
+  ) {
     return null
   }
 

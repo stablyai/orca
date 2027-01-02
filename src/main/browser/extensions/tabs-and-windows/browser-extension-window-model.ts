@@ -1,7 +1,7 @@
 /// <reference types="chrome" />
 import { BrowserWindow } from 'electron'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
-import { isSameExtensionNavigation } from '../../../../shared/browser/extensions/browser-extension-url'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
+import { isSameExtensionNavigation } from '#shared/browser/extensions/browser-extension-url'
 import {
   isBackgroundLaunch,
   showWhenAppActive,
@@ -13,7 +13,7 @@ import { syncBrowserExtensionActiveTabs } from '../api-runtime/browser-extension
 import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 
 /** chrome.windows constants. */
-export const WINDOW_ID_NONE = -1
+const WINDOW_ID_NONE = -1
 export const WINDOW_ID_CURRENT = -2
 
 export type BrowserExtensionWindowEntry = {
@@ -124,11 +124,19 @@ export function getBrowserExtensionWindow(
   return popout && popout.session !== sess ? null : findWindow(windowId)
 }
 
-export function listBrowserExtensionWindows(sess: Electron.Session): BrowserExtensionWindowEntry[] {
+export function listBrowserExtensionWindows(
+  sess: Electron.Session,
+  windowTypes?: readonly string[]
+): BrowserExtensionWindowEntry[] {
+  // Chromium treats an empty windowTypes list as no filter.
+  const allowed = {
+    normal: !windowTypes?.length || windowTypes.includes('normal'),
+    popup: !windowTypes?.length || windowTypes.includes('popup')
+  }
   const ids = [getBrowserExtensionMainWindow()?.id, ...popoutsByWindowId.keys()]
   return ids.flatMap((id) => {
     const entry = id === undefined ? null : getBrowserExtensionWindow(id, sess)
-    return entry ? [entry] : []
+    return entry && allowed[entry.type] ? [entry] : []
   })
 }
 
@@ -159,10 +167,13 @@ export function listPopoutWindowsInSession(sess: Electron.Session): BrowserWindo
 }
 
 /** The most recently focused window `sess` may see; another profile's popouts never count. */
-export function getLastFocusedBrowserExtensionWindowId(sess: Electron.Session): number | null {
+export function getLastFocusedBrowserExtensionWindowId(
+  sess: Electron.Session,
+  windowTypes?: readonly string[]
+): number | null {
   let lastFocused: BrowserWindow | null = null
   let lastOrder = -1
-  for (const { window } of listBrowserExtensionWindows(sess)) {
+  for (const { window } of listBrowserExtensionWindows(sess, windowTypes)) {
     const order = focusOrderByWindowId.get(window.id) ?? 0
     if (order > lastOrder) {
       lastFocused = window
@@ -201,7 +212,7 @@ export function describeBrowserExtensionWindow(
 }
 
 /** `whenAppActive`: an agent's window, shown without focus once the user is in Orca. */
-export type BrowserExtensionWindowPresentation = 'focused' | 'unfocused' | 'whenAppActive'
+type BrowserExtensionWindowPresentation = 'focused' | 'unfocused' | 'whenAppActive'
 
 /** Focus or reveal per Orca's launch policy; automated (background) runs never take the foreground. */
 export function presentBrowserExtensionWindow(
@@ -220,7 +231,7 @@ export function presentBrowserExtensionWindow(
   showWindowWithoutStealingFocus(window)
 }
 
-export type BrowserExtensionPopoutOptions = {
+type BrowserExtensionPopoutOptions = {
   url: string
   type: 'normal' | 'popup'
   left?: number

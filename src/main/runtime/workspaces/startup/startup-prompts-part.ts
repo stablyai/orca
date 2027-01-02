@@ -3,6 +3,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
 import { RuntimeNativeChatDraftResolutions } from '../../agent-session/launch/runtime-native-chat-draft-resolutions'
+import { readAgentSubmitInput } from '../../terminal/input/agent-submit-input'
 import {
   readPtyFreshComposerHold,
   type FreshComposerPtyHost,
@@ -16,9 +17,16 @@ import type {
 } from './runtime-worktree-agent-startup'
 import {
   deliverStartupFollowupPrompt,
+  waitForWorktreeStartupDraft,
   type StartupFollowupPromptOptions,
   type WorktreeStartupReadinessHost
 } from './runtime-worktree-startup-readiness'
+import { isShellInFront } from '../../terminal/input/terminal-command-paint-record'
+import {
+  readCustomCliPromptForegroundEvidence,
+  withDeadlineBudget,
+  writeCustomCliPromptOnHost
+} from './custom-cli-prompt-readiness'
 import { pasteStartupDraftInCustody } from './startup-draft-custody'
 import type { StartupPrompts, StartupPromptsDeps } from './startup-prompts-contract'
 import { WorktreeStartupPlans } from './worktree-startup-plans'
@@ -49,6 +57,74 @@ export class StartupPromptsPart implements StartupPrompts {
     this.pasteStartupDraftWhenReady(handle, draft)
   }
 
+  /** Deliver a custom CLI agent's prompt once the launched command (not the shell) owns input after bracketed paste goes quiet. */
+  async deliverCustomCliStartupPrompt(
+    handle: string,
+    content: string,
+    timeoutMs: number,
+    expectedScript: string,
+    signal?: AbortSignal
+  ): Promise<boolean> {
+    if (!content.trim() || signal?.aborted || timeoutMs <= 0) {
+      return false
+    }
+    const readinessHost = this.readinessHost()
+    const initialPtyId = readinessHost.getPtyId(handle)
+    if (!initialPtyId) {
+      return false
+    }
+    const generation = this.deps.records.ptyGenerations.of(initialPtyId)
+    const deadlineAtMs = Date.now() + timeoutMs
+    const remainingBudgetMs = (): number => Math.max(0, deadlineAtMs - Date.now())
+    const readCommand = (ptyId: string): Promise<boolean> =>
+      withDeadlineBudget(
+        () => {
+          const record = this.deps.records.ptysById.get(ptyId)
+          return readCustomCliPromptForegroundEvidence(
+            ptyId,
+            {
+              shellInFrontByPaint: record ? isShellInFront(record) : true,
+              attributedPaint: record?.commandPaint?.hasAttributedPaint() === true
+            },
+            this.deps.ptyHost.ptyController,
+            (id) => readinessHost.getForegroundProcess(id),
+            expectedScript
+          )
+        },
+        remainingBudgetMs(),
+        false
+      )
+    const readyPtyId = await waitForWorktreeStartupDraft(readinessHost, handle, null, {
+      timeoutMs: remainingBudgetMs(),
+      ...(signal ? { signal } : {}),
+      isShellInFront: async (ptyId) => !(await readCommand(ptyId)),
+      accept: readCommand
+    }).catch(() => null)
+    if (
+      !readyPtyId ||
+      readyPtyId !== initialPtyId ||
+      remainingBudgetMs() <= 0 ||
+      !this.deps.records.ptyGenerations.isCurrent(initialPtyId, generation)
+    ) {
+      return false
+    }
+    if (!(await readCommand(readyPtyId))) {
+      return false
+    }
+    return writeCustomCliPromptOnHost(
+      readinessHost,
+      handle,
+      readyPtyId,
+      content,
+      signal,
+      () => {
+        const record = this.deps.records.ptysById.get(readyPtyId)
+        return record ? isShellInFront(record) : true
+      },
+      () => this.deps.records.ptyGenerations.isCurrent(readyPtyId, generation)
+    )
+  }
+
   pasteStartupDraftWhenReady(
     handle: string,
     draft: WorktreeStartupDraftPaste,
@@ -66,6 +142,7 @@ export class StartupPromptsPart implements StartupPrompts {
           records.ptysById.get(ptyId)?.connectionId
             ? agents.readCommandMarkForeground(ptyId, agent)
             : agents.readLaunchedAgentForeground(ptyId, agent),
+        readSubmitInput: (ptyId) => readAgentSubmitInput(this.deps, ptyId),
         assertRewrittenAllowed: (text) =>
           records.terminalResumeScopes.assertRewrittenTextAllowed(text)
       },
@@ -152,7 +229,8 @@ export class StartupPromptsPart implements StartupPrompts {
         ptyHost.ptyController!.hasChildProcesses?.(ptyId) ?? Promise.resolve(false),
       subscribeToData: (ptyId, listener) => output.subscribeToTerminalData(ptyId, listener),
       readRecentOutput: (ptyId) => output.recentPtyOutputs.read(ptyId),
-      write: (ptyId, data, inputKind) => ptyHost.ptyController?.write(ptyId, data, inputKind)
+      write: (ptyId, data, inputKind) =>
+        ptyHost.ptyController?.write(ptyId, data, inputKind) ?? false
     }
   }
 }
@@ -171,7 +249,7 @@ function createDraftResolutions({ window, records, events, tabs }: StartupPrompt
       tabs.storeMobileSessionSnapshot(worktreeId, snapshot),
     scheduleMobileSnapshot: (worktreeId) => tabs.sessionTabsPublication.schedule(worktreeId),
     notifyResolved: (owner, resolution, event) => {
-      window.notifier?.nativeChatLaunchDraftResolved?.(owner.tabId, resolution, owner.worktreeId)
+      window.notifier?.nativeChatLaunchDraftResolved(owner.tabId, resolution, owner.worktreeId)
       events.emitClientEvent(event)
     }
   })

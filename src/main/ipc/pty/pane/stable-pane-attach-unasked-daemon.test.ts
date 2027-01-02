@@ -8,7 +8,7 @@ const witness = vi.hoisted(() => ({
   verdict: true,
   onCheck: (): void => {}
 }))
-vi.mock('./unasked-daemon-pane-owner', () => ({
+vi.mock('../../../pty/pane/unasked-daemon-pane-owner', () => ({
   mayUnaskedDaemonOwnMissedPane: async () => {
     witness.onCheck()
     return witness.verdict

@@ -2,6 +2,21 @@ import { expect, it } from 'vitest'
 import { detectCsvDelimiter } from './csv-delimiter-detection'
 import { parseCsv } from './csv-parse'
 
+it('keeps paired mid-cell quotes around punctuation in a single column', () => {
+  const source = 'Note "a;b"\nOther "c;d"\nLast "e;f"'
+  expect(detectCsvDelimiter('notes.csv', source)).toBe(',')
+})
+
+it.each([';', '\t'])('finds %j after a literal inch mark in the first header cell', (separator) => {
+  const source = `Screen 15"${separator}Qty\nLaptop${separator}3\nMonitor${separator}8`
+  const delimiter = detectCsvDelimiter('inventory.csv', source)
+  expect(parseCsv(source, delimiter).rows).toEqual([
+    ['Screen 15"', 'Qty'],
+    ['Laptop', '3'],
+    ['Monitor', '8']
+  ])
+})
+
 it('keeps a comma in a semicolon CSV header when only semicolons form consistent columns', () => {
   const source = 'Amount, local;Currency\n1000;KRW\n500;JPY\n'
   const delimiter = detectCsvDelimiter('currencies.csv', source)
@@ -14,11 +29,45 @@ it('keeps a comma in a semicolon CSV header when only semicolons form consistent
   ])
 })
 
+it('keeps tabs inside a product column when a quoted note contains a semicolon', () => {
+  const source =
+    'Order;Product\tSize;Notes\nA103;Tea\t100 g;"Low; reorder"\nA104;Coffee\t500 g;Ready\n'
+  const delimiter = detectCsvDelimiter('orders.csv', source)
+
+  expect(parseCsv(source, delimiter).rows).toEqual([
+    ['Order', 'Product\tSize', 'Notes'],
+    ['A103', 'Tea\t100 g', 'Low; reorder'],
+    ['A104', 'Coffee\t500 g', 'Ready']
+  ])
+})
+
+it('keeps a tab table when a literal closing quote would swallow the rest of the sample', () => {
+  const source = 'Script (build; test; lint)\tStatus\nprintf "done;"\tOK\nmake test\tOK\n'
+  expect(detectCsvDelimiter('commands.csv', source)).toBe('\t')
+})
+
+it('keeps tab columns when only a quote after a tab protects the last semicolon', () => {
+  const source =
+    'Region;Country;City\tDispatch\nEU;FR;"Paris; center"\tReady\nEU;DE;Berlin\t"Hold; review"\n'
+  expect(parseCsv(source, detectCsvDelimiter('routes.csv', source)).rows[2]).toEqual([
+    'EU;DE;Berlin',
+    'Hold; review'
+  ])
+})
+
 it('ignores the cut-off last record of a truncated prefix when breaking a header tie', () => {
   const source = `a;b,c\nx;${'y'.repeat(70_000)},z\n1,2\n3,4\n`
   const prefix = source.slice(0, 64 * 1024)
 
   expect(detectCsvDelimiter('large.csv', prefix, { truncated: true })).toBe(',')
+})
+
+it('requires two complete quoted-comma rows to switch a truncated preview to semicolons', () => {
+  const first = 'Name, size, color;Notes\nTea;"Hot, cold"\n'
+  const second = 'Coffee;"Wet, dry"\n'
+
+  expect(detectCsvDelimiter('large.csv', `${first}Coffee;`, { truncated: true })).toBe(',')
+  expect(detectCsvDelimiter('large.csv', `${first}${second}Milk`, { truncated: true })).toBe(';')
 })
 
 it.each([
@@ -36,6 +85,18 @@ it.each([
 })
 
 it.each([
+  ['a single invoice row', 'Unit price, EUR;Line total, EUR\n12.50;"25,00"\n', ';'],
+  [
+    'quoted commas in multiple rows',
+    'Name, size, color;Notes\nTea;"Hot, cold"\nCoffee;"Wet, dry"\n',
+    ';'
+  ],
+  ['a single ragged numeric comma row', 'id,range (min;max),notes\n1,2;3', ','],
+  [
+    'a comma row longer than the sample',
+    `id,range (min;max),notes\n1;2\n3,4;5,${'x'.repeat(70_000)}\n`,
+    ','
+  ],
   [
     'decimal commas under a punctuated header',
     'Product;Price, EUR, incl. VAT\nTea;1,25\nMilk;2,50\n',
@@ -44,6 +105,16 @@ it.each([
   [
     'several decimal-comma columns',
     'Item;Price, EUR, incl. VAT;Qty, kg\nTea;1,25;0,5\nMilk;2;1\n',
+    ';'
+  ],
+  [
+    'a single decimal price with a multiline quoted note',
+    'Item, size;Price, EUR;Notes, tags\nTea;1,25;"green\nleaf"\n',
+    ';'
+  ],
+  [
+    'decimal prices and a comma in a quoted note on the same row',
+    'Item, size;Price, EUR;Notes, tags\nTea;1,25;"green, loose"\nCoffee;2,50;"dark"\n',
     ';'
   ],
   [

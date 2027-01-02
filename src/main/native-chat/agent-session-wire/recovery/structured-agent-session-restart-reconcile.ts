@@ -1,12 +1,12 @@
 // Persisted leases grant no writer until this runtime reconciles them; their recorded process may still live.
 
-import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionOwnerProbe } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import { classifyStoreFailure } from '../acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 
 const MAX_RECONCILIATION_PASSES = 8
 
@@ -43,14 +43,12 @@ export function createRestartReconciler(deps: {
 }
 
 /** Deduplicate failures across startup/restore retries until bookkeeping succeeds. */
-export type ReaderBookkeepingFailures = {
+type ReaderBookkeepingFailures = {
   report: (failure: unknown) => void
   clear: () => void
 }
 
-export function reportEachFailureOnce(
-  logger: StructuredAgentSessionLogger
-): ReaderBookkeepingFailures {
+function reportEachFailureOnce(logger: StructuredAgentSessionLogger): ReaderBookkeepingFailures {
   let reported: string | null = null
   return {
     report: (failure) => {
@@ -70,7 +68,7 @@ export function reportEachFailureOnce(
 }
 
 /** Reader reconciliation never throws or grants ownership; attach/send must retry strictly before acting. */
-export function createReaderReconcile<Args extends unknown[]>(
+function createReaderReconcile<Args extends unknown[]>(
   reconcile: (...args: Args) => Promise<AgentSessionWireRefusal | null>,
   failures: ReaderBookkeepingFailures
 ): (...args: Args) => Promise<boolean> {

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "wslHosts": "allow",
+  "autoMoveStage2Hardened": false,
+  "bridgeOffline": false
+}

@@ -1,3 +1,5 @@
+import { pastedReturnAddress } from '#shared/pasted-return-address'
+
 const CALLBACK_FETCH_TIMEOUT_MS = 15_000
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
@@ -17,8 +19,8 @@ export function matchingCodexMcpCallback(
   redirectUri: string | null
 ): URL | null {
   try {
-    const url = new URL(callbackUrl.trim())
     const expected = new URL(redirectUri ?? '')
+    const url = new URL(pastedReturnAddress(callbackUrl, expected.href))
     return url.protocol === 'http:' &&
       LOOPBACK_HOSTS.has(url.hostname) &&
       !url.username &&

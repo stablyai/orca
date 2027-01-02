@@ -7,7 +7,7 @@ import {
   taskNotStartableRefusal,
   type DispatchRefusalReceipt,
   type InjectRejectionReason
-} from '../../../../../shared/orchestration/orchestration-dispatch-refusal-contract'
+} from '#shared/orchestration/orchestration-dispatch-refusal-contract'
 
 // Callers retain their published wording while code and structured error data are shared.
 
@@ -30,6 +30,7 @@ export function taskNotStartableError(
       taskId: task.id,
       status: task.status,
       unmetDependencies: unmetTaskDependencies(db, task),
+      pendingGateId: db.decisionGates.listGates({ taskId: task.id, status: 'pending' })[0]?.id,
       ...(retryOf ? { retryOf } : {}),
       ...(failureCount !== undefined ? { failureCount } : {})
     })

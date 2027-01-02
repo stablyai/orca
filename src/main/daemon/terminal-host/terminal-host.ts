@@ -1,3 +1,4 @@
+import type { InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
@@ -15,7 +16,7 @@ import {
   killLiveSessionGroupsSync
 } from './terminal-host-disposal'
 import { getAliveTerminalHostSession } from './terminal-host-session-access'
-import { writeSessionInput } from '../sessions/session-input-path'
+import { writeNumberedSessionInput, writeSessionInput } from '../sessions/session-input-path'
 import { TerminalSessionTeardown, type TerminalKillOptions } from './terminal-session-teardown'
 import { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import {
@@ -178,6 +179,16 @@ export class TerminalHost {
     writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
   }
 
+  writeNumbered(
+    sessionId: string,
+    data: string,
+    frame: NumberedInput,
+    reply: InputReply
+  ): boolean | undefined {
+    const session = this.sessions.get(sessionId)
+    return session?.isAlive ? writeNumberedSessionInput(session, data, frame, reply) : undefined
+  }
+
   closeStartupQueryAuthority(sessionId: string): number {
     return getAliveTerminalHostSession(this.sessions, sessionId).closeStartupQueryAuthority()
   }
@@ -298,6 +309,11 @@ export class TerminalHost {
     return getSettledTerminalHostSnapshot(this.sessions.get(sessionId), opts)
   }
 
+  getImages = (sessionId: string, paintedSeq?: number) => {
+    const session = this.sessions.get(sessionId)
+    return session?.isAlive ? session.getImages(paintedSeq) : []
+  }
+
   // Report applied dimensions so the renderer can detect dropped or coerced resizes.
   getAppliedSize = (sessionId: string) => getTerminalHostAppliedSize(this.sessions.get(sessionId))
   getPartialEscapeTailAnsi = (sessionId: string) =>
@@ -306,7 +322,7 @@ export class TerminalHost {
   takePendingOutput(
     sessionId: string,
     includeSnapshot: boolean,
-    opts: { teardownSnapshot?: boolean } = {}
+    opts: { teardownSnapshot?: boolean; overflowTail?: boolean } = {}
   ): TakePendingOutputResult | null {
     return takeTerminalHostPendingOutput(this.sessions.get(sessionId), includeSnapshot, opts)
   }

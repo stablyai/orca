@@ -1,15 +1,15 @@
 // The unsaved texts of a paired server whose connection was retired: by Disconnect or a new pairing,
 // neither of which says anything about them.
 
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { foldRepeatedEditorFile } from '../../../shared/workspace-session/repeated-editor-files'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PureClientDesktopOverlay } from '#shared/workspace-session/pure-client-desktop-overlay'
+import { foldRepeatedEditorFile } from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { EDITOR_DRAFT_FIELDS } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { omitStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,

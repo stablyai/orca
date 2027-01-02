@@ -1,6 +1,7 @@
 import type { Bot } from '../../../../shared/bot-types'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import {
+  assertMembersKept,
   removeBotShares,
   splitBotShares,
   withStoredBotShares,
@@ -15,6 +16,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import type { BotArrivalState, BotDeparture, BotMark } from '#shared/bots/move/bot-move'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
@@ -23,6 +25,7 @@ type BotRuntime = Pick<StoreRuntimeState, 'state'>
 const BOT_SAVE_DOMAINS = [
   'bots',
   'botsNewerAgents',
+  'botsOverLimits',
   'botsUnreadable',
   'botOrder',
   'botShares',
@@ -32,13 +35,16 @@ const BOT_SAVE_DOMAINS = [
 type CachedBots = {
   bots: readonly Bot[] | undefined
   botsNewerAgents: readonly Bot[] | undefined
+  botsOverLimits: readonly Bot[] | undefined
   botOrder: readonly string[] | undefined
   botShares: BotShareStore | undefined
   botsLength: number
   newerLength: number
+  overLimitsLength: number
   orderLength: number
   botsSnapshot: readonly Bot[]
   newerSnapshot: readonly Bot[]
+  overLimitsSnapshot: readonly Bot[]
   orderSnapshot: readonly string[]
   ordered: Bot[]
 }
@@ -81,6 +87,59 @@ export class BotPersistence {
     return state[`${kind}:${key}`] as BotOfferRows[K] | undefined
   }
 
+  /** The moves here that still have something to do. */
+  getBotArrivals(): BotArrivalState[] {
+    return this.botOfferRows('botArrival').flatMap(([, row]) => (row.path ? [row] : []))
+  }
+
+  /** By bot. */
+  getBotMarks(): [string, BotMark][] {
+    return this.botOfferRows('botMark')
+  }
+
+  /** By bot. */
+  getBotDepartures(): [string, BotDeparture][] {
+    return this.botOfferRows('botDeparture')
+  }
+
+  /** The bots that are being moved and are not decided. */
+  getLeavingBots(): ReadonlySet<string> {
+    return new Set(
+      this.getBotDepartures().flatMap(([id, { state }]) => (state === 'gone' ? [] : [id]))
+    )
+  }
+
+  /** Bots another computer has now. Whatever finds a bot missing asks here whether it was deleted. */
+  getGoneBots(): ReadonlySet<string> {
+    return new Set(
+      this.getBotDepartures().flatMap(([id, { state }]) => (state === 'gone' ? [id] : []))
+    )
+  }
+
+  /** Something of a move is left to do at the next start. */
+  hasCutMove(): boolean {
+    return (
+      this.getLeavingBots().size > 0 || this.getBotArrivals().some(({ path }) => path !== undefined)
+    )
+  }
+
+  /** Every bot whose folder and workspace no clean-up may take: also those another computer has now. */
+  getBotsWithHome(): Bot[] {
+    return this.getBotsIncludingPending().concat(
+      this.getBotDepartures().flatMap(([, { bot, state }]) =>
+        bot && state === 'gone' ? [bot] : []
+      )
+    )
+  }
+
+  private botOfferRows<K extends keyof BotOfferRows>(kind: K): [string, BotOfferRows[K]][] {
+    return Object.keys(this.runtime.state).flatMap((domain): [string, BotOfferRows[K]][] => {
+      const key = domain.startsWith(`${kind}:`) ? domain.slice(kind.length + 1) : ''
+      const row = key ? this.getBotOfferRow(kind, key) : undefined
+      return row ? [[key, row]] : []
+    })
+  }
+
   saveBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string, row?: BotOfferRows[K]): void {
     const { runtime, scheduling } = this
     const domain = `${kind}:${key}`
@@ -111,30 +170,43 @@ export class BotPersistence {
     return drafts ? bots.concat(Object.values(drafts)) : bots
   }
 
+  /** Also by a saved bot this version can't read, which a later one may bring back. */
+  hasBotId(botId: string): boolean {
+    const { botsUnreadable } = this.runtime.state
+    return (
+      this.getBotsIncludingPending().some((bot) => bot.id === botId) ||
+      (Array.isArray(botsUnreadable) &&
+        botsUnreadable.some((raw) => isPlainRecord(raw) && raw.id === botId))
+    )
+  }
+
   getBots(): Bot[] {
     const { state } = this.runtime
-    const { bots, botsNewerAgents, botOrder, botShares } = state
+    const { bots, botsNewerAgents, botsOverLimits, botOrder, botShares } = state
     const { cached } = this
     if (
       cached &&
       cached.bots === bots &&
       cached.botShares === botShares &&
       cached.botsNewerAgents === botsNewerAgents &&
+      cached.botsOverLimits === botsOverLimits &&
       cached.botOrder === botOrder &&
       sameSnapshot(bots, cached.botsSnapshot, cached.botsLength) &&
       sameSnapshot(botsNewerAgents, cached.newerSnapshot, cached.newerLength) &&
+      sameSnapshot(botsOverLimits, cached.overLimitsSnapshot, cached.overLimitsLength) &&
       sameSnapshot(botOrder, cached.orderSnapshot, cached.orderLength)
     ) {
       return cached.ordered
     }
     const botsLength = bots?.length ?? 0
     const newerLength = botsNewerAgents?.length ?? 0
+    const overLimitsLength = botsOverLimits?.length ?? 0
     const orderLength = botOrder?.length ?? 0
     let ordered: Bot[]
-    if (newerLength === 0 && !botOrder) {
+    if (newerLength === 0 && overLimitsLength === 0 && !botOrder) {
       ordered = bots ? (isImmutableBotSnapshot(bots) ? bots : [...bots]) : []
     } else {
-      const all = [...(bots ?? []), ...(botsNewerAgents ?? [])]
+      const all = [...(bots ?? []), ...(botsNewerAgents ?? []), ...(botsOverLimits ?? [])]
       ordered = botOrder ? orderBotsBySavedOrder(all, botOrder) : all
     }
     // Records are saved without shares; each agent's come from the share store.
@@ -145,13 +217,16 @@ export class BotPersistence {
     this.cached = {
       bots,
       botsNewerAgents,
+      botsOverLimits,
       botOrder,
       botShares,
       botsLength,
       newerLength,
+      overLimitsLength,
       orderLength,
       botsSnapshot: snapshotOf(bots),
       newerSnapshot: snapshotOf(botsNewerAgents),
+      overLimitsSnapshot: snapshotOf(botsOverLimits),
       orderSnapshot: snapshotOf(botOrder),
       ordered
     }
@@ -172,54 +247,61 @@ export class BotPersistence {
     const ordered = markImmutableBotSnapshot(
       records.map((bot) => withStoredBotShares(bot, botShares))
     )
-    const { readable, newer } = splitBotsByOlderBuildSupport(records)
-    markImmutableBotSnapshot(readable)
-    state.bots = readable
-    if (newer.length > 0) {
-      const botOrder = markImmutableBotSnapshot(bots.map((bot) => bot.id))
-      markImmutableBotSnapshot(newer)
-      state.botsNewerAgents = newer
-      state.botOrder = botOrder
-      this.cached = {
-        bots: readable,
-        botsNewerAgents: newer,
-        botOrder,
-        botShares,
-        botsLength: readable.length,
-        newerLength: newer.length,
-        orderLength: botOrder.length,
-        botsSnapshot: readable,
-        newerSnapshot: newer,
-        orderSnapshot: botOrder,
-        ordered
-      }
+    const { readable, newer, overLimits } = splitBotsByOlderBuildSupport(records)
+    const keptApart = newer.length + overLimits.length > 0
+    const botsNewerAgents = newer.length > 0 ? markImmutableBotSnapshot(newer) : undefined
+    const botsOverLimits = overLimits.length > 0 ? markImmutableBotSnapshot(overLimits) : undefined
+    const botOrder = keptApart ? markImmutableBotSnapshot(bots.map((bot) => bot.id)) : undefined
+    state.bots = markImmutableBotSnapshot(readable)
+    if (botsNewerAgents) {
+      state.botsNewerAgents = botsNewerAgents
     } else {
       delete state.botsNewerAgents
+    }
+    if (botsOverLimits) {
+      state.botsOverLimits = botsOverLimits
+    } else {
+      delete state.botsOverLimits
+    }
+    if (botOrder) {
+      state.botOrder = botOrder
+    } else {
       delete state.botOrder
-      this.cached = {
-        bots: readable,
-        botsNewerAgents: undefined,
-        botOrder: undefined,
-        botShares,
-        botsLength: readable.length,
-        newerLength: 0,
-        orderLength: 0,
-        botsSnapshot: readable,
-        newerSnapshot: [],
-        orderSnapshot: [],
-        ordered
-      }
+    }
+    this.cached = {
+      bots: readable,
+      botsNewerAgents,
+      botsOverLimits,
+      botOrder,
+      botShares,
+      botsLength: readable.length,
+      newerLength: newer.length,
+      overLimitsLength: overLimits.length,
+      orderLength: botOrder?.length ?? 0,
+      botsSnapshot: readable,
+      newerSnapshot: newer,
+      overLimitsSnapshot: overLimits,
+      orderSnapshot: botOrder ?? [],
+      ordered
     }
   }
 
   /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the
    *  first bots in this order. */
   saveBot(...saved: Bot[]): void {
+    const before = this.getBots()
+    for (const bot of saved) {
+      assertMembersKept(
+        before.find(({ id }) => id === bot.id),
+        bot,
+        this.runtime.state.botShares
+      )
+    }
     revokeAgentSessionPublicationFences(saved.map((bot) => JSON.stringify(['bot', bot.id])))
     const { runtime, scheduling } = this
     const byId = new Map(saved.map((bot) => [bot.id, bot]))
     const added = new Map(byId)
-    const bots = this.getBots().map((entry) => {
+    const bots = before.map((entry) => {
       added.delete(entry.id)
       return byId.get(entry.id) ?? entry
     })

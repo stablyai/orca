@@ -18,6 +18,8 @@ export const CODE_HOST_FAILURE_COPY = {
     'This pull request can already be merged. Use Merge instead of auto-merge.',
   'github.noFailedChecks': 'No failed GitHub Actions checks to rerun.',
   'github.noRerunnableChecks': 'No rerunnable checks found.',
+  'github.checksHeadChanged':
+    'The pull request updated to a newer commit. Review the latest checks before rerunning.',
   'github.stackMergeInvalidResponse': 'GitHub returned an invalid stack merge response.',
   'github.stackMergePending': 'GitHub is still merging this stack. Refresh to check its status.',
   'github.rateLimited': 'GitHub rate limit hit. Try again in a few minutes.',
@@ -69,7 +71,7 @@ export type CodeHostFailure = {
   errorDetail?: string
 }
 
-export function codeHostFailureText(code: CodeHostFailureCode, detail?: string): string {
+function codeHostFailureText(code: CodeHostFailureCode, detail?: string): string {
   return CODE_HOST_FAILURE_COPY[code].replace('{{detail}}', () => detail ?? '')
 }
 

@@ -1,8 +1,8 @@
-import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import {
   getPreferredPairingOffer,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { disconnectRegisteredSshTarget } from '../../ssh/application/ssh-session-teardown'
 import type { OrcadMigrationDestinationCatalog } from '../migration/catalog/orcad-migration-destination-catalog'
 import {
@@ -72,12 +72,12 @@ export function orcadServerFolderCatalogFor(
   )
 }
 
+/** Runs after the commit, also on later connects: each enable holds to the server that answers it. */
 export function orcadServerAutomationEnablerFor(
   environment: KnownRuntimeEnvironment
 ): EnableServerAutomation {
   const pairingCode = encodePairingOffer(getPreferredPairingOffer(environment))
-  const options = environment.runtimeId ? { expectedRuntimeId: environment.runtimeId } : {}
-  return (automation) => enableRemoteOrcadAutomation(pairingCode, automation, options)
+  return (automation) => enableRemoteOrcadAutomation(pairingCode, automation)
 }
 
 export function conversionCollaborators(): Pick<

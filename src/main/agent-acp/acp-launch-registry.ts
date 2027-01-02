@@ -33,6 +33,7 @@ import {
   deliverOpenCodeInstructions
 } from '../acp/launch/acp-instructions'
 
+import { isGrokOfflineModelList } from '../grok/grok-offline-model-list'
 import { GROK_SESSION_HISTORY } from '../grok/grok-session-history'
 import { resolveGrokHomeDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { GROK_TRANSCRIPT_IMPORT } from '../grok/grok-transcript-import'
@@ -52,16 +53,17 @@ import { GOOSE_LAUNCH_SPEC } from '../goose/goose-acp-launch-spec'
 import { AUGGIE_LAUNCH_SPEC } from '../auggie/auggie-acp-launch-spec'
 import { KILO_LAUNCH_SPEC } from '../kilo/kilo-acp-launch-spec'
 import { MIMO_LAUNCH_SPEC } from '../mimo/mimo-acp-launch-spec'
+import { MINIMAX_CODE_LAUNCH_SPEC } from '../minimax-code/minimax-code-acp-launch-spec'
 import { GEMINI_LAUNCH_SPEC } from '../gemini/gemini-acp-launch-spec'
 import { DROID_LAUNCH_SPEC } from '../droid/droid-acp-launch-spec'
 import { QWEN_CODE_LAUNCH_SPEC } from '../qwen-code/qwen-code-acp-launch-spec'
 import { CLINE_LAUNCH_SPEC } from '../cline/cline-acp-launch-spec'
 import { DEVIN_LAUNCH_SPEC } from '../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../codebuddy/codebuddy-acp-launch-spec'
-import { MUSE_LAUNCH_SPEC } from '../muse/muse-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../dsh/dsh-acp-launch-spec'
 import { QODER_CN_LAUNCH_SPEC } from '../qoder-cn/qoder-cn-acp-launch-spec'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import { customAcpLaunchSpecFor } from '../acp/launch/custom-acp-launch-registry'
 import {
   OPENCODE_MINIMUM_VERSIONS,
   OPENCODE2_MINIMUM_VERSIONS
@@ -96,6 +98,7 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
   modelDiscovery: {
     kind: 'initialize',
     read: readGrokModelCatalog,
+    isOfflineFallback: isGrokOfflineModelList,
     listingNamesConfiguredModel: true
   },
   // Without a working sign-in (e.g. a stale token) grok lists only Auto; signing in rewrites auth.json.
@@ -153,7 +156,9 @@ const OPENCODE_LAUNCH_SPEC = openCodeLaunchSpec({
   modelDiscovery: {
     kind: 'command',
     args: OPENCODE_MODEL_LISTING_ARGS,
-    parse: parseOpenCodeModelListing,
+    // 1.x starts its terminal on a model but takes no level with it.
+    parse: (stdout) =>
+      parseOpenCodeModelListing(stdout).map((model) => ({ ...model, terminalIgnoresEffort: true })),
     listingNamesConfiguredModel: false,
     // 2.x and later reject `--verbose`, and their listings omit providers that report after startup.
     supportsVersion: (version) => compareAppVersions(version, '2.0.0') < 0,
@@ -232,20 +237,24 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   AUGGIE_LAUNCH_SPEC,
   KILO_LAUNCH_SPEC,
   MIMO_LAUNCH_SPEC,
+  MINIMAX_CODE_LAUNCH_SPEC,
   GEMINI_LAUNCH_SPEC,
   DROID_LAUNCH_SPEC,
   QWEN_CODE_LAUNCH_SPEC,
   CLINE_LAUNCH_SPEC,
   DEVIN_LAUNCH_SPEC,
   CODEBUDDY_LAUNCH_SPEC,
-  MUSE_LAUNCH_SPEC,
   DSH_LAUNCH_SPEC,
   QODER_CN_LAUNCH_SPEC
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
-  return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? null
+  return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? customAcpLaunchSpecFor(agent)
 }
+
+/** Whether its chats' commands all run in one process, with one environment. */
+export const sharesToolProcess = (agent: string): boolean =>
+  acpLaunchSpecFor(agent)?.sharedToolProcess !== undefined
 
 /** True when the CLI meets the agent's launch floor and failed only Auto's higher version gate. */
 export function acpAutoVersionFallbackAllowed(

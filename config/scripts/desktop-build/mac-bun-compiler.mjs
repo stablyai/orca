@@ -26,9 +26,9 @@ function stageMacBunCompiler(bunExecutable, directory, cwd) {
   return compiler
 }
 
-export function compileWithBun(bunExecutable, args, cwd) {
+export function compileWithBun(bunExecutable, args, cwd, options = {}) {
   const compile = (compiler) =>
-    spawnSync(compiler, args, { cwd, stdio: 'inherit', timeout: 300_000 })
+    spawnSync(compiler, args, { cwd, stdio: 'inherit', timeout: 300_000, ...options })
   if (process.platform !== 'darwin') {
     return compile(bunExecutable)
   }

@@ -1,13 +1,13 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store/index'
-import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from '../spawn/pending-pane-spawn'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { canRestorePairedParkedTerminal } from './paired-parked-terminal-restore'
-import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { isPanePtyOfWorktree } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   startDeferredSessionReattachUnlessHiddenAgentResume,
   type HiddenAgentResumeDeferralSession
@@ -17,6 +17,7 @@ import { isPureClientPairedPane, mainStartsLocalPane } from '../spawn/main-start
 import { startPaneThroughMainThenAttach } from '../spawn/main-pane-start-request'
 import { attachMainStartedPane, type MainPaneAttachSession } from '../attach/main-pane-attach'
 import { passiveFreshStartOptions } from '../spawn/wsl-distro-stopped-hold-pane'
+import { wasRefusedOffline } from '../spawn/offline-refused-start'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase, PanePtyIdentity } from '../pane-session-field-groups'
 import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
@@ -116,7 +117,10 @@ export function runDeferredSessionReattachChoice(
   const restoredSessionId = restoredPtyId ?? null
   // Only a saved leaf, sleep note or launch-session pane proves a restore; a new tab or split is the user's act (#35813).
   const restoredStartOptions = (start?: () => Promise<unknown>): FreshSpawnOptions =>
-    restoredPtyId !== null || resumesFromSleepingNote || isLaunchSessionPane(session.cacheKey)
+    restoredPtyId !== null ||
+    resumesFromSleepingNote ||
+    isLaunchSessionPane(session.cacheKey) ||
+    wasRefusedOffline(session.cacheKey)
       ? passiveFreshStartOptions(session, start)
       : {}
   const sleptRemoteRuntimeSessionId =
@@ -165,7 +169,7 @@ export function runDeferredSessionReattachChoice(
     pairedParkedReattachSessionId ??
     (candidateReattachSessionId &&
     !isRemoteRuntimePtyId(candidateReattachSessionId) &&
-    isSessionOwnedByWorktree(candidateReattachSessionId, session.deps.worktreeId)
+    isPanePtyOfWorktree(candidateReattachSessionId, session.deps.worktreeId)
       ? candidateReattachSessionId
       : null)
   const detachedPtyId = detachedRemoteLeafPtyId ?? detachedLivePtyId

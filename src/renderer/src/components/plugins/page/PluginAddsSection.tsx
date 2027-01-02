@@ -14,6 +14,7 @@ import {
   FilePlus,
   Highlighter,
   Languages,
+  MessageSquare,
   Palette,
   PanelBottom,
   PanelRight,
@@ -86,7 +87,7 @@ function catalogTypeLabel(type: PluginCatalogType, t: Translate = translate): st
         'Agent instructions'
       )
     case 'panel':
-      return t('auto.components.settings.PluginDetailSections.typePanel', 'Sidebar panel')
+      return t('auto.components.settings.PluginDetailSections.typePanel', 'Panel')
     case 'editor':
       return t('auto.components.settings.PluginDetailSections.customEditor', 'Editor')
     case 'worker':
@@ -105,6 +106,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   customEditors: <PenTool />,
   vmRecipes: <Server />,
   mcpServers: <Plug />,
+  chatApps: <MessageSquare />,
   newFiles: <FilePlus />,
   statusBarItems: <PanelBottom />
 }
@@ -275,6 +277,7 @@ function useContributionRowActions(
       case 'customEditors':
       case 'vmRecipes':
       case 'mcpServers':
+      case 'chatApps':
       case 'statusBarItems':
         // Themes have "Use now" above; fonts are picked in Settings; the rest has nothing to try here.
         return null

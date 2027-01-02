@@ -3,7 +3,7 @@ import { submitEnvironmentStoreCommand } from './runtime-environment-store-worke
 import { replaceEnvironmentPairing } from './runtime-environment-store'
 import type { KnownRuntimeEnvironment } from '../host-catalog/runtime-environments'
 
-export type ResumePairingRefreshOutcome = {
+type ResumePairingRefreshOutcome = {
   environment: KnownRuntimeEnvironment
   reusedPairing: boolean
   endpointChanged: boolean

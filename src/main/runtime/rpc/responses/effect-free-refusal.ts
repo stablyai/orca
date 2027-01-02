@@ -1,4 +1,4 @@
-import { isTerminalPromptMutation } from '../../../../shared/orchestration/orchestration-rpc-contract'
+import { isTerminalPromptMutation } from '#shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import type { RpcRequest, RpcResponse } from '../core'
 

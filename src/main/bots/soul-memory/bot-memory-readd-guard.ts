@@ -2,10 +2,10 @@
 // since. At its turn end such a line is kept out of MEMORY.md and filed in memory/archive.md instead,
 // unless its owner's own words in that turn ask for it.
 import { join } from 'node:path'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { botMemoryLineFact } from '../../../shared/bot-memory-line-fact'
-import { botMemoryDate, botMemoryLineKey } from '../../../shared/bot-memory-lines'
-import type { BotMemoryHistoryRow } from '../../../shared/bots/soul-memory/bot-memory-history'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { botMemoryLineFact } from '#shared/bot-memory-line-fact'
+import { botMemoryDate, botMemoryLineKey } from '#shared/bot-memory-lines'
+import type { BotMemoryHistoryRow } from '#shared/bots/soul-memory/bot-memory-history'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
 import { keyWords, lineCoverage, lineWords, wordSimilarity } from './bot-memory-line-words'
@@ -13,7 +13,7 @@ import { ownerTypedWords, TIDY_UP_OPS_PILOT_FILE } from './bot-memory-ops-pilot'
 import { ownerChatLines, TIDY_UP_ARCHIVE } from './bot-memory-tidy-up'
 import { tidyUpFileText } from './bot-memory-tidy-up-draft'
 
-export const READD_GUARD_MS = 14 * 24 * 60 * 60 * 1000
+const READD_GUARD_MS = 14 * 24 * 60 * 60 * 1000
 const SAME_LINE = 0.8
 /** Share of the line's key words the owner's own words must hold for the owner to have asked. */
 const OWNER_ASKED = 0.5
@@ -133,7 +133,7 @@ export function turnEndKeepOut(
 }
 
 /** Files lines a turn end kept out into memory/archive.md, so none is lost; false when it can't. */
-export async function fileKeptOutLines(
+async function fileKeptOutLines(
   fs: GuardFilesystem,
   folder: string,
   lines: readonly string[],

@@ -123,7 +123,7 @@ export const OWNER_WORKSPACES = [
     repoId: CLOUD_REPO,
     repo: 'api',
     name: 'relay-drain-metrics',
-    state: 'idle',
+    state: 'done',
     prompt: 'Add drain duration metrics',
     last: 'Done. Opened PR #612.'
   }),
@@ -184,7 +184,7 @@ export const REPORT_WORKSPACE: Record<string, unknown> = {
   status: 'idle'
 }
 
-export const FINISHED_REPORT_WORKER: StandInWorker = {
+const FINISHED_REPORT_WORKER: StandInWorker = {
   ...runningWorker(
     REPORT_WORKSPACE.worktreeId,
     'Build the monthly usage report from the usage events.'

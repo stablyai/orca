@@ -6,6 +6,7 @@ import { ReattachedAgentStatus } from '../../terminal/output/reattached-agent-st
 import { TerminalScreenIdle } from '../../terminal/output/terminal-screen-idle'
 import { LaunchedAgentForegrounds } from '../../terminal/wait/launched-agent-foregrounds'
 import type { PaneAgentsDeps } from './pane-agents-contract'
+import { readPasteMode } from './pane-screen-claims'
 
 /** Tells an agent's start, rest and end from the process and screen in its terminal. */
 export function createPaneAgentDetection({
@@ -27,6 +28,10 @@ export function createPaneAgentDetection({
     touchSnapshot: (ptyId) => tabs().touchMobileSessionSnapshotsForPty(ptyId),
     releaseScreenIdle: (ptyId, inFront) => input().releaseScreenIdle(ptyId, inFront),
     pendingAttach: (ptyId) => ptyHost.mainDaemonAttachments.pending(ptyId),
+    takesPaste: async (ptyId) => {
+      await screens.headlessTerminals.get(ptyId)?.writeChain
+      return readPasteMode({ output, screens }, ptyId)
+    },
     finishDelayedSnapshot: (ptyId, changed) => {
       if (tabs().mobileSessionTabListeners.size > 0) {
         tabs().agentStatusHeartbeat.observeSemanticTitle(ptyId)

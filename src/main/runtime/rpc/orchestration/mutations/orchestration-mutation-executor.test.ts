@@ -20,7 +20,7 @@ async function livePrompt() {
   const db = createDatabase('orca-prompt-refusal-')
   const { runtime, write } = await createRuntime(db)
   await driveToLiveIdle(runtime)
-  const terminal = runtime.getTerminalHandleForPaneKey(PANE_KEY)
+  const terminal = runtime.parts.records.getTerminalHandleForPaneKey(PANE_KEY)
   if (!terminal) {
     throw new Error('expected the live pane to have a handle')
   }

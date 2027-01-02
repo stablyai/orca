@@ -25,7 +25,7 @@ import {
 // drew no new line within 4 s, so the second look waits long enough for one.
 const SCREEN_RECHECK_MS = 20_000
 
-export type TerminalWorkerModelWaitHost = {
+type TerminalWorkerModelWaitHost = {
   getDb(): OrchestrationDb | null
   getTerminalHandleForPaneKey(paneKey: string): string | null
   resolvePtyId(handle: string): string | null | undefined
@@ -146,7 +146,8 @@ export class TerminalWorkerModelWait {
         from: handle,
         kind: 'waiting',
         stretchKey: `${wait.turnKey}:${wait.since}`,
-        waitedMs: Date.now() - wait.since,
+        since: wait.since,
+        waitedMs: Date.now() - wait.countsFrom,
         ...(toolReturnedAt !== null ? { toolReturnedAt } : {}),
         ...(recordStall
           ? {

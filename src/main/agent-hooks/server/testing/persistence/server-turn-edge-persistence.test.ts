@@ -56,4 +56,49 @@ describe('saved agent status between batched saves', () => {
     expect(saved(GOOD_PANE).prompt).toBe('still pending')
     vi.restoreAllMocks()
   })
+
+  it('saves the first prompt that reopens a retired pane after the computer wakes', () => {
+    report(PANE, 'working', 'old')
+    server.retirePaneAuthority(PANE)
+    report(GOOD_PANE, 'working', 'first')
+    vi.advanceTimersByTime(2_000)
+    report(GOOD_PANE, 'working', 'pending for the batch')
+    // Sleep moves the clock but not the batch timer.
+    vi.setSystemTime(Date.now() + 600_000)
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName: 'UserPromptSubmit',
+        launchToken: 'new-launch',
+        payload: { agentType: 'claude', state: 'working', prompt: 'new' }
+      },
+      null
+    )
+    vi.advanceTimersByTime(1_000)
+    expect(saved(PANE).prompt).toBe('new')
+  })
+
+  it('saves what other terminals still owe when an idle reported session is dismissed', () => {
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        worktreeId: 'wt-1',
+        source: 'pi',
+        hookEventName: 'session_start',
+        launchToken: 'reported',
+        providerSessionOnly: true,
+        providerSession: { key: 'session_id', id: 'idle', transcriptPath: '/logs/idle.jsonl' },
+        payload: { agentType: 'pi', state: 'done', prompt: '' }
+      },
+      null
+    )
+    report(GOOD_PANE, 'working', 'first')
+    vi.advanceTimersByTime(2_000)
+    report(GOOD_PANE, 'working', 'pending for the batch')
+    server.dropStatusEntry(PANE, { preserveResumeIdentity: false })
+    vi.advanceTimersByTime(0)
+    expect(saved(GOOD_PANE).prompt).toBe('pending for the batch')
+  })
 })

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   getManagedOrcadStartListener,
   setManagedOrcadStartListener
@@ -9,6 +9,9 @@ import {
   getSshHostServerStatus,
   setSshHostServerStatus
 } from '../../../ssh/host-server/ssh-host-server-status'
+import { hostWriteBlockOf } from '../../../managed-server/lifecycle/orcad-host-write-block'
+import { sshCommandExitError } from '../../../ssh/remote-exec/remote-exec-command'
+import { settleAutomationLeftDisabled } from './automations-left-disabled-note'
 import { noteAutomationsLeftDisabled } from './managed-server-notes-over-setup'
 import {
   installManagedOrcadStartStatus,
@@ -79,6 +82,29 @@ it('keeps what the last move told the user over a start of the same server only'
   })
 })
 
+it('keeps saying that there is no server while its start is tried again', () => {
+  installManagedOrcadStartStatus()
+  const listener = getManagedOrcadStartListener()
+  const notStarted = { ...serving, notStarted: true as const }
+  listener?.settled(target, 'env', notStarted)
+  listener?.starting(target)
+  expect(getSshHostServerStatus('box')).toMatchObject({ kind: 'managed', serving: notStarted })
+  listener?.settled(target, 'env', { state: 'started', boundPort: 1 })
+  expect(getSshHostServerStatus('box')).toEqual({
+    kind: 'managed',
+    environmentId: 'env',
+    ...moveNotes
+  })
+})
+
+it.each([
+  ['cat: /srv/.runtime-node: Permission denied', null],
+  ["cat: can't open '/srv/.runtime-node': Permission denied", null],
+  ['sh: 1: cannot create /srv/.install-lock.owner-1: Permission denied', 'no-write']
+])('takes only a refused write for missing write access: %s', (output, block) => {
+  expect(hostWriteBlockOf(sshCommandExitError('start', 78, '', output))).toBe(block)
+})
+
 it('names an automation the server refuses during an update once that is over', () => {
   publishRestoreUpdate(target, 'env', 'updating', undefined, false)
   expect(noteAutomationsLeftDisabled('box', 'env', ['weekly'])).toBeNull()
@@ -86,6 +112,22 @@ it('names an automation the server refuses during an update once that is over', 
   expect(getSshHostServerStatus('box')).toMatchObject({
     linked: moveNotes.linked,
     automationsLeftDisabled: ['nightly', 'weekly']
+  })
+})
+
+it('does not restore the warning for an automation deleted during an update', () => {
+  const environment = {
+    id: 'env',
+    orcadDeployment: { sshTargetId: 'box', sshTargetGeneration: 1, localPort: 1, remotePort: 2 }
+  }
+  publishRestoreUpdate(target, 'env', 'updating', undefined, true)
+  settleAutomationLeftDisabled(environment, 'automation.delete', { id: 'nightly' })
+  publishRestoreUpdate(target, 'env', 'settled', undefined, true)
+
+  expect(getSshHostServerStatus('box')).toEqual({
+    kind: 'managed',
+    environmentId: 'env',
+    linked: [{ path: '/srv/app', automations: 1 }]
   })
 })
 

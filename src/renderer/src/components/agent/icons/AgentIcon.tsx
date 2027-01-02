@@ -1,8 +1,15 @@
 import type React from 'react'
-import { cn } from '@/lib/class-names'
+import { useId, useState } from 'react'
 import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
 import { ClaudeIcon, DroidIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import { cn } from '@/lib/class-names'
+import { recomputeOn } from '@/lib/recompute-on'
+import { readRegisteredAgentIcon } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { customAcpAgentIcon, type CustomAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   AgentLetterIcon,
   AiderIcon,
@@ -15,16 +22,138 @@ import {
 } from './agent-icon-glyphs'
 import { AGENT_FAVICON_ASSETS } from './agent-favicon-assets'
 
+function DynamicAgentIconImage({
+  src,
+  monochrome,
+  size,
+  className,
+  fallbackLetter
+}: {
+  src: string
+  monochrome: boolean
+  size: number
+  className?: string
+  fallbackLetter: string
+}): React.JSX.Element {
+  const [failed, setFailed] = useState(false)
+  const filterId = useId()
+  if (failed) {
+    return <AgentLetterIcon letter={fallbackLetter} size={size} className={className} />
+  }
+  if (!monochrome) {
+    return (
+      <img
+        src={src}
+        width={size}
+        height={size}
+        draggable={false}
+        alt=""
+        aria-hidden
+        onError={() => setFailed(true)}
+        className={cn('shrink-0 object-contain', className)}
+        style={{ borderRadius: 2 }}
+      />
+    )
+  }
+  return (
+    <span
+      aria-hidden
+      className={cn('relative inline-flex shrink-0 items-center justify-center', className)}
+      style={{ width: size, height: size }}
+    >
+      <svg aria-hidden className="pointer-events-none absolute size-0" focusable="false">
+        <defs>
+          <filter id={filterId} colorInterpolationFilters="sRGB">
+            <feFlood floodColor="currentColor" />
+            <feComposite in2="SourceAlpha" operator="in" />
+          </filter>
+        </defs>
+      </svg>
+      <img
+        src={src}
+        width={size}
+        height={size}
+        draggable={false}
+        alt=""
+        aria-hidden
+        onError={() => setFailed(true)}
+        className="size-full object-contain"
+        style={{ filter: `url(#${filterId})` }}
+      />
+    </span>
+  )
+}
+
+export function DynamicAgentIcon({
+  agent,
+  executionHostId,
+  label,
+  icon,
+  size,
+  className
+}: {
+  agent: string
+  executionHostId?: string
+  label?: string
+  icon?: CustomAcpAgentIcon | null
+  size: number
+  className?: string
+}): React.JSX.Element {
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
+  const localConfig = useAppStoreKey('settings', (settings) =>
+    executionHostId !== undefined && parseExecutionHostId(executionHostId)?.kind !== 'local'
+      ? undefined
+      : (settings?.customAcpAgents?.find((entry) => entry.id === agent) ??
+        settings?.customCliAgents?.find((entry) => entry.id === agent))
+  )
+  const resolvedIcon =
+    icon ??
+    (localConfig
+      ? customAcpAgentIcon(localConfig)
+      : recomputeOn([revision, agent, executionHostId, statuses], () =>
+          readRegisteredAgentIcon(agent, executionHostId, statuses)
+        ))
+  const fallbackLetter = recomputeOn(
+    [revision, agent, executionHostId, label, localConfig?.name, statuses],
+    () => {
+      const source =
+        label?.trim() ||
+        localConfig?.name?.trim() ||
+        getAgentLabel(agent, executionHostId, statuses).trim()
+      return Array.from(source)[0]?.toUpperCase() ?? '?'
+    }
+  )
+  if (resolvedIcon) {
+    return (
+      <DynamicAgentIconImage
+        key={resolvedIcon.url}
+        src={resolvedIcon.url}
+        monochrome={resolvedIcon.monochrome}
+        size={size}
+        className={className}
+        fallbackLetter={fallbackLetter}
+      />
+    )
+  }
+  return <AgentLetterIcon letter={fallbackLetter} size={size} className={className} />
+}
+
 export function AgentIcon({
   agent,
+  label,
+  icon,
   size = 14,
   className,
-  monochrome = false
+  monochrome = false,
+  executionHostId
 }: {
-  agent: TerminalAgent | null | undefined
+  agent: string | null | undefined
+  label?: string
+  icon?: CustomAcpAgentIcon | null
   size?: number
   className?: string
   monochrome?: boolean
+  executionHostId?: string
 }): React.JSX.Element {
   const mutedClass = monochrome ? cn('grayscale opacity-75', className) : className
   // Unknown identity gets a neutral glyph so Codex panes cannot briefly display Claude’s icon before hooks arrive.
@@ -63,8 +192,8 @@ export function AgentIcon({
   }
   const catalogEntry = getAgentCatalog().find((a) => a.id === agent)
   // Prefer bundled favicons for offline use and regions where Google’s service is unreachable (#8451).
-  const iconAgent = agent === 'dsb' ? 'dsh' : agent
-  const bundledFaviconUrl = AGENT_FAVICON_ASSETS[iconAgent]
+  const iconAgent = agent === 'dsb' ? 'dsh' : isTuiAgent(agent) ? agent : null
+  const bundledFaviconUrl = iconAgent ? AGENT_FAVICON_ASSETS[iconAgent] : undefined
   // Resolve src once so empty iconUrl cannot pass a truthy fallback guard yet render src="".
   const iconSrc = catalogEntry?.iconUrl ?? bundledFaviconUrl
   if (iconSrc) {
@@ -95,10 +224,13 @@ export function AgentIcon({
     )
   }
   return (
-    <AgentLetterIcon
-      letter={getAgentLabel(agent).charAt(0).toUpperCase()}
+    <DynamicAgentIcon
+      agent={agent}
+      label={label}
+      icon={icon}
       size={size}
       className={className}
+      executionHostId={executionHostId}
     />
   )
 }

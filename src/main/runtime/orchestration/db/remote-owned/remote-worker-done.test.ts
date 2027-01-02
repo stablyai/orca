@@ -4,10 +4,13 @@ import {
   peerWorkerReports,
   settleReadPeerWorkerReports
 } from '../peer-runs/peer-worker-reports'
+import { serializeRemoteRuntimePayload } from '#shared/remote-runtime/remote-runtime-memory-limits'
+import { settleActiveDispatchesForTask } from '../dispatch-context/dispatch-completion'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
+import { getRemoteDispatch } from './remote-dispatch-records'
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { recordRemoteStart, reserveRemotePlacement } from './remote-placements'
 import {
@@ -112,6 +115,71 @@ describe('worker_done from a worker on a paired server', () => {
       message: home.inbox.getMessageById(sent.id)!
     }
   }
+
+  it('sends a huge worker failure home shortened and a long task result whole, also from an older queue', () => {
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    const failure = '界'.repeat(1_500_000)
+    const result = 'r'.repeat(70_000)
+    settleActiveDispatchesForTask(server, TASK, 'failed', failure)
+    const pending = () =>
+      server.relayAcks.listPendingFederationRelay(link.conversation_id, 'to_home')
+    const queued = server.db.prepare(
+      `SELECT max(length(payload)) AS chars FROM federation_relay_items WHERE dispatch_id = ?`
+    )
+    expect(queued.get(link.conversation_id)).toEqual({ chars: expect.toSatisfy((n) => n < 20_000) })
+
+    // What an older version queued: the whole failure text.
+    server.db
+      .prepare(
+        `UPDATE federation_relay_items SET payload = json_set(payload, '$.dispatch.lastFailure', ?)
+         WHERE dispatch_id = ? AND sequence = ?`
+      )
+      .run(failure, link.conversation_id, pending().at(-1)!.sequence)
+    server.db
+      .prepare("UPDATE tasks SET status = 'failed', result = ? WHERE id = ?")
+      .run(result, TASK)
+    const items = pending().map((row) => ({
+      conversationId: row.dispatch_id,
+      sequence: row.sequence,
+      messageId: row.message_id,
+      kind: row.kind,
+      payload: row.payload
+    }))
+    expect(() => serializeRemoteRuntimePayload({ items })).not.toThrow()
+    for (const item of items) {
+      importRemoteOwnedItem(home, remoteServerPin(SERVER), item)
+    }
+    expect(getRemoteDispatch(home, dispatchId)?.last_failure).toBe(
+      `${'界'.repeat(16_384)}… (truncated)`
+    )
+    expect(home.tasks.getTask(TASK)).toMatchObject({ status: 'failed', result })
+    expect(
+      server.db.prepare('SELECT last_failure FROM dispatch_contexts WHERE id = ?').get(dispatchId)
+    ).toEqual({ last_failure: failure })
+  })
+
+  it('keeps the dispatch times of a worker the server finished, also past an older server', () => {
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    server.db
+      .prepare('UPDATE dispatch_contexts SET dispatched_at = ? WHERE id = ?')
+      .run('2026-01-01 10:00:00', dispatchId)
+    server.db
+      .prepare("UPDATE dispatch_contexts SET status = 'completed', completed_at = ? WHERE id = ?")
+      .run('2026-01-01T10:05:00Z', dispatchId)
+    importQueuedHome()
+    const times = {
+      dispatched_at: '2026-01-01 10:00:00',
+      completed_at: '2026-01-01T10:05:00Z'
+    }
+    expect(getRemoteDispatch(home, dispatchId)).toMatchObject(times)
+
+    server.db.prepare("UPDATE tasks SET status = 'completed' WHERE id = ?").run(TASK)
+    server.db.exec(`UPDATE federation_relay_items
+      SET payload = json_remove(payload, '$.dispatch.dispatchedAt', '$.dispatch.completedAt')`)
+    importQueuedHome()
+    expect(home.tasks.getTask(TASK)?.status).toBe('completed')
+    expect(getRemoteDispatch(home, dispatchId)).toMatchObject(times)
+  })
 
   it('keeps an acknowledged worker report unread until its own coordinator reads it', async () => {
     const dispatchId = startOnServer(TASK, 'term_worker')

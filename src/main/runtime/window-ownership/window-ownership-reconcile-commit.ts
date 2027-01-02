@@ -1,17 +1,15 @@
-import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
-import type {
-  WindowOwnershipView,
-  WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
+import type { WindowClaimMutationResult } from '#shared/window-ownership/window-claim-mutations'
+import type { WindowOwnershipView, WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceOwnerDiff } from '#shared/window-ownership/window-owner-resolution'
 import type {
   ClaimRefusalCode,
   TransferReason
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { commitOwnershipTransferSync, type CommitMutationFn } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { quiesceAndCommitLoop } from './window-ownership-quiesce-loop'
 import type { WindowOwnershipState } from './window-ownership-state'
+import { handOverTextsOfClosingWindows } from './window-removed-text-handover'
 
 export async function executeClaimMutationReconcile(params: {
   readonly state: WindowOwnershipState
@@ -37,6 +35,14 @@ export async function executeClaimMutationReconcile(params: {
   const locked = new Set<WorkspaceIdentity>(previewPlan.diff.changes.map((c) => c.workspace))
   state.lockWorkspaces(locked)
   try {
+    if (params.reason === 'item-gone') {
+      await handOverTextsOfClosingWindows(
+        state,
+        ports,
+        previewMutation.windowsToClose,
+        quiesceTimeoutMs
+      )
+    }
     return await quiesceAndCommitLoop({
       state,
       ports,

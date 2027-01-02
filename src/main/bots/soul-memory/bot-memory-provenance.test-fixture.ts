@@ -5,14 +5,15 @@ import type {
   AgentJournalItemBody,
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { BotMemoryChange } from '../../../shared/bot-memory-lines'
-import type { BotMemoryAfter } from '../../../shared/bots/turns/bot-memory-source'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { BotMemoryChange } from '#shared/bot-memory-lines'
+import type { BotMemoryAfter } from '#shared/bots/turns/bot-memory-source'
 import { botMemorySourcesOf, gatherBotMemorySources } from '#shared/bots/turns/bot-memory-source'
-import { botMemoryEditorSave } from './bot-memory-editor-save'
+import { botHomeEditorSave } from './bot-memory-editor-save'
 import { createBotMemoryHistory } from './bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
+import { type BotSoulAuthor, BotSoulRecord } from './bot-soul-record'
 import { createBotTurnContext } from '../turns/bot-turn-context'
 import type { BotChatJournal } from '../turns/bot-turn-rows'
 
@@ -49,10 +50,10 @@ export const asker = (name: string) => ({
   }
 })
 /** The bot writing `line` into MEMORY.md, as its edit shows it. */
-export const edits = (line: string): AgentJournalItemBody => ({
+export const edits = (line: string, path = MEMORY): AgentJournalItemBody => ({
   kind: 'tool-call',
   name: 'Edit',
-  input: { file_path: MEMORY, new_string: line },
+  input: { file_path: path, new_string: line },
   state: 'completed'
 })
 
@@ -95,7 +96,8 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
       }
       files.set(path, text)
       return true
-    }
+    },
+    fileMissing: async (path: string) => path !== FOLDER && !files.has(path)
   }
   const journals = new Map<string, AgentJournalRenderItem[]>()
   const counts = { ...NO_READS }
@@ -107,6 +109,9 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     bots: async () => ['bot-1']
   })
   const record = createBotMemoryRecord(fs, history)
+  const soul = new BotSoulRecord(fs, () => ({ team: 'k1', by: {} }))
+  const soulChanges: [before: string, after: string, by?: BotSoulAuthor['kind']][] = []
+  soul.onChanged = ({ before, after, by }) => void soulChanges.push([before, after, by?.kind])
   const sourcesOfSession = (sessionId: string, after: BotMemoryAfter) => {
     const from = typeof after === 'object' ? (after?.epoch === EPOCH ? after.sequence : 0) : after
     return botMemorySourcesOf(
@@ -161,7 +166,7 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     undefined,
     options?.chats ?? defaultChats,
     undefined,
-    record,
+    { memory: record, soul },
     undefined,
     undefined,
     undefined,
@@ -295,6 +300,7 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     read: () => files.get(MEMORY) ?? '',
     write: (text: string) => files.set(MEMORY, text),
     writeSoul: (text: string) => files.set(SOUL, text),
+    soulChanges,
     raceNextRead: (line: string) => (racing = line),
     remove: () => files.delete(MEMORY),
     /** Forget, as Settings runs it, or as a chat's own `orca bot memory forget` does. */
@@ -310,11 +316,12 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
       record.change('bot-1', FOLDER, { kind: author }, () => change),
     /** The owner's save of `path` from an editor tab, as the host's file save runs it. */
     editorSave: (path: string) =>
-      botMemoryEditorSave(path, {
+      botHomeEditorSave(path, {
         bots: () => [{ id: 'bot-1', folder: 'scout' }],
         botsRoot: () => dirname(FOLDER),
         fs,
-        record
+        record,
+        soul
       }),
     onReplace: (run: () => void) => (beforeReplace = run),
     failReplaces: (count: number) => (failing = count)

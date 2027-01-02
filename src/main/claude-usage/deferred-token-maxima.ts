@@ -112,7 +112,7 @@ function mergeDeferredClaudeTokenRow(
   })
 }
 
-export function collectDeferredClaudeTokenMaxima(
+function collectDeferredClaudeTokenMaxima(
   projections: ReadonlyMap<string, ClaudeUsagePersistedFile>,
   ownerByKey: ReadonlyMap<string, string>,
   dirtyPaths: ReadonlySet<string>,
@@ -175,7 +175,7 @@ function hasStrictTokenIncrease(
 }
 
 /** Propagates higher token maxima seen on deferred duplicate copies into the owning file's projection. */
-export function applyDeferredClaudeTokenMaxima(
+function applyDeferredClaudeTokenMaxima(
   owner: ClaudeUsagePersistedFile,
   updates: ReadonlyMap<string, ClaudeUsageTokenTotals>
 ): ClaudeUsagePersistedFile {

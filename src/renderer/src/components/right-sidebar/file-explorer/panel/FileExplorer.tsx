@@ -19,6 +19,7 @@ import { FileExplorerScopeNotice } from './FileExplorerScopeNotice'
 import { useFileExplorerRootNavigation } from '../navigation/use-file-explorer-root-navigation'
 import { useFileExplorerScopeTransition } from '../navigation/use-file-explorer-scope-transition'
 import { basename } from '@/lib/path'
+import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
   getListeningFileExplorerWorktreePath,
@@ -32,6 +33,7 @@ import {
   FileExplorerSearchPane,
   type FileExplorerSearchControl
 } from '../combined-search/FileExplorerSearchPane'
+import { ExplorerTreeProvider } from '../combined-search/explorer-tree-slot'
 import { useNameMatchRowActions } from '../combined-search/use-name-match-row-actions'
 import { useCompactFolders } from '../tree/use-compact-folders'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
@@ -50,12 +52,15 @@ import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pan
 import { useWslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { EmptyFileExplorer } from './EmptyFileExplorer'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
 function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): React.JSX.Element {
   useUiLanguageRevision()
+  const t = useTranslate()
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // An agent's folder shared with this account: browsed and opened here, never changed.
   const readOnly = fileExplorerOwnerReadOnly(owner)
@@ -143,7 +148,11 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
     searchActive,
     isLocalHost: owner.kind === 'local'
   })
-  const repoName = activeRepo?.displayName ?? (worktreePath ? basename(worktreePath) : '')
+  const folderName = worktreePath ? basename(worktreePath) : ''
+  const threadFolder = activeWorktree && isThreadWorktree(activeWorktree) ? worktreePath : null
+  const repoName = threadFolder
+    ? t('startPage.noProject', 'No project')
+    : (activeRepo?.displayName ?? folderName)
   const activeRepoSupportsGit = activeRepo ? isGitRepoKind(activeRepo) : false
 
   const expanded = useMemo(() => activeExpandedDirs ?? new Set<string>(), [activeExpandedDirs])
@@ -217,7 +226,13 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
     }
   }, [activeWorktreeId, toggleShowDotfilesForWorktree])
   const isMac = useMemo(() => navigator.userAgent.includes('Mac'), [])
-  const selection = useFileExplorerSelection(rowProjection, isMac, openInOwner)
+  const selection = useFileExplorerSelection(
+    rowProjection,
+    isMac,
+    openInOwner,
+    activeWorktreeId,
+    displayRootPath
+  )
   const selectedNode = selection.selectedPath
     ? rowProjection.getRowByPath(selection.selectedPath)
     : null
@@ -304,6 +319,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
       >
         <FileExplorerToolbar
           repoName={repoName}
+          repoTitle={threadFolder ?? repoName}
           worktreePath={worktreePath}
           {...getRouteForLocalPathOpenOwner(openInOwner)}
           workspaceId={activeWorktreeId}
@@ -346,22 +362,8 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
             sparse={!!activeWorktree?.isSparse}
           />
         )}
-        <FileExplorerSearchPane
-          // Local worktrees share one owner key, so the draft is owned per worktree here.
-          key={activeWorktreeId ?? ''}
-          controlRef={searchControlRef}
-          activeWorktreeId={activeWorktreeId}
-          worktreePath={worktreePath}
-          displayRootPath={displayRootPath}
-          showDotfiles={showDotfiles}
-          showGitIgnoredFiles={showGitIgnoredFiles}
-          activeRepoSupportsGit={activeRepoSupportsGit}
-          scopeLabel={rootOptions?.find((option) => option.value === rootChoice)?.label}
-          searchOpen={searchOpen}
-          searchRegionId={searchRegionId}
-          onCloseSearch={closeSearch}
-          rowActions={nameRowActions}
-          tree={
+        <ExplorerTreeProvider
+          value={
             // Kept mounted under results so clearing the query restores its scroll and caches.
             <FileExplorerFilesTreePane
               displayRootPath={displayRootPath}
@@ -384,7 +386,24 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
               stoppedWslHost={stoppedWslHost}
             />
           }
-        />
+        >
+          <FileExplorerSearchPane
+            // Local worktrees share one owner key, so the draft is owned per worktree here.
+            key={activeWorktreeId ?? ''}
+            controlRef={searchControlRef}
+            activeWorktreeId={activeWorktreeId}
+            worktreePath={worktreePath}
+            displayRootPath={displayRootPath}
+            showDotfiles={showDotfiles}
+            showGitIgnoredFiles={showGitIgnoredFiles}
+            activeRepoSupportsGit={activeRepoSupportsGit}
+            scopeLabel={rootOptions?.find((option) => option.value === rootChoice)?.label}
+            searchOpen={searchOpen}
+            searchRegionId={searchRegionId}
+            onCloseSearch={closeSearch}
+            rowActions={nameRowActions}
+          />
+        </ExplorerTreeProvider>
       </div>
 
       {readOnly ? null : (
@@ -405,6 +424,8 @@ const FileExplorerFilesMemo = React.memo(FileExplorerFiles)
 
 function FileExplorer({ onMount }: { onMount?: () => void }): React.JSX.Element {
   React.useLayoutEffect(() => onMount?.(), [onMount])
+  // A changed role changes the owner below.
+  useWorkspaceMemberReason(useAppStoreKey('activeWorktreeId'))
   const owner = useAppStoreFields(
     workspaceOwnerKeys,
     useShallow((state) => getFileExplorerOperationOwnerFromState(state, state.activeWorktreeId))

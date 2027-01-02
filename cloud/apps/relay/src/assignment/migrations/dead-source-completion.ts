@@ -27,7 +27,7 @@ import { cellIsLive } from '../placement/cell-liveness.js'
 import { requireCellFence } from '../../cell/fences/cell-fences.js'
 import type { SqlRow } from '../../database/database.js'
 
-export type DeadSourceCompletionResult = {
+type DeadSourceCompletionResult = {
   changed: boolean
   assignmentEpoch: number
   sourceCellId: string

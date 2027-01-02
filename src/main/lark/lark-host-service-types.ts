@@ -4,6 +4,7 @@ import type { LarkWsFailureReason } from '../../shared/connector-bot-lark-contra
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import type { LarkAppCredential, LarkCredentialStore } from './lark-credential-store'
 import type { LarkApiErrorRecord } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
@@ -18,6 +19,7 @@ export type LarkAppRuntimeState = Omit<
   wsFailureDetail?: string
   wsHistory: LarkWsHistoryEntry[]
   apiErrors: LarkApiErrorRecord[]
+  overQuota?: boolean
   pairingCode?: string
   lastInboundMessageAt?: number
 }
@@ -29,9 +31,11 @@ export type LarkOwnerPairedMetadata = {
 export type LarkHostServiceDeps = {
   userDataPath: string
   getBots: () => readonly Bot[]
+  turnsAway?: (botId: string) => boolean
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   replyJournal?: () => ConnectorReplyJournal | null
+  messageTriggers?: LocalMessageTriggers
   credentialStore?: LarkCredentialStore
   stateStore?: LarkStateStore
   isEnabled?: () => boolean
@@ -40,6 +44,7 @@ export type LarkHostServiceDeps = {
   connectRetryBaseMs?: number
   failedRestartDelayMs?: number
   outboxRetryBaseMs?: number
+  quietMs?: number
   topicHistoryTimeoutMs?: number
   onOwnerPaired?: (
     botId: string,

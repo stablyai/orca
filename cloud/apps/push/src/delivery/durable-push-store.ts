@@ -1,9 +1,9 @@
-import { reconcileQueuedDismissal } from './push-queued-dismissal.js'
-import { lockRegistration, placeForNewRow, reapExpiredHeads, seatHead } from './push-queue-heads.js'
+import { randomUUID } from 'node:crypto'
+import { withoutText, type AlertTextMemory } from './alert-text-memory.js'
+import { acceptNotification } from './push-queue-accept.js'
+import { lockRegistration, reapExpiredHeads, seatHead } from './push-queue-heads.js'
 import { DELIVERY_LEASE_MS, PushQueueClaims, type QueuedPushDelivery } from './push-queue-claim.js'
 import { PushQueueRepair } from './push-queue-repair.js'
-import { createHash, randomUUID } from 'node:crypto'
-import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import type { PushNotification, PushSendResult } from '@orca-cloud/push-contract/send-messages'
 import type {
   CloudDatabase as PushDatabase,
@@ -14,22 +14,25 @@ import { limitPushDatabaseConcurrency } from '../database/push-background-databa
 export { DELIVERY_LEASE_MS, type QueuedPushDelivery }
 
 const RETENTION_MS = 24 * 60 * 60_000
-export const PRUNE_BATCH_ROWS = 2_000
-export const PRUNE_MAX_BATCHES = 50
+const PRUNE_BATCH_ROWS = 2_000
+const PRUNE_MAX_BATCHES = 50
 // `saturated` means the batch budget ran out with rows still matching, so a backlog remains.
 export type PushPruneSweep = { deleted: number; saturated: boolean }
 
 export class DurablePushStore {
   private readonly claims: PushDatabase
-  private readonly queue = new PushQueueClaims()
+  private readonly queue: PushQueueClaims
   private readonly repair: PushQueueRepair
 
   constructor(
     private readonly database: PushDatabase,
     private readonly now = Date.now,
     // Claim, finish and prune traffic; accept() and renew() stay on the request-path database.
-    private readonly background = database
+    private readonly background = database,
+    // Without one, every alert goes out with the general text.
+    private readonly texts?: AlertTextMemory
   ) {
+    this.queue = new PushQueueClaims(texts)
     this.repair = new PushQueueRepair(background)
     // Wait outside the background pool so competing claims leave room for lease completion.
     this.claims = limitPushDatabaseConcurrency(background, 3)
@@ -42,92 +45,14 @@ export class DurablePushStore {
     hint?: string
   ): Promise<PushSendResult> {
     const now = this.now()
-    const kind = notification.kind ?? 'alert'
-    const eventId = createHash('sha256')
-      .update(
-        JSON.stringify([host, kind, notification.notificationEpoch, notification.notificationSeq])
-      )
-      .digest('hex')
-    const { sound: _sound, kind: _kind, ...content } = notification
-    const fingerprint = createHash('sha256')
-      .update(JSON.stringify({ kind, ...content }))
-      .digest('hex')
-    return this.database.transaction<PushSendResult>(async (tx) => {
-      await tx.lockQuotaScope(`push-events:${host}`)
-      const [existing] = await tx.query('SELECT * FROM push_events WHERE event_id = ?', [eventId])
-      if (existing && existing.fingerprint !== fingerprint) {
-        return { registrationId, status: 'error' }
-      }
-      const expiresAt = existing
-        ? Number(existing.expires_at)
-        : Math.min(
-            notification.expiresAt ?? Infinity,
-            now + PUSH_LIMITS.notificationTtlSeconds * 1000
-          )
-      if (expiresAt <= now) {
-        return { registrationId, status: 'error' }
-      }
-      if (!existing) {
-        const [count] = await tx.query(
-          'SELECT COUNT(*) AS total FROM push_events WHERE host_fingerprint = ? AND kind = ? AND created_at > ?',
-          [host, kind, now - PUSH_LIMITS.eventQuotaWindowMs]
-        )
-        if (Number(count?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow) {
-          return { registrationId, status: 'rate_limited' }
-        }
-        await tx.query(
-          'INSERT INTO push_events(event_id, host_fingerprint, kind, fingerprint, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-          [eventId, host, kind, fingerprint, now, expiresAt]
-        )
-      }
-      const [recipient] = await tx.query(
-        'SELECT receipt_id FROM push_event_recipients WHERE event_id = ? AND registration_id = ?',
-        [eventId, registrationId]
-      )
-      if (recipient) {
-        const receiptId = hint === 'request' ? recipient.receipt_id : null
-        return {
-          registrationId,
-          status: 'queued',
-          ...(typeof receiptId === 'string' && { receiptId })
-        }
-      }
-      await lockRegistration(tx, registrationId)
-      if (await reconcileQueuedDismissal(tx, host, registrationId, notification, now)) {
-        return { registrationId, status: 'queued' }
-      }
-      const place = await placeForNewRow(tx, registrationId, now)
-      const batchId = randomUUID()
-      const receipt =
-        kind === 'alert' && notification.source === 'agent-task-complete' ? hint : undefined
-      await tx.query(
-        `INSERT INTO push_delivery_batches(batch_id, host_fingerprint, registration_id, kind, payload_json, state, due_at, expires_at, lease_until, attempts, created_at, runnable_at)
-        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, 0, 0, ?, ?)`,
-        [
-          batchId,
-          host,
-          registrationId,
-          kind,
-          JSON.stringify(receipt ? { ...notification, receipt } : notification),
-          now,
-          expiresAt,
-          now,
-          place === 'alone' ? now : null
-        ]
-      )
-      if (place === 'undecided') {
-        await seatHead(tx, registrationId, now)
-      }
-      await tx.query(
-        'INSERT INTO push_event_recipients(event_id, registration_id, created_at, receipt_id) VALUES (?, ?, ?, ?)',
-        [eventId, registrationId, now, receipt === 'request' ? batchId : null]
-      )
-      return {
-        registrationId,
-        status: 'queued',
-        ...(receipt === 'request' && { receiptId: batchId })
-      }
-    })
+    const batchId = randomUUID()
+    const input = { batchId, host, registrationId, notification, hint, now, texts: this.texts }
+    try {
+      return await this.database.transaction((tx) => acceptNotification(tx, input))
+    } catch (error) {
+      this.texts?.forget(batchId)
+      throw error
+    }
   }
 
   async claim(canClaim?: () => boolean): Promise<QueuedPushDelivery | null> {
@@ -135,12 +60,23 @@ export class DurablePushStore {
       if (canClaim && !canClaim()) {
         return null
       }
-      // Share the previous revision’s exclusive claim key so it snapshots after our leases commit; drop one release after all workers upgrade.
-      if (!(await tx.tryLockSharedScope('push-worker-claim'))) {
-        return null
-      }
       return await this.queue.claim(tx, this.now())
     })
+  }
+
+  holdsDueText(): boolean {
+    return this.texts?.hasDue(this.now()) ?? false
+  }
+
+  // For shutdown: from here on every instance may send what this one leaves.
+  async releaseTexts(): Promise<void> {
+    if (this.texts) {
+      this.texts.close()
+      await this.background.query(
+        "UPDATE push_delivery_batches SET lease_token = NULL WHERE lease_token = ? AND state = 'pending'",
+        [this.texts.holder]
+      )
+    }
   }
 
   // Ungated: a keyed one-row write must not queue behind claims, or a lease can lapse mid-send.
@@ -168,6 +104,8 @@ export class DurablePushStore {
   ): Promise<void> {
     const now = this.now()
     const retryAt = retryAfterMs === undefined ? Infinity : now + Math.max(1000, retryAfterMs)
+    const over = Boolean(recipient) || retryAt >= delivery.expiresAt
+    const holder = (!over && this.texts?.waitUntil(delivery.id, retryAt)) || null
     await this.background.transaction(async (tx) => {
       await lockRegistration(tx, delivery.registrationId)
       const owned = "WHERE batch_id = ? AND lease_token = ? AND state = 'pending'"
@@ -187,8 +125,8 @@ export class DurablePushStore {
         ;[result] = await tx.query(`DELETE FROM push_delivery_batches ${owned}`, lease)
       } else {
         ;[result] = await tx.query(
-          `UPDATE push_delivery_batches SET payload_json = ?, due_at = ?, lease_until = 0, lease_token = NULL ${owned}`,
-          [JSON.stringify(delivery.notification), retryAt, ...lease]
+          `UPDATE push_delivery_batches SET payload_json = ?, due_at = ?, lease_until = 0, lease_token = ? ${owned}`,
+          [JSON.stringify(withoutText(delivery.notification)), retryAt, holder, ...lease]
         )
       }
       // A lost lease changed nothing, and the row's new owner looks after the mark.
@@ -196,6 +134,9 @@ export class DurablePushStore {
         await seatHead(tx, delivery.registrationId, now)
       }
     })
+    if (over) {
+      this.texts?.forget(delivery.id)
+    }
   }
 
   async pendingCount(registrationId: string): Promise<number> {

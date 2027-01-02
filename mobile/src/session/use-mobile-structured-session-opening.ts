@@ -2,6 +2,7 @@ import type { MobileSessionGroups } from './mobile-session-groups'
 import { hostRouteWithNotice } from '../host-route-notice'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { mobileAgentHostKey } from '../agents/mobile-agent-host-context'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
@@ -9,28 +10,31 @@ import {
   openMobileStructuredSession,
   mobileStructuredSessionHref
 } from './native-chat/agent-session/open-mobile-structured-session'
-import type { StructuredSessionOpenSource } from '../../../src/shared/agent-session/view/open-structured-agent-session'
+import type { StructuredSessionOpenSource } from '#shared/agent-session/view/open-structured-agent-session'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { translate } from '../i18n/mobile-i18n'
-import { isStructuredAgentId } from '../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { worktreeIdsEqual } from '../../../src/shared/worktree/id'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import {
   keepReturnedFile,
   pendingSelectionTabId,
   withoutPendingTabId
 } from './tabs/pending-session-selection'
+import { failToast } from '../components/feedback/fail-toast'
 
 export type OpenMobileNativeSessionOptions = {
   /** A tab whose optimistic activation failed; skip it in local inventory and selection pinning. */
   failedTabId?: string
   /** Returns true when a newer pane navigation request supersedes this open. */
   isCancelled?: () => boolean
+  /** The chat about to show here, which can differ from the one asked for. */
+  onOpened?: (chat: { id: string; sessionId: string }) => void
 }
 
 /** Starts the chat to open; a tab picked before it settles wins over it. `refusal`: why the host
  *  would not, null when it failed otherwise. */
-export type MobileNativeSessionStart = (
+type MobileNativeSessionStart = (
   hostUpdate: string
 ) => Promise<StructuredSessionOpenSource | { refusal: string | null }>
 
@@ -113,7 +117,8 @@ export function useMobileStructuredSessionOpening(
         return
       }
       if ('refusal' in source) {
-        showToast(
+        failToast(
+          showToast,
           source.refusal ?? translate('bots.chatStartFailed', 'Couldn’t start the chat'),
           3_000
         )
@@ -150,13 +155,16 @@ export function useMobileStructuredSessionOpening(
             title: result.tab.agent,
             isActive: false
           }
+          if (tab.type === 'agent-session') {
+            options?.onOpened?.(tab)
+          }
           switchSessionTab(tab, { activate: false })
         }
       } else if (result.kind === 'room') {
         // The workspace router adds this route's server, so the room opens on the same computer.
         router.push(botGroupRouteHref(hostId, result.groupId, undefined, result.threadId))
       } else if (result.kind === 'failed' && result.failure.reason === 'workspace-missing') {
-        router.replace(hostRouteWithNotice(hostId, 'worktree-missing'))
+        router.dismissTo(hostRouteWithNotice(hostId, 'worktree-missing'))
       } else if (result.kind === 'failed') {
         showToast(
           {
@@ -165,7 +173,8 @@ export function useMobileStructuredSessionOpening(
               source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? ''),
               undefined,
               undefined,
-              hostUpdate.message
+              hostUpdate.message,
+              client.getHostScope?.() ?? mobileAgentHostKey(hostId, executionHost)
             ),
             // Only an update reopens it: the shared notice's Update.
             action: result.failure.reason === 'unsupported' ? hostUpdate.action : null
@@ -178,6 +187,7 @@ export function useMobileStructuredSessionOpening(
       owner,
       client,
       connState,
+      executionHost,
       worktreeId,
       hostId,
       hostUpdate,

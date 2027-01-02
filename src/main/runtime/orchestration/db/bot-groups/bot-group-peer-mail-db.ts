@@ -2,7 +2,7 @@ import type Database from '../../../../sqlite/sync-database'
 import {
   botGroupOfRoomMailAddress,
   botGroupRoomMailAddress
-} from '../../../../../shared/bots/groups/bot-group-room-mail'
+} from '#shared/bots/groups/bot-group-room-mail'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 
@@ -11,6 +11,13 @@ const ALIASED_MESSAGE_COLUMNS = MESSAGE_COLUMN_LIST.split(', ')
   .join(', ')
 
 export type UnreadBotGroupRoomMailRow = { id: string; thread_id: string | null }
+
+export type BotGroupRemoteHandOffIntent = {
+  mailId: string
+  groupId: string
+  messageId: string
+  requestId: string
+}
 
 export function hasBotGroupTable(db: Database.Database): boolean {
   return !!db
@@ -39,7 +46,8 @@ export class BotGroupMailStore {
   listBotGroupRemoteAnswerMessages(
     address: string,
     environmentId: string,
-    requestId: string
+    requestId: string,
+    unreadOnly = false
   ): MessageRow[] {
     // Explicit column list enables SyncDatabase statement caching across repeated ask lookups.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ALIASED_MESSAGE_COLUMNS projects every MessageRow column.
@@ -49,7 +57,7 @@ export class BotGroupMailStore {
        JOIN peer_mail_messages p ON p.message_id = m.id
        JOIN peer_mail_conversations c ON c.conversation_id = p.conversation_id
        WHERE c.role = 'home' AND c.local_party = ? AND c.environment_id = ?
-         AND m.to_handle = ? AND m.thread_id = ?
+         AND m.to_handle = ? AND m.thread_id = ?${unreadOnly ? ' AND m.read = 0' : ''}
        ORDER BY m.sequence`
       )
       .all(address, environmentId, address, requestId) as MessageRow[]
@@ -81,6 +89,47 @@ export class BotGroupMailStore {
         groupIds.push(id)
       }
     }
+  }
+
+  reserveBotGroupRemoteHandOff({
+    mailId,
+    groupId,
+    messageId,
+    requestId
+  }: BotGroupRemoteHandOffIntent): void {
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO bot_group_remote_handoffs(mail_id, group_id, message_id, request_id)
+       VALUES (?, ?, ?, ?)`
+      )
+      .run(mailId, groupId, messageId, requestId)
+  }
+
+  hasBotGroupRemoteHandOff(mailId: string): boolean {
+    return (
+      this.db.prepare('SELECT 1 FROM bot_group_remote_handoffs WHERE mail_id = ?').get(mailId) !==
+      undefined
+    )
+  }
+
+  listBotGroupRemoteHandOffs(afterId: number): (BotGroupRemoteHandOffIntent & { id: number })[] {
+    return this.db
+      .prepare(
+        `SELECT rowid AS id, mail_id, group_id, message_id, request_id
+       FROM bot_group_remote_handoffs WHERE rowid > ? ORDER BY rowid LIMIT 32`
+      )
+      .all(afterId)
+      .map((row) => ({
+        id: Number(row.id),
+        mailId: String(row.mail_id),
+        groupId: String(row.group_id),
+        messageId: String(row.message_id),
+        requestId: String(row.request_id)
+      }))
+  }
+
+  deleteBotGroupRemoteHandOff(mailId: string): void {
+    this.db.prepare('DELETE FROM bot_group_remote_handoffs WHERE mail_id = ?').run(mailId)
   }
 }
 

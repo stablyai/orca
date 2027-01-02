@@ -2,27 +2,27 @@
 import { loadedBotGroupHomeFolderIds } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorkspaceCleanupRepoOverride } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { isWorktreeRetiredByRemoval } from '../../../shared/worktree/removal/removal-visibility'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceCleanupRepoOverride } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isOrchestrationLineage,
   isUngroupedCrossStoreLineage,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
-import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
 
 export function summaryHostId(summary: RuntimeWorktreePsSummary): ExecutionHostId | null {
   return summary.hostId ? normalizeExecutionHostId(summary.hostId) : LOCAL_EXECUTION_HOST_ID
@@ -59,7 +59,7 @@ export function buildFolderMembership(
   runtime?: OrcaRuntimeService
 ): FolderMembershipIndex {
   const botHomes = new Set([
-    ...(store.getBots?.() ?? []).map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)),
+    ...store.getBotsWithHome().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)),
     ...(runtime ? loadedBotGroupHomeFolderIds(runtime).map((id) => folderWorkspaceKey(id)) : [])
   ])
   const folderEdges = store.getAllWorkspaceLineage()

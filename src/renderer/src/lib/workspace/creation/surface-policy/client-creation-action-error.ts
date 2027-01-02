@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { getClientCreationActionPolicy } from './client-creation-action-policy'
 import type { ClientCreationAction } from './client-creation-action-policy'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function showClientCreationActionError(error: unknown): void {
   toast.error(errorMessage(error))

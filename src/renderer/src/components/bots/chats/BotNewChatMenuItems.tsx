@@ -12,7 +12,9 @@ import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/
 import { chatUnavailableLabel } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { AgentMenuLoadingRows } from '../../agent/launch-menu/AgentMenuItems'
 import { botAgentLabel } from '../core/bot-presentation'
-import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { botNewChatLaunch } from './use-bot-new-chat-launch'
 import type { BotHomeOffers } from '../../../../../shared/bots/settings/bot-agent-choices'
 
 /** The + menu's side-chat agent items in a bot's home, as far as `offers` has them. The menu's
@@ -22,20 +24,23 @@ export function BotNewChatMenuItems({
   bot,
   offers,
   workspaceId,
+  groupId,
   model,
   runLaunch
 }: {
   bot: Bot
   offers: BotHomeOffers
   workspaceId?: string
+  groupId?: string
   model?: NewTabAgentMenuModel
   runLaunch?: AgentPickerMenuLaunch
 }): React.JSX.Element {
   const t = useTranslate()
-  const { startSideChat } = useBotNewChatLaunch(bot, workspaceId)
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
+  const { startSideChat } = botNewChatLaunch(bot, workspaceId, groupId)
 
   const entries = offers.agents
-  const isTeammate = offers.workspaceTabs === 'teammate'
+  const isTeammate = offers.workspaceTabs !== 'all'
   const loading = !isTeammate && model?.state === 'loading'
   const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
   if (loading) {
@@ -63,14 +68,21 @@ export function BotNewChatMenuItems({
       <AgentPickerResultsScroller>
         <div>
           {entries.map(({ agent, unavailable }) => {
-            const label = botAgentLabel(agent)
+            const label = recomputeOn([revision, statuses], () =>
+              botAgentLabel(agent, bot.hostId, statuses)
+            )
             const fullLabel = t('bots.newChatWithAgent', 'New chat with {{name}} · {{agent}}', {
               name: bot.name,
               agent: label
             })
             const icon = (
               <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
-                <AgentIcon agent={agent} size={14} className="size-3.5 text-current" />
+                <AgentIcon
+                  agent={agent}
+                  executionHostId={bot.hostId}
+                  size={14}
+                  className="size-3.5 text-current"
+                />
               </span>
             )
             return unavailable ? (

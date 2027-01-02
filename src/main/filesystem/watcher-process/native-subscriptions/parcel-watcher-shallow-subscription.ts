@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
 import { startShallowFileWatcher } from './parcel-watcher-shallow-file-subscription'
 import { closeFileSystemWatcher } from './rebinding-file-watch'
-import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
+import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
 import { watcherDirectoryIdentity } from '../root-paths/watcher-directory-identity'
 import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
 
@@ -27,7 +27,7 @@ export function startShallowWatcher(
     : startShallowDirectoryWatcher(rootPath, relativePaths, onEvents, onError)
 }
 
-export function startShallowDirectoryWatcher(
+function startShallowDirectoryWatcher(
   rootPath: string,
   relativePaths: readonly string[],
   onEvents: (events: ParcelWatcherEvent[]) => void,

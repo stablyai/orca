@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
 import type { DaemonClientConnections } from './daemon-client-connections'
 import type { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
-import { DAEMON_ENDPOINT_LOST_MESSAGE } from '../endpoint/publication/daemon-endpoint-ownership'
+import { DaemonConnectionError } from '../protocol/daemon-connection-error'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type {
   DaemonPtySpawnPreparations,
@@ -21,15 +21,15 @@ import type {
 } from '../terminal-host/terminal-host-create-contract'
 import { setXtermFastPath } from '../emulation/xterm-fast-path-switch'
 import type { TerminalHost } from '../terminal-host/terminal-host'
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { isSpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { parsePtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isSpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { parsePtyStartupIngressIntent } from '#shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import {
   isAgentSessionExecutionClaim,
   isAgentSessionSurfaceBinding
-} from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
-import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { HostTerminalUsage } from '#shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { getLastRustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backend'
 import { sessionExitCauseLogFields } from '../observability/session-exit-log-fields'
@@ -77,7 +77,7 @@ export class DaemonTerminalAdmission {
   async createOrAttach(clientId: string, request: CreateOrAttachRequest): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     if (!this.options.isAcceptingWork()) {
-      throw new Error('Daemon temporarily unavailable; reconnect')
+      throw new DaemonConnectionError('daemon_unavailable')
     }
     if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
       throw new Error('Daemon client connection is incomplete; reconnect')
@@ -86,7 +86,7 @@ export class DaemonTerminalAdmission {
     const attachOnly = payload.attachOnly === true
     if (!attachOnly && this.options.endpoint.hasLostOwnership()) {
       this.options.requestEndpointRetirement()
-      throw new Error(DAEMON_ENDPOINT_LOST_MESSAGE)
+      throw new DaemonConnectionError('endpoint_lost')
     }
     this.createOrAttachInFlight++
     let routedSessionId = payload.sessionId
@@ -134,6 +134,7 @@ export class DaemonTerminalAdmission {
           ? { startupNotice: payload.startupNotice }
           : {}),
         startupCommandDelivery: payload.startupCommandDelivery,
+        ...(payload.userWroteCommand === true ? { userWroteCommand: true } : {}),
         ...(attachOnly ? { attachOnly: true } : {}),
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
         shellOverride: payload.shellOverride,

@@ -1,4 +1,4 @@
-// Every assistant response draws its action row in flow (`mt-2` + `h-5`) under its words.
+// Every assistant response draws its action row in flow (`mt-3.5` + `h-5`) under its words.
 
 import {
   type NativeChatRowTypography,

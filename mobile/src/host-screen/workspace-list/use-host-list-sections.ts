@@ -9,6 +9,7 @@ import {
   buildFilterRepos,
   type WorkspaceSectionRepo
 } from '../../worktree/repositories/workspace-filter-repos'
+import type { ProjectSectionModel } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
 import type {
   Section,
   SectionRepo,
@@ -54,6 +55,7 @@ export type HostListSectionsInputs = {
   /** Each host's bots, which lead the list in place of their folder rows. */
   bots: readonly HostBotListing[]
   /** First bot reads or relay discovery are still in flight for this screen. */
+  botsLive: boolean
   botsLoading?: boolean
   /** Relay discovery completed with no fresh snapshot for this connection. */
   botsDiscoveryFailed?: boolean
@@ -73,7 +75,7 @@ type BaseListInputs = HostListSectionsInputs & {
   lastVisited: LastVisitedWorktreeOnHost | null
 }
 
-export type HostListSections = {
+type HostListSections = {
   sections: Section[]
   rawSections: Section[]
   uniqueRepos: WorkspaceSectionRepo[]
@@ -93,12 +95,13 @@ function useCollapsedGroups(state: HostScreenState): Set<string> {
 
 function useFilterRepos(
   catalogRepos: readonly SectionRepo[],
-  displayWorktrees: Worktree[]
+  displayWorktrees: Worktree[],
+  grouping?: ProjectSectionModel
 ): WorkspaceSectionRepo[] {
   const t = useMobileTranslation()
   return useMemo(
-    () => buildFilterRepos(catalogRepos, displayWorktrees, t),
-    [catalogRepos, displayWorktrees, t]
+    () => buildFilterRepos(catalogRepos, displayWorktrees, t, grouping),
+    [catalogRepos, displayWorktrees, t, grouping]
   )
 }
 
@@ -107,9 +110,10 @@ function useLineageStores({
   hostInstallationId,
   state
 }: Pick<HostListSectionsInputs, 'hostInstallationId' | 'state'>): MobileLineageStores {
+  const servers = state.serverWorkspaces.lineageHosts ?? state.serverWorkspaces.hosts
   return useMemo(
-    () => ({ ownInstallationId: hostInstallationId, servers: state.serverWorkspaces.hosts }),
-    [hostInstallationId, state.serverWorkspaces.hosts]
+    () => ({ ownInstallationId: hostInstallationId, servers }),
+    [hostInstallationId, servers]
   )
 }
 
@@ -164,17 +168,20 @@ function useFeedHostListSections({
   refreshGeneration,
   hidden = false
 }: BaseListInputs): HostListSections {
+  const t = useMobileTranslation()
   const collapsedGroups = useCollapsedGroups(state)
   const domains = feed?.kind === 'ready' ? feed.domains : null
   // The catalog installed with the rows; a desktop that predates it answers mobileRelay.projectSections.
   const served = domains?.projectCatalog ?? state.servedProjectSections
-  const uniqueRepos = useFilterRepos(served?.repos ?? state.desktopRepos, displayWorktrees)
   const projectOrderBy = state.view.projectOrderBy ?? served?.projectOrderBy ?? 'manual'
   const catalog = useMemo(
     () => buildSidebarFeedCatalog(served, state.desktopRepos, state.hostProjectGroups),
     [served, state.desktopRepos, state.hostProjectGroups]
   )
   const isSearching = state.search.trim().length > 0
+  const catalogRepos = served?.repos ?? state.desktopRepos
+  // Filter rows follow the list's own project grouping, so one row selects every host copy.
+  const uniqueRepos = useFilterRepos(catalogRepos, displayWorktrees, catalog.projectGrouping)
   const view = useMemo(
     () =>
       buildHostFeedView({
@@ -212,7 +219,8 @@ function useFeedHostListSections({
             repoHostIdByRepoId: state.repoHostIdByRepoId,
             search: state.search,
             projectGroups: catalog.projectGroups,
-            repos: catalog.repos
+            repos: catalog.repos,
+            t
           })
         : preFeed
           ? buildPreFeedSections({
@@ -236,7 +244,8 @@ function useFeedHostListSections({
       state.view,
       state.repoHostIdByRepoId,
       state.search,
-      lastVisited
+      lastVisited,
+      t
     ]
   )
 
@@ -280,6 +289,7 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     hostId: inputs.hostId,
     hostCapabilities: inputs.hostCapabilities,
     listings: bots,
+    listingsLive: inputs.botsLive,
     loading: inputs.botsLoading,
     discoveryFailed: inputs.botsDiscoveryFailed,
     rows: displayWorktrees,

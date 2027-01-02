@@ -1,6 +1,8 @@
 import type { WithAgentStatusObservation } from '../../agent-status/contracts/agent-status-observation'
+import { statusHarnessOf } from '../../agent-status/contracts/agent-status-types'
 import type { AgentHookEventPayload } from '../listener-event'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
+import { isNewTurnEvent } from '../provider-event-routing'
 import { foldMainAgentWithRowChildWork } from './agent-hook-row-child-work-fold'
 import { PI_SUBAGENT_START_EVENT } from '../providers/pi-family/pi-subagent-start-event'
 
@@ -12,11 +14,11 @@ const TOOL_PROGRESS_HOOK_EVENTS = new Set([
   'PostToolBatch'
 ])
 
-export function isToolProgressWorkingAfterInterrupt(next: AgentHookEventPayload): boolean {
+function isToolProgressWorkingAfterInterrupt(next: AgentHookEventPayload): boolean {
   if (next.payload.state !== 'working') {
     return false
   }
-  if (next.payload.agentType !== 'claude' && next.payload.agentType !== 'codex') {
+  if (statusHarnessOf(next.payload) !== 'claude' && next.payload.agentType !== 'codex') {
     return false
   }
   // Same-prompt retries submit anew; late Ctrl+C progress arrives as tool lifecycle events.
@@ -78,11 +80,19 @@ function refoldUnderLatchedMainAgent(
 
 /** Main-agent submissions and new native turn ids open turns even when harness notifications reuse the cached prompt. */
 export function opensNewTurn(event: AgentHookEventPayload): boolean {
+  if (event.hookEventName === 'SessionStart') {
+    return true
+  }
+  if (event.toolAgentId !== undefined || event.isReplay === true) {
+    return false
+  }
   return (
-    event.hookEventName === 'SessionStart' ||
-    ((event.hookEventName === 'UserPromptSubmit' || event.opensTurn === true) &&
-      event.toolAgentId === undefined &&
-      event.isReplay !== true)
+    event.opensTurn === true ||
+    event.hookEventName === 'UserPromptSubmit' ||
+    // Antigravity's PreInvocation fires per model call, so a late one can belong to the cancelled turn.
+    (event.source !== undefined &&
+      event.source !== 'antigravity' &&
+      isNewTurnEvent(event.source, event.hookEventName))
   )
 }
 

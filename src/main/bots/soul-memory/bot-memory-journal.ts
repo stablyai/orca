@@ -2,15 +2,15 @@
 // closes, with its PRs by number (no cached state, which goes stale), taken from Items. No model writes it and
 // no bot needs to, so finished work stays findable after status leaves MEMORY.md.
 import { join } from 'node:path'
-import { botMemoryDate } from '../../../shared/bot-memory-lines'
+import { botMemoryDate } from '#shared/bot-memory-lines'
 import {
   actsForOwner,
   type BotRequestAsker,
   type BotRequestPerson,
   distinctAskers
-} from '../../../shared/bots/access/bot-acts-for'
-import type { BotItem } from '../../../shared/bots/items/bot-items'
-import { CONNECTOR_SOURCE_NAMES } from '../../../shared/connectors/external-conversation-link'
+} from '#shared/bots/access/bot-acts-for'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotItemClose } from '../items/bot-items-reads'
 import { cleanBotWorkText } from '../work/bot-work-turn-note'
@@ -66,7 +66,7 @@ export function journalLines(item: JournalItem): string[] {
   const prs = [
     ...new Set(
       item.links.flatMap((link) => {
-        if (link.kind !== 'pr' && !(link.kind === 'dispatch' && link.pr)) {
+        if (link.kind !== 'pr' && !(link.kind === 'dispatch' && link.pr?.shown)) {
           return []
         }
         const ref = (link.pr?.shown ? link.pr.ref : link.ref).replace(/^pr:/, '')

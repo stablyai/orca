@@ -6,8 +6,9 @@ import {
 } from '../worker-threads/worker-thread-entry-path'
 import type {
   BrowserHistorySqliteFormat,
-  BrowserHistorySqliteReadResult
+  BrowserHistoryWorkerResult
 } from './browser-history-result'
+import type { BrowserHistorySource, BrowserHistoryReadScope } from './browser-history-source'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from './foreign-sqlite-reader-entry-path'
@@ -23,6 +24,7 @@ import type {
 } from './foreign-sqlite-reader-protocol'
 import type { CodexStateDbBackfillRead } from './codex-state-db-backfill-result'
 import type { SiteCookieSourceRead } from './browser-site-cookie-source-result'
+import type { HermesSubagentsQuery, HermesSubagentsReadResult } from './hermes-subagents-result'
 import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
 
 function defaultWorkerFactory(): Worker {
@@ -93,9 +95,11 @@ export function readCodexStateDbIndexedThreadsFromWorker(request: {
 
 export function readForeignBrowserHistory(
   dbPath: string,
-  format: BrowserHistorySqliteFormat
-): Promise<BrowserHistorySqliteReadResult> {
-  return sharedClient.readBrowserHistory(dbPath, format)
+  format: BrowserHistorySqliteFormat,
+  fileIdentity?: BrowserHistorySource,
+  scope?: BrowserHistoryReadScope
+): Promise<BrowserHistoryWorkerResult> {
+  return sharedClient.readBrowserHistory(dbPath, format, fileIdentity, scope)
 }
 
 /** Reads cookie hosts and times only, never values; Safari is never read. */
@@ -112,4 +116,10 @@ export function readOpenCodeBinderSessions(
   cursor: OpenCodeSessionCursor
 ): Promise<BinderSessionRow[]> {
   return sharedClient.readOpenCodeBinderSessions(dbPath, cursor)
+}
+
+export function readHermesSubagentsFromWorker(
+  query: HermesSubagentsQuery
+): Promise<HermesSubagentsReadResult> {
+  return sharedClient.readHermesSubagents(query)
 }

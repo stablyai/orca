@@ -4,10 +4,10 @@ import {
   webSessionIntentOwnerKey,
   type WebSessionIntentOwner
 } from '../identity/web-session-intent-owner'
-import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { toVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../store/types'
 
-export type WebSessionFocusIntent = {
+type WebSessionFocusIntent = {
   hostTabId: string
   leafId?: string
   expectedCurrentLocalTabId?: string | null
@@ -15,9 +15,11 @@ export type WebSessionFocusIntent = {
   expectedCurrentLocalLeafId?: string | null
   /** When the intent was recorded (main-owned frame path), used to expire stale intents. */
   recordedAt?: number
+  /** Optional deadline after which an unfulfilled reveal intent is dropped instead of switching tabs late. */
+  expiresAt?: number
 }
 
-export const MAX_WEB_SESSION_FOCUS_INTENTS = 512
+const MAX_WEB_SESSION_FOCUS_INTENTS = 512
 
 const pendingFocusByOwnerAndWorktree = new Map<string, WebSessionFocusIntent>()
 
@@ -134,22 +136,25 @@ export function recordWebSessionFocusIntent(
   hostTabId: string,
   leafId?: string,
   expectedCurrentLocalTabId?: string | null,
-  expectedCurrentLocalLeafId?: string | null
-): void {
+  expectedCurrentLocalLeafId?: string | null,
+  expiresAt?: number
+): () => void {
   const trimmed = hostTabId.trim()
   if (!worktreeId || !trimmed) {
-    return
+    return () => {}
   }
   const trimmedLeafId = leafId?.trim()
   const key = focusIntentPartitionKey(owner, worktreeId)
-  pendingFocusByOwnerAndWorktree.delete(key)
-  pendingFocusByOwnerAndWorktree.set(key, {
+  const entry: WebSessionFocusIntent = {
     hostTabId: trimmed,
     ...(trimmedLeafId ? { leafId: trimmedLeafId } : {}),
     ...(expectedCurrentLocalTabId !== undefined ? { expectedCurrentLocalTabId } : {}),
     ...(expectedCurrentLocalLeafId !== undefined ? { expectedCurrentLocalLeafId } : {}),
-    recordedAt: Date.now()
-  })
+    recordedAt: Date.now(),
+    ...(expiresAt !== undefined ? { expiresAt } : {})
+  }
+  pendingFocusByOwnerAndWorktree.delete(key)
+  pendingFocusByOwnerAndWorktree.set(key, entry)
   while (pendingFocusByOwnerAndWorktree.size > MAX_WEB_SESSION_FOCUS_INTENTS) {
     const oldest = pendingFocusByOwnerAndWorktree.keys().next()
     if (oldest.done || oldest.value === key) {
@@ -157,13 +162,28 @@ export function recordWebSessionFocusIntent(
     }
     pendingFocusByOwnerAndWorktree.delete(oldest.value)
   }
+  return () => {
+    if (pendingFocusByOwnerAndWorktree.get(key) === entry) {
+      pendingFocusByOwnerAndWorktree.delete(key)
+    }
+  }
 }
 
 export function peekWebSessionFocusIntent(
   owner: WebSessionIntentOwner,
-  worktreeId: string
+  worktreeId: string,
+  now = Date.now()
 ): WebSessionFocusIntent | null {
-  return pendingFocusByOwnerAndWorktree.get(focusIntentPartitionKey(owner, worktreeId)) ?? null
+  const key = focusIntentPartitionKey(owner, worktreeId)
+  const intent = pendingFocusByOwnerAndWorktree.get(key)
+  if (!intent) {
+    return null
+  }
+  if (intent.expiresAt !== undefined && now >= intent.expiresAt) {
+    pendingFocusByOwnerAndWorktree.delete(key)
+    return null
+  }
+  return intent
 }
 
 export function clearWebSessionFocusIntent(owner: WebSessionIntentOwner, worktreeId: string): void {

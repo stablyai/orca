@@ -25,7 +25,7 @@ import {
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
-import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
 
@@ -87,14 +87,22 @@ export function observeWorker(
   target: WorkerTurnStopDispatch,
   observation: WorkerObservation,
   deps: WorkerTurnStopReportDeps,
-  onlyIfWorking = false
+  /** Working, or still at a prompt with one of these fences. */
+  onlyIfWorkingOr?: ReadonlySet<string>
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  const current = readWorkerPresence(db, dispatchId)
+  const readPresence = () => readWorkerPresence(db, dispatchId)
+  const current = readPresence()
   // A delayed restart observation must not replace a rest or exit already seen live.
-  if (onlyIfWorking && current?.presence !== 'working') {
+  if (
+    onlyIfWorkingOr &&
+    current?.presence !== 'working' &&
+    !(current?.presence === 'prompt' && onlyIfWorkingOr.has(current.fence ?? ''))
+  ) {
     return false
   }
+  // Whatever it does now, an earlier rest still waiting to be saved is over.
+  deps.dropRestReport?.(dispatchId)
   if (observation.presence === 'working') {
     observeWorkerWorking(db, target, observation.newTurn === true)
     return false
@@ -138,17 +146,42 @@ export function observeWorker(
     confirmUnknownWorkerStart(db, dispatchId)
   }
   // Seen again, an undecided rest is decided again: what held it back may have cleared.
-  const sent = reconcileWorkerReport(
-    db,
-    target,
-    nextWorkerPresence(current, {
-      presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
-      fence: observation.fence,
-      report: quiet ? null : storedReport(rest, observation)
-    }),
-    deps,
-    observation.endInferred
-  )
+  let sent = false
+  const owesReport = (worker: WorkerTurnStopDispatch, presence: WorkerPresenceRow | null) => {
+    let unsent = false
+    sent = reconcileWorkerReport(
+      db,
+      worker,
+      nextWorkerPresence(presence, {
+        presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
+        fence: observation.fence,
+        report: quiet ? null : storedReport(rest, observation)
+      }),
+      deps,
+      observation.endInferred,
+      () => {
+        unsent = true
+      }
+    )
+    return unsent
+  }
+  let owed = true
+  try {
+    owed = owesReport(target, current)
+  } catch (error) {
+    console.warn('[orchestration] failed to save a worker rest', dispatchId, error)
+  }
+  if (owed) {
+    // Nothing else tells of this rest again, so a full disk or a locked database must not lose it.
+    deps.retryRestReport?.(dispatchId, async () => {
+      const worker = deps.getDb() === db ? currentWorkerTarget(db, dispatchId, false) : null
+      const stillOwed = worker !== null && owesReport(worker, readPresence())
+      if (sent && rest.approval) {
+        deps.markApprovalReported?.(rest.approval.approvalId)
+      }
+      return stillOwed
+    })
+  }
   // One report per approval: an approval already reported under another rest is in mail too.
   return (
     sent ||
@@ -249,7 +282,9 @@ function reconcileWorkerReport(
   target: WorkerTurnStopDispatch,
   row: WorkerPresenceRow & { changed: boolean },
   deps: WorkerTurnStopReportDeps,
-  endInferred = false
+  endInferred = false,
+  /** The coordinator should hear of it, but the report could not be written. */
+  onUnsent?: () => void
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
   const keep = () => (row.changed && writeWorkerPresence(db, dispatchId, row), false)
@@ -312,7 +347,11 @@ function reconcileWorkerReport(
   const sent = sendWorkerReport(db, target, rest, id, deps, () =>
     writeWorkerPresence(db, dispatchId, decided(finishedMail))
   )
-  return sent || keep()
+  if (!sent) {
+    keep()
+    onUnsent?.()
+  }
+  return sent
 }
 
 /** A build before the presence table may already have told the coordinator of this rest, by its own key.

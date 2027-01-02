@@ -2,25 +2,31 @@
 import type {
   ProjectMovePauseMessage,
   ProjectMoveResumeWhen
-} from '../../../shared/project/move/project-move-pause'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { appWindowByKey, mainWindow } from '../../window/app-window-registry'
-import { sendToAllFullWindows } from '../../window/app-window-routing'
+} from '#shared/project/move/project-move-pause'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
+import type { WslMoveWindows } from './wsl-move-windows'
 import type { ProjectMovePauseWindow } from '../../window/renderer-relays/project-move-pause-window'
 
-type WindowRuntime = Pick<OrcaRuntimeService, 'resolveWorkspaceIdentity' | 'windowOwnership'>
+type WindowRuntime = {
+  parts: {
+    catalog: Pick<WorkspaceLookupsPart, 'resolveWorkspaceIdentity'>
+    window: Pick<RuntimeWindowPart, 'windowOwnership'>
+  }
+}
 
 /** The windows a workspace is drawn in, its owner first; none without the main window, which finishes a move. */
 export function windowsDrawingWorkspace(
+  windows: WslMoveWindows,
   runtime: WindowRuntime,
   worktreeId: string
 ): ProjectMovePauseWindow[] {
-  const workspace = runtime.resolveWorkspaceIdentity(worktreeId)
-  const [owner, ...tabWindows] = runtime.windowOwnership.groups
+  const workspace = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
+  const [owner, ...tabWindows] = runtime.parts.window.windowOwnership.groups
     .windowsDrawing(workspace)
-    .map((windowKey) => ({ windowKey, window: appWindowByKey(windowKey)?.window }))
-  if (!owner?.window || !mainWindow()) {
+    .map((windowKey) => ({ windowKey, window: windows.windowByKey(windowKey) }))
+  if (!owner?.window || !windows.mainWindow()) {
     return []
   }
   return [owner, ...tabWindows].flatMap(({ windowKey, window }) =>
@@ -34,8 +40,11 @@ export function secondWindowTitleOfTab(
   worktreeId: string,
   tabId: string
 ): string | undefined {
-  const workspace = runtime.resolveWorkspaceIdentity(worktreeId)
-  return secondWindowTitle(runtime, runtime.windowOwnership.groups.ownerOfTab(workspace, tabId))
+  const workspace = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
+  return secondWindowTitle(
+    runtime,
+    runtime.parts.window.windowOwnership.groups.ownerOfTab(workspace, tabId)
+  )
 }
 
 function secondWindowTitle(runtime: WindowRuntime, windowKey: string): string | undefined {
@@ -43,17 +52,18 @@ function secondWindowTitle(runtime: WindowRuntime, windowKey: string): string | 
     return undefined
   }
   // A window that just lost its claims is described by its key, which names nothing to the user.
-  const title = runtime.windowOwnership.describeWindowTitle(windowKey)
+  const title = runtime.parts.window.windowOwnership.describeWindowTitle(windowKey)
   return title === windowKey ? undefined : title
 }
 
 /** The pause ended without a commit or a restart: what it slept may be shown, and so wake, again. */
 export function resumeProjectMovePausedWorkspaces(
+  windows: WslMoveWindows,
   worktreeIds: ReadonlySet<string>,
   when: ProjectMoveResumeWhen
 ): void {
   if (worktreeIds.size > 0) {
-    sendToAllFullWindows('ui:projectMovePause', {
+    windows.sendToAllFullWindows('ui:projectMovePause', {
       phase: 'resume',
       worktreeIds: [...worktreeIds],
       when

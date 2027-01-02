@@ -4,8 +4,8 @@ import { searchQuickOpenFilePaths } from '../../../filesystem/search/filesystem-
 import {
   isFileNameFilterQueryTooLarge,
   splitFileNameFilterTokens
-} from '../../../../shared/file-listing/file-name-filter-tokens'
-import { QUICK_OPEN_RESULT_LIMIT } from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/file-listing/file-name-filter-tokens'
+import { QUICK_OPEN_RESULT_LIMIT } from '#shared/quick-open/quick-open-path-search'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 export function registerFilesystemSearchHandlers(

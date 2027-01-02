@@ -57,6 +57,13 @@ const setting = (name: string, check: ValueCheck, fileWords?: FileWords): Portab
   words: fileWords
 })
 
+import { DECLARED_SETTINGS_FILE_NAMES } from '../declared-settings'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same keys, each with its name and check.
+const DECLARED = Object.fromEntries(
+  Object.entries(DECLARED_SETTINGS_FILE_NAMES).map(([key, name]) => [key, setting(name, bool)])
+) as Record<keyof typeof DECLARED_SETTINGS_FILE_NAMES, PortableSetting>
+
 /**
  * The settings that live in settings.json. Everything else stays in the profile database.
  *
@@ -69,7 +76,8 @@ const setting = (name: string, check: ValueCheck, fileWords?: FileWords): Portab
  * A key missing from the file means Orca's default, so do not list a setting that:
  * - names a path, command, environment variable, account, permission or secret (dotfiles are public,
  *   and whoever controls the file must not be able to run code);
- * - starts differently for new and existing profiles (NEW_PROFILE_COHORT_SEEDS);
+ * - starts differently for new and existing profiles (NEW_PROFILE_COHORT_SEEDS). agents.openAs shipped
+ *   first, so a new profile writes its Chat start into the file;
  * - Orca itself changes (such as a last-used choice), or that changes a setting not listed here.
  */
 const PORTABLE_SETTINGS = {
@@ -109,6 +117,8 @@ const PORTABLE_SETTINGS = {
   terminalUseSeparateLightTheme: setting('terminal.separateLightTheme', bool),
   terminalDividerColorDark: setting('terminal.darkDividerColor', text),
   terminalDividerColorLight: setting('terminal.lightDividerColor', text),
+  terminalAnimateSplits: setting('terminal.animateSplits', bool),
+  terminalEqualizeSplits: setting('terminal.equalizeSplits', bool),
   terminalDividerThicknessPx: setting('terminal.dividerThickness', range(0, 100)),
   terminalInactivePaneOpacity: setting('terminal.inactivePaneOpacity', range(0, 1)),
   terminalActivePaneOpacity: setting('terminal.activePaneOpacity', range(0, 1)),
@@ -171,10 +181,7 @@ const PORTABLE_SETTINGS = {
   ),
   markdownReviewToolsEnabled: setting('markdown.reviewNotes', bool),
   diffDefaultView: setting('diff.defaultView', oneOf('diffDefaultView')('inline', 'side-by-side')),
-  diffWordWrap: setting('diff.wordWrap', bool),
-  diffShowWhitespace: setting('diff.showWhitespace', bool),
-  diffCollapseUnchangedRegions: setting('diff.collapseUnchangedLines', bool),
-  combinedDiffFileTreeVisibleByDefault: setting('diff.showFileTree', bool),
+  ...DECLARED,
 
   // Files, source control and tasks
   showGitIgnoredFiles: setting('files.showGitIgnored', bool),
@@ -219,6 +226,7 @@ const PORTABLE_SETTINGS = {
   openLinksInAppInBackground: setting('links.openInBackground', bool),
   openLinksInAppModifierInverts: setting('links.invertWithShift', bool),
   skipDeleteWorktreeConfirm: setting('confirm.deleteWorkspace', bool, INVERTED),
+  skipDeleteThreadConfirm: setting('confirm.deleteThread', bool, INVERTED),
   skipCloseTerminalWithRunningProcessConfirm: setting('confirm.closeRunningWork', bool, INVERTED),
   skipDeleteAutomationConfirm: setting('confirm.deleteAutomation', bool, INVERTED),
   skipDeleteArtifactConfirm: setting('confirm.deleteArtifact', bool, INVERTED),
@@ -236,11 +244,13 @@ const PORTABLE_SETTINGS = {
   nativeChatScrollToLatestOnSend: setting('chat.scrollToLatestOnSend', bool),
   nativeChatTurnDiffSummary: setting('chat.showChangedFiles', bool),
   nativeChatCiResultLines: setting('chat.showCiResults', bool),
+  nativeChatMcpApps: setting('chat.showToolApps', bool),
   nativeChatInlineVisuals: setting('chat.inlineVisuals', bool),
   nativeChatLinkPreviews: setting('links.previews', bool),
   nativeChatLinkBareGitHubReferences: setting('chat.linkIssueNumbers', bool),
   nativeChatOpenedPullRequests: setting('chat.showOpenedPullRequests', bool),
   nativeChatComposerSpellcheck: setting('chat.spellcheck', bool),
+  nativeChatPromptHistory: setting('chat.promptHistory', bool),
   nativeChatPromptSuggestions: setting('chat.promptSuggestions', bool),
   nativeChatPromptSuggestionsFallback: setting('chat.promptSuggestionsForOtherAgents', bool)
 } as const satisfies { readonly [K in keyof GlobalSettings]?: PortableSetting }

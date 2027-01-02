@@ -2,8 +2,8 @@ import { useMemo } from 'react'
 import type {
   ProviderRateLimits,
   RateLimitState
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { indexAccountUsageObservations } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import type { ObservedAccountUsage } from '@/lib/provider-accounts/observed-account-plans'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 

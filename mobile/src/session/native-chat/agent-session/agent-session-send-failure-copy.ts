@@ -1,8 +1,8 @@
-import { AGENT_SESSION_FAILURE_COPY } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+import { AGENT_SESSION_FAILURE_COPY } from '#shared/agent-session/failures/agent-session-failure-copy'
 import type {
   AgentSessionFailureCopyId,
   AgentSessionFailureCopyValues
-} from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import type { Translate } from '../../../i18n/mobile-i18n'
 
 export function sendFailureCopy(t: Translate) {
@@ -67,6 +67,18 @@ export function sendFailureCopy(t: Translate) {
       t(
         'session.failure.providerSafetyStopped',
         AGENT_SESSION_FAILURE_COPY.providerSafetyStopped,
+        values
+      ),
+    providerSafetyStoppedInChat: (values) =>
+      t(
+        'session.failure.providerSafetyStoppedInChat',
+        AGENT_SESSION_FAILURE_COPY.providerSafetyStoppedInChat,
+        values
+      ),
+    providerSafetyStoppedInGroup: (values) =>
+      t(
+        'session.failure.providerSafetyStoppedInGroup',
+        AGENT_SESSION_FAILURE_COPY.providerSafetyStoppedInGroup,
         values
       ),
     permissionCheckUnavailable: (values) =>
@@ -198,7 +210,7 @@ export function sendFailureCopy(t: Translate) {
     chatClosed: (values) =>
       t('session.failure.chatClosed', 'The chat closed before this message was sent.', values),
     hostRestarted: (values) =>
-      t('session.failure.hostRestarted', 'Orca restarted before this message was sent.', values),
+      t('session.failure.hostRestarted', 'The app restarted before this message was sent.', values),
     notDelivered: (values) =>
       t('session.failure.notDelivered', 'This message was not delivered.', values),
     notDeliveredSendAgain: (values) =>
@@ -210,7 +222,21 @@ export function sendFailureCopy(t: Translate) {
     commandRefused: (values) =>
       t('session.failure.commandRefused', "This command didn't run.", values),
     commandRefusedTryAgain: (values) =>
-      t('session.failure.commandRefusedTryAgain', "This command didn't run. Try it again.", values)
+      t('session.failure.commandRefusedTryAgain', "This command didn't run. Try it again.", values),
+    promptAnswerInvalidDate: (values) =>
+      t(
+        'session.failure.promptAnswerInvalidDate',
+        '"{{field}}" needs a valid date (YYYY-MM-DD).',
+        values
+      ),
+    promptAnswerInvalidDateTime: (values) =>
+      t(
+        'session.failure.promptAnswerInvalidDateTime',
+        '"{{field}}" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).',
+        values
+      ),
+    promptAnswerInvalidValue: (values) =>
+      t('session.failure.promptAnswerInvalidValue', '"{{field}}" isn\'t a valid answer.', values)
   } satisfies Partial<
     Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string>
   >

@@ -2,16 +2,16 @@
 // folder names and a workspace's IDENTITY.md name line only; config, keys and databases are never opened.
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, sep } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botNameFromId,
   type BotImportCandidate,
   type BotImportSource
-} from '../../../shared/bots/create/bot-import'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+} from '#shared/bots/create/bot-import'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { resolveDefaultHermesHomeAsync } from '../../hermes/hermes-default-home'
 
-export type BotImportSourcesEnv = {
+type BotImportSourcesEnv = {
   home: string
   platform: NodeJS.Platform
   env: Readonly<Record<string, string | undefined>>

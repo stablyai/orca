@@ -29,7 +29,13 @@ import { RuntimeLineageError, explicitParentError } from '../lineage/runtime-lin
 import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
 import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-check'
 import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
+import { HOSTED_REVIEW_LINK_KEYS } from '#shared/worktree/hosted-review/hosted-review-links'
+import {
+  hostedReviewClearUpdates,
+  savedHostedReviewOwner
+} from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
 export type RuntimeManagedWorktreeMetadataPorts = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
@@ -49,6 +55,8 @@ export type RuntimeManagedWorktreeMetadataPorts = {
 export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
   updates: RequestedWorktreeMetadata
+  /** Read from Git when the listed branch may be out of date. */
+  currentBranch?: string | null
   store: RuntimeStore
   ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
@@ -79,8 +87,21 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     args.ports.invalidateResolved()
     args.ports.invalidateScan(worktree.repoId)
   }
-  const clearPushTarget =
-    Object.hasOwn(metaUpdates, 'pushTarget') && metaUpdates.pushTarget === null
+  // A review linked after a branch switch must not sit beside the previous branch's target.
+  const linksReviewOverStaleTarget =
+    metaUpdates.pushTarget === undefined &&
+    HOSTED_REVIEW_LINK_KEYS.some(
+      (key) =>
+        metaUpdates[key] != null &&
+        // Adding an issue re-sends the unchanged link; that must not hide the switch.
+        (metaUpdates[key] !== worktree[key] || metaUpdates.linkedItemsSelectionChanged !== false)
+    ) &&
+    hostedReviewClearUpdates(
+      savedHostedReviewOwner(worktree),
+      args.currentBranch ?? worktree.branch,
+      worktree
+    ) !== null
+  const clearPushTarget = metaUpdates.pushTarget === null || linksReviewOverStaleTarget
   const clearBaseRef = metaUpdates.baseRef === null
   const normalized: Partial<WorktreeMeta> = {
     ...metaUpdates,
@@ -184,7 +205,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   // Recheck removal: an earlier resolution snapshot may still contain this workspace (#22712).
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {
-    throw new Error('selector_not_found')
+    throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
   }
   const written = onlyIfNameAutomatic
     ? withoutNameOnceChosen(args.store, target, worktree.branch, metadataUpdates)

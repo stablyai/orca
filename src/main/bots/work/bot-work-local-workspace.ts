@@ -1,16 +1,17 @@
 // Local workspace probes and PR-only git-HEAD reads for BotWorkRuntime.
 import { access } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { isFolderWorkspaceInstanceId, splitWorktreeId } from '../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { readWorkspaceReviewPR } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import { getGitHubPRCacheKeyCandidates } from '../../../shared/github/cache/github-cache-key'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isFolderWorkspaceInstanceId, splitWorktreeId } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { readWorkspaceReviewPR } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import { getGitHubPRCacheKeyCandidates } from '#shared/github/cache/github-cache-key'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { ScopedWorktreeReads } from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'
@@ -35,17 +36,13 @@ export type BotWorkLinkStore = Omit<
 > & {
   getRepos: () => readonly BotWorkRepo[]
   getGitHubCache: RuntimeStore['getGitHubCache']
-  peekWorktreeMetaForHost?: (
+  peekWorktreeMetaForHost: (
     worktreeId: string,
     executionHostId: ExecutionHostId
   ) => BotWorkPrMeta | undefined
-  getWorktreeMetaForHost?: (
-    worktreeId: string,
-    executionHostId: ExecutionHostId
-  ) => (LinkStoreWorktreeMeta & BotWorkPrMeta) | undefined
   getWorktreeMeta: (worktreeId: string) => (LinkStoreWorktreeMeta & BotWorkPrMeta) | undefined
   getAllWorktreeMeta: () => Record<string, LinkStoreWorktreeMeta & BotWorkPrMeta>
-  getAllWorktreeMetaForHost?: (
+  getAllWorktreeMetaForHost: (
     hostId: ExecutionHostId,
     repoId?: string
   ) => Record<string, LinkStoreWorktreeMeta & BotWorkPrMeta>
@@ -69,15 +66,6 @@ export function repoMatchesPrCacheKeys(repo: BotWorkRepo, keys: readonly string[
   const active =
     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID ? prefixes : prefixes.slice(0, 1)
   return keys.some((key) => active.some((prefix) => key.startsWith(prefix)))
-}
-
-async function pathExists(targetPath: string): Promise<boolean> {
-  try {
-    await access(targetPath)
-    return true
-  } catch {
-    return false
-  }
 }
 
 /** `check`'s answer under `key`, asked once per batch (in-flight calls coalesce). */
@@ -110,14 +98,21 @@ export async function isLocalWorkspaceGone(
   if (
     await existsOnce(
       `worktree:${parsed.worktreePath}`,
-      () => pathExists(parsed.worktreePath),
+      () =>
+        access(parsed.worktreePath).then(
+          () => true,
+          (error) => !isDefinitiveAbsence(error)
+        ),
       exists
     )
   ) {
     return false
   }
   // Probe the repo path fresh on a missing worktree so a volume lost mid-batch never closes rows.
-  return pathExists(repo.path)
+  return access(repo.path).then(
+    () => true,
+    () => false
+  )
 }
 
 function toBotWorkPullRequest(pr: CachedPr): NonNullable<BotWorkWorkspace['pullRequest']> {
@@ -147,12 +142,7 @@ function getRepoPrMetaIndex(
   }
   index = new Map()
   prMetaIndexByRepo.set(repoId, index)
-  const raw = store.getAllWorktreeMetaForHost
-    ? store.getAllWorktreeMetaForHost(LOCAL_EXECUTION_HOST_ID, repoId)
-    : store.getAllWorktreeMeta?.()
-  if (!raw) {
-    return index
-  }
+  const raw = store.getAllWorktreeMetaForHost(LOCAL_EXECUTION_HOST_ID, repoId)
   for (const [id, meta] of Object.entries(raw)) {
     if (!meta || (meta.linkedPR == null && meta.suppressedGitHubPR == null)) {
       continue
@@ -177,14 +167,7 @@ function readLocalWorktreeMeta(
   parsed: { repoId: string; worktreePath: string },
   prMetaIndexByRepo: PrMetaIndexByRepo
 ): BotWorkPrMeta | undefined {
-  const exact = store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
-    : store.getWorktreeMetaForHost
-      ? store.getWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
-      : (() => {
-          const meta = store.getWorktreeMeta?.(worktreeId)
-          return !meta?.hostId || meta.hostId === LOCAL_EXECUTION_HOST_ID ? meta : undefined
-        })()
+  const exact = store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
   if (exact) {
     return exact
   }

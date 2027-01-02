@@ -10,6 +10,7 @@ on:
       - 'src/main/runtime/**'
       - 'src/main/bun-runtime/**'
       - 'src/main/claude/**'
+      - 'src/main/daemon/emulation/kitty-*'
       - 'src/main/daemon/pty-subprocess/**'
       - 'src/main/filesystem/**'
       - 'src/main/providers/**'
@@ -88,6 +89,9 @@ on:
         description: Disable all GitHub Actions cache restores and saves (for isolated PR-source signing runs)
         type: boolean
         default: false
+    secrets:
+      ORCA_MOBILE_PAGE_SIGNING_KEYS:
+        required: false
   # Requalify fresh builds daily; publish missing immutable Windows cache keys.
   schedule:
     - cron: '30 11 * * *'
@@ -107,7 +111,7 @@ jobs:
       github.event_name == 'push' ||
       (github.event_name == 'pull_request' && github.event.pull_request.draft != true)
     runs-on: ubuntu-slim
-    timeout-minutes: 5
+    timeout-minutes: 8
     outputs:
       should_run: ${{ steps.scope.outputs.should_run || steps.graph.outputs.should_run }}
       qualification: ${{ steps.scope.outputs.qualification || steps.graph.outputs.qualification }}
@@ -158,7 +162,7 @@ jobs:
       # The first pass only needs the two trees. Tracing imports needs the full working copy.
       - name: Complete checkout for the headless import graph
         if: steps.scope.outputs.graph_required == 'true' && github.event_name == 'pull_request' && !github.event.repository.private
-        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh 1 2
       - uses: ./.github/actions/prepare-headless-compiler
         id: compiler
         if: steps.scope.outputs.graph_required == 'true'
@@ -284,10 +288,20 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: dependencies
         with:
+          restore-xterm-build: ${{ !inputs.disable_cache && !inputs.build_template && inputs.ref == '' }}
           native-runtime: ${{ runner.os == 'Windows' && 'node' || 'none' }}
           # Template qualification must not wait for large download-cache uploads.
           cache-pnpm-store: ${{ !inputs.disable_cache && !inputs.build_template && runner.os != 'Windows' }}
           cache-pnpm-store-lookup-only: 'true'
+      - name: Seed the xterm build for PR checks
+        if: >-
+          github.event_name == 'schedule' && matrix.os == 'macos-15-intel' && github.ref == 'refs/heads/main' &&
+          !inputs.disable_cache && !inputs.build_template && inputs.ref == ''
+        continue-on-error: true
+        uses: ./.github/actions/prepare-xterm-build
+        with:
+          seed: 'true'
+
       # Design D7 upgrade and rollback: the last Bun orcad, built from a main commit that shipped
       # it, using the current Bun pin beside this checkout's Node slot; hand-over skips once PROTOCOL_VERSION
       # moves past the Bun daemon's. Install its pinned dependencies independently of this checkout.
@@ -497,6 +511,18 @@ jobs:
           ORCA_BUN_ORCAD_SLOT: ${{ steps.bun-orcad.outputs.slot }}
           BUN_EXECUTABLE: ${{ steps.bun-orcad.outputs.executable }}
       - wait: windows-security
+      # No other job runs these files' macOS-only cases. Release builds skip them.
+      - name: Test macOS-only cases
+        if: matrix.os == 'macos-15' && !inputs.build_template && inputs.ref == ''
+        run: >-
+          node node_modules/vitest/vitest.mjs run --config config/vitest.config.ts
+          src/main/agent-hooks/installation/scripts/hook-token-argv-isolation.test.ts
+          src/main/browser/network/tunnels/darwin-socket-owner-helper.test.ts
+          src/main/filesystem/open-file-check.test.ts
+          src/main/provider-process/provider-exec-tree-teardown.integration.test.ts
+          src/main/runtime/agent-session/ownership/agent-session-process-identity-probe.test.ts
+          src/main/updater/serve-update-handoff.test.ts
+          src/main/workspaces/removal/execution/dead-worktree-removal.test.ts
       - name: Save cached Bun orcad for the cross-runtime tests
         if: >-
           success() && !inputs.disable_cache && runner.os == 'Linux' &&
@@ -660,6 +686,19 @@ jobs:
       # Uncached: mobile/** and src/shared/** change several times an hour, so a keyed bundle never hits (#67606).
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
+      # Phones let only a signed page draw their Home and Settings. The key is passed by release builds alone;
+      # ed25519 signs the same bytes the same way, so the desktop's page and the server's stay identical.
+      - name: Sign the mobile page
+        if: inputs.build_template && hashFiles('config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs') != ''
+        shell: bash
+        env:
+          ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS }}
+        run: |
+          if [ -z "$ORCA_MOBILE_PAGE_SIGNING_KEYS" ]; then
+            echo 'No page signing key for this build; its page stays unsigned.'
+          else
+            node config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs
+          fi
       # Only the matching release bundle needs maps. Server artifacts never include them.
       - uses: actions/upload-artifact@v7
         id: mobile-maps

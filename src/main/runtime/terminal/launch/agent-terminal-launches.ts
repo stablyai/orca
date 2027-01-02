@@ -14,7 +14,7 @@ import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { Repo } from '#shared/repository/repo-types'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 
-export type AgentTerminalLaunchOptions = {
+type AgentTerminalLaunchOptions = {
   agent: TuiAgent
   prompt: string
   title?: string
@@ -31,7 +31,7 @@ export type AgentTerminalLaunchOptions = {
   onStartupPromptCarry?: (carried: boolean) => void
 }
 
-export type AgentTerminalLaunchesHost = {
+type AgentTerminalLaunchesHost = {
   getStore(): RuntimeStore | null
   resolveWorktree(selector: string): Promise<ResolvedWorktree>
   createTerminal(
@@ -116,6 +116,7 @@ export class AgentTerminalLaunches {
   ): RuntimeTerminalCreate {
     const followup = opts.startupFollowup
     if (adoptedStablePane) {
+      followup?.onHold?.('launch_binding')
       followup?.onSettled?.(false)
     } else if (followup) {
       const { assertBeforePromptWrite } = followup
@@ -125,19 +126,26 @@ export class AgentTerminalLaunches {
           !terminal.ptyId ||
           this.terminalRunFacts.readLastTypedInputAt(terminal.ptyId) !== null
         ) {
+          followup.onHold?.(terminal.ptyId ? 'new_input' : 'launch_binding')
           throw new Error('pane_restart_input_held')
         }
       }
       const deliver = () =>
         this.host.deliverStartupFollowup(terminal.handle, followup, {
           terminalCreation: terminal,
+          onHold: followup.onHold,
           manualContinuation: followup.manualContinuation,
           signal: followup.manualContinuation?.signal,
           assertContinuation: assertBeforePromptWrite && assertContinuation,
           ...(opts.signal ? { signal: opts.signal } : {})
         })
       const accepted = followup.workerBound
-        ? followup.workerBound.then((bound) => bound && deliver())
+        ? followup.workerBound.then((bound) => {
+            if (!bound) {
+              followup.onHold?.('launch_binding')
+            }
+            return bound && deliver()
+          })
         : deliver()
       void accepted.then(followup.onSettled)
     }

@@ -6,14 +6,14 @@ import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
+import { botShareFlagLabel } from '#shared/bots/sharing/bot-share-flag-copy'
+import { botSharePageTitle, type BotSharePage } from '#shared/bots/sharing/bot-share-pages'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
-import { botShareFlagLabel } from './bot-share-flags'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
-import type { BotShareContext, BotSharePage } from './bot-share-pages'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
+import type { BotShareContext } from './bot-share-pages'
 import { BotShareListPage } from './BotShareLists'
-import { pageTitle } from './BotShareOverview'
 import { BotSharePartFiles } from './BotSharePartView'
 import { BotShareBack } from './BotShareRows'
 import { ShareLinkCopyButton } from './ShareLinkCopyButton'
@@ -25,7 +25,7 @@ const UPDATED_AT: Intl.DateTimeFormatOptions = {
   minute: '2-digit'
 }
 
-export function SkeletonBar({ width }: { width: number }): React.JSX.Element {
+function SkeletonBar({ width }: { width: number }): React.JSX.Element {
   return <span className="inline-block h-[9px] rounded bg-foreground/10" style={{ width }} />
 }
 
@@ -193,7 +193,7 @@ export function BotShareSecretNotice({
             {spot.flag.line === null
               ? spot.where
               : t('bots.share.secretWhere', '{{flag}} in {{where}}, line {{line}}', {
-                  flag: botShareFlagLabel(spot.flag.kind),
+                  flag: botShareFlagLabel(spot.flag.kind, t),
                   where: spot.where,
                   line: spot.flag.line
                 })}
@@ -234,14 +234,14 @@ export function BotShareDrillIn({
   const t = useTranslate()
   return (
     <>
-      <DialogTitle className="sr-only">{pageTitle(page, t)}</DialogTitle>
+      <DialogTitle className="sr-only">{botSharePageTitle(page, t)}</DialogTitle>
       <DialogDescription className="sr-only">{ctx.bot.name}</DialogDescription>
       <div className="flex min-h-7 items-center">
         <BotShareBack label={backLabel} onBack={onBack} />
       </div>
       <div ref={focusOnOpen} tabIndex={-1} className="outline-none">
         <div className="flex items-baseline gap-2 text-sm leading-5 font-semibold">
-          {pageTitle(page, t)}
+          {botSharePageTitle(page, t)}
           {page.kind === 'list' && page.list === 'memory' ? (
             <span className="text-xs font-normal tabular-nums text-muted-foreground">
               {t('bots.share.countOf', '{{picked}} of {{all}}', {

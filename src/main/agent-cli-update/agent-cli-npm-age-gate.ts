@@ -2,10 +2,10 @@
 // Read once npm has refused a release for its date, so the setting named is the one that did it.
 
 import { runProcess } from '@orca/process-host'
-import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
-import { AGENT_CLI_PRODUCT_NAMES } from '../../shared/agent-launch/installation/agent-cli-product-names'
-import { englishTranslate } from '../../shared/i18n/english-translate'
-import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
+import { AGENT_CLI_PRODUCT_NAMES } from '#shared/agent-launch/installation/agent-cli-product-names'
+import { englishTranslate } from '#shared/i18n/english-translate'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import { resolveWindowsCommandAsync } from '../windows/windows-command-paths'
 
@@ -54,7 +54,7 @@ const NPM_VALUE_FLAGS = new Set([
 ])
 
 type NpmAgeGate = { days: number | null; date: string | null }
-export type AgeGateRefusal = { pkg: string; requested: string[] }
+type AgeGateRefusal = { pkg: string; requested: string[] }
 
 function tokenizeNpmCommand(command: string): string[] {
   return command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []

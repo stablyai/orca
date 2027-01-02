@@ -1,30 +1,29 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
   AutomationRun,
   ReadonlyAutomationRun
-} from '../../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type {
   AutomationCapturedHostIssue,
   AutomationChangeSelector,
   AutomationListParams,
   AutomationListResult
-} from '../../../../shared/automations/ownership/automation-list-scope'
+} from '#shared/automations/ownership/automation-list-scope'
 import type {
   AutomationDestination,
   AutomationOwnerFenceOperation,
   AutomationOwnerPrecondition,
   AutomationUpdatePreconditions
-} from '../../../../shared/automations/ownership/automation-owner-precondition'
-import type { WorkspaceRunContext } from '../../../../shared/work-items/task-source-context'
-import type { AutomationRunEvent } from '../../../../shared/automation-event-triggers'
-import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
+} from '#shared/automations/ownership/automation-owner-precondition'
+import type { WorkspaceRunContext } from '#shared/work-items/task-source-context'
+import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
 import {
   normalizeAutomationRunWorkspaceDisplayName,
   stampLegacyAutomationRunContext as stampLegacyAutomationRunContextOperation
@@ -36,6 +35,7 @@ import {
   type AutomationDefinitionOperations
 } from '../../scheduling-automations/automation-definition-operations'
 import { deleteAutomation as deleteAutomationOperation } from '../../scheduling-automations/automation-definition-removal'
+import { putMovedAutomations as putMovedAutomationsOperation } from '../../scheduling-automations/automation-moved-with-bot'
 import { foldAutomationEvent as foldAutomationEventOperation } from '../../scheduling-automations/automation-run-occurrence-folding'
 import { moveAutomationRunChat as moveAutomationRunChatOperation } from '../../scheduling-automations/automation-run-chat-move'
 import {
@@ -68,6 +68,7 @@ import {
   listAutomationsForScope as listAutomationsForScopeOperation
 } from '../../scheduling-automations/automation-owner-projection'
 
+import { departureOf } from '#shared/bots/move/bot-move'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteFlushBarrierOperations } from '../profile-writing/write-flush-barriers'
 import type { ProfilePreferences } from '../profile-preferences/profile-preferences'
@@ -86,6 +87,11 @@ export class AutomationPersistence {
     private readonly flushBarriers: WriteFlushBarrierOperations,
     private readonly preferences: ProfilePreferences
   ) {}
+
+  /** Its bot is on its way to another computer: it stays due, here or there. */
+  leavesWithBot({ bot }: Pick<Automation, 'bot'>): boolean {
+    return bot !== undefined && departureOf(this.runtime.state, bot.botId) !== undefined
+  }
 
   listAutomations(): Automation[] {
     return listAutomationsOperation(this.runtime.state)
@@ -188,6 +194,10 @@ export class AutomationPersistence {
     deleteAutomationOperation(this.getAutomationDefinitionOperations(), id, options)
   }
 
+  putMovedAutomations(...args: ArgsAfterOperations<typeof putMovedAutomationsOperation>): void {
+    putMovedAutomationsOperation(this.getAutomationDefinitionOperations(), ...args)
+  }
+
   createAutomationRun(...args: ArgsAfterOperations<typeof createAutomationRunOperation>) {
     return createAutomationRunOperation(this.getAutomationRunOperations(), ...args)
   }
@@ -198,8 +208,10 @@ export class AutomationPersistence {
     return recordRepeatedAutomationSkipOperation(this.getAutomationRunOperations(), ...args)
   }
 
-  foldAutomationEvent(automationId: string, event: AutomationRunEvent): AutomationRun | null {
-    return foldAutomationEventOperation(this.getAutomationRunOperations(), automationId, event)
+  foldAutomationEvent(
+    ...args: ArgsAfterOperations<typeof foldAutomationEventOperation>
+  ): AutomationRun | null {
+    return foldAutomationEventOperation(this.getAutomationRunOperations(), ...args)
   }
 
   updateAutomationRun(result: AutomationDispatchResult): AutomationRun {

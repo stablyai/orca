@@ -1,7 +1,11 @@
 import { useCallback, useRef } from 'react'
 import { isTerminalSessionStateSaveFailure } from '../../../../../shared/workspace-session/terminal-session-state-save-failure'
 import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
-import { appendPaneTerminalError, clearPaneTerminalError } from './terminal-error-accumulation'
+import {
+  appendPaneTerminalError,
+  clearPaneAccountRefusal,
+  clearPaneTerminalError
+} from './terminal-error-accumulation'
 import {
   stripSshReconnectOwnedErrorLines,
   type TerminalPaneErrorOptions
@@ -43,6 +47,9 @@ export function useTerminalPaneErrorCallbacks({
   const onPtyErrorClearedRef = useRef((paneId: number, message?: string) => {
     setTerminalErrorsByPaneId((current) => clearPaneTerminalError(current, paneId, message))
   })
+  const onPaneStartedRef = useRef((paneId: number) => {
+    setTerminalErrorsByPaneId((current) => clearPaneAccountRefusal(current, paneId))
+  })
   const dismissTerminalError = useCallback(() => {
     const paneId = managerRef.current?.getActivePane()?.id ?? null
     setTerminalError(null)
@@ -51,5 +58,5 @@ export function useTerminalPaneErrorCallbacks({
       paneTransportsRef.current.get(paneId)?.notifyErrorSurfaceDismissed?.()
     }
   }, [managerRef, paneTransportsRef, setTerminalError, setTerminalErrorsByPaneId])
-  return { onPtyErrorRef, onPtyErrorClearedRef, dismissTerminalError }
+  return { onPtyErrorRef, onPtyErrorClearedRef, onPaneStartedRef, dismissTerminalError }
 }

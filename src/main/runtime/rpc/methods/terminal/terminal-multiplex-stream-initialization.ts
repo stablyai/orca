@@ -1,11 +1,11 @@
 import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { recordYieldedTerminalQueries } from './terminal-multiplex-yielded-queries'
-import { EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+import { EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import { iterateTerminalOutputFrameChunks } from '../../terminal/terminal-output-frame-chunks'
-import { TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import { TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import { createTerminalOutputBatcher } from './terminal-output-batcher'
 import { appendPendingMultiplexOutput } from './terminal-stream-replay'
 import { updateViewportForClient } from './terminal-viewport-update'
@@ -62,6 +62,7 @@ export async function initializeMultiplexStream(
     ackPendingOutput: [],
     ackPendingOutputBytes: 0,
     ackPendingOutputOverflowed: false,
+    ackRecoveryImageOutdated: false,
     ackRecoverySnapshotInFlight: false,
     ackRecoveryAwaitedBytes: 0,
     ackPendingHoldbackBytes: 0,
@@ -96,7 +97,7 @@ export async function initializeMultiplexStream(
     unsubscribeFit: () => {},
     unsubscribeDriver: () => {},
     unregisterBinaryHandler: () => {},
-    releaseHeldScreen: runtime.holdHeadlessTerminalThroughExit(ptyId),
+    releaseHeldScreen: runtime.parts.screens.holdHeadlessTerminalThroughExit(ptyId),
     exitWaiterAbort: new AbortController()
   }
   streams.set(request.streamId, stream)
@@ -105,7 +106,8 @@ export async function initializeMultiplexStream(
   )
   onInstalled(stream)
 
-  const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data, meta) => {
+  const { output } = runtime.parts
+  const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (!isMultiplexStreamAttached(state, stream)) {
       return
     }
@@ -125,7 +127,7 @@ export async function initializeMultiplexStream(
     }
   })
   // Remote xterm answers delivered queries; paused streams and unelected phones return reply authority to main.
-  const releaseViewSubscriber = runtime.registerRemoteTerminalViewSubscriber(
+  const releaseViewSubscriber = runtime.parts.views.registerRemoteTerminalViewSubscriber(
     ptyId,
     () => stream.outputPaused,
     isMobile ? request.client?.id : undefined,
@@ -147,7 +149,7 @@ export async function initializeMultiplexStream(
   }
 
   if (isMobile && request.client?.id) {
-    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport, {
+    await runtime.parts.views.handleMobileSubscribe(ptyId, request.client.id, request.viewport, {
       presenceOwner: stream.exitWaiterAbort.signal
     })
   } else if (request.client?.id && request.viewport) {

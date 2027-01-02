@@ -1,6 +1,6 @@
 // A run's turn watch follows its queued prompt when a replaced Home Chat carries it to the new one.
 import type { QueuedMessageRow } from '../../native-chat/agent-session-journal/queued-messages/queued-message-table'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { BotRunSend, BotTurnEnd, BotTurnWatch } from './bot-run-turn-watch'
 
 /** Each host's sends being followed, with how to restart the follow in the send's new session. */
@@ -34,7 +34,7 @@ export function followCarriedSend(host: object, start: () => BotTurnWatch): BotT
       forget()
       current.dispose()
     },
-    next: (send) => {
+    next: (send, includeClaudeUsage) => {
       const sends = following.get(host) ?? new Map<BotRunSend, () => void>()
       following.set(host, sends)
       forget = () => sends.delete(send)
@@ -47,7 +47,8 @@ export function followCarriedSend(host: object, start: () => BotTurnWatch): BotT
         }
       }
       const observe = (watch: BotTurnWatch): void => {
-        void watch.next({ ...send }).then(
+        const result = includeClaudeUsage ? watch.next({ ...send }, true) : watch.next({ ...send })
+        void result.then(
           (end) => settle(watch, () => done.resolve(end)),
           (error: unknown) => settle(watch, () => done.reject(error))
         )

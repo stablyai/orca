@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createConflictingRebaseRepo } from '../../../git/source-control/mutations/rebase-real-git.test-fixture'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import {
   commitCompanionMember,
@@ -74,6 +75,29 @@ it('refuses a stale commit before touching the index and stages only reviewed li
   expect(gitOutput(root, 'status', '--porcelain')).toBe('?? a.txt\n')
 })
 
+it('refuses a commit while git am is paused', async () => {
+  const repo = createConflictingRebaseRepo(tempDirs)
+  const root = await fs.realpath(repo.repoPath)
+  const patch = path.join(root, '.git', 'a.patch')
+  await fs.writeFile(patch, repo.git('format-patch', '-1', '--stdout', 'HEAD~1'))
+  repo.git('checkout', '--quiet', 'main')
+  expect(() => repo.git('am', patch)).toThrow()
+  repo.write('d.txt', 'new\n')
+  repo.git('add', 'd.txt')
+  const head = repo.git('rev-parse', 'HEAD')
+
+  await expect(
+    commitCompanionMember({
+      store: companionStore(root),
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      message: 'during am',
+      expectedStatus: await readStatusToken(root)
+    })
+  ).rejects.toThrow('Finish or abort the git am in progress before committing.')
+  expect(repo.git('rev-parse', 'HEAD')).toBe(head)
+})
+
 it.skipIf(process.platform === 'win32')(
   'previews an untracked symlink without reading its target',
   async () => {
@@ -94,6 +118,76 @@ it.skipIf(process.platform === 'win32')(
       untracked: true
     })
     expect(diff).toBe('--- /dev/null\n+++ b/shortcut\n+../outside')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'commits the deletion of a file whose folder a symlink replaced, leaving the moved copy alone',
+  async () => {
+    const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-linked-')))
+    tempDirs.push(parent)
+    const root = path.join(parent, 'web')
+    git(parent, 'init', '-q', '-b', 'main', root)
+    git(root, 'config', 'user.name', 'Test')
+    git(root, 'config', 'user.email', 'test@example.invalid')
+    await fs.mkdir(path.join(root, 'skills'))
+    await fs.writeFile(path.join(root, 'skills', 'a.md'), 'a\n')
+    await fs.writeFile(path.join(root, 'app.ts'), 'one\n')
+    git(root, 'add', '.')
+    git(root, 'commit', '-qm', 'init')
+    await fs.rename(path.join(root, 'skills'), path.join(parent, 'shared'))
+    await fs.symlink('../shared', path.join(root, 'skills'))
+    await fs.writeFile(path.join(root, 'app.ts'), 'two\n')
+
+    await commitCompanionMember({
+      store: companionStore(root),
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      message: 'share skills',
+      expectedStatus: await readStatusToken(root),
+      selectedPaths: ['app.ts', 'skills/a.md']
+    })
+
+    expect(gitOutput(root, 'show', '--no-renames', '--name-status', '--format=', 'HEAD')).toBe(
+      'M\tapp.ts\nD\tskills/a.md\n'
+    )
+    expect(gitOutput(root, 'status', '--porcelain')).toBe('?? skills\n')
+    expect(await fs.readFile(path.join(parent, 'shared', 'a.md'), 'utf8')).toBe('a\n')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'stages nothing when Git refuses another file beside a folder a symlink replaced',
+  async () => {
+    const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-refused-')))
+    tempDirs.push(parent)
+    const root = path.join(parent, 'web')
+    git(parent, 'init', '-q', '-b', 'main', root)
+    git(root, 'config', 'user.name', 'Test')
+    git(root, 'config', 'user.email', 'test@example.invalid')
+    git(root, 'config', 'filter.refuse.clean', 'false')
+    git(root, 'config', 'filter.refuse.required', 'true')
+    await fs.mkdir(path.join(root, 'skills'))
+    await fs.writeFile(path.join(root, 'skills', 'a.md'), 'a\n')
+    await fs.writeFile(path.join(root, '.gitattributes'), 'refused.txt filter=refuse\n')
+    git(root, 'add', '.')
+    git(root, 'commit', '-qm', 'init')
+    await fs.rename(path.join(root, 'skills'), path.join(parent, 'shared'))
+    await fs.symlink('../shared', path.join(root, 'skills'))
+    await fs.writeFile(path.join(root, 'refused.txt'), 'new\n')
+
+    await expect(
+      commitCompanionMember({
+        store: companionStore(root),
+        worktreeId: 'task-ws',
+        memberRootPath: root,
+        message: 'share skills',
+        expectedStatus: await readStatusToken(root),
+        selectedPaths: ['refused.txt', 'skills/a.md']
+      })
+    ).rejects.toThrow("clean filter 'refuse' failed")
+
+    expect(gitOutput(root, 'diff', '--cached', '--name-status')).toBe('')
   }
 )
 

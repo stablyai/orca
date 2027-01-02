@@ -4,13 +4,18 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { sidebarWorkspaceName } from '../workspace-card/identity/worktree-card-title-display'
 import { useThreadDisplay } from './ThreadDisplayMenu'
 import { Button } from '@/components/ui/button'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import {
   activityThreadStatusId,
   threadAgentStateLabel
@@ -79,6 +84,8 @@ export const ThreadCard = memo(function ThreadCard({
 }) {
   const t = useTranslate()
   const locale = useIntlLocale()
+  const executionHostId = getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const display = useThreadDisplay()
   const showTime = display.timestamp && thread.latestTimestamp > 0
   const timestamp = useNowSnapshot(
@@ -88,8 +95,8 @@ export const ThreadCard = memo(function ThreadCard({
   )
   const project = thread.repo?.displayName
   const workspace = home
-    ? t('threads.home', 'Home')
-    : thread.worktree.displayName?.trim() || thread.worktree.branch?.trim()
+    ? t('threads.home', 'No project')
+    : sidebarWorkspaceName(thread.worktree, t).trim() || thread.worktree.branch?.trim()
   const taskTitle =
     thread.paneTitle.trim() || workspace || project || t('threads.untitled', 'New thread')
   const location = [project, workspace !== project && workspace].filter(Boolean).join(' · ')
@@ -117,10 +124,13 @@ export const ThreadCard = memo(function ThreadCard({
         ? t('threads.finishedUnread', 'Agent finished · Unread')
         : t('threads.finished', 'Agent finished')
       : threadAgentStateLabel(thread, t))
-  const agent = formatAgentTypeLabel(thread.agentType)
+  const agent = recomputeOn([revision, statuses], () =>
+    getAgentLabel(thread.agentType, executionHostId, statuses)
+  )
   const showState = !pending && state !== 'idle'
   return (
     <div
+      data-thread-workspace-identity={getWorktreeHostIdentity(thread.worktree)}
       className={cn(
         'group/thread worktree-agent-row-hover relative rounded-md text-[13px]',
         selected && 'bg-worktree-sidebar-accent'
@@ -159,7 +169,11 @@ export const ThreadCard = memo(function ThreadCard({
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
               <span className="inline-flex items-center gap-1.5">
-                <AgentTypeIcon agentType={thread.agentType} size={14} />
+                <AgentTypeIcon
+                  agentType={thread.agentType}
+                  executionHostId={executionHostId}
+                  size={14}
+                />
                 {agent}
               </span>
               <span className="inline-flex items-center gap-1.5 text-muted-foreground">
@@ -176,7 +190,11 @@ export const ThreadCard = memo(function ThreadCard({
         {badgeRepo && <RepoMark repo={badgeRepo} className="mt-0.5" />}
         {display.agentIcon && (
           <span aria-hidden className="flex h-5 shrink-0 items-center">
-            <AgentTypeIcon agentType={thread.agentType} size={14} />
+            <AgentTypeIcon
+              agentType={thread.agentType}
+              executionHostId={executionHostId}
+              size={14}
+            />
           </span>
         )}
         <div className="min-w-0 flex-1">

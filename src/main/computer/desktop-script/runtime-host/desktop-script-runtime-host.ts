@@ -16,15 +16,15 @@ import {
   isExecutionPolicyBlocked,
   windowsPowerShellRuntimeArgs
 } from './windows-powershell-execution-policy'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const REQUEST_TIMEOUT_MS = 30_000
 const IDLE_SHUTDOWN_MS = 120_000
 
 /** Signals that this operation may fall back to the one-shot bridge. */
-export const RUNTIME_HOST_UNAVAILABLE = 'runtime_host_unavailable'
+const RUNTIME_HOST_UNAVAILABLE = 'runtime_host_unavailable'
 
-export type DesktopScriptRuntimeHostOptions = {
+type DesktopScriptRuntimeHostOptions = {
   spawn?: PipedProcessSpawner
   powerShellPath?: () => string
   requestTimeoutMs?: number

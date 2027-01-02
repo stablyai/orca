@@ -18,17 +18,17 @@ vi.mock('../../wsl/host-lifecycle/wsl-host-service-instance', () => ({
     connect: async () => {}
   })
 }))
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: async () => saved
 }))
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
   findWslHostDeployment: async () => null
 }))
-vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', async (original) => ({
+vi.mock('#shared/remote-runtime/host-catalog/runtime-environments', async (original) => ({
   ...(await original<object>()),
   getPreferredPairingOffer: () => ({})
 }))
-vi.mock('../../../shared/remote-runtime/pairing/pairing', () => ({
+vi.mock('#shared/remote-runtime/pairing/pairing', () => ({
   encodePairingOffer: () => 'code'
 }))
 vi.mock('../../runtime/environments/status/runtime-environment-status-probe', () => ({
@@ -37,9 +37,6 @@ vi.mock('../../runtime/environments/status/runtime-environment-status-probe', ()
     result: { runtimeId: 'started-server', capabilities: [] }
   })
 }))
-vi.mock('../../browser/hub/browser-hub-loader', () => ({
-  loadBrowserHub: async () => ({ activeBrowserRoutePartitionOrcaProfileId: () => null })
-}))
 vi.mock('../../managed-server/lifecycle/orcad-runtime-conversion-wiring', () => ({
   orcadMigrationDestinationFor: vi.fn()
 }))
@@ -47,12 +44,18 @@ vi.mock('../../managed-server/migration/linking/orcad-server-repositories', () =
   listRemoteOrcadRepositories: vi.fn(async () => [])
 }))
 vi.mock('../../managed-server/migration/linking/orcad-server-folder-workspaces', () => ({
-  listRemoteOrcadFolderCatalog: vi.fn(async () => ({ folderWorkspaces: [] }))
+  listRemoteOrcadFolderCatalog: vi.fn(async () => ({ folderWorkspaces: [], projectGroups: [] }))
 }))
 
 it('expects the server that answered, not the one the host ran before this connect', async () => {
-  const host = await connectWslMoveHost('/data', 'Ubuntu', 'user')
-  await host?.readHolding()
+  const host = await connectWslMoveHost('/data', 'Ubuntu', 'user', {
+    orcaProfileId: () => null,
+    resolveHostStorage: () => ({ kind: 'unavailable', reason: 'no-stable-partition' })
+  })
+  if (!host || host === 'no-answer') {
+    throw new Error('expected a host')
+  }
+  await host.readHolding()
 
   const answered = { expectedRuntimeId: 'started-server' }
   expect(listRemoteOrcadRepositories).toHaveBeenCalledWith('code', answered)

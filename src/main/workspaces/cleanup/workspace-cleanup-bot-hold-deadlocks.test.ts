@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { pruneAutomationRuns } from '../../../shared/automations/history/automation-run-retention'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { pruneAutomationRuns } from '#shared/automations/history/automation-run-retention'
+import type { Repo } from '#shared/repository/repo-types'
 import { openJournalDatabase } from '../../native-chat/agent-session-journal/database/journal-database'
 import { openJournalDomainDatabase } from '../../native-chat/agent-session-journal/database/journal-domain-database'
 import type Database from '../../sqlite/sync-database'
@@ -23,7 +23,10 @@ import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence
 } from './scan/workspace-cleanup-bot-holds'
-import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
+import {
+  hasBotOrchestrationHold,
+  readBotOrchestrationSnapshot
+} from './scan/workspace-cleanup-bot-orchestration'
 import { checkPersistedChatsExist } from './workspace-cleanup-bot-usage-limit'
 
 vi.mock(
@@ -194,7 +197,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const noop = () => {}
     const onPtyExit = vi.fn()
     const pDeps = {
-      runtime: { onPtyExit, markPtyLivenessUnverifiable: noop },
+      runtime: { parts: { exits: { onPtyExit }, ptyHost: { markPtyLivenessUnverifiable: noop } } },
       rememberSyntheticKillExit: noop,
       sendPtyExitToRenderer: noop
     }
@@ -247,9 +250,11 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const live = async (i: string) => (i === inc('5') ? 'live' : 'exited')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep stub provides DB and liveness hooks.
     const sRt = {
-      getExistingOrchestrationDb: () => db,
-      parts: { workers: { getExactWorkerProviderSession: () => null } },
-      inspectTerminalProcessIncarnationLiveness: live
+      parts: {
+        orchestration: { getExistingOrchestrationDb: () => db },
+        ptyHost: { inspectTerminalProcessIncarnationLiveness: live },
+        workers: { getExactWorkerProviderSession: () => null }
+      }
     } as never
     await sweepStoppedWorkerTerminals(sRt, () => false)
     expect(swept.map(rs)).toEqual(['released', 'retained', 'retained'])
@@ -264,5 +269,147 @@ describe('bot workspace cleanup hold deadlocks', () => {
     expect(
       s.status === 'ok' && w.map((id) => s.byWorktreeId.get(id)?.hasActiveOrRetainedWorker)
     ).toEqual([false, false, false])
+  })
+
+  it('clears a stopped released paired worker closed ask while keeping active, answerable, unacked, local, living-target and other-report holds', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    const peer = db.peerRuns.admitPeerRun({
+      peerFingerprint: 'fp_home',
+      peerRun: { runId: 'run_home', conversationId: 'peerconv_0123456789ab', label: 'home' }
+    })
+    const localRun = db.runs.createRun({
+      objective: 'local',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: null
+    })
+    type SeedOpts = {
+      runId?: string
+      ds?: string
+      ws?: string
+      rel?: boolean
+      q?: 'pending' | 'closed'
+      to?: string
+      ack?: boolean
+      esc?: boolean
+      live2?: boolean
+    }
+    const seed = (tag: string, o: SeedOpts = {}) => {
+      const [runId, wt, d, t, rel] = [
+        o.runId ?? peer.run_id,
+        `r1::/tmp/pq-${tag}`,
+        `ctx_${tag}`,
+        `task_${tag}`,
+        o.rel ?? true
+      ]
+      db.tasks.createTask({ id: t, spec: tag, runId })
+      db.db
+        .prepare(
+          'INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_handle, status) VALUES (?, ?, ?, ?, ?)'
+        )
+        .run(d, runId, t, `term_${tag}`, o.ds ?? 'failed')
+      db.db
+        .prepare(
+          'INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, agent_terminal_handle, effects) VALUES (?, ?, ?, ?, ?, ?)'
+        )
+        .run(
+          d,
+          o.ws ?? 'stopped',
+          rel ? 'released' : 'process_stopped',
+          wt,
+          `term_${tag}`,
+          JSON.stringify([{ kind: 'worktree', id: wt, action: 'created_child' }])
+        )
+      db.db
+        .prepare(
+          `INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle, host_scope, ownership_state, release_state) VALUES (?, ?, ?, ?, ?, '{"kind":"local","hostId":"local"}', ?, ?)`
+        )
+        .run(
+          `res_${tag}`,
+          d,
+          d,
+          wt,
+          `term_${tag}`,
+          rel ? 'released' : 'owned',
+          rel ? 'released' : 'retained'
+        )
+      const created = db.questions.createQuestion({
+        runId,
+        dispatchId: d,
+        askerHandle: `term_${tag}`,
+        question: `Q ${tag}`,
+        ...(o.to ? { to: o.to } : {})
+      })
+      if ((o.q ?? 'closed') === 'closed') {
+        db.questions.closeQuestionsForDispatch(d)
+      }
+      if (o.ack ?? true) {
+        const relay = db.db
+          .prepare(
+            `SELECT sequence FROM federation_relay_items WHERE dispatch_id = ? AND direction = 'to_home' AND message_id = ?`
+          )
+          .get(peer.conversation_id, created.message.id)
+        if (typeof relay?.sequence === 'number') {
+          db.relayAcks.acknowledgeFederationRelay({
+            dispatchId: peer.conversation_id,
+            direction: 'to_home',
+            throughSequence: relay.sequence
+          })
+        }
+      }
+      if (o.esc) {
+        db.messages.insertMessage({
+          from: `dispatch:${d}`,
+          to: `run:${runId}`,
+          subject: 'Exited',
+          body: 'exited',
+          type: 'escalation',
+          runId,
+          senderDispatchId: d
+        })
+      }
+      if (o.live2) {
+        db.tasks.createTask({ id: `${t}_2`, spec: `${tag}-2`, runId })
+        db.db
+          .prepare(
+            `INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_handle, status) VALUES (?, ?, ?, ?, 'dispatched')`
+          )
+          .run(`${d}_2`, runId, `${t}_2`, `term_${tag}_2`)
+        db.db
+          .prepare(
+            `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, agent_terminal_handle, effects) VALUES (?, 'ready', 'input_accepted', ?, ?, '[]')`
+          )
+          .run(`${d}_2`, wt, `term_${tag}_2`)
+      }
+      return wt
+    }
+    const peerUnacked = db.peerRuns.admitPeerRun({
+      peerFingerprint: 'fp_home',
+      peerRun: { runId: 'run_home_2', conversationId: 'peerconv_9876543210fe', label: 'home2' }
+    })
+    const cases: [string, boolean][] = [
+      [seed('stopped'), false],
+      [seed('unacked', { runId: peerUnacked.run_id, ack: false }), true],
+      [seed('pending', { ds: 'dispatched', ws: 'ready', rel: false, q: 'pending' }), true],
+      [seed('succeeded', { ds: 'completed', ws: 'succeeded' }), true],
+      [seed('unreleased', { rel: false }), true],
+      [seed('living_target', { to: 'dispatch:ctx_pending', ack: false }), true],
+      [seed('local_run', { runId: localRun.id, ack: false }), true],
+      [seed('escalation', { esc: true }), true],
+      [seed('second_worker', { live2: true }), true]
+    ]
+    const snap = readBotOrchestrationSnapshot({
+      getOrchestrationDb: () => db,
+      worktreeIds: cases.map(([wt]) => wt),
+      bots: []
+    })
+    expect(snap.status).toBe('ok')
+    if (snap.status !== 'ok') {
+      return
+    }
+    expect(cases.map(([wt]) => hasBotOrchestrationHold(snap.byWorktreeId.get(wt)))).toEqual(
+      cases.map(([, held]) => held)
+    )
+    expect(snap.byWorktreeId.get(cases[0]![0])?.hasUnreadReport).toBe(false)
   })
 })

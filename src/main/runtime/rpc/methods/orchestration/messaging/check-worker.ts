@@ -20,6 +20,7 @@ import {
   findCheckedDispatch
 } from './dispatch-mailbox-fence'
 import { interruptedAcknowledgedCheck } from '../routing'
+import { MORE_MAIL } from '../receipt-next'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import { currentDispatchAssigneeRun } from './recipient-routing'
 import { asRecoveredAssignee } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
@@ -108,7 +109,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       (!latestDispatch ||
         (latestDispatch.status !== 'pending' && latestDispatch.status !== 'dispatched'))
     ) {
-      await routeSettledDispatchMail(runtime, db, {
+      await routeSettledDispatchMail(runtime.parts.mail, db, {
         dispatchId: workerMailbox.dispatchId,
         runId: owningRunId,
         signal
@@ -175,7 +176,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
         }
       : {}
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
-  const readPeek = () => db.inbox.getUnreadMessages(address, typeFilter)
+  const readOnly = showAll || params.peek
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,
@@ -218,7 +219,10 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
           wakeTypes
         },
         revalidate,
-        respond: result,
+        respond: (batch) =>
+          batch?.finalResponse || !db.inbox.hasUnreadMessages(address)
+            ? result(batch)
+            : { ...result(batch), next: MORE_MAIL },
         record: args.recordMutationReceipt,
         wake
       })
@@ -226,8 +230,10 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       throw asDispatchFence(error)
     }
   }
-  if (showAll) {
-    const messages = db.inbox.getAllMessagesForHandle(address, 100, typeFilter)
+  const readOnlyResult = () => {
+    const messages = showAll
+      ? db.inbox.getAllMessagesForHandle(address, 100, typeFilter)
+      : db.inbox.getUnreadMessages(address, typeFilter)
     return {
       ...mailboxIdentity,
       messages: exposeMessages(messages),
@@ -236,16 +242,10 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       ...formatted(messages)
     }
   }
-  if (params.peek) {
-    const messages = readPeek()
-    if (messages.length > 0 || !params.wait) {
-      return {
-        ...mailboxIdentity,
-        messages: exposeMessages(messages),
-        count: messages.length,
-        acknowledged: acknowledged?.delivery.id ?? null,
-        ...formatted(messages)
-      }
+  if (readOnly) {
+    const current = readOnlyResult()
+    if (current.count > 0 || !params.wait) {
+      return current
     }
   } else {
     const current = await takeDelivery(params.wait ? typeFilter : args.wakeTypes)
@@ -278,15 +278,8 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       connectionLost: waitResult === 'cancelled' && signal?.aborted === true
     }
   }
-  if (params.peek) {
-    const arrived = readPeek()
-    return {
-      ...mailboxIdentity,
-      messages: exposeMessages(arrived),
-      count: arrived.length,
-      acknowledged: acknowledged?.delivery.id ?? null,
-      ...formatted(arrived)
-    }
+  if (readOnly) {
+    return readOnlyResult()
   }
   const batch = await takeDelivery(typeFilter, waitResult)
   return result(batch)

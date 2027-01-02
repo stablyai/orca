@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { setInstalledBunAotRuntimePath } from '#shared/runtime/desktop-bun-aot-runtime'
-import { BunAotRuntimeManager, bunAotRuntimeInstallPath } from './bun-aot-runtime-manager'
+import { bunAotRuntimeBundledPath, canDownloadBunAotRuntime } from './bun-aot-runtime-download'
+import { BunAotRuntimeManager } from './bun-aot-runtime-manager'
 
 // Guards STA-29535 (#71193): read-only getStatus() must not publish to subscribers
 // (avoiding all-window progress broadcasts and CLI marker disk writes/removes).
@@ -23,24 +24,26 @@ it('publishes zero subscriber notifications on read-only getStatus() calls', asy
   const userDataPath = await mkdtemp(join(tmpdir(), 'bun-aot-status-perf-'))
   tempDirs.push(userDataPath)
   const appVersion = '1.4.311'
+  const resourcesPath = join(userDataPath, 'resources')
+  const missingState = canDownloadBunAotRuntime() ? 'not-installed' : 'unsupported'
 
-  const managerNotInstalled = new BunAotRuntimeManager(userDataPath, appVersion)
+  const managerNotInstalled = new BunAotRuntimeManager(userDataPath, appVersion, { resourcesPath })
   const subscriberA = vi.fn()
   managerNotInstalled.subscribe(subscriberA)
 
   const firstMissing = await managerNotInstalled.getStatus()
   const secondMissing = await managerNotInstalled.getStatus()
-  expect(firstMissing.state).toBe('not-installed')
-  expect(secondMissing.state).toBe('not-installed')
+  expect(firstMissing.state).toBe(missingState)
+  expect(secondMissing.state).toBe(missingState)
   expect(subscriberA).toHaveBeenCalledTimes(0)
 
-  const installPath = bunAotRuntimeInstallPath(userDataPath, appVersion)
+  const installPath = bunAotRuntimeBundledPath(resourcesPath)!
   await mkdir(dirname(installPath), { recursive: true })
   await writeFile(installPath, '#!/bin/sh\n', { mode: 0o755 })
   await writeFile(`${installPath}.libsqlite3.dylib`, '')
   setInstalledBunAotRuntimePath(installPath)
 
-  const managerReady = new BunAotRuntimeManager(userDataPath, appVersion)
+  const managerReady = new BunAotRuntimeManager(userDataPath, appVersion, { resourcesPath })
   const subscriberB = vi.fn()
   managerReady.subscribe(subscriberB)
 
@@ -53,7 +56,7 @@ it('publishes zero subscriber notifications on read-only getStatus() calls', asy
   // A prior read-only getStatus() must not mask a subsequent install() publication when
   // boot started without installedPath (e.g. boot self-heal discovering an on-disk binary).
   setInstalledBunAotRuntimePath(null)
-  const managerSelfHeal = new BunAotRuntimeManager(userDataPath, appVersion)
+  const managerSelfHeal = new BunAotRuntimeManager(userDataPath, appVersion, { resourcesPath })
   const subscriberC = vi.fn()
   managerSelfHeal.subscribe(subscriberC)
 

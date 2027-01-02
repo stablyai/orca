@@ -3,8 +3,9 @@ import type {
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { SavedKittyImage } from '../../emulation/kitty-image-screens'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
+import type { WriteSettlement } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 /** Forwards each per-terminal call to the provider that owns the terminal. */
 export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
@@ -18,8 +19,13 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
     return this.providerFor(id).write(id, data)
   }
 
-  async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
-    return await this.providerFor(id).writeWithSettlement(id, data)
+  writeNumbered: NonNullable<IPtyProvider['writeNumbered']> = (id, data, frame, reply) => {
+    const provider = this.providerFor(id)
+    return provider.writeNumbered ? provider.writeNumbered(id, data, frame, reply) : 'unsupported'
+  }
+
+  async writeWithSettlement(id: string, data: string, policy?: 'typing'): Promise<WriteSettlement> {
+    return await this.providerFor(id).writeWithSettlement(id, data, policy)
   }
 
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
@@ -62,6 +68,10 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
     opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null> {
     return (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
+  }
+
+  async getImages(id: string, paintedSeq?: number): Promise<SavedKittyImage[]> {
+    return (await this.providerFor(id).getImages?.(id, paintedSeq)) ?? []
   }
 
   supportsVisibleProjectionSnapshot(id: string): boolean {

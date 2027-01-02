@@ -163,7 +163,7 @@ function Offline({
       </Text>
       <ShellActionRow
         onRetry={() => {
-          void forceReconnect?.(hostId)
+          void forceReconnect(hostId)
           onRetry()
         }}
         onDiagnostics={onDiagnostics}
@@ -297,7 +297,7 @@ export function ShellStateScreen({
             label={
               state.kind === 'activating'
                 ? openingLabel
-                : t('webShell.shellStateScreen.checkingHost', 'Checking host')
+                : t('webShell.shellStateScreen.checkingHost', 'Checking computer')
             }
           />
         </ShellWaitingChrome>

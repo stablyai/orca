@@ -14,7 +14,7 @@ export async function agentQuestionNotices(
   messageIds: readonly string[],
   readChat?: ChatStateReader
 ): Promise<QuestionNoticeWriter> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const botIds = db.db
     .prepare(
       `SELECT message_id FROM bot_requests WHERE message_id IN (${messageIds.map(() => '?').join(',')})`

@@ -5,7 +5,7 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS } from '../../protocol/daemon-protocol-version'
 import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type SessionListingDaemon = {
   readonly protocolVersion: number
@@ -17,7 +17,7 @@ export type SessionListingDaemon = {
  * adapter for (held for a newer protocol, or an older one whose socket failed) cannot answer, and
  * silence is never absence.
  */
-export async function mayAnyDaemonRunSession(
+async function mayAnyDaemonRunSession(
   id: string,
   runtimeDir: string | null,
   daemons: readonly SessionListingDaemon[]
@@ -31,7 +31,7 @@ export async function mayAnyDaemonRunSession(
 }
 
 /** How a scan reads what it cannot see. Exit proof keeps the defaults. */
-export type UnaskedDaemonScanPolicy = {
+type UnaskedDaemonScanPolicy = {
   /** A missing runtime dir holds no pid record, so no daemon: only other read failures count as may-run. */
   missingDirIsEmpty?: true
   /** Count current and newer protocols too; by default the caller's inventory already asks those. */

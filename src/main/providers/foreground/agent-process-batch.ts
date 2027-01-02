@@ -1,19 +1,19 @@
 import {
   isAgentForegroundWrapperProcess,
   isExpectedAgentProcess
-} from '../../../shared/agent-status/process/agent-process-recognition'
-import { getFirstCommandToken } from '../../../shared/shell/command-resolution/command-token-scanner'
-import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
-import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
-import type { RemoteForegroundEvidence } from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
+} from '#shared/agent-status/process/agent-process-recognition'
+import { getFirstCommandToken } from '#shared/shell/command-resolution/command-token-scanner'
+import { resolveOuterWrapperForegroundProcess } from '#shared/agent-status/process/foreground-wrapper-agent'
+import { selectForegroundProcessCandidate } from '#shared/agent-status/process/foreground-process-selection'
+import type { RemoteForegroundEvidence } from '#shared/terminal/pty/foreground/foreground-process-evidence'
 import {
   lookupProcessTableIndex,
   type ProcessTableIndex
-} from '../../../shared/process-observation/tables/process-table-index'
+} from '#shared/process-observation/tables/process-table-index'
 import {
   unreadableArgvName,
   type ProcessTableRow
-} from '../../../shared/process-observation/tables/process-table-snapshot'
+} from '#shared/process-observation/tables/process-table-snapshot'
 import { resolveRemoteForegroundEvidenceFromRows } from './remote-evidence'
 
 export type BatchedForegroundProcessRequest = {
@@ -106,7 +106,7 @@ export function getPaneOccupancy(rows: readonly ProcessTableRow[]): PaneOccupanc
   return occupancy
 }
 
-export function resolveAgentForegroundProcessesFromIndex(
+function resolveAgentForegroundProcessesFromIndex(
   index: ProcessTableIndex,
   requests: readonly BatchedForegroundProcessRequest[]
 ): BatchedForegroundProcessResult[] {

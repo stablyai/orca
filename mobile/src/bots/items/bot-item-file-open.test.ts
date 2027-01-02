@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../src/shared/bot-types'
-import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../../src/shared/terminal/runtime-terminal-file-path'
+import type { Bot } from '#shared/bot-types'
+import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '#shared/terminal/runtime-terminal-file-path'
 import type { MobileFilePreviewRpcSender } from '../../files/preview/mobile-file-preview-operations'
 import {
   normalizeMobileFilePreviewRouteParams,
@@ -184,7 +184,8 @@ it('opens host paths for owner comments while keeping shared-bot teammates and L
   expect(seenParams[0]).toEqual({
     worktree: 'id:bot-home',
     pathText: '/tmp/preview/mock.html',
-    crossWorkspace: true
+    crossWorkspace: true,
+    forSave: false
   })
   expect(seenParams[0]).not.toHaveProperty('existenceOnly')
   expect(owner.pushed[0]?.params).toEqual({
@@ -225,7 +226,8 @@ it('opens host paths for owner comments while keeping shared-bot teammates and L
   expect(seenParams[3]).toEqual({
     worktree: 'id:bot-home',
     pathText: '/tmp/name:123',
-    crossWorkspace: true
+    crossWorkspace: true,
+    forSave: false
   })
   expect(encodedColon.pushed[0]?.params).toMatchObject({
     source: 'terminalArtifact',

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { AgentSenderPublication } from '../../../shared/orchestration/mailbox/agent-sender-associations'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { AgentSenderPublication } from '#shared/orchestration/mailbox/agent-sender-associations'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
@@ -76,6 +76,7 @@ export function createPtyRecord(
     tailRedrawCursor: null,
     tailTruncated: false,
     tailLinesTotal: 0,
+    tailCutLineNumbers: [],
     tailPreview: null,
     waitBlockedAt: null
   }
@@ -110,6 +111,7 @@ export function createLeafRecord(
     tailRedrawCursor: null,
     tailTruncated: false,
     tailLinesTotal: 0,
+    tailCutLineNumbers: [],
     tailPreview: null,
     waitBlockedAt: null,
     lastAgentStatus: null,

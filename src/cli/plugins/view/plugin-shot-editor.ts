@@ -1,44 +1,26 @@
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import type { PluginEditorShotResult } from '#shared/plugins/view/plugin-view-replies'
 import type { HandlerContext } from '../../dispatch/dispatch'
 import { getOptionalPositiveIntegerFlag } from '../../arguments/flags'
 import { printPluginResult } from '../plugin-cli-output'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
 import {
   parsePluginEditorShotActs,
   type PluginEditorShotAct
-} from '../../../shared/plugins/view/plugin-editor-shot-acts'
+} from '#shared/plugins/view/plugin-editor-shot-acts'
 import {
   PLUGIN_SHOT_MAX_HEIGHT,
   PLUGIN_SHOT_MAX_WIDTH,
   PLUGIN_SHOT_MIN_HEIGHT,
   PLUGIN_SHOT_MIN_WIDTH
-} from '../../../shared/rpc-contract/plugins/plugins-params'
+} from '#shared/rpc-contract/plugins/plugins-params'
 import { callPlugins, resolveHostPluginPath, stringFlag } from '../plugin-runtime'
 import { readPluginFolderKey } from './plugin-shot-scenario'
 
-/** What `plugins.shotEditor` answers; `png` is base64. */
-type PluginEditorShotReply = {
-  pluginKey: string
-  editorId: string
-  title: string
-  filePath: string
-  png: string
-  width: number
-  height: number
-  colorScheme: 'light' | 'dark'
-  themeApplied: boolean
-  themeReason?: string
-  settled: boolean
-  subscribed: boolean
-  errors: string[]
-  acted?: number
-  copy?: true
-}
-
-export type PluginEditorShotSaved = Omit<PluginEditorShotReply, 'png' | 'colorScheme'> & {
+type PluginEditorShotSaved = Omit<PluginEditorShotResult, 'png' | 'colorScheme'> & {
   path: string
   theme: 'light' | 'dark'
 }
@@ -48,7 +30,7 @@ const EDITOR_SHOT_RPC_TIMEOUT_MS = 40_000
 const EDITOR_SHOT_RPC_ACT_TIMEOUT_MS = 2_000
 
 /** Pixel flags for an editor shot; each takes the host's limits. */
-export function parseEditorShotSize(ctx: HandlerContext): { width?: number; height?: number } {
+function parseEditorShotSize(ctx: HandlerContext): { width?: number; height?: number } {
   const width = getOptionalPositiveIntegerFlag(ctx.flags, 'width')
   const height = getOptionalPositiveIntegerFlag(ctx.flags, 'height')
   if (width !== undefined && (width < PLUGIN_SHOT_MIN_WIDTH || width > PLUGIN_SHOT_MAX_WIDTH)) {
@@ -69,7 +51,7 @@ export function parseEditorShotSize(ctx: HandlerContext): { width?: number; heig
   return { ...(width === undefined ? {} : { width }), ...(height === undefined ? {} : { height }) }
 }
 
-export function parseEditorShotActs(ctx: HandlerContext): PluginEditorShotAct[] | undefined {
+function parseEditorShotActs(ctx: HandlerContext): PluginEditorShotAct[] | undefined {
   const json = stringFlag(ctx, 'act')
   if (json === undefined) {
     return undefined
@@ -100,7 +82,7 @@ export async function editorShotPluginKey(ctx: HandlerContext): Promise<string> 
   return target
 }
 
-export function formatPluginEditorShot(shot: PluginEditorShotSaved, requested?: string): string {
+function formatPluginEditorShot(shot: PluginEditorShotSaved, requested?: string): string {
   return [
     `Saved ${shot.path} (${shot.width}x${shot.height}, ${shot.theme} theme, ${shot.title} on ${shot.filePath})`,
     ...(requested && !shot.themeApplied
@@ -127,7 +109,7 @@ export async function runPluginEditorShot(
 ): Promise<void> {
   const pluginKey = await editorShotPluginKey(ctx)
   const acts = parseEditorShotActs(ctx)
-  const reply = await callPlugins<PluginEditorShotReply>(
+  const reply = await callPlugins(
     ctx,
     'plugins.shotEditor',
     {

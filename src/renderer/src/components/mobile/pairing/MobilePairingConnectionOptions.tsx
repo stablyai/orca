@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useId, useRef } from 'react'
 import { Badge } from '../../ui/badge'
 import { translate } from '../../../i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -6,15 +6,25 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { cn } from '@/lib/class-names'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import type { MobileRelayStatus } from '../../../../../shared/remote-runtime/relay/mobile-relay-status'
-import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import type {
+  MobileRelayStatus,
+  MobileRelayStatusDetail
+} from '#shared/remote-runtime/relay/mobile-relay-status'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import { MobilePairingPathOption } from './MobilePairingPathOption'
 import { MobileRelaySignInPanel } from './MobileRelaySignInPanel'
 import { relayClockSkewMessage } from '../relay-clock-skew-message'
+import { relayMintFailureReason, relayOfflineReason } from '../relay-unavailable-reason'
 import { useMobileRelayStatus } from '../use-mobile-relay-status'
+import { RelayCellLine, relayCellLabel } from './RelayCellLine'
+import { RelayUnavailableBadge } from './RelayUnavailableBadge'
 
-function relayStatusLabel(status: MobileRelayStatus, t: Translate = translate): string {
+function relayStatusLabel(
+  status: Exclude<MobileRelayStatus, 'offline'>,
+  t: Translate = translate
+): string {
   if (status === 'registered') {
     return t('auto.components.settings.MobilePairingConnectionOptions.ready', 'Ready')
   }
@@ -24,39 +34,59 @@ function relayStatusLabel(status: MobileRelayStatus, t: Translate = translate): 
   if (status === 'standby') {
     return t('auto.components.settings.MobilePairingConnectionOptions.available', 'Available')
   }
-  if (status === 'draining') {
-    return t('auto.components.settings.MobilePairingConnectionOptions.reconnecting', 'Reconnecting')
-  }
-  return t('auto.components.settings.MobilePairingConnectionOptions.unavailable', 'Unavailable')
+  return t('auto.components.settings.MobilePairingConnectionOptions.reconnecting', 'Reconnecting')
 }
 
-// Show the landed Relay cell for support; the scheme offers no actionable detail.
-function relayCellLabel(cellUrl: string): string | null {
-  try {
-    return new URL(cellUrl).host || null
-  } catch {
-    return null
+function RelayStatusBadge({
+  detail,
+  mintFailure,
+  mintRetrying,
+  variant
+}: {
+  detail: MobileRelayStatusDetail
+  mintFailure: MobileRelayMintFailure | null
+  mintRetrying: boolean
+  variant: 'compactOutline' | 'plain'
+}): React.JSX.Element {
+  const t = useTranslate()
+  if (mintRetrying) {
+    return (
+      <Badge variant={variant}>
+        {t('auto.components.settings.MobilePairingConnectionOptions.retrying', 'Retrying')}
+      </Badge>
+    )
   }
+  if (mintFailure) {
+    return (
+      <RelayUnavailableBadge variant={variant} reason={relayMintFailureReason(mintFailure, t)} />
+    )
+  }
+  if (detail.status === 'offline') {
+    return <RelayUnavailableBadge variant={variant} reason={relayOfflineReason(detail, t)} />
+  }
+  return <Badge variant={variant}>{relayStatusLabel(detail.status, t)}</Badge>
 }
 
 export function MobilePairingConnectionOptions({
   value,
   onChange,
-  compact = false,
-  relayMintFailed = false,
+  columns = false,
+  relayMintFailure = null,
   relayMintRetrying = false
 }: {
   value: MobilePairingConnectionMode
   onChange: (value: MobilePairingConnectionMode) => void
-  compact?: boolean
-  /** When true, show Unavailable on the Relay row (mint failed; no QR). */
-  relayMintFailed?: boolean
+  /** Side by side and frameless under a visible label, for the Orca Mobile page. */
+  columns?: boolean
+  /** Shows Unavailable on the Relay row (mint failed; no QR). */
+  relayMintFailure?: MobileRelayMintFailure | null
   relayMintRetrying?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const relayBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)
   const relayStatus = useMobileRelayStatus()
+  const labelId = useId()
   const signedIn = authStatus?.state === 'connected'
   const reconnectRequired = authStatus?.state === 'reconnect-required'
   // Unconfigured builds have no Relay sign-in endpoint; mark unavailable instead of offering a dead CTA.
@@ -76,7 +106,7 @@ export function MobilePairingConnectionOptions({
       return
     }
     const target = event.target
-    if (!(target instanceof HTMLElement) || target.getAttribute('role') !== 'radio') {
+    if (!(target instanceof HTMLElement) || !target.closest('[role="radio"]')) {
       return
     }
     if (relayDisabled && value !== 'automatic') {
@@ -89,7 +119,18 @@ export function MobilePairingConnectionOptions({
     optionRefs.current[next]?.focus()
   }
 
-  const relayCell = relayStatus.cellUrl ? relayCellLabel(relayStatus.cellUrl) : null
+  const relayCell = relayCellLabel(relayStatus.cellUrl)
+  const badgeVariant = columns ? 'plain' : 'compactOutline'
+  const relayReach =
+    columns && signedIn
+      ? t(
+          'auto.components.settings.MobilePairingConnectionOptions.signedInDescription',
+          'Phone can be on cellular or any Wi‑Fi.'
+        )
+      : t(
+          'auto.components.settings.MobilePairingConnectionOptions.anywhereDescription',
+          'Phone can be on cellular or any Wi‑Fi. Sign-in required for Relay only.'
+        )
   const relayDescription = relayBlocked
     ? t('settings.mobile.teamDisabledRelay', 'Orca Relay is turned off by your team. Use LAN.')
     : relayUnavailable
@@ -97,28 +138,37 @@ export function MobilePairingConnectionOptions({
           'auto.components.settings.MobilePairingConnectionOptions.relayUnavailable',
           'Orca Relay isn’t available in this build. Use LAN.'
         )
-      : t(
-          'auto.components.settings.MobilePairingConnectionOptions.anywhereDescription',
-          'Phone can be on cellular or any Wi‑Fi. Sign-in required for Relay only.'
-        )
+      : relayReach
+  const groupLabel = t(
+    'auto.components.settings.MobilePairingConnectionOptions.pathGroup',
+    'How the phone reaches this computer'
+  )
 
   useOrcaProfileAuthStatusRefresh()
 
   return (
-    <div className={cn('space-y-2', compact && 'space-y-1.5')}>
+    <div className="flex flex-col gap-3">
+      {columns ? (
+        <p id={labelId} className="m-0 text-xs font-medium text-foreground">
+          {groupLabel}
+        </p>
+      ) : null}
       <div
         role="radiogroup"
-        aria-label={t(
-          'auto.components.settings.MobilePairingConnectionOptions.pathGroup',
-          'How the phone reaches this computer'
-        )}
+        aria-label={columns ? undefined : groupLabel}
+        aria-labelledby={columns ? labelId : undefined}
         onKeyDown={handleArrowKeys}
-        className="overflow-hidden rounded-md border border-border"
+        className={
+          columns
+            ? 'grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-x-8 gap-y-4'
+            : 'overflow-hidden rounded-md border border-border'
+        }
       >
         <MobilePairingPathOption
           selected={value === 'automatic'}
           tabIndex={value === 'automatic' && !relayDisabled ? 0 : -1}
           disabled={relayDisabled}
+          plain={columns}
           positionInSet={1}
           setSize={2}
           optionRef={(el) => {
@@ -132,51 +182,49 @@ export function MobilePairingConnectionOptions({
           description={relayDescription}
           trailing={
             relayUnavailable ? (
-              <Badge variant="outline" className="text-[11px]">
-                {t(
-                  'auto.components.settings.MobilePairingConnectionOptions.unavailable',
-                  'Unavailable'
-                )}
-              </Badge>
+              <RelayUnavailableBadge variant={badgeVariant} />
             ) : signedIn && value === 'automatic' ? (
-              <Badge variant="outline" className="text-[11px]">
-                {relayMintRetrying
-                  ? t(
-                      'auto.components.settings.MobilePairingConnectionOptions.retrying',
-                      'Retrying'
-                    )
-                  : relayMintFailed
-                    ? t(
-                        'auto.components.settings.MobilePairingConnectionOptions.unavailable',
-                        'Unavailable'
-                      )
-                    : relayStatusLabel(relayStatus.status, t)}
-              </Badge>
+              <RelayStatusBadge
+                detail={relayStatus}
+                mintFailure={relayMintFailure}
+                mintRetrying={relayMintRetrying}
+                variant={badgeVariant}
+              />
             ) : null
           }
         />
-        {needsSignIn ? <MobileRelaySignInPanel reconnectRequired={reconnectRequired} /> : null}
+        {needsSignIn ? (
+          <MobileRelaySignInPanel
+            reconnectRequired={reconnectRequired}
+            className={
+              columns
+                ? 'order-last col-span-full border-0 bg-transparent p-0 [&>:first-child]:min-w-[min(12rem,100%)] [&>button]:h-auto [&>button]:min-h-8 [&>button]:max-w-full [&>button]:whitespace-normal'
+                : undefined
+            }
+          />
+        ) : null}
         {signedIn &&
         value === 'automatic' &&
-        !relayMintFailed &&
+        relayMintFailure === null &&
         relayStatus.clockOffsetMs !== undefined ? (
-          <p className="border-t border-border/60 px-3 py-2 text-xs text-destructive" role="alert">
+          <p
+            className={cn(
+              'text-xs text-destructive',
+              columns ? 'order-last col-span-full' : 'border-t border-border/60 px-3 py-2'
+            )}
+            role="alert"
+          >
             {relayClockSkewMessage(relayStatus.clockOffsetMs, t)}
           </p>
         ) : null}
-        {value === 'automatic' && relayCell ? (
-          <p
-            className="border-t border-border/60 py-2 pl-10 pr-3 text-xs text-muted-foreground"
-            data-testid="relay-cell-line"
-          >
-            {t('auto.components.settings.MobilePairingConnectionOptions.relayCell', 'Relay cell')}
-            {`: ${relayCell}`}
-          </p>
+        {!columns && value === 'automatic' && relayCell ? (
+          <RelayCellLine cell={relayCell} className="border-t border-border/60 py-2 pl-10 pr-3" />
         ) : null}
-        <div className="border-t border-border" />
+        {columns ? null : <div className="border-t border-border" />}
         <MobilePairingPathOption
           selected={value === 'local-only'}
           tabIndex={value === 'local-only' || relayDisabled ? 0 : -1}
+          plain={columns}
           positionInSet={2}
           setSize={2}
           optionRef={(el) => {

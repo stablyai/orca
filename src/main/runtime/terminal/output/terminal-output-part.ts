@@ -15,7 +15,6 @@ import { createTerminalAgentStatusProcessor } from '#shared/program-status/termi
 import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import type { TerminalTitleFactMeta } from '#shared/terminal/output/terminal-output-side-effects'
 import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
-import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
 import {
   reattachedPaintEntry,
@@ -23,7 +22,7 @@ import {
   retainedFrameIsProven
 } from '../wait/reattached-paint-ledger'
 import type { CommandCodeCompletion } from './command-code-completion'
-import { PtyEscapeTails } from './pty-escape-tails'
+import { type PreScannedEscapeBoundary, PtyEscapeTails } from './pty-escape-tails'
 import { PtyOutputSequences } from './pty-output-sequences'
 import { RecentPtyOutputs } from './recent-pty-outputs'
 import {
@@ -230,12 +229,23 @@ export class TerminalOutputPart implements TerminalOutput {
   saveReattachedPaintLedger(): Promise<void> {
     const entries = new Map(
       [...this.deps.records.ptysById].flatMap(([ptyId, pty]) => {
-        const entry = reattachedPaintEntry(pty, this.outputSequences.inProviderNumbering(ptyId))
+        const entry = reattachedPaintEntry(
+          pty,
+          this.outputSequences.inProviderNumbering(ptyId),
+          this.deps.records.terminalRunFacts.isPersonTyping(ptyId)
+        )
         return entry ? [[ptyId, entry] as const] : []
       })
     )
     // A terminal this run never attached keeps the entry its last quit saved.
     return reattachedPaintLedger().save(entries, new Set(this.outputSequences.reconciled()))
+  }
+
+  /** At start: text a person left unsent before the last quit is still theirs. */
+  async restorePersonTyping(): Promise<void> {
+    for (const [ptyId, { incarnationId }] of await reattachedPaintLedger().readPersonTyped()) {
+      this.deps.records.terminalRunFacts.restorePersonTyping(ptyId, incarnationId)
+    }
   }
 
   async isRetainedFrameProven(ptyId: string, agent: string): Promise<boolean> {

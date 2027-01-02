@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { _resetSecretStoreForTests } from '../../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests } from '#shared/secure-storage/secret-store'
 import type { OrcadLegacyKeyringReader } from './orcad-legacy-keyring-key'
 import type * as SecretKeyRecord from './orcad-secret-key-record'
 import { orcadSecretStateFileName } from './orcad-secret-key-record'

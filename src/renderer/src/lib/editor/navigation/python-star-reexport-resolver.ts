@@ -3,18 +3,23 @@ import {
   buildRelativeImportCandidates,
   resolveFirstExistingCandidatePaths
 } from './import-candidate-paths'
+import { PYTHON_MODULE_SPECIFIER_PATTERN } from './import-path-resolver'
 import { findPythonNamedBinding } from './language-import-match'
 import { scanSameFileDefinitions } from './navigation-worker-client'
 import {
   findPythonAbsoluteSymbolImport,
   stripPythonTripleQuotedStrings
 } from './polyglot-import-resolvers'
+import { withLineContent } from './parsed-source-lines'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
-const PYTHON_STAR_IMPORT = /^[^\S\r\n]*from\s+([.\w]+)\s+import\s+\*/gm
+const PYTHON_STAR_IMPORT = new RegExp(
+  String.raw`^[^\S\r\n]*from\s+(${PYTHON_MODULE_SPECIFIER_PATTERN})\s+import\s+\*`,
+  'gmu'
+)
 const PYTHON_ALL_LITERAL =
-  /^__all__\s*(?::[^=\n]+)?\+?=\s*(?:\[[^[\]()]*\]|\([^[\]()]*\))[^\S\n]*$/gm
+  /^__all__\s*(?::[^=\n]+)?(\+?=)\s*(\[[^[\]()]*\]|\([^[\]()]*\))[^\S\n]*$/gm
 const MAX_STAR_MODULES = 8
 
 type PythonModule = { filePath: string; relativePath: string; content: string }
@@ -79,7 +84,7 @@ export async function resolvePythonStarReexport(
         return []
       }
       if (scan.sites.length > 0) {
-        return scan.sites.map((site) => ({ ...target, ...site }))
+        return withLineContent(scan.sites, content).map((site) => ({ ...target, ...site }))
       }
       const { importStatementsText: namedImports } = scan
       if (namedImports && findPythonNamedBinding(namedImports, name, target.relativePath)) {
@@ -103,12 +108,42 @@ export async function resolvePythonStarReexport(
   return visit(root)
 }
 
-/** Whether `from module import *` can bind `name`: `__all__` decides when it is only plain lists, otherwise any public name. */
+/** Python joins adjacent string literals. Leave expressions and escape sequences unevaluated. */
+function literalExportName(entry: string): string | null {
+  const literal = /[ru]?(?:"([^"\\\r\n]*)"|'([^'\\\r\n]*)')\s*/iy
+  let name = ''
+  while (literal.lastIndex < entry.length) {
+    const part = literal.exec(entry)
+    if (!part) {
+      return null
+    }
+    name += part[1] ?? part[2]
+  }
+  return name
+}
+
+/** A star import takes explicitly listed names. An unknown entry may supply other public names. */
 function pythonStarImportBinds(moduleSource: string, name: string): boolean {
   const code = stripPythonTripleQuotedStrings(moduleSource).replace(/#[^\n]*/g, '')
-  const literals = code.match(PYTHON_ALL_LITERAL) ?? []
+  const publicName = !name.startsWith('_')
+  let assignments = 0
+  let exported = false
+  let dynamic = false
+  for (const [, operator, names] of code.matchAll(PYTHON_ALL_LITERAL)) {
+    assignments++
+    // A plain assignment replaces earlier exports. Only += carries them forward.
+    if (operator === '=') {
+      exported = false
+      dynamic = false
+    }
+    for (const entry of names.slice(1, -1).split(',')) {
+      const value = literalExportName(entry.trim())
+      dynamic ||= value === null
+      exported ||= value === name
+    }
+  }
   const mentions = code.match(/\b__all__\b/g) ?? []
-  return mentions.length > 0 && literals.length === mentions.length
-    ? literals.some((list) => list.includes(`'${name}'`) || list.includes(`"${name}"`))
-    : !name.startsWith('_')
+  return assignments > 0 && assignments === mentions.length
+    ? exported || (dynamic && publicName)
+    : publicName
 }

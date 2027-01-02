@@ -1,8 +1,4 @@
-import type {
-  LinearLabel,
-  LinearMember,
-  LinearWorkflowState
-} from '../../../../../shared/linear/workspace-types'
+import type { LinearLabel, LinearMember, LinearWorkflowState } from '#shared/linear/workspace-types'
 import {
   clearMetadataRequestStore,
   createMetadataRequestStore

@@ -12,15 +12,15 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
   type AgentJournalMessageItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createStructuredAgentSessionHostStatusFeed } from '../../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import { applyJournalDomainSubmission } from '../../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { applyJournalDomainDispatch } from '../../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   deliverBotRunResult,
   type BotRunDeliveryDependencies,
@@ -79,7 +79,7 @@ export const successResult = (uuid: string) => ({
   result: ''
 })
 
-export function makeDeliveryDeps() {
+export function makeDeliveryDeps(notify: BotRunDeliveryDependencies['notify'] = () => {}) {
   const posted: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every delivery method called for channel posts
   const deps = {
@@ -96,7 +96,7 @@ export function makeDeliveryDeps() {
     noteToRun: async () => {},
     replyInThread: async () => ({ ok: true as const, value: {} }),
     turnForOf: async () => 'owner' as const,
-    notify: () => {}
+    notify
   } as unknown as BotRunDeliveryDependencies
   const deliver = (ended: BotRunResult['ended']) =>
     deliverBotRunResult(deps, {
@@ -150,16 +150,17 @@ function promptAdmission({
     inJournalTransaction(db, () =>
       applyJournalDomainDispatch(db, target, { kind: 'dispatch', input }, tick())
     )
-  /** Handed to the provider, which hasn't said yet where it went. */
-  const submitPrompt = (
+  /** Accepted by the host, not handed to the provider yet. */
+  const queuePrompt = (
     clientMessageId: string,
     text: string,
-    plannedScope: AgentJournalTurnScope = AGENT_JOURNAL_THREAD_SCOPE
+    from?: AgentJournalMessageItem['from']
   ) => {
     const body: AgentJournalMessageItem = {
       kind: 'message',
       role: 'user',
-      blocks: [{ type: 'text', text }]
+      blocks: [{ type: 'text', text }],
+      ...(from ? { from } : {})
     }
     const fingerprint = agentSessionSendBodyFingerprint(target.sessionId, body)
     inJournalTransaction(db, () =>
@@ -183,8 +184,22 @@ function promptAdmission({
         tick()
       )
     )
-    dispatch({ clientMessageId, state: 'pending', turnScope: plannedScope, fence: 1 })
     return { sessionId: target.sessionId, clientMessageId, fingerprint }
+  }
+  const handOverPrompt = (
+    clientMessageId: string,
+    plannedScope: AgentJournalTurnScope = AGENT_JOURNAL_THREAD_SCOPE
+  ) => dispatch({ clientMessageId, state: 'pending', turnScope: plannedScope, fence: 1 })
+  /** Handed to the provider, which hasn't said yet where it went. */
+  const submitPrompt = (
+    clientMessageId: string,
+    text: string,
+    plannedScope?: AgentJournalTurnScope,
+    from?: AgentJournalMessageItem['from']
+  ) => {
+    const send = queuePrompt(clientMessageId, text, from)
+    handOverPrompt(clientMessageId, plannedScope)
+    return send
   }
   const acceptPrompt = (
     clientMessageId: string,
@@ -203,13 +218,14 @@ function promptAdmission({
     text: string,
     providerUuid: string,
     answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' },
-    plannedScope?: AgentJournalTurnScope
+    plannedScope?: AgentJournalTurnScope,
+    from?: AgentJournalMessageItem['from']
   ) => {
-    const send = submitPrompt(clientMessageId, text, plannedScope)
+    const send = submitPrompt(clientMessageId, text, plannedScope, from)
     acceptPrompt(clientMessageId, providerUuid, answeredInTurn)
     return send
   }
-  return { submitPrompt, acceptPrompt, admitPrompt }
+  return { queuePrompt, handOverPrompt, submitPrompt, acceptPrompt, admitPrompt }
 }
 
 export function runStatusFeed({

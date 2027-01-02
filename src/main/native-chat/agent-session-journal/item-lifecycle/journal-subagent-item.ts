@@ -1,17 +1,18 @@
 // Child IDs key reusable rows so later runs revise them directly instead of duplicating or scanning.
 
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { subagentFallbackText } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
-import { MAX_SUBAGENT_FIELD_CHARS } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { subagentFallbackText } from '#shared/native-chat/transcript/subagents/native-chat-subagent-items'
+import { MAX_SUBAGENT_FIELD_CHARS } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   isSubagentBlock,
   type NativeChatSubagentBlock
-} from '../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { boundSubagentEntryId } from '../../subagent-entry-id-bounds'
 
 export function subagentJournalItemIdentity(id: string): AgentJournalItemIdentity {
@@ -66,12 +67,11 @@ export function journaledSubagent(
   return body?.kind === 'message' ? (body.blocks.find(isSubagentBlock) ?? null) : null
 }
 
-/** Preserve surrogate pairs: lone surrogates make durable rows malformed. */
+/** Cut on a grapheme cluster boundary: split clusters or lone surrogates make durable rows malformed. */
 export function boundSubagentLabel(label: string): string {
   if (label.length <= MAX_SUBAGENT_FIELD_CHARS) {
     return label
   }
   const keep = MAX_SUBAGENT_FIELD_CHARS - 1
-  const last = label.charCodeAt(keep - 1)
-  return `${label.slice(0, last >= 0xd800 && last <= 0xdbff ? keep - 1 : keep)}…`
+  return `${sliceAtGraphemeCodeUnitLimit(label, keep)}…`
 }

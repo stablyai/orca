@@ -3,17 +3,14 @@ import {
   isAntigravityReferenceSession
 } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type React from 'react'
-import { Check, CornerDownRight, ListTree, MessageSquare } from 'lucide-react'
+import { Check, CornerDownRight, Layers, ListTree, MessageSquare } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
-import { RepoMark } from '@/components/repo/RepoMark'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 
-import { useRepoById } from '@/store/repos/use-repository-catalog'
-import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
 import type { AiVaultScope, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -191,15 +188,10 @@ function SessionWorkspace({
   workspace: AiVaultSessionWorktreeInfo
 }): React.JSX.Element {
   const t = useTranslate()
-  const repo = useRepoById(
-    workspace.worktreeId
-      ? (splitWorktreeIdForFilesystem(workspace.worktreeId)?.repoId ?? null)
-      : null
-  )
   const status = aiVaultWorktreeStatusLabel(workspace.status, workspace.worktreeId, t)
   return (
-    <span className="flex min-w-0 items-center gap-1" title={`${status} · ${workspace.label}`}>
-      {repo ? <RepoMark repo={repo} /> : null}
+    <span className="ml-1 flex min-w-0 items-center gap-1" title={`${status} · ${workspace.label}`}>
+      <Layers className="size-3 shrink-0" aria-hidden="true" />
       <span dir={/[\\/]/.test(workspace.label) ? 'rtl' : 'auto'} className="truncate text-left">
         <bdi>{workspace.label}</bdi>
       </span>

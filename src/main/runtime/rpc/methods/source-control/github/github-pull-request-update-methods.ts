@@ -1,4 +1,5 @@
 import { defineMethod } from '../../../core'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import {
   MarkPrDraft,
   MarkPrReadyForReview,
@@ -12,7 +13,7 @@ import {
   UpdatePr,
   UpdatePrState,
   UpdatePrTitle
-} from '../../../../../../shared/rpc-contract/github/github-pull-request-update-params'
+} from '#shared/rpc-contract/github/github-pull-request-update-params'
 
 export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
@@ -50,7 +51,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
         params.prNumber,
         params.method,
         params.prRepo ?? null,
-        params.expectedHeadSha
+        params.expectedHeadSha,
+        params.expectedBaseRefName
       )
   }),
   defineMethod({
@@ -129,15 +131,17 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SubmitPrReview,
-    handler: async (params, { runtime }) =>
-      runtime.submitRepoPRReview(params.repo, {
-        prNumber: params.prNumber,
-        event: params.reviewEvent,
-        expectedGhAccount: params.expectedGhAccount,
-        body: params.body,
-        commitId: params.commitId ?? null,
-        prRepo: params.prRepo ?? null
-      })
+    handler: (params, context) =>
+      rememberClientWrite('github.submitPRReview', params.clientWriteId, context, async () =>
+        context.runtime.submitRepoPRReview(params.repo, {
+          prNumber: params.prNumber,
+          event: params.reviewEvent,
+          expectedGhAccount: params.expectedGhAccount,
+          body: params.body,
+          commitId: params.commitId ?? null,
+          prRepo: params.prRepo ?? null
+        })
+      )
   }),
   defineMethod({
     name: 'github.addPRReviewComment',
@@ -145,16 +149,18 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PRReviewComment,
-    handler: async (params, { runtime }) =>
-      runtime.addRepoPRReviewComment(params.repo, {
-        prNumber: params.prNumber,
-        prRepo: params.prRepo ?? null,
-        commitId: params.commitId,
-        path: params.path,
-        line: params.line,
-        startLine: params.startLine,
-        body: params.body
-      })
+    handler: (params, context) =>
+      rememberClientWrite('github.addPRReviewComment', params.clientWriteId, context, async () =>
+        context.runtime.addRepoPRReviewComment(params.repo, {
+          prNumber: params.prNumber,
+          prRepo: params.prRepo ?? null,
+          commitId: params.commitId,
+          path: params.path,
+          line: params.line,
+          startLine: params.startLine,
+          body: params.body
+        })
+      )
   }),
   defineMethod({
     name: 'github.addPRReviewCommentReply',
@@ -162,15 +168,21 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PRReviewCommentReply,
-    handler: async (params, { runtime }) =>
-      runtime.addRepoPRReviewCommentReply(params.repo, {
-        prNumber: params.prNumber,
-        commentId: params.commentId,
-        body: params.body,
-        threadId: params.threadId,
-        path: params.path,
-        line: params.line,
-        prRepo: params.prRepo ?? null
-      })
+    handler: (params, context) =>
+      rememberClientWrite(
+        'github.addPRReviewCommentReply',
+        params.clientWriteId,
+        context,
+        async () =>
+          context.runtime.addRepoPRReviewCommentReply(params.repo, {
+            prNumber: params.prNumber,
+            commentId: params.commentId,
+            body: params.body,
+            threadId: params.threadId,
+            path: params.path,
+            line: params.line,
+            prRepo: params.prRepo ?? null
+          })
+      )
   })
 ]

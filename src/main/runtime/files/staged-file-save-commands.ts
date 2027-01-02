@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
-} from '../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import type { RuntimeFileCommandHost } from './file-command-host'
@@ -86,10 +86,9 @@ export class RuntimeStagedFileSaves {
   commit(
     owner: string,
     saveId: string,
-    precondition: FileWriteDiskPrecondition | undefined,
-    teammate = false
+    precondition: FileWriteDiskPrecondition | undefined
   ): Promise<FileWriteResult> {
-    const beforeEditorSave = teammate ? undefined : this.host.beforeEditorSave
+    const { beforeEditorSave } = this.host
     return this.saves.commit(
       owner,
       saveId,
