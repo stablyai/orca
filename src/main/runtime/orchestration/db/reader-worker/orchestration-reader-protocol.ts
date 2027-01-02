@@ -39,6 +39,12 @@ import type {
   readAutomationRunsDailyOutcomes,
   readOrchestrationDailyOutcomes
 } from '../telemetry/orchestration-outcomes-daily-read'
+import type { LastBotTurn } from '../bot-turn-usage/bot-turn-usage-reads'
+import type {
+  WorkerDispatchAwaitingUsage,
+  WorkerDispatchUsage
+} from '../../workers/usage/worker-dispatch-usage-summary'
+import type { PromptCacheSummary } from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -113,6 +119,29 @@ export type OrchestrationReads = {
   linkedWorkerPrints: {
     args: { kept: readonly PrintedRows[] }
     value: Map<string, LinkedWorkerPrintEntry>
+  }
+  workerDispatchesAwaitingUsage: {
+    args: { now: number; limit: number; skip?: readonly string[] }
+    value: { dispatches: WorkerDispatchAwaitingUsage[]; settling: boolean }
+  }
+  workerDispatchUsage: {
+    args: { now: number }
+    value: WorkerDispatchUsage[]
+  }
+  remoteAttachmentSharesTerminal: {
+    args: { dispatchId: string; until: number | null }
+    value: boolean
+  }
+  lastBotTurn: {
+    args: { sessionId: string; before: number }
+    value: LastBotTurn | null
+  }
+  botTurnPromptCache: {
+    args: { now: number }
+    value: {
+      byBot: { botId: string; summary: PromptCacheSummary }[]
+      byProvider: { provider: string | null; summary: PromptCacheSummary }[]
+    }
   }
   linkedWorkerReportsAndReasons: {
     args: { reportDispatchIds: readonly string[]; reasonDispatchIds: readonly string[] }

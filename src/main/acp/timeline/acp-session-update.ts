@@ -75,6 +75,8 @@ export function acpExtensionSideEvents(
   }
   if (extension) {
     events.push(...context.usage.notification(extension, context.dialect, join, compacting))
+    // Live responses only (replays never get here): a run's or Dispatch's usage sums them.
+    context.usage.billed(join, at, extension.billedUsed)
   }
   events.push(...context.threadGoal.update(extension?.threadGoal, join, at))
   return events

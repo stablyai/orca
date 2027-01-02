@@ -1,6 +1,7 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
-import { formatOneDecimal } from '@/i18n/ui-intl-formatters'
+import { formatOneDecimal, uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import type { Translate } from '@/i18n/use-translate'
+import { formatCompactThousandsAndUp } from '@/lib/compact-count-format'
 import { formatUsd } from '@/lib/usd-format'
 
 const TOKEN_UNITS_BELOW_BILLION = [
@@ -21,6 +22,44 @@ export function formatTokens(value: number, intlLocale: string = getIntlLocale()
   }
   const billionTenths = Math.round(value / 100_000_000)
   return `${formatOneDecimal(billionTenths / 10, intlLocale)}B`
+}
+
+export function formatAutomationTokens(
+  value: number | null | undefined,
+  intlLocale: string = getIntlLocale()
+): string {
+  if (!value) {
+    return '0'
+  }
+  if (value >= 1_000) {
+    return formatCompactThousandsAndUp(value, 'M')
+  }
+  return value.toLocaleString(intlLocale)
+}
+
+const WHOLE_PERCENT: Intl.NumberFormatOptions = { style: 'percent', maximumFractionDigits: 0 }
+const TWO_DECIMAL_PERCENT: Intl.NumberFormatOptions = {
+  style: 'percent',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
+}
+
+/** A share as a percent; within 1% of either end it keeps two decimals, so 99.98% never reads 100%. */
+export function formatSharePercent(
+  value: number | null,
+  intlLocale: string = getIntlLocale()
+): string {
+  if (value === null) {
+    return 'n/a'
+  }
+  const percent = value * 100
+  if (percent > 0 && percent < 1) {
+    return uiNumberFormat(TWO_DECIMAL_PERCENT, intlLocale).format(Math.max(value, 0.0001))
+  }
+  if (percent > 99 && percent < 100) {
+    return uiNumberFormat(TWO_DECIMAL_PERCENT, intlLocale).format(Math.min(value, 0.9999))
+  }
+  return uiNumberFormat(WHOLE_PERCENT, intlLocale).format(value)
 }
 
 export function formatCost(value: number | null, intlLocale: string): string {

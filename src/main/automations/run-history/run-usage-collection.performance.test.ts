@@ -73,6 +73,7 @@ async function usageWriteWork(retained: number, removedDuringCollection: boolean
     } as unknown as Parameters<typeof writeAutomationRunUsage>[0]['store'],
     runs: writer,
     run,
+    turnEndedAt: retained,
     claudeUsage: null,
     codexUsage: null
   })

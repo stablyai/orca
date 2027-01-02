@@ -194,6 +194,8 @@ export class WorkerDispatchStore extends OrchestrationStore {
             last_failure: reason,
             termination_reason: options.terminationReason ?? dispatch.termination_reason,
             completed_at: now,
+            // Its chat never took the task, so the start noted while handing it over was no turn.
+            ...(stage === 'dispatch_input' ? { turn_started_at: null } : {}),
             capability_revoked_at: dispatch.capability_revoked_at ?? now
           }
         })

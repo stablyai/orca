@@ -6,6 +6,7 @@ import { formerlyOwnedResourceIdSql } from '../worker-terminal/worker-terminal-p
 
 export const RETENTION_AGE = '-24 hours'
 export const BOT_REQUEST_RETENTION_AGE = '-30 days'
+const WORKER_USAGE_HISTORY_AGE = '-30 days'
 
 const recent = (column: string): string => `julianday(${column}) > julianday('now', ?1)`
 const expired = (column: string): string => `julianday(${column}) <= julianday('now', ?1)`
@@ -198,7 +199,8 @@ const EXPIRED_ROW_SWEEP_SQL = [
      )`,
     128,
     BOT_REQUEST_RETENTION_AGE
-  )
+  ),
+  sweep('worker_usage_history', expired('completed_at'), 128, WORKER_USAGE_HISTORY_AGE)
 ]
 
 // Run-show reads removed work by Run, so a record left without one is never read.

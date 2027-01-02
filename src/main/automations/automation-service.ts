@@ -79,7 +79,8 @@ export class AutomationService {
 
   constructor(
     private readonly store: Store,
-    private readonly opts: AutomationServiceOptions = {}
+    /** Public so workers' usage reads the same usage stores. */
+    readonly opts: AutomationServiceOptions = {}
   ) {
     this.tickMs = opts.tickMs ?? SCHEDULER_TICK_MS
     this.allowRemoteHostScheduling = opts.allowRemoteHostScheduling ?? false
@@ -251,6 +252,8 @@ export class AutomationService {
     result: ObservedAutomationDispatchResult,
     onAccepted?: (run: AutomationRun) => void
   ): Promise<AutomationRun> {
+    // Before the commit, during which the run's chat may start its next turn.
+    const turnEndedAt = Date.now()
     const { run, committed } = await this.runs.commitRun(result, onAccepted)
     if (!committed) {
       return run
@@ -272,6 +275,7 @@ export class AutomationService {
       runs: this.runs,
       run,
       claudeChatTurn: result.claudeChatTurn,
+      turnEndedAt,
       claudeUsage: this.opts.claudeUsage ?? null,
       codexUsage: this.opts.codexUsage ?? null
     })

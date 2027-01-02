@@ -53,13 +53,34 @@ export function botTurnEnded(
     })
 }
 
-/** A bot session's reply is final: raise its group room and note the reply there. */
+/** Records from the reply, not `turnEnded`: that never hears a turn a later one superseded while its
+ *  work ran on. */
+function recordTurnUsage(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  turnId: string,
+  placed?: Promise<void>
+): Promise<void> {
+  // Read before the import: a response or provider switch while it loads is the next turn's.
+  const record = readAgentSessionRecordStore()?.getRecord(sessionId)
+  // A waiting message may still join this turn, so the turn ends once it no longer can.
+  const ended = placed ? placed.then(() => Date.now()) : Date.now()
+  return Promise.all([import('./bot-turn-usage-recorder'), ended]).then(
+    ([{ recordBotTurnUsage }, endedAt]) =>
+      recordBotTurnUsage(runtime, sessionId, turnId, { endedAt, record })
+  )
+}
+
+/** A bot session's reply is final: record its usage, raise its group room and note the reply there. */
 function botTurnReplied(
   runtime: OrcaRuntimeService,
   sessionId: string,
   turnId: string,
   placed?: Promise<void>
 ): void {
+  void recordTurnUsage(runtime, sessionId, turnId, placed).catch((error: unknown) =>
+    console.warn('[bots] could not record a bot turn usage', error)
+  )
   if (!isBotGroupMemberSession(sessionId)) {
     return
   }

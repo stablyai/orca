@@ -111,6 +111,7 @@ export const SETTLED_DISPATCH_STATES: ReadonlySet<string> = new Set([
 const PROJECTION_COLUMNS = new Set([
   'result',
   'completed_at',
+  'turn_started_at',
   'last_failure',
   'failure_count',
   'capability_revoked_at',
