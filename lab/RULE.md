@@ -1,6 +1,6 @@
 # Terminal session in the start-order list: what it does to the other helpers. Written before any run
 
-One commit (60ceb9d2aea7 and this branch's parent recorder). The release's own action records the list on ubuntu-latest x64;
+One commit (cbb5aa4d411b and this branch's parent recorder). The release's own action records the list on ubuntu-latest x64;
 every platform builds with that list, put in place of the committed file (the new minimum refuses the old list when named). `before`: the recorder of the parent commit. `after`: the new one.
 `copy1`, `copy2`: byte copies of `before`. Helpers: usage, history scanner, chat reader host and worktree host together, no daemon.
 Same work and files (seed 99) as in the earlier order tests. 5 rounds, order rotated, page cache dropped (not on Windows). Medians.

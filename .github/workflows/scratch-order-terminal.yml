@@ -11,9 +11,10 @@ jobs:
     name: record
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs: { lists: "${{ steps.lists.outcome == 'success' && 1 || '' }}" }
     steps:
       - uses: actions/checkout@v6
-        with: { persist-credentials: false, fetch-depth: 3 }
+        with: { persist-credentials: false, fetch-depth: 6 }
       - uses: ./.github/actions/install-node-dependencies
         with: { native-runtime: none, defer-workspace-build: 'true' }
       - run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
@@ -31,7 +32,8 @@ jobs:
           git checkout -q $BASE -- config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs config/scripts/desktop-build/bun-aot-order-file.mjs
           bash lab/setup.sh "$PWD"; bash lab/build.sh "$PWD" /tmp/x --record-order --aot-order "$PWD/lists/before.order"
           node lab/corpus.mjs "$PWD" lists/c-test 24 99; cp times.txt lists/; grep -c '^F' lists/*.order
-      - uses: actions/upload-artifact@v7
+      - id: lists
+        uses: actions/upload-artifact@v7
         with: { name: lists, path: lists, include-hidden-files: true, retention-days: 14 }
       - name: Recording rule
         run: |
@@ -39,7 +41,7 @@ jobs:
           awk '{ if ($2 > 150) bad = 1; print } END { exit bad }' times.txt
   measure:
     needs: record
-    if: "!cancelled()"
+    if: "!cancelled() && needs.record.outputs.lists"
     strategy:
       fail-fast: false
       matrix:
