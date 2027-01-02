@@ -79,6 +79,13 @@ export async function sendToBot(
   if (!found) {
     return null
   }
+  const { id, name } = found.bot
+  if (runtime.parts.bots.records.departures.leaving().has(id)) {
+    throw new OrchestrationError(
+      'runtime_unavailable',
+      `${name} is moving to another computer. Nothing was sent. Send it again in a minute.`
+    )
+  }
   const receiving = mail.newChat ? { ...found, newChat: true } : found
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   await loadGroupMember(runtime, receiving.chat)

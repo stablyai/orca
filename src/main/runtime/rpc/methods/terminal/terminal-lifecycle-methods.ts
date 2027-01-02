@@ -291,7 +291,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'always' } },
     params: TerminalReveal,
-    handler: async (params, { runtime, clientKind }) => {
+    handler: async (params, { runtime, clientKind, signal }) => {
       // Local callers may move this window; paired callers need explicit host-navigation intent through focus.
       if (clientKind !== undefined) {
         throw Object.assign(
@@ -300,12 +300,15 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         )
       }
       return {
-        reveal: await runtime.parts.queries.terminalFocus.revealPane({
-          worktreeId: params.worktreeId,
-          tabId: params.tabId,
-          leafId: params.leafId ?? null,
-          executionHostId: params.executionHostId ?? null
-        })
+        reveal: await runtime.parts.queries.terminalFocus.revealPane(
+          {
+            worktreeId: params.worktreeId,
+            tabId: params.tabId,
+            leafId: params.leafId ?? null,
+            executionHostId: params.executionHostId ?? null
+          },
+          signal ? { signal } : undefined
+        )
       }
     }
   }),

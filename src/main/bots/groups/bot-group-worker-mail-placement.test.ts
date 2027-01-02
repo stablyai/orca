@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { BotGroupTurn } from '#shared/bots/groups/bot-group'
 import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
@@ -25,6 +26,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     vi.useRealTimers()
   })
   const bots = {
+    departures: NO_MOVING_BOTS,
     enabled: () => true,
     assertEnabled: () => {},
     list: () =>

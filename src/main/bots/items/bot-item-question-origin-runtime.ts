@@ -127,6 +127,15 @@ export function runtimeBotItemSlackDrain(
   local?: Partial<BotItemSlackDrainDeps>
 ): BotItemSlackDrain {
   const origin = runtimeBotItemQuestionOrigin(runtime)
+  const sync: BotItemSlackDrainDeps['sync'] =
+    local?.sync ??
+    (async (request, signal) =>
+      (await runtime.parts.bots
+        .getConnectorCloud()
+        ?.call(CONNECTOR_PATHS.itemAsks, request, ConnectorItemAskSyncResponse, {
+          signal,
+          timeoutMs: ORIGIN_ACT_TIMEOUT_MS
+        })) ?? SIGNED_OUT)
   return new BotItemSlackDrain({
     existingStore: () => runtime.parts.bots.botItems.existingStore(false),
     accountId: () => runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null,
@@ -150,15 +159,13 @@ export function runtimeBotItemSlackDrain(
         : null
     },
     replyPending: runtimeSlackDrainReplyPending(runtime),
-    sync: async (request, signal) =>
-      (await runtime.parts.bots
-        .getConnectorCloud()
-        ?.call(CONNECTOR_PATHS.itemAsks, request, ConnectorItemAskSyncResponse, {
-          signal,
-          timeoutMs: ORIGIN_ACT_TIMEOUT_MS
-        })) ?? SIGNED_OUT,
     note: origin.note,
-    ...local
+    ...local,
+    // The card of a bot that moved away is the other computer's now.
+    sync: async (request, signal, i) =>
+      runtime.parts.host.requireStore().parts.bots.getGoneBots().has(i.botId)
+        ? SIGNED_OUT
+        : await sync(request, signal, i)
   })
 }
 
