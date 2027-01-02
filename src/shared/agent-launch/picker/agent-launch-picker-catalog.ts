@@ -2,7 +2,9 @@ import { modelMenuOptions } from '../../agent-session/options/view/model-menu-op
 import { listedModelDescribing } from '../../agent-session/options/model-catalog/structured-agent-session-listed-model'
 import {
   discoveredModel,
-  structuredModelEfforts
+  structuredModelEfforts,
+  supportedEffortChoices,
+  supportedEffortDefault
 } from '../../agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { createClaudeCatalogOptions } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import type {
@@ -118,7 +120,11 @@ export function agentPickerEntryOptions(
     if (option.id !== 'effort') {
       return [option]
     }
-    const levels = surface === 'chat' ? structuredModelEfforts(live) : live.efforts
+    const levels = supportedEffortChoices(
+      entry.agent,
+      live.id,
+      surface === 'chat' ? structuredModelEfforts(live) : live.efforts
+    )
     if (!levels.length) {
       return !composer && live.effortsKnown === false ? [option] : []
     }
@@ -128,7 +134,8 @@ export function agentPickerEntryOptions(
         kind: {
           type: 'select' as const,
           choices: levels,
-          defaultValue: live.defaultEffort ?? ''
+          defaultValue:
+            supportedEffortDefault(entry.agent, live.id, levels, live.defaultEffort) ?? ''
         }
       }
     ]
@@ -202,15 +209,23 @@ export function agentPickerModelFromCatalogModel(model: CatalogModel): AgentPick
 
 function withLegacyModels(agent: TuiAgent, models: AgentPickerModel[]): AgentPickerModel[] {
   const { legacy, hidden } = classifyAgentModels(agent, models)
-  return legacy.size || hidden.size
-    ? models.map((model) =>
-        hidden.has(model.id)
-          ? { ...model, hidden: true }
-          : legacy.has(model.id)
-            ? { ...model, isLegacy: true }
-            : model
-      )
-    : models
+  return models.map((model) => {
+    const efforts = supportedEffortChoices(agent, model.id, model.efforts)
+    const defaultEffort = supportedEffortDefault(agent, model.id, efforts, model.defaultEffort)
+    const normalized =
+      efforts.length !== model.efforts.length || defaultEffort !== model.defaultEffort
+        ? {
+            ...model,
+            efforts,
+            ...(defaultEffort !== undefined ? { defaultEffort } : { defaultEffort: undefined })
+          }
+        : model
+    return hidden.has(model.id)
+      ? { ...normalized, hidden: true }
+      : legacy.has(model.id)
+        ? { ...normalized, isLegacy: true }
+        : normalized
+  })
 }
 
 // A composed CLI id (Cursor's) names every part, so picking one records the others as shown.

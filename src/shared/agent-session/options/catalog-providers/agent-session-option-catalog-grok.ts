@@ -15,8 +15,9 @@ const GROK_EFFORT_CHOICES = [
   { value: 'xhigh', label: 'Extra high' }
 ]
 
-// Expose each model's advertised ceiling; grok merely warns on unsupported tiers.
-function grokEffort(ceiling: 'high' | 'xhigh'): CatalogOption {
+// Expose each model's supported effort range.
+function grokEffort(ceiling: 'high' | 'xhigh', floor: 'low' | 'medium' = 'low'): CatalogOption {
+  const floorIndex = GROK_EFFORT_CHOICES.findIndex((choice) => choice.value === floor)
   const ceilingIndex = GROK_EFFORT_CHOICES.findIndex((choice) => choice.value === ceiling)
   return {
     // Keep effort: strict LaunchPreferences drops/rejects novel IDs at client/wire boundaries.
@@ -25,7 +26,7 @@ function grokEffort(ceiling: 'high' | 'xhigh'): CatalogOption {
     category: 'thought_level',
     kind: {
       type: 'select',
-      choices: GROK_EFFORT_CHOICES.slice(0, ceilingIndex + 1),
+      choices: GROK_EFFORT_CHOICES.slice(floorIndex, ceilingIndex + 1),
       // Every grok model defaults to high; an untouched picker must not silently escalate.
       defaultValue: 'high'
     },
@@ -66,7 +67,7 @@ export const GROK_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       label: 'Grok 4.7',
       description: GROK_BUILTIN_MODEL_DESCRIPTIONS['grok-4.7'],
       isDefault: true,
-      options: [grokEffort('xhigh')]
+      options: [grokEffort('xhigh', 'medium')]
     },
     {
       id: 'grok-4.6',

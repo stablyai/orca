@@ -23,6 +23,10 @@ import {
   nativeChatOptionsWithoutModel
 } from './native-chat-session-option-values-without-model'
 import { disambiguateModelChoiceLabels } from './native-chat-model-choice-labels'
+import {
+  supportedEffortChoices,
+  supportedEffortDefault
+} from '../../../agent-session/options/model-catalog/structured-agent-session-discovered-model'
 
 export type NativeChatSessionOptionMode = 'draft' | 'live'
 
@@ -276,10 +280,41 @@ export function nativeChatSessionOptionDescriptors(args: {
             ...(modelAction ? { action: modelAction } : {})
           }
         ]
-  for (const option of args.controls) {
+  const controlsModelId = args.controlsModelId ?? model.currentId
+  const controls = args.controls.map((option) => {
+    if (option.id !== 'effort' || option.kind.type !== 'select' || !controlsModelId) {
+      return option
+    }
+    const choices = supportedEffortChoices(agent, controlsModelId, option.kind.choices)
+    return {
+      ...option,
+      kind: {
+        ...option.kind,
+        choices,
+        defaultValue: supportedEffortDefault(
+          agent,
+          controlsModelId,
+          choices,
+          option.kind.defaultValue
+        )!
+      }
+    }
+  })
+  for (const option of controls) {
+    const tracked =
+      option.id === 'effort' &&
+      controlsModelId &&
+      args.values[option.id]?.value === 'low' &&
+      agent === 'grok' &&
+      controlsModelId === 'grok-4.7'
+        ? {
+            ...args.values[option.id]!,
+            value: option.kind.type === 'select' ? option.kind.defaultValue : ''
+          }
+        : args.values[option.id]
     const descriptor = optionDescriptor({
       option,
-      tracked: args.values[option.id],
+      tracked,
       mode,
       liveTransport,
       modelIsCliDefault: args.modelIsCliDefault,

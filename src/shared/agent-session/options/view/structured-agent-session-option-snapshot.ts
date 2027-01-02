@@ -180,9 +180,11 @@ function drawnModelControls(state: StructuredAgentSessionOptionState) {
   const requested = values.effort
   if (
     normalises &&
-    record.agent === 'pi' &&
     typeof requested?.value === 'string' &&
-    requested.source !== 'reported'
+    ((record.agent === 'pi' && requested.source !== 'reported') ||
+      (record.agent === 'grok' &&
+        shown.shown.currentId === 'grok-4.7' &&
+        requested.value === 'low'))
   ) {
     const effort = effectiveAgentEffort(requested.value, catalogEffortLevels(controls))
     if (effort && effort !== requested.value) {
