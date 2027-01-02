@@ -21,7 +21,8 @@ export function useAutomationRunPageState({
   store,
   local,
   list,
-  setup
+  setup,
+  processPendingNavigation = true
 }: {
   store: Pick<
     AutomationsPageStoreState,
@@ -53,6 +54,7 @@ export function useAutomationRunPageState({
     AutomationsPageSetupState,
     'selectedRuns' | 'selectedRunsReady' | 'selectedRunsNotice' | 'selectedAutomationRunPage'
   >
+  processPendingNavigation?: boolean
 }) {
   const t = useTranslate()
   const {
@@ -128,7 +130,7 @@ export function useAutomationRunPageState({
     setSelectedAutomationRunPageId
   ])
   useEffect(() => {
-    if (!pendingAutomationRunNavigation) {
+    if (!processPendingNavigation || !pendingAutomationRunNavigation) {
       return
     }
     const pending = pendingAutomationRunNavigation
@@ -227,6 +229,7 @@ export function useAutomationRunPageState({
     })
     setPageView('run')
   }, [
+    processPendingNavigation,
     automations,
     automationHostTargetKey,
     isLoading,
