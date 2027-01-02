@@ -10551,6 +10551,8 @@
           "create": "Create workspace"
         },
         "WorkspaceKanbanDrawer": {
+          "retryFailed": "Retry failed updates",
+          "retryStale": "Skipped {{value0}} because the workspace or Linear issue changed.",
           "statusDropRefused": "This status belongs to a different host.",
           "statusDropPartiallyRefused": "Some workspaces cannot use a status from another host.",
           "1975a4e480": "Task status sync failed",
