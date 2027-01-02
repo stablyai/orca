@@ -6,12 +6,18 @@ export function sendResolvedWindowShortcutAction(
   mainWindow: BrowserWindow,
   action: WindowShortcutAction,
   onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void,
-  options?: { preferBrowserAddressBar?: boolean }
+  options?: { preferBrowserAddressBar?: boolean; dictationHold?: boolean }
 ): void {
   switch (action.type) {
-    // The renderer's DictationController re-checks enabled and ignores hold mode, so this path needs no voice guards.
+    // The renderer's dictation hooks re-check enabled and mode, so this path needs no voice guards.
     case 'dictationKeyDown':
-      mainWindow.webContents.send('ui:dictationKeyDown')
+      if (options?.dictationHold && action.doubleTapModifier) {
+        mainWindow.webContents.send('ui:dictationHoldStart', {
+          modifier: action.doubleTapModifier
+        })
+      } else {
+        mainWindow.webContents.send('ui:dictationKeyDown')
+      }
       return
     case 'zoom':
       mainWindow.webContents.send('terminal:zoom', action.direction)
