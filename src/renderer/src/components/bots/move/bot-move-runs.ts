@@ -98,6 +98,10 @@ export async function runBotMove(
   return result
 }
 
+/** Nobody can call it off while nobody knows who has the bot. */
+export const canCancelBotMove = (progress: BotMoveProgress): boolean =>
+  'phase' in progress && progress.phase !== 'unknown'
+
 /** Calls a move off, or puts away what one ended with. */
 export const cancelBotMove = ({ run }: BotMoveRun): Promise<unknown> =>
   callRuntimeRpc(ownBotHost().target, 'botMove.cancel', { run })
