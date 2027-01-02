@@ -288,10 +288,16 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   hasHoverDetails?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const customAgentCandidate =
-    agents.find((row) => row.rowSource !== 'subagent' && isCustomCliAgentCandidate(row.agentType))
-      ?.agentType ?? null
-  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, customAgentCandidate)
+  let customAgentCandidates: string[] | null = null
+  for (const row of agents) {
+    if (row.rowSource !== 'subagent' && isCustomCliAgentCandidate(row.agentType)) {
+      if (customAgentCandidates === null) {
+        customAgentCandidates = []
+      }
+      customAgentCandidates.push(row.agentType)
+    }
+  }
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, customAgentCandidates)
   const { compactRootListExpanded, toggleCompactRootList } = useWorktreeAgentExpansionState(
     worktreeId,
     executionHostId

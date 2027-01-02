@@ -98,14 +98,29 @@ export function CompactAgentSummaryButton({
   unreadByPaneKey
 }: CompactAgentSummaryButtonProps): React.JSX.Element {
   const t = useTranslate()
-  const customAgentCandidate = precomputedGroups
-    ? (precomputedGroups
-        .flatMap((group) => group.identities)
-        .find((identity) => isCustomCliAgentCandidate(identity.agentType))?.agentType ?? null)
-    : (agents.find(
-        (row) => row.rowSource !== 'subagent' && isCustomCliAgentCandidate(row.agentType)
-      )?.agentType ?? null)
-  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, customAgentCandidate)
+  let customAgentCandidates: string[] | null = null
+  if (precomputedGroups) {
+    for (const group of precomputedGroups) {
+      for (const identity of group.identities) {
+        if (isCustomCliAgentCandidate(identity.agentType)) {
+          if (customAgentCandidates === null) {
+            customAgentCandidates = []
+          }
+          customAgentCandidates.push(identity.agentType)
+        }
+      }
+    }
+  } else {
+    for (const row of agents) {
+      if (row.rowSource !== 'subagent' && isCustomCliAgentCandidate(row.agentType)) {
+        if (customAgentCandidates === null) {
+          customAgentCandidates = []
+        }
+        customAgentCandidates.push(row.agentType)
+      }
+    }
+  }
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, customAgentCandidates)
   const isUnread = unreadByPaneKey
     ? (agent: DashboardAgentRowData) => unreadByPaneKey[agent.paneKey] ?? false
     : undefined

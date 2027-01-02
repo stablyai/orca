@@ -22,6 +22,7 @@ import {
   forgetHostStructuredAgents,
   loadHostStructuredAgents
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStore } from '@/store/index'
 import { getAgentLabel, hasHostCustomAgent, resolveHostCustomAgentIcon } from './agent-catalog'
 
@@ -67,6 +68,7 @@ describe('host-scoped custom CLI agent labels and icons (STA-44350)', () => {
   afterEach(() => {
     forgetHostStructuredAgents([LOCAL_EXECUTION_HOST_ID, PAIRED_HOST_ID])
     forgetHostAgentLaunchPreferences([PAIRED_ENV_ID])
+    replaceRuntimeEnvironmentRevisions([])
     useAppStore.setState({
       settings: originalSettings,
       runtimeStatusByEnvironmentId: originalStatuses
@@ -219,20 +221,53 @@ describe('host-scoped custom CLI agent labels and icons (STA-44350)', () => {
     expect(hasHostCustomAgent(customCliId, PAIRED_HOST_ID)).toBe(false)
     expect(resolveHostCustomAgentIcon(customCliId, PAIRED_HOST_ID)).toBeNull()
 
-    // Revoked paired host contact also drops paired custom CLI labels/icons.
-    setPairedRuntimeId('rt-1')
+    // Revoked paired host contact also drops paired custom CLI labels/icons (with matching pairingRevision).
+    replaceRuntimeEnvironmentRevisions([{ id: PAIRED_ENV_ID, createdAt: 1, pairingRevision: 1 }])
+    const verifiedStatuses = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
+    verifiedStatuses.set(PAIRED_ENV_ID, {
+      status: {
+        runtimeId: 'rt-1',
+        rendererGraphEpoch: 0,
+        graphStatus: 'ready',
+        authoritativeWindowId: null,
+        liveTabCount: 0,
+        liveLeafCount: 0
+      },
+      checkedAt: 1,
+      snapshot: {
+        environmentId: PAIRED_ENV_ID,
+        pairingRevision: 1,
+        sequence: 1,
+        checkedAt: 1,
+        status: {
+          runtimeId: 'rt-1',
+          rendererGraphEpoch: 0,
+          graphStatus: 'ready',
+          authoritativeWindowId: null,
+          liveTabCount: 0,
+          liveLeafCount: 0
+        },
+        verification: 'verified',
+        transport: 'ready'
+      }
+    })
+    useAppStore.setState({ runtimeStatusByEnvironmentId: verifiedStatuses })
     await ensureAgentLaunchPreferences(useAppStore.getState(), {
       kind: 'git-worktree',
       executionHostId: PAIRED_HOST_ID
     })
     expect(getAgentLabel(customCliId, PAIRED_HOST_ID)).toBe('Build Helper')
+    expect(resolveHostCustomAgentIcon(customCliId, PAIRED_HOST_ID)).toEqual({
+      url: 'https://paired.example/build-helper.png',
+      monochrome: true
+    })
     const revokedStatuses = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
     revokedStatuses.set(PAIRED_ENV_ID, {
       status: null,
       checkedAt: 2,
       snapshot: {
         environmentId: PAIRED_ENV_ID,
-        pairingRevision: 0,
+        pairingRevision: 1,
         sequence: 2,
         checkedAt: 2,
         status: {

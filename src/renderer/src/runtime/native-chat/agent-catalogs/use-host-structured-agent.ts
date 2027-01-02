@@ -51,7 +51,7 @@ export function isCustomCliAgentCandidate(agentType: string | null | undefined):
 /** Catalog revision and stable single-host statuses map for host-scoped agent labels/icons; wakes only on catalog updates or this host's paired runtimeId changes. */
 export function useHostAgentCatalogRevision(
   executionHostId?: string,
-  agentType?: string | null
+  agentType?: string | readonly (string | null | undefined)[] | null
 ): {
   revision: string
   statuses: HostStructuredAgentsStatuses
@@ -108,13 +108,22 @@ export function useHostAgentCatalogRevision(
       ]
     ])
   }, [environmentId, runtimeId])
+  const structuredAgents =
+    environmentId !== null && runtimeId !== null
+      ? readHostStructuredAgents(executionHostId!, statuses)
+      : undefined
+  const isUnresolvedCustomCliCandidate = (candidate: string | null | undefined): boolean =>
+    isCustomCliAgentCandidate(candidate) &&
+    structuredAgents?.some((row) => row.agent === candidate) !== true
   const needsPairedCustomCliWarm =
     environmentId !== null &&
     runtimeId !== null &&
-    isCustomCliAgentCandidate(agentType) &&
-    readHostStructuredAgents(executionHostId!, statuses)?.some((row) => row.agent === agentType) !==
-      true &&
-    readHostCustomCliAgents(executionHostId!, statuses) === undefined
+    readHostCustomCliAgents(executionHostId!, statuses) === undefined &&
+    (typeof agentType === 'string'
+      ? isUnresolvedCustomCliCandidate(agentType)
+      : Array.isArray(agentType)
+        ? agentType.some(isUnresolvedCustomCliCandidate)
+        : false)
   useEffect(() => {
     if (needsPairedCustomCliWarm && environmentId !== null && runtimeId !== null) {
       warmHostAgentLaunchPreferences(environmentId, runtimeId)
