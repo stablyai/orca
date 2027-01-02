@@ -1,6 +1,5 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
-import { nameForMember, ownerNameFor, readsNoAddresses, withNamesFor } from './name-for-bot'
 import { isOfAccount } from './teammate-automations'
 import type {
   Bot,
@@ -110,8 +109,8 @@ export type BotShareViewerRole = Pick<
   'role' | 'levelsNews' | 'ownerConnects' | 'admins' | 'agentPermission'
 >
 
-/** The share list as an Admin reads it: who is on it and how they stand, not their chats or who added them. */
-const sharesForAdmin = (bot: Pick<Bot, 'shares'>): BotShare[] =>
+/** The share list as an Admin or a Member reads it: who is on it and how they stand, not their chats or who added them. */
+const sharesForTeammate = (bot: Pick<Bot, 'shares'>): BotShare[] =>
   (bot.shares ?? []).map((share) => {
     const { shareId, email, level, addedAt } = share
     const listed = { shareId, email, level, addedAt }
@@ -127,7 +126,7 @@ function peopleForAdmin(
   bot: Pick<Bot, 'shares'>,
   team: BotTeam | undefined
 ): Pick<NonNullable<Bot['shareViewer']>, 'people' | 'teamHasToo'> {
-  const people = sharesForAdmin(bot)
+  const people = sharesForTeammate(bot)
   const inTeam = new Set(team?.people.flatMap(({ accountId, email }) => (email ? accountId : [])))
   return {
     people,
@@ -204,21 +203,6 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
-      ...(readsNoAddresses(scope)
-        ? {
-            members: bot.members.map((member) => ({
-              ...botShareMember(member),
-              name: nameForMember(member.name) ?? ''
-            })),
-            googleAccounts: undefined,
-            pluginAccounts: bot.pluginAccounts?.map(({ id, pluginKey, appName, name }) => ({
-              id,
-              pluginKey,
-              appName,
-              name: nameForMember(name) ?? undefined
-            }))
-          }
-        : {}),
       ...(teammateMayChangeBot(scope)
         ? botShareSettingsFields(bot)
         : seesSchedules(scope)
@@ -229,15 +213,17 @@ export function botShareListedBots(
       shareViewer: {
         accountId: scope.accountId,
         ...viewerRole,
-        ownerName: ownerNameFor(ownerName, scope)?.trim() || null,
+        ownerName: ownerName?.trim() || null,
         ...(bot.chatSessionId
           ? { ownerHomeSessionId: bot.chatSessionId, ownerHomeStartedAt: bot.chatStartedAt }
           : {}),
-        teammates: joinedTeammates(withNamesFor(bot, scope)),
+        teammates: joinedTeammates(bot),
         // By the role as it is now: the scope is from when they connected.
         ...(teammateMayChangeBot(scope) && viewerRole.role === 'admin'
           ? peopleForAdmin(bot, team)
-          : {})
+          : isBotLevelsReleased() && viewerRole.role === 'member' && !scope.chatOnly
+            ? { people: sharesForTeammate(bot) }
+            : {})
       }
     }))
 }

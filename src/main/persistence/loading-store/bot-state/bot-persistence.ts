@@ -20,7 +20,8 @@ import type {
   BotArrivalState,
   BotDeparture,
   BotHandOver,
-  BotMark
+  BotMark,
+  BotOldOwner
 } from '#shared/bots/move/bot-move'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
@@ -107,6 +108,17 @@ export class BotPersistence {
     return this.botOfferRows('botDeparture')
   }
 
+  /** By bot: those that are still somebody else's than the account signed in here. */
+  getBotOldOwners(): [string, BotOldOwner][] {
+    return this.botOfferRows('botOldOwner')
+  }
+
+  /** The bots of the account signed in here, or to be: none that is still another owner's. */
+  getOurBots(): Bot[] {
+    const others = new Set(this.getBotOldOwners().map(([id]) => id))
+    return others.size > 0 ? this.getBots().filter(({ id }) => !others.has(id)) : this.getBots()
+  }
+
   /** By move. */
   getBotHandOvers(): BotHandOver[] {
     return this.botOfferRows('botHandOver').map(([, row]) => row)
@@ -126,10 +138,12 @@ export class BotPersistence {
     )
   }
 
-  /** Something of a move is left to do at the next start. */
+  /** Something of a move or a hand-over is left to do at the next start. */
   hasCutMove(): boolean {
     return (
-      this.getLeavingBots().size > 0 || this.getBotArrivals().some(({ path }) => path !== undefined)
+      this.getLeavingBots().size > 0 ||
+      this.getBotOldOwners().length > 0 ||
+      this.getBotArrivals().some(({ path }) => path !== undefined)
     )
   }
 

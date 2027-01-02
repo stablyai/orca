@@ -59,9 +59,7 @@ import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 const onlyShared = (botId: string | null, sharedBotId: string | undefined): string | null =>
   botId === sharedBotId ? botId : null
 
-type NameFor = (name: string | undefined) => string | undefined
-
-function slackState(state: ConnectorBotSlackState, nameFor: NameFor): ConnectorBotSlackState {
+function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
   switch (state.state) {
     case 'not_created':
       return { state: 'not_created' }
@@ -83,13 +81,13 @@ function slackState(state: ConnectorBotSlackState, nameFor: NameFor): ConnectorB
         botUserId: state.botUserId,
         installerUserId: state.installerUserId,
         teamName: state.teamName,
-        installerName: nameFor(state.installerName),
+        installerName: state.installerName,
         updateNeeded: state.updateNeeded,
         updateAvailable: state.updateAvailable,
         postAs: state.postAs,
         postAsPending: state.postAsPending,
         poster: state.poster
-          ? { name: nameFor(state.poster.name) ?? '', avatarUrl: state.poster.avatarUrl }
+          ? { name: state.poster.name, avatarUrl: state.poster.avatarUrl }
           : undefined,
         computerName: state.computerName
       }
@@ -97,13 +95,12 @@ function slackState(state: ConnectorBotSlackState, nameFor: NameFor): ConnectorB
 }
 
 export function botShareSlackState(
-  state: ConnectorBotSlackStateResponse,
-  nameFor: NameFor = (name) => name
+  state: ConnectorBotSlackStateResponse
 ): ConnectorBotSlackStateResponse {
   return {
-    ...slackState(state, nameFor),
+    ...slackState(state),
     ...(state.teams
-      ? ({ teams: state.teams.map((team) => slackState(team, nameFor)) } satisfies AddedReplyField<
+      ? ({ teams: state.teams.map((team) => slackState(team)) } satisfies AddedReplyField<
           ConnectorBotSlackStateResponse,
           'teams'
         >)
@@ -387,19 +384,6 @@ function googleAccount(account: GoogleAccountView): GoogleAccountView {
     })),
     checkedAt: account.checkedAt,
     connectedAt: account.connectedAt
-  }
-}
-
-/** The same without the addresses: each account by its place in the list. */
-export function withoutGoogleAddresses(view: GoogleStatusView): GoogleStatusView {
-  return {
-    ...view,
-    accounts: view.accounts.map((account, at) => ({
-      ...account,
-      email: at === 0 ? 'Google account' : `Google account ${at + 1}`
-    })),
-    defaultAccount: null,
-    bots: view.bots.map(({ id, name }) => ({ id, name }))
   }
 }
 

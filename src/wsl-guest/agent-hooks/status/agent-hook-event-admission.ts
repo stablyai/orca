@@ -76,6 +76,84 @@ export function relayHookRootAcquisition(
   )
 }
 
+/** Another agent process already owns the pane, and nothing proves that the sender is its root. */
+function yieldsToPaneOwner(
+  previous: AgentHookEventPayload | undefined,
+  incoming: AgentHookEventPayload,
+  evidence: ReturnType<typeof readHookProcessEvidence>
+): boolean {
+  return (
+    previous !== undefined &&
+    !previous.providerSessionOnly &&
+    sameAgentStatusTerminalOwner(previous, incoming) &&
+    // A proved root replaces a fallback owner instead of yielding to it.
+    evidence?.verdict !== 'root' &&
+    hasOtherAgentProcessOwner(previous.agentPresence, {
+      agent: incoming.payload.agentType ?? 'unknown',
+      process: incoming.agentPresence?.process
+    })
+  )
+}
+
+/** The event as this host reports it: without the listener's own flags, with what only this host knows. */
+function withHostFacts(
+  state: HookListenerState,
+  previous: AgentHookEventPayload | undefined,
+  revised: AgentHookEventPayload,
+  isReplay: boolean
+): AgentHookEventPayload {
+  // Why: the relay is this pane's execution host, the only side that sees the event name.
+  const {
+    stopHookActive: _stopHookActive,
+    nativeTurnKey: _nativeTurnKey,
+    turnEndedAt: _turnEndedAt,
+    turnEndDisposition: _turnEndDisposition,
+    hostTurn: _hostTurn,
+    ...unflagged
+  } = revised
+  return {
+    ...unflagged,
+    ...reduceHostTurnEnd(
+      previousCodexTurnContext(previous, revised),
+      revised,
+      Date.now(),
+      !isReplay
+    ),
+    // Only the relay sees every open request, so it states when none waits; the host pairs that with its wait.
+    ...(statusHarnessOf(revised.payload) === 'claude' &&
+    revised.payload.state === 'working' &&
+    !claudeHasRequestAwaitingUser(state, revised.paneKey)
+      ? { payload: { ...revised.payload, permissionSettled: true as const } }
+      : {})
+  }
+}
+
+/** Whether the desktop may treat the event as its retained owner's session going on. */
+function forwardsContinuation(
+  incoming: AgentHookEventPayload,
+  event: AgentHookEventPayload
+): boolean {
+  const sender = incoming.agentPresence?.process
+  const owner = event.agentPresence
+  return (
+    incoming.continuesOwnerSession === true &&
+    (!owner?.process ||
+      (event.payload.hasEarlierTurns !== true &&
+        !owner.ended &&
+        owner.agent === event.payload.agentType &&
+        Boolean(sender && isSameAgentProcess(sender, owner.process))))
+  )
+}
+
+/** A live hook proves its own process alive; only another process's hook casts doubt on the owner. */
+function castsDoubtOnOwner(incoming: AgentHookEventPayload, event: AgentHookEventPayload): boolean {
+  const sender = incoming.agentPresence?.process
+  const owner = event.agentPresence
+  return Boolean(
+    sender && owner?.process && !owner.ended && !isSameAgentProcess(sender, owner.process)
+  )
+}
+
 export function applyRelayHookEvent(
   host: RelayHookAdmissionHost,
   incoming: AgentHookEventPayload,
@@ -92,17 +170,7 @@ export function applyRelayHookEvent(
     paneKey: incoming.paneKey,
     process: incoming.agentPresence?.process
   })
-  if (
-    previous &&
-    !previous.providerSessionOnly &&
-    sameAgentStatusTerminalOwner(previous, incoming) &&
-    // A proved root replaces a fallback owner instead of yielding to it.
-    evidence?.verdict !== 'root' &&
-    hasOtherAgentProcessOwner(previous.agentPresence, {
-      agent: incoming.payload.agentType ?? 'unknown',
-      process: incoming.agentPresence?.process
-    })
-  ) {
+  if (yieldsToPaneOwner(previous, incoming, evidence)) {
     return undefined
   }
   const reportsOnlyModel = reportsOnlyClaudeModel(incoming)
@@ -145,30 +213,7 @@ export function applyRelayHookEvent(
     preview.exited ? { ...transitioned, providerSessionOnly: true } : transitioned,
     source
   )
-  // Why: the relay is this pane's execution host, the only side that sees the event name.
-  const {
-    stopHookActive: _stopHookActive,
-    nativeTurnKey: _nativeTurnKey,
-    turnEndedAt: _turnEndedAt,
-    turnEndDisposition: _turnEndDisposition,
-    hostTurn: _hostTurn,
-    ...unflagged
-  } = revised
-  const event: AgentHookEventPayload = {
-    ...unflagged,
-    ...reduceHostTurnEnd(
-      previousCodexTurnContext(previous, revised),
-      revised,
-      Date.now(),
-      options.isReplay !== true
-    ),
-    // Only the relay sees every open request, so it states when none waits; the host pairs that with its wait.
-    ...(statusHarnessOf(revised.payload) === 'claude' &&
-    revised.payload.state === 'working' &&
-    !claudeHasRequestAwaitingUser(host.state, revised.paneKey)
-      ? { payload: { ...revised.payload, permissionSettled: true as const } }
-      : {})
-  }
+  const event = withHostFacts(host.state, previous, revised, options.isReplay === true)
   // Drop retired-pane posts and cached status so clients cannot auto-resume a ghost pane onto an orphan’s live transcript (#12447).
   if (host.isPaneSurfaceRetired(event.paneKey)) {
     host.clearPaneState(event.paneKey)
@@ -202,20 +247,11 @@ export function applyRelayHookEvent(
     ...(claudeSettledRequests ? { claudeSettledRequests } : {})
   })
   options.onAccepted?.(event)
-  const sender = incoming.agentPresence?.process
-  const owner = event.agentPresence
-  const forwardContinuation =
-    incoming.continuesOwnerSession === true &&
-    (!owner?.process ||
-      (event.payload.hasEarlierTurns !== true &&
-        !owner.ended &&
-        owner.agent === event.payload.agentType &&
-        Boolean(sender && isSameAgentProcess(sender, owner.process))))
   // Forward continuation metadata so desktop validates against its own retained owner even after a relay restart.
   host.forward(
     buildRelayHookEnvelope(event, source, env, version, {
       ...options,
-      ...(forwardContinuation
+      ...(forwardsContinuation(incoming, event)
         ? {
             continuesOwnerSession: true,
             ...(incoming.continuesFromSession
@@ -225,14 +261,7 @@ export function applyRelayHookEvent(
         : {})
     })
   )
-  // Why: a live hook proves its own process alive; only another process's hook casts doubt on the owner.
-  if (
-    options.checkPresence !== false &&
-    sender &&
-    owner?.process &&
-    !owner.ended &&
-    !isSameAgentProcess(sender, owner.process)
-  ) {
+  if (options.checkPresence !== false && castsDoubtOnOwner(incoming, event)) {
     void host.checkAgentPresence(event.paneKey)
   }
   // Why: retries compare against the cached row by identity, so they must hold that exact row.
