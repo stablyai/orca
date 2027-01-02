@@ -11,6 +11,8 @@ import {
 // this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
+// API-key 429s use this quota sentence; upgrade advice may follow the reset timestamp.
+const API_KEY_FIVE_HOUR_QUOTA = /^You have exceeded the 5-hour usage quota\./i
 // Inside a CLI 429 wrapper, the remainder must read as a named limit sentence, not prose or throttles.
 const WRAPPED_HIT_LINE =
   /^You(?:'|\u2019)ve hit your (?:(?:session|5-hour|weekly|fable|opus|sonnet|usage|(?:monthly )?spend) )?limit(?: ?\u00b7 ?resets (?:[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?(?:,| at) )?\d{1,2}(?::\d{2})? ?(?:am|pm)\b(?: \([^)]+\))?)?(?: ?\u00b7 ?\/(?:usage-credits|upgrade)(?: [^\n\u00b7]+)?)?\.?$/i
@@ -27,7 +29,7 @@ const LIMIT_METERS = new Map([
 // 429 error trailer (optionally followed by a trailing period).
 const CLI_429_PREFIX = /^API Error: Request rejected \(429\) \u00b7 */
 const GATEWAY_LABELS =
-  /^(?:[^\s:\n(),][^:\n(),]{0,63}: ){1,3}(?=You(?:'|\u2019)ve hit your |Claude AI usage limit reached\|)/i
+  /^(?:[^\s:\n(),][^:\n(),]{0,63}: ){1,3}(?=You(?:'|\u2019)ve hit your |You have exceeded the 5-hour usage quota\.|Claude AI usage limit reached\|)/i
 const NON_429_HTTP_STATUS = /\bHTTP(?:\/\d(?:\.\d)?)?\s+(?!429\b)\d{3}\b/i
 const GATEWAY_TRAILER = / \(HTTP (\d{3})(?:, [^()]+)?\)\.?$/
 const GATEWAY_TELEMETRY = /\r?\n[\w.-]+: \(reset after [^()\r\n]+\)\.?$/i
@@ -46,6 +48,8 @@ export const CLAUDE_METER_LIMITS = new Map<string, ClaudeMeterLimit>([
 ])
 const RESET =
   /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
+const ABSOLUTE_RESET =
+  /\b(?:it will )?resets? at (\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?(?: ?(Z|([+-])(\d{2}):?(\d{2})))?/i
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const MINUTE_MS = 60 * 1000
 const DAY_MS = 24 * 60 * MINUTE_MS
@@ -99,17 +103,69 @@ function unwrapCli429LimitLine(trimmed: string): string | null {
     .trim()
     .replace(ALLOWANCE_NOTE, '')
     .trim()
-  return LEGACY_LIMIT.test(candidate) || WRAPPED_HIT_LINE.test(candidate) ? candidate : null
+  return LEGACY_LIMIT.test(candidate) ||
+    WRAPPED_HIT_LINE.test(candidate) ||
+    API_KEY_FIVE_HOUR_QUOTA.test(candidate)
+    ? candidate
+    : null
 }
 
-/** The meter a "You've hit your … limit" line names; null when the text is no such line. */
+/** The meter a limit line names; null when the text is no such line. */
 function hitLimitMeter(trimmed: string): string | undefined | null {
+  if (API_KEY_FIVE_HOUR_QUOTA.test(trimmed)) {
+    return 'five_hour'
+  }
   const hit = HIT_LIMIT.exec(trimmed)?.[1]
   return hit === undefined ? null : LIMIT_METERS.get(hit.toLowerCase().trim())
 }
 
+/** Absolute API-key resets such as `2027-01-15 18:37:34 +0800 CST`; offset is required. */
+function claudeAbsoluteResetAt(text: string): number | undefined {
+  const match = ABSOLUTE_RESET.exec(text)
+  if (!match) {
+    return undefined
+  }
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, zulu, sign, offH, offM] =
+    match
+  if (!zulu && sign === undefined) {
+    return undefined
+  }
+  const year = Number(yearText)
+  const month = Number(monthText)
+  const day = Number(dayText)
+  const hour = Number(hourText)
+  const minute = Number(minuteText)
+  const second = secondText === undefined ? 0 : Number(secondText)
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) {
+    return undefined
+  }
+  const wall = Date.UTC(year, month - 1, day, hour, minute, second)
+  const checked = new Date(wall)
+  if (
+    checked.getUTCFullYear() !== year ||
+    checked.getUTCMonth() !== month - 1 ||
+    checked.getUTCDate() !== day
+  ) {
+    return undefined
+  }
+  let offsetMs = 0
+  if (sign !== undefined) {
+    const hours = Number(offH)
+    const minutes = Number(offM)
+    if (hours > 23 || minutes > 59) {
+      return undefined
+    }
+    offsetMs = (sign === '-' ? -1 : 1) * (hours * 60 + minutes) * 60_000
+  }
+  return wall - offsetMs
+}
+
 /** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */
 function claudeResetAt(text: string, now: number): number | undefined {
+  const absolute = claudeAbsoluteResetAt(text)
+  if (absolute !== undefined) {
+    return absolute
+  }
   const match = RESET.exec(text)
   if (!match) {
     return undefined

@@ -195,3 +195,35 @@ it('resolves the next exact wall-clock reset across calendar and clock changes',
       .toBe(expected ? Date.parse(expected) : undefined)
   }
 })
+
+it('reads an API-key 5-hour usage quota and its absolute reset behind the CLI 429 wrapper', () => {
+  const now = Date.parse('2027-01-02T09:00:00.000Z')
+  const reset = Date.parse('2027-01-15T10:37:34.000Z')
+  const quota =
+    'You have exceeded the 5-hour usage quota. It will reset at 2027-01-15 18:37:34 +0800 CST.'
+  const wrapped = `API Error: Request rejected (429) · ${quota}`
+  const withAdvice = `${wrapped} We recommend upgrading your plan for more quota, or waiting for the reset.`
+  const expected = {
+    window: 'session',
+    resetsAt: reset,
+    blockers: [{ provider: 'claude', scope: '5h', resetsAt: reset }]
+  }
+
+  for (const text of [quota, wrapped, withAdvice]) {
+    const resultRow = new ClaudeUsageLimits().result(
+      { ...pooledResult, result: text },
+      now,
+      true,
+      null
+    )
+    expect(readAgentSessionFailureFact(resultRow?.failure)).toMatchObject({
+      kind: 'usageLimitReached',
+      usageLimit: expected
+    })
+    const assistantRow = new ClaudeUsageLimits().assistant(limitAssistant(text), now)
+    expect(readAgentSessionFailureFact(assistantRow?.failure)).toMatchObject({
+      kind: 'usageLimitReached',
+      usageLimit: expected
+    })
+  }
+})
