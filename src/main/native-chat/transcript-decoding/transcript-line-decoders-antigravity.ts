@@ -1,7 +1,11 @@
-import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type {
+  NativeChatImageRefBlock,
+  NativeChatMessage
+} from '#shared/native-chat/native-chat-types'
 import { extractAntigravityUserRequest } from '#shared/agent-hook-listener/transcript-lines'
 import { stripAntigravityOrcaContextPrefix } from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import { extractString } from '#shared/text/trimmed-string'
+import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 
 export function isAntigravitySystemMessageRecord(record: Record<string, unknown>): boolean {
@@ -28,21 +32,13 @@ export function startsNextAntigravityAttempt(record: Record<string, unknown>): b
   )
 }
 
-/** Image refs from a media-only agy USER_INPUT; empty text still keeps the turn aligned. */
-function antigravityMediaOnlyUserBlocks(
-  record: Record<string, unknown>
-): NativeChatMessage['blocks'] | null {
-  if (!Array.isArray(record.media) || record.media.length === 0) {
-    return null
-  }
-  const blocks = record.media.flatMap((entry) => {
-    if (!entry || typeof entry !== 'object' || !('uri' in entry)) {
-      return []
-    }
-    const path = extractString(entry.uri)
-    return path ? [{ type: 'image-ref' as const, path }] : []
-  })
-  return blocks.length > 0 ? blocks : [{ type: 'text', text: '' }]
+function antigravityImageRefs(media: unknown): NativeChatImageRefBlock[] {
+  return Array.isArray(media)
+    ? media.flatMap((entry) => {
+        const path = extractString(asRecord(entry)?.uri)
+        return path ? [{ type: 'image-ref' as const, path }] : []
+      })
+    : []
 }
 
 export function decodeAntigravityTranscriptRecord(
@@ -67,8 +63,9 @@ export function decodeAntigravityTranscriptRecord(
     // Retain raw text when only Orca context exists so at-rest reconciliation keeps turn alignment;
     // display projection hides pure-context imported user items.
     const text = raw ? stripAntigravityOrcaContextPrefix(raw) || raw : ''
-    const blocks = text ? [{ type: 'text' as const, text }] : antigravityMediaOnlyUserBlocks(record)
-    return blocks
+    // An image sent without words has an empty request; skipping it would shift every later turn.
+    const blocks = text ? [{ type: 'text' as const, text }] : antigravityImageRefs(record.media)
+    return blocks.length > 0
       ? {
           recordId,
           message: {

@@ -222,3 +222,27 @@ export function materializeTranscriptTurns(
   }
   return turns
 }
+
+/** The turns as chats saved before image-only prompts were read hold them: their replies joined the turn before. */
+export function foldImageOnlyTranscriptTurns(
+  turns: readonly AntigravityTranscriptTurn[]
+): AntigravityTranscriptTurn[] {
+  const folded: AntigravityTranscriptTurn[] = []
+  const joined = new Set<AntigravityTranscriptTurn>()
+  for (const turn of turns) {
+    const imageOnly = turn.user?.fullText === ''
+    const previous = folded.at(-1)
+    if (imageOnly && previous) {
+      previous.assistants.push(...turn.assistants)
+      joined.add(previous)
+    } else if (!imageOnly || turn.assistants.length > 0) {
+      folded.push({
+        ...turn,
+        user: imageOnly ? null : turn.user,
+        assistants: [...turn.assistants]
+      })
+    }
+  }
+  joined.forEach((turn) => Object.assign(turn, assistantText(turn.assistants)))
+  return folded
+}

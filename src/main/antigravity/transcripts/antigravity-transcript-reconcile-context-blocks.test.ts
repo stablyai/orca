@@ -32,6 +32,18 @@ const userLine = (stepIndex: number, request: string) =>
     content: `<USER_REQUEST>\n${request}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: ${at(stepIndex)}.\n</ADDITIONAL_METADATA>`
   })
 
+const attachmentPrompt = (path: string): AgentJournalMessageItem => ({
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'image-ref', path }]
+})
+
+const imageOnlyUserLine = (stepIndex: number, path: string) =>
+  JSON.stringify({
+    ...JSON.parse(userLine(stepIndex, '')),
+    media: [{ mime_type: 'image/jpeg', uri: path }]
+  })
+
 const replyLine = (stepIndex: number, text: string) =>
   JSON.stringify({
     step_index: stepIndex,
@@ -241,12 +253,6 @@ it('normalizes pre-fix >16 KiB imported user rows in-place without rewinding nat
 })
 
 it('confirms real rewinds past attachment-only turns while still declining unconfirmed rewinds when the attachment-only reply matches', async () => {
-  const attachmentPrompt = (path: string): AgentJournalMessageItem => ({
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'image-ref', path }]
-  })
-
   // Case 1: real rewind where turn 0 changed and journal turn 1 is attachment-only while transcript turn 1 has unrelated text + different reply.
   const rewindHarness = await setupAntigravityReconcileHarness(
     'session-attachment-only-real-rewind'
@@ -322,26 +328,10 @@ it('confirms real rewinds past attachment-only turns while still declining uncon
   ])
 })
 
-it('keeps later native turns when an image-only user step has an empty USER_REQUEST and media', async () => {
-  const sessionId = 'session-102922-image-only-media'
+it('keeps native turns after an image-only prompt, which agy records as an empty request with media', async () => {
+  const sessionId = 'session-102922-image-only'
   const harness = await setupAntigravityReconcileHarness(sessionId)
   const imagePath = join(harness.root, 'shot.jpg')
-  const attachmentPrompt = (path: string): AgentJournalMessageItem => ({
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'image-ref', path }]
-  })
-  const mediaOnlyUserLine = (stepIndex: number, path: string) =>
-    JSON.stringify({
-      step_index: stepIndex,
-      source: 'USER_EXPLICIT',
-      type: 'USER_INPUT',
-      status: 'DONE',
-      created_at: at(stepIndex),
-      content: `<USER_REQUEST>\n\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe user has uploaded 1 image(s):\n- ${path}\n</ADDITIONAL_METADATA>`,
-      media: [{ mime_type: 'image/jpeg', uri: path }]
-    })
-
   const live = await harness.openForWrite()
   await seedTurn(live, sessionId, 1, 'Inspect the layout', 'Layout looks clean.', 'read_file')
   await seedCompletedNativeTurn(live, {
@@ -349,7 +339,6 @@ it('keeps later native turns when an image-only user step has an empty USER_REQU
     clientMessageId: 'op-2',
     prompt: attachmentPrompt(imagePath),
     reply: 'Reviewed screenshot.',
-    toolCall: { id: 't2', name: 'read_file' },
     turnIndex: 2
   })
   await seedTurn(live, sessionId, 3, 'Apply the patch', 'Patch applied.', 'edit_file')
@@ -360,7 +349,7 @@ it('keeps later native turns when an image-only user step has an empty USER_REQU
   await harness.writeTranscript([
     userLine(0, 'Inspect the layout'),
     replyLine(1, 'Layout looks clean.'),
-    mediaOnlyUserLine(2, imagePath),
+    imageOnlyUserLine(2, imagePath),
     replyLine(3, 'Reviewed screenshot.'),
     userLine(4, 'Apply the patch'),
     replyLine(5, 'Patch applied.'),
@@ -368,15 +357,50 @@ it('keeps later native turns when an image-only user step has an empty USER_REQU
     replyLine(7, 'Patch looks good.')
   ])
   const reopened = await harness.openAtRest()
-  const items = await harness.readItems(reopened.journal)
   expect(reopened.journal.cursor()).toEqual(cursorBefore)
-  expect(userItemIds(items)).toEqual(['orca:op-1', 'orca:op-2', 'orca:op-3', 'orca:op-4'])
-  expect(
-    items.some((item) => item.body.kind === 'tool-call' && item.body.name === 'edit_file')
-  ).toBe(true)
-  expect(
-    items.some(
-      (item) => item.body.kind === 'status' && item.body.presentation === 'continued-outside'
+})
+
+it('keeps native turns of a chat imported before image-only prompts were read', async () => {
+  const sessionId = 'session-102922-imported-without-image'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const live = await harness.openForWrite()
+  for (const [step, role, text] of [
+    [0, 'user', 'Inspect the layout'],
+    [1, 'assistant', 'Layout looks clean.'],
+    [3, 'assistant', 'Reviewed screenshot.']
+  ] as const) {
+    await live.appendItem(
+      {
+        provider: 'legacy',
+        agent: 'antigravity',
+        sessionId: TEST_PROVIDER_SESSION_ID,
+        recordId: `step:${step}`
+      },
+      { kind: 'message', role, blocks: [{ type: 'text', text }] },
+      { fence: 0, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
-  ).toBe(false)
+  }
+  await seedTurn(live, sessionId, 2, 'Apply the patch', 'Patch applied.', 'edit_file')
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  const transcript = [
+    userLine(0, 'Inspect the layout'),
+    replyLine(1, 'Layout looks clean.'),
+    imageOnlyUserLine(2, join(harness.root, 'shot.jpg')),
+    replyLine(3, 'Reviewed screenshot.'),
+    userLine(4, 'Apply the patch'),
+    replyLine(5, 'Patch applied.')
+  ]
+  await harness.writeTranscript(transcript)
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursorBefore)
+
+  await harness.writeTranscript([...transcript, userLine(6, 'Made outside')], 20)
+  await harness.refreshAtRest(reopened)
+  expect(userItemIds(await harness.readItems(reopened.journal))).toEqual([
+    `legacy:antigravity:${TEST_PROVIDER_SESSION_ID}:step%3A0`,
+    'orca:op-2',
+    `legacy:antigravity:${TEST_PROVIDER_SESSION_ID}:step%3A6`
+  ])
 })

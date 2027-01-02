@@ -24,6 +24,7 @@ import {
 } from './antigravity-transcript-source-discovery'
 import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
 import { matchAntigravityTranscript } from './antigravity-transcript-steers'
+import { foldImageOnlyTranscriptTurns } from './antigravity-transcript-turn-overlay'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
 // The host's at-rest scheduler holds the read permit and keeps one flight per chat.
@@ -206,7 +207,20 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        const matched = matchAntigravityTranscript(baseline.journalTurns, read.turns)
+        let transcriptTurns = read.turns
+        let matched = matchAntigravityTranscript(baseline.journalTurns, transcriptTurns)
+        if (
+          matched.matchedPrefix < matched.journalTurns.length &&
+          read.turns.some((turn) => turn.user?.fullText === '')
+        ) {
+          // A chat saved without its image-only prompts must not look rewound.
+          const foldedTurns = foldImageOnlyTranscriptTurns(read.turns)
+          const folded = matchAntigravityTranscript(baseline.journalTurns, foldedTurns)
+          if (folded.matchedPrefix === folded.journalTurns.length) {
+            transcriptTurns = foldedTurns
+            matched = folded
+          }
+        }
         if (matched.alignmentBudgetExceeded) {
           cacheOutcome = 'cooldown'
           warn('alignment-budget-exceeded')
@@ -220,7 +234,7 @@ async function runReconcile(
             epoch: baseline.physicalCursor.epoch,
             sequence: baseline.physicalCursor.sequence,
             journalTurns,
-            transcriptTurns: read.turns,
+            transcriptTurns,
             matchedPrefix,
             keptStepRevisions: baseline.keptStepRevisions,
             check
@@ -238,7 +252,7 @@ async function runReconcile(
           providerSessionId,
           isFullTranscript: source.isFullTranscript,
           baseline: { ...baseline, journalTurns },
-          transcriptTurns: read.turns,
+          transcriptTurns,
           matchedPrefix,
           preservedTurnItemIds: matched.preservedTurnItemIds,
           history,
@@ -248,7 +262,7 @@ async function runReconcile(
         const repairs = [...normalizePlans, ...(await planDiscardedAntigravitySteps(planInput))]
         if (
           matchedPrefix === journalTurns.length &&
-          matchedPrefix === read.turns.length &&
+          matchedPrefix === transcriptTurns.length &&
           repairs.length === 0
         ) {
           cacheOutcome = 'ok'
