@@ -11,8 +11,10 @@ import { getWorkspaceReferenceIdentity } from '../../workspace-attachments/works
 import { WORKSPACE_ATTACHMENT_NUMBER_SLOTS } from '../../workspace-attachments/workspace-attachment-legacy'
 
 export type HostedReviewContext = Partial<
-  Pick<Worktree, (typeof HOSTED_REVIEW_LINK_KEYS)[number] | 'pushTarget' | 'linkedWorkItem'> &
-    Pick<Worktree, 'reviewLinkBranch'>
+  Pick<
+    Worktree,
+    (typeof HOSTED_REVIEW_LINK_KEYS)[number] | 'pushTarget' | 'reviewLinkBranch' | 'linkedWorkItem'
+  >
 >
 
 type HostedReviewSelectionSignature = { links: string; source: string | null }

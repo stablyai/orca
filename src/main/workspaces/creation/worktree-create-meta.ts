@@ -6,7 +6,6 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
-import { hasHostedReviewLink } from '#shared/worktree/hosted-review/hosted-review-links'
 import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import { resolveWorktreeCreateDisplayNameMeta } from './worktree-display-name'
 import { getWorktreeCreationLayout } from '../paths/worktree-logic'
@@ -87,10 +86,7 @@ export function buildCreatedWorktreeMeta(args: {
     ...(args.pushTarget
       ? { pushTarget: pushTargetWithLocalBranch(args.pushTarget, branchName) }
       : {}),
-    // A branch still awaiting its first message gets renamed, so its name proves nothing.
-    ...(hasHostedReviewLink(request) && !request.pendingFirstAgentMessageRename
-      ? { reviewLinkBranch: branchName }
-      : {}),
+    reviewLinkBranch: branchName,
     ...resolveWorktreeCreateDisplayNameMeta(
       args.displayName.requested,
       branchName,

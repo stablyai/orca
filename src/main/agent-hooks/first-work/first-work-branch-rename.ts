@@ -305,9 +305,6 @@ async function runAutoRename(
     return renamed
   }
   const newBranch = renamed
-  if (attempt.isIncarnationCurrent()) {
-    deps.moveReviewLinkBranch?.(worktreeId, currentBranch, newBranch)
-  }
   if (taskFolder) {
     // Multi-repo members share one task branch.
     await renameCompanionBranches(

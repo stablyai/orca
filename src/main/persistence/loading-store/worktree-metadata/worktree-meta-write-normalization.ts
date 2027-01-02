@@ -82,14 +82,12 @@ export function mergeWorktreeMetaForWrite(
     ...normalizeGitHubPRSuppressionUpdate(normalizedUpdates, base?.linkedPR),
     ...identity
   }
-  // The branch belongs to the links saved with it; other or no links must not inherit it.
-  if (linksNewHostedReview(updated, base)) {
-    updated.reviewLinkBranch = updates.reviewLinkBranch
-  } else if (updates.linkedItemsSelectionChanged === false) {
-    // A stale window's attachment edit can name a review this row did not select.
-    updated.reviewLinkBranch = base?.reviewLinkBranch
-  }
-  if (!hasHostedReviewLink(updated) || updated.reviewLinkBranch === undefined) {
+  // Another link must not inherit it, and a branch awaiting its automatic name will be renamed.
+  if (
+    !hasHostedReviewLink(updated) ||
+    updated.pendingFirstAgentMessageRename ||
+    (linksNewHostedReview(updated, base) && !updates.reviewLinkBranch)
+  ) {
     delete updated.reviewLinkBranch
   }
   const nextInstanceId = identity?.instanceId ?? metaUpdates.instanceId
