@@ -96,6 +96,8 @@ export type GitUncommittedEntry = GitExecutableBitChange & {
   conflictStatus?: GitConflictResolutionStatus
   conflictStatusSource?: GitConflictStatusSource
   submodule?: GitSubmoduleStatus
+  /** Set on a nested submodule listed from an expanded submodule's commits. */
+  isSubmodule?: boolean
   // Submodule-internal entries carry the parent-relative submodule root for diff routing and read-only gating; parent staging cannot modify them.
   submoduleRoot?: string
   // An expanded row from the child's index, distinct from a staged change to the parent's gitlink.
