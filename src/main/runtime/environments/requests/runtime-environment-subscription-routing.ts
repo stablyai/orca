@@ -255,10 +255,16 @@ export async function subscribeRuntimeEnvironment(
             }),
           effectiveTimeoutMs
         )
+        const clearDeadline = (): void => clearTimeout(deadline)
         completeTimed = () => {
-          clearTimeout(deadline)
+          clearDeadline()
           complete()
         }
+        signal?.addEventListener('abort', clearDeadline, { once: true })
+        return connect().catch((error: unknown) => {
+          clearDeadline()
+          throw error
+        })
       }
       return connect()
     },

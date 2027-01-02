@@ -31,6 +31,9 @@ vi.mock('#shared/remote-runtime/requests/remote-runtime-subscription-transport',
         isOpen: () => isOpen
       })
     begin(params, () => callbacks.onResponse(reply))
+    if (host.started.at(-1)?.path === 'refused') {
+      throw new Error('refused')
+    }
     return {
       requestId: 'read',
       close: () => {},
@@ -125,4 +128,16 @@ it('gives the place of a closed or stuck read to the next one', async () => {
   started[3].answer()
   await settle()
   expect(reads[3].events).toEqual(['response'])
+})
+
+it.each(['cancelled', 'refused'])('sends nothing later for a %s read', async (path) => {
+  vi.useFakeTimers()
+  const { controller, events } = read('paired', path)
+  await settle()
+  expect(started).toHaveLength(1)
+  if (path === 'cancelled') {
+    controller.abort()
+  }
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(events).toEqual([])
 })
