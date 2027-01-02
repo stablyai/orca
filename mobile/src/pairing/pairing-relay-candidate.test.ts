@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RelayOuterError } from '../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
-import { pairingRelay } from '../test-support/rpc-recording/fixtures/relay-pairing-fixtures'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
+import { pairingRelay } from '../test-support/pairing-relay-fixture'
 import type { connect } from '../transport/rpc/direct-rpc-connect'
 import type { connectMobileRelayForPairing } from './mobile-relay-physical-client'
 import { startPreProfilePairing } from './pre-profile-pairing-coordinator'
@@ -92,6 +92,15 @@ describe('pairing over a busy invite', () => {
     attempt.dispose()
   })
 
+  it('follows the director when the later dial finds the computer on another cell', async () => {
+    const moved = new RelayOuterError(4409, true)
+    const { attempt, dialedAt, log } = pair([BUSY, moved, 'answers'])
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(dialedAt).toHaveLength(3)
+    expect(log).toContain('Pairing path selected')
+    attempt.dispose()
+  })
+
   it('gives up when the invite is still busy', async () => {
     const { ended, dialedAt } = pair([BUSY, BUSY, 'answers'])
     await vi.advanceTimersByTimeAsync(20_000)
@@ -100,12 +109,12 @@ describe('pairing over a busy invite', () => {
   })
 
   it.each([
-    ['a refused invite', new RelayOuterError(4401, true)],
-    ['a 4429 close with no hello', new RelayOuterError(4429, false)]
-  ])('does not dial again for %s', async (_case, error) => {
+    ['a refused invite', new RelayOuterError(4401, true), 'relay rejected the pairing code'],
+    ['a 4429 close with no hello', new RelayOuterError(4429, false), 'pairing paths both failed']
+  ])('does not dial again for %s', async (_case, error, reason) => {
     const { ended, dialedAt } = pair([error, 'answers'])
     await vi.advanceTimersByTimeAsync(0)
-    expect(await ended).toContain('pairing paths both failed')
+    expect(await ended).toContain(reason)
     await vi.advanceTimersByTimeAsync(20_000)
     expect(dialedAt).toHaveLength(1)
   })

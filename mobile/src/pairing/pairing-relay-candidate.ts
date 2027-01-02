@@ -51,7 +51,7 @@ export function createRecoveringPairingRelayCandidate(args: {
           throw error
         }
         client = args.connect(relay, args.onLog)
-        return client.sendRequest(method, params)
+        return await sendWithRecovery(method, params)
       }
     },
     getTranscriptHashB64: () => client.getTranscriptHashB64?.() ?? null,

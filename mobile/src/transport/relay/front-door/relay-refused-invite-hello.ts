@@ -1,8 +1,8 @@
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
 
 const HELD_INVITE_CODES: readonly unknown[] = [
   MOBILE_RELAY_CLOSE_CODE.LIMIT_EXCEEDED,
-  // Edges before the busy answer refuse a held invite exactly as they refuse a spent one.
+  // On an invite's last try the edge refuses a held one exactly as a spent one.
   MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
 ]
 

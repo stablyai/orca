@@ -74,7 +74,14 @@ export class RelayFrontDoorMemory {
     if (!failed || this.dependencies.now() - failed.at >= BOTH_FAILED_HOLD_MS) {
       return true
     }
-    return (await this.readNetwork()) !== failed.network
+    // A network read that hangs must not cost the phone its only other address.
+    const network = await Promise.race([
+      this.readNetwork(),
+      new Promise<undefined>((resolve) =>
+        setTimeout(() => resolve(undefined), NETWORK_READ_LIMIT_MS)
+      )
+    ])
+    return network !== failed.network
   }
 
   async noteBothFailed(): Promise<void> {
@@ -116,7 +123,7 @@ export class RelayFrontDoorMemory {
     }
     const now = this.dependencies.now()
     const sameLead = lead?.host === host ? lead : null
-    if (sameLead && now - sameLead.at < WIN_SPACING_MS && !entry) {
+    if (sameLead && now - sameLead.at < WIN_SPACING_MS && entry?.host !== host) {
       return
     }
     const count = (sameLead?.count ?? 0) + 1

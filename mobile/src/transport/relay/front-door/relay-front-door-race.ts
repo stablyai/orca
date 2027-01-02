@@ -2,8 +2,8 @@ import type {
   RelayClientSocket,
   RelayClientSocketEvents,
   RelayCredentialKind
-} from '../../../../../src/shared/remote-runtime/relay/client/relay-client-platform'
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
+} from '#shared/remote-runtime/relay/client/relay-client-platform'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
 import { closeEvidence, createLeg, type Leg } from './relay-front-door-leg'
 import type { RelayFrontDoorMemory } from './relay-front-door-memory'
 import { BUSY_RELAY_HELLO, isRefusedInviteHello } from './relay-refused-invite-hello'

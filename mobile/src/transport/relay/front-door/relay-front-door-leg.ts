@@ -1,5 +1,5 @@
-import type { RelayClientSocket } from '../../../../../src/shared/remote-runtime/relay/client/relay-client-platform'
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
+import type { RelayClientSocket } from '#shared/remote-runtime/relay/client/relay-client-platform'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
 import { relayFrontDoorHost } from './relay-front-doors'
 
 export type Leg = {

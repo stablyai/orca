@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RelayClientSocketEvents } from '../../../../../src/shared/remote-runtime/relay/client/relay-client-platform'
+import type { RelayClientSocketEvents } from '#shared/remote-runtime/relay/client/relay-client-platform'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
 vi.mock('expo-network', () => ({}))
@@ -135,7 +135,7 @@ describe('relay front door fallback', () => {
     expect(seen).toEqual(['open', 'message:hello'])
   })
 
-  // The live edge answers a held invite 4401, as it does a spent one; newer edges answer 4429.
+  // The edge answers a held invite 4429, and 4401 when its last try is the one held.
   it.each([4401, 4429])('waits for the leg holding the invite after a hello %i', async (code) => {
     const { legs, seen } = await phone().dial()
     await vi.advanceTimersByTimeAsync(3_500)
