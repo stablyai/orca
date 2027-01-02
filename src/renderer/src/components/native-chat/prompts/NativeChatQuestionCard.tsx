@@ -308,6 +308,7 @@ export function NativeChatQuestionCard({
       disabled={isSubmitting}
       takesFocus={q.options.length === 0}
       placeholder={answerPlaceholder}
+      numberRange={freeTextInput?.numberRange}
       inputRef={answerRef}
       onChange={(value) => setOther(index, value)}
       onPointerChoose={() => {

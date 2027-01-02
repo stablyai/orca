@@ -8,6 +8,13 @@ export const FreeTextInput = lazyZodSchema(() =>
     multiline: z.boolean().optional(),
     initialValue: z.string().optional(),
     placeholder: z.string().optional(),
-    typedValue: z.literal(true).optional()
+    typedValue: z.literal(true).optional(),
+    numberRange: z
+      .object({
+        integer: z.boolean(),
+        minimum: z.number().optional(),
+        maximum: z.number().optional()
+      })
+      .optional()
   })
 )

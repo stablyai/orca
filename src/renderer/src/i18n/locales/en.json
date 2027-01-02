@@ -24477,6 +24477,8 @@
       },
       "question": {
         "otherPlaceholder": "Type your answer",
+        "integerRange": "Integer · {{range}}",
+        "numberRange": "Number · {{range}}",
         "cancel": "Cancel",
         "send": "Submit",
         "next": "Next",
