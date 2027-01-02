@@ -30,16 +30,11 @@ export function taskNotStartableError(
       taskId: task.id,
       status: task.status,
       unmetDependencies: unmetTaskDependencies(db, task),
-      ...pendingGate(db, task),
+      pendingGateId: db.decisionGates.listGates({ taskId: task.id, status: 'pending' })[0]?.id,
       ...(retryOf ? { retryOf } : {}),
       ...(failureCount !== undefined ? { failureCount } : {})
     })
   )
-}
-
-function pendingGate(db: OrchestrationDb, task: TaskRow): { pendingGateId?: string } {
-  const gate = db.decisionGates.listGates({ taskId: task.id, status: 'pending' })[0]
-  return gate ? { pendingGateId: gate.id } : {}
 }
 
 export function injectRejectedError(
