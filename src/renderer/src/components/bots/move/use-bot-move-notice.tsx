@@ -62,10 +62,11 @@ export function useBotMoveNotice(home: BotChatHome | null): NativeChatComposerNo
     }
   }
   const { offer } = params
-  if (offer && bot.shareViewer?.ownerOffer?.id !== offer.id) {
+  const asked = bot.shareViewer?.ownerOffer?.id
+  if (offer && (progress.reason === 'cancelled' || asked !== offer.id)) {
     // Asked anew, that is what counts.
     return (
-      ownerOffer ?? {
+      (asked !== offer.id && ownerOffer) || {
         ...notice,
         text: t('bots.move.beOwner.takenBack', '{{owner}} took it back.', {
           owner: offer.ownerName.split(/\s+/)[0]

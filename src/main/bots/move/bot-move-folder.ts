@@ -145,9 +145,10 @@ async function listHome(
       return leave(folder)
     }
     const coming = only && folder === '.' ? await comingOf(home, names, only) : null
-    for (const name of names) {
+    for (const found of names) {
+      const name = coming?.get(found) ?? found
       const path = posix.join(folder, name)
-      if (coming && !coming.has(name)) {
+      if (coming && !coming.has(found)) {
         if (isNamedThatItStays(name)) {
           leave(path)
         }

@@ -12,6 +12,8 @@ import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-con
 const OFFERS_PATH = '/v1/connector/bot-offers'
 const Answer = lazyZodSchema(() => z.object({ state: z.string() }))
 
+type NewOffer = Omit<BotOwnerOffer, 'offerId' | 'accountId' | 'ended'>
+
 export function botOwnerOffers(
   deps: () => BotControllerDependencies,
   /** The bots queue: one change of a bot at a time. */
@@ -77,10 +79,10 @@ export function botOwnerOffers(
   }
   /** Who said no to the last one, by bot. Only for its owner to read, so a start forgets it. */
   const declined = new Map<string, string>()
-  const make = async (
-    botId: string,
-    offer: Omit<BotOwnerOffer, 'offerId' | 'accountId' | 'ended'>
-  ): Promise<string | null> => {
+  const make = async (botId: string, offer: NewOffer, seen?: string): Promise<string | null> => {
+    if (standing(botId).offer?.offerId !== seen) {
+      return 'changed'
+    }
     const accountId = deps().connectorCloud?.()?.signedInAccount()
     if (!accountId) {
       return 'signed_out'
@@ -105,15 +107,30 @@ export function botOwnerOffers(
     // Taken back while it was sent. The cloud then keeps it ended, whichever it heard first.
     return error ?? (open(botId)?.offerId === row.offerId ? null : 'taken_back')
   }
+  /** What everybody is shown of it, and may do. `seen` with `make`: the offer that a window knew of. */
+  const standing = (botId: string) => {
+    const { connectorCloud, offersOwners, hasTeam } = deps()
+    const isOn = offersOwners?.() === true
+    const account = connectorCloud?.()?.signedInAccount()
+    const row = open(botId)
+    const offer = row && (!account || row.accountId === account) ? row : undefined
+    return {
+      canAsk: isOn && hasTeam?.() === true,
+      offer,
+      /** Also for the person asked. */
+      canAnswer: isOn && offer !== undefined,
+      declined: declined.get(botId)
+    }
+  }
   return {
     of: open,
     end,
-    declinedBy: (botId: string) => declined.get(botId),
-    decline: async (botId: string): Promise<void> => {
+    standing,
+    decline: async (botId: string, offerId: string): Promise<void> => {
       const row = open(botId)
-      if (row) {
+      if (row?.offerId === offerId) {
         declined.set(botId, row.to)
-        await end(botId, row.offerId)
+        await end(botId, offerId)
       }
     },
     /** The bot has another owner, and the cloud ended the offer as it got them. */
@@ -122,11 +139,8 @@ export function botOwnerOffers(
       await (rowOf(botId) && save(botId, undefined))
     },
     /** Null, or why it can't be offered. */
-    make: (
-      botId: string,
-      offer: Omit<BotOwnerOffer, 'offerId' | 'accountId' | 'ended'>
-    ): Promise<string | null> =>
-      runKeyedSerializedOperation(making, botId, () => make(botId, offer)),
+    make: (botId: string, offer: NewOffer, seen?: string): Promise<string | null> =>
+      runKeyedSerializedOperation(making, botId, () => make(botId, offer, seen)),
     /** At start. */
     settle: async (): Promise<void> => {
       for (const [botId, row] of requireBotStore(

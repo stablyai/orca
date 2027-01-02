@@ -19,7 +19,8 @@ function isSettled(progress: BotMoveProgress): boolean {
   return left !== null && !leftOut.length && !left?.files.length && !left?.records.length
 }
 
-export function showBotMove(run: BotMoveRun): void {
+/** `tellsEnd`: also that it was called off. */
+export function showBotMove(run: BotMoveRun, tellsEnd = false): void {
   const isMoved = (progress: BotMoveProgress) => 'result' in progress && progress.result === 'moved'
   for (const [id, { botId, progress }] of runs) {
     // Why an earlier try failed is over with the next one; what stayed behind, once the bot has moved again.
@@ -27,7 +28,8 @@ export function showBotMove(run: BotMoveRun): void {
       runs.delete(id)
     }
   }
-  if (isSettled(run.progress)) {
+  const isCalledOff = 'reason' in run.progress && run.progress.reason === 'cancelled'
+  if (isSettled(run.progress) && !(tellsEnd && isCalledOff)) {
     runs.delete(run.run)
   } else {
     runs.set(run.run, run)

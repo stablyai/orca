@@ -87,9 +87,9 @@ export async function stepOffered(
         return over
       }
       const bot = 'sessionIds' in reply && records.list().find(({ id }) => id === params.botId)
-      return bot
-        ? { ...reply, stays: await staysOf(botHomeFolder(bot), HOME_FOR_NEW_OWNER) }
-        : reply
+      // A home that can't be read is told by the copy of it.
+      const stays = bot && (await staysOf(botHomeFolder(bot), HOME_FOR_NEW_OWNER).catch(() => null))
+      return stays ? { ...reply, stays } : reply
     }
   }
 }

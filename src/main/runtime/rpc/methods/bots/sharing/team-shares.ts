@@ -25,6 +25,7 @@ import {
 } from '#shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
+  BotTeamSharesAskOwner,
   BotTeamSharesEndOwnerAsk,
   BotTeamSharesEveryone,
   BotTeamSharesRemove,
@@ -382,24 +383,28 @@ export const BOT_TEAM_SHARES_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
-    params: BotTeamSharesRemove,
-    handler: async ({ botId, shareId }, context) => {
+    params: BotTeamSharesAskOwner,
+    handler: async ({ botId, shareId, seen }, context) => {
       sharerOnly(context)
       const { records, botTeamEveryone } = context.runtime.parts.bots
       const share = sharesNow(context, botId).find((entry) => entry.shareId === shareId)
       const team = botTeamEveryone?.ownTeam()
-      const bot = ownerAskNow(context, botId)
-      if (!team || !bot.nextOwner || share?.kind !== 'account' || !botShareUsable(share)) {
+      const { nextOwner } = ownerAskNow(context, botId)
+      if (!team || !nextOwner?.canAsk || share?.kind !== 'account' || !botShareUsable(share)) {
         throw new InvalidArgumentError(CANT_ASK)
       }
-      const error = await records.ownerOffers.make(botId, {
-        orgId: team.orgId,
-        orgName: team.teamName || undefined,
-        to: share.accountId,
-        installationId: await loadOrCreateHostInstallationId(
-          getAppEnvironment().getPath('userData')
-        )
-      })
+      const error = await records.ownerOffers.make(
+        botId,
+        {
+          orgId: team.orgId,
+          orgName: team.teamName || undefined,
+          to: share.accountId,
+          installationId: await loadOrCreateHostInstallationId(
+            getAppEnvironment().getPath('userData')
+          )
+        },
+        seen
+      )
       if (error) {
         console.warn('[bots] could not ask somebody to be a bot’s owner', { botId, error })
         throw new InvalidArgumentError(error === 'not_on_team' ? NOT_ON_TEAM : CANT_ASK)
@@ -413,16 +418,16 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: BotTeamSharesEndOwnerAsk,
-    handler: async ({ botId }, context) => {
+    handler: async ({ botId, offerId }, context) => {
       const person = actingShareScopeOf(context.callerScope)
       if (!person) {
         sharerOnly(context)
       }
       const { ownerOffers } = context.runtime.parts.bots.records
       if (!person) {
-        await ownerOffers.end(botId)
+        await ownerOffers.end(botId, offerId)
       } else if (ownerOffers.of(botId)?.to === person.accountId) {
-        await ownerOffers.decline(botId)
+        await ownerOffers.decline(botId, offerId)
       }
       return { bot: shownTo(context, person, ownerAskNow(context, botId)) }
     }

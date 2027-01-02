@@ -53,16 +53,19 @@ async function askStep(
   return BotMoveStepReply.parse(await promise.finally(() => stream.unsubscribe()))
 }
 
-/** What of the bot's folder its old owner keeps. None where that can't be told in time: it is named at the end. */
+/** What of the bot's folder its old owner keeps. Null: not known in time. `over`: the offer is. */
 export async function staysWithOwner(
   from: RuntimeClientTarget,
   botId: string,
   { id, installationId }: { id: string; installationId: string }
-): Promise<readonly string[]> {
+): Promise<readonly string[] | 'over' | null> {
   const late = new Promise<null>((done) => setTimeout(() => done(null), ASKS_MS))
   const look = askStep(from, { action: 'look', installationId, botId }, { botId, offerId: id })
   const reply = await Promise.race([look.catch(() => null), late])
-  return (reply && 'stays' in reply && reply.stays) || []
+  if (reply && 'reason' in reply && reply.reason === 'cancelled') {
+    return 'over'
+  }
+  return (reply && 'stays' in reply && reply.stays) || null
 }
 
 const installationOf = async (target: RuntimeClientTarget): Promise<string> => {

@@ -426,9 +426,7 @@ function PeopleList({
                   : null
               }
               actions={[
-                ...(makeOwner && person.shareId
-                  ? [makeOwner({ ...person, shareId: person.shareId })]
-                  : []),
+                ...makeOwner(person),
                 // The team gives it to them, also while it can't be read: nothing to take away here.
                 ...(manage && person.shareId && !person.listed?.fromTeam && !person.listed?.fixed
                   ? [

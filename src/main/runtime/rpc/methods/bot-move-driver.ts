@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { BotMoveStepReply, type BotMoveStep } from '#shared/rpc-contract/bot-move-step'
 import type { BotMoveProgress, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
-import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeEnvironmentRegistryRoot } from '../../environments/catalog/runtime-environment-registry-root'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import {
@@ -453,8 +453,9 @@ async function driveBotMove(
       if (answer.reason !== 'offline') {
         return { result: 'stayed', reason: answer.reason }
       }
-      const known = await listEnvironments(getRuntimeEnvironmentRegistryRoot())
-      if (!known.some(({ id }) => id === paired)) {
+      const root = getRuntimeEnvironmentRegistryRoot()
+      // Also the computer of a shared bot, which no list of paired ones has.
+      if (!(await resolveEnvironment(root, paired).catch(() => null))) {
         return { result: 'stayed', reason: 'wrong-host' }
       }
       waits = 'offline'
@@ -511,7 +512,8 @@ export async function startBotMove(
     tell(progress)
   }
   const end = (result: Result) => {
-    showBotMove({ ...params, run, progress: result })
+    // That the owner took it back is news to who said yes. Their own Cancel isn't.
+    showBotMove({ ...params, run, progress: result }, offer && !cancel.signal.aborted)
     return result
   }
   // From its first moment on, every window shows it and can call it off.

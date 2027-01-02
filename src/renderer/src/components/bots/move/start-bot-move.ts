@@ -40,8 +40,7 @@ async function openOwnBot(botId: string, page: string | null) {
   const { activeView, activeWorktreeId } = useAppStore.getState()
   const isStillThere = activeWorktreeId === null || activeWorktreeId === page
   if (bot && activeView === 'terminal' && isStillThere) {
-    openBotHome(bot)
-    return true
+    return openBotHome(bot)
   }
   return false
 }

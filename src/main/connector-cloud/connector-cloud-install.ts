@@ -4,6 +4,7 @@ import { toldTeamOf, withTeamOffers } from '../bots/team-share/team-offers'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
+  CONNECTOR_CLOUD_BOT_OFFERS_FEATURE,
   CONNECTOR_REPLIES_STOP_COVERED_FEATURE,
   leaveThreadCloudFeature
 } from '#shared/connector-cloud-features'
@@ -92,6 +93,7 @@ export function createConnectorCloud({
   onHelloAnswered
 }: ConnectorCloudHost): ConnectorCloud | null {
   const auth = getOrcaCloudAuthConfig()
+  let offersOwners = false
   if (!auth.configured) {
     return null
   }
@@ -333,6 +335,12 @@ export function createConnectorCloud({
         migratePlaces()
         slackDrain.onHello()
         const features = runtime.parts.bots.getConnectorCloud()?.cloudFeatures()
+        const offersNow = features?.has(CONNECTOR_CLOUD_BOT_OFFERS_FEATURE) === true
+        if (offersNow !== offersOwners) {
+          // Lists read before this answer said nothing of new owners.
+          offersOwners = offersNow
+          runtime.parts.bots.notifyBotsChanged({ kinds: ['bot'] })
+        }
         if (features?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE)) {
           // Also where no bot answers on GitHub: the first chat's commits need the app's name.
           gitHubInstallations.appUser()

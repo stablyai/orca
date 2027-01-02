@@ -15,9 +15,10 @@ import { firstNameOf } from './bot-move-words'
 import { startBotMove } from './start-bot-move'
 import { useMovesBots } from './use-moves-bots'
 
-function staysText(t: Translate, owner: string, files: readonly string[]): string {
-  const [file] = files
-  if (!file) {
+function staysText(t: Translate, owner: string, files: readonly string[] | null): string {
+  const [file] = files ?? []
+  if (!files || !file) {
+    // Files that nobody could name yet are named at the end.
     return t('bots.move.beOwner.staysSignIns', '{{owner}}’s sign-ins stay with {{owner}}.', {
       owner
     })
@@ -33,6 +34,9 @@ function staysText(t: Translate, owner: string, files: readonly string[]): strin
         { owner, count: files.length }
       )
 }
+
+/** Offers being answered, so a second click does nothing. */
+const underWay = new Set<string>()
 
 export function useBotOwnerOfferNotice(bot: Bot | null): NativeChatComposerNotice | null {
   const t = useTranslate()
@@ -55,6 +59,9 @@ export function useBotOwnerOfferNotice(bot: Bot | null): NativeChatComposerNotic
       readComputerName(ownBotHost().target),
       staysWithOwner(from, bot.id, offer)
     ])
+    if (stays === 'over' || !underWay.has(offer.id)) {
+      return
+    }
     const confirmed = await confirm({
       title: t('bots.move.beOwner.title', 'Be the owner of {{name}}?', { name: bot.name }),
       description: [
@@ -69,7 +76,7 @@ export function useBotOwnerOfferNotice(bot: Bot | null): NativeChatComposerNotic
     })
     if (confirmed) {
       const { installationId, ...rest } = offer
-      void startBotMove(t, bot.name, {
+      await startBotMove(t, bot.name, {
         botId: bot.id,
         from: from.environmentId,
         to: null,
@@ -89,11 +96,21 @@ export function useBotOwnerOfferNotice(bot: Bot | null): NativeChatComposerNotic
     }),
     action: {
       label: t('bots.move.beOwner.accept', 'Accept'),
-      onClick: () => void accept().catch(failed),
+      onClick: () => {
+        if (!underWay.has(offer.id)) {
+          underWay.add(offer.id)
+          void accept()
+            .catch(failed)
+            .finally(() => underWay.delete(offer.id))
+        }
+      },
       status: (
         <NativeChatActionButton
           label={t('bots.move.beOwner.decline', 'Decline')}
-          onClick={() => void endBotOwnerAsk(bot).catch(failed)}
+          onClick={() => {
+            underWay.delete(offer.id)
+            void endBotOwnerAsk(bot, offer.id).catch(failed)
+          }}
         />
       )
     }

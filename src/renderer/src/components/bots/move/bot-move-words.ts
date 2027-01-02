@@ -29,7 +29,7 @@ function shortlyListed(t: Translate, names: readonly string[]): string {
 export const firstNameOf = (name: string) => name.split(/\s+/)[0]!
 
 /** What a new owner doesn't get of the bot's folder. */
-export const botStaysText = (t: Translate, owner: string, names: readonly string[]) =>
+const botStaysText = (t: Translate, owner: string, names: readonly string[]) =>
   t('bots.move.beOwner.stays', 'Stays with {{owner}}: {{list}}.', {
     owner: firstNameOf(owner),
     list: shortlyListed(t, names)

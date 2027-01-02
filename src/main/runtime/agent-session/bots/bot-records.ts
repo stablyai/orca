@@ -75,12 +75,12 @@ export function createBotRecords(
         .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
     sharingOn: teamSharingOn,
-    mayOfferOwner: () => {
+    hasTeam: () => host.service.parts.bots.botTeamEveryone?.ownTeam() != null,
+    offersOwners: () => {
       const { bots } = host.service.parts
       return (
         teamSharingOn() &&
         RUNTIME_CAPABILITIES.some((each: string) => each === CHAT_MOVE_RUNTIME_CAPABILITY) &&
-        bots.botTeamEveryone?.ownTeam() != null &&
         bots.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OFFERS_FEATURE) === true
       )
     },

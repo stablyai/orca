@@ -133,16 +133,15 @@ function botShareViewerRole(
   const { shareRoles, ownerOffers } = runtime.parts.bots.records
   const viewer = actingShareScopeOf(scope)
   const role = viewer ? shareRoles.roleOf(viewer) : undefined
-  const offer = ownerOffers.of(scope.botId)
-  const ownerId = runtime.parts.bots.getConnectorCloud()?.signedInAccount()
+  const { offer, canAnswer } = ownerOffers.standing(scope.botId)
   return {
-    ...(offer && ownerId && offer.to === viewer?.accountId
+    ...(offer && canAnswer && offer.to === viewer?.accountId
       ? {
           ownerOffer: {
             id: offer.offerId,
             orgId: offer.orgId,
             orgName: offer.orgName,
-            ownerId,
+            ownerId: offer.accountId,
             installationId: offer.installationId
           }
         }

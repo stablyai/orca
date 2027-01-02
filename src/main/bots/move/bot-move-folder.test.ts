@@ -503,7 +503,8 @@ describe('a second copy of the folder', () => {
     const only = HOME_FOR_NEW_OWNER
     const packing = packBotFolder(home, packedAt(), {}, undefined, only)
     if (isSame) {
-      expect([...(await packing).packed.files.keys()]).toContain('soul.md')
+      // By its own name, as the disk there may tell the two apart.
+      expect([...(await packing).packed.files.keys()]).toContain('SOUL.md')
     } else {
       await expect(packing).rejects.toMatchObject({ reason: 'absent', path: 'SOUL.md' })
     }

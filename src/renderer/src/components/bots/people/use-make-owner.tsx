@@ -23,24 +23,26 @@ export function offerText(t: Translate, { nextOwner }: Bot, accountId: string): 
   }
 }
 
-/** Null where the bot can't be given to anybody, and on anybody's list but the owner's. */
+/** Empty on anybody's list but the owner's, and for a person who can't be asked. */
 export function useMakeOwner(
   bot: Bot
-): ((person: { accountId: string; shareId: string; name: string }) => PersonAction) | null {
+): (person: { accountId: string; shareId?: string; name: string }) => PersonAction[] {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const { nextOwner } = bot
-  if (!nextOwner) {
-    return null
-  }
   return ({ accountId, shareId, name }) => {
-    if (nextOwner.asked === accountId) {
-      return {
-        key: 'take-back',
-        label: t('bots.people.takeBack', 'Take back'),
-        icon: <Undo2 />,
-        onSelect: () => void endBotOwnerAsk(bot).catch(failed)
-      }
+    const { canAsk, asked, offerId } = bot.nextOwner ?? {}
+    if (offerId && asked === accountId) {
+      return [
+        {
+          key: 'take-back',
+          label: t('bots.people.takeBack', 'Take back'),
+          icon: <Undo2 />,
+          onSelect: () => void endBotOwnerAsk(bot, offerId).catch(failed)
+        }
+      ]
+    }
+    if (!canAsk || !shareId) {
+      return []
     }
     const firstName = name.trim().split(/\s+/)[0] || name
     const ask = async () => {
@@ -56,13 +58,15 @@ export function useMakeOwner(
         ),
         confirmLabel: t('bots.people.makeOwner.confirm', 'Ask {{name}}', { name: firstName })
       })
-      await (confirmed && askBotOwner(bot, shareId))
+      await (confirmed && askBotOwner(bot, shareId, offerId))
     }
-    return {
-      key: 'make-owner',
-      label: t('bots.people.makeOwner.menu', 'Make owner…'),
-      icon: <UserCheck />,
-      onSelect: () => void ask().catch(failed)
-    }
+    return [
+      {
+        key: 'make-owner',
+        label: t('bots.people.makeOwner.menu', 'Make owner…'),
+        icon: <UserCheck />,
+        onSelect: () => void ask().catch(failed)
+      }
+    ]
   }
 }
