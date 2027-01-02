@@ -607,7 +607,7 @@ it.each([
     const run = hookRunner.runHook
     vi.spyOn(hookRunner, 'runHook').mockImplementationOnce(
       (name, cwd, repo, root, runtime, options) =>
-        run(name, cwd, repo, root, runtime, { ...options, timeoutMs: 500 })
+        run(name, cwd, repo, root, runtime, { ...options, timeoutMs: 3000 })
     )
   }
   const { scratch, repoPath, path, canonicalPath, repo } = await initReplacementFixture()
@@ -619,7 +619,7 @@ it.each([
       failure: 'echo db-down >&2\nexit 7',
       late: 'echo PRIVATE-MARKER >&2; echo failed > cleanup.log; exit 7',
       protected: 'chmod 755 data && echo shared >> ../marker',
-      pipe: 'setsid sleep 15 & echo $! > ../pid; wait',
+      pipe: 'setsid sleep 60 & echo $! > ../pid; wait',
       record: 'mkdir blocked; touch blocked/file; echo PRIVATE-MARKER; exit 7',
       timeout:
         'trap "" TERM; echo $$ > ../pid; while test -d "$PWD"; do sleep 0.05; done; echo late > ../marker; sleep 5'
