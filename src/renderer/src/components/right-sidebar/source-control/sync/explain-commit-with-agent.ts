@@ -8,14 +8,26 @@ import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation
 import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { isWorkspaceOfItsOwn } from '@/lib/workspace/ownership/workspace-of-its-own'
+import { canLaunchSourceControlSectionAgentInPlace } from '../ai/section-agent-placement'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 
 export async function explainCommitWithDefaultAgent(
-  worktreeId: string,
-  item: GitHistoryItem
+  checkoutId: string,
+  item: GitHistoryItem,
+  checkoutPath?: string | null,
+  placementWorkspaceId?: string
 ): Promise<void> {
   const state = useAppStore.getState()
+  // A multi-repo workspace's other checkouts have no sidebar row to go to.
+  const opensInPlacement =
+    !!checkoutPath &&
+    !!placementWorkspaceId &&
+    placementWorkspaceId !== checkoutId &&
+    !isWorkspaceOfItsOwn(state, checkoutId, placementWorkspaceId) &&
+    canLaunchSourceControlSectionAgentInPlace(state, checkoutId, placementWorkspaceId)
+  const worktreeId = opensInPlacement ? placementWorkspaceId : checkoutId
   const opensWorkspace = state.activeWorktreeId !== worktreeId
   const executionHostId = getResolvedExecutionHostIdForWorktree(state, worktreeId) ?? undefined
   const sendToOwnerWindow = opensWorkspace && agentActionSender(worktreeId, executionHostId)
@@ -24,7 +36,11 @@ export async function explainCommitWithDefaultAgent(
     return
   }
   const detectionTarget = getDetectionTargetIdentityForWorktree(useAppStore.getState(), worktreeId)
-  const agent = await resolveDefaultAgentForWorktreeNewTab(useAppStore.getState, worktreeId)
+  const agent = await resolveDefaultAgentForWorktreeNewTab(
+    useAppStore.getState,
+    worktreeId,
+    opensInPlacement
+  )
   // The agent belongs to the detected host; abort if the workspace moved.
   if (
     getDetectionTargetIdentityForWorktree(useAppStore.getState(), worktreeId) !== detectionTarget
@@ -51,6 +67,9 @@ export async function explainCommitWithDefaultAgent(
     requestId: createNonSecureContextUuid(),
     agent,
     worktreeId,
+    ...(opensInPlacement
+      ? { trustWorktreeId: checkoutId, initialCwd: checkoutPath, requestedSurface: 'terminal' }
+      : {}),
     prompt: explainPrompt,
     promptDelivery: 'submit-after-ready',
     ...(opensWorkspace

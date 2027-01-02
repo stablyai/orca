@@ -14,7 +14,7 @@ import { explainCommitWithDefaultAgent } from './explain-commit-with-agent'
 const CHILD = 'child::C:\\work\\child'
 const FOLDER = 'folder:f1'
 
-// Catches an agent started on the wrong side of a PC: a native Windows folder holding a WSL repository.
+// Catches the person being left in the folder while the agent starts out of sight in the repository's own workspace.
 it('starts the agent in a WSL repository’s own workspace and shows it, not in the folder', async () => {
   const repo = {
     id: 'child',
@@ -58,4 +58,28 @@ it('starts the agent in a WSL repository’s own workspace and shows it, not in 
   expect(tabsByWorktree[FOLDER] ?? []).toEqual([])
   expect(tabsByWorktree[CHILD]?.map((tab) => tab.launchAgent)).toEqual(['gemini'])
   expect(activeWorktreeId).toBe(CHILD)
+})
+
+// Catches the person being moved into a checkout that has no sidebar row to come back to.
+it('keeps the agent for a multi-repo workspace’s second repository in that workspace', async () => {
+  const [task, lib] = ['app::/t/app', 'lib::/t/lib']
+  const taskFolderMembers = [{ sourcePath: '/s/lib', checkoutPath: '/t/lib' }]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only these fields.
+  useAppStore.setState({
+    activeWorktreeId: task,
+    repos: ['app', 'lib'].map((id) => ({ id, path: `/s/${id}`, executionHostId: 'local' })),
+    worktreesByRepo: {
+      app: [{ id: task, repoId: 'app', path: '/t/app', hostId: 'local', taskFolderMembers }],
+      lib: [{ id: lib, repoId: 'lib', path: '/t/lib', hostId: 'local' }]
+    },
+    tabsByWorktree: {}
+  } as never)
+
+  const item = { id: 'abc', parentIds: [], subject: 'change', message: 'change' }
+  await explainCommitWithDefaultAgent(lib, item, '/t/lib', task)
+
+  const { tabsByWorktree, activeWorktreeId } = useAppStore.getState()
+  expect(tabsByWorktree[lib] ?? []).toEqual([])
+  expect(tabsByWorktree[task]?.map((tab) => tab.startupCwd)).toEqual(['/t/lib'])
+  expect(activeWorktreeId).toBe(task)
 })
