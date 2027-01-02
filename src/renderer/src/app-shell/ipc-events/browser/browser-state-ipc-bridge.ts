@@ -11,7 +11,10 @@ import {
   openClientHostedUrlBesideBrowserPage
 } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'
@@ -291,7 +294,15 @@ export function registerBrowserStateIpcBridge(unsubs: (() => void)[]): void {
   )
   unsubs.push(
     window.api.browser.onSessionProfilesChanged(() => {
-      void useAppStore.getState().fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
+      const store = useAppStore.getState()
+      void store.fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
+      // Each SSH host lists this computer's profiles from its own cached copy.
+      for (const listedHostId of Object.keys(store.browserSessionProfilesByHostId)) {
+        const host = parseExecutionHostId(listedHostId)
+        if (host?.kind === 'ssh') {
+          void store.fetchBrowserSessionProfiles(host.id)
+        }
+      }
     })
   )
 }

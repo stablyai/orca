@@ -53,6 +53,7 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.profileList',
   'browser.profileCreate',
   'browser.profileDelete',
+  'browser.profileRename',
   'browser.profileSetDefault',
   'browser.profileDetectBrowsers',
   'browser.profileImportFromBrowser',

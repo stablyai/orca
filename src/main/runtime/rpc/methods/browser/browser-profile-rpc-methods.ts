@@ -6,7 +6,7 @@ import {
   MAX_AGENT_COOKIE_IMPORT_SITES,
   parseCookieImportSites
 } from '#shared/browser/cookies/cookie-import-sites'
-import { ProfileCreate } from '#shared/rpc-contract/browser/browser-identity-params'
+import { ProfileCreate, ProfileRename } from '#shared/rpc-contract/browser/browser-identity-params'
 import {
   ProfileDelete,
   ProfileSetDefault,
@@ -93,6 +93,15 @@ export const BROWSER_PROFILE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileCreate,
     handler: async (params, { runtime }) => runtime.browserProfileCreate(params)
+  }),
+  defineMethod({
+    name: 'browser.profileRename',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ProfileRename,
+    handler: async (params, { runtime }) =>
+      runtime.parts.browser.edgeCommands.getBrowserCommands().browserProfileRename(params)
   }),
   defineLayoutWriteMethod({
     name: 'browser.profileDelete',

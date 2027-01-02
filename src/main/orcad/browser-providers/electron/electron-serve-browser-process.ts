@@ -307,6 +307,8 @@ export class ElectronServeBrowserProcess {
         typeof original.profileId === 'string'
       ) {
         host.notifyBrowserProfilesChanged?.({ deletedProfileId: original.profileId })
+      } else if (method === 'browserProfileRename' && isPlainRecord(result) && result.profile) {
+        host.notifyBrowserProfilesChanged?.({})
       }
     }
     if (method === 'browserTabList') {

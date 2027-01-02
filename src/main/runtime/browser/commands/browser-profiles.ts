@@ -6,6 +6,7 @@ import type {
   BrowserProfileCreateResult,
   BrowserProfileDeleteResult,
   BrowserProfileListResult,
+  BrowserProfileRenameResult,
   BrowserTabProfileCloneResult,
   BrowserTabProfileShowResult,
   BrowserTabSetProfileResult,
@@ -245,6 +246,13 @@ export class RuntimeBrowserProfiles {
     return {
       profile: await browserSessionRegistry.createProfile(params.scope, params.label)
     }
+  }
+
+  async browserProfileRename(params: {
+    profileId: string
+    label: string
+  }): Promise<BrowserProfileRenameResult> {
+    return { profile: browserSessionRegistry.renameProfile(params.profileId, params.label) }
   }
 
   async browserProfileDelete(params: { profileId: string }): Promise<BrowserProfileDeleteResult> {

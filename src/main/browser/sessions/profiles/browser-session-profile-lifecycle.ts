@@ -112,6 +112,34 @@ export function updateBrowserSessionProfileSource(
   return updated
 }
 
+export function renameBrowserSessionProfile(
+  ctx: BrowserSessionProfileLifecycleContext,
+  profileId: string,
+  label: string
+): BrowserSessionProfile | null {
+  const name = label.trim()
+  ctx.hydrateProfiles()
+  const profile = ctx.profiles.get(profileId)
+  if (!name || !profile || profile.scope === 'default') {
+    return null
+  }
+  let renamed: BrowserSessionProfile | null = null
+  ctx.persistMeta(({ profiles }) => {
+    const index = profiles.findIndex((entry) => entry?.id === profileId)
+    if (index === -1) {
+      return {}
+    }
+    renamed = { ...profile, label: name }
+    profiles[index] = { ...profiles[index], label: name }
+    return { profiles }
+  })
+  if (renamed) {
+    ctx.profiles.set(profileId, renamed)
+    ctx.onProfilesChanged()
+  }
+  return renamed
+}
+
 function persistProfileSource(
   ctx: BrowserSessionProfileLifecycleContext,
   profile: BrowserSessionProfile,

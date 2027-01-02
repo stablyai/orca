@@ -31,6 +31,7 @@ import {
   clearProfilePendingCookieImport,
   createBrowserSessionProfile,
   deleteBrowserSessionProfile,
+  renameBrowserSessionProfile,
   setDefaultBrowserSessionProfile,
   updateBrowserSessionProfileSource,
   type BrowserSessionProfileLifecycleContext
@@ -324,6 +325,10 @@ class BrowserSessionRegistry {
     source: BrowserSessionProfile['source']
   ): BrowserSessionProfile | null {
     return updateBrowserSessionProfileSource(this.lifecycleContext(), profileId, source)
+  }
+
+  renameProfile(profileId: string, label: string): BrowserSessionProfile | null {
+    return renameBrowserSessionProfile(this.lifecycleContext(), profileId, label)
   }
 
   deleteProfile(profileId: string): Promise<boolean> {

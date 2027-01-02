@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Import, Loader2, RefreshCw, Trash2 } from 'lucide-react'
+import { Import, Loader2, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
   BrowserCookieImportSummary,
   BrowserSessionProfile
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { Button } from '../../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import { useAppStore } from '../../../../store/index'
 import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
@@ -14,6 +15,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { formatCookieRefreshSourceLabel } from '@/lib/browser/cookies/browser-cookie-refresh'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { useBrowserCookieRefresh } from '../../../browser-pane/assemble-chrome/profile-routing/use-browser-cookie-refresh'
+import { BrowserRenameProfileDialog } from './BrowserRenameProfileDialog'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { BrowserDataImportDialog } from '../../../browser-pane/import/BrowserDataImportDialog'
 import type {
   BrowserImportDestinationRoute,
@@ -29,6 +32,8 @@ export type BrowserProfileRowProps = {
     summary: BrowserCookieImportSummary | null
     error: string | null
   } | null
+  /** Settings' selected host, whose copy of the profile a rename changes. */
+  hostId: ExecutionHostId
   isActive: boolean
   onSelect: () => void
   /** Settings' selected host when it is an SSH host: imports fill that host's jar. */
@@ -40,6 +45,7 @@ export type BrowserProfileRowProps = {
 export function BrowserProfileRow({
   profile,
   importState,
+  hostId,
   isActive,
   onSelect,
   sshRoute = null,
@@ -48,6 +54,7 @@ export function BrowserProfileRow({
 }: BrowserProfileRowProps): React.JSX.Element {
   const t = useTranslate()
   const [importOpen, setImportOpen] = useState(false)
+  const [renameOpen, setRenameOpen] = useState(false)
   const isImporting = importState?.profileId === profile.id && importState.status === 'importing'
   const {
     source: refreshSource,
@@ -161,42 +168,72 @@ export function BrowserProfileRow({
             )}
             {t('browser.import.actionShort', 'Import')}
           </Button>
-          {/* An SSH host shows this computer's profiles; removing one there would delete it everywhere. */}
+          {/* An SSH host shows this computer's profiles; renaming or removing one there would change it everywhere. */}
           {profile.scope === 'default' || sshRoute ? null : (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 text-muted-foreground hover:text-destructive"
-              aria-label={t(
-                'auto.components.settings.BrowserProfileRow.removeProfile',
-                'Remove profile'
-              )}
-              onClick={async () => {
-                const ok = await useAppStore.getState().deleteBrowserSessionProfile(profile.id)
-                if (ok) {
-                  toast.success(
-                    t(
-                      'auto.components.settings.BrowserProfileRow.8e636cae25',
-                      'Profile "{{value0}}" removed.',
-                      { value0: translateBrowserSessionProfileLabel(profile.label, profile.id, t) }
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost-muted"
+                    size="icon"
+                    className="size-7"
+                    aria-label={t('settings.browser.profiles.renameProfile', 'Rename profile')}
+                    onClick={() => setRenameOpen(true)}
+                  >
+                    <Pencil className="size-3" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {t('settings.browser.profiles.renameProfile', 'Rename profile')}
+                </TooltipContent>
+              </Tooltip>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7 text-muted-foreground hover:text-destructive"
+                aria-label={t(
+                  'auto.components.settings.BrowserProfileRow.removeProfile',
+                  'Remove profile'
+                )}
+                onClick={async () => {
+                  const ok = await useAppStore.getState().deleteBrowserSessionProfile(profile.id)
+                  if (ok) {
+                    toast.success(
+                      t(
+                        'auto.components.settings.BrowserProfileRow.8e636cae25',
+                        'Profile "{{value0}}" removed.',
+                        {
+                          value0: translateBrowserSessionProfileLabel(profile.label, profile.id, t)
+                        }
+                      )
                     )
-                  )
-                } else {
-                  toast.error(
-                    t(
-                      'auto.components.settings.BrowserProfileRow.removeFailed',
-                      'Could not remove profile "{{value0}}".',
-                      { value0: translateBrowserSessionProfileLabel(profile.label, profile.id, t) }
+                  } else {
+                    toast.error(
+                      t(
+                        'auto.components.settings.BrowserProfileRow.removeFailed',
+                        'Could not remove profile "{{value0}}".',
+                        {
+                          value0: translateBrowserSessionProfileLabel(profile.label, profile.id, t)
+                        }
+                      )
                     )
-                  )
-                }
-              }}
-            >
-              <Trash2 className="size-3" />
-            </Button>
+                  }
+                }}
+              >
+                <Trash2 className="size-3" />
+              </Button>
+            </>
           )}
         </div>
       </div>
+      {renameOpen ? (
+        <BrowserRenameProfileDialog
+          profile={profile}
+          hostId={hostId}
+          onClose={() => setRenameOpen(false)}
+        />
+      ) : null}
       <BrowserDataImportDialog
         open={importOpen}
         onOpenChange={setImportOpen}

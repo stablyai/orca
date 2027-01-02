@@ -405,7 +405,7 @@ import {
   GrabSetMode,
   GrabViewportBridge
 } from './browser/browser-grab-params'
-import { BrowserIdentitySet, ProfileCreate } from './browser/browser-identity-params'
+import { BrowserIdentitySet, ProfileCreate, ProfileRename } from './browser/browser-identity-params'
 import {
   Check,
   Drag,
@@ -1911,6 +1911,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.profileList': null,
   'browser.profileListSourceSites': ProfileListSourceSites,
   'browser.profileRefreshCookies': ProfileRefreshCookies,
+  'browser.profileRename': ProfileRename,
   'browser.profileSetDefault': ProfileSetDefault,
   'browser.readImage': ReadImage,
   'browser.readPrintPdf': ReadPrintPdf,

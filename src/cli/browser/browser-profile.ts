@@ -49,6 +49,19 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
         `Created profile ${value.profile?.id ?? 'unknown'} (${value.profile?.label ?? label})`
     )
   },
+  'tab profile rename': async ({ flags, client, json }) => {
+    const profileId = getRequiredStringFlag(flags, 'profile')
+    const label = getRequiredStringFlag(flags, 'label')
+    const result = await client.call('browser.profileRename', { profileId, label })
+    const { profile } = result.result
+    if (!profile) {
+      throw new RuntimeClientError(
+        'runtime_error',
+        `Profile ${profileId} was not renamed. It does not exist or is the Default profile.`
+      )
+    }
+    printBrowserResult(result, json, () => `Renamed profile ${profile.id} to ${profile.label}`)
+  },
   'tab profile delete': async ({ flags, client, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')
     const result = await client.call('browser.profileDelete', {

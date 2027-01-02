@@ -113,6 +113,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
       Promise.reject(new Error('browser_local_route_unavailable')),
     sessionCreateProfile: () => Promise.resolve(null),
     sessionDeleteProfile: () => Promise.resolve(false),
+    sessionRenameProfile: () => Promise.resolve(null),
     sessionSetDefaultProfile: () => Promise.resolve(null),
     sessionImportCookies: () =>
       Promise.resolve({

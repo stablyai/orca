@@ -51,6 +51,7 @@ import type {
   BrowserProfileDeleteResult,
   BrowserProfileImportFromBrowserResult,
   BrowserProfileListResult,
+  BrowserProfileRenameResult,
   BrowserProfileSetDefaultResult,
   BrowserReadImageResult,
   BrowserReadPrintPdfResult,
@@ -137,6 +138,7 @@ export type BrowserRpcResults = {
   'browser.profileList': BrowserProfileListResult
   'browser.profileListSourceSites': BrowserCookieSourceSitesResult
   'browser.profileRefreshCookies': BrowserProfileImportFromBrowserResult
+  'browser.profileRename': BrowserProfileRenameResult
   'browser.profileSetDefault': BrowserProfileSetDefaultResult
   'browser.readImage': BrowserReadImageResult
   'browser.readPrintPdf': BrowserReadPrintPdfResult

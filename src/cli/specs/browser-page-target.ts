@@ -10,6 +10,7 @@ const NOT_PAGE_TARGETED = new Set([
   'browser tab create',
   'browser tab profile list',
   'browser tab profile create',
+  'browser tab profile rename',
   'browser tab profile delete',
   'browser tab profile set-default',
   'browser identity get',
