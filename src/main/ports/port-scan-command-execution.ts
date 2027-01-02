@@ -10,6 +10,7 @@ import {
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError,
   WATCHDOG_GRACE_MS,
+  boundDarwinPsLine,
   portScanCommandTimeoutMessage,
   type DarwinPortScanOperation
 } from './port-scan-command-protocol'
@@ -163,8 +164,10 @@ async function runDarwinPortScanCommand(
   return new Promise((resolve, reject) => {
     let settled = false
     let stdout = ''
+    let pendingLine = ''
     let stderr = ''
     const listeners = operation === 'listeners' ? new DarwinNetstatListeners() : null
+    const boundPsLines = command === '/bin/ps' && args.includes('command=')
     const settle = (error?: unknown): void => {
       if (settled) {
         return
@@ -204,6 +207,25 @@ async function runDarwinPortScanCommand(
       try {
         if (listeners) {
           listeners.write(chunk)
+        } else if (boundPsLines) {
+          pendingLine += chunk
+          let start = 0
+          let newlineIndex = pendingLine.indexOf('\n', start)
+          while (newlineIndex !== -1) {
+            const line = boundDarwinPsLine(pendingLine.slice(start, newlineIndex))
+            if (stdout.length + line.length + 1 > 2 * 1024 * 1024) {
+              throw new Error('Port scan output is too large.')
+            }
+            stdout += `${line}\n`
+            start = newlineIndex + 1
+            newlineIndex = pendingLine.indexOf('\n', start)
+          }
+          if (start > 0) {
+            pendingLine = pendingLine.slice(start)
+          }
+          if (pendingLine.length > 2 * 1024 * 1024) {
+            throw new Error('Port scan output is too large.')
+          }
         } else if (stdout.length + chunk.length <= 2 * 1024 * 1024) {
           stdout += chunk
         } else {
@@ -238,8 +260,7 @@ async function runDarwinPortScanCommand(
         }
         if (
           (command === '/usr/sbin/lsof' || command === '/bin/ps') &&
-          stdout &&
-          !stdout.endsWith('\n')
+          ((boundPsLines && pendingLine.length > 0) || (stdout && !stdout.endsWith('\n')))
         ) {
           throw new Error('Incomplete port scan observation.')
         }

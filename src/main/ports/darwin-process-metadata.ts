@@ -3,6 +3,7 @@ import { getCheapProcessTableSnapshot } from '#shared/process-observation/tables
 import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
 import { unescapeLsofName } from '#shared/process-observation/lsof-name-unescape'
 import { runPortScanCommand } from './port-scan-command-client'
+import { boundPortScanCommandLine } from './port-scan-command-protocol'
 import type { ProcessMetadata } from './local-workspace-port-scan-state'
 import {
   findOwningTerminalPty,
@@ -58,10 +59,11 @@ export async function loadDarwinProcessMetadata(
     }
     const pid = Number.parseInt(match[1], 10)
     const creationTimeMs = Date.parse(match[2])
+    const rawCommandLine = match[3]?.trim()
     result.set(pid, {
       ...result.get(pid),
       creationTimeMs: Number.isFinite(creationTimeMs) ? creationTimeMs : undefined,
-      commandLine: match[3]?.trim() || undefined
+      commandLine: rawCommandLine ? boundPortScanCommandLine(rawCommandLine) : undefined
     })
   }
 

@@ -88,9 +88,49 @@ type WorkspacePortMatch = {
   confidence: WorkspacePortOwner['confidence']
 }
 
+type PortAttributionCache = {
+  commandMatches: Map<string, NormalizedWorkspacePortProbe | undefined>
+  containerChecks: Map<string, Map<string, boolean>>
+}
+
+function cachedFindCommand(
+  commandLine: string,
+  index: WorkspacePortPathIndex,
+  cache: Map<string, NormalizedWorkspacePortProbe | undefined>
+): NormalizedWorkspacePortProbe | undefined {
+  if (cache.has(commandLine)) {
+    return cache.get(commandLine)
+  }
+  const match = index.findCommand(commandLine)
+  cache.set(commandLine, match)
+  return match
+}
+
+function cachedIsContainerProcess(
+  port: Pick<RawListeningPort, 'processName' | 'commandLine'>,
+  cache: Map<string, Map<string, boolean>>
+): boolean {
+  const processName = port.processName ?? ''
+  const commandLine = port.commandLine ?? ''
+  let byCommand = cache.get(processName)
+  if (byCommand) {
+    const cached = byCommand.get(commandLine)
+    if (cached !== undefined) {
+      return cached
+    }
+  } else {
+    byCommand = new Map()
+    cache.set(processName, byCommand)
+  }
+  const result = isContainerProcess(port)
+  byCommand.set(commandLine, result)
+  return result
+}
+
 export function attributePortToNormalizedWorkspaces(
   port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'processName' | 'terminalWorktreeId'>,
-  index: WorkspacePortPathIndex
+  index: WorkspacePortPathIndex,
+  cache?: PortAttributionCache
 ): WorkspacePortMatch | undefined {
   const cwd = port.cwd ? normalizeComparablePath(port.cwd) : null
 
@@ -100,14 +140,19 @@ export function attributePortToNormalizedWorkspaces(
   }
 
   if (port.commandLine) {
-    const commandMatch = index.findCommand(port.commandLine)
+    const commandMatch = cache
+      ? cachedFindCommand(port.commandLine, index, cache.commandMatches)
+      : index.findCommand(port.commandLine)
     if (commandMatch) {
       return { probe: commandMatch.worktree, confidence: 'command' }
     }
   }
 
   // A container backend started from a terminal serves every workspace; Stop must not end it.
-  if (port.terminalWorktreeId && !isContainerProcess(port)) {
+  if (
+    port.terminalWorktreeId &&
+    !(cache ? cachedIsContainerProcess(port, cache.containerChecks) : isContainerProcess(port))
+  ) {
     const terminalMatch = index.findWorktreeId(port.terminalWorktreeId)
     if (terminalMatch) {
       return { probe: terminalMatch.worktree, confidence: 'command' }
@@ -121,6 +166,7 @@ type AttributedListeningPort = {
   port: RawListeningPort
   owner: WorkspacePortOwner | undefined
   probe?: WorkspacePortProbe
+  isContainer?: boolean
 }
 
 export function attributePortsToWorkspaces(
@@ -138,12 +184,22 @@ export function attributePortsToWorkspaces(
     }
     return index
   }
+  const cache: PortAttributionCache = {
+    commandMatches: new Map(),
+    containerChecks: new Map()
+  }
   return ports.map((port) => {
     const match =
       worktrees.length > 0 && (port.cwd || port.commandLine || port.terminalWorktreeId)
-        ? attributePortToNormalizedWorkspaces(port, getIndex())
+        ? attributePortToNormalizedWorkspaces(port, getIndex(), cache)
         : undefined
-    return { port, owner: toOwner(match), probe: match?.probe }
+    const owner = toOwner(match)
+    return {
+      port,
+      owner,
+      probe: match?.probe,
+      ...(owner ? {} : { isContainer: cachedIsContainerProcess(port, cache.containerChecks) })
+    }
   })
 }
 
@@ -157,7 +213,7 @@ function displayProcessName({ processName, commandLine }: RawListeningPort): str
 }
 
 export function enrichPort(
-  { port, owner, probe }: AttributedListeningPort,
+  { port, owner, probe, isContainer }: AttributedListeningPort,
   urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'> | undefined,
   mode: 'live' | 'metadata-skipped' | 'stale' = 'live'
 ): WorkspacePort {
@@ -196,7 +252,7 @@ export function enrichPort(
       ...(advertised ? { advertisedUrl: advertised.origin } : {})
     }
   }
-  if (isContainerProcess(port)) {
+  if (isContainer ?? isContainerProcess(port)) {
     return { ...base, kind: 'container' }
   }
   return { ...base, kind: 'external' }
@@ -260,9 +316,55 @@ function inferProtocol(port: number): 'http' | 'https' | 'unknown' {
   return HTTP_PORTS.has(port) ? 'http' : 'unknown'
 }
 
+const CONTAINER_TOKEN_RE = /\bcontainer/
+const COM_PREFIX_RE = /\bcom\./
+
+function isWordChar(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 97 && code <= 122) || code === 95
+}
+
+function isContainerTokenChar(code: number): boolean {
+  return isWordChar(code) || code === 46 || code === 45
+}
+
+// Match com.<[\w.-]+>.backend linearly; the single-regex form backtracks quadratically on dot-heavy Java classpaths.
+function hasComBackendToken(haystack: string): boolean {
+  let i = 0
+  while (i < haystack.length) {
+    if (!isContainerTokenChar(haystack.charCodeAt(i))) {
+      i++
+      continue
+    }
+    const start = i
+    while (i < haystack.length && isContainerTokenChar(haystack.charCodeAt(i))) {
+      i++
+    }
+    if (i - start < 13) {
+      continue
+    }
+    const token = haystack.slice(start, i)
+    const comMatch = COM_PREFIX_RE.exec(token)
+    if (!comMatch) {
+      continue
+    }
+    let backend = token.indexOf('.backend', comMatch.index + 5)
+    while (backend !== -1) {
+      const end = backend + 8
+      if (end === token.length || !isWordChar(token.charCodeAt(end))) {
+        return true
+      }
+      backend = token.indexOf('.backend', backend + 1)
+    }
+  }
+  return false
+}
+
 function isContainerProcess(port: Pick<RawListeningPort, 'processName' | 'commandLine'>): boolean {
   const haystack = `${port.processName ?? ''} ${port.commandLine ?? ''}`.toLowerCase()
-  return /\b(com\.[\w.-]+\.backend|com\.container\w*|container\w*)\b/.test(haystack)
+  if (CONTAINER_TOKEN_RE.test(haystack)) {
+    return true
+  }
+  return haystack.includes('.backend') && hasComBackendToken(haystack)
 }
 
 function toOwner(match: WorkspacePortMatch | undefined): WorkspacePortOwner | undefined {

@@ -2,6 +2,11 @@ import type * as FsPromises from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { scanPlatformListeningPorts } from './local-workspace-platform-port-scanner'
 import { attributePortToWorkspace, enrichPort } from './local-workspace-port-attribution'
+import {
+  MAX_PORT_SCAN_COMMAND_LINE_CHARS,
+  boundDarwinPsLine,
+  boundPortScanCommandLine
+} from './port-scan-command-protocol'
 
 const proc = vi.hoisted(() => ({ cmdline: '' }))
 vi.mock('node:fs/promises', async (importOriginal) => ({
@@ -115,5 +120,91 @@ describe('enrichPort process label', () => {
   ])('shows a node title but never its arguments: %s', (commandLine, expected) => {
     const port = { host: '127.0.0.1', port: 3000, processName: 'node', commandLine }
     expect(enrichPort({ port, owner: undefined }, undefined).processName).toBe(expected)
+  })
+})
+
+describe('boundPortScanCommandLine and boundDarwinPsLine', () => {
+  it('leaves short command lines unchanged and bounds oversized Java classpaths without losing attribution paths', () => {
+    const shortCmd = '/usr/bin/java -classpath /work/demo/classes com.example.Main'
+    expect(boundPortScanCommandLine(shortCmd)).toBe(shortCmd)
+
+    const fillerJars = Array.from(
+      { length: 1_800 },
+      (_, i) => `/Users/dev/.m2/repository/com/example/lib-${i}/1.0.0/lib-${i}.jar`
+    ).join(':')
+    const javaHeadCmd = `/usr/bin/java -Xmx4g -classpath /work/demo/target/classes:${fillerJars} com.example.Main`
+    const boundedHead = boundPortScanCommandLine(javaHeadCmd)
+    expect(javaHeadCmd.length).toBeGreaterThan(100_000)
+    expect(boundedHead.length).toBeLessThanOrEqual(MAX_PORT_SCAN_COMMAND_LINE_CHARS)
+    expect(
+      attributePortToWorkspace({ commandLine: boundedHead }, [workspace('demo', '/work/demo')])
+        ?.worktreeId
+    ).toBe('demo')
+
+    const javaTailCmd = `/usr/bin/java -Xmx4g -classpath ${fillerJars} -Dapp.root=/work/demo com.example.Main`
+    const boundedTail = boundPortScanCommandLine(javaTailCmd)
+    expect(boundedTail.length).toBeLessThanOrEqual(MAX_PORT_SCAN_COMMAND_LINE_CHARS)
+    expect(
+      attributePortToWorkspace({ commandLine: boundedTail }, [workspace('demo', '/work/demo')])
+        ?.worktreeId
+    ).toBe('demo')
+
+    const psPrefix = '  4242 Thu Sep  3 16:02:01 2026 '
+    const boundedPs = boundDarwinPsLine(`${psPrefix}${javaTailCmd}`)
+    expect(boundedPs.startsWith(psPrefix)).toBe(true)
+    expect(boundedPs.length - psPrefix.length).toBeLessThanOrEqual(MAX_PORT_SCAN_COMMAND_LINE_CHARS)
+  })
+
+  it('hard-caps oversized non-classpath command lines while keeping head and tail boundaries', () => {
+    const payload = 'x'.repeat(120_000)
+    const cmd = `/usr/bin/java -Dblob=${payload} -Dapp.root=/work/demo com.example.Main`
+    const bounded = boundPortScanCommandLine(cmd)
+    expect(bounded.length).toBeLessThanOrEqual(MAX_PORT_SCAN_COMMAND_LINE_CHARS)
+    expect(bounded.startsWith('/usr/bin/java')).toBe(true)
+    expect(
+      attributePortToWorkspace({ commandLine: bounded }, [workspace('demo', '/work/demo')])
+        ?.worktreeId
+    ).toBe('demo')
+  })
+
+  it('does not create a false-positive path match when truncating inside a jar path', () => {
+    const prefix = `/Users/dev/.m2/repo/work/demo-lib-${'a'.repeat(500)}/work/demo/classes`
+    const filler = Array.from({ length: 1_500 }, (_, i) => `/Users/dev/.m2/repo/jar-${i}.jar`).join(
+      ':'
+    )
+    const cmd = `/usr/bin/java -classpath ${filler}:${prefix} com.example.Main`
+    const bounded = boundPortScanCommandLine(cmd)
+    expect(bounded.length).toBeLessThanOrEqual(MAX_PORT_SCAN_COMMAND_LINE_CHARS)
+    expect(
+      attributePortToWorkspace({ commandLine: bounded }, [workspace('demo', '/work/demo')])
+    ).toBeUndefined()
+  })
+})
+
+describe('enrichPort container detection', () => {
+  it.each([
+    ['com.docker.backend', '', 'container'],
+    ['java', '/Applications/com.containerd/bin/daemon', 'container'],
+    ['containerd-shim', '', 'container'],
+    ['java', 'foo.com.docker.backend.bar', 'container'],
+    ['java', 'com.docker.backend-helper', 'container'],
+    ['java', 'a.bcom.c.com.d.backend', 'container'],
+    ['java', 'com.backend', 'external'],
+    ['java', 'xcom.docker.backend', 'external'],
+    ['java', 'com.docker.backendx', 'external'],
+    ['java', 'a.bcom.c.backend', 'external']
+  ])('classifies %s (%s) as %s', (processName, commandLine, expected) => {
+    const port = { host: '127.0.0.1', port: 8080, processName, commandLine }
+    expect(enrichPort({ port, owner: undefined }, undefined).kind).toBe(expected)
+  })
+
+  it('classifies a 120 KB dot-separated non-container command line as external', () => {
+    const port = {
+      host: '127.0.0.1',
+      port: 8080,
+      processName: 'java',
+      commandLine: `/usr/bin/java -classpath ${'com.a.b.'.repeat(15_000)}x`
+    }
+    expect(enrichPort({ port, owner: undefined }, undefined).kind).toBe('external')
   })
 })
