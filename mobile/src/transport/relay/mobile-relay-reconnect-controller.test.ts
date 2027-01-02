@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import { RelayReconnectController } from './mobile-relay-reconnect-controller'
-import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayDirectorHttpError } from '#shared/remote-runtime/relay/client/relay-director-resolve'
 
 const hostOffline = () => new RelayOuterError(4404)
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the controller reads only getState and getActivePath

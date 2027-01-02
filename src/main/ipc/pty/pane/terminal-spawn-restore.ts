@@ -1,13 +1,17 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { HeadlessScreensPart } from '../../../runtime/terminal/output/headless-screens-part'
 import { rendererSerializerReadiness } from './serializer-state'
-import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
+import { buildFreshShellViewportSequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
 
 export function seedHeadlessTerminalFromSpawnResult(
-  screens: Pick<HeadlessScreensPart, 'seedHeadlessTerminal'> | undefined,
+  screens: Pick<HeadlessScreensPart, 'seedHeadlessTerminal' | 'headlessRetention'> | undefined,
   result: PtySpawnResult
 ): void {
-  if (!screens || (result.isReattach === true && rendererSerializerReadiness.has(result.id))) {
+  if (!screens) {
+    return
+  }
+  screens.headlessRetention.attachScreens.delete(result.id)
+  if (result.isReattach === true && rendererSerializerReadiness.has(result.id)) {
     return
   }
   if (typeof result.snapshot === 'string' && result.snapshot.length > 0) {
@@ -19,6 +23,7 @@ export function seedHeadlessTerminalFromSpawnResult(
       ...(typeof result.snapshotKittyKeyboardFlags === 'number'
         ? { kittyKeyboardFlags: result.snapshotKittyKeyboardFlags }
         : {}),
+      providerSeq: result.providerSequence?.snapshotValue ?? result.providerSequence?.value,
       ...(result.snapshotTerminalOwner ? { terminalOwner: result.snapshotTerminalOwner } : {})
     })
   } else if (

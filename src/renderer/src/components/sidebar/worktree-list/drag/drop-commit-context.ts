@@ -1,10 +1,7 @@
 import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import type { WorktreeReorderDropPoint } from './worktree-lineage-drag-drop'
 import type React from 'react'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition
-} from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatus, WorkspaceStatusDefinition } from '#shared/worktree/types'
 import type { WorktreeDragGroup } from './worktree-manual-order'
 import type { WorktreeDragUnitGroup } from './worktree-drag-units'
 import type { WorktreeSidebarDropPreview } from './worktree-sidebar-drop-preview'

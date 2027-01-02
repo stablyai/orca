@@ -20,7 +20,7 @@ export type WorktreeRootBounds = {
   realCommonDir: string | null
 }
 
-export type SymlinkChainInfo = {
+type SymlinkChainInfo = {
   finalPath: string
   exists: boolean
   symlinkHops: string[]
@@ -29,7 +29,7 @@ export type SymlinkChainInfo = {
   stoppedAtEntryRoot: boolean
 }
 
-export type InspectSymlinkChainOptions = {
+type InspectSymlinkChainOptions = {
   entryRoot?: WorktreeRootBounds
   stopAtEntryRoot?: boolean
   maxExpansions?: number

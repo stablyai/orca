@@ -10,16 +10,37 @@ import { tableStructuredKey } from '../settings/codex-config-settings-upsert'
 import { stripCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
 
 // Allowlist settings written back into the user's canonical Codex config.
-export const PROMOTED_CODEX_SETTING_KEYS = [
+const PROMOTED_CODEX_SETTING_KEYS = [
   'model',
   'model_reasoning_effort',
+  'plan_mode_reasoning_effort',
   'approval_policy',
   'sandbox_mode'
 ] as const
 
-export const PROMOTED_CODEX_TABLE_SETTING_KEYS = {
-  tui: ['status_line', 'status_line_use_colors', 'terminal_title', 'theme'],
-  features: ['daemon_auto_start']
+const PROMOTED_CODEX_TABLE_SETTING_KEYS = {
+  tui: [
+    'status_line',
+    'status_line_use_colors',
+    'terminal_title',
+    'theme',
+    // Codex's /config panel, without resume_cwd (Ask deletes it) and disable_paste_burst (Orca sets it).
+    'animations',
+    'auto_recap',
+    'close_command_center_on_chat_switch',
+    'collapse_turn_details',
+    'copy_on_select',
+    'copy_on_select_clear_selection',
+    'mouse_scroll_speed',
+    'notification_condition',
+    'notifications',
+    'right_click_paste',
+    'session_picker_view',
+    'show_tooltips',
+    'vim_mode_default'
+  ],
+  features: ['daemon_auto_start'],
+  memories: ['generate_memories', 'use_memories']
 } as const
 
 // Namespace table keys so baseline entries cannot collide with top-level settings.

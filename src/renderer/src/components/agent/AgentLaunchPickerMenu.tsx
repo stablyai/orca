@@ -20,6 +20,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { retireAgentPickerDrafts } from './AgentLaunchSetupButton'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import type { NewTabAgentMenuRow } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
@@ -65,7 +70,7 @@ function filterCustomAgentMenuRows(
   if (mode === 'select' || model?.state !== 'settled') {
     return []
   }
-  const normalizedQuery = query.trim().toLowerCase()
+  const searchWords = toSearchWords(query)
   return model.rows.filter((row) => {
     if (
       (row.kind !== 'chat' && row.kind !== 'chat-unavailable' && row.kind !== 'terminal') ||
@@ -73,11 +78,8 @@ function filterCustomAgentMenuRows(
     ) {
       return false
     }
-    if (!normalizedQuery) {
-      return true
-    }
-    const label = rowLabel(row, t).toLowerCase()
-    return label.includes(normalizedQuery) || row.agent.toLowerCase().includes(normalizedQuery)
+    const text = foldSearchText(`${rowLabel(row, t)}\n${row.agent}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
   })
 }
 
@@ -113,7 +115,7 @@ function CustomAgentMenuRows({
               }
             }}
           >
-            <AgentIcon agent={row.agent} label={label} size={16} />
+            <AgentIcon agent={row.agent} label={label} icon={row.icon} size={16} />
             <span className="min-w-0 flex-1 truncate">{label}</span>
             {status ? (
               <span className="shrink-0 text-xs text-muted-foreground">{status}</span>

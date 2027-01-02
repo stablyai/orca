@@ -17,8 +17,8 @@ import {
 } from './worktree-include-copy-budget'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { getSafeRelativePath } from '../../git/worktrees/content-paths/worktree-symlink-detection'
-import { copyPath } from '../../../shared/copy-path'
-import { isFileMissing } from '#shared/errors/errno-code'
+import { copyPath } from '#shared/copy-path'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { resolveContainedTargetParent } from './worktree-target-containment'
 
@@ -376,15 +376,19 @@ export async function createWorktreeSharedPaths(
     .linkedDirectories
 }
 
+export type RemovedWorktreeLink = { path: string; linkText: string; toDirectory: boolean }
+
+/** Unlinks configured symlinks before Git removal, so they do not look untracked; regular files stay. */
 export async function removeWorktreeLinkedPaths(
   worktreePath: string,
   paths: readonly string[]
-): Promise<void> {
+): Promise<RemovedWorktreeLink[]> {
+  const removed: RemovedWorktreeLink[] = []
   const canonicalWorktreeRoot = await realpathAcrossWslDriveMount(worktreePath)
     .then((p) => resolve(p))
     .catch(() => null)
   if (!canonicalWorktreeRoot) {
-    return
+    return removed
   }
   for (const rawPath of paths) {
     const safePath = getSafeRelativePath(rawPath)
@@ -402,7 +406,13 @@ export async function removeWorktreeLinkedPaths(
     try {
       const s = await lstat(target)
       if (s.isSymbolicLink()) {
+        const linkText = await readlink(target)
+        const toDirectory = await stat(target).then(
+          (source) => source.isDirectory(),
+          () => false
+        )
         await unlink(target)
+        removed.push({ path: target, linkText, toDirectory })
       }
     } catch (error) {
       if (!isFileMissing(error)) {
@@ -410,17 +420,21 @@ export async function removeWorktreeLinkedPaths(
       }
     }
   }
+  return removed
 }
 
-/** Unlink configured symlinks before Git removal so shared paths do not look untracked.
- *
- *  Safety: only removes entries that are actually symbolic links. A regular
- *  file or directory at the same path is left alone — we never want to clobber
- *  something the user created that happens to share a name with a configured
- *  entry. Missing entries (ENOENT) are silently ignored. */
-export async function removeWorktreeSymlinks(
-  worktreePath: string,
-  paths: readonly string[]
+/** Puts back links a refused removal took out; a path that is in use again stays as it is. */
+export async function restoreWorktreeLinkedPaths(
+  removed: readonly RemovedWorktreeLink[]
 ): Promise<void> {
-  await removeWorktreeLinkedPaths(worktreePath, paths)
+  // Removal order is child first, so a parent that is itself a link must come back before it.
+  for (const { path, linkText, toDirectory } of removed.toReversed()) {
+    try {
+      await symlinkWorktreePath(linkText, path, toDirectory, process.platform)
+    } catch (error) {
+      if (!hasErrorCode(error, 'EEXIST')) {
+        console.error(`[worktree-symlinks] Failed to restore "${path}":`, error)
+      }
+    }
+  }
 }

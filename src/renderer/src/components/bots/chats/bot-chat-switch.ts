@@ -2,7 +2,7 @@
 // chats switch on their own and mark their divider "This chat only".
 import { createContext, useMemo } from 'react'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   useNativeChatHarnessSwitch,
   type NativeChatHarnessSwitchControl
@@ -13,7 +13,7 @@ import { AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY } from '#shared/agent-se
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 
 /** Set in a bot's chat other than its Home Chat, where a switch leaves the bot's default alone. */
-export type BotChatSwitchScope = { botName: string; defaultAgent: string }
+type BotChatSwitchScope = { botName: string; defaultAgent: string }
 
 export const BotChatSwitchScopeContext = createContext<BotChatSwitchScope | null>(null)
 
@@ -63,7 +63,7 @@ export function useBotChatHarnessSwitch(
         if (agent === activeAgent || agent === selectedAgent) {
           return switchTo(agent, options, modelLabel)
         }
-        if (!(await confirmHomeSwitch(botName, agent))) {
+        if (!(await confirmHomeSwitch(botName, agent, undefined, hostId))) {
           return false
         }
         const canConfirm = botHostHas(hostId, AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY)

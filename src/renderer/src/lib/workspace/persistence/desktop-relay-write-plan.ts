@@ -3,16 +3,17 @@ import type { HostSessionRouting, SessionApi } from './workspace-session-host-pe
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSessionSetOptions,
   WorkspaceSessionSetResult
-} from '../../../../../shared/workspace-session/workspace-session-set'
+} from '#shared/workspace-session/workspace-session-set'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
+import { ownWorkspaceValues } from '../ownership/own-workspace-entries'
 import type { SessionRelevantField } from './workspace-session'
 
 /** A write main accepted but could not fully apply (a fenced partition): resend these fields later. */
@@ -38,7 +39,7 @@ export function planAcknowledgedHostPatch(
 }
 
 /** The hosts a save writes a partition for: local always, others when it has their slice. */
-export function slicedHostIds(slices: HostSessionSlices): Set<ExecutionHostId> {
+function slicedHostIds(slices: HostSessionSlices): Set<ExecutionHostId> {
   return new Set([
     LOCAL_EXECUTION_HOST_ID,
     ...nonLocalHostSessionEntries(slices).map(([hostId]) => hostId)
@@ -67,7 +68,7 @@ export type SnapshotSetApi = {
   ) => Promise<WorkspaceSessionSetResult | void>
 }
 
-/** Write full snapshots to each partition; false when main did not store this computer's. */
+/** Write full snapshots to each partition; false when main did not store this computer's or skipped unsaved text. */
 export async function setSnapshots(
   api: SnapshotSetApi,
   snapshots: readonly {
@@ -80,7 +81,11 @@ export async function setSnapshots(
   await settleSessionWrites(sets)
   const results = await Promise.all(sets)
   return !snapshots.some(
-    ({ hostId = LOCAL_EXECUTION_HOST_ID }, index) =>
-      hostId === LOCAL_EXECUTION_HOST_ID && results[index]?.status === 'skipped'
+    ({ state, hostId = LOCAL_EXECUTION_HOST_ID }, index) =>
+      results[index]?.status === 'skipped' &&
+      (hostId === LOCAL_EXECUTION_HOST_ID ||
+        ownWorkspaceValues(state.openFilesByWorktree ?? {}).some((files) =>
+          files.some((file) => file.dirtyDraftContent !== undefined)
+        ))
   )
 }

@@ -10,6 +10,7 @@ import type {
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
 } from '#shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorDeliveryCheck } from './journal-connector-replies-read'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
 import type { JournalSqlMaintenance } from '../journal-sql-maintenance'
 
@@ -64,6 +65,15 @@ export class JournalSqlConnectorReplies {
       throw new Error('journal reader returned no unsent answer check')
     }
     return result.unsent
+  }
+
+  /** Whether the chat took a delivery already, answered or not. */
+  async delivered(delivery: JournalConnectorDeliveryCheck): Promise<boolean> {
+    const result = await this.db.readers.database({ kind: 'connector-delivery-taken', delivery })
+    if (result.kind !== 'connector-delivery-taken') {
+      throw new Error('journal reader returned no delivery check')
+    }
+    return result.taken
   }
 
   /** One page of an account's filled, unsent rows after a delivery id (null: from the start). */

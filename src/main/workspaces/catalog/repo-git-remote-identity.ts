@@ -1,12 +1,12 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   deriveGitRemoteIdentity,
   type GitRemoteIdentity
-} from '../../../shared/git/remotes/git-remote-identity'
+} from '#shared/git/remotes/git-remote-identity'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readCachedRemoteVerbose } from '../../git/remotes/remote-verbose-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
@@ -15,7 +15,7 @@ import { resolveGitRouteForHost } from '../../providers/execution-host-provider-
 // Bound probes on hung network mounts or WSL; timeouts remain unavailable and retry later.
 const LOCAL_PROBE_TIMEOUT_MS = 5000
 
-export type GitRemoteIdentityProbeOptions = {
+type GitRemoteIdentityProbeOptions = {
   signal?: AbortSignal
   timeoutMs?: number
   /** The distro a local project's runtime runs Git in. */

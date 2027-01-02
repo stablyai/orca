@@ -6,8 +6,8 @@ import {
   pluginLockEntrySchema,
   type PluginLockEntry,
   type PluginLockfile
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { isQualifiedPluginKey } from '../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/installation/plugin-install-lockfile'
+import { isQualifiedPluginKey } from '#shared/plugins/manifest/plugin-manifest'
 import { writePluginFileAtomically } from './plugin-atomic-file-write'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 
@@ -21,7 +21,7 @@ function provenancePath(pluginDir: string, contentHash: string): string {
   return join(pluginDir, PROVENANCE_DIRECTORY, `${contentHash}.json`)
 }
 
-/** Prewrites immutable provenance before the executable current pointer moves. */
+/** Recovery trusts this record: new files get it before the current pointer moves. */
 export async function writePluginInstallProvenance(
   pluginDir: string,
   entry: PluginLockEntry

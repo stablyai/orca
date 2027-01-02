@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { AgentJournalKnownSchemas } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AgentJournalKnownSchemas } from '#shared/agent-session/journal/agent-session-journal-schemas'
 
 // A saved refusal, as a failure fact or a bot run card keeps it: its code and the details readers word.
 
@@ -27,6 +27,7 @@ const refusalDetails = lazyZodSchema(() =>
       .object({ installedVersion: z.string().nullable(), minimumVersion: z.string() })
       .optional(),
     expiredAttachments: z.array(z.object({ uploadId: z.string(), name: z.string() })).optional(),
+    answerProblem: z.object({ kind: z.string(), field: z.string() }).optional(),
     otherFolder: z.literal(true).optional(),
     currentFence: count,
     currentRevision: count,

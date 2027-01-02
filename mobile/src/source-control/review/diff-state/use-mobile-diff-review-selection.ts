@@ -16,6 +16,8 @@ import {
 export function useMobileDiffReviewSelection(
   filteredQueue: readonly MobileDiffReviewQueueItem[],
   initialTarget: MobileDiffReviewInitialTarget | null,
+  /** False while the queue is only what the phone knew before the review's reads: a file it lacks may still come. */
+  isQueueRead: boolean,
   /** Called when the reader moves to another file, not when a reload replaces the open one. */
   onPick: () => void
 ) {
@@ -27,12 +29,12 @@ export function useMobileDiffReviewSelection(
   const [seededTargetKey, setSeededTargetKey] = useState<string | null>(null)
   let held = selection
   if (filteredQueue.length > 0 && seededTargetKey !== initialTargetKey) {
-    held = selectMobileDiffReviewIndex(
-      filteredQueue,
-      findMobileDiffReviewInitialIndex(filteredQueue, initialTarget)
-    )
-    setSeededTargetKey(initialTargetKey)
-    setSelection(held)
+    const index = findMobileDiffReviewInitialIndex(filteredQueue, initialTarget)
+    held = selectMobileDiffReviewIndex(filteredQueue, index)
+    if (index !== -1 || isQueueRead) {
+      setSeededTargetKey(initialTargetKey)
+      setSelection(held)
+    }
   }
   const currentIndex = resolveMobileDiffReviewSelection(filteredQueue, held)
   const currentItem = filteredQueue[currentIndex] ?? null

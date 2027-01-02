@@ -3,8 +3,8 @@ import {
   FILE_WATCH_CHANNELS,
   FILESYSTEM_DROP_CHANNELS,
   FILESYSTEM_WATCHER_CHANNELS
-} from '../../shared/backend/backend-filesystem-ipc-channels'
-import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-filesystem-ipc-channels'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-handler-context'
 import { registerFilesystemWriteHandlersOn } from '../ipc/filesystem/mutations/filesystem-write-ipc-registration'
 import { registerFilesystemReadAndSearchHandlersOn } from '../ipc/filesystem/reads/filesystem-read-ipc-registration'
@@ -16,6 +16,7 @@ import {
   registerFilesystemWatcherHandlersOn,
   type FilesystemIpcRegistrar
 } from '../ipc/filesystem/watchers/filesystem-watcher-ipc-registration'
+import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import { closeAllWatchers } from '../ipc/filesystem/watchers/filesystem-watcher-shutdown'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
 import type { Store } from '../persistence/loading-store/store'
@@ -66,6 +67,8 @@ export function registerBackendFilesystemIpcHandlers(
       createSenderScopedRequestCancellations(),
       createSenderScopedRequestCancellations()
     ),
+    isHostWindowDocument: (event: Parameters<IpcHandleListener>[0]) =>
+      resolveBackendSenderWindow(event.sender) !== null,
     ...(runtime
       ? {
           beforeEditorSave: (path: string) => runtime.parts.workspaces.beforeEditorSave(path)

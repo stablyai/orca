@@ -31,7 +31,7 @@ export type ClaudePromptTurns = {
   promptArrived: boolean
 }
 
-export type ClaudeTurnOrder = {
+type ClaudeTurnOrder = {
   eventName: unknown
   /** This live main-agent event is the first of a new Claude turn, whatever its event type. */
   opensTurn: boolean
@@ -72,8 +72,10 @@ function orderClaudeTurn(
   const isPrompt = eventName === 'UserPromptSubmit'
   const isLeadTurnEnd = isTurnEndEvent(source, eventName)
   // These never make their session current, so a late one from a retired session must not switch the pane back.
+  // A /model switch carries a prompt_id of its own, which starts no turn.
   if (
     eventName === 'SessionEnd' ||
+    eventName === 'PostModelSwitch' ||
     (eventName === 'SessionStart' && !CLAUDE_NEW_SESSION_START_SOURCES.has(hookPayload.source))
   ) {
     return passThrough

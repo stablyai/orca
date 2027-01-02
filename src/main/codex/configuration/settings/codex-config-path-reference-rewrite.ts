@@ -94,6 +94,9 @@ function rewriteTomlStringSettingLine(
   tablePath: string,
   rewrite: (keyPath: string, value: string) => string | null
 ): string {
+  if (line.trimStart().startsWith('#')) {
+    return line
+  }
   const equalsIndex = line.indexOf('=')
   if (equalsIndex === -1) {
     return line

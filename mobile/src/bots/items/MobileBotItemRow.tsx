@@ -1,24 +1,23 @@
 // One row of the Items tab: its status glyph (a check circle while selecting), number and title, or a
-// Needs you item's card with the bot's question, the unseen dot and its age (a snoozed row's wake time); and the
-// floating bar while rows are checked.
+// Needs you item's card with the bot's question, the unseen dot and its age (a snoozed row's wake time).
 import { memo, useMemo, useRef, type ReactNode, type RefObject } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
-import { Circle, CircleCheck, X } from 'lucide-react-native'
+import { Text, View, type HostInstance } from 'react-native'
+import { Circle, CircleCheck } from 'lucide-react-native'
 import {
   botItemActivityAt,
   formatBotItemNumber,
   isBotItemLive,
   type BotItem
-} from '../../../../src/shared/bots/items/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
-import { botItemQuestionLine } from '../../../../src/shared/bots/items/bot-item-ask'
-import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+} from '#shared/bots/items/bot-items'
+import { botItemStatusName } from '#shared/bots/items/bot-item-status-name'
+import { botItemQuestionLine } from '#shared/bots/items/bot-item-ask'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { ListRow } from '../../components/list/ListGroup'
 import { useTimeAgo } from '../../hooks/use-time-ago'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { feedback, radii, spacing, type, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -239,77 +238,12 @@ export function MobileBotItemOwnerLine({
   )
 }
 
-/** The floating bar while rows are checked: "N selected · Move to · ×". */
-export function MobileBotItemSelectionBar({
-  count,
-  onMove,
-  onClear
-}: {
-  count: number
-  onMove: () => void
-  onClear: () => void
-}) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  return (
-    <View style={styles.bar}>
-      <Text style={styles.barCount}>
-        {t('bots.items.selected', '{{count}} selected', { count })}
-      </Text>
-      <Pressable
-        onPress={onMove}
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.barMove, pressed && styles.pressed]}
-      >
-        <Text style={styles.barMoveText}>{t('bots.items.pill.moveTo', 'Move to')}</Text>
-      </Pressable>
-      <Pressable
-        onPress={onClear}
-        accessibilityRole="button"
-        accessibilityLabel={t('bots.items.pill.clear', 'Clear selection')}
-        hitSlop={8}
-        style={({ pressed }) => [styles.barClear, pressed && styles.pressed]}
-      >
-        <X size={16} color={colors.textSecondary} strokeWidth={2.2} />
-      </Pressable>
-    </View>
-  )
-}
-
 const stylesSheet = themedStyleSheet((colors) => ({
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   owner: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
   ownerText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
   ownerSource: { color: colors.textPrimary, fontWeight: '500' },
   age: { ...type.meta, color: colors.textMuted },
-  bar: {
-    position: 'absolute',
-    left: spacing.md,
-    right: spacing.md,
-    bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.sm,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.floating,
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle
-  },
-  barCount: { flex: 1, fontSize: typography.bodySize, color: colors.textPrimary },
-  barMove: {
-    paddingHorizontal: spacing.md,
-    minHeight: 32,
-    justifyContent: 'center',
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
-  },
-  barMoveText: { fontSize: typography.bodySize, fontWeight: '600', color: colors.bgBase },
-  barClear: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: feedback.pressedOpacity },
   unseen: {
     width: 6,
     height: 6,

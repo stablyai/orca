@@ -100,6 +100,9 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
             : {}),
           ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {}),
           ...(deps.sharedCodexServers ? { sharedServers: deps.sharedCodexServers } : {}),
+          ...(deps.workspaceTrust ? { workspaceTrust: deps.workspaceTrust } : {}),
+          hideFromCodexApp: (workspaceId) =>
+            deps.isBotHome?.(workspaceId) === true || deps.hideCodexChatsFromCodexApp?.() === true,
           ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction)
         })
       ),

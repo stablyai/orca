@@ -1,3 +1,4 @@
+import { readWorkspaceHistoryEntry } from '@/store/slices/ui/workspace-navigation-workspace-entry'
 import {
   isViewEntry,
   type WorktreeNavHistoryEntry
@@ -13,11 +14,10 @@ import { workspaceRowKey } from '../listing/renderable-rows'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   forEachRenderedWorkspaceRow,
-  getRenderedWorkspaceRowsInSidebarOrder as getCyclableWorktreeRows,
   type RenderedWorkspaceRow
 } from './worktree-sidebar-row-preference'
 
-export type CycledSidebarTarget =
+type CycledSidebarTarget =
   | { readonly kind: 'workspace'; readonly row: RenderedWorkspaceRow }
   | { readonly kind: 'project-window'; readonly windowKey: string; readonly key: string }
 
@@ -29,7 +29,7 @@ export function getCyclableRowIdentity(row: RenderedWorkspaceRow): string {
   )
 }
 
-export function resolveActiveCycleIdentity(args: {
+function resolveActiveCycleIdentity(args: {
   rows: readonly RenderedWorkspaceRow[]
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
@@ -63,8 +63,11 @@ export function resolveCycleAnchorWorktreeId(args: {
     index--
   ) {
     const entry = args.navHistory[index]
-    if (entry !== undefined && !isViewEntry(entry) && cyclable.has(entry)) {
-      return entry
+    if (entry !== undefined && !isViewEntry(entry)) {
+      const { worktreeId } = readWorkspaceHistoryEntry(entry)
+      if (cyclable.has(worktreeId)) {
+        return worktreeId
+      }
     }
   }
   return null
@@ -113,8 +116,7 @@ export function resolveCycledWorktreeId(args: {
   return worktreeIds[nextIndex] ?? null
 }
 
-/** The rendered row one keyboard step lands on, in exact sidebar order. */
-export function resolveCycledWorkspaceRow(args: {
+export type SidebarCycleArgs = {
   rows: readonly HostSectionRow[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   activeWorktreeId: string | null
@@ -123,32 +125,6 @@ export function resolveCycledWorkspaceRow(args: {
   navHistory: readonly WorktreeNavHistoryEntry[]
   navHistoryIndex: number
   direction: 'up' | 'down'
-}): RenderedWorkspaceRow | null {
-  const worktreeRows = getCyclableWorktreeRows(args.rows, args.pinnedDisplayPolicy)
-  const anchorWorktreeId = resolveCycleAnchorWorktreeId({
-    activeWorktreeId: args.activeWorktreeId,
-    navHistory: args.navHistory,
-    navHistoryIndex: args.navHistoryIndex,
-    worktreeIds: worktreeRows.map((row) => row.worktree.id)
-  })
-  const nextIdentity = resolveCycledWorktreeId({
-    worktreeIds: worktreeRows.map(getCyclableRowIdentity),
-    activeWorktreeId: resolveActiveCycleIdentity({
-      rows: worktreeRows,
-      activeWorktreeId: anchorWorktreeId,
-      activeWorkspaceExecutionHostId: resolveCycleAnchorExecutionHostId({
-        anchorWorktreeId,
-        activeWorktreeId: args.activeWorktreeId,
-        activeWorkspaceExecutionHostId: args.activeWorkspaceExecutionHostId,
-        lastActiveWorkspace: args.lastActiveWorkspace
-      })
-    }),
-    direction: args.direction
-  })
-  if (nextIdentity === null) {
-    return null
-  }
-  return worktreeRows.find((row) => getCyclableRowIdentity(row) === nextIdentity) ?? null
 }
 
 /** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers. */
@@ -188,16 +164,7 @@ export function getCyclableSidebarTargets(
 }
 
 /** The rendered target (workspace or popped-out project marker) one keyboard step lands on. */
-export function resolveCycledSidebarTarget(args: {
-  rows: readonly HostSectionRow[]
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-  activeWorktreeId: string | null
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
-  lastActiveWorkspace: LastActiveCycleWorkspace | null
-  navHistory: readonly WorktreeNavHistoryEntry[]
-  navHistoryIndex: number
-  direction: 'up' | 'down'
-}): CycledSidebarTarget | null {
+export function resolveCycledSidebarTarget(args: SidebarCycleArgs): CycledSidebarTarget | null {
   const targets = getCyclableSidebarTargets(args.rows, args.pinnedDisplayPolicy)
   if (targets.length === 0) {
     return null

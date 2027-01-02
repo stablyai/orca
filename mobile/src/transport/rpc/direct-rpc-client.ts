@@ -1,4 +1,4 @@
-import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import type { ConnectOptions } from './direct-rpc-connect'
 import type { RpcClient } from './rpc-client-contract'
 import { DirectConnectionLog } from '../../diagnostics/connection/direct-connection-log'
@@ -179,9 +179,14 @@ export class DirectRpcClient implements RpcClient {
     if (state === 'connected') {
       if (this.livenessSession && reason === 'app-resume') {
         this.reconnect.noteConnectedAppResume()
+        const minimumMs = this.tailnetEndpoint
+          ? DECISIVE_PROBE_TIMEOUT_MS
+          : LAN_RESUME_PROBE_TIMEOUT_MS
+        const timeoutMs = this.livenessSession.getResumeProbeTimeoutMs(minimumMs)
         this.liveness.probeAfterBackground(
           this.livenessSession,
-          this.tailnetEndpoint ? DECISIVE_PROBE_TIMEOUT_MS : LAN_RESUME_PROBE_TIMEOUT_MS
+          timeoutMs,
+          timeoutMs > minimumMs ? 2 : 1
         )
       } else if (this.livenessSession) {
         const networkChange = reason === 'network-change'

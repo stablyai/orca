@@ -30,7 +30,7 @@ export type WslMoveGateInputs = {
   activeDispatchIds: readonly string[]
 }
 
-export type WslMoveGateAction = 'wait' | 'end' | 'skip-project' | 'clear-scrollback'
+type WslMoveGateAction = 'wait' | 'end' | 'skip-project' | 'clear-scrollback'
 
 export type WslMoveGateBlocker = {
   kind:

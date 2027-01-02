@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { CODEX_USER_INPUT_METHOD, CodexPromptRegistry } from './codex-prompt-registry'
-import { codexQuestionItems, codexRepliedItemIds } from './codex-structured-prompt-items'
+import {
+  CODEX_MCP_ELICITATION_METHOD,
+  CODEX_USER_INPUT_METHOD,
+  CodexPromptRegistry
+} from './codex-prompt-registry'
+import { disposeCodexServerRequest } from './codex-server-request-disposition'
+import {
+  codexPromptIdentity,
+  codexQuestionItems,
+  codexRepliedItemIds
+} from './codex-structured-prompt-items'
 import { answerCodexPrompt, prepareCodexPromptAnswer } from './codex-structured-prompt-replies'
 
 describe('answering a Codex request of two questions', () => {
@@ -44,5 +53,61 @@ describe('answering a Codex request of two questions', () => {
     expect(last.sent()).toBe(true)
     expect(connection.respond).toHaveBeenCalledOnce()
     expect(codexRepliedItemIds(last.claim.prompt, last.claim.itemId)).toEqual(itemIds)
+  })
+})
+
+describe('answering a Codex MCP form with no fields', () => {
+  function openEmptyForm(id: number, meta: Record<string, unknown> | null = null) {
+    const registry = new CodexPromptRegistry()
+    const connection = { respond: vi.fn(() => true), respondWithError: vi.fn() }
+    const disposition = disposeCodexServerRequest(registry, connection, {
+      id,
+      method: CODEX_MCP_ELICITATION_METHOD,
+      params: {
+        threadId: 'thread-1',
+        turnId: 'turn-1',
+        serverName: 'deploy',
+        mode: 'form',
+        message: 'Delete this release?',
+        requestedSchema: { type: 'object', properties: {} },
+        _meta: meta
+      }
+    })
+    return { registry, connection, disposition }
+  }
+
+  it('registers as an approval prompt and sends accept/decline replies', () => {
+    for (const [optionId, expected] of [
+      ['accept', { action: 'accept', content: {}, _meta: null }],
+      ['decline', { action: 'decline', content: null, _meta: null }]
+    ] as const) {
+      const { registry, connection, disposition } = openEmptyForm(optionId === 'accept' ? 11 : 12)
+      expect(disposition.kind).toBe('prompt')
+      if (disposition.kind !== 'prompt') {
+        continue
+      }
+      const itemId = agentJournalItemKey(
+        codexPromptIdentity({ threadId: 'thread-1', promptKey: disposition.prompt.promptKey })
+      )
+      registry.bindJournalItemId(itemId, 'thread-1', disposition.prompt.promptKey, 'turn-1')
+      expect(registry.claim(itemId, 'question')).toBeNull()
+      const claim = registry.claim(itemId, 'approval')
+      expect(claim).not.toBeNull()
+      const prepared = prepareCodexPromptAnswer(claim!.prompt, { kind: 'option', optionId })
+      expect(answerCodexPrompt(registry, connection, claim!, prepared)).toBe(true)
+      expect(connection.respond).toHaveBeenCalledWith(disposition.prompt.requestId, expected)
+    }
+  })
+
+  it('declines a plugin install request, whose accept would claim the install ran', () => {
+    const { connection, disposition } = openEmptyForm(13, {
+      codex_approval_kind: 'tool_suggestion'
+    })
+    expect(disposition.kind).toBe('responded')
+    expect(connection.respond).toHaveBeenCalledWith(13, {
+      action: 'decline',
+      content: null,
+      _meta: null
+    })
   })
 })

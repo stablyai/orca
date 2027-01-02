@@ -6,9 +6,10 @@ import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draf
 import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
-import type { LayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { setPureClientPartitionFrozen } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { installServerLayoutFrames } from './server-layout-frames'
 import { createFakeServerMain } from './testing/server-layout-editor-handover.test-fixture'
 import {
@@ -216,9 +217,8 @@ async function typedInShownFile(firstLayout: PublishedWorkspaceLayout, typed: st
   const { streams, server } = pairedServer(firstLayout)
   registerSessionWriteFlush(async () => {})
   Object.assign(window.api.session, {
-    setPureClientFrozen: async () => true,
-    onPureClientFrozenChanged: () => () => {},
-    savePureClientDesktopOverlay: async () => {},
+    setPureClientFrozen: async () => setPureClientPartitionFrozen(SERVER, true),
+    savePureClientDesktopOverlay: async () => true,
     flush: async () => {},
     get: async () => {
       const file = {

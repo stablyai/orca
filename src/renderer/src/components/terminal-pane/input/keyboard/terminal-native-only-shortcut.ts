@@ -14,7 +14,7 @@ type TerminalNativeOnlyShortcutBeforeInputEvent = {
   isComposing: boolean
 }
 
-export type TerminalNativeOnlyShortcutTracker = {
+type TerminalNativeOnlyShortcutTracker = {
   prepareKeyDown: (event: TerminalNativeOnlyShortcutKeyEvent) => void
   armKeyDown: (event: TerminalNativeOnlyShortcutKeyEvent) => void
   consumeCompanion: (event: TerminalNativeOnlyShortcutCompanionEvent) => boolean
@@ -23,7 +23,7 @@ export type TerminalNativeOnlyShortcutTracker = {
 }
 
 /** Normalize physical identity so keypress with no code still pairs with Space keydown. */
-export function getTerminalShortcutKeyIdentity(event: TerminalNativeOnlyShortcutKeyEvent): string {
+function getTerminalShortcutKeyIdentity(event: TerminalNativeOnlyShortcutKeyEvent): string {
   const code = event.code?.trim()
   if (code) {
     return code

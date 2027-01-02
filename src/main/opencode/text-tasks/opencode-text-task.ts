@@ -1,8 +1,8 @@
-import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
-import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
+import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import { cleanAgentAnswer } from '../../text-generation/failures/source-control-agent-failure'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
 import { OpenCodeTextTaskError, runOwnedOpenCodeTextTask } from './opencode-owned-text-task'
 import { runOpenCodeWslTextTask } from './wsl/opencode-wsl-text-task'
 import { killSourceControlAgentProcess } from '../../text-generation/execution/source-control-agent-termination'
@@ -11,8 +11,9 @@ import {
   localGenerationLaneKey,
   setLocalGenerationCancelToken
 } from '../../text-generation/execution/source-control-generation-lanes'
-import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
+import { createPausableDeadline } from '../../provider-process/provider-child'
 import type {
   InternalTextGenerationResult,
   LocalGenerationTarget,
@@ -39,9 +40,23 @@ export async function runOpenCodeTextTask(input: {
   const canceled = new AbortController()
   const totalTimeoutMs = input.timeoutMs ?? SOURCE_CONTROL_GENERATION_TIMEOUT_MS
   // WSL runtime preparation counts against this deadline too; it is not a separate budget.
-  const deadline = AbortSignal.timeout(totalTimeoutMs)
-  const signal = AbortSignal.any([canceled.signal, deadline])
+  const deadline = createPausableDeadline(
+    totalTimeoutMs,
+    () => new Error('OpenCode text task timed out')
+  )
+  const signal = AbortSignal.any([canceled.signal, deadline.signal])
   const cancel = () => canceled.abort()
+  const spawnAgent: SpawnSourceControlAgent = (request) => {
+    const starting = Promise.withResolvers<void>()
+    deadline.hold({ ready: starting.promise })
+    try {
+      const child = input.spawnAgent(request)
+      deadline.hold(child)
+      return child
+    } finally {
+      starting.resolve()
+    }
+  }
   const lane = localGenerationLaneKey(input.operation, input.target.cwd, input.target.laneId)
   setLocalGenerationCancelToken(lane, cancel)
   try {
@@ -73,14 +88,15 @@ export async function runOpenCodeTextTask(input: {
             timeoutMs: totalTimeoutMs,
             shouldExecute: input.shouldExecute
           },
-          { spawnAgent: input.spawnAgent }
+          { spawnAgent }
         )
       : await runOwnedOpenCodeTextTask({
           ...common,
           env:
             mergeCommandEnvironment(input.target.env, input.plan.env, process.platform) ??
             processEnvWithoutAgentSession(),
-          spawn: input.spawnAgent,
+          spawn: spawnAgent,
+          holdDeadline: deadline.hold,
           stop: killSourceControlAgentProcess,
           shouldExecute: input.shouldExecute
         })
@@ -98,7 +114,7 @@ export async function runOpenCodeTextTask(input: {
     }
     return {
       success: false,
-      ...(deadline.aborted
+      ...(deadline.signal.aborted
         ? textGenerationFailure('timedOut', {
             seconds: totalTimeoutMs / 1000
           })
@@ -110,6 +126,7 @@ export async function runOpenCodeTextTask(input: {
           ))
     }
   } finally {
+    deadline.dispose()
     clearLocalGenerationCancelToken(lane, cancel)
   }
 }

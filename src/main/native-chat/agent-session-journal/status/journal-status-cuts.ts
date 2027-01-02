@@ -18,7 +18,7 @@ function snapshotSince(state: JournalReducerState, floor: number) {
   }
 }
 
-export function readJournalUsageLimitCut(state: JournalReducerState, floor = 0) {
+function readJournalUsageLimitCut(state: JournalReducerState, floor = 0) {
   const snapshot = snapshotSince(state, floor)
   return latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions, snapshot.bodyOf)
 }

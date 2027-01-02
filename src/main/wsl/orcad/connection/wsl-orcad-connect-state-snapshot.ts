@@ -16,7 +16,7 @@ import {
   readOrcadStateFileSectionCommand,
   type OrcadConnectStateSnapshot
 } from '../../../managed-server/activation/orcad-connect-state-snapshot'
-import { probeInstallLockExistsCommand } from '../../../managed-server/install/remote-install-lock-commands'
+import { probeInstallLockExistsCommand } from '../../../managed-server/install/install-lock/remote-install-lock-commands'
 import { ORCAD_LOCK_FILE_NAME } from '../../../orcad/instance-lock/orcad-instance-lock'
 import {
   parseWslGuestIdentity,
@@ -32,13 +32,13 @@ import {
 const SECTION_END = '__ORCA_WSL_CONNECT_STATE_END__'
 
 /** The guest's identity read for the pid the lock named, so liveness needs no second exec. */
-export type WslOrcadLockHolderIdentity = { pid: number; guest: WslGuestIdentity }
+type WslOrcadLockHolderIdentity = { pid: number; guest: WslGuestIdentity }
 
 export type WslOrcadInstanceLockRead =
   | { state: 'absent' }
   | { state: 'present'; raw: string; holder?: WslOrcadLockHolderIdentity }
 
-export type WslOrcadConnectStateSnapshot = OrcadConnectStateSnapshot & {
+type WslOrcadConnectStateSnapshot = OrcadConnectStateSnapshot & {
   /** Null when the lock could not be read; the caller then reads it itself. */
   instanceLock: WslOrcadInstanceLockRead | null
 }
@@ -59,10 +59,7 @@ function snapshotPaths(host: RemoteHostPlatform, remoteHome: string, userDataDir
   }
 }
 
-export function wslOrcadConnectStateCommand(
-  host: RemoteHostPlatform,
-  paths: SnapshotPaths
-): string {
+function wslOrcadConnectStateCommand(host: RemoteHostPlatform, paths: SnapshotPaths): string {
   const lock = quotePosixShell(paths.instanceLock)
   // The pid as digits only; the parser drops the identity unless it matches the parsed lock.
   const holderIdentity =
@@ -93,7 +90,7 @@ function withHolderIdentity(
 }
 
 /** Null unless the output has exactly the shape the command prints. */
-export function parseWslOrcadConnectState(output: string): WslOrcadConnectStateSnapshot | null {
+function parseWslOrcadConnectState(output: string): WslOrcadConnectStateSnapshot | null {
   const parts = output.split(`\n${SECTION_END}\n`)
   if (parts.length !== 5) {
     return null

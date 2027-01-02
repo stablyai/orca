@@ -1,8 +1,12 @@
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
+import {
+  mobileAgentHostKey,
+  UNRESOLVED_MOBILE_AGENT_HOST
+} from '../../agents/mobile-agent-host-context'
 import type { MobileSessionRouteParams } from '../../session/mobile-session-route'
 import type { MobileGroupRoomTarget } from '../../session/native-chat/agent-session/mobile-group-member-room'
 import { mobileStructuredSessionOpenMessage } from '../../session/native-chat/agent-session/mobile-structured-session-open-message'
@@ -53,7 +57,16 @@ export function openBotItemWorker(
     ) {
       deps.open({ hostId, executionHost: location.id, worktreeId, paneKey })
     } else if (!local) {
-      deps.showToast(mobileStructuredSessionOpenMessage('unreachable', known.title))
+      deps.showToast(
+        mobileStructuredSessionOpenMessage(
+          'unreachable',
+          known.title,
+          undefined,
+          undefined,
+          undefined,
+          UNRESOLVED_MOBILE_AGENT_HOST
+        )
+      )
     }
     return
   }
@@ -75,7 +88,17 @@ export function openBotItemWorker(
     } else {
       const { reason, surface, workspaceKind } = found.failure
       deps.showToast(
-        mobileStructuredSessionOpenMessage(reason, known.title, surface, workspaceKind)
+        mobileStructuredSessionOpenMessage(
+          reason,
+          known.title,
+          surface,
+          workspaceKind,
+          undefined,
+          found.hostScope ??
+            (found.redirected
+              ? UNRESOLVED_MOBILE_AGENT_HOST
+              : (client.getHostScope?.() ?? mobileAgentHostKey(hostId, executionHost)))
+        )
       )
     }
   })

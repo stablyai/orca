@@ -4,8 +4,8 @@ import type { StructuredAgentSessionHostDeps } from './structured-agent-session-
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -107,6 +107,7 @@ export function createStructuredAgentSessionTabSurface(
     StructuredAgentSessionClientDelivery,
     | 'closeSession'
     | 'forgetStatus'
+    | 'publishConversationName'
     | 'publishStatus'
     | 'publishSavedStatusGroup'
     | 'readStatusSummary'
@@ -178,8 +179,11 @@ export function createStructuredAgentSessionTabSurface(
                 ? previous.statusStartedAt
                 : undefined
             atRest.push({ conversation, markerAt })
+            continue
           }
         }
+        // No status row says where it went, so its name note does.
+        delivery.publishConversationName(sessionId)
       }
       if (atRest.length > 0) {
         delivery.publishSavedStatusGroup((publish) => {

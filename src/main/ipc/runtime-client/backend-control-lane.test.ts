@@ -91,6 +91,7 @@ function registerFullWindow(id: number, windowKey: string) {
     id,
     mainFrame,
     isDestroyed: () => false,
+    getType: () => 'window',
     getURL: () => 'http://localhost:5173/index.html',
     isLoadingMainFrame: () => false,
     send: vi.fn()
@@ -149,6 +150,7 @@ function createPairedRuntimePorts(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const client = {
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (
       method: string,
       params: unknown,

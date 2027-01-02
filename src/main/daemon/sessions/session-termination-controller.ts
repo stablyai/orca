@@ -1,4 +1,4 @@
-import { PhysicalExitTracker } from '../../../shared/process-observation/physical-exit-tracker'
+import { PhysicalExitTracker } from '#shared/process-observation/physical-exit-tracker'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import {
   IdlePtyTeardownRefusal,
@@ -12,7 +12,7 @@ import {
 const KILL_TIMEOUT_MS = 5_000
 const SESSION_FORCE_KILL_MAX_ATTEMPTS = 2
 
-export type SessionTerminationControllerDeps = {
+type SessionTerminationControllerDeps = {
   sessionId: string
   subprocess: Pick<SubprocessHandle, 'kill' | 'forceKill' | 'signal' | 'dispose'>
   isExited(): boolean

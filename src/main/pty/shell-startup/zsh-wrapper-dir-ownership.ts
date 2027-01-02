@@ -4,7 +4,7 @@ import { ZSH_WRAPPER_DIR_MARKER_FILE } from './shell-templates'
 
 type EnvLike = Record<string, string | undefined>
 
-export function isOrcaOwnedZshWrapperDir(dir: string): boolean {
+function isOrcaOwnedZshWrapperDir(dir: string): boolean {
   if (!dir) {
     return false
   }

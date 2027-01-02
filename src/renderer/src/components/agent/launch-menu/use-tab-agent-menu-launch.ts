@@ -10,9 +10,10 @@ import {
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
-import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { agentPickerChatModel } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
+import { rememberNewChatPick } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { withShownTerminalEffort } from '@/components/agent/launch-setup/agent-picker-shown-effort'
 import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
   agentLaunchPromptOwnership,
@@ -39,6 +40,7 @@ export type QuickLaunchAgentMenuItemsProps = {
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   /** Default launch telemetry to tab_bar_quick_launch. */
   launchSource?: LaunchSource
+  sendingReviewNotes?: boolean
   canSendPrompt?: () => boolean
   /** Called after a prompt is queued into the agent, or immediately for argv prompt launches. */
   onPromptDelivered?: () => void
@@ -65,6 +67,7 @@ export function useTabAgentMenuLaunch({
   prompt,
   promptDelivery,
   launchSource,
+  sendingReviewNotes,
   canSendPrompt,
   onPromptDelivered,
   onPromptDeliveryUnconfirmed,
@@ -92,6 +95,21 @@ export function useTabAgentMenuLaunch({
       if (canSendPrompt && !canSendPrompt()) {
         return false
       }
+      if (sendingReviewNotes && row.kind === 'terminal' && row.custom) {
+        toast.error(
+          translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
+            value0: row.displayName || row.agent
+          }),
+          {
+            id: 'custom-cli-review-notes',
+            description: translate(
+              'components.agentNotes.customCliUnavailable',
+              'Your notes are still editable. Choose a built-in agent if available.'
+            )
+          }
+        )
+        return false
+      }
       const { agent } = row
       if (prompt === undefined && !draft?.prompt && startsMemberSideChat(worktreeId, agent)) {
         return true
@@ -101,7 +119,7 @@ export function useTabAgentMenuLaunch({
       const chosen =
         draft &&
         agentPickerFreshLaunchInputs(
-          draft,
+          pickerEntry ? withShownTerminalEffort(pickerEntry, draft) : draft,
           {
             surface: row.kind === 'chat' ? 'chat' : 'terminal',
             executionHostId: row.executionHostId
@@ -109,12 +127,12 @@ export function useTabAgentMenuLaunch({
           pickerEntry
         )
       const requestId = createNonSecureContextUuid()
-      const chatTarget =
-        row.kind === 'chat' ? structuredAgentSessionTargetForHost(row.executionHostId) : null
-      if (chosen && chatTarget && !botOfHome(worktreeId)) {
-        // Saved before the chat opens, so a model picked inside it is always the later write.
-        const options = chosen.chatSessionOptions ?? chosen.sessionOptions
-        rememberChosenModel(chatTarget, agent, options, requestId)
+      if (chosen && row.kind === 'chat' && !botOfHome(worktreeId)) {
+        rememberNewChatPick(
+          { agent, route: 'structured-native-chat', executionHostId: row.executionHostId },
+          chosen,
+          agentPickerChatModel(draft, pickerEntry)
+        )
       }
       const result = launchAgentInNewTabWithOutcome({
         requestId,
@@ -181,6 +199,7 @@ export function useTabAgentMenuLaunch({
       prompt,
       promptDelivery,
       launchSource,
+      sendingReviewNotes,
       canSendPrompt,
       onPromptDelivered,
       onPromptDeliveryUnconfirmed,

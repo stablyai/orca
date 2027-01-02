@@ -1,9 +1,9 @@
 import type { MutableRefObject } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { SpeechModelState } from '../../../../../shared/speech/speech-types'
-import type { SourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { SpeechModelState } from '#shared/speech/speech-types'
+import type { SourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import type {
   SettingsNavSection,
   SettingsNavTarget
@@ -104,14 +104,20 @@ function findSettingsRowByVisibleTitle(title: string, root: HTMLElement): HTMLEl
   return null
 }
 
-function hasNestedScroller(target: HTMLElement, container: HTMLElement): boolean {
+function ancestorsWithin(target: HTMLElement, container: HTMLElement): HTMLElement[] {
+  const ancestors: HTMLElement[] = []
   for (let node = target.parentElement; node && node !== container; node = node.parentElement) {
-    const overflowY = getComputedStyle(node).overflowY
-    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
-      return true
-    }
+    ancestors.push(node)
   }
-  return false
+  return ancestors
+}
+
+/** The scroll areas around a target within the page, such as the Shortcuts list. */
+function nestedScrollers(target: HTMLElement, container: HTMLElement): HTMLElement[] {
+  return ancestorsWithin(target, container).filter((node) => {
+    const overflowY = getComputedStyle(node).overflowY
+    return (overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight
+  })
 }
 
 export function scrollSubsectionIntoView(
@@ -125,8 +131,8 @@ export function scrollSubsectionIntoView(
   if (!target) {
     return
   }
-  // A target inside its own scroll area (the Shortcuts list) needs every scroller moved, not just the page.
-  if (!container || hasNestedScroller(target, container)) {
+  // A target inside its own scroll area needs every scroller moved, not just the page.
+  if (!container || nestedScrollers(target, container).length > 0) {
     target.scrollIntoView({ block: container ? 'center' : 'start' })
     return
   }
@@ -144,6 +150,70 @@ export function scrollSubsectionIntoView(
   const targetTop = targetRect.top - containerRect.top + container.scrollTop
   const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
   container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })
+}
+
+/** A signal that ends with the user's next input, so a late scroll never fights their own. */
+export function abortOnUserInput(): AbortController {
+  const controller = new AbortController()
+  const { signal } = controller
+  for (const input of ['wheel', 'pointerdown', 'keydown']) {
+    window.addEventListener(input, () => controller.abort(), { capture: true, signal })
+  }
+  return controller
+}
+
+/** Scrolls to a cut-off row again, once the sections opening around it have their full height. */
+export async function rescrollOpenedSettingsTarget(
+  targetId: string,
+  container: HTMLElement | null,
+  signal: AbortSignal
+): Promise<void> {
+  const target = getSettingsScrollTarget(targetId, container)
+  // Why wait: a busy first render starts the opening later than any fixed delay expects.
+  const opening = document.getAnimations().filter(({ effect }) => {
+    const element = effect instanceof KeyframeEffect ? effect.target : null
+    // An endless animation never finishes.
+    const ends = effect?.getComputedTiming().endTime !== Infinity
+    return ends && element !== target && element?.contains(target)
+  })
+  await Promise.allSettled(opening.map((animation) => animation.finished))
+  if (signal.aborted || !target || !container) {
+    return
+  }
+  const targetRect = target.getBoundingClientRect()
+  const containerRect = container.getBoundingClientRect()
+  if (targetRect.top < containerRect.top || targetRect.bottom > containerRect.bottom) {
+    scrollSubsectionIntoView(targetId, container)
+  }
+}
+
+/** Keeps an agent's row in view until `signal` ends it. Its list opens late, fills up, and loses the agents that
+ *  turn out to be installed. */
+export function keepAgentSettingsRowInView(
+  targetId: string,
+  container: HTMLElement | null,
+  signal: AbortSignal
+): void {
+  const row = getSettingsScrollTarget(targetId, container)
+  if (!row || !container) {
+    return
+  }
+  const observer = new ResizeObserver(() => {
+    const target = getSettingsScrollTarget(targetId, container)
+    if (!target) {
+      return
+    }
+    const { top, bottom } = target.getBoundingClientRect()
+    const isCutOff = [container, ...nestedScrollers(target, container)].some((scroller) => {
+      const box = scroller.getBoundingClientRect()
+      return top < box.top || bottom > box.bottom
+    })
+    if (isCutOff) {
+      scrollSubsectionIntoView(targetId, container)
+    }
+  })
+  ancestorsWithin(row, container).forEach((node) => observer.observe(node))
+  signal.addEventListener('abort', () => observer.disconnect())
 }
 
 export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {

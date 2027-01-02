@@ -1,3 +1,4 @@
+import { SSH_TERMINAL_INPUT } from './backend-ssh-ipc-channels'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
 import { BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS } from './backend-desktop-state-ipc-channels'
 import { BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS } from './backend-native-chat-ipc-channels'
@@ -32,6 +33,7 @@ export const BACKEND_RENDERER_NOTIFY_CHANNELS = [
   'agentStatus:restorePaneAuthority',
   'agentStatus:transferPaneAuthority',
   'agentStatus:listVerdicts',
+  ...SSH_TERMINAL_INPUT,
   ...BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS,
   ...BACKEND_WINDOW_RELAY_NOTIFY_CHANNELS
 ] as const

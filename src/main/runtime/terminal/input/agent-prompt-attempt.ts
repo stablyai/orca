@@ -24,9 +24,9 @@ import {
   type ResolvedTerminalAgentPromptWrite
 } from './windows-antigravity-prompt-file'
 
-export type AgentPromptTarget = { handle: string; ptyId: string; generation: number }
+type AgentPromptTarget = { handle: string; ptyId: string; generation: number }
 
-export type AgentPromptAttemptSignals = {
+type AgentPromptAttemptSignals = {
   /** Until Enter is written: the caller's cancel or the process's end stops it. */
   deliverySignal: AbortSignal
   /** For later Enter retries: also ends when the caller stops watching. */
@@ -273,7 +273,8 @@ export class AgentPromptAttempt {
           },
           this.target.ptyId,
           this.write.pasteIngestMs,
-          this.write.prompt
+          this.write.prompt,
+          this.options.leadLine
         )
     this.renderGate?.arm()
     return this.renderGate

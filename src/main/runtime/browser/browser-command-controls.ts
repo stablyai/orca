@@ -40,7 +40,7 @@ type BrowserCommandOwner = Pick<
     readonly emulatorBinding: RuntimeEmulatorBinding
   }
 
-export type BrowserCommandControls = {
+type BrowserCommandControls = {
   edgeCommands: RuntimeEdgeCommandController
   browserDrivers: RuntimeBrowserDriverController
   browserRpcRouting: BrowserRpcRouting
@@ -152,7 +152,7 @@ function createRpcRouting(
     pages: getRuntimeBrowserPageRegistry(host.key),
     leases: hostLeases,
     notifyPageList: notifyBrowserPageList,
-    getDesktopBridge: () => getDesktopBrowserBridgeRegistry(host.service),
+    getDesktopBridge: () => getDesktopBrowserBridgeRegistry(host.key),
     pageAliases: {
       getAgentBrowserBridge: () => browserHostBindings.agentBridge,
       getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host.key),

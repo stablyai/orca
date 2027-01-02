@@ -5,8 +5,8 @@ import { mainSessionFetch } from '../../../network/main-session-fetch'
 import {
   hasBrowserExtensionWarnings,
   newBrowserExtensionWarnings
-} from '../../../../shared/browser/extensions/browser-extension-permission-warnings'
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+} from '#shared/browser/extensions/browser-extension-permission-warnings'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import {
   forgetHeldBrowserExtensionUpdate,
   getHeldBrowserExtensionUpdate,
@@ -42,7 +42,7 @@ const FIRST_CHECK_DELAY_MS = 60_000
 const CHECK_INTERVAL_MS = 5 * 60 * 60_000
 const RESPONSE_PREFIX = ")]}'"
 
-export type BrowserExtensionUpdate = {
+type BrowserExtensionUpdate = {
   extensionId: string
   version: string
   url: string
@@ -51,7 +51,7 @@ export type BrowserExtensionUpdate = {
 }
 
 /** Chrome versions: up to four dot-separated integers; missing parts count as 0. */
-export function compareExtensionVersions(a: string, b: string): number {
+function compareExtensionVersions(a: string, b: string): number {
   const left = a.split('.').map((part) => Number.parseInt(part, 10) || 0)
   const right = b.split('.').map((part) => Number.parseInt(part, 10) || 0)
   for (let index = 0; index < Math.max(left.length, right.length); index++) {
@@ -74,7 +74,7 @@ function list(value: unknown): unknown[] {
 }
 
 /** Newer versions offered for the installed extensions; anything malformed is skipped. */
-export function parseOmahaUpdateResponse(
+function parseOmahaUpdateResponse(
   text: string,
   installedVersions: ReadonlyMap<string, string>
 ): BrowserExtensionUpdate[] {

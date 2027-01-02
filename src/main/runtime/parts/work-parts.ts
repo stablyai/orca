@@ -200,6 +200,8 @@ export function createWorkParts(
     bots,
     layout,
     tabs,
+    queries,
+    chatHost,
     restoredPanes,
     resume,
     stops,
@@ -230,6 +232,7 @@ export function createWorkParts(
     agents,
     bots,
     mail,
+    tabs,
     threads,
     registry: later.registry
   })

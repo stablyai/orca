@@ -5,20 +5,29 @@ import {
   ORCA_SCRUB_SAFE_PANE_ENV
 } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { runProcess } from '@orca/process-host'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import {
   getOpenCodeCliCapabilities,
   type OpenCodeCliCapabilities
 } from '#shared/agent-launch/startup/opencode-cli-version'
+import type { SpawnTrackedTarget } from '../../provider-process/provider-child'
+import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
 
 export type OpenCodeCliVersionProbe = {
   executablePath: string
   env: NodeJS.ProcessEnv
   cwd?: string
   hostIdentity?: string
-  execute?: () => Promise<{ code: number | null; timedOut: boolean; stdout: string }>
+  execute?: (
+    onStart?: (target: SpawnTrackedTarget) => void
+  ) => Promise<{ code: number | null; timedOut: boolean; stdout: string }>
+  onSharedStart?: (target: SpawnTrackedTarget) => void
 }
 
-type VersionObservation = { value?: OpenCodeCliCapabilities }
+type VersionObservation = {
+  value?: OpenCodeCliCapabilities
+  startingChild?: SpawnTrackedTarget
+}
 type CachedProbe = {
   expiresAt: number
   result: Promise<OpenCodeCliCapabilities>
@@ -68,6 +77,9 @@ export function probeOpenCodeCliVersion(
   const key = versionProbeKey(options)
   const cached = cachedProbe(key)
   if (cached) {
+    if (cached.observed.startingChild) {
+      options.onSharedStart?.(cached.observed.startingChild)
+    }
     return cached.result
   }
   const observed: VersionObservation = {}
@@ -91,21 +103,27 @@ async function runVersionProbe(
     const pathKey = process.platform === 'win32' && options.env.Path !== undefined ? 'Path' : 'PATH'
     const executableDir = path.dirname(options.executablePath)
     const inheritedPath = options.env[pathKey]
+    const spec: ProcessSpec = {
+      program: options.executablePath,
+      args: ['--version'],
+      cwd: options.cwd,
+      env: {
+        ...options.env,
+        [pathKey]: inheritedPath
+          ? `${executableDir}${path.delimiter}${inheritedPath}`
+          : executableDir
+      },
+      timeoutMs: 5_000,
+      maxOutputBytes: 4_096
+    }
+    // On Windows scanning opencode.exe can block process creation for seconds, so main never does it.
     const result = options.execute
-      ? await options.execute()
-      : await runProcess({
-          program: options.executablePath,
-          args: ['--version'],
-          cwd: options.cwd,
-          env: {
-            ...options.env,
-            [pathKey]: inheritedPath
-              ? `${executableDir}${path.delimiter}${inheritedPath}`
-              : executableDir
-          },
-          timeoutMs: 5_000,
-          maxOutputBytes: 4_096
+      ? await options.execute((target) => {
+          observed.startingChild = target
         })
+      : await (windowsDiscovery
+          ? windowsDiscovery.runVersion(spec, { limitFromStart: true })
+          : runProcess(spec))
     const capabilities = getOpenCodeCliCapabilities(
       result.code === 0 && !result.timedOut ? result.stdout : null
     )
@@ -116,5 +134,7 @@ async function runVersionProbe(
     return capabilities
   } catch {
     return getOpenCodeCliCapabilities(null)
+  } finally {
+    observed.startingChild = undefined
   }
 }

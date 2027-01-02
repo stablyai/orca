@@ -1,20 +1,19 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
+import { createHostedBrowserAdapters } from './backend-hosted-browser'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
-import type {
-  BackendPortRpc,
-  BackendPortRpcCallOptions
-} from '../../shared/backend/backend-port-rpc'
+import type { BackendPortRpc, BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
   BACKEND_STALL_REPORT,
   type AutomationUsageClient,
   type BackendConnectionState,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-contract'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { ManagedOrcadEventWindow } from '../managed-server/lifecycle/orcad-managed-event-window'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import {
@@ -24,9 +23,11 @@ import {
   terminateBackendChild
 } from './backend-desktop-capabilities'
 import { BackendDocumentPortBroker } from './backend-document-port-broker'
+import { BackendHeldCalls, type BackendControlCallOptions } from './backend-held-calls'
 import {
   backendRoleMessages,
   createConnectionStateTracker,
+  withoutWslWake,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
 import { onAppWindowsChanged } from '../window/app-window-registry'
@@ -46,7 +47,16 @@ export class BackendSupervisor {
   private ready: Promise<void> | null = null
   private disposeFailedStartup?: () => boolean
   private desiredRunning = true
-  private stopChild: ((deadlineMs: number) => Promise<void>) | null = null
+  private firstStart = true
+  private coreReadyAt?: number
+  private readonly heldCalls = new BackendHeldCalls({
+    isRunning: () => this.desiredRunning,
+    isReady: () => this.incarnation !== undefined,
+    control: () => this.control
+  })
+  private stopChild:
+    | ((deadlineMs: number, reason: AgentSessionResumeTrigger) => Promise<void>)
+    | null = null
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(5 * 60_000, Date.now)
   private incarnation: string | undefined
@@ -102,6 +112,7 @@ export class BackendSupervisor {
         this.child?.postMessage({ type: 'retire', document: id, reason })
         this.scheduleIdleStopIfUnused()
       },
+      untilBack: (signal) => this.heldCalls.admit(false, signal),
       acquireReady: (admittedPurpose) => ({
         ready: this.readyForRequest(admittedPurpose === 'demand'),
         child: this.child
@@ -136,6 +147,12 @@ export class BackendSupervisor {
     if (this.role === 'runtime') {
       void this.ensureReady(false).catch(() => {})
     }
+  }
+
+  /** An outage was waited out or cannot end, so nothing more can be saved. */
+  hasGivenUp = (): boolean => !this.desiredRunning || this.heldCalls.gaveUp
+  get hostedBrowser() {
+    return createHostedBrowserAdapters(this)
   }
 
   getConnectionState = (): BackendConnectionState => this.connectionTracker.current
@@ -175,13 +192,43 @@ export class BackendSupervisor {
     }
   }
 
+  readRuntimeControl = (
+    method: string,
+    params: unknown,
+    signal: AbortSignal,
+    options?: BackendPortRpcCallOptions
+  ): Promise<unknown> =>
+    this.heldCalls.run(true, options, signal, async (attempt, again) => {
+      if (this.ready && !this.incarnation) {
+        await waitForPromiseWithSignal(this.ready, signal)
+      }
+      return this.sendRuntimeControl(
+        method,
+        again ? withoutWslWake(params) : params,
+        signal,
+        attempt
+      )
+    })
+
   /** Forwards a runtime call without starting the backend. */
   callRuntimeControl = async (
     method: string,
     params: unknown,
     signal?: AbortSignal,
+    options?: BackendControlCallOptions
+  ): Promise<unknown> =>
+    options?.holdUntilBack
+      ? this.heldCalls.run(false, options, signal ?? options.waitSignal, (attempt, again) =>
+          this.sendRuntimeControl(method, again ? withoutWslWake(params) : params, signal, attempt)
+        )
+      : this.sendRuntimeControl(method, params, signal, options)
+
+  private async sendRuntimeControl(
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
     options?: BackendPortRpcCallOptions
-  ): Promise<unknown> => {
+  ): Promise<unknown> {
     if (
       params &&
       typeof params === 'object' &&
@@ -206,6 +253,7 @@ export class BackendSupervisor {
     }
     return this.invokeControl(method, params, signal, false, options)
   }
+
   callControl = (method: string, params: unknown, signal?: AbortSignal): Promise<unknown> =>
     this.invokeControl(method, params, signal, true)
   private async invokeControl(
@@ -264,9 +312,10 @@ export class BackendSupervisor {
     })
   }
 
-  stop(): Promise<void> {
+  stop(reason: AgentSessionResumeTrigger = 'quit'): Promise<void> {
     this.stopping ??= (async () => {
       this.desiredRunning = false
+      this.heldCalls.refuse(true)
       this.idleStop.clear()
       app.off('render-process-gone', this.retireRenderer)
       this.unsubscribeWindowRegistry?.()
@@ -281,7 +330,7 @@ export class BackendSupervisor {
         ipcMain.off?.(BACKEND_STALL_REPORT, this.onStallReport)
       }
       ipcMain.removeHandler(BACKEND_PORT_REQUEST)
-      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000)
+      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000, reason)
     })()
     return this.stopping
   }
@@ -299,8 +348,9 @@ export class BackendSupervisor {
     return this.ready
   }
 
-  private scheduleRestart(recentFailures: number): void {
-    const delay = (this.options?.restartBaseDelayMs ?? 250) * 2 ** recentFailures
+  private scheduleRestart(recentFailures: number, immediate = false): void {
+    clearTimeout(this.restartTimer)
+    const delay = immediate ? 0 : (this.options?.restartBaseDelayMs ?? 250) * 2 ** recentFailures
     this.restartTimer = setTimeout(
       () => {
         this.restartTimer = undefined
@@ -311,7 +361,8 @@ export class BackendSupervisor {
   }
 
   private async ensureReady(explicit: boolean): Promise<void> {
-    if (!this.desiredRunning) {
+    if (!this.desiredRunning || (!this.ready && this.options?.deferRestart?.())) {
+      this.heldCalls.refuse(false)
       throw new Error('Orca is shutting down.')
     }
     if (explicit && this.disposeFailedStartup && !this.disposeFailedStartup()) {
@@ -359,7 +410,11 @@ export class BackendSupervisor {
   }
 
   private spawnChild() {
+    const windowRestoresTerminals = this.role === 'runtime' && this.firstStart
+    this.firstStart = false
     return spawnBackendChild({
+      windowRestoresTerminals,
+      coreReadyAt: this.coreReadyAt,
       role: this.role,
       store: this.store,
       options: this.options,
@@ -376,7 +431,11 @@ export class BackendSupervisor {
       },
       onReady: (candidate, incarnation) => {
         if (this.child === candidate) {
+          if (this.role === 'runtime') {
+            this.coreReadyAt ??= Date.now()
+          }
           this.incarnation = incarnation
+          this.heldCalls.onReady()
           this.connectionTracker.update(
             { connected: true, unavailable: false, phase: 'ready', incarnation },
             true
@@ -391,14 +450,18 @@ export class BackendSupervisor {
     if (this.child !== candidate) {
       return
     }
+    const wasReady = this.incarnation !== undefined
     this.control?.close()
     this.clearChildState()
-    this.handleFailure()
+    this.handleFailure(wasReady)
   }
 
-  private handleFailure(): void {
+  private handleFailure(wasReady = false): void {
     if (!this.desiredRunning) {
       return
+    }
+    if (this.role === 'runtime') {
+      this.heldCalls.onLost(wasReady)
     }
     this.failures.record('backend')
     const count = this.failures.recent('backend').length
@@ -407,7 +470,7 @@ export class BackendSupervisor {
       (this.role === 'runtime' && this.connectionTracker.current.unavailable)
     const retry = this.role === 'runtime' || (!unavailable && this.documents.size > 0)
     if (retry) {
-      this.scheduleRestart(count)
+      this.scheduleRestart(count, this.role === 'runtime' && wasReady && count === 1)
     }
     const phase = unavailable ? 'unavailable' : retry ? 'reconnecting' : 'stopped'
     this.connectionTracker.update({ connected: false, unavailable, phase, incarnation: null }, true)

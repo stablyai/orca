@@ -35,7 +35,7 @@ type WorkbenchTerminalLinesUpdate =
   | readonly WorkbenchTerminalLine[]
   | ((lines: readonly WorkbenchTerminalLine[]) => readonly WorkbenchTerminalLine[])
 
-export type WorkbenchTerminalSequenceControls = {
+type WorkbenchTerminalSequenceControls = {
   isCancelled: () => boolean
   wait: (ms: number) => Promise<void>
   setPhase: (phase: WorkbenchAnimationPhase) => void

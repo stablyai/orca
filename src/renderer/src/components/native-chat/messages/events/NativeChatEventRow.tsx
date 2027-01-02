@@ -6,7 +6,7 @@ import { isSidebarLabelTruncated } from '@/components/ui/truncated-sidebar-label
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import type { WorkerActivityBadge } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
+import type { WorkerActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 import {
   NativeChatMessageTimestamp,
   useNativeChatMessageTimeLabel
@@ -27,7 +27,7 @@ const REVEAL_OPACITY =
   'transition-opacity can-hover:opacity-0 group-hover/event-row:opacity-100 group-has-[:focus-visible]/event-row:opacity-100'
 const REVEAL_POINTER =
   'can-hover:pointer-events-none group-hover/event-row:pointer-events-auto group-has-[:focus-visible]/event-row:pointer-events-auto'
-export const NATIVE_CHAT_EVENT_ROW_REVEAL = `${REVEAL_OPACITY} ${REVEAL_POINTER}`
+const NATIVE_CHAT_EVENT_ROW_REVEAL = `${REVEAL_OPACITY} ${REVEAL_POINTER}`
 
 export type NativeChatEventBadge =
   | WorkerActivityBadge
@@ -115,7 +115,7 @@ export function NativeChatEventDetails({
 }) {
   const t = useTranslate()
   const body = useRef<HTMLDivElement | null>(null)
-  const [cut, setCut] = useState(false)
+  const [overflows, setOverflows] = useState(false)
   const [chosenFull, setFull] = useState(!clamp)
   const full = chosenFull || findActive
   useLayoutEffect(() => {
@@ -123,7 +123,7 @@ export function NativeChatEventDetails({
     if (!node || full || rows) {
       return
     }
-    const measure = () => setCut(node.scrollHeight > node.clientHeight + 1)
+    const measure = () => setOverflows(node.scrollHeight > node.clientHeight + 1)
     measure()
     // A narrower transcript or an image that loads later can push the words past the cut.
     return observeElementsResize([node, ...Array.from(node.children)], measure)
@@ -149,12 +149,14 @@ export function NativeChatEventDetails({
           // Reaches into the card's side padding, so a wrapped code name's fill is not clipped.
           '-mx-2 flex flex-col gap-1.5 px-2 text-sm leading-5 text-chat-foreground [overflow-wrap:anywhere]',
           !full && 'max-h-[86px] overflow-hidden',
-          !full && cut && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-44px),transparent)]'
+          !full &&
+            overflows &&
+            '[mask-image:linear-gradient(to_bottom,#000_calc(100%-44px),transparent)]'
         )}
       >
         {children}
       </div>
-      {clamp && !findActive && (cut || full) ? (
+      {clamp && !findActive && (overflows || full) ? (
         <button
           type="button"
           data-native-chat-message-fold=""

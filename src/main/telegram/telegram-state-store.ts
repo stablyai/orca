@@ -10,12 +10,16 @@ import {
   moveBotGroup,
   parsePersistedTelegramState,
   pruneSeenMessages,
+  pruneSentAnswers,
   recordSentAnswerProgress,
   removePendingStatusMessage,
+  TELEGRAM_SEEN_MESSAGE_TTL_MS,
   upsertPendingStatusMessage,
   type PersistedTelegramState,
+  type TelegramOwnPost,
   type TelegramBotRuntimeState,
   type TelegramPendingStatusMessage,
+  type TelegramReplyChoices,
   type TelegramSeenPerson,
   type TelegramTrackedThread
 } from './telegram-state-codec'
@@ -26,10 +30,19 @@ const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200
 const MAX_SEEN_PEOPLE_PER_BOT = 2_000
 const MAX_GROUPS_PER_BOT = 256
+const MAX_OWN_POSTS = 10
+const MAX_SEEN_IN_BRIEF = 1_000
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export const defaultTelegramStatePath = (userDataPath?: string): string =>
   join(connectorStateFolder('telegram', userDataPath), 'state.json')
+
+const newestSeen = (seen: Record<string, number>) =>
+  Object.fromEntries(
+    Object.entries(seen)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, MAX_SEEN_IN_BRIEF)
+  )
 
 export class TelegramStateStore {
   private readonly filePath: string
@@ -247,6 +260,31 @@ export class TelegramStateStore {
     return hasMoved
   }
 
+  /** Keeps the bot's own posts in a private chat since the person last wrote there. */
+  async rememberPost(botId: string, chatId: number, post: TelegramOwnPost): Promise<void> {
+    await this.load()
+    const byChat = (this.ensureBot(botId).ownPosts ??= {})
+    byChat[chatId] = [...(byChat[chatId] ?? []), post].slice(-MAX_OWN_POSTS)
+    this.schedulePersist()
+  }
+
+  postsBefore = (botId: string, chatId: number, messageId: number): readonly TelegramOwnPost[] =>
+    this.state.bots[botId]?.ownPosts?.[chatId]?.filter((post) => post.messageId < messageId) ?? []
+
+  /** A chat took the person's message: the posts before it are answered, in whatever topic. */
+  forgetPostsBefore(botId: string, chatId: number, messageId: number): void {
+    const byChat = this.state.bots[botId]?.ownPosts
+    if (byChat?.[chatId]) {
+      const later = byChat[chatId].filter((post) => post.messageId > messageId)
+      if (later.length > 0) {
+        byChat[chatId] = later
+      } else {
+        delete byChat[chatId]
+      }
+      this.schedulePersist()
+    }
+  }
+
   /** Today's id of a group, for an id that is written down somewhere. */
   chatIdNow = (telegramBotId: string, chatId: number): number =>
     Number(groupIdNow(this.state.bots[telegramBotId]?.movedGroups ?? [], String(chatId)))
@@ -273,6 +311,29 @@ export class TelegramStateStore {
     this.schedulePersist()
   }
 
+  replyChoices(
+    telegramBotId: string,
+    token: string,
+    now = Date.now()
+  ): TelegramReplyChoices | undefined {
+    const saved = this.state.bots[telegramBotId]?.replyChoices?.[token]
+    return saved && now - saved.updatedAt <= TELEGRAM_SEEN_MESSAGE_TTL_MS ? saved : undefined
+  }
+
+  async saveReplyChoices(
+    telegramBotId: string,
+    token: string,
+    choices: TelegramReplyChoices,
+    now = Date.now()
+  ): Promise<void> {
+    await this.load()
+    const saved = (this.ensureBot(telegramBotId).replyChoices ??= {})
+    // An answer keeps the question's own age.
+    saved[token] = { ...choices, updatedAt: saved[token]?.updatedAt ?? now }
+    pruneSentAnswers(saved, now)
+    this.schedulePersist()
+  }
+
   listPendingStatusMessages = (telegramBotId: string): TelegramPendingStatusMessage[] => [
     ...(this.state.bots[telegramBotId]?.pendingStatusMessages ?? [])
   ]
@@ -294,6 +355,40 @@ export class TelegramStateStore {
     await this.load()
     if (removePendingStatusMessage(this.state.bots[telegramBotId], chatId, messageId)) {
       this.schedulePersist()
+    }
+  }
+
+  /** What another computer needs to go on with it. A message that says "working" stays with this one. */
+  copyBot(telegramBotId: string, isBrief: boolean): string | undefined {
+    const whole = this.state.bots[telegramBotId]
+    // Brief: only what keeps a message from being answered twice.
+    const bot =
+      whole && isBrief
+        ? {
+            ...emptyTelegramBotState(),
+            updateOffset: whole.updateOffset,
+            seenMessages: newestSeen(whole.seenMessages),
+            movedGroups: whole.movedGroups,
+            sentAnswers: whole.sentAnswers
+          }
+        : whole
+    return (
+      bot &&
+      JSON.stringify({
+        version: 1,
+        bots: { [telegramBotId]: { ...bot, pendingStatusMessages: undefined } }
+      })
+    )
+  }
+
+  async restoreBot(telegramBotId: string, copy: string): Promise<void> {
+    await this.load()
+    const read = parsePersistedTelegramState(copy)
+    const bot = read.ok ? read.state.bots[telegramBotId] : undefined
+    if (bot) {
+      this.state.bots[telegramBotId] = bot
+      this.schedulePersist()
+      await this.flush()
     }
   }
 

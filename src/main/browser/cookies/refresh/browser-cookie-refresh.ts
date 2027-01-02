@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { session } from 'electron'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { cookieImportSite } from '../../../../shared/browser/cookies/cookie-import-sites'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import { cookieImportSite } from '#shared/browser/cookies/cookie-import-sites'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import {
@@ -58,7 +58,7 @@ const EMPTY_SOURCE_CODES = new Set([
   'allCookiesExpired'
 ])
 
-export type CookieRefreshPlan = Awaited<ReturnType<typeof buildPlan>>
+type CookieRefreshPlan = Awaited<ReturnType<typeof buildPlan>>
 
 async function buildPlan(
   browser: DetectedBrowser,
@@ -186,9 +186,13 @@ export async function finishCookieRefresh(
       )
     : []
   const refreshed = new Set(refreshedSites)
+  const summary = imported?.ok
+    ? imported.summary
+    : { totalCookies: 0, importedCookies: 0, skippedCookies: 0, domains: [] }
+  const writtenSites = new Set(summary.domains.map(cookieImportSite))
   const sitesToUpdate = [
     ...new Set([...refreshedSites, ...renewed, ...(plan.includeChanged ? plan.changed : [])])
-  ]
+  ].filter((site) => writtenSites.has(site))
   await recordCookieImport(partition, {
     source: plan.source,
     full: false,
@@ -200,9 +204,6 @@ export async function finishCookieRefresh(
     expectedGeneration: plan.generation,
     requireMatchingSource: true
   })
-  const summary = imported?.ok
-    ? imported.summary
-    : { totalCookies: 0, importedCookies: 0, skippedCookies: 0, domains: [] }
   return {
     ok: true,
     profileId: '',

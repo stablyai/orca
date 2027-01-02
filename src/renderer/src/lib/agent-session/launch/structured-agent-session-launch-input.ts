@@ -1,6 +1,6 @@
 import { launchStateLifecycle } from './structured-agent-session-launch-lifecycle'
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   deleteStructuredAgentLaunchRecord,
   readStructuredAgentLaunchRecord
@@ -67,6 +67,14 @@ export function settleStructuredLaunchFirstMessageFromJournal(
   }
   deleteStructuredAgentLaunchRecord(sessionId)
   notifyStructuredLaunchListeners(sessionId)
+}
+
+/** The launch is known only from before a restart or reload; a refused one made no chat. */
+export function structuredAgentSessionLaunchRestored(sessionId: string): boolean {
+  const state = getStructuredLaunchStateBySessionId(sessionId)
+  return state
+    ? state.restored === true
+    : (readStructuredAgentLaunchRecord(sessionId)?.lifecycle ?? 'failed') !== 'failed'
 }
 
 /** The launch adopts an existing conversation, which may keep a model of its own. */
