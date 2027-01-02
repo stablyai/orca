@@ -577,6 +577,10 @@ describe('window list persistence and sequenced restore', () => {
     }
 
     expect(await savedAfterMoveTo(small)).toEqual({ bounds: small, display: 2 })
+    const displays = screenState.displays
+    screenState.displays = [DISPLAY_PRIMARY]
+    expect(await savedAfterMoveTo(DISPLAY_PRIMARY.bounds)).toEqual({ bounds: small, display: 2 })
+    screenState.displays = displays
     expect(await savedAfterMoveTo(DISPLAY_PRIMARY.bounds)).toEqual({ bounds: created, display: 1 })
   })
 

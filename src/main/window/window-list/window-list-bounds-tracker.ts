@@ -296,7 +296,9 @@ export function createTrackedWindowState(options: {
       normal.bounds &&
       normal.display?.bounds &&
       display?.bounds &&
-      display.id !== tracked.display?.id
+      tracked.bounds &&
+      // By position, so unplugging the saved display does not count as a move.
+      display.id !== displayForBounds(tracked.bounds)?.id
     ) {
       tracked.bounds = moveBoundsToDisplay(
         normal.bounds,
