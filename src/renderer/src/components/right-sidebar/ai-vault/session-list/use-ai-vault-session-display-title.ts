@@ -62,5 +62,8 @@ export function useAiVaultSessionDisplayTitle(
         ),
         forked: naming.forkSourceId !== null
       }
-    : { title: terminalTabTitle || savedTerminalName || session.title, forked: false }
+    : {
+        title: terminalTabTitle || savedTerminalName || session.title,
+        forked: session.forkedTranscript === true
+      }
 }

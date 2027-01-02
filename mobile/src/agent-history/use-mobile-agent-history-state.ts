@@ -281,11 +281,12 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
         const id = session.structuredSession?.sessionId
         const note = id ? names.get(id) : undefined
         const title = note ? mobileChatShownName(names, note, session.agent) : null
-        return title || note?.forkedFrom
+        const forked = id ? note?.forkedFrom : session.forkedTranscript
+        return title || forked
           ? {
               ...session,
               ...(title ? { title } : {}),
-              ...(note?.forkedFrom ? { forked: true } : {})
+              ...(forked ? { forked: true } : {})
             }
           : session
       })

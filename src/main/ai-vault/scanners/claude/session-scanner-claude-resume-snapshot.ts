@@ -9,7 +9,7 @@ import { CLAUDE_RECENT_RESPONSES, type ClaudeUsageTokens } from './claude-respon
 import type { ClaudeSessionParseState } from './session-scanner-primary-parsers'
 
 // Bump when the Claude fold changes meaning, so older snapshots fall back to one full parse.
-const CLAUDE_SNAPSHOT_VERSION = 2
+const CLAUDE_SNAPSHOT_VERSION = 3
 
 export function claudeParseStateSnapshot(state: ClaudeSessionParseState): unknown {
   return {
@@ -19,6 +19,7 @@ export function claudeParseStateSnapshot(state: ClaudeSessionParseState): unknow
     generatedTitle: state.generatedTitle,
     firstUserTitle: state.firstUserTitle,
     afterLocalCommandCaveat: state.afterLocalCommandCaveat,
+    forked: state.forked,
     pendingBucket: state.pendingBucket,
     responseUsage: [...state.responseUsage]
   }
@@ -39,8 +40,14 @@ export function readClaudeParseStateSnapshot(
     messages
   )
   const responseUsage = readResponseUsage(value.responseUsage)
-  const { metaTitle, generatedTitle, firstUserTitle, afterLocalCommandCaveat, pendingBucket } =
-    value
+  const {
+    metaTitle,
+    generatedTitle,
+    firstUserTitle,
+    afterLocalCommandCaveat,
+    forked,
+    pendingBucket
+  } = value
   if (
     !accumulator ||
     !responseUsage ||
@@ -48,6 +55,7 @@ export function readClaudeParseStateSnapshot(
     !isNullableString(generatedTitle) ||
     !isNullableString(firstUserTitle) ||
     typeof afterLocalCommandCaveat !== 'boolean' ||
+    typeof forked !== 'boolean' ||
     !isNullableString(pendingBucket)
   ) {
     return null
@@ -58,6 +66,7 @@ export function readClaudeParseStateSnapshot(
     generatedTitle,
     firstUserTitle,
     afterLocalCommandCaveat,
+    forked,
     pendingBucket,
     responseUsage
   }

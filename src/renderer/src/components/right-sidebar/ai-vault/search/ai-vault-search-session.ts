@@ -36,6 +36,7 @@ export function aiVaultSearchHitToSession(
     resumeCommand: hit.resumeCommand ?? '',
     subagent: null,
     subagentSource: hit.subagentSource,
+    forkedTranscript: hit.forkedTranscript,
     ...(hit.accountHome !== undefined
       ? { accountHome: hit.accountHome, accountWslDistro: hit.accountWslDistro }
       : {}),
@@ -68,6 +69,7 @@ function withAiVaultHistoryPreviews(
           ...(row.latestCwd && hitSession.updatedAt === row.updatedAt
             ? { latestCwd: row.latestCwd }
             : {}),
+          forkedTranscript: hitSession.forkedTranscript ?? row.forkedTranscript,
           ...(row.antigravityArtifactPath
             ? { antigravityArtifactPath: row.antigravityArtifactPath }
             : {})
