@@ -217,6 +217,8 @@ export function createWebUiApi(): WebUiApi {
     // Why: the web client has no OS shell handing it files, so there is never a queued open.
     onOpenMarkdownFiles: () => noopUnsubscribe,
     consumePendingMarkdownFileOpens: () => Promise.resolve([]),
+    onOpenedFolderPending: () => noopUnsubscribe,
+    consumePendingOpenedFolder: () => Promise.resolve(null),
     onOpenSetupGuide: () => noopUnsubscribe,
     onOpenFeatureTour: () => noopUnsubscribe,
     onOpenCrashReport: () => noopUnsubscribe,

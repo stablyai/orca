@@ -41,6 +41,7 @@ import {
 } from './startup/profile-startup/single-instance-lock'
 import type { DeepLink } from './startup/deep-link-state'
 import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
+import { openFolderArgument } from './startup/open-routing/os-opened-folder'
 import {
   formatProfileStateStartupFailure,
   isDivergedProfileStateFailure,
@@ -135,6 +136,8 @@ function requestDesktopActivation(
     sendToMainWindow('ui:openPluginInstallLink', link)
   })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
+  // Only a doorbell: the renderer pulls the folder, so it is delivered exactly once.
+  state.osOpenedFolder.capture(argv, () => sendToMainWindow('ui:openedFolderPending'))
   // Only an explicit `orca open` may show a tray-closed window from an automated launch.
   if (launchKind === 'background' && !argvRequestsBackgroundOpen(argv)) {
     return
@@ -248,6 +251,11 @@ if (preflightReady) {
       return
     }
     if (!state.osOpenedDocuments.captureFilePaths([filePath], publishOsOpenedDocuments)) {
+      void openFolderArgument(filePath).then((argument) => {
+        if (argument && !isWindowlessBundleRestarting()) {
+          requestDesktopActivation([argument], 'open')
+        }
+      })
       return
     }
     event.preventDefault()
@@ -264,6 +272,7 @@ if (preflightReady) {
   state.pluginInstallLinks.capture(process.argv)
   // The first renderer pulls on mount; nothing listens this early.
   state.osOpenedDocuments.capture(process.argv)
+  state.osOpenedFolder.capture(process.argv)
   registerMainProcessIpcHandlers()
   installMainProcessQuitHandlers()
   void app.whenReady().then(async () => {

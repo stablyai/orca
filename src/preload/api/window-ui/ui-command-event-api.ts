@@ -120,6 +120,9 @@ export type UiCommandEventApi = {
   /** OS "Open With" Markdown/CSV/TSV documents; the local IPC name is retained. */
   onOpenMarkdownFiles: (callback: (documents: MarkdownDocument[]) => void) => () => void
   consumePendingMarkdownFileOpens: () => Promise<MarkdownDocument[]>
+  /** A folder macOS handed to Orca; main holds it until the window asks. */
+  onOpenedFolderPending: (callback: () => void) => () => void
+  consumePendingOpenedFolder: () => Promise<string | null>
   onOpenSetupGuide: (callback: () => void) => () => void
   onOpenFeatureTour: (callback: () => void) => () => void
   onOpenCrashReport: (callback: () => void) => () => void
