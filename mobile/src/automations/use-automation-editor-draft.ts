@@ -144,11 +144,15 @@ export function useAutomationEditorDraft(
       original.current = { ...form }
       confirmed.current = true
       lay((now) => {
-        const edits = Object.entries(now).filter(
-          ([field, value]) =>
-            value !== before.get(field) ||
-            kept.has(field) ||
-            (targetChosen && now.targetEdited && TARGET_FIELDS.includes(field))
+        const isEdited = ([field, value]: [string, unknown]) =>
+          value !== before.get(field) || kept.has(field)
+        const fields = Object.entries(now)
+        const keepsTarget =
+          targetChosen &&
+          now.targetEdited &&
+          fields.some((entry) => TARGET_FIELDS.includes(entry[0]) && isEdited(entry))
+        const edits = fields.filter(
+          (entry) => isEdited(entry) || (keepsTarget && TARGET_FIELDS.includes(entry[0]))
         )
         return { ...form, ...Object.fromEntries(edits) }
       })
