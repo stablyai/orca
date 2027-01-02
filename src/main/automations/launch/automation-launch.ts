@@ -45,6 +45,7 @@ export type AutomationLaunch = {
       status: 'completed' | 'dispatch_failed'
       outputSnapshot?: AutomationRunOutputSnapshot | null
       claudeChatTurn?: AutomationClaudeChatTurn
+      changedAgent?: true
       error?: string | null
       notStarted?: true
       retryableStartFailure?: true

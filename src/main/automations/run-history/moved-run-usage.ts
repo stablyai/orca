@@ -1,28 +1,19 @@
 import type { AutomationRun, AutomationRunUsage } from '#shared/automations/history/automation-run'
-import type { AutomationUsageInput } from '#shared/backend/backend-service-contract'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
-/** A chat that changed agents starts a new Claude session, which misses what the earlier agent used.
- *  A move to another Claude model keeps its session, and a reused chat's own turn is counted whole. */
-export function withoutPartialClaudeUsage(
+/** A chat that changes agents starts a new provider session, which misses what the earlier agent
+ *  used. A move to another model of the same agent keeps its session, so that count is whole. */
+export function withoutPartialUsage(
   run: AutomationRun,
   usage: AutomationRunUsage,
-  claudeChatTurn: AutomationUsageInput['claudeChatTurn']
+  changedAgent: true | undefined
 ): AutomationRunUsage {
-  if (
-    usage.provider !== 'claude' ||
-    usage.status !== 'known' ||
-    claudeChatTurn ||
-    run.sessionKind !== 'chat' ||
-    !run.chatSessionId ||
-    readAgentSessionRecordStore()?.getRecord(run.chatSessionId)?.providerSwitchedAtFence ===
-      undefined
-  ) {
+  if (usage.status !== 'known' || !chatChangedAgent(run, changedAgent)) {
     return usage
   }
   return {
     status: 'unavailable',
-    provider: 'claude',
+    provider: usage.provider,
     model: null,
     inputTokens: null,
     outputTokens: null,
@@ -36,6 +27,19 @@ export function withoutPartialClaudeUsage(
     attribution: null,
     collectedAt: usage.collectedAt,
     unavailableReason: 'no_matching_session',
-    unavailableMessage: 'This run changed agents, so Claude usage covers only part of it.'
+    unavailableMessage: 'This run changed agents, so its last agent’s usage covers only part of it.'
   }
+}
+
+/** A chat older than the run may have changed agents before it, so there the run's own watch must
+ *  have followed a move. */
+function chatChangedAgent(run: AutomationRun, followedMove: true | undefined): boolean {
+  const record =
+    run.sessionKind === 'chat' && run.chatSessionId
+      ? readAgentSessionRecordStore()?.getRecord(run.chatSessionId)
+      : null
+  return (
+    record?.providerSwitchedAtFence !== undefined &&
+    (followedMove === true || record.createdAt >= run.createdAt)
+  )
 }

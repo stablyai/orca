@@ -63,6 +63,8 @@ export type BotTurnEnd = {
   followedLimit?: LimitFollowKind
   gaveUpWait?: true
   claudeChatTurn?: AutomationClaudeChatTurn
+  /** A fallback move took the run to another agent. */
+  changedAgent?: true
 } & (
   | {
       outcome: AgentJournalTurnOutcome
@@ -416,6 +418,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       let followedLimit: LimitFollowKind | undefined
       let shared = false
       let countsUsage = includeClaudeUsage === true
+      let changedAgent = false
       const stopLimit = followed?.usageLimitContinue.onDispositionChange((id) => {
         if (!id || id === send.sessionId) {
           changes += 1
@@ -444,6 +447,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             undecidedIn = undefined
             // Its usage now spans two agents' turns, and one turn's count would be short.
             countsUsage = false
+            changedAgent ||= !move.sameAgent
             bgWait.restart()
             fallbackWait.restart()
             // It remembers turns before the move, whose continuation would take the run back.
@@ -472,17 +476,20 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               shared ||= endedShared(end)
               const { clientMessageId, payloadFingerprint: fingerprint } = next
               send = { ...send, clientMessageId, fingerprint }
+              // A move that Orca forgot is followed by its message, and only a move's message names an agent.
+              changedAgent ||= next.targetSelection !== undefined
               bgWait.restart()
               fallbackWait.restart()
               continue
             }
             if (next !== 'waiting') {
-              const result =
+              const own =
                 shared && 'outcome' in end
                   ? end.outcome === 'success'
                     ? unavailable('shared')
                     : { ...end, shared, message: '' }
                   : end
+              const result = changedAgent ? { ...own, changedAgent: true as const } : own
               const way = limit?.followed ?? followedLimit
               return way
                 ? {
