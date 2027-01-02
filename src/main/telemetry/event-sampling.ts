@@ -368,8 +368,8 @@ export function telemetryEventSampleRate(
   if (name === 'mac_daemon_start') {
     return props.outcome === 'launchd' && props.runtime === 'node' ? 0.1 : 1
   }
-  if (name === 'bot_item_restore_outcome') {
-    return props.result === 'shown' ? HEALTH_SAMPLE_RATE : 1
+  if (name === 'app_update_outcome' || name === 'bot_item_restore_outcome') {
+    return name === 'app_update_outcome' || props.result === 'shown' ? HEALTH_SAMPLE_RATE : 1
   }
   if (name === 'daemon_audit_eligibility') {
     return 0.001

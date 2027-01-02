@@ -61,6 +61,7 @@ async function runSession(optedIn: boolean, fn: () => Promise<void> | void) {
 }
 beforeEach(() => ENVS.split(' ').forEach((k) => vi.stubEnv(k, '')))
 afterEach(async () => {
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   setUpdaterOutcomeSink(null)
   bindUpdaterTelemetrySession(null)
@@ -69,6 +70,7 @@ afterEach(async () => {
   dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
 })
 it('updater telemetry stamps mode, validates schema, respects consent, wires markers, and isolates sinks', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0.04)
   const mode = (e?: Partial<GlobalSettings>) =>
     appOpenedSettingProps(makeStore(true, e).getSettings()).automatic_update_mode
   const got = [mode(), mode({ automaticUpdateMode: 'off' }), mode({ automaticUpdates: false })]
@@ -87,9 +89,27 @@ it('updater telemetry stamps mode, validates schema, respects consent, wires mar
   const events = evs()
   const props = events[0]?.properties ?? {}
   expect([events.length, 'imageName' in props, 'pid' in props]).toEqual([1, false, false])
-  expect(props).toMatchObject(ins('unknown', 'deferred', 'blocked_by_process'))
+  expect(props).toMatchObject({
+    ...ins('unknown', 'deferred', 'blocked_by_process'),
+    sample_rate: 0.05
+  })
   setUpdaterOutcomeSink(boom)
   expect(() => recordUpdaterOutcome(dl('succeeded', 'none'))).not.toThrow()
   bindUpdaterTelemetrySession(boom)
   expect(recordAppUpdateOutcome(ins('manual', 'handoff', 'none'))).toBe(false)
+})
+it('samples app_update_outcome at 5% across outcomes including failures', async () => {
+  const rand = vi.spyOn(Math, 'random').mockReturnValue(0.05)
+  await runSession(true, () => {
+    expect(recordAppUpdateOutcome(dl('failed', 'download_error'))).toBe(false)
+    expect(recordAppUpdateOutcome(ins('manual', 'handoff', 'none'))).toBe(false)
+    rand.mockReturnValue(0.049)
+    expect(recordAppUpdateOutcome(dl('failed', 'download_error'))).toBe(true)
+  })
+  const events = evs()
+  expect(events).toHaveLength(1)
+  expect(events[0]?.properties).toMatchObject({
+    ...dl('failed', 'download_error'),
+    sample_rate: 0.05
+  })
 })
