@@ -43,7 +43,17 @@ type LaunchOptionsInput = LaunchOptionsEdit & {
   stageTargets?: readonly LaunchOptionsStageTarget[]
 }
 
-const defaults = ['antigravity', 'codex', 'dsh', 'grok', 'hermes', 'minimax-code', 'omp', 'pi']
+const defaults = [
+  'antigravity',
+  'claude',
+  'codex',
+  'dsh',
+  'grok',
+  'hermes',
+  'minimax-code',
+  'omp',
+  'pi'
+]
 const clearsToDefault = (agent: string, keys: string[]) =>
   keys.includes('model') && defaults.includes(agent)
 
@@ -73,6 +83,11 @@ async function applyLaunchDefault(
     nextOptions.model = row.id
     if (row.declaredDefaultEffort) {
       nextOptions.effort ??= row.declaredDefaultEffort
+    }
+  } else if (agent === 'claude') {
+    nextOptions.model = options.model
+    if (options.effort !== undefined) {
+      nextOptions.effort ??= options.effort
     }
   } else if (agent === 'antigravity' || agent === 'codex') {
     nextOptions.model = options.model
