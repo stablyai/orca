@@ -24837,6 +24837,8 @@
         "tryAgain": "再試行",
         "continueInCopy": "コピーで続ける",
         "keepHere": "ここに残す",
+        "move": "移動",
+        "moveTo": "{{computer}} に移動",
         "notThere": "チャットは {{computer}} にありません。",
         "pictureElsewhere": "画像は {{computer}} にあります",
         "cannotReach": "{{computer}} に接続できません。チャットはすでにそちらにある可能性があります。",
@@ -24847,6 +24849,7 @@
           "command": "/compact または /clear が完了するまでお待ちください。",
           "mail": "このチャットは移動できません：別の Agent からのメッセージが待機中です。",
           "noRemote": "このチャットは移動できません：プロジェクトに Git リモートがありません。",
+          "oldGit": "このチャットは移動できません：{{computer}} の Git が古すぎます。",
           "rewind": "巻き戻しが完了するまでお待ちください。",
           "task": "別のチャットのタスクを実行中のため、このチャットは移動できません。",
           "workers": "ワーカーの実行中は、このチャットを移動できません。"
@@ -24885,7 +24888,21 @@
           "unknown": "確認できませんでした。",
           "updating": "Orca を更新中…",
           "wsl": "プロジェクトは WSL にあります。"
-        }
+        },
+        "computers": "コンピューター",
+        "says": {
+          "moves": "チャットはブランチと未コミットの変更とともに移動します。",
+          "noProject": "チャットはファイルなしで移動します。",
+          "staysHere": ".env などの無視されたファイルはここに残ります。",
+          "staysHereCleared": ".env などの無視されたファイルと /clear より前のメッセージはここに残ります。",
+          "staysHereClearedLarge": ".env などの無視されたファイルと /clear より前のメッセージはここに残り、大きなファイルはプレースホルダーになります。",
+          "staysHereLarge": ".env などの無視されたファイルはここに残り、大きなファイルはプレースホルダーになります。",
+          "staysThere": ".env などの無視されたファイルは {{computer}} に残ります。",
+          "staysThereCleared": ".env などの無視されたファイルと /clear より前のメッセージは {{computer}} に残ります。",
+          "staysThereClearedLarge": ".env などの無視されたファイルと /clear より前のメッセージは {{computer}} に残り、大きなファイルはプレースホルダーになります。",
+          "staysThereLarge": ".env などの無視されたファイルは {{computer}} に残り、大きなファイルはプレースホルダーになります。"
+        },
+        "title": "別のコンピューターに移動"
       },
       "terminalInstall": {
         "installing": "{{agent}} をインストール中",

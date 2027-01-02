@@ -25119,6 +25119,8 @@
         "tryAgain": "Reintentar",
         "continueInCopy": "Continuar en una copia",
         "keepHere": "Mantener aquí",
+        "move": "Mover",
+        "moveTo": "Mover a {{computer}}",
         "notThere": "El chat no está en {{computer}}.",
         "pictureElsewhere": "La imagen está en {{computer}}",
         "cannotReach": "No se puede acceder a {{computer}}. Es posible que el chat ya esté allí.",
@@ -25129,6 +25131,7 @@
           "command": "Espera a que termine /compact o /clear.",
           "mail": "Este chat no se puede mover: hay un mensaje de otro agente en espera.",
           "noRemote": "Este chat no se puede mover: su proyecto no tiene un remoto de Git.",
+          "oldGit": "Este chat no se puede mover: Git en {{computer}} es demasiado antiguo.",
           "rewind": "Espera a que termine el retroceso.",
           "task": "Este chat no se puede mover mientras trabaja en una tarea de otro chat.",
           "workers": "Este chat no se puede mover mientras sus workers estén en ejecución."
@@ -25167,7 +25170,21 @@
           "unknown": "No se pudo comprobar.",
           "updating": "Actualizando Orca…",
           "wsl": "El proyecto está en WSL."
-        }
+        },
+        "computers": "Ordenador",
+        "says": {
+          "moves": "El chat se mueve con su rama y los cambios sin confirmar.",
+          "noProject": "El chat se mueve sin sus archivos.",
+          "staysHere": "Los archivos ignorados como .env se quedan aquí.",
+          "staysHereCleared": "Los archivos ignorados como .env y los mensajes anteriores a /clear se quedan aquí.",
+          "staysHereClearedLarge": "Los archivos ignorados como .env y los mensajes anteriores a /clear se quedan aquí; los archivos grandes llegan como marcadores.",
+          "staysHereLarge": "Los archivos ignorados como .env se quedan aquí; los archivos grandes llegan como marcadores.",
+          "staysThere": "Los archivos ignorados como .env se quedan en {{computer}}.",
+          "staysThereCleared": "Los archivos ignorados como .env y los mensajes anteriores a /clear se quedan en {{computer}}.",
+          "staysThereClearedLarge": "Los archivos ignorados como .env y los mensajes anteriores a /clear se quedan en {{computer}}; los archivos grandes llegan como marcadores.",
+          "staysThereLarge": "Los archivos ignorados como .env se quedan en {{computer}}; los archivos grandes llegan como marcadores."
+        },
+        "title": "Mover a otro ordenador"
       },
       "terminalInstall": {
         "installing": "Instalando {{agent}}",

@@ -25903,6 +25903,8 @@
         "tryAgain": "Réessayer",
         "continueInCopy": "Continuer dans une copie",
         "keepHere": "Garder ici",
+        "move": "Déplacer",
+        "moveTo": "Déplacer vers {{computer}}",
         "notThere": "Le chat n’est pas sur {{computer}}.",
         "pictureElsewhere": "L’image est sur {{computer}}",
         "cannotReach": "Impossible de joindre {{computer}}. Le chat y est peut-être déjà.",
@@ -25913,6 +25915,7 @@
           "command": "Attendez la fin de /compact ou /clear.",
           "mail": "Ce chat ne peut pas être déplacé : un message d’un autre agent est en attente.",
           "noRemote": "Ce chat ne peut pas être déplacé : son projet n’a pas de dépôt Git distant.",
+          "oldGit": "Ce chat ne peut pas être déplacé : Git est trop ancien sur {{computer}}.",
           "rewind": "Attendez la fin du retour en arrière.",
           "task": "Ce chat ne peut pas être déplacé tant qu’il travaille sur une tâche pour un autre chat.",
           "workers": "Ce chat ne peut pas être déplacé tant que ses workers sont en cours d’exécution."
@@ -25951,7 +25954,21 @@
           "unknown": "Vérification impossible.",
           "updating": "Mise à jour d’Orca…",
           "wsl": "Le projet est dans WSL."
-        }
+        },
+        "computers": "Ordinateur",
+        "says": {
+          "moves": "Le chat est déplacé avec sa branche et ses modifications non commitées.",
+          "noProject": "Le chat est déplacé sans ses fichiers.",
+          "staysHere": "Les fichiers ignorés comme .env restent ici.",
+          "staysHereCleared": "Les fichiers ignorés comme .env et les messages avant /clear restent ici.",
+          "staysHereClearedLarge": "Les fichiers ignorés comme .env et les messages avant /clear restent ici ; les fichiers volumineux arrivent comme espaces réservés.",
+          "staysHereLarge": "Les fichiers ignorés comme .env restent ici ; les fichiers volumineux arrivent comme espaces réservés.",
+          "staysThere": "Les fichiers ignorés comme .env restent sur {{computer}}.",
+          "staysThereCleared": "Les fichiers ignorés comme .env et les messages avant /clear restent sur {{computer}}.",
+          "staysThereClearedLarge": "Les fichiers ignorés comme .env et les messages avant /clear restent sur {{computer}} ; les fichiers volumineux arrivent comme espaces réservés.",
+          "staysThereLarge": "Les fichiers ignorés comme .env restent sur {{computer}} ; les fichiers volumineux arrivent comme espaces réservés."
+        },
+        "title": "Déplacer vers un autre ordinateur"
       },
       "terminalInstall": {
         "installing": "Installation de {{agent}}",

@@ -1,3 +1,4 @@
+import { NativeChatMoveContext } from './move/native-chat-move-context'
 import { useWithEndedChatShares } from '@/components/bots/chat-tree/use-ended-chat-share-notices'
 import { MovedChatPicturesContext } from './move/moved-chat-pictures'
 import { useNativeChatMove } from './move/use-native-chat-move'
@@ -139,6 +140,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     pane: activeProps,
     worktreeId: ownerWorktreeId,
     agentLabel,
+    isBot: chatBot !== null,
     journalItems: controller.journalItems
   })
   const startingActivity = useNativeChatStartingActivity(
@@ -482,20 +484,16 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                   }}
                 />
-                <NativeChatStructuredDockFooter
-                  pane={activeProps}
-                  paneKey={paneKey}
-                  composerRef={composerRef}
-                  composerShown={composerShown}
-                  install={install}
-                  setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
-                  composerStopControls={bot.stopControls.composer}
-                  steerHead={bot.stopControls.stopping ? undefined : steerHead}
-                  editNewestQueued={controller.rewind.memberReason ? undefined : editNewest}
-                  transport={transport}
-                  notices={notices}
-                  messages={session.messages}
-                />
+                <NativeChatMoveContext value={chatMove.movable}>
+                  <NativeChatStructuredDockFooter
+                    {...{ pane: activeProps, paneKey, composerRef, composerShown, install }}
+                    {...{ transport, notices, messages: session.messages }}
+                    setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
+                    composerStopControls={bot.stopControls.composer}
+                    steerHead={bot.stopControls.stopping ? undefined : steerHead}
+                    editNewestQueued={controller.rewind.memberReason ? undefined : editNewest}
+                  />
+                </NativeChatMoveContext>
               </NativeChatUsageLimitActionsProvider>
             </NativeChatSubagentSheetLayer>
             {handOff.dialog}

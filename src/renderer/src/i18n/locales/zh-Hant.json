@@ -26176,6 +26176,8 @@
         "tryAgain": "重試",
         "continueInCopy": "在副本中繼續",
         "keepHere": "留在這裡",
+        "move": "移動",
+        "moveTo": "移動到 {{computer}}",
         "notThere": "聊天不在 {{computer}} 上。",
         "pictureElsewhere": "圖片在 {{computer}} 上",
         "cannotReach": "無法連線到 {{computer}}。聊天可能已經在那裡。",
@@ -26186,6 +26188,7 @@
           "command": "請等待 /compact 或 /clear 完成。",
           "mail": "無法移動此聊天：有來自另一個代理程式的訊息在等待。",
           "noRemote": "無法移動此聊天：其專案沒有 Git 遠端。",
+          "oldGit": "無法移動此聊天：{{computer}} 上的 Git 版本太舊。",
           "rewind": "請等待倒轉完成。",
           "task": "此聊天正在處理另一個聊天的工作，無法移動。",
           "workers": "此聊天的工作代理程式仍在執行，無法移動。"
@@ -26224,7 +26227,21 @@
           "unknown": "無法檢查。",
           "updating": "正在更新 Orca…",
           "wsl": "專案位於 WSL 中。"
-        }
+        },
+        "computers": "電腦",
+        "says": {
+          "moves": "聊天會連同其分支和未提交的變更一起移動。",
+          "noProject": "聊天移動時不含檔案。",
+          "staysHere": ".env 等被忽略的檔案會留在這裡。",
+          "staysHereCleared": ".env 等被忽略的檔案和 /clear 之前的訊息會留在這裡。",
+          "staysHereClearedLarge": ".env 等被忽略的檔案和 /clear 之前的訊息會留在這裡；大型檔案會以預留位置移動。",
+          "staysHereLarge": ".env 等被忽略的檔案會留在這裡；大型檔案會以預留位置移動。",
+          "staysThere": ".env 等被忽略的檔案會留在 {{computer}} 上。",
+          "staysThereCleared": ".env 等被忽略的檔案和 /clear 之前的訊息會留在 {{computer}} 上。",
+          "staysThereClearedLarge": ".env 等被忽略的檔案和 /clear 之前的訊息會留在 {{computer}} 上；大型檔案會以預留位置移動。",
+          "staysThereLarge": ".env 等被忽略的檔案會留在 {{computer}} 上；大型檔案會以預留位置移動。"
+        },
+        "title": "移動到另一台電腦"
       },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"

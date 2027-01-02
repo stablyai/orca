@@ -1,10 +1,11 @@
+import { joinSentences } from '#shared/text/sentence-joining'
 import type { Translate } from '@/i18n/use-translate'
 import type { ChatMoveResult } from '#shared/rpc-contract/chat-move/chat-move-start'
 
 export type ChatMoveReason = NonNullable<ChatMoveResult['reason']>
 
 /** Why no computer can take this chat now: one sentence in place of the window's own. */
-function chatMoveBlockedWords(reason: ChatMoveReason, t: Translate): string | undefined {
+export function chatMoveBlockedWords(reason: ChatMoveReason, t: Translate): string | undefined {
   const words: Partial<Record<ChatMoveReason, string>> = {
     'no-remote': t(
       'components.native-chat.move.blocked.noRemote',
@@ -161,4 +162,63 @@ export function chatMoveFailedWords(
     (known && (words[known] ?? chatMoveBlockedWords(known, t))) ??
     t('components.native-chat.move.failed.unknown', 'Couldn’t move to {{computer}}.', { computer })
   )
+}
+
+/** What goes along and what stays, before the person presses Move. `stays` is a server's name. */
+export function chatMoveSentence(
+  facts: { project: boolean; cleared: boolean; largeFiles: boolean } | undefined,
+  stays: string | null,
+  t: Translate
+): string {
+  if (facts && !facts.project) {
+    return t('components.native-chat.move.says.noProject', 'The chat moves without its files.')
+  }
+  const moves = t(
+    'components.native-chat.move.says.moves',
+    'The chat moves with its branch and uncommitted changes.'
+  )
+  const cleared = facts?.cleared === true
+  const large = facts?.largeFiles === true
+  const computer = stays ?? ''
+  const rest = stays
+    ? cleared && large
+      ? t(
+          'components.native-chat.move.says.staysThereClearedLarge',
+          'Ignored files like .env and messages before /clear stay on {{computer}}; large files come as placeholders.',
+          { computer }
+        )
+      : cleared
+        ? t(
+            'components.native-chat.move.says.staysThereCleared',
+            'Ignored files like .env and messages before /clear stay on {{computer}}.',
+            { computer }
+          )
+        : large
+          ? t(
+              'components.native-chat.move.says.staysThereLarge',
+              'Ignored files like .env stay on {{computer}}; large files come as placeholders.',
+              { computer }
+            )
+          : t(
+              'components.native-chat.move.says.staysThere',
+              'Ignored files like .env stay on {{computer}}.',
+              { computer }
+            )
+    : cleared && large
+      ? t(
+          'components.native-chat.move.says.staysHereClearedLarge',
+          'Ignored files like .env and messages before /clear stay here; large files come as placeholders.'
+        )
+      : cleared
+        ? t(
+            'components.native-chat.move.says.staysHereCleared',
+            'Ignored files like .env and messages before /clear stay here.'
+          )
+        : large
+          ? t(
+              'components.native-chat.move.says.staysHereLarge',
+              'Ignored files like .env stay here; large files come as placeholders.'
+            )
+          : t('components.native-chat.move.says.staysHere', 'Ignored files like .env stay here.')
+  return joinSentences([moves, rest])
 }
