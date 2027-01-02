@@ -15,7 +15,8 @@ const textareaVariants = cva('', {
       composite:
         'resize-none rounded-none border-0 p-0 font-mono text-xs leading-5 shadow-none md:text-xs focus-visible:ring-0 dark:bg-transparent',
       // Pull request text, at the 14px on 22px lines it is read in.
-      reading: 'block resize-y text-sm leading-[22px]'
+      reading:
+        'block resize-y text-sm leading-[22px] read-only:cursor-not-allowed read-only:opacity-50'
     },
     // The text size, and for compact also the box, of an Input that gives way to it.
     density: {

@@ -60,6 +60,9 @@ const loaded = (body: string): SidebarDetailState<SidebarDescriptionData> => ({
   empty: !body.trim()
 })
 
+// Long enough for the browser to drop the focus of anything disabled meanwhile.
+const REFUSAL_MS = 400
+
 let nextReview = 0
 
 function SectionState({
@@ -86,6 +89,7 @@ function SectionState({
             await new Promise(() => {})
           }
           if (save === 'fails') {
+            await new Promise((resolve) => setTimeout(resolve, REFUSAL_MS))
             throw new Error('You need write access to edit this pull request.')
           }
           setDescription(loaded(body))
@@ -117,6 +121,11 @@ async function changeAndSave(frame: HTMLElement): Promise<void> {
   await nextPaint()
   button(frame, 'Save')?.click()
   await nextPaint()
+}
+
+async function changeAndGetRefused(frame: HTMLElement): Promise<void> {
+  await changeAndSave(frame)
+  await new Promise((resolve) => setTimeout(resolve, REFUSAL_MS))
 }
 
 const sectionAt = (
@@ -161,9 +170,9 @@ export const editing500 = sectionAt(500, {}, edit)
 export const saving220 = sectionAt(220, { save: 'pending' }, changeAndSave)
 export const saving350 = sectionAt(350, { save: 'pending' }, changeAndSave)
 export const saving500 = sectionAt(500, { save: 'pending' }, changeAndSave)
-export const saveFailed220 = sectionAt(220, { save: 'fails' }, changeAndSave)
-export const saveFailed350 = sectionAt(350, { save: 'fails' }, changeAndSave)
-export const saveFailed500 = sectionAt(500, { save: 'fails' }, changeAndSave)
+export const saveFailed220 = sectionAt(220, { save: 'fails' }, changeAndGetRefused)
+export const saveFailed350 = sectionAt(350, { save: 'fails' }, changeAndGetRefused)
+export const saveFailed500 = sectionAt(500, { save: 'fails' }, changeAndGetRefused)
 
 export const readOnly = sectionAt(350, { canEdit: false })
 export const githubText = sectionAt(350, { description: loaded(GITHUB_TEXT) })

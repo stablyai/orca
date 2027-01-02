@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { LoaderCircle, Pencil, TriangleAlert } from 'lucide-react'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { documentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
@@ -46,8 +46,11 @@ function DescriptionEditor({
 }): React.JSX.Element {
   const t = useTranslate()
   const [error, setError] = useState<string | null>(null)
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
   const save = async (): Promise<void> => {
     setError(null)
+    // The pressed button is about to be disabled, which would drop the focus.
+    fieldRef.current?.focus({ preventScroll: true })
     try {
       await edit.save(onSave)
     } catch (failure) {
@@ -60,21 +63,26 @@ function DescriptionEditor({
   return (
     <>
       <Textarea
+        ref={fieldRef}
         variant="reading"
         autoFocus={edit.startedHere}
         rows={14}
         aria-label={t('auto.components.PullRequestPage.778683ec84', 'Description')}
         value={edit.draft}
-        disabled={edit.saving}
+        // Chromium drops the focus of a disabled field, so a running save only locks it.
+        readOnly={edit.saving}
+        aria-busy={edit.saving}
         onChange={(event) => edit.setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault()
             event.stopPropagation()
-            edit.close()
+            if (!edit.saving) {
+              edit.close()
+            }
           } else if (isScreenSubmitShortcut(event)) {
             event.preventDefault()
-            if (!event.repeat) {
+            if (!event.repeat && !edit.saving) {
               void save()
             }
           }
@@ -102,10 +110,17 @@ function DescriptionEditor({
           disabled={edit.saving}
           onClick={() => void save()}
         >
-          {edit.saving ? (
-            <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />
-          ) : null}
-          {t('common.save', 'Save')}
+          <span className="relative inline-grid place-items-center">
+            <span className={edit.saving ? 'opacity-0' : undefined}>
+              {t('common.save', 'Save')}
+            </span>
+            {edit.saving ? (
+              <LoaderCircle
+                aria-hidden="true"
+                className="absolute size-3.5 animate-spin motion-reduce:animate-none"
+              />
+            ) : null}
+          </span>
         </Button>
       </div>
     </>

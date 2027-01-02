@@ -141,7 +141,7 @@ it('keeps the box of a running image upload when another window empties it', () 
   act(() => page.result.current.discard())
 })
 
-it('never lets a kept description draft replace a newer description', async () => {
+it('does not bring back text typed over an older description to hide a newer one', async () => {
   const open = (body: string) =>
     renderHook((shown: string) => useGitHubDescriptionEdit(shown, 'review-7'), {
       initialProps: body
