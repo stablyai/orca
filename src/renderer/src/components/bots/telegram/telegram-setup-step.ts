@@ -34,7 +34,7 @@ export type TelegramSetupStep =
       error: string | null
     }
 
-type TelegramSetupAction =
+export type TelegramSetupAction =
   | { type: 'reset' }
   | { type: 'pairing_started'; pairing: ConnectorTelegramPairingStartResult }
   | { type: 'expires_updated'; expiresAt: number }

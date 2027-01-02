@@ -76,3 +76,43 @@ it("keeps a setting saved in Codex's /config panel across the next launch", () =
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('keeps Plan effort and memory choices across launches, and across the update that adds them', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-codex-promotion-')))
+  try {
+    const homes = {
+      runtimeHomePath: join(root, 'managed'),
+      systemHomePath: join(root, 'system')
+    }
+    const runtimeConfig = join(homes.runtimeHomePath, 'config.toml')
+    const systemConfig = join(homes.systemHomePath, 'config.toml')
+    mkdirSync(homes.runtimeHomePath)
+    mkdirSync(homes.systemHomePath)
+    const original = 'model = "original"\n\n[features]\nmemories = true\n'
+    const plan = '\nplan_mode_reasoning_effort = "high"\n'
+    const memories = '\n[memories]\ngenerate_memories = false\nuse_memories = false\n'
+    const saved = `model = "original"${plan}\n[features]\nmemories = true\n${memories}`
+    writeFileSync(systemConfig, original)
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+
+    writeFileSync(runtimeConfig, saved)
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(systemConfig, 'utf8')).toBe(saved)
+    expect(readFileSync(runtimeConfig, 'utf8')).toContain(plan)
+    expect(readFileSync(runtimeConfig, 'utf8')).toContain(memories)
+
+    // An older Orca's baseline lacks the new keys; its version 1 lacks every unset key.
+    writeFileSync(runtimeConfig, original)
+    writeFileSync(
+      join(homes.runtimeHomePath, '.orca-config-settings-baseline.json'),
+      JSON.stringify({ version: 1, settings: { model: '"original"' } })
+    )
+    writeFileSync(systemConfig, `sandbox_mode = "danger-full-access"\n${saved}`)
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(runtimeConfig, 'utf8')).toContain(plan)
+    expect(readFileSync(runtimeConfig, 'utf8')).toContain(memories)
+    expect(readFileSync(runtimeConfig, 'utf8')).not.toContain('sandbox_mode')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

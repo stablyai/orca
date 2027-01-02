@@ -17,6 +17,8 @@ import {
 } from '../head-identity/worktree-head-identity-refresh'
 import {
   clearPendingWorktreeBaseNotifications,
+  clearWindowlessWatchDirty,
+  flushWindowlessWatchInvalidations,
   supportsWorktreeHeadIdentityRefresh
 } from './worktree-base-directory-notifications'
 import type { WorktreeBaseWatchTarget } from './worktree-base-directory-event-filter'
@@ -39,9 +41,10 @@ import {
 } from '../git-directory/worktree-git-status-ref-watch'
 import { WorktreeWatcherFailureRefreshCooldown } from './worktree-watcher-failure-refresh-cooldown'
 import {
+  getLiveNativeGitCommonWatchCoverageToken,
   handleLocalWatchEvents,
   handleWatchOverflow,
-  isLiveNativeGitCommonWatchRepo,
+  syncGitCommonWatchRepos,
   updateGitCommonWatchIndex,
   type ActiveWatch
 } from './worktree-base-directory-watch-events'
@@ -53,10 +56,10 @@ import {
   hasLiveFullWindowOrFallback,
   type BroadcastableWindow
 } from '../../../host/full-window-broadcast-port'
-import { setWorktreeAdminWatchCoveragePredicate } from '../../../runtime/workspaces/catalog/worktree-scan-admin-budget'
+import { setWorktreeAdminWatchCoverageTokenProvider } from '../../../runtime/workspaces/catalog/worktree-scan-admin-budget'
 
 const activeWatches = new Map<string, ActiveWatch>()
-setWorktreeAdminWatchCoveragePredicate(isLiveNativeGitCommonWatchRepo)
+setWorktreeAdminWatchCoverageTokenProvider(getLiveNativeGitCommonWatchCoverageToken)
 let syncGeneration = 0
 let scheduledSync: ReturnType<typeof setTimeout> | undefined
 let latestSyncContext: {
@@ -149,12 +152,11 @@ async function replaceWatch(
 ): Promise<void> {
   const previous = activeWatches.get(target.key)
   if (previous) {
-    updateGitCommonWatchIndex(previous, false)
     const primaryChanged =
       target.kind === 'git-common' &&
       primaryCheckoutPathOf(previous) !== primaryCheckoutPathOf(target)
+    syncGitCommonWatchRepos(previous, target.repos)
     previous.repos = target.repos
-    updateGitCommonWatchIndex(previous, true)
     previous.subscription.syncRepos?.()
     previous.mainWindow = mainWindow
     applyActiveGitStatusRefBinding(previous)
@@ -283,6 +285,9 @@ export function setWorktreeBaseDirectoryWatcherSyncContext(
   visibility?: WorktreePollerWindowVisibility
 ): void {
   latestSyncContext = { store, mainWindow, rewatchMountedPaths, visibility }
+  if (hasLiveFullWindowOrFallback(mainWindow)) {
+    flushWindowlessWatchInvalidations()
+  }
   // Real windows release retained sync context when the last full window closes.
   if (mainWindow && 'once' in mainWindow && typeof mainWindow.once === 'function') {
     mainWindow.once('closed', () => {
@@ -320,6 +325,7 @@ export function scheduleCurrentWorktreeBaseDirectoryWatcherSync(): void {
 export async function disposeWorktreeBaseDirectoryWatchers(): Promise<void> {
   syncGeneration++
   latestSyncContext = null
+  clearWindowlessWatchDirty()
   clearActiveGitStatusRefBinding()
   clearTimeout(scheduledSync)
   scheduledSync = undefined

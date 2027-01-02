@@ -46,6 +46,10 @@ import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
 import { MobileDictationHostProvider } from '../../src/dictation/mobile-dictation-host'
 import { ThreadPutAsideToast } from '../../src/agents/threads/ThreadPutAsideToast'
 import { MobileDictationPillLayer } from '../../src/dictation/MobileDictationPill'
+import {
+  MobileAgentHostContext,
+  mobileAgentHostKey
+} from '../../src/agents/mobile-agent-host-context'
 
 // Keep at least this much room for the detail pane when resizing the sidebar.
 const MIN_DETAIL_WIDTH = 320
@@ -221,73 +225,78 @@ export default function HostGroupLayout() {
     })
   ).current
 
+  const agentHost = mobileAgentHostKey(hostId)
   // Keep detail Stack at a stable tree position so fold/rotation cannot remount navigation.
   return (
-    <HostProtocolGate
-      hostId={hostId}
-      transparentWhilePending={overlayRoute}
-      blocked={openOverHome ? <OpensInOwnPage open={openOverHome} /> : undefined}
-    >
-      <HostConnectionRecorder hostId={hostId} />
-      {/* One dictation per host document, outliving the session screen that started it. */}
-      <StackSideArea panel={showSidebar}>
-        <MobileDictationHostProvider>
-          <View style={[styles.row, overlayRoute && styles.transparent]}>
-            {sidebarMounted ? (
-              <View
-                ref={sidebarRef}
-                pointerEvents={sidebarVisible ? 'auto' : 'none'}
-                aria-hidden={!sidebarVisible || undefined}
-                accessibilityElementsHidden={!sidebarVisible}
-                importantForAccessibility={sidebarVisible ? 'auto' : 'no-hide-descendants'}
-                style={[
-                  styles.sidebar,
-                  { width: foldSidebarWidth ?? sidebarWidth },
-                  !sidebarVisible && styles.sidebarHidden
-                ]}
-              >
-                <RouteShownContext value={routeShown && sidebarVisible}>
-                  <AgentSpinnerActiveContext value={sidebarVisible}>
-                    {/* Android ignores a GestureDetector that has no root above it. */}
-                    <GestureHandlerRootView>
-                      <OutsideNavRail>
-                        <HostScreen
-                          embedded
-                          hostId={hostId}
-                          hidden={!sidebarVisible}
-                          onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
-                        />
-                      </OutsideNavRail>
-                    </GestureHandlerRootView>
-                  </AgentSpinnerActiveContext>
-                </RouteShownContext>
-                {/* Edge drag handle captures Android gestures above the list. */}
-                {sidebarVisible && foldSidebarWidth === null ? (
-                  <View style={styles.resizeHandle} {...resizer.panHandlers} />
-                ) : null}
-              </View>
-            ) : null}
-            {foldGap > 0 ? <View style={{ width: foldGap }} /> : null}
-            <View style={styles.detail}>
-              <HostAreaServingContext.Provider value={setHostAreaServing}>
-                <HostSidebarRevealContext.Provider
-                  value={
-                    showSidebar && !sidebarOpen && foldSidebarWidth === null ? revealSidebar : null
-                  }
+    <MobileAgentHostContext.Provider value={agentHost}>
+      <HostProtocolGate
+        hostId={hostId}
+        transparentWhilePending={overlayRoute}
+        blocked={openOverHome ? <OpensInOwnPage open={openOverHome} /> : undefined}
+      >
+        <HostConnectionRecorder hostId={hostId} />
+        {/* One dictation per host document, outliving the session screen that started it. */}
+        <StackSideArea panel={showSidebar}>
+          <MobileDictationHostProvider>
+            <View style={[styles.row, overlayRoute && styles.transparent]}>
+              {sidebarMounted ? (
+                <View
+                  ref={sidebarRef}
+                  pointerEvents={sidebarVisible ? 'auto' : 'none'}
+                  aria-hidden={!sidebarVisible || undefined}
+                  accessibilityElementsHidden={!sidebarVisible}
+                  importantForAccessibility={sidebarVisible ? 'auto' : 'no-hide-descendants'}
+                  style={[
+                    styles.sidebar,
+                    { width: foldSidebarWidth ?? sidebarWidth },
+                    !sidebarVisible && styles.sidebarHidden
+                  ]}
                 >
-                  <HostSidebarShownContext value={sidebarVisible || besideHome}>
-                    <HostStack animation={showSidebar ? 'none' : 'default'} />
-                  </HostSidebarShownContext>
-                </HostSidebarRevealContext.Provider>
-              </HostAreaServingContext.Provider>
+                  <RouteShownContext value={routeShown && sidebarVisible}>
+                    <AgentSpinnerActiveContext value={sidebarVisible}>
+                      {/* Android ignores a GestureDetector that has no root above it. */}
+                      <GestureHandlerRootView>
+                        <OutsideNavRail>
+                          <HostScreen
+                            embedded
+                            hostId={hostId}
+                            hidden={!sidebarVisible}
+                            onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
+                          />
+                        </OutsideNavRail>
+                      </GestureHandlerRootView>
+                    </AgentSpinnerActiveContext>
+                  </RouteShownContext>
+                  {/* Edge drag handle captures Android gestures above the list. */}
+                  {sidebarVisible && foldSidebarWidth === null ? (
+                    <View style={styles.resizeHandle} {...resizer.panHandlers} />
+                  ) : null}
+                </View>
+              ) : null}
+              {foldGap > 0 ? <View style={{ width: foldGap }} /> : null}
+              <View style={styles.detail}>
+                <HostAreaServingContext.Provider value={setHostAreaServing}>
+                  <HostSidebarRevealContext.Provider
+                    value={
+                      showSidebar && !sidebarOpen && foldSidebarWidth === null
+                        ? revealSidebar
+                        : null
+                    }
+                  >
+                    <HostSidebarShownContext value={sidebarVisible || besideHome}>
+                      <HostStack animation={showSidebar ? 'none' : 'default'} />
+                    </HostSidebarShownContext>
+                  </HostSidebarRevealContext.Provider>
+                </HostAreaServingContext.Provider>
+              </View>
             </View>
-          </View>
-          {Platform.OS !== 'web' && <BotCleanupWarning key={hostId} listShown={listShown} />}
-          <MobileDictationPillLayer />
-          <ThreadPutAsideToast />
-        </MobileDictationHostProvider>
-      </StackSideArea>
-    </HostProtocolGate>
+            {Platform.OS !== 'web' && <BotCleanupWarning key={hostId} listShown={listShown} />}
+            <MobileDictationPillLayer />
+            <ThreadPutAsideToast />
+          </MobileDictationHostProvider>
+        </StackSideArea>
+      </HostProtocolGate>
+    </MobileAgentHostContext.Provider>
   )
 }
 

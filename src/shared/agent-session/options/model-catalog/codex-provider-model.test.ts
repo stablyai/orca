@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { resolveAgentSessionOptionLaunch } from '../launch/agent-session-option-launch'
-import { codexProviderModelId, parseCodexModelId } from './codex-provider-model'
+import {
+  catalogWithoutCodexProviderModels,
+  codexProviderModelId,
+  parseCodexModelId
+} from './codex-provider-model'
 
 describe('configured Codex model ids', () => {
   it('round-trips a provider and model through text a shell passes unchanged', () => {
@@ -46,5 +50,15 @@ describe('configured Codex model ids', () => {
     ]) {
       expect(() => parseCodexModelId(id)).toThrow('Invalid configured Codex model selection')
     }
+  })
+
+  it('tells an older client nothing is listed yet, not that the account is signed out', () => {
+    const row = { id: 'codex-provider:local/own', label: 'own', isDefault: false, efforts: [] }
+    const catalog = { origin: 'probe' as const, models: [row], fetchedAt: 1 }
+    expect(catalogWithoutCodexProviderModels(catalog)).toEqual({ origin: 'unknown' })
+    expect(catalogWithoutCodexProviderModels({ ...catalog, listingInProgress: true })).toEqual({
+      origin: 'unknown',
+      listingInProgress: true
+    })
   })
 })

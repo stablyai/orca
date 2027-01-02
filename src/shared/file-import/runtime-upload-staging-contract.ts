@@ -23,8 +23,16 @@ export type StagedRuntimeUploadSource =
       name: string
       kind: 'file' | 'directory'
       entries: StagedRuntimeUploadEntry[]
+      /** Nested symlinks skipped while walking a staged directory. */
+      skippedSymlinkCount?: number
     }
-  | { sourcePath: string; status: 'skipped'; reason: RuntimeUploadSkipReason }
+  | {
+      sourcePath: string
+      status: 'skipped'
+      reason: RuntimeUploadSkipReason
+      /** Set when a directory source was skipped because it had no uploadable files. */
+      kind?: 'directory'
+    }
   | { sourcePath: string; status: 'failed'; reason: string }
 
 /** Renderer → main request to pump one staged file's bytes to the runtime. */

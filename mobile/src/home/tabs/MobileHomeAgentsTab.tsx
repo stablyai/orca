@@ -8,6 +8,7 @@ import {
   DEFAULT_AGENT_LIST_VIEW,
   isThreadPlaceSection
 } from '../../agents/agent-list-model'
+import { useMobileRegisteredAgentLabelsVersion } from '../../agents/use-mobile-tui-agent-label'
 import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-preferences'
 import {
   AGENT_LIST_PAGE,
@@ -114,9 +115,13 @@ export function MobileHomeAgentsTab(props: {
     useWhileActive(agentList, props.active),
     orderHold.holding
   )
+  const agentLabelsVersion = useMobileRegisteredAgentLabelsVersion()
   const list = useMemo(
-    () => buildAgentList(activeAgentList, { view, hostFilter, query: filterQuery }),
-    [activeAgentList, view, hostFilter, filterQuery]
+    () =>
+      recomputeOn([agentLabelsVersion], () =>
+        buildAgentList(activeAgentList, { view, hostFilter, query: filterQuery })
+      ),
+    [activeAgentList, agentLabelsVersion, view, hostFilter, filterQuery]
   )
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])

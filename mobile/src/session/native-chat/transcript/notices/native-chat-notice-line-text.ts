@@ -97,11 +97,13 @@ export function noticeLineText(
   // Only reword text fully described by its fact; other host text stays as written.
   const hostWords =
     failure &&
-    (failure.wslOffline !== undefined ||
+    (names.view === 'firstScreen' ||
+      failure.wslOffline !== undefined ||
       failure.startProblem !== undefined ||
       [
         'antigravityAuthUnreachable',
         'savedConversationMissing',
+        'conversationOpenElsewhere',
         'autoPermissionUnavailable',
         'claudeBackgroundSessionOwned',
         'pluginInputRequired',
@@ -143,7 +145,8 @@ function changedWords(t: Translate, via: AgentSessionChangeSurface | undefined, 
 export function harnessSwitchedWords(
   look: Extract<NativeChatNoticeLook, { kind: 'harness-switched' }>,
   t: Translate,
-  formatTime: { short: (at: Date) => string; dated: (at: Date) => string }
+  formatTime: { short: (at: Date) => string; dated: (at: Date) => string },
+  agentLabel: (agent: string) => string = mobileTuiAgentLabel
 ): {
   from: string
   to: string
@@ -154,7 +157,7 @@ export function harnessSwitchedWords(
   const origin = look.changedBy
   const legacy = !origin && !look.sameAgent
   const endpoint = (agent: string, model?: string, modelLabel?: string): string =>
-    legacy ? mobileTuiAgentLabel(agent) : harnessSwitchModelLabel(agent, model, modelLabel)
+    legacy ? agentLabel(agent) : harnessSwitchModelLabel(agent, model, modelLabel)
   const from = endpoint(look.fromAgent, look.fromModel, look.fromModelLabel)
   const to = endpoint(look.toAgent, look.toModel, look.toModelLabel)
   const sentence = t('chat.notice.harnessSwitched', 'Switched from {{from}} to {{to}}', {
