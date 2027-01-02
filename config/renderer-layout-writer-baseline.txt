@@ -4,7 +4,6 @@
 # instead. Prune after removing writes: pnpm check:layout-writer-ratchets --prune
 3 src/renderer/src/attention/notification-subject-owner.ts
 3 src/renderer/src/components/cmd-j/palette-live-status.tsx
-4 src/renderer/src/store/workspaces/floating/floating-workspace-terminal-actions.ts
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts
 4 src/renderer/src/components/sidebar/workspace-card/activity/worktree-card-send-target-inputs.ts
 1 src/renderer/src/components/status-bar/workspace-storage/decisions/workspace-space-decision-inputs.ts
@@ -32,7 +31,7 @@
 1 src/renderer/src/runtime/web-session-tabs-sync/agent-status/agent-status-primitives.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot.ts
 3 src/renderer/src/runtime/web-session-tabs-sync/placement/web-session-client-owned-tab-placement.ts
-8 src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-active-state.ts
+7 src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-active-state.ts
 18 src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-final-patch.ts
 2 src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-preparation-groups.ts
 4 src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-terminal-records.ts
@@ -59,7 +58,7 @@
 3 src/renderer/src/store/slices/editor/git/open-combined-diff.ts
 1 src/renderer/src/store/slices/editor/git/open-conflict-file.ts
 6 src/renderer/src/store/slices/editor/git/open-conflict-review.ts
-2 src/renderer/src/store/slices/editor/git/open-history-diff.ts
+1 src/renderer/src/store/slices/editor/git/open-history-diff.ts
 1 src/renderer/src/store/slices/editor/git/open-unstaged-diff.ts
 4 src/renderer/src/store/slices/editor/hydration/hydrated-editor-session-state.ts
 9 src/renderer/src/store/slices/editor/hydration/restored-editor-owner-across-workspaces.ts # split from restored-editor-owner-transition.ts (10 -> 1 + 9)
@@ -82,7 +81,7 @@
 11 src/renderer/src/store/slices/tabs/tabs-drop-actions.ts
 8 src/renderer/src/store/slices/tabs/tabs-empty-workspace.ts
 4 src/renderer/src/store/slices/tabs/tabs-focus-actions.ts
-12 src/renderer/src/store/slices/tabs/tabs-group-actions.ts
+11 src/renderer/src/store/slices/tabs/tabs-group-actions.ts
 1 src/renderer/src/store/slices/tabs/tabs-host-mirroring.ts
 1 src/renderer/src/store/slices/tabs/tabs-hydration.ts
 2 src/renderer/src/store/slices/tabs/tabs-label-actions.ts
@@ -91,7 +90,7 @@
 1 src/renderer/src/store/slices/tabs/tabs-reconciliation.ts
 4 src/renderer/src/store/slices/tabs/tabs-session-actions.ts
 1 src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts
-5 src/renderer/src/store/slices/tabs/tabs-surface.ts
+4 src/renderer/src/store/slices/tabs/tabs-surface.ts
 1 src/renderer/src/store/slices/tabs/unlisted-terminal-tabs.ts # split from tabs-reconciliation.ts (2 -> 1 + 1)
 19 src/renderer/src/store/slices/tabs/worktree-layout-lifecycle.ts
 3 src/renderer/src/store/slices/tabs/worktree-terminal-tab-respawn.ts # moved unchanged out of worktree-layout-lifecycle.ts (24 -> 19 + 3)
@@ -109,7 +108,7 @@
 6 src/renderer/src/store/terminals/retirement/terminal-tab-close.ts
 2 src/renderer/src/store/terminals/sleep/terminal-pane-hibernation.ts
 1 src/renderer/src/store/terminals/sleep/terminal-shutdown-guards.ts
-3 src/renderer/src/store/terminals/sleep/terminal-shutdown-state.ts
+2 src/renderer/src/store/terminals/sleep/terminal-shutdown-state.ts
 1 src/renderer/src/store/terminals/tabs/creation/terminal-tab-agent-launch-pane.ts
 10 src/renderer/src/store/terminals/tabs/creation/terminal-tab-creation.ts
 1 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-appearance.ts
@@ -121,3 +120,4 @@
 7 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-held-tabs.ts
 3 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-slices.ts
 10 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
+4 src/renderer/src/store/workspaces/floating/floating-workspace-terminal-actions.ts

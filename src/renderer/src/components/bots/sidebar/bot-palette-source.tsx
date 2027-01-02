@@ -72,6 +72,7 @@ import {
 import { botErrorMessage } from '../core/bot-presentation'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { useBotPurposes } from '../create/use-bot-purposes'
+import { isOthersBot } from '@/lib/bots/others-bot'
 
 const BOT_PALETTE_EMPTY_QUERY_CAP = 3
 const PALETTE_BOT_VIEW = { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' } as const
@@ -137,7 +138,8 @@ export function useBotPaletteSource({
           : (entry.group.latest?.at ?? homeActivityAt(entry.home))
     })
     // Waiting on you first, then newest activity, as the section reads with no query.
-    return arrangeBotSidebarEntries(entries, PALETTE_BOT_VIEW, activityOf).map((entry) => {
+    const open = entries.filter((entry) => entry.kind !== 'bot' || !isOthersBot(entry.bot))
+    return arrangeBotSidebarEntries(open, PALETTE_BOT_VIEW, activityOf).map((entry) => {
       const purpose = entry.kind === 'bot' ? (purposes.get(botRefKey(entry.bot)) ?? '') : ''
       const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
       const id = `${entry.kind}:${entry.id}`

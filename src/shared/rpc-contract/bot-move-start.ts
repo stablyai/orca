@@ -50,7 +50,7 @@ export const BotMoveProgress = lazyZodSchema(() =>
     }),
     /** The bot is on the old computer as before, and only the person can remove why. `detail`: what was said no
      *  with, or what is in the way; for 'disk' and 'signed-out', 'source' or 'target'; for 'absent', the file
-     *  that is missing in the bot's home; for 'not-installed', the agent that the new computer lacks. */
+     *  that is missing in the bot's home, and for 'unreadable' the one that can't be read; for 'not-installed', the agent that the new computer lacks. */
     z.strictObject({
       result: z.literal('stayed'),
       reason: chatMoveReason,

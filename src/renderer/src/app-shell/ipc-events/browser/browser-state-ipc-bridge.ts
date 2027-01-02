@@ -1,4 +1,7 @@
-import { isPinnedWebsiteBrowserPage, openLinkFromPinnedWebsite } from './pinned-website-links'
+import {
+  isPinnedWebsiteBrowserPage,
+  openLinkFromPinnedWebsite
+} from '@/lib/websites/pinned-website-links'
 import { watchBrowserHostPixelRatio } from './browser-host-pixel-ratio'
 import {
   acceptBrowserGuestMetadata,

@@ -37,6 +37,13 @@ export function agentCopiesText(
       })
 }
 
+/** For a bot on an older Orca, whose delete keeps the folder and chats. */
+export function botOnlyDeleteText(t: Translate, name: string): string {
+  return t('bots.delete.botOnly', 'This permanently deletes {{name}}. Its chats and files stay.', {
+    name
+  })
+}
+
 export function botDeleteText(
   t: Translate,
   name: string,

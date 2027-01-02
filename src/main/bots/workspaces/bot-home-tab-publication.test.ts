@@ -67,6 +67,7 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
   const runtime = new OrcaRuntimeService(withInMemorySessions(storeStub) as never)
   Object.defineProperty(runtime.parts.bots, 'records', {
     value: {
+      oldOwners: { nameOf: () => undefined },
       assertEnabled: () => {},
       list: () => [bot],
       setChatSession: vi.fn()

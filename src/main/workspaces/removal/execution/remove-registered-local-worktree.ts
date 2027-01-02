@@ -87,8 +87,8 @@ export async function removeRegisteredLocalWorktree({
 }: RegisteredLocalWorktreeRemoval): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
   const { expectedCheckout, force = false } = args
-  const verifyCompanions = () =>
-    verifyLocalWorktreeCompanions(context, args, canonicalWorktreePath, removalHostId)
+  const verifyCompanions = (mounts?: Promise<string[]>) =>
+    verifyLocalWorktreeCompanions(context, args, canonicalWorktreePath, removalHostId, mounts)
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,

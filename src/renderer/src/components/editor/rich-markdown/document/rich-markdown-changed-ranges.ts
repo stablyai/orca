@@ -82,7 +82,8 @@ export function passageAfterTransactions(
   transactions: readonly [Transaction, ...Transaction[]],
   { from, to }: DocumentRange
 ): DocumentRange | null {
-  const start = positionAfterTransactions(transactions, from, 1)
+  // A caret stays before text added there, as the editor's own does.
+  const start = positionAfterTransactions(transactions, from, from < to ? 1 : -1)
   const end = Math.max(start, positionAfterTransactions(transactions, to, -1))
   const words = transactions[0].before.textBetween(from, to, '\n', '\ufffc')
   const { doc } = transactions.at(-1) ?? transactions[0]

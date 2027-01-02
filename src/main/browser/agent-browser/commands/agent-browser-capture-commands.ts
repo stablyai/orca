@@ -184,10 +184,13 @@ export class AgentBrowserCaptureCommands {
         if (!wc) {
           throw new BrowserError('browser_no_tab', 'Tab is no longer available')
         }
-        const buffer = await readRemoteCliAdmittedPage(wc.id, () =>
+        const { data, omittedFrames } = await readRemoteCliAdmittedPage(wc.id, () =>
           printPageToPdf(wc, { printBackground: true, preferCSSPageSize: true })
         )
-        return { data: buffer.toString('base64') }
+        return {
+          data: data.toString('base64'),
+          ...(omittedFrames > 0 ? { omittedFrames } : {})
+        }
       }
     )
   }
