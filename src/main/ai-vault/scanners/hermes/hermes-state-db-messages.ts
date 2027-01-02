@@ -294,6 +294,53 @@ function bodyColumns(
   ].join(', ')
 }
 
+const SKILL_HEADER =
+  /^\[IMPORTANT: The user has invoked the "([^"\n]+)" skill, indicating they want you to follow its instructions\. The full skill content is loaded below\.\]\n\n/
+const SKILL_INSTRUCTION =
+  '\n\nThe user has provided the following instruction alongside the skill invocation: '
+
+// Hermes appends the user's instruction after the entire skill manual. A
+// clipped row can end in the manual, before even the first word of the ask.
+function skillCommand(db: SyncDatabase, row: MessageRow, textChars?: number): string | null {
+  const content = row.content
+  if (!content?.startsWith('[IMPORTANT:')) {
+    return null
+  }
+  const name = SKILL_HEADER.exec(content)?.[1]?.trim()
+  if (!name) {
+    return null
+  }
+  let tail = content
+  if (row.content_truncated || (textChars && content.length >= textChars)) {
+    const source = row.compressed_summary ? SUMMARY_TEXT : 'm.content'
+    // Start at the directory footer when present. A manual can quote the
+    // instruction marker and the real instruction can itself exceed the limit.
+    const limit = (textChars ?? PREVIEW_CONTENT_BYTES) + SKILL_INSTRUCTION.length
+    const result = db
+      .prepare(
+        `WITH skill AS (SELECT ${source} AS value FROM messages m WHERE m.id = ?),
+           payload AS MATERIALIZED (
+             SELECT substr(value, max(1, instr(value, char(10) || '[Skill directory: '))) AS body FROM skill
+           )
+         SELECT CASE WHEN instr(body, ?) > 0 THEN substr(body, instr(body, ?), ?) END AS tail FROM payload`
+      )
+      .get(row.id, SKILL_INSTRUCTION, SKILL_INSTRUCTION, limit)
+    tail = typeof result?.tail === 'string' ? result.tail : ''
+  }
+  // A manual may quote an example invocation before the real instruction.
+  const start = tail.lastIndexOf(SKILL_INSTRUCTION)
+  const ask =
+    start === -1
+      ? ''
+      : tail
+          .slice(start + SKILL_INSTRUCTION.length)
+          .split('\n\n[Runtime note:', 1)[0]
+          .trim()
+          .replace(/\s+/g, ' ')
+  const command = name.startsWith('/') ? name : `/${name}`
+  return ask ? `${command} ${ask}` : command
+}
+
 const BODY_BATCH = 200
 
 /** Bodies of the chosen rows, in their order, a batch at a time so a capture never holds them all.
@@ -332,6 +379,9 @@ export function* readMessageBodies(
           body.content = body.content.slice(REPLAY.length)
         } else if (body.content?.startsWith(`${CONTINUE}\n`)) {
           body.content = body.content.slice(CONTINUE.length).replace(/^\n+/, '')
+        }
+        if (body.typed_ask === null) {
+          body.content = skillCommand(db, body, options.textChars) ?? body.content
         }
       }
       if (body) {

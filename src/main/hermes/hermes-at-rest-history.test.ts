@@ -320,6 +320,38 @@ describe('Hermes at-rest history refresh', () => {
     ])
   })
 
+  it('keeps a slash command in the journal even when the skill exceeds the text limit', async () => {
+    const chat = await adoptedChat('skill-command', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    const insert = db.prepare(
+      'INSERT INTO messages(session_id, role, content, timestamp) VALUES (?, ?, ?, ?)'
+    )
+    const header =
+      '[IMPORTANT: The user has invoked the "chart" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]'
+    const marker =
+      'The user has provided the following instruction alongside the skill invocation: '
+    const skill = `${header}\n\n${'manual '.repeat(12000)}`
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1)
+    insert.run(
+      providerSessionId,
+      'user',
+      `${skill}\n\n${marker}Summarize the trend\n\n[Runtime note: sample]`,
+      BASE_TS + 2
+    )
+    insert.run(providerSessionId, 'user', skill, BASE_TS + 3)
+    insert.run(providerSessionId, 'user', `Quoting: ${header}`, BASE_TS + 4)
+    insert.run(providerSessionId, 'assistant', `${header}\n\nExample`, BASE_TS + 5)
+
+    await chat.refresh()
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Ready',
+      '/chart Summarize the trend',
+      '/chart',
+      `Quoting: ${header}`,
+      `${header}\n\nExample`
+    ])
+  })
+
   it('imports the original image prompt and keeps gateway notes out of the journal', async () => {
     const chat = await adoptedChat('image-prompt', [['1', 'Ready']])
     const { db, providerSessionId } = chat
