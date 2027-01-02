@@ -24,6 +24,7 @@ import {
   type ClassifiedPlacement,
   type SkillDeleteGuardContext
 } from './skill-delete-placement-guards'
+import { enclosingSkillsIn, keptWithChangedSkills } from './skill-delete-nested-skills'
 import { buildSkillDeleteRootSet } from './skill-delete-roots'
 import { stablePathId } from '../discovery/skill-discovery-classification'
 import type { ResolvedSkillDiscoveryTarget } from '../discovery/skill-discovery-target'
@@ -56,7 +57,7 @@ function dedupePlacements(
 }
 
 function blockedEntry(
-  skill: SkillDeleteTargetSkill,
+  skill: Pick<SkillDeleteTargetSkill, 'id' | 'name'>,
   canonicalPath: string,
   blocked: SkillDeleteBlockReason
 ): SkillDeletePlanEntry {
@@ -138,18 +139,10 @@ export async function buildSkillDeletePlan(
   }
 
   const placementRoots = new Map<string, ClassifiedPlacement[]>()
-  const planned = requested.map((skill): SkillDeletePlanEntry => {
-    const inspection = inspections.get(skill.skillFilePath)
-    if (!inspection) {
-      return blockedEntry(skill, skill.skillFilePath, 'unowned')
-    }
-    const canonicalPath = inspection.realpath
-    if (!canonicalPath || inspection.kind === 'missing') {
-      return blockedEntry(skill, skill.skillFilePath, 'missing')
-    }
-    if (!isSkillDeleteFresh(skill.updatedAt, inspection.mtimeMs)) {
-      return blockedEntry(skill, canonicalPath, 'stale')
-    }
+  const planRemoval = (
+    skill: Pick<SkillDeleteTargetSkill, 'id' | 'name'>,
+    canonicalPath: string
+  ): SkillDeletePlanEntry => {
     const blocked = blockedCanonicalReason(api.dirname(canonicalPath), canonicalContext)
     if (blocked) {
       return blockedEntry(skill, canonicalPath, blocked)
@@ -176,21 +169,54 @@ export async function buildSkillDeletePlan(
       canonicalPath,
       placements: placements.map(({ path, kind, rootLabel }) => ({ path, kind, rootLabel }))
     }
+  }
+  const planned = requested.map((skill): SkillDeletePlanEntry => {
+    const inspection = inspections.get(skill.skillFilePath)
+    if (!inspection) {
+      return blockedEntry(skill, skill.skillFilePath, 'unowned')
+    }
+    const canonicalPath = inspection.realpath
+    if (!canonicalPath || inspection.kind === 'missing') {
+      return blockedEntry(skill, skill.skillFilePath, 'missing')
+    }
+    if (!isSkillDeleteFresh(skill.updatedAt, inspection.mtimeMs)) {
+      return blockedEntry(skill, canonicalPath, 'stale')
+    }
+    return planRemoval(skill, canonicalPath)
   })
 
   const changedIds = await changedCopyIds(requested, planned, input.filesystem, (skill) =>
     toFilesystemPath(api.dirname(skill.skillFilePath))
   )
+  const enclosingSkills = enclosingSkillsIn(planned, semantics)
+  const kept = keptWithChangedSkills(
+    planned.filter((entry) => entry.blocked === 'stale' || changedIds.has(entry.id)),
+    enclosingSkills,
+    copiesIn(requested, planned)
+  )
   const skills = planned.map((entry): SkillDeletePlanEntry => {
-    if (entry.blocked || !changedIds.has(entry.id)) {
+    if (entry.blocked || !kept.has(entry)) {
       return entry
     }
     placementRoots.delete(entry.id)
-    return { ...entry, placements: [], blocked: 'stale' }
+    return blockedEntry(entry, entry.canonicalPath, 'stale')
   })
+  // Skills nobody selected go with the folder they are stored in, so the plan names them too.
+  const known = new Set(planned.map((entry) => entry.canonicalPath))
+  const nested = [...new Set(candidates.map((candidate) => candidate.skillFileRealpath))]
+    .filter(
+      (file): file is string =>
+        file !== null &&
+        !known.has(file) &&
+        enclosingSkills(api.dirname(file)).some((entry) => !kept.has(entry))
+    )
+    .map((file) =>
+      planRemoval({ id: stablePathId(file), name: api.basename(api.dirname(file)) }, file)
+    )
+    .filter((entry) => !entry.blocked)
 
   return {
-    plan: { operationId: input.request.operationId, skills },
+    plan: { operationId: input.request.operationId, skills: [...skills, ...nested] },
     semantics,
     toFilesystemPath,
     placementRootPaths: roots
@@ -228,6 +254,22 @@ async function changedCopyIds(
   return new Set(
     copies.filter((copy) => changedDigests.has(copy.folderDigest)).map((copy) => copy.id)
   )
+}
+
+/** Looks up the entries of the same list row: its other copies. */
+function copiesIn(
+  requested: readonly SkillDeleteTargetSkill[],
+  planned: readonly SkillDeletePlanEntry[]
+): (entry: SkillDeletePlanEntry) => SkillDeletePlanEntry[] {
+  const digestById = new Map(requested.map((skill) => [skill.id, skill.folderDigest]))
+  const byDigest = new Map<string, SkillDeletePlanEntry[]>()
+  for (const entry of planned) {
+    const digest = digestById.get(entry.id)
+    if (digest !== undefined) {
+      byDigest.set(digest, [...(byDigest.get(digest) ?? []), entry])
+    }
+  }
+  return (entry) => byDigest.get(digestById.get(entry.id) ?? '') ?? []
 }
 
 async function resolvedRoots(

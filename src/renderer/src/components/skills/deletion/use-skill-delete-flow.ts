@@ -11,10 +11,7 @@ import type {
   SkillDeleteRequest,
   SkillDeleteResult
 } from '../../../../../shared/skills/deletion/skill-delete-contract'
-import type {
-  DiscoveredSkill,
-  DiscoveredSkillCopy
-} from '../../../../../shared/skills/discovery/skills'
+import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
 import {
   deleteSkillsOnRuntimeTarget,
   previewSkillDeletionOnRuntimeTarget
@@ -27,6 +24,7 @@ import {
   skillDeletePlacementSummary,
   skillDeleteRetainedSourceLines
 } from './skill-delete-copy'
+import { skillCopies, skillDeleteRows, skillDeleteRowsIn } from './skill-delete-rows'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 type SkillDeleteFlow = {
@@ -54,19 +52,6 @@ function toRequest(skills: readonly DiscoveredSkill[]): SkillDeleteRequest {
       }))
     )
   }
-}
-
-function skillCopies(skill: DiscoveredSkill): readonly DiscoveredSkillCopy[] {
-  return skill.copies ?? [skill]
-}
-
-/** Counts list rows, so one skill synced to three accounts still reads as one. */
-function countSkillRows(
-  skills: readonly DiscoveredSkill[],
-  entries: readonly { id: string }[]
-): number {
-  const ids = new Set(entries.map((entry) => entry.id))
-  return skills.filter((skill) => skillCopies(skill).some((copy) => ids.has(copy.id))).length
 }
 
 export function useSkillDeleteFlow(
@@ -106,19 +91,21 @@ export function useSkillDeleteFlow(
           toast.error(skillDeleteNothingToDoLabel(skills.length))
           return false
         }
-        const actionableCount = countSkillRows(skills, actionable)
+        const rows = skillDeleteRows(skills, plan)
+        const removedRows = skillDeleteRowsIn(rows, actionable)
         const confirmed = await confirm({
           title: translate('common.delete', 'Delete'),
           description: [
-            skillDeleteActionLabel(actionableCount),
+            skillDeleteActionLabel(removedRows.length),
             hostLabel
               ? translate('auto.components.skills.SkillDelete.confirmHost', 'On {{host}}.', {
                   host: hostLabel
                 })
               : null,
             skillDeletePlacementSummary(plan),
-            // Permanent, so a single-skill delete names the paths themselves.
-            actionableCount === 1
+            // Permanent, so name what goes along unselected, or the paths of a single skill.
+            rows.length > skills.length ? removedRows.map((row) => row.name).join(', ') : null,
+            removedRows.length === 1
               ? actionable.flatMap((skill) => skill.placements.map((p) => p.path)).join('\n')
               : null,
             ...skillDeleteRetainedSourceLines(plan),
@@ -140,8 +127,14 @@ export function useSkillDeleteFlow(
         if (!mountedRef.current) {
           return true
         }
-        const kept = outcome.skills.filter((skill) => skill.status !== 'deleted')
-        const deleted = skills.length - countSkillRows(skills, kept)
+        const rowsWhere = (deleted: boolean) =>
+          skillDeleteRowsIn(
+            rows,
+            outcome.skills.filter((skill) => (skill.status === 'deleted') === deleted)
+          )
+        const kept = rowsWhere(false)
+        // Only what the host reports as deleted: a skill it leaves out stayed with its pack.
+        const deleted = rowsWhere(true).filter((row) => !kept.includes(row)).length
         if (deleted > 0) {
           toast.success(skillDeletedToast(deleted))
         }
